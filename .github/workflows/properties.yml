@@ -4,7 +4,8 @@ name: Properties
 # (docs/testing/properties.md): other seeds of the property tests than the
 # ones every pull request runs, and the mutation run, which says which
 # changes to the session's history the tests would let through. A broken
-# property prints its seed, and the commands that still break it.
+# property prints its seed, and the commands that still break it. And files
+# made to be slow, small and near the size a case may have, are opened.
 
 on:
   schedule:
@@ -48,6 +49,21 @@ jobs:
           export AF_PROPERTY_SEEDS="${ASKED:-$from..$((from + 20000))}"
           echo "Seeds $AF_PROPERTY_SEEDS" >> "$GITHUB_STEP_SUMMARY"
           cargo test --release --no-fail-fast -p af-session -p af-api --test properties -- --nocapture
+
+  hostile:
+    name: Files made to be slow
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Fails when one takes longer, or a Cancel waits longer, than the example
+      # allows.
+      - run: cargo run --release -p af-api --example hostile -- all
 
   mutants:
     name: Mutants of the session

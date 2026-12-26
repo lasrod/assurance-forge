@@ -1,8 +1,8 @@
 //! An open's phases and its Cancel (RS7 to RS9 of
 //! `docs/roadmap/responsiveness.md`): `open_watched` tells its watch each
 //! phase as it starts, reading the file, checking the case and laying out
-//! the diagram, and asks it between them, and after the last, whether the
-//! user cancelled; a cancelled open is refused with AF-OPEN-004 and leaves
+//! the diagram, and asks it between them, as a long layout goes, and after
+//! the last, whether the user cancelled; a cancelled open is refused with AF-OPEN-004 and leaves
 //! nothing open. The problem list is not made by the open (RS7).
 
 use af_api::contract::{OPEN_CANCELLED, OpenPhase, OpenResult};
@@ -170,5 +170,55 @@ fn an_open_cancelled_at_any_phase_is_refused_and_leaves_nothing_open() {
         let again = core.open_watched(&sample(), &mut Watched::default());
         assert!(matches!(again, OpenResult::Opened { .. }), "{again:?}");
         assert!(core.diagram().is_some());
+    }
+}
+
+/// A case that is slow to lay out for its words, and one for its lines: a
+/// Cancel is seen while the diagram is laid out, not only once it is (#1681).
+#[test]
+fn a_cancel_ends_a_long_layout_as_it_goes() {
+    let element = |kind: &str, id: &str, rest: &str, text: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{rest}><name content="{id}"/>{text}</argumentElement>"#
+        )
+    };
+    let case = |body: String| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="C"/><argumentPackage xmi:id="p"><name content="P"/>{body}</argumentPackage></sacm:AssuranceCasePackage>"#
+        )
+    };
+    let word = format!(
+        r#"<description xmi:id="d"><content><value lang="en" content="{}"/></content></description>"#,
+        "b".repeat(4_000_000)
+    );
+    let words = case(element("Claim", "g", "", &word));
+    // Each goal under every one before it.
+    let goals = 60;
+    let mut dense = String::new();
+    for goal in 0..goals {
+        dense += &element("Claim", &format!("g{goal}"), "", "");
+        if goal > 0 {
+            let under: Vec<String> = (0..goal).map(|at| format!("g{at}")).collect();
+            for (at, target) in under.iter().enumerate() {
+                let ends = format!(r#" source="g{goal}" target="{target}""#);
+                dense += &element("AssertedInference", &format!("i{goal}_{at}"), &ends, "");
+            }
+        }
+    }
+    for (name, bytes) in [("words", words), ("lines", case(dense))] {
+        let mut core = Core::new(fonts(), Style::default(), "en");
+        // Two questions are asked before the layout and one after it: the
+        // fifth is asked only if the layout asks.
+        let mut watch = Watched {
+            cancel_at: Some(5),
+            ..Watched::default()
+        };
+        let opened = core.open_watched(bytes.as_bytes(), &mut watch);
+        let OpenResult::Refused(refusal) = opened else {
+            panic!("{name}: opened {opened:?}");
+        };
+        assert_eq!(refusal.code, OPEN_CANCELLED, "{name}: {refusal:?}");
+        assert_eq!(watch.asked, 5, "{name}: asked no more once told");
+        assert!(core.counts().is_none(), "{name}");
     }
 }

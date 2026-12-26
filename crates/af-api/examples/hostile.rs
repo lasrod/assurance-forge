@@ -3,20 +3,23 @@
 //!
 //! ```text
 //! cargo run --release -p af-api --example hostile -- <shape> <size> [<file to write>]
+//! cargo run --release -p af-api --example hostile -- all
 //! ```
 //!
 //! It makes one case, opens it and makes each read the page makes on opening,
 //! printing each time as it is known: a run stopped from outside shows which
-//! read it was in.
+//! read it was in. `unheard` is the longest the open went without asking
+//! whether the user has cancelled it, which is how long a Cancel can wait.
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use af_api::Core;
+use af_api::contract::OpenPhase;
+use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 7] = [
+const SHAPES: [(&str, &str); 9] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("chain", "n goals, each under the one before"),
@@ -24,7 +27,35 @@ const SHAPES: [(&str, &str); 7] = [
     ("cycle", "n goals, each under every other"),
     ("texts", "100 goals, n bytes of words in each"),
     ("word", "one goal, one word of n bytes"),
+    ("addresses", "one goal, n web addresses in its words"),
+    (
+        "brackets",
+        "one goal, a web address with n closing brackets",
+    ),
 ];
+
+/// What `all` opens: each shape small, as a file made to be slow, and large,
+/// near what is read or as large as opens in some tens of seconds.
+const ALL: [(&str, usize); 13] = [
+    ("dense", 60),
+    ("cycle", 60),
+    ("word", 100_000),
+    ("addresses", 15_000),
+    ("brackets", 170_000),
+    ("wide", 110_000),
+    ("lines", 60_000),
+    ("chain", 90_000),
+    ("dense", 1_000),
+    ("cycle", 400),
+    ("texts", 300_000),
+    ("word", 4_000_000),
+    ("addresses", 1_000_000),
+];
+
+/// The longest `all` lets a file take, and a Cancel wait, in milliseconds:
+/// several times what they take, for a slower computer.
+const LONGEST: u128 = 120_000;
+const UNHEARD: u128 = 20_000;
 
 const FACES: [&str; 5] = [
     "IBMPlexSans-Regular.ttf",
@@ -58,6 +89,8 @@ fn case(shape: &str, n: usize) -> Option<String> {
     let (goals, text) = match shape {
         "texts" => (100, "brake ".repeat(n / 6)),
         "word" => (1, "b".repeat(n)),
+        "addresses" => (1, "http://a.b ".repeat(n)),
+        "brackets" => (1, format!("http://a.b/{}", ")".repeat(n))),
         _ => (n, short.to_owned()),
     };
     for at in 0..goals {
@@ -69,11 +102,34 @@ fn case(shape: &str, n: usize) -> Option<String> {
         "chain" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, at - 1)),
         "dense" => (0..n - 1).for_each(|at| line(&mut xml, at, at + 1..n, at)),
         "cycle" => (0..n).for_each(|at| line(&mut xml, at, (0..n).filter(|each| *each != at), at)),
-        "word" => {}
+        "word" | "addresses" | "brackets" => {}
         _ => return None,
     }
     xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
     Some(xml)
+}
+
+/// When the open last asked whether it is cancelled, and the longest it went
+/// without, with the phase it was in.
+struct Asked {
+    last: Instant,
+    phase: OpenPhase,
+    longest: (u128, OpenPhase),
+}
+
+impl OpenWatch for Asked {
+    fn phase(&mut self, phase: OpenPhase) {
+        self.phase = phase;
+    }
+
+    fn cancelled(&mut self) -> bool {
+        let unheard = self.last.elapsed().as_millis();
+        if unheard >= self.longest.0 {
+            self.longest = (unheard, self.phase);
+        }
+        self.last = Instant::now();
+        false
+    }
 }
 
 fn timed<T>(name: &str, call: impl FnOnce() -> T) -> T {
@@ -84,37 +140,39 @@ fn timed<T>(name: &str, call: impl FnOnce() -> T) -> T {
     answer
 }
 
-fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    let made = args.next().zip(args.next().and_then(|n| n.parse().ok()));
-    let Some((shape, xml)) =
-        made.and_then(|(shape, n)| case(&shape, n).map(|xml| (format!("{shape} {n}"), xml)))
-    else {
-        eprintln!("hostile <shape> <size> [<file>]");
-        for (name, what) in SHAPES {
-            eprintln!("  {name}: {what}");
-        }
-        return ExitCode::FAILURE;
+fn fonts() -> Fonts {
+    let face = |name: &str| {
+        let path = format!("{}/../../testdata/fonts/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read(path).expect("a face")
     };
-    if let Some(file) = args.next() {
-        std::fs::write(file, &xml).expect("the case is written");
-        return ExitCode::SUCCESS;
-    }
-    let face = |name: &str| std::fs::read(format!("testdata/fonts/{name}")).expect("a face");
-    let fonts = Fonts::new(
+    Fonts::new(
         face(FACES[0]),
         face(FACES[1]),
         face(FACES[2]),
         face(FACES[3]),
         face(FACES[4]),
     )
-    .expect("the faces");
-    let mut core = Core::new(fonts, Style::default(), "en");
-    print!("{shape} {}KB:", xml.len() / 1024);
-    timed("open", || drop(core.open(xml.as_bytes())));
+    .expect("the faces")
+}
+
+/// Opens `xml` and makes the page's reads: how long all of it took, and the
+/// longest a Cancel would have waited, or `None` for a file refused.
+fn open(xml: &str) -> Option<(u128, u128)> {
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    let start = Instant::now();
+    let mut asked = Asked {
+        last: start,
+        phase: OpenPhase::Reading,
+        longest: (0, OpenPhase::Reading),
+    };
+    timed("open", || {
+        drop(core.open_watched(xml.as_bytes(), &mut asked));
+    });
+    let (unheard, phase) = asked.longest;
+    print!(" unheard={unheard}ms in {}", phase.code());
     if !core.is_open() {
         println!(" refused");
-        return ExitCode::SUCCESS;
+        return None;
     }
     timed("diagram", || core.diagram_ref().is_some());
     timed("json", || {
@@ -129,5 +187,54 @@ fn main() -> ExitCode {
     timed("term_uses", || core.term_uses().is_some());
     timed("review", || core.review().is_some());
     println!();
+    Some((start.elapsed().as_millis(), unheard))
+}
+
+/// Opens every file of [`ALL`], and fails when one is refused, takes longer
+/// than [`LONGEST`] or leaves a Cancel unheard for longer than [`UNHEARD`].
+fn all() -> ExitCode {
+    let mut failed = 0;
+    for (shape, n) in ALL {
+        let xml = case(shape, n).expect("a shape of its own");
+        print!("{shape} {n} {}KB:", xml.len() / 1024);
+        let Some((took, unheard)) = open(&xml) else {
+            println!("  FAILED: refused, so it measures nothing");
+            failed += 1;
+            continue;
+        };
+        if took > LONGEST || unheard > UNHEARD {
+            println!("  FAILED: at most {LONGEST} ms, and a Cancel heard within {UNHEARD} ms");
+            failed += 1;
+        }
+    }
+    println!("{} files opened, {failed} failed", ALL.len());
+    if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1).peekable();
+    if args.next_if(|first| first == "all").is_some() {
+        return all();
+    }
+    let made = args.next().zip(args.next().and_then(|n| n.parse().ok()));
+    let Some((shape, n, xml)) =
+        made.and_then(|(shape, n)| case(&shape, n).map(|xml| (shape, n, xml)))
+    else {
+        eprintln!("hostile all | <shape> <size> [<file>]");
+        for (name, what) in SHAPES {
+            eprintln!("  {name}: {what}");
+        }
+        return ExitCode::FAILURE;
+    };
+    if let Some(file) = args.next() {
+        std::fs::write(file, &xml).expect("the case is written");
+        return ExitCode::SUCCESS;
+    }
+    print!("{shape} {n} {}KB:", xml.len() / 1024);
+    let _ = open(&xml);
     ExitCode::SUCCESS
 }

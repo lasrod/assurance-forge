@@ -8,8 +8,8 @@
 //! open dialog too, whose name the page does not know before. The page's
 //! Cancel is `cancel_open`, which runs on the main thread ([`ON_MAIN`]) and
 //! so is not queued behind the open it cancels: it records the ticket in
-//! [`Cancels`], and the open reads it between its phases and refuses itself
-//! with `AF-OPEN-004`, leaving nothing open.
+//! [`Cancels`], and the open reads it between its phases, and as it lays out
+//! the diagram, and refuses itself with `AF-OPEN-004`, leaving nothing open.
 //!
 //! [`ON_MAIN`]: crate::off_main::ON_MAIN
 

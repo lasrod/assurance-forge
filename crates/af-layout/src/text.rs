@@ -16,6 +16,7 @@
 //! kerned as every browser kerns it. The browser build's text-width check
 //! (goal G7) holds both against these faces.
 
+use crate::work::Stop;
 use harfrust::{Buffer, Feature, GlyphId, ShapeOptions, ShaperFont, Tag};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -471,6 +472,8 @@ pub(crate) struct Shaper<'a> {
     wanting: &'a Cell<bool>,
     /// What the faces not handed in have ([`Fonts`]'s `coverage`).
     coverage: Option<&'a Coverage>,
+    /// Asked as it measures whether the layout is to be given up.
+    stop: Option<&'a Stop<'a>>,
 }
 
 impl<'a> Shaper<'a> {
@@ -482,7 +485,27 @@ impl<'a> Shaper<'a> {
             present: fonts.present,
             wanting,
             coverage: fonts.coverage.as_deref(),
+            stop: None,
         }
+    }
+
+    /// The same, for a layout `stop` can end.
+    pub(crate) fn until(self, stop: &'a Stop<'a>) -> Self {
+        Self {
+            stop: Some(stop),
+            ..self
+        }
+    }
+
+    /// What can end the layout this measures for.
+    pub(crate) fn stop(&self) -> Option<&'a Stop<'a>> {
+        self.stop
+    }
+
+    /// Whether the layout is given up: what is measured from then on is not
+    /// used, so it is not shaped.
+    pub(crate) fn stopped(&self) -> bool {
+        self.stop.is_some_and(Stop::stopped)
     }
 
     /// The Latin face's ascent and descent, in units of the size, which set
@@ -541,9 +564,14 @@ impl<'a> Shaper<'a> {
     }
 
     /// The width of `text` on one line, in CSS pixels at `size`; 0 once a
-    /// face is wanted ([`Shaper::wants_faces`]).
+    /// face is wanted ([`Shaper::wants_faces`]) or the layout given up.
     pub(crate) fn width(&self, text: &str, size: f32, font: Font) -> f32 {
-        if self.wants_faces() {
+        // A character shaped takes about as long as 16 steps of routing.
+        if self.wants_faces()
+            || self
+                .stop
+                .is_some_and(|stop| stop.after(64 + 16 * text.len()))
+        {
             return 0.0;
         }
         let mut total = 0.0;
@@ -735,7 +763,7 @@ impl<'a> Shaper<'a> {
     /// line; an empty line between two is kept, and one at the start or end
     /// is not. Spaces at the start of a line are not part of it either.
     pub(crate) fn wrap(&self, text: &str, size: f32, font: Font, max_width: f32) -> Vec<Line> {
-        if self.wants_faces() {
+        if self.wants_faces() || self.stopped() {
             return Vec::new();
         }
         let mut lines = Vec::new();
@@ -745,6 +773,9 @@ impl<'a> Shaper<'a> {
         let mut estimate = 0.0;
         let mut start = 0;
         for (end, opportunity) in linebreaks(text) {
+            if self.stopped() {
+                return lines;
+            }
             let segment = &text[start..end];
             start = end;
             let mandatory = opportunity == BreakOpportunity::Mandatory;
@@ -876,7 +907,7 @@ impl<'a> Shaper<'a> {
         // How many characters are looked at first: about a line of them. All
         // of a long word for each of its lines would be the square of it.
         let mut look = 64;
-        loop {
+        while !self.stopped() {
             let inked = &rest[..end.saturating_sub(word.len() - rest.len())];
             // The longest prefix that fits, at least one character, by binary
             // search over the character boundaries: a prefix's width grows

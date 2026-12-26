@@ -95,6 +95,20 @@ pub(crate) fn layout(
     diagram
 }
 
+/// The answer of a layout given up.
+fn nothing() -> Diagram {
+    Diagram {
+        nodes: Vec::new(),
+        edges: Vec::new(),
+        bounds: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        },
+    }
+}
+
 /// `make_room` false lays out as before #818: once, no room made for
 /// labels, and no point's square on the straight run into its node. The
 /// tests compare the two.
@@ -106,7 +120,7 @@ fn layout_with(
     off_diagram: &[OffDiagram],
     make_room: bool,
 ) -> Diagram {
-    let works = Work::parts(view.nodes.len());
+    let works = Work::parts(view.nodes.len(), shaper.stop());
     layout_within(view, shaper, style, cache, off_diagram, make_room, &works)
 }
 
@@ -119,7 +133,7 @@ fn layout_within(
     cache: &mut Cache,
     off_diagram: &[OffDiagram],
     make_room: bool,
-    works: &[Work; 2],
+    works: &[Work<'_>; 2],
 ) -> Diagram {
     let sized: Vec<Sized> = view
         .nodes
@@ -134,6 +148,10 @@ fn layout_within(
             sized
         })
         .collect();
+    // Given up: what is laid out is not used.
+    if shaper.stopped() {
+        return nothing();
+    }
     let links = links(view);
     let room = ball_room(view, &links, sized.len(), shaper, style);
 
@@ -171,6 +189,9 @@ fn layout_within(
             shaper,
             style,
         );
+        if shaper.stopped() {
+            return nothing();
+        }
         // The rows above which a label asked for room, each once, with the
         // lines into them that asked.
         let mut rows: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
@@ -282,7 +303,7 @@ fn draw(
     placed: &Placed,
     marks: &[LineMarks],
     stubs: bool,
-    [routing, placing]: &[Work; 2],
+    [routing, placing]: &[Work<'_>; 2],
     shaper: &Shaper<'_>,
     style: Style,
 ) -> (Vec<DiagramNode>, Vec<DiagramEdge>, Vec<usize>) {
