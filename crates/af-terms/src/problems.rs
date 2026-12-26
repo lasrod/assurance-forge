@@ -340,7 +340,10 @@ mod tests {
         // Digits alone are no acronym; a digit in one is.
         assert_eq!(words("26262 and 2oo3 and 1OO2"), ["1OO2"]);
         // Between kana and kanji; full-width letters not read.
-        assert_eq!(words("ASIL-Dを満たすＡＳＩＬ"), ["ASIL-D"]);
+        assert_eq!(
+            words("ASIL-Dを満たす\u{ff21}\u{ff33}\u{ff29}\u{ff2c}"),
+            ["ASIL-D"]
+        );
         // A word with other letters in it is no acronym, nor any part of it.
         assert!(words("SÄKERHETSKRAV, NAÏVE, ÜBERWACHUNG").is_empty());
         // Decomposed: a letter, then its combining mark.

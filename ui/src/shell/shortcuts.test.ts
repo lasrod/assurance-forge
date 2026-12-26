@@ -36,7 +36,7 @@ describe('the open shortcut', () => {
   });
 
   it('finds O by its place on a layout that is not Latin', () => {
-    expect(isOpenShortcut(key({ ctrlKey: true, key: 'щ', code: 'KeyO' }), false)).toBe(true);
+    expect(isOpenShortcut(key({ ctrlKey: true, key: '\u0449', code: 'KeyO' }), false)).toBe(true);
     // On a Latin layout the letter decides, wherever it is (AZERTY, Dvorak).
     expect(isOpenShortcut(key({ ctrlKey: true, key: 'r', code: 'KeyO' }), false)).toBe(false);
   });
@@ -62,7 +62,7 @@ describe('the new case shortcut', () => {
     expect(isNewCaseShortcut(key({ ctrlKey: true, shiftKey: true, key: 'N', code: 'KeyN' }), false)).toBe(false);
     expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'n', code: 'KeyN', repeat: true }), false)).toBe(false);
     expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'n', code: 'KeyN', isComposing: true }), false)).toBe(false);
-    expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'т', code: 'KeyN' }), false)).toBe(true);
+    expect(isNewCaseShortcut(key({ ctrlKey: true, key: '\u0442', code: 'KeyN' }), false)).toBe(true);
     expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'b', code: 'KeyN' }), false)).toBe(false);
   });
 });
@@ -87,7 +87,7 @@ describe('the undo and redo shortcuts', () => {
 
   it('repeat while held, find Z by its place on a layout that is not Latin, and wait for an IME', () => {
     expect(editShortcut(key({ ctrlKey: true, key: 'z', code: 'KeyZ', repeat: true }), false)).toBe('undo');
-    expect(editShortcut(key({ ctrlKey: true, key: 'я', code: 'KeyZ' }), false)).toBe('undo');
+    expect(editShortcut(key({ ctrlKey: true, key: '\u044F', code: 'KeyZ' }), false)).toBe('undo');
     expect(editShortcut(key({ ctrlKey: true, key: 'z', code: 'KeyZ', isComposing: true }), false)).toBeNull();
   });
 });
@@ -111,7 +111,7 @@ describe('the save shortcuts', () => {
   });
 
   it('find S by its place on a layout that is not Latin, and are a held key too, kept from the browser', () => {
-    expect(saveShortcutOf(key({ ctrlKey: true, key: 'ы', code: 'KeyS' }), false)).toBe('save');
+    expect(saveShortcutOf(key({ ctrlKey: true, key: '\u044B', code: 'KeyS' }), false)).toBe('save');
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', repeat: true }), false)).toBe('save');
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', isComposing: true }), false)).toBeNull();
   });

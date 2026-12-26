@@ -91,7 +91,7 @@ describe('a new pattern’s identifier and file (W64)', () => {
     expect(patternIdentifier('  Argument over each Hazard (v2)! ')).toBe('argument-over-each-hazard-v2');
     expect(patternIdentifier('新しいパターン')).toBe('新しいパターン');
     // NFKC: full-width letters and digits are the plain ones.
-    expect(patternIdentifier('ＡＢＣ１２')).toBe('abc12');
+    expect(patternIdentifier('\uFF21\uFF22\uFF23\uFF11\uFF12')).toBe('abc12');
     expect(patternIdentifier('—')).toBe('');
   });
 

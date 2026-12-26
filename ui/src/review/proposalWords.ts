@@ -73,7 +73,7 @@ function textLanguage(change: ProposalChange, index: number): string | null | un
  * around them (#884 review).
  */
 export function clean(text: string): string {
-  return text.replace(/[\p{Cc}\u{E000}-\u{E00B}؜‎‏‪-‮⁦-⁩]/gu, '');
+  return text.replace(/[\p{Cc}\u{E000}-\u{E00B}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, '');
 }
 
 /** `clean`, and at most `most` characters, an ellipsis for the rest. */

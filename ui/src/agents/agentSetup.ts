@@ -54,9 +54,9 @@ export interface SetupForm {
  * What PowerShell reads inside double quotes: a variable (`$`), an escape
  * (the backtick), and the typographic double quotes it takes for `"`.
  */
-const POWERSHELL_READS = /[$`“”„]/;
+const POWERSHELL_READS = /[$`“”\u201E]/;
 /** The quotes PowerShell takes for `'`, each doubled inside single quotes. */
-const POWERSHELL_SINGLE = /['‘’‚‛]/g;
+const POWERSHELL_SINGLE = /['‘’\u201A\u201B]/g;
 
 /** The path as one word of a command line on `os`: quoted only where it must be. */
 export function quoted(path: string, os: string | null): string {

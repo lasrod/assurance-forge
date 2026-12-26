@@ -20,7 +20,7 @@ describe('what a report covers (#1489)', () => {
 
   it('makes a key of a name, keeping letters of every script', () => {
     expect(keyFor('  Brake control unit (BCU) ')).toBe('brake-control-unit-bcu');
-    expect(keyFor('制動制御ユニット　Ａ')).toBe('制動制御ユニット-a');
+    expect(keyFor('制動制御ユニット\u3000\uFF21')).toBe('制動制御ユニット-a');
     expect(keyFor('ガード')).toBe('ガード');
     expect(keyFor('—')).toBe('');
   });

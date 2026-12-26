@@ -13,15 +13,15 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(import.meta.dirname, '../..');
-const LOCKFILES = ['ui/pnpm-lock.yaml', 'ui/website/pnpm-lock.yaml', 'deploy/web/pnpm-lock.yaml'];
-const REGISTRY = 'https://registry.npmjs.org';
-const DATUM = /^@assurance-forge\//;
+export const LOCKFILES = ['ui/pnpm-lock.yaml', 'ui/website/pnpm-lock.yaml', 'deploy/web/pnpm-lock.yaml'];
+export const REGISTRY = 'https://registry.npmjs.org';
+export const DATUM = /^@assurance-forge\//;
 const DATUM_REPOSITORY = 'lasrod/datum-ui';
 const DATUM_WORKFLOW = `${DATUM_REPOSITORY}/.github/workflows/release.yml`;
 
@@ -174,22 +174,24 @@ export function signatureProblem({ name, version, integrity }, dist, keys = KEYS
   return isGood ? null : `${name}@${version}: the hash in the lockfile is not the one the registry signed`;
 }
 
-/** The registry's answer, asked again when it is busy or does not answer. */
-async function ask(path, as = 'json') {
+/** What `url` answers, asked again when it is busy or does not answer. */
+export async function askAt(url, as = 'json') {
   for (let turn = 1; ; turn += 1) {
     let why;
     try {
-      const answer = await fetch(`${REGISTRY}/${path}`, { signal: AbortSignal.timeout(30_000) });
-      if (answer.ok) return as === 'json' ? await answer.json() : Buffer.from(await answer.arrayBuffer());
+      const answer = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+      if (answer.ok) return as === 'bytes' ? Buffer.from(await answer.arrayBuffer()) : await answer[as]();
       why = `answered ${answer.status}`;
       if (answer.status < 500 && answer.status !== 429) turn = Infinity;
     } catch (error) {
       why = error.message;
     }
-    if (turn >= 4) throw new Error(`${REGISTRY}/${path}: ${why}`);
+    if (turn >= 4) throw new Error(`${url}: ${why}`);
     await new Promise((done) => setTimeout(done, turn * 2_000));
   }
 }
+
+const ask = (path, as) => askAt(`${REGISTRY}/${path}`, as);
 
 /** Runs `gh`, again when it fails: it fetches Sigstore's roots, which may not answer. */
 async function gh(args) {
@@ -267,6 +269,6 @@ async function main(lockfiles) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await main(process.argv.length > 2 ? process.argv.slice(2) : LOCKFILES);
 }

@@ -17,7 +17,7 @@ const STARTS = ['https://', 'http://'] as const;
 
 /** A character no address holds as written: DATUM's `REFUSED`. */
 // eslint-disable-next-line no-misleading-character-class
-const REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Z}\\͏ᅟᅠ᠋-᠏ㅤ︀-️ﾠ]/u;
+const REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Z}\\\u034F\u115F\u1160\u180B-\u180F\u3164\uFE00-\uFE0F\uFFA0]/u;
 
 /** Where an address in prose ends: before this character. */
 function ends(c: string): boolean {

@@ -331,10 +331,10 @@ const BACKSLASH = '\\';
 
 /** One word as PowerShell reads it: single-quoted as written (a doubled quote one); double-quoted with `$name` and backtick escapes expanded; bare as written but for `$name`. */
 function powershellArgument(word: string, vars: Record<string, string>): string {
-  const single = /^['‘’‚‛]/.exec(word);
+  const single = /^['‘’\u201A\u201B]/.exec(word);
   if (single) {
     const inside = word.slice(1, -1);
-    return inside.replace(/(['‘’‚‛])\1/g, '$1');
+    return inside.replace(/(['‘’\u201A\u201B])\1/g, '$1');
   }
   const inside = /^"/.test(word) ? word.slice(1, -1) : word;
   return inside

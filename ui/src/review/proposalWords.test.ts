@@ -589,12 +589,12 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     // A link's mark in a name makes no link, and control and reordering
     // characters are taken out: in the words, the detail and its quotes.
     // Nor a quote's mark (#1190).
-    const marked = '\u00010\u0001 G9‮ evil\u0007\u00020\u0002';
+    const marked = '\u00010\u0001 G9\u202E evil\u0007\u00020\u0002';
     const line = proposalLines(
       proposal('P1', [
         change('usePattern', [node('goal_1', 'G1')], {
           texts: [marked, '', ''],
-          patternValues: [{ token: '{list}', value: `a\u0001${'0'}\u0001b‮` }],
+          patternValues: [{ token: '{list}', value: `a\u0001${'0'}\u0001b\u202E` }],
         }),
       ]),
       en,

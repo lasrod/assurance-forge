@@ -5,7 +5,7 @@
     { "text": "http://example.org/fta/esc", "candidates": ["http://example.org/fta/esc"], "hrefs": ["http://example.org/fta/esc"] },
     { "text": "https://example.org:8443/a?b=c#d", "candidates": ["https://example.org:8443/a?b=c#d"], "hrefs": ["https://example.org:8443/a?b=c#d"] },
     { "text": "https://例え.jp/報告", "candidates": ["https://例え.jp/報告"], "hrefs": ["https://xn--r8jz45g.jp/%E5%A0%B1%E5%91%8A"] },
-    { "text": "https://аpple.com/", "candidates": ["https://аpple.com/"], "hrefs": ["https://xn--pple-43d.com/"] },
+    { "text": "https://\u0430pple.com/", "candidates": ["https://\u0430pple.com/"], "hrefs": ["https://xn--pple-43d.com/"] },
     { "text": "https://en.wikipedia.org/wiki/Fault_(engineering)", "candidates": ["https://en.wikipedia.org/wiki/Fault_(engineering)"], "hrefs": ["https://en.wikipedia.org/wiki/Fault_(engineering)"] },
     { "text": "https://example.org/a;b", "candidates": ["https://example.org/a;b"], "hrefs": ["https://example.org/a;b"] },
     { "text": "https://EXAMPLE.org/A", "candidates": ["https://EXAMPLE.org/A"], "hrefs": ["https://example.org/A"] },

@@ -37,7 +37,7 @@ describe('the addresses a text holds', () => {
     const text = 'Report 0412 §3, see https://ex.org/r/0412 and https://ex.org/r/0412/annex-b.';
     for (const found of addressesIn(text)) expect(text.slice(found.start, found.end)).toBe(found.text);
     // After a character outside the BMP, offsets stay UTF-16.
-    const emoji = '📄 https://ex.org/a';
+    const emoji = '\u{1F4C4} https://ex.org/a';
     expect(addressesIn(emoji)).toEqual([{ start: 3, end: emoji.length, text: 'https://ex.org/a', href: 'https://ex.org/a' }]);
   });
 
