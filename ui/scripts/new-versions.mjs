@@ -8,7 +8,10 @@
 // been published seven days ago or more, by the time its registry gives:
 // index.crates.io or registry.npmjs.org. For a Rust library the checksum the
 // index has must also be the one locked. DATUM's packages may be new: they are
-// built from a repository of ours, which npm-signatures.mjs checks.
+// built from a repository of ours, which npm-signatures.mjs checks. So may
+// `sacm`, the maintainer's own library, when crates.io says that GitHub built
+// that version from libSACM's repository: one published by hand, or with a
+// key somebody took, waits.
 //
 // A version that repairs a vulnerability may be needed sooner. It is then named
 // in .github/new-versions.json, with the advisory it repairs:
@@ -31,6 +34,9 @@ const root = resolve(import.meta.dirname, '../..');
 const EXCEPTIONS = '.github/new-versions.json';
 const CRATES = 'registry+https://github.com/rust-lang/crates.io-index';
 const INDEX = 'https://index.crates.io';
+const CRATE_PAGES = 'https://crates.io/api/v1/crates';
+/** The maintainer's own crates, and the repository each is built from. */
+export const OURS = new Map([['sacm', 'lasrod/libSACM']]);
 const DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -88,6 +94,14 @@ export function ageProblem(published, now) {
   if (age >= DAYS) return null;
   if (!(age >= 0)) return `published at a time still to come, ${published}`;
   return `published ${published}, ${age.toFixed(1)} days ago: wait until it is ${DAYS} days old`;
+}
+
+/** Why a new version of a crate of `OURS` is not one GitHub built from its repository, by crates.io's page of that version, or null. */
+export function builtElsewhere({ name, version, checksum }, page) {
+  const { crate, num, checksum: published, trustpub_data: by } = page?.version ?? {};
+  if (crate !== name || num !== version || published !== checksum) return 'crates.io does not give this version with the checksum locked';
+  if (by?.provider !== 'github' || by.repository !== OURS.get(name)) return `crates.io does not say that GitHub built it from ${OURS.get(name)}`;
+  return null;
 }
 
 /** The versions that may be new, from the text of the file that names them. */
@@ -166,8 +180,17 @@ async function main() {
     else problems.push(`${label}: ${problem}`);
   };
 
+  let ours = 0;
+  const judgeCrate = async (one) => {
+    const published = crateTime(one, await askAt(`${INDEX}/${indexPath(one.name)}`, 'text'));
+    const label = `cargo:${one.name}@${one.version}`;
+    if (!OURS.has(one.name) || !ageProblem(published, now)) return judge(label, published);
+    const problem = builtElsewhere(one, await askAt(`${CRATE_PAGES}/${one.name}/${one.version}`, 'json', { 'User-Agent': 'new-versions-check' })); // crates.io answers no client without a name
+    if (problem) problems.push(`${label}: ${ageProblem(published, now)}; ${problem}`);
+    else ours += 1;
+  };
   const waiting = [
-    ...crates.map((one) => async () => judge(`cargo:${one.name}@${one.version}`, crateTime(one, await askAt(`${INDEX}/${indexPath(one.name)}`, 'text')))),
+    ...crates.map((one) => () => judgeCrate(one)),
     // One answer has the times of all versions of a package.
     ...names.map((name) => async () => {
       const { time } = await askAt(`${REGISTRY}/${name.replaceAll('/', '%2f')}`);
@@ -184,7 +207,7 @@ async function main() {
     console.error(problems.sort().join('\n'));
     return 1;
   }
-  console.log(`${crates.length} Rust libraries and ${packages.size} npm packages, each published ${DAYS} days ago or more${needed.size > 0 ? `, but ${needed.size} that repair a vulnerability` : ''}`);
+  console.log(`${crates.length} Rust libraries and ${packages.size} npm packages, each published ${DAYS} days ago or more${needed.size > 0 ? `, but ${needed.size} that repair a vulnerability` : ''}${ours > 0 ? `, but ${ours} of the maintainer's own` : ''}`);
   return 0;
 }
 
