@@ -46,7 +46,8 @@ GH_TOKEN=$(gh auth token) python -I .github/scripts/new_tools.py
 `requirements-docs.txt` is made again with the command at its head, the date
 after `--exclude-newer` being seven days ago. The crates only the fuzz targets
 need are in `fuzz/own.lock`, written by hand from the `fuzz/Cargo.lock` that
-Cargo makes after `sh fuzz/seed.sh`.
+Cargo makes after `sh fuzz/seed.sh`; `node ui/scripts/new-versions.mjs fuzz` says
+which are missing. An action's exception names its commit, not its version.
 
 ## Characters and files that are not text
 

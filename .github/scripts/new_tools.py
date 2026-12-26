@@ -26,8 +26,8 @@ is read here, or named in NOT_READ with its workflow and why. This finds what is
 what is hidden, nor what a program that a step runs fetches: wasm-pack its
 wasm-bindgen and wasm-opt, Playwright its browsers. A version that repairs a
 vulnerability may be newer when .github/new-versions.json names it with its
-advisory: `action:owner/name@v1.2.3`, `tool:name@1.2.3` or `pypi:name@1.2.3`; an action
-of ON_A_BRANCH by its commit.
+advisory: `action:owner/name@<commit>`, `tool:name@1.2.3` or `pypi:name@1.2.3`. A tool of
+an install-action taken so is named too: its age is no longer the action's.
 
 It guards what comes into main. A pull request's own jobs may run a new version
 before this has refused it.
@@ -41,6 +41,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -85,12 +86,12 @@ IMAGES = {
 OPTIONS = r"(?:-\S+ (?:[^\s-]\S* )?)*"
 FETCHES = re.compile(
     # By its name alone or with its folder.
-    r"(?<![\w.-])(?<!cache: )(?:(?:curl|wget|pip[\d.]*|pipx|uvx?|gem|npx|bunx|brew|choco|winget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod"
-    rf"|(?:docker|podman) {OPTIONS}(?:(?:container|image|buildx) )?(?:run|pull|build|create|compose|bake)"
-    rf"|cargo (?:\+\S+ )?{OPTIONS}(?:install|binstall|update)|go (?:install|get)|dotnet tool install|git {OPTIONS}clone"
-    rf"|npm {OPTIONS}(?:install|i|ci|add|exec|x|update)|pnpm {OPTIONS}(?:dlx|add|update|up)|pnpm .*--no-frozen-lockfile"
-    rf"|yarn {OPTIONS}(?:add|dlx|up)|bun {OPTIONS}(?:add|install|x)"
-    r"|gh (?:release download|extension install|run download))(?:\.exe|\.cmd)?)(?=[\s\"']|$)"
+    r"(?<![\w.-])(?<!cache: )(?:(?:curl|wget|pip[\d.]*|pipx|uvx?|gem|npx|bunx|brew|choco|winget)(?:\.exe|\.cmd)?|(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod"
+    rf"|(?:docker|podman)(?:\.exe)? {OPTIONS}(?:(?:container|image|buildx) )?(?:run|pull|build|create|compose|bake)"
+    rf"|cargo(?:\.exe)? (?:\+\S+ )?{OPTIONS}(?:install|binstall|update)|go (?:install|get)|dotnet tool install|git(?:\.exe)? {OPTIONS}clone"
+    rf"|npm(?:\.cmd)? {OPTIONS}(?:install|i|ci|add|exec|x|update)|pnpm(?:\.cmd)? (?:{OPTIONS}(?:dlx|add|update|up)|.*--(?:no-frozen-lockfile|frozen-lockfile[= ]false))"
+    rf"|yarn(?:\.cmd)? {OPTIONS}(?:install|add|dlx|up)|bun {OPTIONS}(?:add|install|x)"
+    r"|gh (?:release download|extension install|run download)))(?=[\s\"']|$)"
     # A job's or a service's image.
     r"|^\s*(?:container|image):(?:\s|$)",
     re.IGNORECASE,
@@ -101,10 +102,12 @@ DOWNLOAD = re.compile(
     r"curl -fsSL -o [\w.-]+ \"?https://github\.com/(?P<repository>[\w.-]+/[\w.-]+)/releases/download/(?P<tag>[\w.-]+)/(?P<file>[\w.-]+)\"?"
 )
 LOCAL = re.compile(r"curl (?:--[a-z-]+ (?:[\w/]+ )?)+http://127\.0\.0\.1:\d+/")
-IMAGE = re.compile(r"(?:timeout \d+ )?docker run (?:--rm |--network host |--add-host [\w.:-]+ |-v \"[^\" ]+\" )+(?P<image>[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}) [^;&|]+(?:\|\| code=\$\?)?")
+IMAGE = re.compile(r"(?:timeout \d+ )?docker run (?:--rm |--network host |--add-host [\w.:-]+ |-v \"[^\" ]+\" )+(?P<image>[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}) [^;&|`$()<>]+(?:\|\| code=\$\?)?")
 APT = re.compile(r"sudo apt-get install -y --no-install-recommends [\w.\s-]+")
 TOOLS = re.compile(rf"(?P<indent> +)tool: (?P<tools>[a-z0-9-]+@{VERSION}(?:,[a-z0-9-]+@{VERSION})*)")
 REQUIREMENT = re.compile(r"(?P<name>[a-z0-9._-]+)==(?P<version>[0-9][0-9a-z.]*)(?: ; [\w.\s'\"=<>!()~,]+)? \\")
+# A command that YAML puts together from several lines: none is read whole.
+FOLDED = re.compile(r"^(?P<indent> *)(?:- )?run:(?: *>.*| +[^|>\s].*\n(?P=indent) (?! *(?:- )?[\w-]+:(?:\s|$)) *\S.*| *\n(?P=indent) .*)", re.MULTILINE)
 HASH = re.compile(r"    --hash=sha256:(?P<hash>[0-9a-f]{64})(?P<more> \\)?")
 ADVISORY = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}|RUSTSEC-\d{4}-\d{4}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,}")
 
@@ -116,7 +119,7 @@ def installed(text: str) -> tuple[set[tuple[str, str, str]], list[str]]:
     lines = text.splitlines()
     found, refused = set(), []
     for at, line in enumerate(lines):
-        used = re.search(rf"{INSTALLER}@([0-9a-f]{{40}})", line)
+        used = re.search(rf"{INSTALLER}@([0-9a-f]{{40}})", line, re.IGNORECASE)
         if not used or line.lstrip().startswith("#"):
             continue
         after_it = [one for one in lines[at + 1 :] if not re.fullmatch(r"\s*(?:#.*)?", one)]
@@ -136,7 +139,8 @@ def fetched(text: str, workflow: str = "") -> tuple[set[tuple[str, ...]], list[s
     whole = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     # Whatever is given to a name anywhere in the file, by YAML or by a shell.
     values: dict[str, set[str]] = {}
-    for name, value in re.findall(r"(?<![\w-])([A-Za-z_]\w*)[\"']?(?::(?=\s)|\s*\+?=)[ \t]*(.*)", whole):
+    # Looked ahead for, so that a line is read for each name in it.
+    for name, value in re.findall(r"(?<![\w-])(?=([A-Za-z_]\w*)[\"']?(?::(?=\s)|\s*\+?=)[ \t]*(.*))", whole):
         values.setdefault(name, set()).add(value.strip())
 
     def value(name: re.Match) -> str:
@@ -145,7 +149,7 @@ def fetched(text: str, workflow: str = "") -> tuple[set[tuple[str, ...]], list[s
         only = next(iter(known)) if len(known) == 1 else ""
         return only if re.fullmatch(r"[\w.-]+", only) else name[0]
 
-    found, refused = set(), []
+    found, refused = set(), [" ".join(one[0].split()) for one in FOLDED.finditer(whole)]
     for line in re.sub(r"\s*\\\n\s*", " ", whole).splitlines():
         line = re.sub(r"(?<=\S)[ \t]+", " ", line)
         if not FETCHES.search(line):
@@ -245,7 +249,9 @@ def pinned_before(ask=ask) -> frozenset[tuple[str, str]]:
     GitHub's record of when main was moved: a commit's date may be older than
     the day it reached main."""
     first = ask(f"{API}/{OURS}/activity?ref=refs/heads/main&time_period=week&direction=asc&per_page=1")
-    before = first[0]["before"] if first else "main"
+    if not isinstance(first, list):
+        raise ValueError("GitHub does not say when main was moved")
+    before = first[0]["before"] if first else "main"  # not moved since
     files = ask(f"{API}/{OURS}/contents/.github/workflows?ref={before}")
     texts = [ask(one["git_url"])["content"] for one in files if one["name"].endswith((".yml", ".yaml"))]
     return frozenset(pin[:2] for text in texts for pin in pins(base64.b64decode(text).decode("utf-8"))[0])
@@ -253,28 +259,31 @@ def pinned_before(ask=ask) -> frozenset[tuple[str, str]]:
 
 def action_problem(pin: Pin, now: datetime, ask=ask) -> str | None:
     repository, commit, version = pin
+    release = None
     if repository not in ON_A_BRANCH:
         release = too_new([ask(f"{API}/{repository}/releases/tags/{version}")["published_at"]], now)
-        if release:
-            return release
     suites = ask(f"{API}/{repository}/commits/{commit}/check-suites?per_page=100")["check_suites"]
     # The oldest of a hundred: were an older one left out, the commit is
     # refused, and never taken for older than it is.
     said = too_new([min((one["created_at"] for one in suites), default=None)], now)
     # Asked only then: it takes a question for each workflow.
-    return None if said and (repository, commit) in pinned_before(ask) else said
+    if said and (repository, commit) in pinned_before(ask):
+        said = None
+    # What is not known first: an exception does not answer it.
+    return next((one for one in (release, said) if one and not isinstance(one, Young)), release or said)
 
 
 def action_label(pin: Pin) -> str:
-    """As an exception names it: a branch's name would let every commit in."""
-    return f"action:{pin[0]}@{pin[1] if pin[0] in ON_A_BRANCH else pin[2]}"
+    """As an exception names it: by its commit, for a version may be moved."""
+    return f"action:{pin[0]}@{pin[1]}"
 
 
 def cargo_times(name: str, version: str, ask=ask) -> list:
     # crates.io's index keeps a name of four letters or more so.
     if len(name) < 4:
         raise ValueError(f"{name}: a name this short is not read")
-    return [one.get("pubtime") for one in ask(f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}") if one["vers"] == version]
+    times = [one.get("pubtime") for one in ask(f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}") if (one["name"], one["vers"]) == (name, version)]
+    return times if len(times) == 1 else []
 
 
 def release_times(repository: str, tag: str, file: str, ask=ask) -> list:
@@ -296,12 +305,32 @@ def not_known(commit: str, name: str, version: str, ask=ask) -> str | None:
     """Why install-action, at a commit, would not check a tool, or None."""
     manifest = ask(f"https://raw.githubusercontent.com/{INSTALLER}/{commit}/manifests/{name}.json", missing_is_none=True)
     files = (manifest or {}).get(version) or {}
-    # GitHub's runners. For one it lacks, install-action takes the tool from
-    # elsewhere; a Mac with an ARM processor runs the other's too.
+    # The runners used here: x86-64, but for the Macs, which are ARM and run the
+    # other's too. For one it lacks, install-action takes the tool from elsewhere.
     systems = all(any(re.fullmatch(system, one) for one in files) for system in ("x86_64_linux_(gnu|musl)", "(x86_64|aarch64)_macos", "x86_64_windows"))
     if not systems or not all(isinstance(one, dict) and re.fullmatch(r"[0-9a-f]{64}", one.get("hash") or "") for one in files.values()):
         return f"{INSTALLER} at its pinned commit has no checksum for it"
     return None
+
+
+def files_named(name: str) -> list[str]:
+    listed = subprocess.run(["git", "ls-files", "-z", "--", f":(icase,glob)**/{name}"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True)
+    return listed.stdout.split("\0")[:-1]
+
+
+def judged(said: dict[tuple, str | None], allowed: set[str]) -> tuple[list[str], set[str]]:
+    """What is wrong, and the exceptions needed. `said` has, for each label and
+    what tells its uses apart, why it may not be taken, or None."""
+    needed = {one[0] for one, why in said.items() if isinstance(why, Young) and one[0] in allowed}
+    wrong = [f"{one[0]}: {why}" for one, why in said.items() if why and not (isinstance(why, Young) and one[0] in allowed)]
+    # A tool is as old as the install-action that has its checksum: not when that is new.
+    for label, *rest in said:
+        if label.startswith("tool:") and rest and f"action:{INSTALLER}@{rest[0]}" in needed:
+            if label in allowed:
+                needed.add(label)
+            else:
+                wrong.append(f"{label}: {INSTALLER} is new, and says nothing of its age: name it too")
+    return wrong, needed
 
 
 def main() -> int:
@@ -322,13 +351,15 @@ def main() -> int:
         for kind, *one in steps:
             times = cargo_times if kind == "cargo" else release_times
             work[f"tool:{one[0]}@{one[1]}", *one] = lambda times=times, one=tuple(one): too_new(times(*one), now)
+    # pip reads it from the folder the step is in: there is one, in the root.
+    if len(list(files_named(REQUIREMENTS))) != 1:
+        wrong.append(f"{REQUIREMENTS}: more than one file has this name")
     if not actions:
         wrong.append("no action read")
     for (name, version), hashes in requirements((ROOT / REQUIREMENTS).read_text(encoding="utf-8")).items():
         work[f"pypi:{name}@{version}", ""] = lambda one=(name, version, hashes): too_new(python_times(*one), now)
 
     allowed = exceptions((ROOT / EXCEPTIONS).read_text(encoding="utf-8"))
-    needed = set()
 
     def judge(entry):
         try:
@@ -337,11 +368,8 @@ def main() -> int:
             return f"not known: {type(error).__name__}: {error}"
 
     with ThreadPoolExecutor(8) as several:
-        for (label, *_), said in zip(work, several.map(judge, work.items())):
-            if isinstance(said, Young) and label in allowed:
-                needed.add(label)
-            elif said:
-                wrong.append(f"{label}: {said}")
+        more, needed = judged(dict(zip(work, several.map(judge, work.items()))), allowed)
+    wrong += more
     for label in sorted(allowed - needed):
         print(f"{label}: may leave {EXCEPTIONS}, it is old enough or not used")
     repaired = f", but {len(needed)} that repair a vulnerability" if needed else ""

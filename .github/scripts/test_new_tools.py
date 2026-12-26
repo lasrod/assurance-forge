@@ -32,13 +32,14 @@ class Workflows(unittest.TestCase):
         ]:
             with self.subTest(rest):
                 self.assertEqual(len(new.installed(USES + rest)[1]), 1)
+                self.assertEqual(len(new.installed(USES.replace("taiki-e", "Taiki-E") + rest)[1]), 1)
 
     def test_what_a_step_fetches_is_read(self):
         found, refused = new.fetched(
             "    env:\n      TOOL_VERSION: 1.2.3\n"
             "      - run: cargo install cargo-fuzz --locked --version 0.13.2\n"
             "      - run: pip install --require-hashes -r requirements-docs.txt\n"
-            "          curl -fsSL -o a.tar.gz \\\n            https://github.com/a/b/releases/download/v8.0.1/a_x64.tar.gz\n"
+            "      - run: |\n          curl -fsSL -o a.tar.gz \\\n            https://github.com/a/b/releases/download/v8.0.1/a_x64.tar.gz\n"
             '          curl -fsSL -o c.gz "https://github.com/c/d/releases/download/v${TOOL_VERSION}/c_${TOOL_VERSION}.gz"\n'
             "          sudo apt-get install -y --no-install-recommends curl wget file\n"
             "          # curl https://example.com\n"
@@ -77,12 +78,30 @@ class Workflows(unittest.TestCase):
             "pip3.12 install black",
             "npm add some-package",
             "pnpm install --no-frozen-lockfile",
+            "pnpm install --frozen-lockfile=false",
+            "npm.cmd install some-package",
+            "cargo.exe install cargo-fuzz",
+            "yarn install",
+            f'docker run --rm {next(iter(new.IMAGES))} report "$(curl -fsS https://example.com/version)"',
             "invoke-webrequest https://example.com/a.exe -OutFile a.exe",
             "npm install --no-audit --no-fund",  # the website kit's, elsewhere
             'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"',
         ]:
             with self.subTest(step):
                 self.assertEqual(new.fetched(f"      - run: {step}\n"), (set(), [step]))
+
+    def test_a_command_put_together_from_lines_is_refused(self):
+        for step in ["      - run: >-\n          cargo\n          install cargo-fuzz\n", "      - run: cargo\n          install cargo-fuzz\n", "        run:\n          cargo install cargo-fuzz\n"]:
+            with self.subTest(step):
+                self.assertNotEqual(new.fetched(step)[1], [])
+        for step in ["      - run: true\n        env:\n          A: b\n", "      - run: true\n      - run: true\n", "        run: true\n\n  next:\n", "      - run: |\n          true\n"]:
+            with self.subTest(step):
+                self.assertEqual(new.fetched(step)[1], [])
+
+    def test_the_runners_are_those_the_installer_is_checked_for(self):
+        texts = "".join(path.read_text(encoding="utf-8") for path in WORKFLOWS.glob("*.y*ml"))
+        runners = set(re.findall(r"\b(?:ubuntu|windows|macos)-(?:latest|\d)[\w.-]*", texts))
+        self.assertLessEqual(runners, {"ubuntu-latest", "ubuntu-26.04", "windows-latest", "macos-latest"})
 
     def test_spaces_hide_no_step(self):
         self.assertEqual(new.fetched("      - run: cargo  install   cargo-fuzz\n"), (set(), ["cargo install cargo-fuzz"]))
@@ -96,7 +115,7 @@ class Workflows(unittest.TestCase):
         step = 'curl -fsSL -o a "https://github.com/a/b/releases/download/v${TOOL}/a"'
         read = f"env:\n  TOOL: 1.2.3\n      - run: |\n          {step}\n"
         self.assertEqual(new.fetched(read), ({("release", "a/b", "v1.2.3", "a")}, []))
-        for other in ['      TOOL: "1.2.4"', "      TOOL: 1.2.4", "          TOOL=1.2.4", '          export TOOL="$(cat v)"', '          echo "TOOL=1.2.4" >> "$GITHUB_ENV"', "      TOOL: ${{ matrix.tool }}", '          $env:TOOL = "1.2.4"', '      "TOOL": 1.2.4']:
+        for other in ['      TOOL: "1.2.4"', "      TOOL: 1.2.4", "          TOOL=1.2.4", '          export TOOL="$(cat v)"', '          echo "TOOL=1.2.4" >> "$GITHUB_ENV"', '      - run: echo "TOOL=1.2.4" >> "$GITHUB_ENV"', "        env: { TOOL: 1.2.4 }", "      TOOL: ${{ matrix.tool }}", '          $env:TOOL = "1.2.4"', '      "TOOL": 1.2.4']:
             with self.subTest(other):
                 self.assertEqual(new.fetched(f"{read}{other}\n"), (set(), [step]))
 
@@ -160,7 +179,19 @@ class Ages(unittest.TestCase):
         self.assertIsNone(new.action_problem(branch, NOW, ask(None, [OLD])))
         self.assertIn("days ago", new.action_problem(branch, NOW, ask(None, [NEW])))
         self.assertEqual(new.action_label(branch), f"action:dtolnay/rust-toolchain@{COMMIT}")
-        self.assertEqual(new.action_label(pin), "action:a/b@v1.0.0")
+        self.assertEqual(new.action_label(pin), f"action:a/b@{COMMIT}")
+        # A new release does not hide that nobody knows its commit.
+        for release, suites, young in [(NEW, [OLD], True), (NEW, [NEW], True), (OLD, [NEW], True), (NEW, [], False), (None, [NEW], False)]:
+            self.assertEqual(isinstance(new.action_problem(pin, NOW, ask(release, suites)), new.Young), young)
+
+    def test_an_exception_for_the_installer_is_none_for_its_tools(self):
+        installer, tool = f"action:{new.INSTALLER}@{COMMIT}", "tool:wasm-pack@0.15.0"
+        said = {(installer, COMMIT): new.Young("new"), (tool, COMMIT): None, ("tool:cargo-fuzz@0.13.2", "cargo-fuzz", "0.13.2"): None}
+        self.assertEqual(len(new.judged(said, set())[0]), 1)
+        self.assertEqual(new.judged(said, {installer})[1], {installer})
+        self.assertIn(tool, new.judged(said, {installer})[0][0])
+        self.assertEqual(new.judged(said, {installer, tool}), ([], {installer, tool}))
+        self.assertEqual(new.judged({("pypi:a@1", ""): "nobody says"}, {"pypi:a@1"}), (["pypi:a@1: nobody says"], set()))
 
     def test_a_pin_main_had_a_week_ago_is_old_when_github_forgets_its_suites(self):
         def ask(url, **_):
@@ -181,6 +212,15 @@ class Ages(unittest.TestCase):
         # A new version of the very commit: its release is new all the same.
         self.assertIn("days ago", new.action_problem(("taiki-e/install-action", COMMIT, "v2.91.6"), NOW, ask))
 
+    def test_main_is_as_it_was_only_when_github_says_so(self):
+        def ask(moved):
+            return lambda url, **_: moved if "/activity?" in url else [{"name": "ci.yml", "git_url": "blob"}] if url.endswith("ref=main") else {"content": base64.b64encode(USES.encode()).decode()}
+
+        self.assertEqual(new.pinned_before(ask([])), {("taiki-e/install-action", COMMIT)})
+        for other in [None, {}]:
+            with self.assertRaises(ValueError):
+                new.pinned_before(ask(other))
+
     def test_a_release_file_published_again_is_new(self):
         def ask(url):
             return {"published_at": OLD, "assets": [{"name": "a", "updated_at": NEW}, {"name": "b", "updated_at": OLD}]}
@@ -192,10 +232,11 @@ class Ages(unittest.TestCase):
     def test_a_crate_is_asked_for_by_its_very_version(self):
         def ask(url):
             self.assertEqual(url, "https://index.crates.io/ca/rg/cargo-fuzz")
-            return [{"vers": "0.13.1", "pubtime": OLD}, {"vers": "0.13.2", "pubtime": NEW}]
+            return [{"name": name, "vers": vers, "pubtime": time} for name, vers, time in [("cargo-fuzz", "0.13.1", OLD), ("cargo-fuzz", "0.13.2", NEW), ("other", "0.13.3", OLD), ("cargo-fuzz", "0.13.4", OLD), ("cargo-fuzz", "0.13.4", OLD)]]
 
         self.assertEqual(new.cargo_times("cargo-fuzz", "0.13.2", ask), [NEW])
-        self.assertEqual(new.cargo_times("cargo-fuzz", "0.13.3", ask), [])
+        for other in ["0.13.3", "0.13.4", "0.13.5"]:
+            self.assertEqual(new.cargo_times("cargo-fuzz", other, ask), [])
 
     def test_a_python_package_is_as_new_as_its_newest_locked_file(self):
         def ask(url):
@@ -238,7 +279,7 @@ class Files(unittest.TestCase):
         def listed(version, repairs="GHSA-aaaa-bbbb-cccc"):
             return new.exceptions(json.dumps([{"version": version, "repairs": repairs}]))
 
-        self.assertEqual(listed("action:a/b@v1.2.3"), {"action:a/b@v1.2.3"})
+        self.assertEqual(listed(f"action:a/b@{COMMIT}"), {f"action:a/b@{COMMIT}"})
         self.assertEqual(listed("cargo:tokio@1.55.1"), set())  # new-versions.mjs's
         with self.assertRaises(ValueError):
             listed("pypi:one@1.0", "because")

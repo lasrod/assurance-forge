@@ -157,9 +157,10 @@ test('what the fuzz targets alone need is locked, and nothing else may come in',
   const locked = fuzzCrates(crate());
   assert.deepEqual(locked, [{ name: 'one', version: '1.0.0-rc.1+x', checksum: SUM }]);
   assert.throws(() => fuzzCrates(crate() + crate('').replace('one', 'two')), /has no source/);
-  const strange = (crates, own = []) => notLocked({ crates, own }, locked, ['af-gsn']).length;
-  assert.equal(strange(locked, ['af-gsn', 'af-fuzz']), 0);
-  assert.equal(strange(locked, ['helper']), 1);
+  const folder = (name, path) => ({ name, source: null, manifest_path: resolve('/af', path, 'Cargo.toml') });
+  const strange = (crates, packages = []) => notLocked(crates, locked, packages, '/af').length;
+  assert.equal(strange(locked, [folder('af-gsn', 'crates/af-gsn'), folder('fuzz', 'fuzz'), { name: 'one', source: 'registry', manifest_path: '/x' }]), 0);
+  for (const other of [folder('helper', 'helper'), folder('af-gsn', 'af-gsn'), folder('af-gsn', '../crates/af-gsn')]) assert.equal(strange(locked, [other]), 1);
   assert.equal(strange([...locked, { ...locked[0], version: '1.0.1' }]), 1);
   assert.equal(strange([{ ...locked[0], checksum: 'b'.repeat(64) }]), 1);
   assert.ok(fuzzCrates(readFileSync(resolve(import.meta.dirname, '../../fuzz/own.lock'), 'utf8')).some((one) => one.name === 'libfuzzer-sys'));
@@ -169,17 +170,20 @@ test('the two locks agree on what both have', () => {
   const at = (version, checksum = SUM, name = 'one') => ({ name, version, checksum });
   assert.deepEqual(together([at('1.0.0')], [at('1.0.0'), at('1.0.0', SUM, 'two')]), [at('1.0.0'), at('1.0.0', SUM, 'two')]);
   assert.throws(() => together([at('1.0.0')], [at('1.0.0', 'b'.repeat(64))]), /different checksums/);
+  assert.throws(() => together([at('1.0.0', 'b'.repeat(64)), at('1.0.0')], []), /different checksums/);
   // Another version Cargo could take in its place, and one it could not.
   for (const [ships, fuzzed] of [['1.0.0', '1.2.0'], ['0.4.1', '0.4.2']]) assert.throws(() => together([at(ships)], [at(fuzzed)]), /another version fuzzed/);
   for (const [ships, fuzzed] of [['1.0.0', '2.0.0'], ['0.4.1', '0.5.0'], ['0.0.1', '0.0.2']]) assert.equal(together([at(ships)], [at(fuzzed)]).length, 2);
 });
 
 test('a repair of an action, a tool or a Python package may be listed too', () => {
-  for (const version of ['action:owner/name@v1.2.3', 'tool:cargo-fuzz@0.13.2', 'tool:owner/name@v1.2.3', 'pypi:pyyaml@6.0']) {
+  for (const version of [`action:owner/name@${'a1'.repeat(20)}`, 'tool:cargo-fuzz@0.13.2', 'tool:owner/name@v1.2.3', 'pypi:pyyaml@6.0']) {
     assert.deepEqual([...exceptions(JSON.stringify([{ version, repairs: 'CVE-2026-0001' }]))], [version]);
     assert.throws(() => exceptions(JSON.stringify([{ version, repairs: 'new' }])));
   }
   assert.throws(() => exceptions(JSON.stringify([{ version: 'action:owner@v1', repairs: 'CVE-2026-0001' }])));
+  // A version may be moved to another commit.
+  assert.throws(() => exceptions(JSON.stringify([{ version: 'action:owner/name@v1.2.3', repairs: 'CVE-2026-0001' }])));
   // Python's advisories are for Python's packages.
   assert.equal(exceptions(JSON.stringify([{ version: 'pypi:pyyaml@6.0', repairs: 'PYSEC-2026-1' }])).size, 1);
   assert.throws(() => exceptions(JSON.stringify([{ version: 'cargo:tokio@1.55.1', repairs: 'PYSEC-2026-1' }])));
