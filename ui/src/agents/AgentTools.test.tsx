@@ -95,6 +95,8 @@ const leaving = cases.filter(({ code }) => code !== 'agent-tool-lost');
 it.each(leaving)('disconnecting, $code names the copy where one was made and none else, in $language', async ({ language, code, words }) => {
   const kept = await acted(OURS, { refused: { code, copy: MADE } }, language);
   expect(kept.asked).toEqual(['disconnect claudeCode e1']);
+  // Asked about first, with what goes with it.
+  expect(kept.question).toContain('env');
   expect(kept.said).toContain(COPIED[language]);
   alone(kept.said, words, language);
   const none = await acted(PLAIN, { refused: { code, copy: null } }, language);
@@ -111,6 +113,18 @@ it.each(LANGUAGES)('done, the copy is named where it is another than the one sho
     const another = await acted(tool, { copy: MADE }, language);
     expect(another.said).toContain(as.said);
     expect(another.said).toContain(COPIED[language]);
+  }
+});
+
+// #1764: nothing came of it, and the copy made for it could not be deleted.
+it.each(LANGUAGES)('a copy that could not be deleted is told of, in %s', async (language) => {
+  for (const code of ['agent-tool-changed', 'agent-tool-unwritten', 'agent-tool-command', 'agent-tool-unreadable']) {
+    const none = await acted(OLDER, { refused: { code, copy: null } }, language);
+    expect(none.said).not.toContain('before-assurance-forge');
+    const left = await acted(OLDER, { refused: { code, copy: MADE } }, language);
+    expect(left.said).toContain(none.said);
+    expect(left.said).toContain(MADE);
+    expect(left.said).toContain({ en: 'could not be deleted', ja: '削除できませんでした' }[language]);
   }
 });
 

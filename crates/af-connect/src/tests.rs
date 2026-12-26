@@ -472,6 +472,201 @@ fn an_entry_written_since_the_user_was_shown_theirs_is_not_removed() {
     }
 }
 
+/// #1764: Claude Code refuses a name that is taken, and it was run for that.
+#[test]
+fn an_entry_written_since_the_user_was_shown_none_is_not_added_over() {
+    let user = User::new("since-none");
+    user.write(&format!("home/.local/bin/claude{EXE}"), "");
+    let text = format!(r#"{{"mcpServers":{{"{NAME}":{{"command":"another"}}}}}}"#);
+    let file = user.write("home/.claude.json", &text);
+    let new = Some(("/new/af-mcp", &[][..]));
+    let came = claude_code(&user.places, (&file, "{ }"), None, new, true);
+    assert_eq!(came, Err(Refused::Changed));
+    assert_eq!(self::text(&file), text);
+}
+
+/// #1764: an address can hold a key, so its host is shown and the rest is
+/// named.
+#[test]
+fn of_an_address_the_host_alone_is_shown() {
+    for (address, shown) in [
+        ("https://x.example/s3cret/mcp", "x.example"),
+        ("https://x.example:8443?key=s3cret", "x.example:8443"),
+        ("https://s3cret:s3cret@x.example#s3cret", "x.example"),
+        ("http://[::1]:80\\\\s3cret", "[::1]:80"),
+        ("s3cret", "\u{2026}"),
+        ("https:///s3cret", "\u{2026}"),
+    ] {
+        let user = User::new("host");
+        let entry = format!(r#"{{"mcpServers":{{"{NAME}":{{"url":"{address}"}}}}}}"#);
+        user.write(DESKTOP, &entry);
+        let seen = look(Tool::ClaudeDesktop, &user.places, &user.af_mcp);
+        let command = shown.to_owned();
+        assert_eq!(seen.state, State::Other { command }, "{address}");
+        assert_eq!(seen.more, ["url"]);
+        // Beside the bundle too.
+        user.write(
+            "roaming/Claude/Claude Extensions/x/manifest.json",
+            r#"{"name":"assurance-forge","version":"0.0.1"}"#,
+        );
+        let seen = look(Tool::ClaudeDesktop, &user.places, &user.af_mcp);
+        assert!(
+            matches!(&seen.state, State::Package { also: Some(also), .. } if also == shown),
+            "{seen:?}"
+        );
+        assert!(!format!("{seen:?}").contains("s3cret"), "{seen:?}");
+    }
+}
+
+/// #1764: a removal the user confirmed is not made a replacement, nor the
+/// other way, as the bundle or plugin is switched while they are asked.
+#[test]
+fn what_connecting_does_is_what_the_user_was_shown() {
+    let user = User::new("switched");
+    let file = user.write(
+        DESKTOP,
+        &format!(r#"{{"mcpServers":{{"{NAME}":{{"command":"{OLD}"}}}}}}"#),
+    );
+    let before = text(&file);
+    user.write(
+        "roaming/Claude/Claude Extensions/x/manifest.json",
+        r#"{"name":"assurance-forge","version":"0.0.1"}"#,
+    );
+    let switch = |on: bool| {
+        user.write(
+            "roaming/Claude/Claude Extensions Settings/x.json",
+            &format!(r#"{{"isEnabled":{on}}}"#),
+        );
+    };
+    for on in [true, false] {
+        switch(on);
+        let seen = look(Tool::ClaudeDesktop, &user.places, &user.af_mcp);
+        assert_eq!(matches!(seen.state, State::Package { .. }), on);
+        switch(!on);
+        assert_eq!(
+            user.connect(Tool::ClaudeDesktop, seen.entry.as_deref()),
+            Err(Refused::Changed)
+        );
+        assert_eq!(text(&file), before);
+        switch(on);
+        assert!(
+            user.connect(Tool::ClaudeDesktop, seen.entry.as_deref())
+                .is_ok()
+        );
+        user.write(DESKTOP, &before);
+    }
+}
+
+/// #1764: an entry with an address, or of a type that starts no program,
+/// has no arguments of an af-mcp's.
+#[test]
+fn only_an_af_mcp_that_is_started_has_its_arguments_kept() {
+    let kept = |rest: &str| {
+        let entry = format!(r#"{{"command":"/old/af-mcp","args":["--allow","/"]{rest}}}"#);
+        !super::kept(Some(&entry_of(&entry))).is_empty()
+    };
+    assert!(kept("") && kept(r#","type":"stdio""#));
+    for rest in [
+        r#","url":"https://x.example""#,
+        r#","type":"http""#,
+        r#","type":null"#,
+    ] {
+        assert!(!kept(rest), "{rest}");
+    }
+}
+
+/// #1764: each takes a name of its own, where both had looked before either
+/// made its file.
+#[test]
+fn copies_made_at_the_same_moment_are_each_whole() {
+    let user = User::new("at-once");
+    let file = user.write("roaming/settings.json", "");
+    for _ in 0..20 {
+        let start = std::sync::Barrier::new(8);
+        let made: Vec<(String, PathBuf)> = std::thread::scope(|scope| {
+            let each: Vec<_> = (0..8)
+                .map(|n| {
+                    let (start, file) = (&start, &file);
+                    scope.spawn(move || {
+                        let text = n.to_string().repeat(1000);
+                        start.wait();
+                        let copy = copied(file, &text).unwrap_or_else(|e| panic!("{e:?}"));
+                        (text, copy)
+                    })
+                })
+                .collect();
+            each.into_iter()
+                .map(|copy| copy.join().unwrap_or_else(|_| panic!("a copy")))
+                .collect()
+        });
+        for (whole, copy) in made {
+            assert_eq!(text(&copy), whole);
+            std::fs::remove_file(copy).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
+}
+
+/// #1764: it can hold keys, and nobody would be told of it.
+#[test]
+fn a_copy_not_written_whole_does_not_stay() {
+    let user = User::new("part");
+    let file = user.write("roaming/settings.json", "{}");
+    let came = made(&file, |copy| {
+        copy.write_all(b"s3c")?;
+        Err(std::io::Error::other("the disk is full"))
+    });
+    assert_eq!(came, Err(Refused::Unwritten));
+    assert_eq!(next_copy(&file), copies(&file).next());
+}
+
+/// #1764: a settings file that changed or cannot be read leaves no copy,
+/// and a copy that cannot be deleted is told of.
+#[test]
+fn a_copy_of_what_was_not_done_goes_or_is_told_of() {
+    let user = User::new("undone");
+    let file = user.write("roaming/settings.json", "{}");
+    assert_eq!(write(&file, "{ }", "{}", true), Err(Refused::Changed));
+    std::fs::write(&file, b"\xff").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(write(&file, "{ }", "{}", true), Err(Refused::Unreadable));
+    assert_eq!(next_copy(&file), copies(&file).next());
+
+    // A folder there is no file to delete.
+    let copy = user.root.join("held");
+    std::fs::create_dir_all(&copy).unwrap_or_else(|e| panic!("{e}"));
+    let came = forgotten(Some(&copy), Refused::Command);
+    assert_eq!(
+        (came.code(), came.copy()),
+        ("agent-tool-command", Some(copy.as_path()))
+    );
+    // One the user has deleted is gone.
+    assert_eq!(
+        forgotten(Some(&user.root.join("none")), Refused::Command),
+        Refused::Command
+    );
+}
+
+/// The user's alone, or as the settings are: a copy is no easier to read.
+#[cfg(unix)]
+#[test]
+fn a_copy_is_read_by_whom_the_settings_are() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let user = User::new("mode");
+    let file = user.write("roaming/settings.json", "{}");
+    let mode = |file: &Path| {
+        std::fs::metadata(file)
+            .map(|file| file.permissions().mode() & 0o777)
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    for wanted in [0o600, 0o644] {
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(wanted))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let copy = copied(&file, "{}").unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(mode(&copy), wanted);
+    }
+    let kept = entry_kept(&file, &entry_of(r#"{"command":"old"}"#));
+    assert_eq!(kept.map(|copy| mode(&copy)), Ok(0o600));
+}
+
 #[test]
 fn a_server_reached_by_an_address_is_no_program_of_ours() {
     let user = User::new("address");

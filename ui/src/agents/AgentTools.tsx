@@ -186,7 +186,9 @@ function refusalText(error: unknown, tool: AgentTool, t: T): string {
   const kept = FAILED_KEPT[code];
   // The copy the shell made, never the one foreseen in `tool.copy`.
   if (copy && kept) return t(kept, { ...values, copy });
-  return t(FAILED[code] ?? 'agentToolFailed', values);
+  const said = t(FAILED[code] ?? 'agentToolFailed', values);
+  // Of the others none is left on purpose: one there could not be deleted (#1764).
+  return copy ? t('agentToolCopyLeft', { said, copy }) : said;
 }
 
 export function AgentToolList({

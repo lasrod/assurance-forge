@@ -21,6 +21,8 @@ fn main() {
     names_the_copy_really_made();
     carries_no_part_of_arguments_that_are_not_all_text();
     disconnects_or_says_what_is_there();
+    tells_of_a_copy_that_could_not_be_deleted();
+    takes_the_new_one_from_whoever_wrote_it();
     println!("test result: ok. claude_code");
 }
 
@@ -39,6 +41,13 @@ fn claude(args: &[String]) -> i32 {
     let servers = &mut settings["mcpServers"];
     if servers.is_null() {
         *servers = json!({});
+    }
+    if Path::new("copy-held").exists() {
+        // No file to delete any more, but a folder.
+        let copy = ".claude.json.before-assurance-forge-1";
+        if std::fs::remove_file(copy).is_ok() && std::fs::create_dir(copy).is_err() {
+            return 1;
+        }
     }
     let done = match words.as_slice() {
         ["add", "-s", "user", name, "--", command, rest @ ..] => {
@@ -72,6 +81,9 @@ fn claude(args: &[String]) -> i32 {
     let after = |fault: &str| Path::new(&format!("{fault}-{}", words[0])).exists();
     if done && after("other-after") {
         settings["mcpServers"][NAME] = json!({"command": "another"});
+    }
+    if done && after("wanted-after") {
+        settings["mcpServers"][NAME] = json!({"command": "/new/af-mcp"});
     }
     if done && after("changed-after") {
         settings["mcpServers"][NAME]["env"] = json!({"KEY": "new"});
@@ -417,6 +429,28 @@ fn carries_no_part_of_arguments_that_are_not_all_text() {
     assert_eq!(replaced(&user, &[]), Ok(()));
     assert_eq!(user.servers()[NAME]["args"], json!([]));
     assert_eq!(copies(&user), 1);
+}
+
+/// #1764: nothing came of it, and the file that may hold a key is there
+/// still.
+fn tells_of_a_copy_that_could_not_be_deleted() {
+    let user = User::new("held", &json!({ "mcpServers": old_server() }));
+    let refused = replaced(&user, &["remove-fails", "copy-held"]).err();
+    let told = refused.map(Refusal::from);
+    assert_eq!(
+        serde_json::to_value(told).ok(),
+        Some(json!({ "code": "agent-tool-command", "copy": copy_of(&user, 1) }))
+    );
+    assert_eq!(user.servers(), old_server());
+}
+
+/// #1764: another session of the application connected it at that moment:
+/// it is as the user asked, and not another's server.
+fn takes_the_new_one_from_whoever_wrote_it() {
+    let user = User::new("wanted", &json!({ "mcpServers": old_server() }));
+    assert_eq!(replaced(&user, &["wanted-after-remove"]), Ok(()));
+    assert_eq!(user.servers()[NAME]["command"], "/new/af-mcp");
+    assert_eq!(ran(&user), first(1, &old_server()));
 }
 
 /// Disconnecting adds nothing: it never says that the new server could not
