@@ -66,11 +66,12 @@ FILE, PROGRAM, SUBMODULE = "100644", "100755", "160000"
 # What git is told to do with the files. Other attributes have it write other
 # bytes to the disk than those read here (`working-tree-encoding`, `filter`),
 # or show no change of a text (`-diff`).
-ATTRIBUTES = re.compile(
-    r"#.*|[\w*./-]+ text(?:=auto)?(?: eol=lf)?|\*\.(?:icns|ico|otf|pdf|png|ttf|woff2?|zip) binary|"
-)
+# Git shows no change of a file whose attribute is `binary`: a file with such an
+# ending is listed, whatever is in it.
+BINARY = r"\.(?:icns|ico|otf|pdf|png|ttf|woff2?|zip)"
+ATTRIBUTES = re.compile(rf"#.*|[\w*./-]+ text(?:=auto)?(?: eol=lf)?|\*{BINARY} binary|")
 # Code after so many spaces is out of a reader's sight.
-FAR = re.compile(r"\S {100}")
+FAR = re.compile(r" {100}(?=\S)")
 
 NAME = re.compile(r"[A-Za-z0-9_.@+()\[\]/ -]+")
 ENTRY = re.compile(r"([0-9a-f]{64})  (.+)")
@@ -84,8 +85,8 @@ def text_problems(text: str) -> list[str]:
             f"line {number}: U+{ord(other.group()):04X} {unicodedata.name(other.group(), 'a character without a name')}"
             for other in OTHER.finditer(line)
         ]
-        if FAR.search(line):
-            problems.append(f"line {number}: more after 100 spaces, out of sight")
+        if FAR.search(line.expandtabs(4)):
+            problems.append(f"line {number}: text after 100 spaces, out of sight")
     return problems
 
 
@@ -93,7 +94,7 @@ def attribute_problems(path: str, text: str) -> list[str]:
     """The lines of a `.gitattributes` that may have git show or write other than what is in it."""
     if path != ".gitattributes":
         return ["only the one at the repository's root is known"]
-    return [f"line {number}: not an attribute known here: {line}" for number, line in enumerate(text.split("\n"), 1) if not ATTRIBUTES.fullmatch(line)]
+    return [f"line {number}: not an attribute known here: {line!a}" for number, line in enumerate(text.split("\n"), 1) if not ATTRIBUTES.fullmatch(line)]
 
 
 def listed_files(text: str) -> tuple[dict[str, str], list[str]]:
@@ -119,6 +120,11 @@ def as_text(data: bytes) -> str | None:
         return None
 
 
+def is_to_be_listed(path: str, data: bytes) -> bool:
+    """Whether a file is not text, or one git shows no change of."""
+    return as_text(data) is None or re.search(f"{BINARY}$", path, re.IGNORECASE) is not None
+
+
 def problems_of(files: list[tuple[str, str, bytes]], listed: dict[str, str]) -> list[str]:
     """What is wrong with `files`, each a mode, a path and what is in it."""
     problems = []
@@ -128,18 +134,21 @@ def problems_of(files: list[tuple[str, str, bytes]], listed: dict[str, str]) -> 
         if mode == SUBMODULE:
             continue
         if mode not in (FILE, PROGRAM):
-            problems.append(f"{path}: not a plain file (mode {mode})")
-        elif path in listed:
-            if hashlib.sha256(data).hexdigest() != listed[path]:
-                problems.append(f"{path}: not the file listed in {LISTED}")
-        elif (text := as_text(data)) is None:
-            problems.append(f"{path}: not text, and not listed in {LISTED}")
+            problems.append(f"{path!a}: not a plain file (mode {mode})")
+        elif is_to_be_listed(path, data):
+            if path not in listed:
+                problems.append(f"{path!a}: not text, or not shown by git, and not listed in {LISTED}")
+            elif hashlib.sha256(data).hexdigest() != listed[path]:
+                problems.append(f"{path!a}: not the file listed in {LISTED}")
         else:
-            problems += [f"{path}: {problem}" for problem in text_problems(text)]
+            if path in listed:
+                problems.append(f"{path!a}: listed in {LISTED}, but it is text")
+            text = as_text(data) or ""
+            problems += [f"{path!a}: {problem}" for problem in text_problems(text)]
             if path.lower().rpartition("/")[2] == ".gitattributes":
-                problems += [f"{path}: {problem}" for problem in attribute_problems(path, text)]
+                problems += [f"{path!a}: {problem}" for problem in attribute_problems(path, text)]
     there = {path for _, path, _ in files}
-    problems += [f"{LISTED}: {path} is not in the repository" for path in listed if path not in there]
+    problems += [f"{LISTED}: {path!a} is not in the repository" for path in listed if path not in there]
     return problems
 
 
@@ -174,7 +183,7 @@ def main(arguments: list[str]) -> int:
         lines = [
             f"{hashlib.sha256(data).hexdigest()}  {path}\n"
             for mode, path, data in files
-            if mode != SUBMODULE and as_text(data) is None
+            if mode != SUBMODULE and is_to_be_listed(path, data)
         ]
         (ROOT / LISTED).write_text("".join(lines), encoding="utf-8", newline="\n")
         print(f"{len(lines)} files listed in {LISTED}: stage it, and look at each one that is new")

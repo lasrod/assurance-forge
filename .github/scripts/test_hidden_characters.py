@@ -56,10 +56,10 @@ class Characters(unittest.TestCase):
     def test_a_problem_names_the_line_and_the_character(self):
         self.assertEqual(text_problems("one\ntwo \u202e\n"), ["line 2: U+202E RIGHT-TO-LEFT OVERRIDE"])
 
-
     def test_code_out_of_sight_is_refused(self):
-        self.assertEqual(text_problems("a" + " " * 60 + "// b\n" + " " * 200 + "c"), [])
-        self.assertIn("out of sight", text_problems("// a" + " " * 100 + "run()")[0])
+        self.assertEqual(text_problems("a" + " " * 60 + "// b\n\t\t\tc" + " " * 200), [])
+        for line in ("// a" + " " * 100 + "run()", "ok();" + "\t" * 30 + "run()", " " * 300 + "run()", "a \t" * 1 + " \t" * 40 + "b"):
+            self.assertIn("out of sight", text_problems(line)[0], repr(line))
 
 
 class Files(unittest.TestCase):
@@ -71,6 +71,18 @@ class Files(unittest.TestCase):
         self.assertIn("not text", problems_of([(FILE, "a.png", self.PICTURE)], {})[0])
         self.assertIn("not the file listed", problems_of([(FILE, "a.png", self.PICTURE + b"x")], listed)[0])
         self.assertIn("not in the repository", problems_of([], listed)[0])
+
+    def test_a_text_is_not_let_through_by_listing_it(self):
+        for path, data in (("ui/a.ts", "a\u202e".encode()), (".gitattributes", b"*.ts -diff")):
+            problems = problems_of([(FILE, path, data)], {path: hashlib.sha256(data).hexdigest()})
+            self.assertIn("but it is text", problems[0])
+            self.assertEqual(len(problems), 2, path)
+
+    def test_a_text_whose_changes_git_does_not_show_is_listed(self):
+        data = b"%PDF-1.4 all plain"
+        for path in ("evidence.pdf", "evidence.PDF"):
+            self.assertIn("not shown by git", problems_of([(FILE, path, data)], {})[0])
+            self.assertEqual(problems_of([(FILE, path, data)], {path: hashlib.sha256(data).hexdigest()}), [])
 
     def test_a_text_in_another_encoding_is_not_text(self):
         for data in ("a\u202e".encode("utf-16"), b"caf\xe9", b"\xc0\xaf"):

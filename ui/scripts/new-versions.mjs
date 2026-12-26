@@ -17,8 +17,8 @@
 //
 // A setting that would have Cargo build another library than the one locked is
 // refused too. Not read: what a lockfile does not name, such as a workflow's
-// actions and tools, Python's packages and the kit's test sites (#865); pnpm's
-// own version is. Nothing is installed, and only names go out.
+// actions and tools, Python's packages, the kit's test sites (#865) and what
+// `fuzz/` alone needs (libfuzzer-sys); pnpm's own version is. Nothing is installed, and only names go out.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
