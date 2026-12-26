@@ -3,7 +3,8 @@
 
 use af_api::Core;
 use af_desktop::address::{
-    NOT_HELD, REFUSED, SOURCE, changelog_links, checked, checked_product, links_of, product,
+    CHANGELOG, NOT_HELD, REFUSED, SOURCE, changelog_links, checked, checked_product, links_of,
+    product,
 };
 use af_layout::Style;
 use std::borrow::Cow;
@@ -253,6 +254,19 @@ fn only_the_links_of_the_changelog_the_application_ships_open() {
     // An interface with no changelog, or one that does not read, has none.
     assert_eq!(links(Interface(None)), BTreeSet::new());
     assert_eq!(links(Interface(Some(b"{".to_vec()))), BTreeSet::new());
+}
+
+#[test]
+fn the_interface_is_built_with_its_changelog_under_the_name_the_shell_reads() {
+    let source = |path: &str| {
+        let path = format!("{}/../../ui/{path}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"))
+    };
+    let made = format!("const changelogRead = () => made('{CHANGELOG}', () => changelog(");
+    assert!(source("vite.config.ts").contains(&made), "{made}");
+    // And it is what What's New… draws.
+    let read = format!("fetch(new URL('{CHANGELOG}', document.baseURI)");
+    assert!(source("src/shell/whatsNew.ts").contains(&read), "{read}");
 }
 
 /// A case whose one Goal's statement is `statement`.

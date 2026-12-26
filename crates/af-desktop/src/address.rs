@@ -80,7 +80,7 @@ const ISSUES: [&str; 2] = [
 
 /// The interface's file that holds the changelog, made with it
 /// (`ui/vite.config.ts`).
-const CHANGELOG: &str = "changelog.json";
+pub const CHANGELOG: &str = "changelog.json";
 
 /// The links of the changelog in Help ▸ What's New… (#1577), read from the
 /// interface built into `app`, which the page cannot change: the very file
