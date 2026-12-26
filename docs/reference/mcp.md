@@ -1106,6 +1106,7 @@ None.
 - AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing, and what was not saved before may be lost. The argument says what stopped: application, the Assurance Forge application, or af-mcp, the server your client started. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped and what, so that they can report it and start that again (af-mcp from your client).
 - AF-REPORT-009: The review changed while it was being saved, so it is not marked saved: save again.
 - AF-REPORT-010: The report written did not read back the same, so nothing was written.
+- AF-REPORT-016: The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The case was saved first if it had changes not saved. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….
 - AF-SAVE-002: The case could not be written as SACM, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-003: What would be written does not read back as the case, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-004: The case's file changed on disk since it was opened or saved, so it was not written over. Ask the user how to go on: they may save it under another name or replace it with Save As….
@@ -1149,6 +1150,7 @@ None.
 - AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing, and what was not saved before may be lost. The argument says what stopped: application, the Assurance Forge application, or af-mcp, the server your client started. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped and what, so that they can report it and start that again (af-mcp from your client).
 - AF-REPORT-009: The review changed while it was being saved, so it is not marked saved: save again.
 - AF-REPORT-010: The report written did not read back the same, so nothing was written.
+- AF-REPORT-016: The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The case was saved first if it had changes not saved. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….
 - AF-SAVE-002: The case could not be written as SACM, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-003: What would be written does not read back as the case, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-004: The case's file changed on disk since it was opened or saved, so it was not written over. Ask the user how to go on: they may save it under another name or replace it with Save As….
@@ -2609,7 +2611,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 409 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 410 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (50)
 
@@ -2746,7 +2748,7 @@ The 409 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-101 | An open finding on the element; the finding's id, its problem and, if an agent filed it, the agent are the arguments. |
 | AF-REVIEW-102 | An open finding on an element that has changed since the finding was filed, or whose catalogue has: check that it still holds. |
 
-### AF-REPORT (12)
+### AF-REPORT (13)
 
 | Code | Meaning |
 |---|---|
@@ -2762,6 +2764,7 @@ The 409 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REPORT-010 | The report written did not read back the same, so nothing was written. |
 | AF-REPORT-012 | The review report beside the case is larger than a report is read (64 MiB), so it is not read; the case is not opened, so the report is never written over unread. Ask the user to move it aside. |
 | AF-REPORT-015 | The desktop saved the case on the user's accept (Save when I accept a proposal) but not its review: another file is where its report goes beside the case. The user saves the review with File ▸ Save, which asks where. |
+| AF-REPORT-016 | The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The case was saved first if it had changes not saved. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As…. |
 
 ### AF-SAVE (12)
 

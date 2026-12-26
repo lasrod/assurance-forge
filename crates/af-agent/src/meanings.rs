@@ -550,6 +550,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-015",
         "The desktop saved the case on the user's accept (Save when I accept a proposal) but not its review: another file is where its report goes beside the case. The user saves the review with File ▸ Save, which asks where.",
     ),
+    (
+        "AF-REPORT-016",
+        "The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The case was saved first if it had changes not saved. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),

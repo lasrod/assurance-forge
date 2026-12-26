@@ -347,7 +347,7 @@ fn save_as_with_the_review_over_another_files_copy_leaves_that_copy() {
     let shown = desktop.core.review_revision().unwrap_or_default();
     let report = directory.join("other.review.json");
     assert!(matches!(
-        desktop.save_review_to(&report, revision, shown, 1.0),
+        desktop.save_review_to(&report, revision, shown, 1.0, false),
         SaveResult::Saved { .. }
     ));
     assert_eq!(keep(&mut desktop), KeepResult::Removed);
