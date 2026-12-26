@@ -2,8 +2,8 @@
 # merges. Nothing here updates anything on its own.
 # A version waits seven days before it is proposed, but one that repairs a
 # vulnerability does not; ui/scripts/new-versions.mjs asks the same of the
-# libraries, and .github/scripts/new_tools.py of the actions, the tools and
-# Python's packages, whoever changes them.
+# libraries, and .github/scripts/new_tools.py of the actions, the tools,
+# the Rust compiler and Python's packages, whoever changes them.
 version: 2
 updates:
   - package-ecosystem: cargo

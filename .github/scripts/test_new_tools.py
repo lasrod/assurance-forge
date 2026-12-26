@@ -1,10 +1,13 @@
 """The rules of new_tools.py, without the network."""
 
 import base64
+import contextlib
+import io
 import json
 import re
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 import new_tools as new
 from action_pins import ROOT, WORKFLOWS
@@ -124,6 +127,7 @@ class Workflows(unittest.TestCase):
         for path in [*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]:
             text = path.read_text(encoding="utf-8")
             texts[path.name] = re.sub(r"\s*\\\n\s*", " ", text)
+            self.assertEqual(new.compilers(text)[1], [], path.name)
             found, refused = new.installed(text)
             self.assertEqual(refused, [], path.name)
             tools |= {name for _, name, _ in found}
@@ -137,6 +141,165 @@ class Workflows(unittest.TestCase):
             self.assertIn(line, texts[workflow], "listed, and no longer used")
         for image in new.IMAGES:
             self.assertIn(image, "".join(texts.values()), "listed, and no longer used")
+
+
+class Compilers(unittest.TestCase):
+    USE = f"      - uses: dtolnay/rust-toolchain@{COMMIT} # master\n"
+
+    def test_the_compilers_of_a_workflow_are_read(self):
+        text = self.USE + "        with:\n          toolchain: nightly-2026-11-25\n          targets: x\n"
+        self.assertEqual(new.compilers(text), ({"nightly-2026-11-25"}, []))
+        text = f"          {new.DECLARED_BY}\n" + self.USE + f"        # why\n        with:\n          toolchain: {new.DECLARED}\n"
+        self.assertEqual(new.compilers(text), (set(), []))
+        self.assertEqual(new.compilers(f"      - uses: Swatinem/rust-cache@{COMMIT} # v2\n"), (set(), []))
+
+    def test_the_declared_version_is_read_from_a_manifest(self):
+        step = self.USE + f"        with:\n          toolchain: {new.DECLARED}\n"
+        for before in ["", "          version=stable\n", f"          {new.DECLARED_BY}\n          version=stable\n"]:
+            with self.subTest(before):
+                self.assertEqual(len(new.compilers(before + step)[1]), 1)
+        self.assertEqual(len(new.compilers('          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"\n')[1]), 1)
+
+    def test_another_action_that_installs_a_compiler_is_refused(self):
+        for text in [
+            f"      - uses: actions-rust-lang/setup-rust-toolchain@{COMMIT} # v1.15.2\n",
+            f"      - uses: moonrepo/setup-rust@{COMMIT} # v1\n",
+            f"      - uses: a/b@{COMMIT} # v1\n        with:\n          toolchain: stable\n",
+            f"      - uses: a/b@{COMMIT} # v1\n        with:\n          channel: stable\n",
+            f"      - uses: a/b@{COMMIT} # v1\n        with: {{channel: stable}}\n",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(len(new.compilers(text)[1]), 1)
+
+    def test_a_step_folded_into_one_command_is_refused(self):
+        for text in [
+            "      - run: >-\n          rustup toolchain install\n          nightly\n",
+            "      - run: >\n          cargo test\n",
+            "      - run: rustup toolchain install\n          stable\n",
+            "      - name: x\n        run: rustup toolchain install\n          stable\n",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(len(new.fetched(text)[1]), 1)
+        for text in ["      - run: a\n      - run: b\n", "      - run: a\n        env:\n          B: c\n", "      - run: |\n          a\n", "        run: a\n        env:\n"]:
+            with self.subTest(text):
+                self.assertEqual(new.fetched(text)[1], [])
+
+    def test_a_compiler_without_one_version_is_refused(self):
+        for rest in ["", "        with:\n          targets: x\n          toolchain: 1.88.0\n", "        with: {toolchain: stable}\n", "        env:\n          toolchain: 1.88.0\n"]:
+            with self.subTest(rest):
+                self.assertTrue(new.compilers(self.USE + rest)[1])
+        for name in ["1.100", "1.10", "stable", "nightly", "beta", "1", "1.88.0 # x", "${{ matrix.rust }}", '"stable"']:
+            with self.subTest(name):
+                self.assertEqual(len(new.compilers(self.USE + f"        with:\n          toolchain: {name}\n")[1]), 1)
+
+    def test_a_step_asks_rustup_for_the_pinned_compiler_alone(self):
+        for step in ["rustup toolchain install", "rustup toolchain install   # what rust-toolchain.toml names", "cargo test"]:
+            self.assertEqual(new.fetched(f"      - run: {step}\n"), (set(), []), step)
+        for step in [
+            "rustup toolchain install stable",
+            "rustup toolchain install && rustup update",
+            "rustup update",
+            "rustup default stable",
+            "rustup override set nightly",
+            "rustup.exe update",
+            "rustup-init -y",
+            "cargo +stable build",
+            "cargo  +stable build",
+            'cargo "+stable" build',
+            "~/.cargo/bin/cargo +stable build",
+            "rustfmt +nightly --check x.rs",
+            "rustdoc +nightly x.rs",
+            "~/.cargo/bin/rustup default stable",
+            "$HOME/.cargo/bin/rustup update stable",
+            '"$CARGO_HOME/bin/rustup" update',
+            "rustc +nightly x.rs",
+            "RUSTUP_TOOLCHAIN=stable cargo build",
+            "echo RUSTUP_TOOLCHAIN=stable >> $GITHUB_ENV",
+        ]:
+            with self.subTest(step):
+                self.assertEqual(len(new.fetched(f"      - run: {step}\n")[1]), 1)
+        self.assertEqual(len(new.fetched("    env:\n      RUSTUP_TOOLCHAIN: stable\n")[1]), 1)
+
+    def test_the_compilers_of_the_files_are_read(self):
+        files = {
+            "rust-toolchain.toml": '[toolchain]\nchannel = "1.100.1"\ntargets = ["x"]\n',
+            "fuzz/rust-toolchain.toml": '[toolchain]\nchannel = "nightly-2026-11-25"\n',
+            "Cargo.toml": '[workspace.package]\nrust-version = "1.88"\n',
+            "crates/a/Cargo.toml": '[package]\nrust-version = "1.90"\n',
+            "crates/b/Cargo.toml": "[package]\nrust-version.workspace = true\n",
+            "README.md": "x",
+        }
+        self.assertEqual(new.repository_compilers(list(files), files.get), ({"1.100.1", "nightly-2026-11-25", "1.88", "1.90"}, []))
+
+    def test_files_that_name_no_one_compiler_are_refused(self):
+        good = '[toolchain]\nchannel = "1.100.1"\n'
+        for path, text in [
+            ("rust-toolchain", "1.100.1"),
+            ("fuzz/rust-toolchain", good),
+            ("a/rust-toolchain.toml", '[toolchain]\nchannel = "stable"\n'),
+            ("a/rust-toolchain.toml", '[toolchain]\npath = "x"\n'),
+            ("a/rust-toolchain.toml", good + 'path = "x"\n'),
+            ("a/rust-toolchain.toml", ""),
+            ("a/rust-toolchain.toml", "[toolchain"),
+            ("a/rust-toolchain.toml", '[toolchain]\nchannel = "1.100"\n'),
+            ("a/Cargo.toml", '[package]\nrust-version = "stable"\n'),
+            ("a/Cargo.toml", "[package]\nrust-version = 1.88\n"),
+        ]:
+            with self.subTest(path=path, text=text):
+                files = {"rust-toolchain.toml": good, path: text}
+                self.assertEqual(len(new.repository_compilers(list(files), files.get)[1]), 1)
+        self.assertEqual(len(new.repository_compilers([], None)[1]), 1)
+
+    def test_a_compiler_is_as_old_as_rusts_own_list_says(self):
+        def rust(version, asked, said="1.101.0 (4fe83d837 2026-12-22)"):
+            def ask(url):
+                self.assertEqual(url, f"https://static.rust-lang.org/dist/{asked}.toml")
+                return f'manifest-version = "2"\ndate = "2026-12-24"\n[pkg.rustc]\nversion = "{said}"\n'
+
+            return new.rust_times(version, ask)
+
+        times = rust("1.101.0", "channel-rust-1.101.0")
+        self.assertIn("1.5 days ago", new.too_new(times, NOW))
+        self.assertIn("days ago", new.too_new(times, datetime(2026, 12, 31, 14, tzinfo=timezone.utc)))
+        self.assertIsNone(new.too_new(times, datetime(2027, 1, 1, tzinfo=timezone.utc)))
+        rust("1.101", "channel-rust-1.101")
+        rust("nightly-2026-12-24", "2026-12-24/channel-rust-nightly", "1.103.0-nightly (x)")
+        for version in ["1.100.0", "1.10", "1.101.1"]:
+            with self.assertRaises(ValueError):
+                rust(version, f"channel-rust-{version}")
+
+
+class Whole(unittest.TestCase):
+    """What main() does with what the rest says, the network left out."""
+
+    def said(self, **instead):
+        old = {name: mock.Mock(return_value=[OLD]) for name in ["cargo_times", "release_times", "python_times", "rust_times"]}
+        old |= {"action_problem": mock.Mock(return_value=None), "not_known": mock.Mock(return_value=None)}
+        out = io.StringIO()
+        with mock.patch.multiple(new, **(old | instead)), contextlib.redirect_stdout(out):
+            code = new.main()
+        return code, out.getvalue()
+
+    def test_nothing_is_said_of_what_is_old(self):
+        code, said = self.said()
+        self.assertEqual(code, 0, said)
+
+    def test_the_age_of_each_compiler_is_asked(self):
+        code, said = self.said(rust_times=lambda version: [f"{datetime.now(timezone.utc):%Y-%m-%dT00:00:00Z}"])
+        self.assertEqual(code, 1)
+        pinned = new.pinned_compiler((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))
+        nightly = new.pinned_compiler((ROOT / "fuzz/rust-toolchain.toml").read_text(encoding="utf-8"))
+        for version in [pinned, nightly, "1.88", "1.90"]:
+            self.assertIn(f"rust:{version}: published", said)
+        # And one that a workflow alone names.
+        self.assertIn("rust:1.2.3: published", self.said(compilers=lambda text: ({"1.2.3"}, []), rust_times=lambda version: [f"{datetime.now(timezone.utc):%Y-%m-%dT00:00:00Z}"])[1])
+
+    def test_what_is_refused_is_said(self):
+        for name, instead in [("compilers", lambda text: (set(), ["refused so"])), ("fetched", lambda text, workflow: (set(), ["refused so"])), ("repository_compilers", lambda files, read: (set(), ["refused so"]))]:
+            with self.subTest(name):
+                code, said = self.said(**{name: instead})
+                self.assertEqual(code, 1)
+                self.assertIn("refused so", said)
 
 
 class Ages(unittest.TestCase):
@@ -280,6 +443,7 @@ class Files(unittest.TestCase):
             return new.exceptions(json.dumps([{"version": version, "repairs": repairs}]))
 
         self.assertEqual(listed(f"action:a/b@{COMMIT}"), {f"action:a/b@{COMMIT}"})
+        self.assertEqual(listed("rust:1.101.1", "CVE-2026-0001"), {"rust:1.101.1"})
         self.assertEqual(listed("cargo:tokio@1.55.1"), set())  # new-versions.mjs's
         with self.assertRaises(ValueError):
             listed("pypi:one@1.0", "because")

@@ -177,7 +177,7 @@ test('the two locks agree on what both have', () => {
 });
 
 test('a repair of an action, a tool or a Python package may be listed too', () => {
-  for (const version of [`action:owner/name@${'a1'.repeat(20)}`, 'tool:cargo-fuzz@0.13.2', 'tool:owner/name@v1.2.3', 'pypi:pyyaml@6.0']) {
+  for (const version of [`action:owner/name@${'a1'.repeat(20)}`, 'tool:cargo-fuzz@0.13.2', 'tool:owner/name@v1.2.3', 'pypi:pyyaml@6.0', 'rust:1.101.1']) {
     assert.deepEqual([...exceptions(JSON.stringify([{ version, repairs: 'CVE-2026-0001' }]))], [version]);
     assert.throws(() => exceptions(JSON.stringify([{ version, repairs: 'new' }])));
   }
