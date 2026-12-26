@@ -7,7 +7,7 @@ import type { TextOutcome } from '../properties/textDraft';
 import type { DocumentState, EditShown } from './documentState';
 
 /** What an edit is of, which says how it is shown and, refused, what the status says of it. */
-export type EditKind = 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | 'location' | 'proposal' | TextField;
+export type EditKind = 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | 'location' | 'proposal' | 'relink' | TextField;
 
 export interface Edits {
   /** The core once it has started. */

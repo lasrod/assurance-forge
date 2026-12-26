@@ -1003,7 +1003,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       } else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
       else if (what === 'glossary') say({ kind: 'glossaryChanged' });
       else if (what === 'location') say({ kind: 'locationChanged' });
-      else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') say({ kind: 'textChanged', field: what });
+      else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore' && what !== 'relink') say({ kind: 'textChanged', field: what });
       return 'applied';
     },
     [showRelayout, readProblems, refreshRecent, setOutline],
@@ -1175,6 +1175,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // The browser cannot tell whether the download was kept (S7). A save
       // to another folder lists the references it rewrote (SF8).
       setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null, relinked: result.relinked, review: result.review });
+      refreshRecent(on);
+      // References rewritten for another folder are a change of the case the
+      // core made with the save (SF8), Save As… or a Save that asked where:
+      // taken as an edit applied, so the next edit and the next save are of
+      // it (#1745). The status line keeps what the save said, unless the
+      // case cannot be drawn.
+      if (result.revision > revision) {
+        const made = result.revision;
+        await edit(async () => ({ result: 'applied', revision: made, element: null, created: [], changed: [], deleted: [] }), 'relink', null, null, () => undefined);
+        return true;
+      }
       // Saved elsewhere, a relative reference names another file: the
       // desktop forgets the linked files read, and the away elements that
       // read through to them are drawn again (SF3).
@@ -1185,10 +1196,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       } catch {
         // The next edit's answer brings it.
       }
-      refreshRecent(on);
       return true;
     },
-    [fileName, history, refreshRecent, relinked, reviewAsked, revisionApplied],
+    [edit, fileName, history, refreshRecent, relinked, reviewAsked, revisionApplied],
   );
 
   /**

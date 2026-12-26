@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 //
-// What the page holds after a change it has not drawn yet (#1744).
+// What the page holds after a change it has not drawn yet (#1744), and after
+// a save that changed the case (#1745).
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -160,4 +161,47 @@ describe('an edit whose diagram waits for its fonts (#1744)', () => {
     // The next edit is made of what is on screen, and is not refused.
     expect((await edit()).now).toBe('applied');
   });
+});
+
+describe('a save that rewrote the references of the case (#1745)', () => {
+  const relinked = [{ from: 'brakes.sacm', to: '../brakes.sacm' }];
+  beforeEach(() => {
+    saving = () => {
+      revision += 1;
+      savedAt = revision;
+      return { result: 'saved', revision, name: 'case.sacm', relinked };
+    };
+  });
+  const plain = () => {
+    savedAt = revision;
+    return { result: 'saved', revision, name: 'case.sacm' } as const;
+  };
+
+  // Save opens the dialog too, for a recovery copy restored over a file changed since (R6).
+  for (const as of [true, false]) {
+    it(`${as ? 'Save As' : 'a Save that asks where'} shows the case it made, which can be saved again`, async () => {
+      await edit();
+      let saved = false;
+      await act(async () => {
+        saved = await doc.save(as);
+      });
+      await settle();
+      expect(saved).toBe(true);
+      expect(doc.diagram?.revision).toBe(3);
+      expect(doc.packages).toEqual([{ id: 'P', name: 'at 3' }]);
+      expect(doc.problems?.revision).toBe(3);
+      expect(doc.history).toMatchObject({ revision: 3, modified: false, canUndo: true });
+      // Still what the status line says, with no Undo of its own.
+      expect(doc.state).toMatchObject({ kind: 'saved', relinked });
+      expect(doc.state.made).toBeUndefined();
+
+      saving = plain;
+      expect((await edit()).now).toBe('applied');
+      await act(async () => {
+        saved = await doc.save(false);
+      });
+      expect(save).toHaveBeenLastCalledWith('case.sacm', 4, 0);
+      expect(saved).toBe(true);
+    });
+  }
 });
