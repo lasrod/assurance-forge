@@ -484,7 +484,7 @@ Built:
 
 - one entry added, replaced and taken out of a JSON and a TOML settings file, every other byte, comment and line end kept, and a file not as expected left alone
 - the settings copied first and written whole, an entry changed since the user saw it refused
-- Claude Code's own `claude mcp add` and `remove`, no shell, judged by its settings and not its answer, the old entry kept in a file and put back where adding fails, or said to be lost (`tests/claude_code.rs`, a stand-in for `claude`); tried with Claude Code itself on Windows on 24 December 2026
+- Claude Code's own `claude mcp add` and `remove`, no shell, judged by its settings and not its answer, the old entry kept in a file and put back where adding fails, or said to be lost; one that holds more than a program and its arguments is never put on a command line, so it is left in that file and said so (#1742, `tests/claude_code.rs`, a stand-in for `claude`); tried with Claude Code itself on Windows on 24 December 2026
 - our bundle in Claude Desktop and our plugin in Claude Code found, with an entry beside them that runs twice
 - every tool that starts the program's own af-mcp disconnected as it is uninstalled, one that starts another left (`disconnect_all`, `crates/af-connect-app/tests/disconnect.rs`)
 

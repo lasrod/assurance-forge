@@ -11,7 +11,10 @@
 //! - **Claude Code** keeps its settings in a file its running sessions
 //!   write all the time, so that file is only read: `claude mcp add` and
 //!   `claude mcp remove`, its own commands, make the change. The entry
-//!   that goes is kept in a file beside it first.
+//!   that goes is kept in a file beside it first. Where the change fails
+//!   it is put back by a command too, unless it holds more than a program
+//!   and its arguments: that can be a key, which other programs could read
+//!   on the command line, so the user is told where the file is instead.
 //!
 //! An entry already there is replaced only when it is the one the user was
 //! shown ([`Refused::Changed`] otherwise).
@@ -129,7 +132,8 @@ pub enum Refused {
     /// put back.
     Command,
     /// Claude Code's own command took the entry out, and neither the new
-    /// one nor it could be put in: what it held is in the copy.
+    /// one nor it could be put in, or it holds what may be a key and was not
+    /// put on a command line (#1742): what it held is in the copy.
     Lost,
     /// It was written, and the settings are something else again: the tool
     /// wrote its own over it.
@@ -356,7 +360,7 @@ fn apply(
     // writes again: so it leaves no copy the user was not told of.
     let only_ours = program.is_none()
         && old.as_ref().is_some_and(|old| {
-            same_program(&old.command, af_mcp) && old.args.is_empty() && old.more().is_empty()
+            same_program(&old.command, af_mcp) && old.args.is_empty() && old.plain()
         });
     // A path that is not text would be written as another.
     let program = program
@@ -391,7 +395,8 @@ fn apply(
 
 /// Claude Code's own commands, judged by what its settings then hold, not
 /// by what they answer. The entry that goes is kept in a file first; where
-/// the change did not come about it is put back, and that file goes.
+/// the change did not come about it is put back, and that file goes; one
+/// that may hold a key is not put back, and its file stays ([`Entry::plain`]).
 fn claude_code(
     places: &Places,
     file: &Path,
@@ -426,6 +431,10 @@ fn claude_code(
     let is_back =
         |now: &Result<Option<Entry>, Refused>| matches!(now, Ok(Some(now)) if now.holds(old));
     if !is_back(&now) {
+        // Its copy is there: only a plain entry goes without one.
+        if !old.plain() {
+            return Err(Refused::Lost);
+        }
         if matches!(now, Ok(Some(_))) {
             run::remove(&claude, places);
         }
@@ -488,6 +497,26 @@ impl Entry {
             })
             .map(|(key, _)| key.clone())
             .collect()
+    }
+
+    /// Whether it is a program and its arguments and nothing else, in the
+    /// form Claude Code writes: what its tool puts on a command line itself
+    /// when it starts it. Anything else, an `env`, `headers`, an address or
+    /// a field not known here, can be a key.
+    fn plain(&self) -> bool {
+        let absent_or = |key: &str, known: fn(&Value) -> bool| {
+            self.value
+                .get(key)
+                .is_none_or(|value| value.is_null() || known(value))
+        };
+        self.more().is_empty()
+            && self.value.get("command").is_some_and(Value::is_string)
+            && absent_or("url", |_| false)
+            && absent_or("type", |kind| kind == "stdio")
+            && absent_or("args", |args| {
+                args.as_array()
+                    .is_some_and(|args| args.iter().all(Value::is_string))
+            })
     }
 
     /// Whether it has all that `other` has; Claude Code may add to it.

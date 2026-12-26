@@ -16,6 +16,7 @@ fn main() {
     connects_replaces_and_disconnects();
     puts_the_old_server_back();
     says_when_the_old_server_is_lost();
+    puts_no_key_on_a_command_line();
     println!("test result: ok. claude_code");
 }
 
@@ -26,6 +27,11 @@ fn claude(args: &[String]) -> i32 {
         serde_json::from_str(&std::fs::read_to_string(file).unwrap_or_default())
             .unwrap_or_else(|_| json!({}));
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    // What another program could read of this command line.
+    let said = std::fs::read_to_string("command-lines").unwrap_or_default();
+    if std::fs::write("command-lines", format!("{said}{}\n", words.join(" "))).is_err() {
+        return 1;
+    }
     let servers = &mut settings["mcpServers"];
     if servers.is_null() {
         *servers = json!({});
@@ -131,7 +137,7 @@ fn connects_replaces_and_disconnects() {
 }
 
 fn old_server() -> Value {
-    json!({ NAME: {"type": "stdio", "command": "old", "args": ["-x"], "env": {"A": "1"}} })
+    json!({ NAME: {"type": "stdio", "command": "old", "args": ["-x"], "env": {}} })
 }
 
 /// Replaced while `claude` does as `faults` name: what came of it.
@@ -175,4 +181,35 @@ fn says_when_the_old_server_is_lost() {
         Err(Refused::Lost)
     );
     assert_eq!(copies(&user), 1, "what it held is kept");
+}
+
+/// #1742: an entry that holds what may be a key is not put back by a
+/// command, which other programs could read; it is in its copy, and said.
+fn puts_no_key_on_a_command_line() {
+    for old in [
+        json!({"type": "stdio", "command": "old", "args": [], "env": {"KEY": "s3cret"}}),
+        json!({"type": "http", "url": "https://old.example/mcp", "headers": {"Authorization": "s3cret"}}),
+        json!({"type": "http", "url": "https://old.example/mcp?key=s3cret"}),
+        json!({"command": "old", "url": "https://old.example/mcp?key=s3cret"}),
+        json!({"command": "old", "type": "s3cret"}),
+        json!({"command": "old", "args": [{"key": "s3cret"}]}),
+        json!({"command": "old", "a field of a later version": "s3cret"}),
+    ] {
+        for fault in ["add-fails", "add-does-nothing"] {
+            let user = User::new("key", &json!({ "mcpServers": { NAME: old } }));
+            let copy = look(Tool::ClaudeCode, &user.places, Path::new("/new/af-mcp")).copy;
+            assert_eq!(replaced(&user, &[fault]), Err(Refused::Lost), "{old}");
+            let said = std::fs::read_to_string(user.root.join("command-lines"))
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                said.contains("remove") && !said.contains("s3cret"),
+                "{said}"
+            );
+            // Whole, where the user was told it would be.
+            let kept =
+                std::fs::read_to_string(copy.unwrap_or_default()).unwrap_or_else(|e| panic!("{e}"));
+            let kept: Value = serde_json::from_str(&kept).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(kept, json!({ "mcpServers": { NAME: old } }));
+        }
+    }
 }
