@@ -1638,7 +1638,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           const said = keepSaid(kept, notKeptSaid.current, request === latest.current);
           if (said === null) return;
           if (said.kind === 'recoveryNotKept') notKeptSaid.current = true;
-          setState(said);
+          setState(said.kind === 'recoveryEarlierSetAside' && core.saveAs === null ? { ...said, inBrowser: true } : said);
         },
         () => undefined,
       );

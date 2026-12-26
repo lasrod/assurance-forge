@@ -381,7 +381,8 @@ pub enum KeepResult {
     /// The copy is written, after the copy an earlier session left beside
     /// the file, that file's own unsaved work, was set aside whole as
     /// `recovery.earlier-<time>.json` (#1062), which the status says
-    /// (#1088). The desktop's alone: the browser meets no other file's copy.
+    /// (#1088). In the browser, after the copy it could not read when the
+    /// file was opened was read and set aside in its storage (#1747).
     SetAside,
     /// There are no changes that are not saved: the copy is removed, or there
     /// was none.

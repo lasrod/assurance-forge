@@ -606,6 +606,7 @@ export async function createWasmCore(
       found: worker('recoveryFound'),
       restore: worker('recoveryRestore'),
       discard: worker('recoveryDiscard'),
+      next: worker('recoveryNext'),
       keep: worker('recoveryKeep'),
     },
     // So is the report the case's Save hands over (SG5).

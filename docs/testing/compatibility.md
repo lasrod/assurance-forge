@@ -56,6 +56,7 @@ that release fails. The change then says what a user does, here and under
 | What would be written does not read back the same | As it was | Told (AF-SAVE-003) | S1 of [saving](../roadmap/milestone-2-save.md) |
 | The case is saved, and then its review cannot be | The case is new, the report as it was | Told; the review still not saved, and in the recovery copy | `a_report_refused_after_the_case_leaves_the_case_saved_and_the_review_not` (af-desktop) |
 | The recovery copy cannot be written | | Told (AF-RECOVER-004) | `a_save_whose_new_copy_cannot_be_written_leaves_no_older_copy` (af-desktop); `webRecovery.test.ts` for a browser whose storage is full |
+| The browser's storage fails as the recovery copy is read | | The copy read again, else told (AF-RECOVER-010); it is kept, and offered later | `webRecovery.test.ts`; `ui/e2e/recovery.spec.ts` |
 
 **In a browser** a save is a download, and the page is not told whether it
 reached the disk. The case counts as saved once it is handed over; the review

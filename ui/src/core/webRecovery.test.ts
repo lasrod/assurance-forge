@@ -8,7 +8,7 @@ const at = (name: string, caseDigest: string | null) => `${name}|${caseDigest ??
 function memory() {
   const copies = new Map<string, string>();
   const reports = new Map<string, HandedReport>();
-  const aside: { name: string; copy: string; at: number }[] = [];
+  const aside: { name: string; copy: string; at: number; earlier: boolean }[] = [];
   const store: RecoveryStore = {
     getReport: async (name, caseDigest) => reports.get(at(name, caseDigest)),
     putReport: async (name, report) => void reports.set(at(name, report.caseDigest), report),
@@ -22,9 +22,20 @@ function memory() {
     get: async (name) => copies.get(name),
     put: async (name, copy) => void copies.set(name, copy),
     delete: async (name) => void copies.delete(name),
-    setAside: async (name, copy, at) => {
-      aside.push({ name, copy, at });
+    setAside: async (name, copy, at, earlier) => {
+      aside.push({ name, copy, at, earlier });
       copies.delete(name);
+    },
+    // Its time names each here.
+    earlier: async (name) =>
+      aside
+        .filter((each) => each.name === name && each.earlier)
+        .sort((a, b) => b.at - a.at)
+        .map(({ at, copy }) => ({ key: at, copy })),
+    deleteAside: async (key) => void aside.splice(aside.findIndex((each) => each.at === key), 1),
+    putBack: async (name, copy, key) => {
+      copies.set(name, copy);
+      await store.deleteAside(key);
     },
     probe: async () => undefined,
   };
@@ -451,7 +462,7 @@ describe('the browser recovery copies', () => {
     const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store, () => 9);
     expect(await recovery.found('a.sacm')).toEqual({ result: 'unreadable', code: 'AF-RECOVER-002' });
     expect(copies.has('a.sacm')).toBe(false);
-    expect(aside).toEqual([{ name: 'a.sacm', copy: 'from a later version', at: 9 }]);
+    expect(aside).toEqual([{ name: 'a.sacm', copy: 'from a later version', at: 9, earlier: false }]);
     expect(await recovery.found('a.sacm')).toBeNull();
   });
 
@@ -522,5 +533,124 @@ describe('the browser recovery copies', () => {
     // A file opened after it is looked for and kept again.
     expect(await recovery.found('a.sacm')).toBeNull();
     expect(await recovery.keep('a.sacm', 3)).toEqual({ result: 'kept' });
+  });
+
+  describe('a copy that cannot be read when the file opens (#1747)', () => {
+    /** A store that fails its next `reads` reads of a copy. */
+    function failing(reads: number) {
+      const kept = memory();
+      const fail = { reads };
+      const get = kept.store.get;
+      kept.store.get = async (name) => {
+        if (fail.reads > 0) {
+          fail.reads -= 1;
+          throw new Error('unknown error');
+        }
+        return get(name);
+      };
+      return { ...kept, fail };
+    }
+
+    it('is read again, and offered', async () => {
+      const { copies, store } = failing(1);
+      copies.set('a.sacm', 'ok crashed');
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+      expect(await recovery.found('a.sacm')).toMatchObject({ result: 'found' });
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'skipped' });
+      expect(copies.get('a.sacm')).toBe('ok crashed');
+    });
+
+    it('is said, and neither removed, saved over nor given up', async () => {
+      const { copies, store } = failing(Infinity);
+      copies.set('a.sacm', 'ok crashed');
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+      expect(await recovery.found('a.sacm')).toEqual({ result: 'unreadable', code: 'AF-RECOVER-010' });
+      expect(await recovery.next?.()).toBeNull();
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'skipped' });
+      await recovery.saved('a.sacm');
+      await recovery.saved('a.sacm', true);
+      await recovery.discard();
+      await recovery.giveUp();
+      expect(copies.get('a.sacm')).toBe('ok crashed');
+    });
+
+    it('keeps the changes made since once it is read and set aside, and offers it at the next open', async () => {
+      const { copies, aside, store, fail } = failing(3);
+      copies.set('a.sacm', 'ok crashed');
+      const state = { revision: 2, modified: true };
+      const { core, restored } = fakeCore(state);
+      const recovery = createWebRecovery(core, store, () => 7);
+      expect(await recovery.found('a.sacm')).toMatchObject({ code: 'AF-RECOVER-010' });
+      // Still not read: nothing is written in its place.
+      expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'refused', code: 'AF-RECOVER-004' });
+      expect(copies.get('a.sacm')).toBe('ok crashed');
+      expect(fail.reads).toBe(0);
+      expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'setAside' });
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 2');
+      expect(aside).toEqual([{ name: 'a.sacm', copy: 'ok crashed', at: 7, earlier: true }]);
+      expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'kept' });
+      state.modified = false;
+      await recovery.saved('a.sacm');
+      await recovery.giveUp();
+
+      expect(await recovery.found('b.sacm')).toBeNull();
+      expect(await recovery.next?.()).toBeNull();
+      expect(await recovery.found('a.sacm')).toBeNull();
+      expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+      // The same one while it is undecided, and left where it is by a close.
+      expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+      await recovery.giveUp();
+      expect(aside).toHaveLength(1);
+      await recovery.found('a.sacm');
+      await recovery.next?.();
+      expect(await recovery.restore()).toMatchObject({ result: 'applied' });
+      expect(restored).toEqual(['ok crashed']);
+      // The session's copy from then on.
+      expect(aside).toHaveLength(0);
+      expect(copies.get('a.sacm')).toBe('ok crashed');
+      expect(await recovery.next?.()).toBeNull();
+    });
+
+    it('set aside, goes alone when it is discarded, and the next is offered', async () => {
+      const { copies, aside, store } = memory();
+      aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true }, { name: 'a.sacm', copy: 'from a later version', at: 2, earlier: true }, { name: 'a.sacm', copy: 'ok newer', at: 3, earlier: true });
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+      expect(await recovery.found('a.sacm')).toBeNull();
+      expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+      await recovery.discard();
+      expect(aside.map((each) => each.at)).toEqual([1, 2]);
+      expect(await recovery.next?.()).toEqual({ result: 'unreadable', code: 'AF-RECOVER-002' });
+      expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+      await recovery.discard();
+      expect(await recovery.next?.()).toBeNull();
+      expect(aside.map((each) => each.at)).toEqual([2]);
+      expect(copies.size).toBe(0);
+    });
+
+    it('writes nothing for a file given up while the copy is read again', async () => {
+      const { copies, aside, store } = failing(2);
+      copies.set('a.sacm', 'ok crashed');
+      const recovery = createWebRecovery(fakeCore({ revision: 2, modified: true }).core, store);
+      await recovery.found('a.sacm');
+      const keeping = recovery.keep('a.sacm', 2);
+      await recovery.giveUp();
+      await keeping;
+      expect(copies.get('a.sacm')).toBe('ok crashed');
+      expect(aside).toEqual([]);
+    });
+
+    it('is not spoken of where the storage never answers, and the changes not kept are said', async () => {
+      const { store } = failing(Infinity);
+      const blocked = () => Promise.reject(new Error('blocked'));
+      store.probe = blocked;
+      store.put = blocked;
+      store.delete = blocked;
+      const state = { revision: 1, modified: false };
+      const recovery = createWebRecovery(fakeCore(state).core, store);
+      expect(await recovery.found('a.sacm')).toBeNull();
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'skipped' });
+      state.modified = true;
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'refused', code: 'AF-RECOVER-004' });
+    });
   });
 });

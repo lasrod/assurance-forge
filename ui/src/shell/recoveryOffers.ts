@@ -14,6 +14,9 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /** A copy there but not read just now: left where it is, offered again when the file is next opened (#1106). */
 export const RECOVER_NOT_READ = 'AF-RECOVER-007';
 
+/** The browser did not answer whether it holds a copy of the file (#1747): the place is held, and one there is offered at the next open. */
+export const RECOVER_NOT_KNOWN = 'AF-RECOVER-010';
+
 /** What the question shows of a copy found; `earlier` for one set aside by an earlier session. */
 export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, earlier: boolean): OfferedRecovery {
   return {
@@ -48,6 +51,8 @@ export function recoveryReason(code: string, t: T): string {
  * none.
  */
 export function unreadableSaid(codes: readonly string[], t: T): string | null {
+  // The browser's word alone: nothing else is looked for once it is said.
+  if (codes.includes(RECOVER_NOT_KNOWN)) return t('recoveryNotKnown');
   const setAside = codes.filter((code) => code !== RECOVER_NOT_READ);
   const notRead = codes.length - setAside.length;
   const first = setAside[0];

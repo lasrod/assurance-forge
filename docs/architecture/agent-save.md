@@ -121,7 +121,16 @@ are only in the recovery copy is an unsaved review.
   restored that cannot be put back as `recovery.json` (one is there) stays
   where it is, offered again at the next open. The browser keeps copies by
   the file's name and saves only under the name the file opened as, so it
-  never meets another file's copy, sets none aside, and has no `next`
+  never meets another file's copy. A copy it could not read when the file
+  was opened it treats as the desktop does its own (#1747,
+  `ui/src/core/webRecovery.ts`): it is read again after a moment, then said
+  (AF-RECOVER-010, as the browser cannot tell whether one is there), and no
+  keep, save, discard or close writes over it or removes it. Each keep reads
+  it again: not read, nothing is written and AF-RECOVER-004 is said once;
+  read, it is set aside in the same store, said as `SetAside`, and offered
+  at the next open by `next`. A storage that has never answered (a private
+  window, blocked site data) is not spoken of at each open: only changes
+  that cannot be kept are said, as R8 has it.
 
 **The questions the user answered** on 11 December 2026, each with the
 option proposed: (1) the save state's names, kept as built in #1056 (SG4);
