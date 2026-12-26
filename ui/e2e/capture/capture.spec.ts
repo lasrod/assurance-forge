@@ -64,7 +64,8 @@ async function workAt(page: Page, id: string) {
   const { diagram } = await hook(page);
   const node = diagram.nodes.find((candidate) => candidate.id === id);
   const identifier = node?.text.find((line) => line.role === 'identifier')?.text ?? id;
-  const item = page.getByRole('treeitem').filter({ hasText: identifier }).first();
+  // The navigator's own: the canvas has items for a screen reader, under it.
+  const item = page.getByRole('tree', { name: /^(?:Argument Navigator|論証ナビゲーター)$/ }).getByRole('treeitem').filter({ hasText: identifier }).first();
   if (await item.isVisible()) await item.click();
   else {
     // A narrow window shows the navigator as a tab: the node is clicked on the canvas.
