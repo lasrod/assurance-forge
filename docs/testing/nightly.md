@@ -281,7 +281,8 @@ what it did.
 # What it would do, and whether everything it needs is here. Builds nothing.
 powershell -File scripts\nightly\run.ps1 -DryRun
 
-# A run now, by hand (hours). -Ref tests another branch of origin;
+# A run now, by hand (hours). -Ref tests another branch of origin, which
+# posts nothing when its copy of the script is another one;
 # -Skip leaves steps out; -NoIssue keeps it off GitHub.
 powershell -File scripts\nightly\run.ps1 -Ref main -Skip deny -NoIssue
 

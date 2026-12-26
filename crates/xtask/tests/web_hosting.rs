@@ -267,7 +267,7 @@ const REVIEWED: [(&str, &str); 2] = [
     ),
     (
         RELEASE,
-        "514b1aa7d9b18c4d6b549e798d9a3bf494789840af560ca27ae94257923cc777",
+        "2aaab005d6ac5833f34293c70f9fc4e63a97fcd89037de5328698eeef797250e",
     ),
 ];
 

@@ -562,14 +562,17 @@ jobs:
         run: |
           # The latest run of each on the commit's push to main: only
           # completed/success passes. One not finished, or not read, is
-          # asked for again until 105 minutes after the first.
+          # asked for again until 105 minutes after the first; one not there
+          # for five minutes, as GitHub makes it soon after the push.
           until=$((SECONDS + 6300))
+          there=$((SECONDS + 300))
           passed=true
           for workflow in ci.yml security.yml; do
             while true; do
               result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
                 --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end') || result=unread
-              case "$result" in completed/* | none) break ;; esac
+              case "$result" in completed/*) break ;; esac
+              if [ "$result" = none ] && [ "$SECONDS" -ge "$there" ]; then break; fi
               [ "$SECONDS" -lt "$until" ] || break
               echo "$workflow on $GITHUB_SHA: $result; asked again in a minute"
               sleep 60

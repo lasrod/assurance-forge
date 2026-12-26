@@ -50,6 +50,9 @@ if (-not (Test-Path (Join-Path $Checkout '.git'))) {
     # run.ps1 resets and cleans a checkout these scripts made, and no other.
     Set-Content -Encoding ASCII (Join-Path $Checkout '.git\af-nightly') 'Made by scripts/nightly/register.ps1; run.ps1 resets and cleans it.'
 }
+if (-not (Test-Path -LiteralPath (Join-Path $Checkout '.git\af-nightly'))) {
+    throw "These scripts did not make $Checkout, so run.ps1 would refuse it. Give another -Checkout, or, if it holds nothing of yours, delete it."
+}
 $script = Join-Path $Checkout 'scripts\nightly\run.ps1'
 if (-not (Test-Path $script)) {
     # Until the scripts are on main, the checkout's main has none: the first

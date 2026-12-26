@@ -339,7 +339,8 @@ def exceptions(text: str) -> set[str]:
 # seconds: GitHub's file server has been away for longer than ten (#1785).
 WAITS = (3, 7, 15, 30, 60)
 # Nobody is waited for later than this after the first that did not answer, so
-# that a server that stays away fails the check and not the job's time limit.
+# that a server that stays away fails the check and not the time limit of the
+# job (10 minutes, security.yml). A request itself is given half a minute.
 PATIENCE = 300
 _first_wait: list[float] = []
 
@@ -366,7 +367,7 @@ def ask(url: str, missing_is_none: bool = False):
         headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
     for attempt in count():
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as answer:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as answer:
                 text = answer.read().decode("utf-8")
             if url.startswith(RUST_FILES):
                 return text

@@ -289,7 +289,7 @@ function Show-Plan {
     Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers, waits $($ExpectMs / 1000) s, tests $($TestMs / 1000) s; ports $E2ePort (and $($E2ePort + 13), its headers server), $CapturePort; $TotalMinutes minutes in all"
     Write-Host ''
     Write-Host 'Steps'
-    $cloneLine = if (Test-Path (Join-Path $Checkout '.git')) { 'git fetch' } else { "git clone https://github.com/$Repository.git, then git fetch" }
+    $cloneLine = if (Test-Path (Join-Path $Checkout '.git')) { 'git fetch' } else { "made anew, then git fetch of https://github.com/$Repository.git" }
     Write-Host ("  {0,-11} {1,4} min  {2}" -f 'checkout', 15, "$cloneLine; checkout --detach origin/$Ref; clean -ffdx (but ui/node_modules); the SCCG submodule")
     foreach ($step in (Get-Steps)) {
         $what = if ($step.Command) { $step.Command } else { $step.Title }
@@ -316,14 +316,14 @@ function Show-Plan {
     $deny = Test-Tool 'cargo-deny'
     Show-Check 'cargo-deny' $deny $(if ($deny) { (Get-Native 'cargo-deny' @('--version')).Out } else { 'the deny step is skipped' }) $false
     $claude = Test-Tool 'claude'
-    $claudeDetail = 'the agent step is skipped'
+    $claudeDetail = if ($BeforeRelease) { 'not found: the agent step would fail' } else { 'the agent step is skipped' }
     if ($claude) {
         $auth = (Get-Native 'claude' @('auth', 'status')).Out
         $signedIn = $auth -match '"loggedIn":\s*true'
         $claudeDetail = "$((Get-Native 'claude' @('--version')).Out); $(if ($signedIn) { 'signed in' } else { 'NOT signed in' })"
         $claude = $signedIn
     }
-    Show-Check 'claude' $claude $claudeDetail $false
+    Show-Check 'claude' $claude $claudeDetail ([bool]$BeforeRelease)
     $ghAuth = (Get-Native 'gh' @('auth', 'status')).Code -eq 0
     Show-Check 'gh auth' $ghAuth $(if ($ghAuth) { 'signed in' } else { 'gh auth login: no issue can be opened' })
     $freeAt = if (Test-Path $Checkout) { $Checkout } else { Split-Path $Checkout -Parent }
@@ -393,8 +393,14 @@ if (-not $Relaunched) {
     } else {
         $code = 0
         if (-not (Test-Path (Join-Path $Checkout '.git'))) {
-            $code = Invoke-Logged "git clone https://github.com/$Repository.git `"$Checkout`"" (Join-Path $LogDir 'clone.log') 15 (Split-Path $Checkout -Parent)
-            if ($code -eq 0) { Write-Utf8 $MadeHere "Made by scripts/nightly/run.ps1, which resets and cleans it.`r`n" }
+            if ((Test-Path $Checkout) -and @(Get-ChildItem -Force $Checkout).Count -gt 0) {
+                $code = "nothing: $Checkout is there and is no checkout"
+            } else {
+                # Marked before anything is fetched, so that a run stopped
+                # half way does not leave a folder the next one refuses.
+                $code = Invoke-Logged "git init `"$Checkout`" && git -C `"$Checkout`" remote add origin https://github.com/$Repository.git" (Join-Path $LogDir 'make.log') 2 (Split-Path $Checkout -Parent)
+                if ($code -eq 0) { Write-Utf8 $MadeHere "Made by scripts/nightly/run.ps1, which resets and cleans it.`r`n" }
+            }
         }
         if ($code -eq 0) {
             $code = Invoke-Logged ("git fetch --prune origin && git checkout --force --detach origin/$Ref && git clean -ffdx -e ui/node_modules && " +
@@ -427,6 +433,9 @@ if (-not $Relaunched) {
             elseif ($value -is [array]) { $passOn += "-$key"; $passOn += ($value -join ',') }
             else { $passOn += "-$key"; $passOn += "$value" }
         }
+        # Another branch's copy may be from before the text posted held no
+        # detail (#1759): it posts nothing.
+        if ($Ref -ne 'main' -and -not $NoIssue) { $passOn += '-NoIssue' }
         # Windows PowerShell 5.1 by its own path: $PSHOME has no powershell.exe
         # when a run by hand was started from PowerShell 7.
         & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @passOn
@@ -455,6 +464,7 @@ foreach ($step in (Get-Steps)) {
     if (-not $checkoutPassed) { $outcome = @{ Result = 'skipped'; Detail = 'not run: the checkout failed' } }
     elseif ($Skip -contains $step.Name) { $outcome = @{ Result = 'skipped'; Detail = 'not run: -Skip' } }
     elseif ($blocked.Count -gt 0) { $outcome = @{ Result = 'skipped'; Detail = "not run: $($blocked -join ', ') did not pass" } }
+    elseif ($step.Name -eq 'budgets' -and $Skip -contains 'verify') { $outcome = @{ Result = 'skipped'; Detail = 'not run: -Skip verify' } }
     # Before a release nothing else runs these: one that cannot be run fails.
     elseif ($reason) { $outcome = @{ Result = $(if ($BeforeRelease) { 'failed' } else { 'skipped' }); Detail = $reason } }
     # A check not run for want of time is a failure: the night did not check it.
