@@ -24,6 +24,27 @@ cargo +1.88 check --workspace --exclude af-desktop --all-targets
 cargo +1.90 check -p af-desktop --all-targets
 ```
 
+A version is taken in when it is seven days old (DE1 in
+[the threat model](../security/threat-model.md)); the check asks the
+registries. One that repairs a vulnerability may be newer: name it in
+`.github/new-versions.json` with the advisory it repairs, and take it out when
+the check says so.
+
+```bash
+node ui/scripts/new-versions.mjs
+```
+
+## Characters and files that are not text
+
+A character that is not shown or looks like another is written as an escape
+(`\u202E`), and a file that is not text is listed with its hash. The check reads
+what is staged:
+
+```bash
+python .github/scripts/hidden_characters.py           # the check
+python .github/scripts/hidden_characters.py --write   # after adding or changing a picture, a font or the like
+```
+
 ## The guidelines' catalogue
 
 A move of the SCCG submodule records its release: the command finds the tag
