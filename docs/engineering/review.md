@@ -65,9 +65,13 @@ python .github/scripts/codex_review.py             # the review, of what this br
 
 - **When:** once the change is ready and pushed, before it merges. After repairs that
   change more than what it found, once more.
-- **What is sent to OpenAI:** the change and the files it touches, and nothing else.
-  They are public already: the script asks GitHub, without an account, and stops
-  when the commit is not there.
+- **What is sent to OpenAI:** the commits' messages without their addresses, the
+  change and the files it touches, with Codex's own instructions. The script reads
+  them from a new copy of the public repository, made without an account, and
+  stops when the commit is not there. Codex would add the folder with the user's
+  name, the time zone and the names of its skills: that is turned off, and the
+  script asks Codex first what it would add, and stops when it is anything of the
+  computer.
   **Never the fix of a vulnerability that is not public yet**, nor anything of
   a user's.
 - **Who pays:** the maintainer's ChatGPT subscription, **never a key for OpenAI's

@@ -2,19 +2,20 @@
 
 import contextlib
 import io
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from codex_review import LARGEST_FILE, command, environment, is_public, is_subscription, line_of, newest, prompt, review_of
+from codex_review import LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, prompt, review_of
 
 
 class CodexReview(unittest.TestCase):
     def test_only_the_subscription_pays(self):
         self.assertTrue(is_subscription("Logged in using ChatGPT\n"))
-        self.assertTrue(is_subscription("WARNING: a word before\r\nLogged in using ChatGPT\r\n"))
-        for other in ("", "Not logged in", "Logged in using an API key - sk-***", "Logged in using ChatGPT and an API key", "Not Logged in using ChatGPT", "Logged in using ChatGPT\nLogged in using an API key - sk-***", "Logged in using ChatGPT\nLogged in using ChatGPT"):
+        self.assertTrue(is_subscription("Logged in using ChatGPT\r\n"))
+        for other in ("", "Not logged in", "Logged in using an API key - sk-***", "Logged in using ChatGPT and an API key", "Not Logged in using ChatGPT", "Logged in using ChatGPT\nLogged in using an API key - sk-***", "Logged in using ChatGPT\nAuthentication source: OPENAI_API_KEY"):
             self.assertFalse(is_subscription(other), other)
 
     def test_no_key_and_no_other_place_reaches_codex(self):
@@ -22,16 +23,37 @@ class CodexReview(unittest.TestCase):
         given = {**kept, "OPENAI_API_KEY": "k", "openai_base_url": "b", "CODEX_API_KEY": "k", "CODEX_ACCESS_TOKEN": "t", "AZURE_OPENAI_API_KEY": "k"}
         self.assertEqual(environment(given), kept)
 
-    def test_codex_is_given_no_tool(self):
+    def test_codex_is_told_what_it_may_not(self):
         parts = command("codex", "folder", "answer")
         # Named here again, so that one taken off the script's list is missed.
-        for tool in ("shell_tool", "unified_exec", "apps", "browser_use", "browser_use_external", "computer_use", "plugins", "view_image", "hooks"):
-            self.assertEqual(parts[parts.index(tool) - 1], "--disable")
+        for tool in ("shell_tool", "unified_exec", "apps", "browser_use", "browser_use_external", "computer_use", "plugins", "image_generation", "view_image", "tool_suggest", "multi_agent", "hooks"):
+            self.assertEqual(parts[parts.index(tool) - 1], "--disable", tool)
+        for setting in ("include_environment_context=false", "skills.include_instructions=false", "project_doc_max_bytes=0", 'approval_policy="never"', 'model_provider="openai"', 'forced_login_method="chatgpt"'):
+            self.assertEqual(parts[parts.index(setting) - 1], "--config", setting)
         for option, value in (("--sandbox", "read-only"), ("--web-search", "disabled"), ("--cd", "folder")):
             self.assertEqual(parts[parts.index(option) + 1], value)
-        self.assertIn("--ignore-user-config", parts)
-        self.assertIn('model_provider="openai"', parts)
-        self.assertIn('forced_login_method="chatgpt"', parts)
+        for option in ("--ignore-user-config", "--ephemeral", "--no-subagents"):
+            self.assertIn(option, parts)
+
+    def test_what_codex_would_add_of_this_computer_stops_it(self):
+        def rendered(*texts, tools=("exec",), nested="apply_patch"):
+            described = [{"name": name, "description": f"words\n### `{nested}`\nmore"} for name in tools]
+            return json.dumps([{"type": "additional_tools", "tools": [{"name": "functions", "tools": described}]}, {"type": "message", "content": [{"type": "input_text", "text": text} for text in texts]}])
+
+        def problems(here, elsewhere):
+            return addition_problems(here, elsewhere, "C:\\Users\\someone")
+
+        plain = rendered("You are Codex")
+        self.assertEqual(problems(plain, plain), [])
+        self.assertEqual(problems(rendered("You are Codex", "<tools>the user's servers</tools>"), plain), [])
+        for text in ("<skills_instructions>a skill", "always answer in verse"):
+            self.assertIn("of this computer", problems(rendered("You are Codex", text), plain)[0])
+        self.assertEqual(problems(rendered("You are Codex, and more"), rendered("You are Codex, and")), [])
+        self.assertIn("names this computer", problems(rendered("You are Codex, in C:/Users/someone"), plain)[0])
+        for text in ("in C:/Users/someone/a", "in c:\\users\\someone\\a", "<environment_context>"):
+            self.assertIn("names this computer", problems(rendered(text), rendered(text))[0])
+        for other in (rendered("You are Codex", tools=("exec", "shell")), rendered("You are Codex", nested="exec_command")):
+            self.assertIn("a tool not known", problems(other, other)[0])
 
     def test_the_newest_extension_is_taken(self):
         paths = [Path(f"openai.chatgpt-{version}-win32-x64/bin/windows-x86_64/codex.exe") for version in ("26.1218.9", "26.1218.51550", "26.999.60000")]
@@ -39,8 +61,8 @@ class CodexReview(unittest.TestCase):
         self.assertIsNone(newest([]))
 
     def test_the_change_and_its_files_are_sent(self):
-        sent = prompt("why", "+two", {"a.rs": b"one\ntwo", "big.rs": b"x" * (LARGEST_FILE + 1), "a.png": b"\0"})
-        for part in ("why", "+two", "===== a.rs =====\n1\tone\n2\ttwo", "big.rs: too large to be given whole", "a.png: not text"):
+        sent = prompt("why", "+two", {"a.rs": "one\ntwo", "big.rs": "x" * (LARGEST_FILE + 1)})
+        for part in ("why", "+two", "===== a.rs =====\n1\tone\n2\ttwo", "big.rs: too large to be given whole"):
             self.assertIn(part, sent)
         self.assertNotIn("xxx", sent)
 
@@ -57,9 +79,12 @@ class WhatIsSent(unittest.TestCase):
         subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", *arguments], cwd=self.root, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def commit(self, files, message):
-        for path, text in files.items():
+        for path, data in files.items():
+            if data is None:
+                (self.root / path).unlink()
+                continue
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / path).write_text(text, encoding="utf-8", newline="\n")
+            (self.root / path).write_bytes(data if isinstance(data, bytes) else data.encode())
         self.git("add", "--all")
         self.git("commit", "--quiet", "--message", message)
         return line_of("rev-parse", "HEAD", root=self.root)
@@ -70,8 +95,23 @@ class WhatIsSent(unittest.TestCase):
             return review_of(self.base, commit, root=self.root), said.getvalue()
 
     def test_a_text_git_shows_no_change_of_is_sent(self):
-        sent, _ = self.sent(self.commit({".gitattributes": "*.rs -diff\n", "a.rs": "fn changed() {}\n"}, "second"))
-        self.assertIn("1\tfn changed() {}", sent)
+        self.base = self.commit({"gone.rs": "fn gone() {}\n", "big.rs": "x\n" * LARGEST_FILE}, "before")
+        sent, _ = self.sent(self.commit({".gitattributes": "*.rs -diff\n", "a.rs": "fn changed() {}\n", "gone.rs": None, "big.rs": "x\n" * LARGEST_FILE + "fn grown() {}\n"}, "second"))
+        for part in ("1\tfn changed() {}", "-fn gone() {}", "+fn grown() {}"):
+            self.assertIn(part, sent)
+
+    def test_what_is_not_text_is_named_and_not_sent(self):
+        sent, said = self.sent(self.commit({"a.txt": b"private caf\xe9\n", "b.bin": b"\0private", "a.rs": "fn b() {}\n"}, "bytes"))
+        self.assertNotIn("private", sent)
+        self.assertIn("(not text): a.txt, b.bin", sent)
+        self.assertIn("a.txt, b.bin", said)
+
+    def test_no_address_of_a_message_is_sent(self):
+        message = "Why it changes\n\nAsked by someone@example.com.\n\nSigned-off-by: A Name <a@example.com>\nCo-authored-by: B <b@example.com>"
+        sent, _ = self.sent(self.commit({"a.rs": "fn b() {}\n"}, message))
+        self.assertIn("Why it changes", sent)
+        for part in ("example.com", "A Name"):
+            self.assertNotIn(part, sent)
 
     def test_any_name_is_read(self):
         names = ("\u65e5\u672c \u8a9e.md", "a[1].md", "a b.md")
@@ -84,22 +124,6 @@ class WhatIsSent(unittest.TestCase):
         self.assertNotIn("locked", sent)
         self.assertIn("not given to you (made from other files, or recorded): Cargo.lock", sent)
         self.assertIn("Cargo.lock", said)
-
-    def test_a_local_replacement_is_not_sent(self):
-        public = self.commit({"a.rs": "fn public() {}\n"}, "public")
-        private = self.commit({"a.rs": "fn private() {}\n"}, "private")
-        self.git("replace", public, private)
-        sent, _ = self.sent(public)
-        self.assertIn("fn public", sent)
-        self.assertNotIn("private", sent)
-
-    def test_only_what_a_public_branch_has_is_public(self):
-        pushed = self.commit({"a.rs": "fn pushed() {}\n"}, "pushed")
-        ahead = self.commit({"a.rs": "fn ahead() {}\n"}, "ahead")
-        self.assertTrue(is_public(self.base, {"feature": pushed}, root=self.root))
-        self.assertTrue(is_public(pushed, {"feature": pushed}, root=self.root))
-        for branches in ({"feature": pushed}, {}, {"feature": "0" * 40}):
-            self.assertFalse(is_public(ahead, branches, root=self.root))
 
 
 if __name__ == "__main__":
