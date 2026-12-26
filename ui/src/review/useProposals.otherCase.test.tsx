@@ -310,6 +310,20 @@ describe('while the core may be given another file', () => {
         expect(told).toEqual(stays ? made.map((each) => `first.sacm: ${each}`) : []);
       });
     }
+    it(`the one shown, decided while it is open, is ${stays ? 'closed and decided once' : 'left when'} ${outcome}`, async () => {
+      for (const [, decide, made] of [decisions[0], decisions[2]]) {
+        if (doc.fileName !== 'first.sacm') await open('first.sacm');
+        await preview('P1');
+        told = [];
+        await act(async () => way());
+        await act(async () => decide());
+        await settle();
+        expect(told).toEqual([]);
+        await act(async () => ends());
+        await settle();
+        expect(told).toEqual(stays ? ['first.sacm: close', ...made.map((each) => `first.sacm: ${each}`)] : []);
+      }
+    });
     it(`the one shown, closed to be decided, is ${stays ? 'decided once' : 'left when'} ${outcome}`, async () => {
       for (const [, decide, made] of [decisions[0], decisions[2]]) {
         if (doc.fileName !== 'first.sacm') await open('first.sacm');

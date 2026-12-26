@@ -287,6 +287,7 @@ export function useProposals({
   /** Rejects `id`, and `those` built on it; answers what was rejected, or null when it was not. */
   const rejecting = async (id: string, note: string, those: readonly string[]): Promise<ProposalRejected | null> => {
     const here = sameFile();
+    if (!(await here())) return null;
     if (proposalOpen === id) {
       // One that changes nothing is dropped as it closes: nothing to reject.
       const empty = proposing?.id === id && proposing.commands === 0;
