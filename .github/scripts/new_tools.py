@@ -82,6 +82,7 @@ NOT_READ = {
     'curl -fsSL -o ui-bundle.zip "$ANTORA_UI_URL"': KIT,
     'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"': ("web.yml", "this project's own release"),
     'echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"': ("ci.yml", "the manifests' `rust-version`, read there"),
+    'cargo --version | grep -F "cargo ${{ steps.declared.outputs.version }}."': ("ci.yml", "compares a version, and fetches nothing"),
 }
 
 # What a step asks of rustup: the compiler of a rust-toolchain.toml, or a part
@@ -105,7 +106,7 @@ FETCHES = re.compile(
     r"|gh (?:release download|extension install|run download)))(?=[\s\"']|$)"
     # By any path, and with the name or the version in quotes.
     r"|(?<![\w-])rustup(?:-init)?(?:\.exe|\.sh)?[\"']?(?=\s|$)"
-    r"|(?<![\w-])(?:cargo|rust\w+|clippy-driver)(?:\.exe)?[\"']?\s+[\"']?\+\S"
+    r"|(?<![\w-])(?:cargo(?:-\w+)?|rust[\w-]+|clippy-driver)(?:\.exe)?[\"']?\s+[\"']?[+$]\S"
     r"|RUSTUP_\w+"
     # A job's or a service's image.
     r"|^\s*(?:container|image):(?:\s|$)",
@@ -219,7 +220,7 @@ def compilers(text: str) -> tuple[set[str], list[str]]:
             refused.append(f"RUSTUP_TOOLCHAIN is set to something else than a manifest's rust-version: {plain[at]}")
         if not used and "rust-toolchain" in plain[at].lower() and not TOOLCHAIN_FILE.fullmatch(plain[at]):
             refused.append(f"a step that may write the file rustup reads: {plain[at]}")
-        if after_it and re.match(r"(?:- )?manifest:", plain[at]) and not re.fullmatch(r"(?:- )?manifest: (?:[\w-]+/)*Cargo\.toml", plain[at]):
+        if after_it and re.search(r"(?<![\w.-])manifest[\"']?\s*:", plain[at]) and not re.fullmatch(r"(?:- )?manifest: (?:[\w-]+/)*Cargo\.toml", plain[at]):
             refused.append(f"not a manifest that is read: {plain[at]}")
         if used and used[1] == RUST_ACTION:
             following = [*lines[at + 1 :], "", ""]
@@ -256,9 +257,9 @@ def declared_compiler(text: str) -> set[str]:
     stated = [one for one in stated if one is not None and one != {"workspace": True}]
     if strange := [one for one in stated if not isinstance(one, str) or not RUST_VERSION.fullmatch(one)]:
         raise ValueError(f"not a version of Rust: {strange[0]}")
-    # CI reads the line, not the key: the two must say the same.
-    if sorted(re.findall(r'^rust-version = "([0-9.]+)"$', text, re.MULTILINE)) != sorted(stated):
-        raise ValueError('CI would read another rust-version: write it `rust-version = "1.88"`, and once for each key')
+    # CI reads the line, not the key: the two must say the same, and one thing.
+    if len(stated) > 1 or re.findall(r'^rust-version = "([0-9.]+)"$', text, re.MULTILINE) != stated:
+        raise ValueError('CI would read another rust-version: write it once, as `rust-version = "1.88"`')
     return set(stated)
 
 
@@ -324,7 +325,7 @@ def exceptions(text: str) -> set[str]:
     listed = set()
     for one in json.loads(text):
         if re.match(r"action:|tool:|pypi:|rust:", one["version"]):
-            if not ADVISORY.fullmatch(one["repairs"]):
+            if not ADVISORY.fullmatch(one["repairs"]) or (one["version"].startswith("rust:") and one["repairs"].startswith("PYSEC")):
                 raise ValueError(f"{EXCEPTIONS}: not an advisory: {one['repairs']}")
             if one["version"].startswith("rust:") and not RUST.fullmatch(one["version"].removeprefix("rust:")):
                 raise ValueError(f"{EXCEPTIONS}: not one version of Rust: {one['version']}")
@@ -426,7 +427,8 @@ def rust_problem(version: str, now: datetime, ask=ask) -> str | None:
     nightly = version.removeprefix("nightly-") if version.startswith("nightly-") else None
     of = tomllib.loads(ask(f"{RUST_FILES}/{nightly}/channel-rust-nightly.toml" if nightly else f"{RUST_FILES}/channel-rust-{version}.toml"))
     said, published = of["pkg"]["rustc"]["version"], of["date"]
-    if not re.match(r"[0-9.]+-nightly " if nightly else rf"{re.escape(version)}[. ]", said) or nightly not in (None, published):
+    number = r"\d+\.\d+\.\d+-nightly" if nightly else re.escape(version) + (r"\.\d+" if version.count(".") == 1 else "")
+    if not re.match(rf"{number} \(", said) or nightly not in (None, published):
         raise ValueError(f"Rust's list for {version} is of {said}, {published}")
     # A day, not a time: the week is counted from its end, so never too short.
     day = datetime.strptime(published, "%Y-%m-%d").replace(tzinfo=timezone.utc)

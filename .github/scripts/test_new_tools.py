@@ -172,7 +172,9 @@ class Compilers(unittest.TestCase):
         self.assertEqual(len(new.compilers('          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"\n')[1]), 1)
         self.assertEqual(len(new.compilers(self.STEP + step + '          echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"\n')[1]), 1)
         self.assertEqual(new.compilers("            manifest: crates/a/Cargo.toml\n" + self.STEP + step)[1], [])
-        self.assertEqual(len(new.compilers("            manifest: other.txt\n" + self.STEP + step)[1]), 1)
+        for other in ["manifest: other.txt", "matrix: {manifest: [other.txt]}", '"manifest": other.txt', "manifest: ${{ inputs.manifest }}"]:
+            with self.subTest(other):
+                self.assertEqual(len(new.compilers(f"            {other}\n" + self.STEP + step)[1]), 1)
 
     def test_a_step_that_writes_the_file_rustup_reads_is_refused(self):
         for step in ["echo nightly > rust-toolchain", "cp fuzz/rust-toolchain.toml .", "git diff --exit-code -- a; echo stable > rust-toolchain"]:
@@ -227,6 +229,10 @@ class Compilers(unittest.TestCase):
             "rustup-init -y",
             "cargo +stable build",
             "cargo +$VERSION build",
+            'cargo "$SELECTOR" build',
+            "cargo ${{ matrix.selector }} build",
+            "cargo-clippy +stable --version",
+            "rust-analyzer +nightly --version",
             "cargo +${{ matrix.rust }} build",
             'cargo "+${VERSION}" build',
             "cargo  +stable build",
@@ -270,6 +276,7 @@ class Compilers(unittest.TestCase):
             ("a/Cargo.toml", '[package]\nrust-version = "stable"\n'),
             ("a/Cargo.toml", "[package]\nrust-version = 1.88\n"),
             # Read otherwise by CI, which reads the line.
+            ("a/Cargo.toml", '[package]\nrust-version = "1.90"\n[workspace.package]\nrust-version = "1.88"\n'),
             ("a/Cargo.toml", "[package]\nrust-version = '1.88'\n"),
             ("a/Cargo.toml", '[package]\nrust-version = "1.88"\n[package.metadata.ci]\nrust-version = "1.101.0"\n'),
         ]:
@@ -302,6 +309,11 @@ class Compilers(unittest.TestCase):
         for version in ["1.100.0", "1.10", "1.101.1"]:
             with self.assertRaises(ValueError):
                 rust(version, f"channel-rust-{version}", at(2027, 1, 1))
+        for said in ["1.101.0-nightly (x)", "1.101.0.1 (x)", "1.101.01 (x)"]:
+            for version in ["1.101.0", "1.101"]:
+                if (said, version) != ("1.101.01 (x)", "1.101"):
+                    with self.subTest(said, version=version), self.assertRaises(ValueError):
+                        rust(version, f"channel-rust-{version}", at(2027, 1, 1), said)
         for instead in [{"said": "1.101.0 (x)"}, {"said": "1.103.0-nightly (x)", "date": "2026-11-25"}, {"said": "1.103.0-beta.1 (x)"}]:
             with self.subTest(instead), self.assertRaises(ValueError):
                 rust(*nightly, at(2027, 1, 1), **instead)
@@ -491,6 +503,8 @@ class Files(unittest.TestCase):
 
         self.assertEqual(listed(f"action:a/b@{COMMIT}"), {f"action:a/b@{COMMIT}"})
         self.assertEqual(listed("rust:1.101.1", "CVE-2026-0001"), {"rust:1.101.1"})
+        with self.assertRaises(ValueError):
+            listed("rust:1.101.1", "PYSEC-2026-1")
         for name in ["1.101", "stable", "nightly"]:  # whatever is newest that day
             with self.assertRaises(ValueError):
                 listed(f"rust:{name}")
