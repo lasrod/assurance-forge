@@ -199,6 +199,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const moments = useRef(0);
   /** The moment the last open began at: what is changed while its file is read was not asked about. */
   const begun = useRef(0);
+  /** Counts the times what was open went: opened over, closed, or not read. */
+  const gone = useRef(0);
   const showRelayout = useCallback((next: DiagramAt | null) => {
     if (next && shown.current !== null && next.revision > shown.current) missed.current = true;
     setDiagram((current) => newerDiagram(current, next, shown.current));
@@ -213,6 +215,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Nothing is open on the page: the welcome page shows. */
   const clear = useCallback(() => {
     shown.current = null;
+    gone.current += 1;
     coreAhead.current.clear();
     applied.current = null;
     taken.current = 0;
@@ -1230,6 +1233,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
   /** Tells one moment from another, as {@link moments} counts them. */
   const moment = useCallback(() => moments.current, []);
+  /**
+   * Answers, whenever it is asked, whether the file open now still is, on the
+   * page and in the core: for what is done in several steps, which goes no
+   * further in another. A proposal's id says nothing of its case: they begin
+   * at P1 in each (#1775).
+   */
+  const sameFile = useCallback((): (() => boolean) => {
+    const began = gone.current;
+    return () => gone.current === began && coreAhead.current.size === 0;
+  }, []);
   const track = useCallback((running: Promise<unknown>) => {
     const tracked = undoing.current;
     tracked.add(running);
@@ -1811,6 +1824,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     editsPending,
     settledHistory,
     moment,
+    sameFile,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
     /** Says news that is no edit in the status bar, an agent's or a second language's (#1482), beside the user's last edit and its Undo (#1075). */

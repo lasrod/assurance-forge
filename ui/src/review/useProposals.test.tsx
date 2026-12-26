@@ -14,7 +14,7 @@ import { useProposals } from './useProposals';
 const showNode = vi.fn();
 const nothing = () => undefined;
 const core = { history: async () => ({ revision: 1, proposal: null }) } as unknown as CaseDocument['core'];
-const doc = { proposal: async () => 'applied' } as unknown as CaseDocument;
+const doc = { proposal: async () => 'applied', sameFile: () => () => true } as unknown as CaseDocument;
 let root: Root;
 let hook: ReturnType<typeof useProposals>;
 
