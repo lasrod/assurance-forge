@@ -242,11 +242,11 @@ pub(crate) struct Runs<'w> {
     /// How many of `list` are in `index`.
     indexed: usize,
     /// What routing may still do, over all of a layout's passes.
-    work: &'w Work,
+    work: &'w Work<'w>,
 }
 
 impl<'w> Runs<'w> {
-    pub(crate) fn new(work: &'w Work) -> Self {
+    pub(crate) fn new(work: &'w Work<'w>) -> Self {
         Runs {
             list: Vec::new(),
             index: Buckets::default(),

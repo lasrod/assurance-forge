@@ -154,6 +154,15 @@ impl Core {
     ///
     /// [`FacesWanted`], and nothing laid out is kept.
     pub fn laid_out(&mut self) -> Result<Option<DiagramAtRef<'_>>, FacesWanted> {
+        self.laid_out_until(&|| false)
+    }
+
+    /// [`Core::laid_out`], asking `stop` as the diagram is laid out whether
+    /// to give up (RS8): nothing is kept then, and the answer is none.
+    pub(crate) fn laid_out_until(
+        &mut self,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<DiagramAtRef<'_>>, FacesWanted> {
         let (Some(open), Some(engine)) = (self.open.as_mut(), self.engine.as_mut()) else {
             return Ok(None);
         };
@@ -188,7 +197,9 @@ impl Core {
                     .as_deref()
                     .and_then(|package| shown_view(document, &open.view, package, language));
                 let view = shown.as_ref().unwrap_or(&open.view);
-                let mut laid = engine.layout(view);
+                let Some(mut laid) = engine.layout_until(view, stop) else {
+                    return Ok(None);
+                };
                 if !engine.wants_faces() {
                     mark_terms(engine, open.session.document(), view, language, &mut laid);
                     mark_links(engine, view, &mut laid);

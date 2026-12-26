@@ -238,6 +238,26 @@ impl Engine {
         laid
     }
 
+    /// [`Engine::layout`], asking `stop` as it goes whether to give up:
+    /// `None` when told to, and nothing measured is kept, as the last text
+    /// was measured in part.
+    pub fn layout_until(
+        &mut self,
+        view: &af_gsn::view::View,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Diagram> {
+        self.unmark();
+        let stop = work::Stop::new(stop);
+        let shaper = text::Shaper::new(&self.fonts, &self.wanting).until(&stop);
+        let laid = layout::layout(view, &shaper, self.style, &mut self.cache, &[], self.shared);
+        if stop.stopped() {
+            self.cache.clear();
+            return None;
+        }
+        self.layouts += 1;
+        Some(laid)
+    }
+
     /// The architecture view's diagram (contracts plan CA9 to CA11, CA13):
     /// its module and contract symbols in rows, a line for each link with
     /// the arrowheads of Table 1:4-4, and the interface connectors of
