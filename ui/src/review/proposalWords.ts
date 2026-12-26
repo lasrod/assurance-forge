@@ -407,11 +407,19 @@ function isFolded(field: TextField | null): field is 'identifier' | 'name' | 'st
   return field === 'identifier' || field === 'name' || field === 'statement';
 }
 
+/** The texts set on a node a proposal adds: a name is one text (LG6), a statement one in each language. */
+interface AddedTexts {
+  identifier?: Quoted;
+  name?: Quoted;
+  statements: Quoted[];
+}
+
 /**
  * What a proposal's adds made, and the texts it sets on them: the node each
  * add or challenge made, its first id created, with the change that made it;
- * the texts later changes set on it, the last of each kind; and the
- * identifier each is given. The Goal added first under a new Strategy is
+ * the texts later changes set on it, the last of its one identifier and name
+ * and its statement's in each language (#1776); and the identifier each is
+ * given. The Goal added first under a new Strategy is
  * given by its own add, which takes the Strategy's placeholder (W3), not by
  * the Strategy's. A text set on what else a change created, as what an ACP or
  * a term made, is not among them.
@@ -422,19 +430,28 @@ function addedTexts(proposal: ReviewProposal) {
     const [made] = change.created;
     if ((change.command === 'add' || change.command === 'challenge') && made !== undefined) madeBy.set(made, change);
   }
-  const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
-  // The language each of those texts is written in.
-  const setIn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string | null | undefined>>>();
+  const setOn = new Map<string, AddedTexts>();
+  // Where a text written before may since be in another language: a later one in its language is no longer over it.
+  const moved = new Set<Quoted>();
   for (const change of proposal.changes) {
     const [target] = change.elements;
     const [text] = change.texts;
-    if (change.command === 'setText' && isFolded(change.field) && target && madeBy.has(target.id) && text !== undefined) {
-      setOn.set(target.id, { ...setOn.get(target.id), [change.field]: text });
-      setIn.set(target.id, { ...setIn.get(target.id), [change.field]: textLanguage(change, 0) });
+    if (change.command === 'tagUntagged') setOn.forEach(({ statements }) => statements.forEach((each) => moved.add(each)));
+    if (!target) continue;
+    const texts = setOn.get(target.id) ?? { statements: [] };
+    if (change.command === 'setStatementLanguage') texts.statements.forEach((each) => moved.add(each));
+    if (change.command === 'setText' && isFolded(change.field) && madeBy.has(target.id) && text !== undefined) {
+      const written = { text, language: textLanguage(change, 0) };
+      if (change.field === 'statement') {
+        const kept = texts.statements.filter((each) => moved.has(each) || each.language !== written.language);
+        setOn.set(target.id, { ...texts, statements: [...kept, written] });
+      } else {
+        setOn.set(target.id, { ...texts, [change.field]: written });
+      }
     }
   }
-  const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier ? [[id, texts.identifier] as const] : [])));
-  return { madeBy, setOn, setIn, named };
+  const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier?.text ? [[id, texts.identifier.text] as const] : [])));
+  return { madeBy, setOn, named };
 }
 
 /**
@@ -444,7 +461,7 @@ function addedTexts(proposal: ReviewProposal) {
  * quoting the words it writes; each node the case draws is a link.
  */
 export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
-  const { madeBy, setOn, setIn, named } = addedTexts(proposal);
+  const { madeBy, setOn, named } = addedTexts(proposal);
   const nameOf = withAdded(proposal, termName);
   const added = new Set<string>();
   // A text set on what else a change created, as what an ACP or a term made, is a line of its own.
@@ -471,11 +488,8 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
       const made = change.created[0];
       const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
       if (texts && made !== undefined) {
-        if (texts.identifier) words = `${words} (${clean(texts.identifier)})`;
-        const languages = setIn.get(made) ?? {};
-        quotes = (['name', 'statement'] as const)
-          .filter((field) => typeof texts[field] === 'string' && texts[field] !== '')
-          .map((field) => ({ text: clean(texts[field]!), language: languages[field] }));
+        if (texts.identifier?.text) words = `${words} (${clean(texts.identifier.text)})`;
+        quotes = [...(texts.name ? [texts.name] : []), ...texts.statements].map(({ text, language }) => ({ text: clean(text), language })).filter(({ text }) => text !== '');
       }
       lines.push({ parts: cut(words, links, quoted), quotes });
     }

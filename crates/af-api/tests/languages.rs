@@ -1648,3 +1648,63 @@ fn w42_a_category_is_named_in_the_language_asked() {
     let xmi = written(&mut core);
     assert!(xmi.contains(r#"<name lang="ja" content="範囲外""#), "{xmi}");
 }
+
+/// The core gives every text a proposal writes with its language, a new
+/// Goal's statement in both of the case's two; Element Properties has both,
+/// and what is drawn the one of the language read.
+#[test]
+fn issue_1776_a_proposal_gives_a_new_statement_in_every_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    let writes = |text: &str, language: &str| {
+        serde_json::json!({ "command": "setText", "element": "$g", "field": "Statement",
+            "text": text, "language": language })
+    };
+    let commands = serde_json::json!([
+        { "command": "add", "parent": null, "kind": "Goal", "package": null, "as": "g" },
+        writes("Braking is optional.", "en"),
+        writes("制動は必須である。", "ja"),
+    ]);
+    let state = state(&mut core);
+    let filed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: commands
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|command| command.as_object().cloned())
+                .map(af_agent::ProposedCommand)
+                .collect(),
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Proposed(_))), "{filed:?}");
+    let proposal = core.review().expect("review").proposals.remove(0);
+    let written: Vec<_> = proposal.changes[1..]
+        .iter()
+        .map(|change| {
+            (
+                change.text_languages[0].as_deref(),
+                change.texts[0].as_str(),
+            )
+        })
+        .collect();
+    let both = [
+        (Some("en"), "Braking is optional."),
+        (Some("ja"), "制動は必須である。"),
+    ];
+    assert_eq!(written, both);
+    let shown = core.open_proposal(&proposal.id);
+    assert!(matches!(shown, EditResult::Shown { .. }), "{shown:?}");
+    let made = core
+        .element(&proposal.changes[0].created[0])
+        .expect("the goal");
+    assert_eq!(made.statement_texts, texts(&both, Some(0)));
+    assert_eq!(made.statement.as_deref(), Some(both[0].1));
+}

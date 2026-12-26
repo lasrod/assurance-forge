@@ -330,6 +330,35 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     ]);
   });
 
+  it('quotes the statement of a node it adds in every language it writes (#1776)', () => {
+    const at = [node('claim_2', null)];
+    const writes = (text: string, language: string | null) => change('setText', at, { field: 'statement', texts: [text], textLanguages: [language] });
+    const quotes = (...changes: ProposalChange[]) => {
+      const [added] = proposalLines(proposal('P1', [change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }), ...changes]), en, noTerms);
+      return added?.quotes.map(({ text, language }) => [text, language]);
+    };
+    const [english, japanese] = [writes('Braking is optional.', 'en'), writes('制動は必須である。', 'ja')];
+    const both = [
+      ['Braking is optional.', 'en'],
+      ['制動は必須である。', 'ja'],
+    ];
+    expect(quotes(english, japanese)).toEqual(both);
+    // Only a text written over in its own language is left out, or one emptied.
+    expect(quotes(writes('Draft.', 'en'), japanese, english)).toEqual([both[1], both[0]]);
+    expect(quotes(english, japanese, writes('', 'en'))).toEqual([both[1]]);
+    // One moved to another language is not written over by the next in its first.
+    const swap = change('setStatementLanguage', at, { texts: ['en', 'ja', 'refuse'] });
+    expect(quotes(english, swap, writes('Braking is required.', 'en'))).toEqual([both[0], ['Braking is required.', 'en']]);
+    const tag = change('tagUntagged', [], { texts: ['ja'] });
+    expect(quotes(writes('制動', null), tag, writes('Braking', null))).toEqual([
+      ['制動', null],
+      ['Braking', null],
+    ]);
+    // A name is one text, whatever its language (LG6): the last.
+    const name = (text: string, language: string) => change('setText', at, { field: 'name', texts: [text], textLanguages: [language] });
+    expect(quotes(name('Braking', 'en'), name('制動', 'ja'))).toEqual([['制動', 'ja']]);
+  });
+
   it('quotes each text in the language its command writes it in (#1190)', () => {
     const lines = proposalLines(
       proposal('P1', [
