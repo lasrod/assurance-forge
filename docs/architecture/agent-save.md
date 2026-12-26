@@ -128,7 +128,9 @@ are only in the recovery copy is an unsaved review.
   keep, save, discard or close writes over it or removes it. Each keep reads
   it again: not read, nothing is written and AF-RECOVER-004 is said once;
   read, it is set aside in the same store, said as `SetAside`, and offered
-  at the next open by `next`. A storage that has never answered (a private
+  at the next open by `next`. One set aside that the core cannot read is
+  said and marked in the store, kept and listed no more; where they cannot be
+  listed, after a second try, AF-RECOVER-010 is said. A storage that has never answered (a private
   window, blocked site data) is not spoken of at each open: only changes
   that cannot be kept are said, as R8 has it.
 

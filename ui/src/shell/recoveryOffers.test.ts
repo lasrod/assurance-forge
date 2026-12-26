@@ -102,6 +102,13 @@ describe('what the status says of a storage that did not answer (#1747)', () => 
     );
     expect(unreadableSaid(['AF-RECOVER-010'], (key, values) => translate('ja', key, values))).toContain('コピーは残し');
   });
+
+  it('says it with one set aside, when the others could not be listed (#1747)', () => {
+    expect(unreadableSaid(['AF-RECOVER-005', 'AF-RECOVER-010'], (key, values) => translate('en', key, values))).toBe(
+      'A copy of changes to this file was found but cannot be read, and was set aside. It is larger than Assurance Forge reads. ' +
+        'Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened.',
+    );
+  });
 });
 
 describe('what the status says of copies that cannot be read (R7, #1106)', () => {

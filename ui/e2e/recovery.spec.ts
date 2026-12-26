@@ -286,6 +286,42 @@ test('a copy that cannot be read is said and kept, and offered after what is cha
   await expect(dialog(last)).toBeHidden();
 });
 
+test('a copy set aside that can never be read is said once, and kept (#1747)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeVisible();
+  /** The copies set aside, after adding one of `name` when it is given. */
+  const aside = (name: string | null) =>
+    page.evaluate(
+      (of) =>
+        new Promise<{ copy: string }[]>((resolve, reject) => {
+          const opening = indexedDB.open('assurance-forge-recovery');
+          opening.onupgradeneeded = () => {
+            opening.result.createObjectStore('copies', { keyPath: 'name' });
+            opening.result.createObjectStore('set-aside', { autoIncrement: true });
+          };
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const store = opening.result.transaction('set-aside', 'readwrite').objectStore('set-aside');
+            if (of !== null) store.add({ name: of, copy: 'not a copy', setAsideAt: 1, earlier: true });
+            const all = store.getAll();
+            all.onsuccess = () => {
+              opening.result.close();
+              resolve(all.result);
+            };
+          };
+        }),
+      name,
+    );
+  expect(await aside(SAMPLE)).toHaveLength(1);
+  await opened(page);
+  await expect(status(page)).toContainText('was found but cannot be read, and was set aside.');
+  await expect(dialog(page)).toBeHidden();
+  await opened(page);
+  await expect(canvas(page)).toBeVisible();
+  await expect(status(page)).not.toContainText('cannot be read');
+  expect(await aside(null)).toMatchObject([{ copy: 'not a copy' }]);
+});
+
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await opened(again);
