@@ -152,14 +152,14 @@ fn read(copy: &Path) -> Reading {
 
 /// Whether a read of the copy at `copy` failed for good, so that the copy
 /// may be set aside (R7): only when that is proven, a folder under its name
-/// or data not to be read. Anything else may pass, a denied access too (5 on
+/// or anything else that is no file, or data not to be read. Anything else may pass, a denied access too (5 on
 /// Windows, which a file being deleted or held a moment gives), and leaves
 /// the copy where it is (#1116).
 pub fn lasting(copy: &Path, error: &std::io::Error) -> bool {
     use std::io::ErrorKind;
     matches!(
         error.kind(),
-        ErrorKind::IsADirectory | ErrorKind::InvalidData
+        ErrorKind::IsADirectory | ErrorKind::InvalidData | ErrorKind::InvalidInput
     ) || std::fs::symlink_metadata(copy).is_ok_and(|meta| meta.is_dir())
 }
 

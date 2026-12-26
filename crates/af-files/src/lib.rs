@@ -10,7 +10,8 @@ use std::path::Path;
 ///
 /// A link is followed: the file it names is the one written, and the link
 /// stays. A read-only file is not written. The new file has the old one's
-/// permissions.
+/// permissions, its mode; on Windows it takes its folder's access list, not the
+/// old file's own (#1760).
 ///
 /// # Errors
 ///
@@ -111,11 +112,20 @@ pub enum Capped {
 ///
 /// # Errors
 ///
-/// What the system refused: opening or reading the file.
+/// What the system refused: opening or reading the file; `InvalidInput` for
+/// what is no regular file, such as a folder or a named pipe, which is not
+/// waited for (#1760).
 pub fn read_capped(path: &Path, cap: u64) -> std::io::Result<Capped> {
-    let mut file = std::fs::File::open(path)?;
-    let length = file.metadata()?.len();
-    read_bounded(&mut file, length, cap)
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    let mut file = options.open(path)?;
+    let found = file.metadata()?;
+    if !found.is_file() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    read_bounded(&mut file, found.len(), cap)
 }
 
 /// What `reader`, of `length` bytes as last known, holds, refused beyond
@@ -169,7 +179,11 @@ pub fn read_here(path: &Path, cap: u64) -> std::io::Result<Here> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        // O_NONBLOCK: a named pipe is not waited for (#1760).
+        libc::O_NOFOLLOW | libc::O_NONBLOCK,
+    );
     #[cfg(windows)]
     std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, FILE_FLAG_OPEN_REPARSE_POINT);
     // On Windows the handle read from is the one below, which may be
@@ -560,6 +574,31 @@ mod tests {
         fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
             panic!("read");
         }
+    }
+
+    /// Reading a pipe nobody writes to would wait for ever (#1760).
+    #[cfg(unix)]
+    #[test]
+    fn a_named_pipe_is_refused_and_never_waited_for() {
+        let folder = scratch("pipe");
+        let pipe = folder.join("linked.sacm");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.is_ok_and(|made| made.success()), "setup: mkfifo");
+        for read in [
+            |path: &Path| read_capped(path, 6).map(|_| ()),
+            |path: &Path| read_here(path, 6).map(|_| ()),
+        ] {
+            let (answer, answered) = std::sync::mpsc::channel();
+            let pipe = pipe.clone();
+            std::thread::spawn(move || {
+                let _ = answer.send(read(&pipe).map_err(|error| error.kind()));
+            });
+            assert_eq!(
+                answered.recv_timeout(std::time::Duration::from_secs(20)),
+                Ok(Err(std::io::ErrorKind::InvalidInput))
+            );
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

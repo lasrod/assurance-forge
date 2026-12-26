@@ -904,27 +904,42 @@ impl Desktop {
         if !moved {
             return Ok(Vec::new());
         }
-        let Ok(folder) = std::fs::canonicalize(new) else {
+        let folder = std::fs::canonicalize(new);
+        // The folder is not there: the write that follows is refused.
+        if matches!(&folder, Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
             return Ok(Vec::new());
-        };
-        let mut relinked = Vec::new();
-        for part in parts {
-            let Some(at) = af_api::linked_path(old, &part) else {
-                // Absolute, or with a scheme: kept as it is.
-                continue;
-            };
-            let Ok(file) = std::fs::canonicalize(&at) else {
-                return Err((af_api::SAVE_LINKED_NOT_THERE, part));
-            };
-            let to = relative_from(&folder, &file)
-                .and_then(|segments| af_api::uri_of(&segments))
-                .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
-            if to != part {
-                relinked.push(af_api::contract::Relinked { from: part, to });
-            }
         }
-        Ok(relinked)
+        relinked_from(old, folder.ok().as_deref(), parts)
     }
+}
+
+/// `parts`, the documents a case in the folder `old` cites, as they are named
+/// from `folder`: only those named otherwise from there. Refused as `relinks`
+/// says, and when the system could not say what `folder` is (`None`), so that
+/// no reference is left naming another file unsaid (SF8, #1748).
+fn relinked_from(
+    old: &Path,
+    folder: Option<&Path>,
+    parts: Vec<String>,
+) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
+    let mut relinked = Vec::new();
+    for part in parts {
+        let Some(at) = af_api::linked_path(old, &part) else {
+            // Absolute, or with a scheme: kept as it is.
+            continue;
+        };
+        let Ok(file) = std::fs::canonicalize(&at) else {
+            return Err((af_api::SAVE_LINKED_NOT_THERE, part));
+        };
+        let to = folder
+            .and_then(|folder| relative_from(folder, &file))
+            .and_then(|segments| af_api::uri_of(&segments))
+            .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
+        if to != part {
+            relinked.push(af_api::contract::Relinked { from: part, to });
+        }
+    }
+    Ok(relinked)
 }
 
 /// What a file about to be written over holds, against what it held when it
@@ -1070,8 +1085,35 @@ mod on_disk_tests {
 
 #[cfg(test)]
 mod relative_tests {
-    use super::relative_from;
+    use super::{relative_from, relinked_from};
     use std::path::Path;
+
+    /// Where the system cannot say what the new folder is, a save that would
+    /// leave a reference naming another file is refused (SF8, #1748).
+    #[test]
+    fn a_folder_the_system_cannot_name_refuses_the_references() {
+        let root = std::env::temp_dir().join(format!("af-relinked-{}", std::process::id()));
+        let old = root.join("old");
+        assert!(std::fs::create_dir_all(&old).is_ok());
+        assert!(std::fs::write(old.join("x.sacm"), b"x").is_ok());
+        let parts = || vec!["x.sacm".to_owned()];
+        assert_eq!(
+            relinked_from(&old, None, parts()),
+            Err((af_api::SAVE_LINKED_NOT_NAMED, "x.sacm".to_owned()))
+        );
+        // No relative reference: nothing to leave wrong.
+        assert_eq!(
+            relinked_from(&old, None, vec!["https://example.com/x".to_owned()]),
+            Ok(Vec::new())
+        );
+        let new = std::fs::canonicalize(&root).ok();
+        assert_eq!(
+            relinked_from(&old, new.as_deref(), parts())
+                .map(|relinked| relinked.into_iter().map(|one| one.to).collect::<Vec<_>>()),
+            Ok(vec!["old/x.sacm".to_owned()])
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_file_is_named_from_a_folder_by_the_names_on_the_way() {

@@ -64,11 +64,16 @@ impl Desktop {
         match said {
             FoundRecovery::Found { .. } => self.found = Some(bytes),
             FoundRecovery::Unreadable { .. } => {
-                // A copy that could not be set aside stays where it is, held
-                // as found: nothing is written over it or removes it, and it
-                // cannot be restored (R7).
+                // A copy that could not be set aside stays where it is, and
+                // that is said: held as one not read, so that nothing is
+                // written over it and each keep tries again (#1748).
                 if recovery::set_aside(&path, recent::now()).is_none() {
-                    self.found = Some(bytes);
+                    self.found = Some(Vec::new());
+                    self.found_unread = true;
+                    self.found_said = Some(FoundRecovery::Unreadable {
+                        code: af_api::RECOVER_NOT_READ.to_owned(),
+                    });
+                    return;
                 }
             }
         }

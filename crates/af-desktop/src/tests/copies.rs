@@ -811,6 +811,45 @@ fn once_the_copy_held_can_be_read_it_is_set_aside_whole_and_the_session_kept() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// A copy the core refuses, held so that it cannot be moved, is not said to
+/// have been set aside, and this session is kept once it can be (#1748).
+#[cfg(windows)]
+#[test]
+fn an_unreadable_copy_that_cannot_be_moved_is_left_and_the_session_kept_later() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_SHARE_READ: u32 = 1;
+    let (directory, file) = scratch("recovery-own-not-moved");
+    let folder = directory.join("case.sacm.xmi.af");
+    let copy = folder.join("recovery.json");
+    assert!(std::fs::create_dir_all(&folder).is_ok());
+    assert!(std::fs::write(&copy, b"no copy").is_ok());
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&copy)
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let mut desktop = opened(&file);
+    assert_eq!(
+        desktop.recovery_found(),
+        Some(FoundRecovery::Unreadable {
+            code: af_api::RECOVER_NOT_READ.to_owned()
+        }),
+        "left where it is"
+    );
+    change(&mut desktop);
+    assert!(
+        matches!(keep(&mut desktop), KeepResult::Refused { .. }),
+        "not kept, and said"
+    );
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+    assert!(earlier_copies(&folder) == vec![b"no copy".to_vec()]);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    desktop.close();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 #[cfg(windows)]
 #[test]
 fn a_save_as_to_another_file_keeps_beside_it_and_leaves_the_copy_held() {
