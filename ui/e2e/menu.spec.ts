@@ -43,9 +43,12 @@ test('Open… opens the file chooser while the core is at work', async ({ page }
   await page.goto('/?sample=sacm_example_core_argument.sacm.xmi&slowChecks=7000');
   await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge))?.revision).toBe(1);
   await expect.poll(() => page.evaluate(() => (window.__assuranceForgeSent ?? []).some((call) => call.method === 'problems'))).toBe(true);
+  await expect(page.getByTestId('problem-counts')).toHaveText('Checking…');
   const chooser = page.waitForEvent('filechooser', { timeout: exactly(3000) });
   await page.keyboard.press('ControlOrMeta+o');
   expect(await chooser).toBeTruthy();
+  // The check is still not answered: the core was at work all that time.
+  expect(await page.getByTestId('problem-counts').textContent()).toBe('Checking…');
 });
 
 test('Ctrl+O opens the file chooser', async ({ page }) => {

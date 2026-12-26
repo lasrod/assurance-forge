@@ -134,6 +134,21 @@ describe('before changes are lost', () => {
     expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: false });
   });
 
+  it('what is still being typed in a field is sent first, and asked about once', async () => {
+    await show({ modified: true });
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.focus();
+    field.addEventListener('blur', () => {
+      moment += 1;
+      settledHistory.mockResolvedValue({ modified: true, reviewModified: false });
+    });
+    await act(async () => hook.guardSettled(then));
+    expect(then).not.toHaveBeenCalled();
+    await act(async () => hook.unsaved?.());
+    field.remove();
+    expect(then).toHaveBeenCalledOnce();
+  });
+
   it('what is typed in a field while the case is saved to go on is sent, and asked about', async () => {
     await show({ modified: true });
     await act(async () => hook.guardSettled(then));

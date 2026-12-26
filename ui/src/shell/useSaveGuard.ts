@@ -7,6 +7,7 @@ import type { MessageKey } from '../i18n/messages';
 import type { History, LinkedFile, Review } from '../core/Core';
 import type { CaseDocument } from '../document/useDocument';
 import type { ViewWork } from '../shared/centreView';
+import { leaveField } from '../shared/leaveField';
 
 /** What was asked about, as not saved, before going on. */
 export interface Asked {
@@ -97,10 +98,13 @@ export function useSaveGuard({
   // first, then the review, then the case. An answer, the core's or the
   // user's, is of the edits sent until then: with another since, or another
   // file, it is asked again before `then`, which is told all that was asked.
+  // A field still typed in is left first, so its text is sent and counted,
+  // however it was asked: a file dropped, or the window closed, leaves none.
   const guardSettled = useCallback(
     (then: (asked: Asked) => void) => {
       const asked: Asked = { modified: false, reviewModified: false, viewsHeld: false };
       const look = (views: boolean) => {
+        leaveField();
         const at = moment();
         const known = (past: History | null) => {
           if (moment() !== at) return look(views);
@@ -117,8 +121,7 @@ export function useSaveGuard({
           asked.reviewModified ||= reviewModified;
           const on = () => {
             // What was typed since the question, while a save was made, is sent as the field is left.
-            const field = modified || reviewModified ? document.activeElement : null;
-            if (field instanceof HTMLElement && field.matches('input, textarea')) field.blur();
+            leaveField();
             if (moment() === at) then({ ...asked });
             else look(false);
           };
