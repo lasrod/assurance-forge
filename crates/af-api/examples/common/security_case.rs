@@ -181,7 +181,7 @@ pub fn argument() -> Node {
                         "G1.9",
                         "Every threat in the threat model is answered by a control or accepted in writing.",
                         vec![Context(
-                            "Still open: that this holds for each threat has not been checked one by one. The last one known to be open, glib's fault on Linux (gap GP14 of the threat model), was accepted in writing on 25 December 2026.",
+                            "Still open: that this holds for each threat has not been checked one by one, and one is known to be neither answered nor accepted: harm in the project's own work or in a library or tool that passes the checks and the agents' review (gap GP21 of the threat model, Ch12).",
                         )],
                     ),
                     Goal(
@@ -802,8 +802,8 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
                 "docs/security/threat-model.md#b8-the-hosting-and-its-deploy",
             ),
             (
-                "GP14",
-                "A gap of the threat model: glib 0.18 is unsound on Linux (issue #690).",
+                "GP21",
+                "A gap of the threat model: harm in the project's own work, or in a library or tool, may pass the checks and the agents' review (issue #1182).",
                 "docs/security/threat-model.md#gaps",
             ),
             (
@@ -2462,17 +2462,17 @@ fn supply_chain() -> Node {
                                     ),
                                     Goal(
                                         "G1.6.15",
-                                        "Nobody outside the project can add code to Assurance Forge without the maintainer's approval.",
+                                        "Assurance Forge takes in no code written by people outside the project, except in the libraries and tools it uses.",
                                         vec![
                                             Term("RL7"),
                                             Context(
-                                                "Outside the project: everyone but the maintainer, the AI agents the maintainer runs under the same GitHub account, and the project's own automation. Anyone can read the public code, copy it and suggest a change.",
+                                                "Outside the project: everyone but the maintainer, the AI agents the maintainer runs under the same GitHub account, and the project's own automation. Anyone can read the public code, copy it, and report a problem in words.",
                                             ),
                                             Context(
-                                                "The maintainer's approval: the maintainer has read every line of the change, approves that version in a review on GitHub, and merges it in person. The rule is of 25 December 2026. Five changes by another contributor were merged before it, in April 2026, for the earlier C++ application; seven lines of the project's front page are what is left of them.",
+                                                "The rule is the maintainer's, of 26 December 2026. Libraries and tools are argued in the rest of G1.6. Five changes by another contributor were merged before it, in April 2026, for the earlier C++ application; seven lines of the project's front page are what is left of them.",
                                             ),
                                             Strategy(
-                                                "Argument over the ways in: writing to the repository, a suggested change, an issue or comment that an agent reads, and a takeover of the maintainer's account.",
+                                                "Argument over the ways in: writing to the repository, a proposed change, an issue or comment that an agent reads, and a takeover of the maintainer's account.",
                                                 vec![
                                                     Goal(
                                                         "G1.6.16",
@@ -2488,11 +2488,24 @@ fn supply_chain() -> Node {
                                                         ],
                                                     ),
                                                     Goal(
+                                                        "G1.6.21",
+                                                        "Only a contributor the maintainer has accepted can propose a change on GitHub, and code in a report from outside is not used.",
+                                                        vec![
+                                                            Context(
+                                                                "Who can propose a change is a setting in GitHub, which no test reads. Nobody but the maintainer is accepted today. That code in a report is not used is a written rule, which the maintainer and the agents follow.",
+                                                            ),
+                                                            Solution(
+                                                                "The project's governance: what comes from outside, and how a contributor is accepted.",
+                                                                "GOVERNANCE.md#what-comes-from-outside",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                    Goal(
                                                         "G1.6.17",
                                                         "The check of a pull request from outside passes only for a version the maintainer has approved.",
                                                         vec![
                                                             Context(
-                                                                "The check shows what is waiting and stops a mistake. A pull request can change the check for its own run, so what keeps the code out is that only the maintainer's account can merge it (G1.6.16).",
+                                                                "This is the second line, should the setting in GitHub be off. The check shows what is waiting and stops a mistake. A pull request can change the check for its own run, so what keeps the code out is that only the maintainer's account can merge it (G1.6.16).",
                                                             ),
                                                             Solution(
                                                                 "Test result: a change suggested from outside the project does not pass by itself.",
@@ -2512,15 +2525,15 @@ fn supply_chain() -> Node {
                                                                 "The project's written rules tell agents to use this tool and no other. That an agent does so is not shown.",
                                                             ),
                                                             Solution(
-                                                                "Test result: an issue from outside is hidden from agents until the maintainer accepts it.",
+                                                                "Test result: a problem report (GitHub issue) written by someone outside the project is hidden from AI agents until the maintainer has accepted it.",
                                                                 ".github/scripts/test_outside.py#test_what_a_stranger_wrote_is_left_out_until_it_is_accepted",
                                                             ),
                                                             Solution(
-                                                                "Test result: an issue that is changed after the maintainer accepted it is no longer accepted.",
+                                                                "Test result: a problem report (GitHub issue) that is changed after the maintainer accepted it no longer counts as accepted, so it is hidden from AI agents again.",
                                                                 ".github/scripts/test_outside.py#test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it",
                                                             ),
                                                             Solution(
-                                                                "Test result: a comment from outside is hidden from agents.",
+                                                                "Test result: a comment written by someone outside the project is hidden from AI agents.",
                                                                 ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out",
                                                             ),
                                                         ],
@@ -2554,7 +2567,7 @@ fn supply_chain() -> Node {
                                                 ],
                                             ),
                                             Challenge(
-                                                "Harmful code that is hidden well may pass the checks and the maintainer's reading, and nobody independent reviews it.",
+                                                "Harmful code may still come in through a library or tool the project uses, or through an AI agent's own work, and pass the checks and the agents' review.",
                                                 vec![Solution(
                                                     "The threat model's row RL7, with its residual risk.",
                                                     "docs/security/threat-model.md#b11-the-build-and-release-path",

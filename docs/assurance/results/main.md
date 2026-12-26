@@ -6,10 +6,10 @@ What was checked of Assurance Forge, and what came out, for a reader of its secu
 
 | | |
 |---|---|
-| What was tested | Assurance Forge, the development version, at commit [44cb3dec](https://github.com/lasrod/assurance-forge/commit/44cb3decadd9595f36516177673c92b6c7d13adc) |
-| Report | main-44cb3dec, made on 25 December 2026 |
+| What was tested | Assurance Forge, the development version, at commit [049da6fa](https://github.com/lasrod/assurance-forge/commit/049da6fa0eedd97cfa5e79ae22d8066b0218c293) |
+| Report | main-049da6fa, made on 25 December 2026 |
 | Results in this report | 118, all passed |
-| All the automatic checks of this commit, but those of pull requests | 41 passed, none failed, 7 not needed and skipped |
+| All the automatic checks of this commit, but those of pull requests | 39 passed, none failed, 5 not needed and skipped |
 | Who did the testing | The project itself, automatically, on GitHub's computers. No independent tester took part |
 
 The results are of this commit alone, and say nothing of a later version. A result is copied here only when GitHub says that the check ran and passed. The report holds checks the security case cites, and may leave some of them out.
@@ -24,7 +24,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** A build alone does not rule out a call that would only fail when the program runs. The check that each part uses only what the architecture allows looks for such calls.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851). What does the checking: [.github/workflows/ci.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/ci.yml).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031). What does the checking: [.github/workflows/ci.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/ci.yml).
 
 ## The parts of the program keep to the boundaries the architecture sets
 
@@ -36,7 +36,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** Which outside libraries the parts around the core use is not checked, and what a library does inside is not read.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851). What does the checking: [crates/xtask/tests/architecture.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/xtask/tests/architecture.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031). What does the checking: [crates/xtask/tests/architecture.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/xtask/tests/architecture.rs).
 
 ## The project's own Rust code has no unsafe code
 
@@ -48,7 +48,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the project's own code. Libraries the program uses may have unsafe code.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [Cargo.toml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/Cargo.toml).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [Cargo.toml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/Cargo.toml).
 
 ## The page in the desktop application is given only the basic permissions
 
@@ -60,7 +60,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It does not cover the application's own commands, which need no permission from this list.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/check_tauri_config.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/check_tauri_config.py).
 
 ## The project's own Rust code opens no network connection
 
@@ -72,7 +72,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The search is by name, so an unusual way could be missed. The interface's own code, which is not Rust, is not searched, nor is what a library or the system's web view does.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851). What does the checking: [crates/xtask/tests/network.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/xtask/tests/network.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031). What does the checking: [crates/xtask/tests/network.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/xtask/tests/network.rs).
 
 ## No common Rust library for web requests is used, but for the ones Tauri brings
 
@@ -84,7 +84,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It finds the forbidden libraries by name, so one that is not on the list is not found, and libraries for WebSocket connections are not on it. The interface's libraries, which are not Rust, are not looked at. It does not show that Tauri makes no web request.
 
-**To look closer.** The run on GitHub: [Rust dependencies (cargo-deny)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634049). What does the checking: [deny.toml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/deny.toml).
+**To look closer.** The run on GitHub: [Rust dependencies (cargo-deny)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166872). What does the checking: [deny.toml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/deny.toml).
 
 ## On Windows, the desktop application's web view connected to nothing outside the computer
 
@@ -96,7 +96,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It was one run of 90 seconds, on Windows, showing a test page, with nobody using the application. It says nothing of macOS or Linux.
 
-**To look closer.** The run on GitHub: [Desktop (Windows build and smoke test)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377861). What does the checking: [crates/af-desktop/packaging/network-check.mjs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/packaging/network-check.mjs).
+**To look closer.** The run on GitHub: [Desktop (Windows build and smoke test)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256213). What does the checking: [crates/af-desktop/packaging/network-check.mjs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/packaging/network-check.mjs).
 
 ## A case file that breaks off in the middle is refused
 
@@ -108,7 +108,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one broken file. The random-input tests try many more.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/core.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/core.rs).
 
 ## A case file that gives two elements the same identifier is refused
 
@@ -120,7 +120,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one rule of the many a case file must follow.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/core.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/core.rs).
 
 ## A case file with too many levels is refused
 
@@ -132,7 +132,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It does not try a file at the limit itself, nor show how long one just under it takes.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/core.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/core.rs).
 
 ## A case file with more than a million parts is refused
 
@@ -144,7 +144,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It does not show how much memory or time a file just under the limit takes.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/core.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/core.rs).
 
 ## A case file that defines its own text shortcuts is refused
 
@@ -156,7 +156,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these four forms, in case files.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/core.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/core.rs).
 
 ## A case file over the size limit is refused
 
@@ -168,7 +168,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It does not show how much memory or time a file just under the limit takes.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/core.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/core.rs).
 
 ## A file that grows past its limit while it is being read is refused
 
@@ -180,7 +180,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the function that reads files, with a limit of a few bytes, and not the whole application.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-files/src/lib.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-files/src/lib.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-files/src/lib.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-files/src/lib.rs).
 
 ## The main code of the desktop application and the agent program reads whole files only up to a limit
 
@@ -192,7 +192,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The search is by name, so an unusual way could be missed. The part that connects AI tools is not searched: it reads those tools' settings files in another way. What a library reads is not searched.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-files/tests/whole_reads.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-files/tests/whole_reads.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-files/tests/whole_reads.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-files/tests/whole_reads.rs).
 
 ## A review report with a mistake or an unknown part in its form is refused
 
@@ -204,7 +204,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the kinds of change listed in the test. A finding made with another version of the guidelines is read, even if it names a part of the review that is not known, and is marked as out of date. Fuzzing tries random changes.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-review/tests/reports.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-review/tests/reports.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-review/tests/reports.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-review/tests/reports.rs).
 
 ## A recovery copy of an unknown version or format is refused
 
@@ -216,7 +216,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the outer part of the copy. The case inside is read as strictly as a case file is.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/src/recovery.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/src/recovery.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/src/recovery.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/src/recovery.rs).
 
 ## A recovery copy over its size limit is refused
 
@@ -228,7 +228,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It does not show how much memory or time the largest copy takes.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/recovery.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/recovery.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/recovery.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/recovery.rs).
 
 ## Every sample case that can be saved reads back the same
 
@@ -240,7 +240,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the samples and one set of edits, not every possible case.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/save.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/save.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/save.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/save.rs).
 
 ## A save that would change the case is noticed
 
@@ -252,7 +252,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the comparison itself. That each save goes through it is not shown here.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/src/tests.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/src/tests.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/src/tests.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/src/tests.rs).
 
 ## Text that a case file cannot hold is refused when it is entered
 
@@ -264,7 +264,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers two such characters, in the texts of nodes, terms and categories.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/core.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/core.rs).
 
 ## Saving over a file replaces all of it and leaves nothing beside it
 
@@ -276,7 +276,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The write was not interrupted, so this does not show what a power cut or a full disk leaves behind.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-files/src/lib.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-files/src/lib.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-files/src/lib.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-files/src/lib.rs).
 
 ## A file that another program changed is not overwritten by a save
 
@@ -288,7 +288,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the desktop application, with a change made before the save starts.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/src/tests/saving.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/src/tests/saving.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/src/tests/saving.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/src/tests/saving.rs).
 
 ## Restoring a recovery copy gives back exactly the unsaved work
 
@@ -300,7 +300,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The program was not really stopped by a crash here, and it does not show how much of the latest work a copy holds.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/recovery.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/recovery.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/recovery.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/recovery.rs).
 
 ## A recovery copy of an older file is never saved over the newer one unasked
 
@@ -312,7 +312,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the desktop application.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/src/tests/copies.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/src/tests/copies.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/src/tests/copies.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/src/tests/copies.rs).
 
 ## After a crash, the web application offers the unsaved work and Undo takes it back
 
@@ -324,7 +324,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one sample case and one edit.
 
-**To look closer.** The run on GitHub: [Interface (chromium 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378170), [Interface (firefox 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378149), [Interface (webkit 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378159). What does the checking: [ui/e2e/recovery.spec.ts](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/e2e/recovery.spec.ts).
+**To look closer.** The run on GitHub: [Interface (chromium 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256473), [Interface (firefox 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256433), [Interface (webkit 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256426). What does the checking: [ui/e2e/recovery.spec.ts](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/e2e/recovery.spec.ts).
 
 ## No command the page can use asks for the place of a file, apart from listed exceptions
 
@@ -336,7 +336,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The check goes by kinds and names. A text with another name, in a command whose name does not say that it handles files, is not noticed. Whether a reason in the list is right was judged by a person.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/commands.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/commands.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/commands.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/commands.rs).
 
 ## The interface's code uses none of the browser functions that turn text into page content
 
@@ -348,7 +348,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The search is by name, in the project's own code. A line that a developer has marked as an exception passes. The small script that runs while the application starts, and the libraries the interface uses, are not searched.
 
-**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085). What does the checking: [ui/eslint.config.js](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/eslint.config.js).
+**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439). What does the checking: [ui/eslint.config.js](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/eslint.config.js).
 
 ## The interface's code uses none of the other ways to put text into the page as HTML
 
@@ -360,7 +360,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The search is by the way the code is written, in the project's own code. A line that a developer has marked as an exception passes. The small script that runs while the application starts, and the libraries the interface uses, are not searched.
 
-**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085). What does the checking: [ui/eslint.config.js](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/eslint.config.js).
+**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439). What does the checking: [ui/eslint.config.js](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/eslint.config.js).
 
 ## The interface's code uses none of the usual ways to run text as a program
 
@@ -372,7 +372,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The search is by name, in the project's own code. Text that a timer gets from elsewhere while the program runs is not noticed. A line that a developer has marked as an exception passes. The small script that runs while the application starts, and the libraries the interface uses, are not searched.
 
-**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085). What does the checking: [ui/eslint.config.js](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/eslint.config.js).
+**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439). What does the checking: [ui/eslint.config.js](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/eslint.config.js).
 
 ## The desktop application's page may load and run only what comes with the application
 
@@ -384,7 +384,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It reads the policy as it is written. That the web view follows it is not shown here.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/check_tauri_config.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/check_tauri_config.py).
 
 ## The web application works without breaking its own security settings
 
@@ -396,7 +396,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these three uses. It shows that the settings do not get in the way, not that they stop an attack. The page came from a test server that sends the same settings, not from the real site.
 
-**To look closer.** The run on GitHub: [Interface (chromium 2/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378143), [Interface (firefox 2/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378235), [Interface (webkit 2/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378125). What does the checking: [ui/e2e/csp.spec.ts](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/e2e/csp.spec.ts).
+**To look closer.** The run on GitHub: [Interface (chromium 2/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256455), [Interface (firefox 2/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256431), [Interface (webkit 2/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256425). What does the checking: [ui/e2e/csp.spec.ts](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/e2e/csp.spec.ts).
 
 ## The project's own files let only the approved steps put a new version on the web application's addresses
 
@@ -408,7 +408,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It looks for the expected words in the project's files, and deploys nothing. The settings at the hosting company and on GitHub are not read, so it does not show that someone with access to those accounts could not put up another version.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/xtask/tests/web_hosting.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/xtask/tests/web_hosting.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/xtask/tests/web_hosting.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/xtask/tests/web_hosting.rs).
 
 ## Text in a case cannot become a script in an exported interactive page
 
@@ -420,7 +420,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one text, made of the marks that matter. The page was read as a file, not opened in a browser.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-export/tests/page.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-export/tests/page.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-export/tests/page.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-export/tests/page.rs).
 
 ## Text in a case cannot become a script in an exported picture
 
@@ -432,7 +432,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the part that writes text and values, not a whole exported picture.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-layout/src/svg.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-layout/src/svg.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-layout/src/svg.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-layout/src/svg.rs).
 
 ## In an exported page, an address that could run something is not a link
 
@@ -444,7 +444,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these eleven addresses.
 
-**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085). What does the checking: [ui/src/viewer/locations.test.ts](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/src/viewer/locations.test.ts).
+**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439). What does the checking: [ui/src/viewer/locations.test.ts](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/src/viewer/locations.test.ts).
 
 ## The desktop application refuses to open a web address the case does not have
 
@@ -456,7 +456,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the decision, and no browser was started.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/address.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/address.rs).
 
 ## The desktop application refuses to open anything but a web address
 
@@ -468,7 +468,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the fourteen texts listed in the test.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/address.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/address.rs).
 
 ## The desktop application's list of its own web addresses holds only two
 
@@ -480,7 +480,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** Beside the list, the application also opens links of a fixed form from its list of changes. Those, and the addresses in a case, are results of their own.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/address.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/address.rs).
 
 ## The desktop application's window refuses to show any other page
 
@@ -492,7 +492,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the rule. That the window asks it each time is not shown here.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-window/src/guard.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-window/src/guard.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-window/src/guard.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-window/src/guard.rs).
 
 ## The web application remembers ten recent files at most
 
@@ -504,7 +504,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the list itself, not that the browser has removed the oldest file.
 
-**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085). What does the checking: [ui/src/core/webRecent.test.ts](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/src/core/webRecent.test.ts).
+**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439). What does the checking: [ui/src/core/webRecent.test.ts](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/src/core/webRecent.test.ts).
 
 ## The web application removes its recovery copy once the work is saved or given up
 
@@ -516,7 +516,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It uses stand-ins for the browser's storage and for the part that holds the case. That the application takes these steps when a user saves or gives up is not shown here.
 
-**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085). What does the checking: [ui/src/core/webRecovery.test.ts](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/src/core/webRecovery.test.ts).
+**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439). What does the checking: [ui/src/core/webRecovery.test.ts](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/src/core/webRecovery.test.ts).
 
 ## An agent cannot open a case outside the folders the user allowed
 
@@ -528,7 +528,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these ways out.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/stdio.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/stdio.rs).
 
 ## A review report is not written outside the allowed folders
 
@@ -540,7 +540,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers a folder replaced before the save starts.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/stdio.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/stdio.rs).
 
 ## Saving to a name that is a link leaves the linked file alone
 
@@ -552,7 +552,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the function that saves files.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-files/src/lib.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-files/src/lib.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-files/src/lib.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-files/src/lib.rs).
 
 ## When the agent program works on a file, nothing an agent calls changes the case
 
@@ -564,7 +564,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these orders and samples, with the agent program working on a file and not in the application. Calls that were refused count too: only filing a finding and saving the review had to succeed at least once.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/stdio.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/stdio.rs).
 
 ## Every tool an agent can call says exactly which inputs it takes
 
@@ -576,7 +576,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It reads the descriptions, and only their outer level: what is inside an input made of several parts is not looked at. That each tool also refuses an unknown input is not tried here.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-agent/tests/tools.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-agent/tests/tools.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-agent/tests/tools.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-agent/tests/tools.rs).
 
 ## An agent that asks for more than the limit is refused
 
@@ -588,7 +588,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the function, not each tool that uses it.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-agent/tests/tools.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-agent/tests/tools.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-agent/tests/tools.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-agent/tests/tools.rs).
 
 ## Text from a case reaches an agent only where case text is expected
 
@@ -600,7 +600,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It shows where the text appears. It does not show that an AI model will never follow it. The application was a stand-in, without its window.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/stdio.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/stdio.rs).
 
 ## An agent cannot write a false line into the log
 
@@ -612,7 +612,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the name of a tool. Other texts in the log are a result of their own.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/stdio.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/stdio.rs).
 
 ## A program without the right key cannot connect to the desktop application
 
@@ -624,7 +624,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** A program that can read the user's own files can read the key, and is then let in. The application was a stand-in that uses the same connection code.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## The whole key is compared, not a part of it
 
@@ -636,7 +636,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the function with short examples. How long a comparison takes is not measured.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## On Windows, no other user can reach the connection and its key
 
@@ -648,7 +648,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** An administrator of the computer can change these rights. The application was a stand-in that uses the same connection code.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## On Windows, the connection for agents refuses other computers
 
@@ -660,7 +660,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It was tried from the same computer, through its network name. The application was a stand-in that uses the same connection code.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## On Linux and macOS, only the user can reach the connection and its key
 
@@ -672,7 +672,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** An administrator of the computer has access all the same. The application was a stand-in that uses the same connection code.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## In the desktop application, an agent reads and files only what the user allows
 
@@ -684,7 +684,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one sample case, with the user's answers given by the test and not in the window.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/link.rs).
 
 ## A permission to file findings is asked for separately and holds for one AI tool only
 
@@ -696,7 +696,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** A tool is known by the name it gives, and another program could give the same name.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-agent/tests/grants.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-agent/tests/grants.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-agent/tests/grants.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-agent/tests/grants.rs).
 
 ## Turning agents off stops listening for them and withdraws the permission to read
 
@@ -708,7 +708,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** No agent tried to use its connection afterwards. Only the permission to read was tried. AI tools the user has always allowed to file stay on that list, for when agents are turned on again.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/link.rs).
 
 ## A connection that says nothing is closed
 
@@ -720,7 +720,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The time was shortened for the test.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## Too many connections at once are refused
 
@@ -732,7 +732,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The limit was lowered for the test.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## A message over the size limit closes the connection
 
@@ -744,7 +744,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It does not show how much memory a message of the largest size takes.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## A change is never sent twice when the connection breaks
 
@@ -756,7 +756,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one tool that changes something and one that reads. The application was a stand-in, without its window.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/stdio.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/stdio.rs).
 
 ## Another web site cannot connect to the agent program
 
@@ -768,7 +768,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** A program on the computer that is not a browser can pretend to be the web application. It still needs the pairing code. Of the web application's two addresses, one was tried.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/web.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/web.rs).
 
 ## A released agent program accepts only the project's two web addresses
 
@@ -780,7 +780,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** A user can add an address when starting the program.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/src/web.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/src/web.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/src/web.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/src/web.rs).
 
 ## A wrong pairing code is refused, and five wrong tries end the code
 
@@ -792,7 +792,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers tries one after another, not many at the same time.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/web.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/web.rs).
 
 ## A pairing code that is not used in time stops working
 
@@ -804,7 +804,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The time was shortened to one second for the test.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/web.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/web.rs).
 
 ## The agent program listens for the web application only after pairing
 
@@ -816,7 +816,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It looks at one port, the one the web application uses.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/web.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/web.rs).
 
 ## In the web application, an agent reads and files only what the user allows
 
@@ -828,7 +828,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The page was a stand-in for the web application, with the same core.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/web.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/web.rs).
 
 ## Too many unfinished connections to the agent program are refused
 
@@ -840,7 +840,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** A program that keeps opening connections can still keep a page from connecting.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/web.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/web.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/web.rs).
 
 ## An agent cannot read a cited file outside the allowed folders
 
@@ -852,7 +852,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these ways out. That no computer is contacted is judged by the time the refusal takes.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/cited_file.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/cited_file.rs).
 
 ## On Windows, a link to another computer is refused before it is followed
 
@@ -864,7 +864,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** That it was not contacted is judged by the time.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/cited_file.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/cited_file.rs).
 
 ## A permission to read cited files is asked for separately and ends with the case
 
@@ -876,7 +876,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the rules for permissions, not the window that asks.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-agent/tests/grants.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-agent/tests/grants.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-agent/tests/grants.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-agent/tests/grants.rs).
 
 ## In the desktop application, cited files are read only after the user allows it
 
@@ -888,7 +888,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The application was a stand-in with the same rules, without its window.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/cited_file.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/cited_file.rs).
 
 ## A cited file that is missing, too large or not text is refused
 
@@ -900,7 +900,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the kinds of file listed in the test. That the web site is not contacted is not measured.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/cited_file.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/cited_file.rs).
 
 ## A cited text file reaches the agent as content of the case
 
@@ -912,7 +912,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It does not show that an AI model will never follow instructions written in such a file.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/cited_file.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/cited_file.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/cited_file.rs).
 
 ## A permission to save is asked for separately and ends with the case
 
@@ -924,7 +924,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the rules for permissions, not the window that asks.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-agent/tests/grants.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-agent/tests/grants.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-agent/tests/grants.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-agent/tests/grants.rs).
 
 ## An agent's save writes only what the user has accepted
 
@@ -936,7 +936,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one edit and one open proposal, in the desktop application.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/link.rs).
 
 ## The agent program connects only to an application that is really running
 
@@ -948,7 +948,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one application at a time. The application was a stand-in that uses the same connection code.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## When several applications run, the agent program does not choose one
 
@@ -960,7 +960,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The two were made by the test, in one program.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/link.rs).
 
 ## No tool lets an agent accept, reject or apply a proposal
 
@@ -972,7 +972,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It compares the names of the tools. What each one does is shown by other results.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-agent/tests/tools.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-agent/tests/tools.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-agent/tests/tools.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-agent/tests/tools.rs).
 
 ## A proposal cannot hold an action that belongs to the user
 
@@ -984,7 +984,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The action tried is Restore. The others the rule covers are not tried one by one.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-review/tests/proposals.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-review/tests/proposals.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-review/tests/proposals.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-review/tests/proposals.rs).
 
 ## A person's proposal changes the case only when it is accepted
 
@@ -996,7 +996,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one proposal that changes one text.
 
-**To look closer.** The run on GitHub: [Interface (chromium 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378170), [Interface (firefox 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378149), [Interface (webkit 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378159). What does the checking: [ui/e2e/proposal-boundary.spec.ts](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/e2e/proposal-boundary.spec.ts).
+**To look closer.** The run on GitHub: [Interface (chromium 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256473), [Interface (firefox 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256433), [Interface (webkit 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256426). What does the checking: [ui/e2e/proposal-boundary.spec.ts](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/e2e/proposal-boundary.spec.ts).
 
 ## An agent's proposal changes the case only when the user accepts it
 
@@ -1008,7 +1008,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one proposal that changes one text. The agent was a stand-in.
 
-**To look closer.** The run on GitHub: [Interface (chromium 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378170), [Interface (firefox 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378149), [Interface (webkit 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378159). What does the checking: [ui/e2e/proposal-boundary.spec.ts](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/e2e/proposal-boundary.spec.ts).
+**To look closer.** The run on GitHub: [Interface (chromium 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256473), [Interface (firefox 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256433), [Interface (webkit 3/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256426). What does the checking: [ui/e2e/proposal-boundary.spec.ts](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/e2e/proposal-boundary.spec.ts).
 
 ## An agent that only tries out a proposal files nothing
 
@@ -1020,7 +1020,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one proposal, in the desktop application.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/link.rs).
 
 ## A saved review says which AI tool filed a finding
 
@@ -1032,7 +1032,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The name is the one the tool gives itself.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-review/tests/reports.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-review/tests/reports.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-review/tests/reports.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-review/tests/reports.rs).
 
 ## A finding is marked with the AI tool that filed it
 
@@ -1044,7 +1044,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The name is the one the agent gives itself.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/agent.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/agent.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/agent.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/agent.rs).
 
 ## Turning agents on and off is written to the security log
 
@@ -1056,7 +1056,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The log is a file the user can change.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/link.rs).
 
 ## What an agent was allowed and what it filed is logged, without the case's text
 
@@ -1068,7 +1068,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers one agent and one finding. The log is a file the user can change.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/link.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/link.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/link.rs).
 
 ## The agent program logs each call and each refusal, and never its key
 
@@ -1080,7 +1080,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The agent program hands its log to the AI tool that started it. Whether it is kept is up to that tool.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/stdio.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/stdio.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/stdio.rs).
 
 ## No Rust library with a known vulnerability is used
 
@@ -1092,7 +1092,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers what was known that day. A warning that a library is unsafe in some uses, or no longer maintained, is reported here only for libraries the program uses directly. Two are known among the others, both on Linux: glib, which has a memory safety fault, and proc-macro-error, which nobody maintains. The check against OSV lists both as exceptions, with the reasons.
 
-**To look closer.** The run on GitHub: [Rust dependencies (cargo-deny)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634049). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/security.yml).
+**To look closer.** The run on GitHub: [Rust dependencies (cargo-deny)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166872). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/security.yml).
 
 ## Every Rust library comes from the official library site
 
@@ -1104,7 +1104,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It says where a library comes from, not that the library is safe.
 
-**To look closer.** The run on GitHub: [Rust dependencies (cargo-deny)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634049). What does the checking: [deny.toml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/deny.toml).
+**To look closer.** The run on GitHub: [Rust dependencies (cargo-deny)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166872). What does the checking: [deny.toml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/deny.toml).
 
 ## No library with an unexplained known vulnerability is used
 
@@ -1116,7 +1116,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers what was known that day. There are three exceptions, each with a reason and an end date. glib, in the Linux application, has a known memory safety fault in a part the project's own code does not use. proc-macro-error, used only to build the Linux application, and chrono, which is not used, are no longer maintained.
 
-**To look closer.** The run on GitHub: [Known vulnerabilities (osv-scanner)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634044). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/security.yml).
+**To look closer.** The run on GitHub: [Known vulnerabilities (osv-scanner)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166439). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/security.yml).
 
 ## A list of all the parts the software is made of was made
 
@@ -1128,7 +1128,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The lists are kept for 90 days. Those of a release are kept with it.
 
-**To look closer.** The run on GitHub: [SBOM (CycloneDX)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633914). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/security.yml).
+**To look closer.** The run on GitHub: [SBOM (CycloneDX)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166674). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/security.yml).
 
 ## The review guidelines built into the application are the intended version
 
@@ -1140,7 +1140,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It compares the version and counts, not every word.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-sccg/tests/catalogue.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-sccg/tests/catalogue.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-sccg/tests/catalogue.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-sccg/tests/catalogue.rs).
 
 ## Damaged review guidelines, or ones in an unknown format, are refused
 
@@ -1152,7 +1152,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the kinds of change listed in the test. A changed wording would not be noticed here.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-sccg/tests/catalogue.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-sccg/tests/catalogue.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-sccg/tests/catalogue.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-sccg/tests/catalogue.rs).
 
 ## Every outside step in the project's automation is fixed to one exact version
 
@@ -1164,7 +1164,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the steps the project names itself, not what those steps use in turn, nor the container images some of them run.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/xtask/tests/workflows.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/xtask/tests/workflows.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/xtask/tests/workflows.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/xtask/tests/workflows.rs).
 
 ## No password or key was found in the project's files or their history
 
@@ -1176,7 +1176,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The search is by pattern, so a secret of an unusual form could be missed. Pictures, fonts, office documents, programs and some lists of libraries are skipped by the tool.
 
-**To look closer.** The run on GitHub: [Secrets in the history (gitleaks)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633610). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/security.yml).
+**To look closer.** The run on GitHub: [Secrets in the history (gitleaks)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166828). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/security.yml).
 
 ## The installers have no update channel and claim only their own file type
 
@@ -1188,7 +1188,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It reads the settings, and not the finished installers or the program's code. The rule against an update channel was not itself tried on settings that break it.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/check_tauri_config.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/check_tauri_config.py).
 
 ## The Windows installer's steps for file types are set up for .sacm
 
@@ -1200,7 +1200,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It reads the steps, and does not install or remove the application. It does not check that the steps do nothing else. They also replace the agent program, and when the application is removed they take that program out of the settings of the user's AI tools.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/packaging.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/packaging.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/packaging.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/packaging.rs).
 
 ## The reviewing agent in the plugin may only read a case and file findings
 
@@ -1212,7 +1212,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The AI tool enforces the list, and this result does not show that it does.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/distribution.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/distribution.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/distribution.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/distribution.rs).
 
 ## A plugin that gives an agent more than the agent program's tools would be noticed
 
@@ -1224,7 +1224,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers the changes listed in the test. What the plugin asks an agent to do in plain words is read by a person and an agent, and not by this check.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/xtask/src/distribution.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/xtask/src/distribution.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/xtask/src/distribution.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/xtask/src/distribution.rs).
 
 ## The bundle for Claude Desktop starts the agent program and offers only its tools
 
@@ -1236,7 +1236,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It was started by the test, not by Claude Desktop.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-mcp/tests/distribution.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-mcp/tests/distribution.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-mcp/tests/distribution.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-mcp/tests/distribution.rs).
 
 ## The project's code was analysed for security mistakes
 
@@ -1248,7 +1248,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It passes also when the analysis finds something: what it finds is a list on GitHub that a person decides on. A tool like this does not find every mistake. Scripts in other languages, and the files that describe the automatic steps, are not read. This run was made once the change was in the main version. That each change is analysed before that is a rule set on GitHub, which this does not show.
 
-**To look closer.** The run on GitHub: [CodeQL (rust)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633923), [CodeQL (javascript-typescript)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634007). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/security.yml).
+**To look closer.** The run on GitHub: [CodeQL (rust)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166797), [CodeQL (javascript-typescript)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166820). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/security.yml).
 
 ## The random-input tests are ready to run, and the known inputs pass
 
@@ -1260,7 +1260,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** No random input is tried here. That is a result of its own, made each week.
 
-**To look closer.** The run on GitHub: [Fuzz targets (build and seeds)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634062). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/security.yml).
+**To look closer.** The run on GitHub: [Fuzz targets (build and seeds)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166768). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/security.yml).
 
 ## The built interface has none of the switches made for the tests
 
@@ -1272,7 +1272,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It finds the switches on its list. One that nobody added to the list would be missed. The compiled core of the program, images and fonts are not searched.
 
-**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085). What does the checking: [ui/scripts/check-dist.mjs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/ui/scripts/check-dist.mjs).
+**To look closer.** The run on GitHub: [Interface (chromium 1/4)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439). What does the checking: [ui/scripts/check-dist.mjs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/ui/scripts/check-dist.mjs).
 
 ## The desktop application and the agent program ignore the settings made for the tests
 
@@ -1284,7 +1284,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The search is by name, so an unusual way could be missed. The separate program that connects AI tools, Assurance Forge Connect, is not searched.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-link/tests/test_variables.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-link/tests/test_variables.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-link/tests/test_variables.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-link/tests/test_variables.rs).
 
 ## On Windows, a release build keeps its page locked down while it runs
 
@@ -1296,7 +1296,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It was tried on Windows alone, with a page made for the check and not the real interface. Loading a script from elsewhere, or connecting elsewhere, was not tried, nor were the key and the menu that open developer tools.
 
-**To look closer.** The run on GitHub: [Desktop (Windows build and smoke test)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377861). What does the checking: [.github/workflows/ci.yml](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/workflows/ci.yml).
+**To look closer.** The run on GitHub: [Desktop (Windows build and smoke test)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256213). What does the checking: [.github/workflows/ci.yml](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/workflows/ci.yml).
 
 ## A weaker policy for the desktop application's page would be noticed
 
@@ -1308,7 +1308,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the check. The policy itself is a result of its own.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/test_check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/test_check_tauri_config.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/test_check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/test_check_tauri_config.py).
 
 ## Turning on developer tools in a release would be noticed
 
@@ -1320,7 +1320,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these seven ways.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/test_check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/test_check_tauri_config.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/test_check_tauri_config.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/test_check_tauri_config.py).
 
 ## Every piece of evidence in this case exists in the project
 
@@ -1332,7 +1332,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It shows that the evidence is there, not that it supports its claim. That is for a reader to judge. It is of the case as it was in the version tested, which is earlier than the case that cites this result.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/security_case.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/security_case.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/security_case.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/security_case.rs).
 
 ## Assurance Forge finds no problem in this case
 
@@ -1344,7 +1344,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The application checks the form of a case, such as missing links and undefined abbreviations. Claims that have no evidence yet, and challenges to the argument, are not counted as problems, and this case has both. It does not judge whether the argument convinces. It is of the case as it was in the version tested, which is earlier than the case that cites this result.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/security_case.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/security_case.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/security_case.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/security_case.rs).
 
 ## The file of this case is exactly what the project's generator makes
 
@@ -1356,7 +1356,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It shows that nobody has changed the file by hand, not that the argument is right. It is of the case as it was in the version tested, which is earlier than the case that cites this result.
 
-**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-api/tests/security_case.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-api/tests/security_case.rs).
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-api/tests/security_case.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-api/tests/security_case.rs).
 
 ## A link from the application's list of changes opens only when it has one of the expected forms
 
@@ -1368,7 +1368,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It covers these addresses. That the browser opens the page is not shown here.
 
-**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/crates/af-desktop/tests/address.rs).
+**To look closer.** The run on GitHub: [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138). What does the checking: [crates/af-desktop/tests/address.rs](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/crates/af-desktop/tests/address.rs).
 
 ## A change suggested from outside the project does not pass by itself
 
@@ -1380,7 +1380,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The changes were made up for the test. The check shows what is waiting; what stops such a change is that only the maintainer's account can add it.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/test_outside.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/test_outside.py).
 
 ## The maintainer's approval counts for the version it was given to, and for no other
 
@@ -1392,9 +1392,9 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** The changes were made up for the test. It does not show how carefully the maintainer read the change.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/test_outside.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/test_outside.py).
 
-## An issue from outside is hidden from agents until the maintainer accepts it
+## A problem report (GitHub issue) written by someone outside the project is hidden from AI agents until the maintainer has accepted it
 
 **Passed** on 25 December 2026, on Linux.
 
@@ -1404,9 +1404,9 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the tool. It does not show that an agent uses the tool, or that an agent never follows what an accepted issue says.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/test_outside.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/test_outside.py).
 
-## An issue that is changed after the maintainer accepted it is no longer accepted
+## A problem report (GitHub issue) that is changed after the maintainer accepted it no longer counts as accepted, so it is hidden from AI agents again
 
 **Passed** on 25 December 2026, on Linux.
 
@@ -1416,9 +1416,9 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** A change made just before the maintainer accepts the issue is not noticed by the tool. The maintainer is told to look once more.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/test_outside.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/test_outside.py).
 
-## A comment from outside is hidden from agents
+## A comment written by someone outside the project is hidden from AI agents
 
 **Passed** on 25 December 2026, on Linux.
 
@@ -1428,7 +1428,7 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **What this does not show.** It tests the tool, and does not show that an agent uses it.
 
-**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/44cb3decadd9595f36516177673c92b6c7d13adc/.github/scripts/test_outside.py).
+**To look closer.** The run on GitHub: [Desktop configuration (CSP, capabilities)](https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692). What does the checking: [.github/scripts/test_outside.py](https://github.com/lasrod/assurance-forge/blob/049da6fa0eedd97cfa5e79ae22d8066b0218c293/.github/scripts/test_outside.py).
 
 ## Where these results come from
 

@@ -27,11 +27,15 @@ it gives no agent leave to merge.
 
 ## A change from outside
 
-A pull request from anyone but the maintainer, the maintainer's agents and the
+The project takes no code from outside: only a contributor the maintainer has
+accepted can open a pull request, and there is none today. What follows is for the
+day there is one. A pull request from anyone but the maintainer, the maintainer's agents and the
 project's automation is **at least class 3, whatever it changes**, and the
 maintainer reads every line and merges it in person
 ([governance](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#what-comes-from-outside)).
-The maintainer looks for these before the checks are allowed to run:
+A contributor's branch is in this repository, where the checks start by themselves,
+so what they can reach is closed before the first contributor is accepted. The
+maintainer looks for these before merging:
 
 - a workflow, a build script, a test or an install hook that would run something
   on GitHub's machines or on a developer's;

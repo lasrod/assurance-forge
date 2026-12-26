@@ -1,8 +1,9 @@
 {
-  "commit": "c1c12171f4e5f312aa9295c991b9958e9cd1fda3",
+  "commit": "41b5743a4992d36bef39fd88fb70fb8a0cdb4855",
   "commits": {
-    "c1c12171f4e5f312aa9295c991b9958e9cd1fda3": {
+    "41b5743a4992d36bef39fd88fb70fb8a0cdb4855": {
       "GOVERNANCE.md#roles": "roles",
+      "GOVERNANCE.md#what-comes-from-outside": "what-comes-from-outside",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
       "docs/roadmap/security-1-0.md#steps": "steps",
@@ -37,18 +38,18 @@
     }
   },
   "results": {
-    "commit": "c1c12171f4e5f312aa9295c991b9958e9cd1fda3",
+    "commit": "41b5743a4992d36bef39fd88fb70fb8a0cdb4855",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
       ".github/scripts/check_tauri_config.py#check_packages": "docs/assurance/results/main.md#the-installers-have-no-update-channel-and-claim-only-their-own-file-type",
       ".github/scripts/test_check_tauri_config.py#test_a_manifest_that_turns_devtools_on_is_refused": "docs/assurance/results/main.md#turning-on-developer-tools-in-a-release-would-be-noticed",
       ".github/scripts/test_check_tauri_config.py#test_a_policy_without_each_directive_at_none_is_refused": "docs/assurance/results/main.md#a-weaker-policy-for-the-desktop-applications-page-would-be-noticed",
-      ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out": "docs/assurance/results/main.md#a-comment-from-outside-is-hidden-from-agents",
+      ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out": "docs/assurance/results/main.md#a-comment-written-by-someone-outside-the-project-is-hidden-from-ai-agents",
       ".github/scripts/test_outside.py#test_one_from_outside_fails": "docs/assurance/results/main.md#a-change-suggested-from-outside-the-project-does-not-pass-by-itself",
-      ".github/scripts/test_outside.py#test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it": "docs/assurance/results/main.md#an-issue-that-is-changed-after-the-maintainer-accepted-it-is-no-longer-accepted",
+      ".github/scripts/test_outside.py#test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it": "docs/assurance/results/main.md#a-problem-report-github-issue-that-is-changed-after-the-maintainer-accepted-it-no-longer-counts-as-accepted-so-it-is-hidden-from-ai-agents-again",
       ".github/scripts/test_outside.py#test_one_the_maintainer_approves_passes_at_that_commit_alone": "docs/assurance/results/main.md#the-maintainers-approval-counts-for-the-version-it-was-given-to-and-for-no-other",
-      ".github/scripts/test_outside.py#test_what_a_stranger_wrote_is_left_out_until_it_is_accepted": "docs/assurance/results/main.md#an-issue-from-outside-is-hidden-from-agents-until-the-maintainer-accepts-it",
+      ".github/scripts/test_outside.py#test_what_a_stranger_wrote_is_left_out_until_it_is_accepted": "docs/assurance/results/main.md#a-problem-report-github-issue-written-by-someone-outside-the-project-is-hidden-from-ai-agents-until-the-maintainer-has-accepted-it",
       ".github/workflows/ci.yml#desktop": "docs/assurance/results/main.md#on-windows-a-release-build-keeps-its-page-locked-down-while-it-runs",
       ".github/workflows/ci.yml#rust": "docs/assurance/results/main.md#the-core-builds-for-a-platform-that-has-no-files-and-no-network",
       ".github/workflows/release.yml#assemble": "docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-checksum-that-was-read-back-and-fits",
