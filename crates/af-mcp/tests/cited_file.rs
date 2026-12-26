@@ -750,7 +750,16 @@ fn a_builds_tool_waits_for_a_files_review_to_be_saved() {
             .unwrap_or_default()
     };
     assert_eq!(passed(&mut server), "AF-MCP-051");
-    // Nothing held, the application is asked: it has no such tool.
-    let mut other = Server::new(&[], "not-holding").with_instances(Some(dir));
-    assert_eq!(passed(&mut other), "AF-MCP-011");
+    // Saved, the application is asked: it has no such tool.
+    server
+        .call("save_review", Some(&json!({})), None, AT)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(passed(&mut server), "AF-MCP-011");
+    // Nor is one of af-mcp's own passed by its checks.
+    let own = server.pass("cited_file", Some(&json!({ "node": "Sn1" })), None, AT);
+    let own = own.err().map(|refusal| (refusal.code, refusal.arguments));
+    assert_eq!(
+        own,
+        Some(("AF-MCP-011".to_owned(), vec!["name".to_owned()]))
+    );
 }

@@ -119,17 +119,20 @@ impl Client {
         let params = json!({ "name": name, "arguments": arguments });
         let answer = self.send("tools/call", &params);
         let result = &answer["result"];
+        assert!(result["content"].is_array(), "{answer}");
         if result["isError"] == true {
             let text = result["content"][0]["text"].as_str().unwrap_or_default();
-            Err(serde_json::from_str(text).unwrap_or_default())
+            Err(serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}: {text}")))
         } else {
             Ok(result["structuredContent"].clone())
         }
     }
 }
 
-/// How often `notes` came to the page that then closes under it.
+/// How often a call came to the page that then closes under it, and how often
+/// one to file, let or not.
 static DROPPED: AtomicU32 = AtomicU32::new(0);
+static FILING: AtomicU32 = AtomicU32::new(0);
 
 /// A page that answers `notes` and `file_note` itself, once the user lets it.
 /// Asked for notes about `drop` it closes without an answer, and dials again.
@@ -157,6 +160,9 @@ fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
                 socket = dial(port);
                 assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
                 continue;
+            }
+            if call.tool == "file_note" {
+                FILING.fetch_add(1, Ordering::SeqCst);
             }
             let mut side = side.lock().unwrap_or_else(PoisonError::into_inner);
             let reply = if call.tool.ends_with("note") || call.tool == "notes" {
@@ -269,11 +275,21 @@ fn a_build_lists_its_own_tools_and_the_page_answers_them_under_the_grants() {
     assert!(all["structuredContent"].is_null(), "{all}");
     // The page closing under a call is told, and the call not sent again,
     // though the page is there again and the tool is said to read.
-    let closed = client.tool("notes", &json!({ "about": "drop" }));
-    assert_eq!(closed.err().unwrap_or_default()["code"], "AF-MCP-014");
+    for tool in ["notes", "file_note"] {
+        let closed = client.tool(tool, &json!({ "about": "drop" }));
+        assert_eq!(closed.err().unwrap_or_default()["code"], "AF-MCP-014");
+        // The page is on its way back: asked before, there is none to answer.
+        let back = (0..50).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            client.tool("notes", &json!({})).is_ok()
+        });
+        assert!(back, "the page did not come back");
+    }
     // And the page answers af-mcp's own as ever.
     let status = client.tool("status", &json!({})).unwrap_or_default();
     assert_eq!(status["mode"], "application", "{status}");
     assert_eq!(status["web"], "connected", "{status}");
-    assert_eq!(DROPPED.load(Ordering::SeqCst), 1);
+    assert_eq!(DROPPED.load(Ordering::SeqCst), 2);
+    // Refused until the user let it, and then once.
+    assert_eq!(FILING.load(Ordering::SeqCst), 2);
 }

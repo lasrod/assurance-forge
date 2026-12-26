@@ -463,6 +463,10 @@ impl Server {
         client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
+        // af-mcp's own have checks of their own before the application's.
+        if af_agent::tool(name).is_some() {
+            return Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()]));
+        }
         let only_open = || Refusal::new(codes::ONLY_OPEN, Vec::new());
         // As for af-mcp's own (DL3): the case the agent works on is then the
         // file, and the application's could be another.
@@ -1663,7 +1667,8 @@ impl ServerHandler for Mcp {
                 Err(refusal) => {
                     let mut said = refusal_value(&refusal);
                     let mut own = self.build.meanings.iter();
-                    if said.get("meaning").is_none()
+                    if of_build.is_some()
+                        && said.get("meaning").is_none()
                         && let Some((_, meaning)) = own.find(|(code, _)| *code == refusal.code)
                     {
                         said["meaning"] = Value::String(meaning.clone());

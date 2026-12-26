@@ -324,6 +324,13 @@ fn a_tool_of_the_applications_own_needs_a_session_and_is_asked_by_its_title() {
         ..call("notes", "s1")
     };
     let _ = side.permit(&core, &titled, false);
+    // One that names no session does not rename who asks.
+    let other = Call {
+        title: Some("Another".to_owned()),
+        session: None,
+        ..titled
+    };
+    let _ = side.permit(&core, &other, false);
     assert_eq!(
         side.agents(true, true, None).asks[0].title.as_deref(),
         Some("Scripted agent")

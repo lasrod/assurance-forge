@@ -284,10 +284,12 @@ impl AgentSide {
     /// none is not one of af-mcp's.
     fn caller(&mut self, call: &Call) -> (String, Option<String>) {
         let client = call.client.clone().unwrap_or_default();
-        if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
+        let session = call.session.clone().filter(|session| !session.is_empty());
+        let title = call.title.clone().filter(|title| !title.is_empty());
+        // One not of af-mcp's names no one in a question that waits.
+        if let Some(title) = title.filter(|_| session.is_some()) {
             self.titles.insert(client.clone(), title);
         }
-        let session = call.session.clone().filter(|session| !session.is_empty());
         (client, session)
     }
 
@@ -300,9 +302,12 @@ impl AgentSide {
         call: &Call,
         answered: Result<serde_json::Value, Refusal>,
     ) -> Reply {
+        let client = call.client.clone().unwrap_or_default();
         if !matches!(call.tool.as_str(), "status" | "outcome" | "review_changes") {
             let refused = answered.as_ref().err().map(|refusal| refusal.code.as_str());
-            self.noted(core, call, refused);
+            self.grants.record(&client, &call.tool, call.at, refused);
+            self.heard(core, call, refused);
+            self.events.push(AgentEvent::Changed);
         }
         match answered {
             Ok(answer) => Reply::Answer { answer },
@@ -311,15 +316,6 @@ impl AgentSide {
                 arguments: refusal.arguments,
             },
         }
-    }
-
-    /// `call`, refused with the code `refused` if it was, among its client's
-    /// requests and on the review request it is for.
-    fn noted(&mut self, core: &Core, call: &Call, refused: Option<&str>) {
-        let client = call.client.as_deref().unwrap_or_default();
-        self.grants.record(client, &call.tool, call.at, refused);
-        self.heard(core, call, refused);
-        self.events.push(AgentEvent::Changed);
     }
 
     fn answer(
@@ -511,7 +507,13 @@ impl AgentSide {
             Some(session) => self.granted(core, &client, &session, files),
         };
         let refused = permitted.as_ref().err().map(|each| each.code.as_str());
-        self.noted(core, call, refused);
+        self.grants.record(&client, &call.tool, call.at, refused);
+        // Waiting on the user is activity on the request the agent took; let
+        // through, only the application knows whether it did anything.
+        if refused.is_some() {
+            self.heard(core, call, refused);
+        }
+        self.events.push(AgentEvent::Changed);
         permitted
     }
 
