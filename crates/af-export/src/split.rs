@@ -159,8 +159,10 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
     // A challenge of a relationship sits beside the line into the node the
     // relationship reaches, so the tree mostly hangs it there; it goes with
     // the node the relationship leaves, in whose fragment the line is drawn,
-    // wherever the tree hangs it.
+    // wherever the tree hangs it: the first of them, as a node of several
+    // parents is drawn where its first parent is (DX10).
     let mut belongs = parent.clone();
+    let mut placed: HashSet<usize> = HashSet::new();
     for edge in &view.edges {
         if edge.kind != EdgeKind::Challenge || !edge.to_relationship {
             continue;
@@ -179,7 +181,9 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
         let challenged = lines()
             .find(|each| index.get(each.to.as_str()).copied() == parent[challenger])
             .or_else(|| lines().next());
-        if let Some(&from) = challenged.and_then(|each| index.get(each.from.as_str())) {
+        if let Some(&from) = challenged.and_then(|each| index.get(each.from.as_str()))
+            && placed.insert(challenger)
+        {
             belongs[challenger] = Some(from);
         }
     }
@@ -272,7 +276,9 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                 down.push(to);
             }
         }
-        // The challengers of relationships drawn here whose home is not.
+        // The challengers of relationships drawn here whose home is not. One
+        // with an argument of its own has it there, and says so: without the
+        // mark it would look undeveloped (#1773).
         let challenges = |edge: &af_gsn::view::Edge| {
             edge.to_relationship && drawn_in.get(edge.to.as_str()) == Some(&fragment)
         };
@@ -281,6 +287,13 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                 && home[from] != fragment
             {
                 copies.insert(from);
+                let argued = view.edges.iter().any(|each| {
+                    each.kind == EdgeKind::SupportedBy
+                        && matches!(ends(each), Some((above, Some(_))) if above == from)
+                });
+                if argued && !down.contains(&from) {
+                    down.push(from);
+                }
             }
         }
         drawn.extend(&copies);
