@@ -665,8 +665,7 @@ impl Review {
         {
             return Err(Refusal::new(FINDING_UNKNOWN, vec![answers.to_owned()]));
         }
-        self.last_proposal = self.last_proposal.saturating_add(1);
-        let id = format!("P{}", self.last_proposal);
+        let id = self.new_proposal_id();
         self.proposals.push(Proposal {
             id: id.clone(),
             answers: answers.map(str::to_owned),
@@ -1014,8 +1013,7 @@ impl Review {
                 return Err(Refusal::new(PROPOSAL_STALE, vec![after.to_owned()]));
             }
         }
-        self.last_proposal = self.last_proposal.saturating_add(1);
-        let id = format!("P{}", self.last_proposal);
+        let id = self.new_proposal_id();
         // Built on the one the user has open, or on one built on it, it is
         // made on that one as it is now (#974): an edit after this holds it
         // stale at the close.
@@ -1071,9 +1069,9 @@ impl Review {
         at: f64,
     ) -> Result<&Proposal, Refusal> {
         self.answerable(answers)?;
-        self.last_proposal = self.last_proposal.saturating_add(1);
+        let id = self.new_proposal_id();
         self.proposals.push(Proposal {
-            id: format!("P{}", self.last_proposal),
+            id,
             answers: answers.map(str::to_owned),
             steps: Vec::new(),
             by: crate::text(by),

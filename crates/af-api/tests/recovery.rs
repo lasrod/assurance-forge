@@ -392,3 +392,49 @@ fn a_copy_that_would_be_over_its_cap_is_not_kept() {
         }
     );
 }
+
+/// A copy whose review is numbered near the largest number, or holds an id
+/// twice, is not one this build wrote: it is told apart as any other it
+/// cannot read, as such a report is refused, and nothing is restored.
+#[test]
+fn a_copy_whose_review_would_give_an_id_twice_is_not_read() {
+    let (_, mut core) = core_sample();
+    let node = core.outline().expect("open").rows[0].id.clone();
+    for at in [1.0, 2.0] {
+        let nodes = vec![node.clone()];
+        core.ask_review(af_api::contract::ReviewScope::Element, nodes, None, at);
+    }
+    let kept = copy(&core);
+    assert!(
+        matches!(
+            core.read_recovery(kept.as_bytes()),
+            FoundRecovery::Found { requests: 2, .. }
+        ),
+        "setup: a copy with two requests is read"
+    );
+    let with = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut json: serde_json::Value =
+            serde_json::from_str(&kept).unwrap_or_else(|error| panic!("setup: {error}"));
+        change(&mut json["review"]);
+        json.to_string()
+    };
+    let largest = u32::MAX;
+    for refused in [
+        with(&|review| review["last"] = largest.into()),
+        with(&|review| review["lastProposal"] = largest.into()),
+        with(&|review| review["lastRequest"] = largest.into()),
+        with(&|review| review["requests"][1]["id"] = format!("R{largest}").into()),
+        with(&|review| review["requests"][1]["id"] = "R1".into()),
+    ] {
+        assert!(matches!(
+            core.read_recovery(refused.as_bytes()),
+            FoundRecovery::Unreadable { .. }
+        ));
+        let before = core.revision();
+        assert!(matches!(
+            core.restore(refused.as_bytes()),
+            EditResult::Refused { .. }
+        ));
+        assert_eq!(core.revision(), before);
+    }
+}

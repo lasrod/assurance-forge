@@ -71,7 +71,8 @@ impl Envelope {
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let envelope: Self = serde_json::from_slice(bytes).ok()?;
         let in_order = envelope.review.as_ref().is_none_or(|review| {
-            review.after_in_order()
+            review.ids_in_order()
+                && review.after_in_order()
                 && review.one_request_active()
                 && review.decision_not_written().is_none()
         });

@@ -903,6 +903,9 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
     review.last_request = file.next.request.saturating_sub(1);
+    if let Some(above) = review.numbered_above() {
+        return Err(Refusal::new(MALFORMED, vec![above]));
+    }
     Ok((review, file.saved_at))
 }
 

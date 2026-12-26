@@ -15,8 +15,8 @@ use af_review::report::{
     PASS_NOT_IN_PROFILE, TOO_LARGE, VERSION_UNKNOWN,
 };
 use af_review::{
-    Case, Content, Doubt, ProposalState, ProposalStatus, RequestKind, RequestScope, RequestStatus,
-    Review, State, Status,
+    Case, Content, Doubt, ID_MAX, ProposalState, ProposalStatus, RequestKind, RequestScope,
+    RequestStatus, Review, State, Status,
 };
 use af_sccg::{Catalogue, built_in};
 use af_session::{Command, PatternBall, PatternTopic, PatternValue, Session, Step};
@@ -1850,4 +1850,96 @@ fn d2_a_finding_saved_citing_several_guidelines_reads_and_writes_as_it_was() {
         .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(again["findings"], now["findings"]);
     assert_eq!(again["version"], report::VERSION);
+}
+
+/// Asks for a review of G1 at `at`: the request's id.
+fn ask(review: &mut Review, case: &Document, at: f64) -> String {
+    with_case(case, |of| {
+        review
+            .ask(of, RequestScope::Element, vec!["G1".to_owned()], None, at)
+            .map(|request| request.id.clone())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    })
+}
+
+/// Ids are numbers that go up, so a report whose next one, or one it holds,
+/// is near the largest there is would have the review give an id twice:
+/// it could then not be saved, or its active request not be cancelled.
+#[test]
+fn a_report_numbered_near_the_largest_is_refused() {
+    for next in ["finding", "proposal", "request"] {
+        for number in [ID_MAX + 2, u32::MAX - 1, u32::MAX] {
+            assert_eq!(
+                refusal(&changed(|value| value["next"][next] = number.into())),
+                (MALFORMED, vec![format!("next.{next}")]),
+                "{number}"
+            );
+        }
+    }
+    for (list, prefix) in [("findings", "F"), ("proposals", "P"), ("requests", "R")] {
+        for number in [
+            (ID_MAX + 1).to_string(),
+            u32::MAX.to_string(),
+            u64::MAX.to_string(),
+            "9".repeat(40),
+        ] {
+            let id = format!("{prefix}{number}");
+            let report = changed(|value| {
+                let last = value[list].as_array().map_or(0, Vec::len) - 1;
+                value[list][last]["id"] = id.as_str().into();
+            });
+            assert_eq!(refusal(&report), (MALFORMED, vec![id]));
+        }
+    }
+}
+
+/// The highest numbers a report is read with: what is filed, proposed and
+/// asked after it has an id of its own, the review is saved and read again
+/// as often as asked, and the active request is cancelled.
+#[test]
+fn a_review_at_the_highest_number_read_still_gives_each_id_once() {
+    let (_, case) = reviewed();
+    let case = case.document();
+    let mut review = read_back(
+        &changed(|value| {
+            for next in ["finding", "proposal", "request"] {
+                value["next"][next] = (ID_MAX + 1).into();
+            }
+        }),
+        case,
+    );
+    let (_, guidelines) = first("claim_review");
+    let mut asked = Vec::new();
+    for round in 0..3 {
+        let at = 100.0 + f64::from(round);
+        let content = Content {
+            guidelines: guidelines.clone(),
+            problem: format!("Vague, {round}."),
+            repair: None,
+            doubt: None,
+        };
+        with_case(case, |of| {
+            review
+                .file(of, "G1", content, None, at)
+                .map(|_| ())
+                .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        });
+        review
+            .propose_pattern("<a/>", None, None, None, None, at)
+            .map(|_| ())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let next = review.next_request();
+        assert_eq!(ask(&mut review, case, at), next);
+        asked.push(next);
+        // Read strictly, which refuses an id given twice.
+        review = read_back(&written(&review, case), case);
+    }
+    assert_eq!(asked, ["R4", "R5", "R6"], "the lowest free");
+    let active = review.active_request().map(|request| request.id.clone());
+    assert_eq!(active.as_deref(), Some("R6"));
+    review
+        .withdraw_request("R6", 200.0)
+        .map(|_| ())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(review.active_request().is_none());
 }

@@ -28,7 +28,7 @@
 //! It does no I/O and has no clock: every time is given by the caller, in
 //! milliseconds since 1970.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 pub mod amend;
 pub mod assess;
@@ -570,6 +570,36 @@ fn is_zero(number: &u32) -> bool {
     *number == 0
 }
 
+/// The highest number an id of a finding, a proposal or a request ends in.
+/// Every id is one more than the last, so none is given twice; a report or a
+/// recovery copy numbered higher is refused (RR3), or the next one would
+/// have no number of its own.
+pub const ID_MAX: u32 = 999_999_999;
+
+/// The id given after the one numbered `last`: `prefix` and one more; past
+/// [`ID_MAX`], the lowest number no id of `held` has. With it, the number
+/// that is the last then.
+fn next_id<'a>(prefix: char, last: u32, held: impl Iterator<Item = &'a str>) -> (String, u32) {
+    if let Some(next) = last.checked_add(1).filter(|next| *next <= ID_MAX) {
+        return (format!("{prefix}{next}"), next);
+    }
+    let held: HashSet<&str> = held.collect();
+    let free = (1u64..)
+        .map(|number| format!("{prefix}{number}"))
+        .find(|id| !held.contains(id.as_str()))
+        .unwrap_or_default();
+    (free, last)
+}
+
+/// Whether `id`, `prefix` and a number, is numbered above [`ID_MAX`].
+fn above_max(prefix: char, id: &str) -> bool {
+    id.strip_prefix(prefix).is_some_and(|number| {
+        !number.is_empty()
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+            && number.parse::<u32>().map_or(true, |number| number > ID_MAX)
+    })
+}
+
 impl Review {
     pub fn new() -> Self {
         Self::default()
@@ -717,6 +747,52 @@ impl Review {
         )
     }
 
+    /// The first of its ids numbered above [`ID_MAX`], or the count of the
+    /// kind (`next.finding`, `next.proposal`, `next.request`) that is.
+    fn numbered_above(&self) -> Option<String> {
+        let findings = self.findings.iter().map(|each| ('F', &each.id));
+        let proposals = self.proposals.iter().map(|each| ('P', &each.id));
+        let requests = self.requests.iter().map(|each| ('R', &each.id));
+        [
+            ("next.finding", self.last),
+            ("next.proposal", self.last_proposal),
+            ("next.request", self.last_request),
+        ]
+        .into_iter()
+        .find(|(_, last)| *last > ID_MAX)
+        .map(|(kind, _)| kind.to_owned())
+        .or_else(|| {
+            findings
+                .chain(proposals)
+                .chain(requests)
+                .find(|(prefix, id)| above_max(*prefix, id))
+                .map(|(_, id)| id.clone())
+        })
+    }
+
+    /// Whether each finding, proposal and request has an id of its own, none
+    /// numbered above [`ID_MAX`], as in a review this build made: a copy
+    /// that does not is refused, as a report is.
+    pub fn ids_in_order(&self) -> bool {
+        let mut seen = HashSet::new();
+        let findings = self.findings.iter().map(|each| &each.id);
+        let proposals = self.proposals.iter().map(|each| &each.id);
+        let requests = self.requests.iter().map(|each| &each.id);
+        self.numbered_above().is_none()
+            && findings
+                .chain(proposals)
+                .chain(requests)
+                .all(|id| seen.insert(id.as_str()))
+    }
+
+    /// The id of the next proposal, counted.
+    fn new_proposal_id(&mut self) -> String {
+        let held = self.proposals.iter().map(|each| each.id.as_str());
+        let (id, last) = next_id('P', self.last_proposal, held);
+        self.last_proposal = last;
+        id
+    }
+
     /// Goes up with every change to the findings or the proposals, or to
     /// which proposal is open, and only then.
     pub fn revision(&self) -> u32 {
@@ -807,10 +883,11 @@ impl Review {
         if client.is_some() && content.doubt.is_none() {
             self.doubt_needed(node)?;
         }
-        let id = self.last.saturating_add(1);
-        self.last = id;
+        let held = self.findings.iter().map(|each| each.id.as_str());
+        let (id, last) = next_id('F', self.last, held);
+        self.last = last;
         self.findings.push(Finding {
-            id: format!("F{id}"),
+            id,
             node: node.to_owned(),
             guidelines,
             pass,
