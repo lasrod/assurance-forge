@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 
-import { KEYS, lockedPackages, missingDatum, settingsProblems, signatureProblem } from './npm-signatures.mjs';
+import { KEYS, lockedPackages, missingDatum, readLockfile, settingsProblems, signatureProblem } from './npm-signatures.mjs';
 
 const lockfile = (entries, rest = 'snapshots:\n') => `lockfileVersion: '9.0'\n\npackages:\n\n${entries}\n${rest}`;
 const HASH = `sha512-${'A'.repeat(86)}==`;
@@ -60,6 +60,24 @@ test('a lockfile pnpm would read in another way is refused', () => {
   }
 });
 
+test('each package of the project is locked at the version it was asked for at', () => {
+  const lock = (...wanted) => `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n${wanted.join('')}\npackages:\n\n  a@1.0.0:\n    resolution: {integrity: ${HASH}}\n  b@2.0.0:\n    resolution: {integrity: ${HASH}}\n`;
+  const a = '      a:\n        specifier: 1.0.0\n        version: 1.0.0\n';
+  assert.equal(lockedPackages(lock(a, "      b:\n        specifier: '>=2'\n        version: 2.0.0(a@1.0.0)\n")).length, 2);
+  for (const [name, b] of Object.entries({
+    'asked for in quotes': "      b:\n        specifier: '2.0.1'\n        version: 2.0.0\n",
+    'in double quotes': '      b:\n        specifier: "2.0.1"\n        version: 2.0.0\n',
+    'with a space after it': '      b:\n        specifier: 2.0.1 \n        version: 2.0.0\n',
+    'the version first': '      b:\n        version: 2.0.0\n        specifier: 2.0.1\n',
+    'no version': '      b:\n        specifier: 2.0.0\n',
+    'only a version': '      b:\n        version: 2.0.0\n',
+    'neither': '      b:\n',
+  })) {
+    assert.throws(() => lockedPackages(lock(a, b)), /lockfile/, `${name}, last`);
+    assert.throws(() => lockedPackages(lock(b, a)), /lockfile/, `${name}, first`);
+  }
+});
+
 test('an override may name a range, and no other package', () => {
   const good = `  a@1.0.0:\n    resolution: {integrity: ${HASH}}\n`;
   const text = (override) => `lockfileVersion: '9.0'\n\noverrides:\n  ${override}\n\npackages:\n\n${good}`;
@@ -74,6 +92,15 @@ test('a DATUM package not locked at the version asked for is found', () => {
     { name: '@assurance-forge/datum-react', version: '1.0.0' },
   ];
   assert.deepEqual(missingDatum(manifest, locked), ['@assurance-forge/datum-react@1.0.1', '@assurance-forge/new@1.0.0']);
+});
+
+test('a DATUM package that is locked, but not for the project, is found', () => {
+  const css = '@assurance-forge/datum-css';
+  const text = `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      '${css}':\n        specifier: 1.0.0\n        version: 1.0.0\n\npackages:\n\n${['1.0.0', '2.0.0'].map((version) => `  '${css}@${version}':\n    resolution: {integrity: ${HASH}}\n`).join('')}`;
+  const { packages, chosen } = readLockfile(text);
+  assert.equal(packages.length, 2);
+  assert.deepEqual(missingDatum({ dependencies: { [css]: '1.0.0' } }, chosen), []);
+  assert.deepEqual(missingDatum({ dependencies: { [css]: '2.0.0' } }, chosen), [`${css}@2.0.0`]);
 });
 
 test('a file that would have pnpm install from elsewhere is found', () => {

@@ -61,7 +61,7 @@ const LINES = {
     2: line(String.raw`\.:`),
     4: line('(?:dependencies|devDependencies|optionalDependencies):'),
     6: line(`${KEY}:`),
-    8: line(`specifier: ${SCALAR}|version: ${VERSION}${PEERS}`),
+    8: line(`specifier: (?!")${SCALAR}|version: ${VERSION}${PEERS}`),
   },
   packages: {
     2: line(`(?:'${NAME}@${VERSION}'|[\\w.~-]+@${VERSION}):`),
@@ -86,8 +86,8 @@ const LINES = {
   },
 };
 
-/** The packages of a pnpm lockfile: `[{ name, version, integrity }]`. One with a line pnpm does not write, a package that is not the registry's with a sha512 hash, or one under another's name throws. */
-export function lockedPackages(lockfile) {
+/** What a pnpm lockfile has: its `packages`, `[{ name, version, integrity }]`, and those the project itself asks for, `chosen`, `[{ name, version }]`. One with a line pnpm does not write, a package that is not the registry's with a sha512 hash, or one under another's name throws. */
+export function readLockfile(lockfile) {
   const refuse = (number, text, why) => {
     throw new Error(`line ${number} of the lockfile, ${why}: ${text.trim()}`);
   };
@@ -97,7 +97,13 @@ export function lockedPackages(lockfile) {
   const seen = new Set();
   // The lines a line stands under, by their indentation.
   let above = [];
-  let specifier = '';
+  // The package of the project being read: what was asked for, then what is locked.
+  let wanted;
+  const chosen = [];
+  const finish = () => {
+    if (wanted && !wanted.version) refuse(wanted.number, wanted.text, 'without the version locked');
+    wanted = undefined;
+  };
   lines.forEach((text, at) => {
     const number = at + 1;
     // What some reader takes for the end of a line, or nobody sees.
@@ -117,6 +123,8 @@ export function lockedPackages(lockfile) {
     seen.add(path);
     above.push({ indent, key, opens: own.endsWith(':') });
     const section = above[0].key;
+    if (indent <= 6) finish();
+    if (section === 'importers' && indent === 6) wanted = { number, text };
     if (section === 'packages' && indent === 2) {
       const split = key.lastIndexOf('@');
       packages.set(key, { name: key.slice(0, split), version: key.slice(split + 1), integrity: undefined });
@@ -124,23 +132,32 @@ export function lockedPackages(lockfile) {
     if (section === 'packages' && indent === 4 && key === 'resolution') packages.get(parent.key).integrity = own.slice('resolution: {integrity: '.length, -1);
     if (section === 'snapshots' && indent === 2) used.push([number, text, key.replace(/\(.*$/, '')]);
     if (section === 'snapshots' && indent === 6 && !own.startsWith('- ')) used.push([number, text, `${key}@${own.replace(/^.*?: /, '').replace(/\(.*$/, '')}`]);
-    if (section === 'importers' && indent === 8 && key === 'specifier') specifier = own.slice('specifier: '.length).replaceAll("'", '');
+    if (section === 'importers' && indent === 8 && key === 'specifier') wanted.specifier = own.slice('specifier: '.length).replaceAll("'", '').trim();
     if (section === 'importers' && indent === 8 && key === 'version') {
+      const { specifier } = wanted;
+      const version = own.slice('version: '.length).replace(/\(.*$/, '');
+      if (!specifier) refuse(number, text, 'before what was asked for');
       // An exact version asked for is the one locked: pnpm does not look.
-      if (IS_VERSION.test(specifier) && own.slice('version: '.length).replace(/\(.*$/, '') !== specifier) refuse(number, text, `not the ${specifier} asked for`);
-      used.push([number, text, `${parent.key}@${own.slice('version: '.length).replace(/\(.*$/, '')}`]);
+      if (IS_VERSION.test(specifier) && version !== specifier) refuse(number, text, `not the ${specifier} asked for`);
+      wanted.version = version;
+      chosen.push({ name: parent.key, version });
+      used.push([number, text, `${parent.key}@${version}`]);
     }
   });
+  finish();
   if (packages.size === 0) throw new Error('the lockfile has no packages');
   for (const [number, text, key] of used) if (!packages.has(key)) refuse(number, text, 'of a package that is not among the packages');
   for (const [key, { integrity }] of packages) if (!integrity) throw new Error(`${key}: no hash in the lockfile`);
-  return [...packages.values()];
+  return { packages: [...packages.values()], chosen };
 }
 
-/** The DATUM packages a `package.json` asks for that are not locked at the very version it names. */
-export function missingDatum(manifest, locked) {
+/** The packages of a pnpm lockfile, as `readLockfile` has them. */
+export const lockedPackages = (lockfile) => readLockfile(lockfile).packages;
+
+/** The DATUM packages a `package.json` asks for that the lockfile has not `chosen` for the project at the very version it names. */
+export function missingDatum(manifest, chosen) {
   const asked = ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((group) => Object.entries(manifest[group] ?? {}));
-  return asked.filter(([name, version]) => DATUM.test(name) && !locked.some((one) => one.name === name && one.version === version)).map(([name, version]) => `${name}@${version}`);
+  return asked.filter(([name, version]) => DATUM.test(name) && !chosen.some((one) => one.name === name && one.version === version)).map(([name, version]) => `${name}@${version}`);
 }
 
 /**
@@ -234,10 +251,10 @@ async function main(lockfiles) {
   const problems = settingsProblems(tracked, (path) => readFileSync(resolve(root, path), 'utf8'));
   for (const path of lockfiles) {
     const file = resolve(root, path);
-    const packages = lockedPackages(readFileSync(file, 'utf8'));
+    const { packages, chosen } = readLockfile(readFileSync(file, 'utf8'));
     for (const one of packages) locked.set(`${one.name}@${one.version} ${one.integrity}`, one);
     const manifest = JSON.parse(readFileSync(join(dirname(file), 'package.json'), 'utf8'));
-    for (const name of missingDatum(manifest, packages)) problems.push(`${name}: in ${path}'s package.json and not locked`);
+    for (const name of missingDatum(manifest, chosen)) problems.push(`${name}: in ${path}'s package.json and not locked`);
   }
   const waiting = [...locked.values()];
   const count = waiting.length;

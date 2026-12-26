@@ -1,4 +1,4 @@
-// No library is taken in during its first week (RL7 of
+// No library is taken in during its first week (DE1 and DE2 of
 // docs/security/threat-model.md):
 //
 //   node ui/scripts/new-versions.mjs
@@ -90,9 +90,12 @@ export function crateTime({ name, version, checksum }, index) {
 export function ageProblem(published, now) {
   // A date alone, or another form, could be read as another time.
   if (typeof published !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(published)) return 'its registry does not say when it was published';
-  const age = (now - Date.parse(published)) / DAY;
+  const time = Date.parse(published);
+  // A day that is not in the calendar, such as 30 February, is read as a later one.
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 19) !== published.slice(0, 19)) return `published at a time that is none, ${published}`;
+  const age = (now - time) / DAY;
   if (age >= DAYS) return null;
-  if (!(age >= 0)) return `published at a time still to come, ${published}`;
+  if (age < 0) return `published at a time still to come, ${published}`;
   return `published ${published}, ${age.toFixed(1)} days ago: wait until it is ${DAYS} days old`;
 }
 
@@ -113,9 +116,10 @@ export function builtElsewhere({ name, version, checksum }, page) {
 export async function verdict(label, published, { allowed, now, crate, askPage }) {
   const problem = ageProblem(published, now);
   if (!problem) return { as: 'old' };
-  if (allowed.has(label)) return { as: 'listed' };
   // A time that is missing, or still to come, is no new version's.
-  if (!crate || !OURS.has(crate.name) || !problem.includes('days ago')) return { as: 'refused', problem };
+  if (!problem.includes('days ago')) return { as: 'refused', problem };
+  if (allowed.has(label)) return { as: 'listed' };
+  if (!crate || !OURS.has(crate.name)) return { as: 'refused', problem };
   const elsewhere = builtElsewhere(crate, await askPage());
   return elsewhere ? { as: 'refused', problem: `${problem}; ${elsewhere}` } : { as: 'ours' };
 }
@@ -165,9 +169,9 @@ export function unread(files, read) {
   });
 }
 
-/** The version of pnpm a `package.json` has installed, as a package. */
+/** The version of pnpm a `package.json` has installed, as a package. Its hash may follow it, as Corepack writes it. */
 export function pnpmOf(manifest) {
-  const version = new RegExp(`^pnpm@(${VERSION})$`).exec(manifest.packageManager)?.[1];
+  const version = /^pnpm@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:\+sha(?:224|256|384|512)\.[0-9a-f]+)?$/.exec(manifest.packageManager)?.[1];
   if (!version) throw new Error(`packageManager is not one version of pnpm: ${manifest.packageManager}`);
   return { name: 'pnpm', version };
 }

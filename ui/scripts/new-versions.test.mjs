@@ -1,4 +1,4 @@
-// No library in its first week (RL7):
+// No library in its first week (DE1, DE2):
 //   node --test ui/scripts/new-versions.test.mjs
 
 import assert from 'node:assert/strict';
@@ -38,6 +38,8 @@ test('one of ours is asked about only when it is too new, and a listed repair is
   assert.equal(await said(today, { askPage: () => ({ version: { ...built.version, trustpub_data: null } }) }), 'refused');
   assert.equal(await said(today, { allowed: new Set([label]) }), 'listed');
   assert.equal(await said('2026-12-01T00:00:00Z'), 'old');
+  // The advisory is a reason to take a new version, not one whose time is not known.
+  for (const time of [undefined, '2099-01-01T00:00:00Z', '2026-12-26']) assert.equal(await said(time, { allowed: new Set([label]) }), 'refused', String(time));
   for (const time of [undefined, '2099-01-01T00:00:00Z', '2026-12-26']) assert.equal(await said(time), 'refused');
   assert.equal(await said(today, { crate: { ...crate, name: 'serde' } }), 'refused');
   assert.equal(await said(today, { crate: undefined }), 'refused');
@@ -50,7 +52,7 @@ test('a version is taken when it is seven days old', () => {
   assert.equal(ageProblem('2020-01-01T00:00:00.123Z', now), null);
   assert.match(ageProblem('2026-12-19T12:00:01Z', now), /wait until it is 7 days old/);
   assert.match(ageProblem('2027-01-01T00:00:00Z', now), /still to come/);
-  for (const other of [undefined, null, '', '2020', '2020-01-01', '2020-01-01T00:00:00', '2020-13-01T00:00:00Z', 0]) assert.notEqual(ageProblem(other, now), null, String(other));
+  for (const other of [undefined, null, '', '2020', '2020-01-01', '2020-01-01T00:00:00', '2020-13-01T00:00:00Z', '2026-02-29T00:00:00Z', '2026-04-31T00:00:00Z', '2020-01-01T24:00:00Z', 0]) assert.notEqual(ageProblem(other, now), null, String(other));
 });
 
 test('the crates of a Cargo.lock are read, and which are our own', () => {
@@ -60,19 +62,23 @@ test('the crates of a Cargo.lock are read, and which are our own', () => {
 });
 
 test('a Cargo.lock with a crate from elsewhere, or written otherwise, is refused', () => {
-  for (const [name, text] of Object.entries({
-    git: HEAD + crate('source = "git+https://example.com/a#0123"\n'),
-    'another registry': HEAD + crate(`source = "registry+https://example.com/index"\nchecksum = "${SUM}"\n`),
-    'no checksum': HEAD + crate(FROM),
-    'a checksum without a source': HEAD + crate(`checksum = "${SUM}"\n`),
-    'a line more': HEAD + crate(undefined, 'replace = "two"\n'),
-    'two names': HEAD + crate(undefined, 'name = "two"\n'),
-    'an inline table': `${HEAD}package = [{ name = "a", version = "1.0.0" }]\n${crate()}`,
-    'a header with spaces': `${HEAD}${crate()}\n[[ package ]]\nname = "b"\nversion = "1.0.0"\n`,
-    'an older form': (HEAD + crate()).replace('version = 4', 'version = 3'),
-    'nothing': HEAD,
+  // Each beside a crate that is in order: one passed over in silence is then seen.
+  const beside = HEAD + crate();
+  const otherwise = /not written as Cargo writes it/;
+  for (const [name, [text, why]] of Object.entries({
+    git: [beside + crate('source = "git+https://example.com/a#0123"\n'), otherwise],
+    'git with a checksum': [beside + crate(`source = "git+https://example.com/a#0123"\nchecksum = "${SUM}"\n`), /not from crates\.io/],
+    'another registry': [beside + crate(`source = "registry+https://example.com/index"\nchecksum = "${SUM}"\n`), /not from crates\.io/],
+    'no checksum': [beside + crate(FROM), otherwise],
+    'a checksum without a source': [beside + crate(`checksum = "${SUM}"\n`), otherwise],
+    'a line more': [beside + crate(undefined, 'replace = "two"\n'), otherwise],
+    'two names': [beside + crate(undefined, 'name = "two"\n'), otherwise],
+    'an inline table': [`${HEAD}package = [{ name = "a", version = "1.0.0" }]\n${crate()}`, /does not begin/],
+    'a header with spaces': [`${beside}\n[[ package ]]\nname = "b"\nversion = "1.0.0"\n`, otherwise],
+    'an older form': [beside.replace('version = 4', 'version = 3'), /does not begin/],
+    'nothing': [`${HEAD}${crate('')}`, /has no packages/],
   })) {
-    assert.throws(() => lockedCrates(text), name);
+    assert.throws(() => lockedCrates(text), why, name);
   }
 });
 
@@ -136,7 +142,8 @@ test("a setting that builds another library than Cargo.lock's is refused", () =>
 
 test("pnpm's own version is one of the packages", () => {
   assert.deepEqual(pnpmOf({ packageManager: 'pnpm@10.12.4' }), { name: 'pnpm', version: '10.12.4' });
-  for (const packageManager of [undefined, 'pnpm@latest', 'yarn@4.0.0', 'pnpm@https://example.com/pnpm.tgz']) assert.throws(() => pnpmOf({ packageManager }), /packageManager/);
+  assert.equal(pnpmOf({ packageManager: `pnpm@10.12.4+sha512.${'a1'.repeat(64)}` }).version, '10.12.4');
+  for (const packageManager of [undefined, 'pnpm@latest', 'pnpm@10.12.4+other', 'yarn@4.0.0', 'pnpm@https://example.com/pnpm.tgz']) assert.throws(() => pnpmOf({ packageManager }), /packageManager/);
 });
 
 test("the repository's own files are read", () => {

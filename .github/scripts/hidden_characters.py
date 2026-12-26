@@ -135,6 +135,8 @@ def problems_of(files: list[tuple[str, str, bytes]], listed: dict[str, str]) -> 
             continue
         if mode not in (FILE, PROGRAM):
             problems.append(f"{path!a}: not a plain file (mode {mode})")
+        elif path.lower().rpartition("/")[2] == ".gitattributes" and as_text(data) is None:
+            problems.append(f"{path!a}: must be text: git reads it all the same, and listing it does not show what it says")
         elif is_to_be_listed(path, data):
             if path not in listed:
                 problems.append(f"{path!a}: not text, or not shown by git, and not listed in {LISTED}")
@@ -147,8 +149,8 @@ def problems_of(files: list[tuple[str, str, bytes]], listed: dict[str, str]) -> 
             problems += [f"{path!a}: {problem}" for problem in text_problems(text)]
             if path.lower().rpartition("/")[2] == ".gitattributes":
                 problems += [f"{path!a}: {problem}" for problem in attribute_problems(path, text)]
-    there = {path for _, path, _ in files}
-    problems += [f"{LISTED}: {path!a} is not in the repository" for path in listed if path not in there]
+    there = {path for mode, path, _ in files if mode != SUBMODULE}
+    problems += [f"{LISTED}: {path!a} is not a file of the repository" for path in listed if path not in there]
     return problems
 
 
@@ -202,7 +204,8 @@ def main(arguments: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"{len(files) - len(listed)} files with no hidden or look-alike character; {len(listed)} that are not text, each as listed")
+    texts_read = sum(mode != SUBMODULE for mode, _, _ in files) - len(listed)
+    print(f"{texts_read} files with no hidden or look-alike character; {len(listed)} that are not text, each as listed")
     return 0
 
 
