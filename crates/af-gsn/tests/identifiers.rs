@@ -70,6 +70,25 @@ fn identify(document: &mut Document, id: &str, identifier: &str) {
     }
 }
 
+/// Writes `identifier` into the identifier tag of `id`, unchecked.
+fn retag(document: &mut Document, id: &str, identifier: &str) {
+    let tag = document
+        .get(id)
+        .and_then(|element| element.tagged_values().next())
+        .map(|tag| tag.id().clone())
+        .unwrap_or_else(|| panic!("setup: {id} is tagged"));
+    sacm::edit::batch(document, |tx| -> Result<(), sacm::edit::BatchError> {
+        tx.apply(sacm::edit::SetContent::new(
+            tag,
+            [sacm::model::LangString::new(identifier)]
+                .into_iter()
+                .collect::<sacm::model::MultiLangString>(),
+        ))?;
+        Ok(())
+    })
+    .expect("setup");
+}
+
 #[test]
 fn a_file_numbered_per_module_opens_with_no_af_gsn_009() {
     let document = sample(PER_MODULE);
@@ -103,21 +122,7 @@ fn nodes_of_one_module_that_share_an_identifier_are_still_reported() {
     let mut document = sample(PER_MODULE);
     // Tagged in the file, so the tag is changed as a file would have it:
     // W15 itself refuses it.
-    let tag = document
-        .get("v_G3")
-        .and_then(|element| element.tagged_values().next())
-        .map(|tag| tag.id().clone())
-        .expect("setup: v_G3 is tagged");
-    sacm::edit::batch(&mut document, |tx| -> Result<(), sacm::edit::BatchError> {
-        tx.apply(sacm::edit::SetContent::new(
-            tag,
-            [sacm::model::LangString::new("G2")]
-                .into_iter()
-                .collect::<sacm::model::MultiLangString>(),
-        ))?;
-        Ok(())
-    })
-    .expect("setup");
+    retag(&mut document, "v_G3", "G2");
     assert_eq!(
         shared(&document),
         [vec!["v_G2".to_owned(), "v_G3".to_owned()]],
@@ -269,4 +274,46 @@ fn the_module_shown_is_the_module_identifier_of_mx5() {
     let whole = view(&document, "en");
     assert_eq!(node(&whole, "v_G1").shown_identifier(), "[pkg_vehicle]G1");
     assert_eq!(node(&whole, "b_G1").shown_identifier(), "[pkg_braking]G1");
+}
+
+/// An identifier that ends in the largest number has none above it: the
+/// next element of its kind is given the lowest number free, where the
+/// addition overflowed and the core stopped answering.
+#[test]
+fn w10_after_the_largest_number_the_lowest_free_is_given() {
+    let mut document = sample(PER_MODULE);
+    let largest = format!("G{}", u64::MAX);
+    identify(&mut document, "v_G3", &largest);
+    let mut given = Vec::new();
+    for _ in 0..2 {
+        let shown = view(&document, "en");
+        let added = add(
+            &mut document,
+            &shown,
+            Target::Node("v_G2"),
+            ElementKind::Goal,
+        )
+        .unwrap_or_else(|error| panic!("added: {error:?}"));
+        let shown = view(&document, "en");
+        given.push(node(&shown, &added.element).identifier.clone());
+    }
+    // G1 to G3 are the file's; a number is not given twice.
+    assert_eq!(given, ["G4", "G5"]);
+}
+
+/// The same where a shared identifier is given a new one (W38).
+#[test]
+fn w38_after_the_largest_number_the_lowest_free_is_given() {
+    // The vehicle's G2 and G3 both given the largest.
+    let mut document = sample(PER_MODULE);
+    let largest = format!("G{}", u64::MAX);
+    for id in ["v_G2", "v_G3"] {
+        retag(&mut document, id, &largest);
+    }
+    let shown = view(&document, "en");
+    let nodes = ["v_G2".to_owned(), "v_G3".to_owned()];
+    assert_eq!(
+        renumbering(&document, &shown, &nodes),
+        Ok(vec![("v_G3".to_owned(), "G4".to_owned())])
+    );
 }

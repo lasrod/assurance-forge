@@ -848,10 +848,11 @@ pub(crate) fn declaration(
 }
 
 /// A repair of a GSN problem, as the contract offers it.
-pub(crate) fn repair(
+pub(crate) fn repair<'v>(
     repair: af_gsn::commands::Repair,
     document: &sacm::model::Document,
     view: &af_gsn::view::View,
+    drawn: impl Fn(&str) -> Option<&'v af_gsn::view::Node>,
     names: &mut crate::DescribedNames,
 ) -> crate::contract::ProblemRepair {
     use af_gsn::commands::Repair;
@@ -890,7 +891,7 @@ pub(crate) fn repair(
             given: given
                 .into_iter()
                 .map(|(element, identifier)| {
-                    let node = view.nodes.iter().find(|node| node.id == element);
+                    let node = drawn(&element);
                     let name = node
                         .and_then(|node| node.name.clone())
                         .filter(|name| !name.is_empty());
@@ -1064,11 +1065,14 @@ pub(crate) fn pattern_file(
 ) -> crate::contract::PatternFile {
     use af_gsn::pattern::PatternTopic as Topic;
     let text = |topic| file.text(topic).map(str::to_owned);
+    // Read once for every token (a pattern may hold very many).
+    let declarations = af_gsn::commands::Declarations::new(document);
     let parameters = af_gsn::parameters::listed(document, view, language)
         .into_iter()
         .map(|row| {
             let refusal = match &row.parameter {
-                None => af_gsn::commands::declaration_refusal(document, &row.token)
+                None => declarations
+                    .refusal(&row.token)
                     .map(|refusal| refusal.code().to_owned()),
                 Some(parameter) if row.nodes.is_empty() => {
                     af_terms::edit::term_removal(document, &parameter.id)

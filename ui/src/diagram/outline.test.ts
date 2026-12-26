@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
 import { bareIdentifier, outlineLabel, saidBeside } from '../shared/nodeNames';
-import { ancestors, lineName, nest, nodeOf, opensOnModules, outlineTree, packageTree, rowName, type ProblemCount } from './outline';
+import { ancestors, DEEPEST, lineName, nest, nodeOf, opensOnModules, outlineTree, packageTree, rowName, type ProblemCount } from './outline';
 
 /** A node's parts drawn into the document by React, each in an element of its own. */
 const parsed = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
@@ -61,6 +61,26 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
 });
 
 describe('nest', () => {
+  it('has a row deeper than the tree nests say its level, and no other', () => {
+    const rows = Array.from({ length: DEEPEST + 1 }, (_, at) => row(`g${at + 1}`, at + 1));
+    const { nodes } = outlineTree(rows);
+    let list = nodes;
+    while (list[0]?.children?.length) list = [...list[0].children];
+    expect(list.map(seen)).toEqual([expect.not.stringContaining('Level'), expect.stringContaining(`Level ${DEEPEST + 1}`)]);
+  });
+
+  it('lists what is deeper than a tree nests at its last level, in order', () => {
+    const rows = Array.from({ length: DEEPEST + 3 }, (_, at) => row(`g${at + 1}`, at + 1));
+    const { nodes, parents } = nest([...rows, row('last', 2)], (r) => ({ label: r.id }));
+    let [list, depth] = [nodes, 1];
+    while (list[0]?.children?.length) [list, depth] = [[...list[0].children], depth + 1];
+    expect(depth).toBe(DEEPEST);
+    expect(list.map((n) => n.value)).toEqual(rows.slice(DEEPEST - 1).map((r) => r.id));
+    expect(parents.get(`g${DEEPEST + 3}`)).toBe(`g${DEEPEST - 1}`);
+    // And back at an outer level, the tree goes on as before.
+    expect(parents.get('last')).toBe('g1');
+  });
+
   it('nests depth-first rows by level, and returns to an outer level', () => {
     const { nodes, parents, branches } = nest(
       [row('g1', 1), row('c1', 2), row('s1', 2), row('g2', 3), row('sn1', 4), row('g3', 3), row('g9', 1)],

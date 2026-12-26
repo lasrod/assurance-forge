@@ -392,3 +392,85 @@ fn a_copy_that_would_be_over_its_cap_is_not_kept() {
         }
     );
 }
+
+/// How a copy's review is numbered never costs the case's edits, which are
+/// in the copy too: an earlier build kept one of a report it should have
+/// refused. It is restored, what is asked after it has an id of its own and
+/// can be cancelled, and the case is saved.
+#[test]
+fn a_copy_whose_review_is_misnumbered_restores_the_edits_of_the_case() {
+    let (bytes, mut core) = core_sample();
+    let node = core.outline().expect("open").rows[0].id.clone();
+    let ask = |core: &mut Core, at: f64| {
+        core.ask_review(
+            af_api::contract::ReviewScope::Element,
+            vec![node.clone()],
+            None,
+            at,
+        );
+        let review = core.review().expect("open");
+        review.requests.last().expect("asked").id.clone()
+    };
+    for at in [1.0, 2.0] {
+        ask(&mut core, at);
+    }
+    assert!(edit(&mut core), "setup: edited");
+    let kept = copy(&core);
+    let edited = xmi(&mut core);
+    let with = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut json: serde_json::Value =
+            serde_json::from_str(&kept).unwrap_or_else(|error| panic!("setup: {error}"));
+        change(&mut json["review"]);
+        json.to_string()
+    };
+    let largest = u32::MAX;
+    let id = |id: String| with(&move |review| review["requests"][1]["id"] = id.as_str().into());
+    for (misnumbered, saved) in [
+        (with(&|review| review["last"] = largest.into()), true),
+        (
+            with(&|review| review["lastProposal"] = largest.into()),
+            true,
+        ),
+        (with(&|review| review["lastRequest"] = largest.into()), true),
+        (id(format!("R{largest}")), false),
+        (id(format!("R+{largest}")), false),
+        (id("R+1000000000".to_owned()), false),
+        (id("R01".to_owned()), false),
+        (id("R1".to_owned()), false),
+    ] {
+        let mut again = opened(&bytes).expect("setup: opens");
+        assert!(matches!(
+            again.read_recovery(misnumbered.as_bytes()),
+            FoundRecovery::Found { requests: 2, .. }
+        ));
+        assert!(matches!(
+            again.restore(misnumbered.as_bytes()),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(xmi(&mut again), edited, "the edits are back");
+        let held: Vec<String> = again
+            .review()
+            .expect("open")
+            .requests
+            .iter()
+            .map(|request| request.id.clone())
+            .collect();
+        let asked = ask(&mut again, 3.0);
+        assert!(!held.contains(&asked), "{asked} of {held:?}");
+        // The review itself is saved where its ids are ones a report holds.
+        assert_eq!(
+            matches!(
+                again.write_review("case.sacm.xmi", 4.0),
+                af_api::contract::ReviewWrite::Written { .. }
+            ),
+            saved,
+            "{held:?}"
+        );
+        // Kept again while it is worked on, and read again.
+        let next = copy(&again);
+        assert!(matches!(
+            again.read_recovery(next.as_bytes()),
+            FoundRecovery::Found { requests: 3, .. }
+        ));
+    }
+}

@@ -551,11 +551,7 @@ impl<'a> Waiting<'a> {
         };
         let mut ids: Vec<String> = found.iter().map(|id| (*id).to_owned()).collect();
         // P2 before P10.
-        ids.sort_by_key(|id| {
-            id.strip_prefix('P')
-                .and_then(|number| number.parse::<u32>().ok())
-                .unwrap_or(u32::MAX)
-        });
+        ids.sort_by_key(|id| af_review::id_number('P', id).unwrap_or(u32::MAX));
         ids
     }
 }

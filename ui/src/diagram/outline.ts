@@ -22,7 +22,15 @@ interface Built {
   branches: string[];
 }
 
-/** Nests depth-first rows by their level. `node` gives a row's own part of its tree node. */
+/**
+ * How many levels a tree nests. DATUM's Tree makes a call for each level, and
+ * a browser allows only so many: a chain of some thousand goals under each
+ * other left the page blank (#1681). Rows deeper than this are listed at the
+ * last level, in their order; `outlineTree` has each say its own level.
+ */
+export const DEEPEST = 1000;
+
+/** Nests depth-first rows by their level, no deeper than `DEEPEST`. `node` gives a row's own part of its tree node. */
 export function nest<R extends Levelled>(rows: readonly R[], node: (row: R) => Omit<TreeNode<string>, 'value' | 'children'>): Built {
   const nodes: TreeNode<string>[] = [];
   const parents = new Map<string, string | null>();
@@ -37,7 +45,7 @@ export function nest<R extends Levelled>(rows: readonly R[], node: (row: R) => O
     (parent ? parent.children : nodes).push(made);
     parents.set(row.id, parent ? parent.id : null);
     if (parent && parent.children.length === 1) branches.push(parent.id);
-    path.push({ id: row.id, level: row.level, children });
+    if (path.length < DEEPEST - 1) path.push({ id: row.id, level: row.level, children });
   }
   return { nodes, parents, branches };
 }
@@ -153,7 +161,12 @@ export function outlineTree(rows: readonly OutlineRow[], say: Say = english, pro
     return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.line?.relationship ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
-    const own = ownRow(row, say, rowStatus(row, say, problems?.get(nodeOf(row.id))));
+    const made = ownRow(row, say, rowStatus(row, say, problems?.get(nodeOf(row.id))));
+    // Not nested under its parent: its level says that it is deeper than shown.
+    const own =
+      row.level > DEEPEST
+        ? { ...made, meta: createElement(Fragment, null, trailing(say('outlineLevel', { level: row.level })), '\u00A0', made.meta) }
+        : made;
     return row.defeated ? { ...own, label: defeatedMark(own.label, say('outlineDefeated')) } : own;
   });
 }

@@ -4582,3 +4582,23 @@ fn an_agent_reads_an_away_element_of_a_linked_file_as_shown_with_a_proposal_open
     assert_eq!(proposing.changed, ["G1"], "{proposing:?}");
     assert!(proposing.added.is_empty() && proposing.removed.is_empty());
 }
+
+/// An agent's proposal that gives a node the largest number an identifier
+/// can end in, then adds a node of its kind, is filed and leaves the core
+/// answering: it is run before the user has accepted anything.
+#[test]
+fn a_proposal_that_numbers_past_the_largest_identifier_is_filed() {
+    let mut core = opened();
+    let state = state(&mut core);
+    let commands = serde_json::json!([
+        { "command": "setText", "element": "G3", "field": "Identifier",
+          "text": format!("G{}", u64::MAX), "language": "en" },
+        { "command": "add", "parent": "G3", "kind": "Goal", "package": null },
+    ]);
+    for preview in [true, false] {
+        match propose(&mut core, commands.clone(), preview, &state) {
+            Ok(Answer::Proposed(made)) => assert_eq!(made.added.len(), 2, "a goal and its line"),
+            other => panic!("preview {preview}: {other:?}"),
+        }
+    }
+}

@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::proposal::PROPOSING;
-use crate::{Case, Refusal, Review, text};
+use crate::{Case, ID_MAX, Refusal, Review, highest, next_id, text};
 
 /// No review request with this id; the id is the argument.
 pub const REQUEST_UNKNOWN: &str = "AF-REVIEW-035";
@@ -112,7 +112,13 @@ impl Review {
 
     /// The id the next request will be given.
     pub fn next_request(&self) -> String {
-        format!("R{}", self.last_request.saturating_add(1))
+        self.numbered_request().0
+    }
+
+    /// The next request's id, and the last number once it is given.
+    fn numbered_request(&self) -> (String, u32) {
+        let held = self.requests.iter().map(|each| each.id.as_str());
+        next_id('R', self.last_request, held)
     }
 
     /// Asks for a review of `nodes`, nodes of `case`, by `by`, at `at`: the
@@ -152,9 +158,10 @@ impl Review {
                 request.status = RequestStatus::Replaced { at };
             }
         }
-        self.last_request = self.last_request.saturating_add(1);
+        let (id, last) = self.numbered_request();
+        self.last_request = last;
         self.requests.push(Request {
-            id: format!("R{}", self.last_request),
+            id,
             scope,
             nodes,
             by: text(by),
@@ -182,10 +189,15 @@ impl Review {
     }
 
     fn end_request(&mut self, id: &str, status: RequestStatus) -> Result<&Request, Refusal> {
-        let index = self
-            .requests
-            .iter()
-            .position(|request| request.id == id)
+        // The active one first, were two ever to have one id: it is the one
+        // the user sees, and must be able to end.
+        let of = |active: bool| {
+            self.requests.iter().position(|request| {
+                request.id == id && (!active || request.status == RequestStatus::Active)
+            })
+        };
+        let index = of(true)
+            .or_else(|| of(false))
             .ok_or_else(|| Refusal::new(REQUEST_UNKNOWN, vec![id.to_owned()]))?;
         if self.requests[index].status != RequestStatus::Active {
             return Err(Refusal::new(REQUEST_ENDED, vec![id.to_owned()]));
@@ -198,13 +210,12 @@ impl Review {
     /// The requests of `kept`, a review read back: the next id is above
     /// every id it holds, whatever it says its last was.
     pub(crate) fn restore_requests(&mut self, kept: &mut Review) {
-        let highest = kept
-            .requests
-            .iter()
-            .filter_map(|request| request.id.strip_prefix('R')?.parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        self.last_request = kept.last_request.max(highest).max(self.last_request);
+        let highest = highest('R', kept.requests.iter().map(|each| each.id.as_str()));
+        self.last_request = kept
+            .last_request
+            .max(highest)
+            .max(self.last_request)
+            .min(ID_MAX);
         self.requests = std::mem::take(&mut kept.requests);
     }
 

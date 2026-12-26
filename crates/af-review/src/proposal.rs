@@ -23,7 +23,7 @@ use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
 
-use crate::{FINDING_UNKNOWN, Refusal, Review, text};
+use crate::{FINDING_UNKNOWN, ID_MAX, Refusal, Review, highest, text};
 
 /// No proposal with this id.
 pub const PROPOSAL_UNKNOWN: &str = "AF-REVIEW-012";
@@ -672,8 +672,7 @@ impl Review {
         {
             return Err(Refusal::new(FINDING_UNKNOWN, vec![answers.to_owned()]));
         }
-        self.last_proposal = self.last_proposal.saturating_add(1);
-        let id = format!("P{}", self.last_proposal);
+        let id = self.new_proposal_id();
         self.proposals.push(Proposal {
             id: id.clone(),
             answers: answers.map(str::to_owned),
@@ -1021,8 +1020,7 @@ impl Review {
                 return Err(Refusal::new(PROPOSAL_STALE, vec![after.to_owned()]));
             }
         }
-        self.last_proposal = self.last_proposal.saturating_add(1);
-        let id = format!("P{}", self.last_proposal);
+        let id = self.new_proposal_id();
         // Built on the one the user has open, or on one built on it, it is
         // made on that one as it is now (#974): an edit after this holds it
         // stale at the close.
@@ -1078,9 +1076,9 @@ impl Review {
         at: f64,
     ) -> Result<&Proposal, Refusal> {
         self.answerable(answers)?;
-        self.last_proposal = self.last_proposal.saturating_add(1);
+        let id = self.new_proposal_id();
         self.proposals.push(Proposal {
-            id: format!("P{}", self.last_proposal),
+            id,
             answers: answers.map(str::to_owned),
             steps: Vec::new(),
             by: crate::text(by),
@@ -2444,13 +2442,12 @@ impl Review {
     /// The proposals of `kept`, a review read back, made against `case`
     /// where they were current when the copy was made.
     pub(crate) fn restore_proposals(&mut self, kept: &mut Review, case: &Document) {
-        let highest = kept
-            .proposals
-            .iter()
-            .filter_map(|proposal| proposal.id.strip_prefix('P')?.parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        self.last_proposal = kept.last_proposal.max(highest).max(self.last_proposal);
+        let highest = highest('P', kept.proposals.iter().map(|each| each.id.as_str()));
+        self.last_proposal = kept
+            .last_proposal
+            .max(highest)
+            .max(self.last_proposal)
+            .min(ID_MAX);
         self.proposals = std::mem::take(&mut kept.proposals);
         let shared = Arc::new(case.clone());
         for proposal in &mut self.proposals {

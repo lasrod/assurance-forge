@@ -485,7 +485,8 @@ pub struct PacketPackageShown {
     /// Why it is not implemented: an `AF-REVIEW-*` code and what it names.
     pub reason: Option<PacketReason>,
     /// For a `partial` package, how many items each list cut at the
-    /// catalogue's `max_items` left out, by the field's name.
+    /// catalogue's `max_items` left out, by the field's name, and how many
+    /// terms of the glossary were too long to be looked for (PK3).
     #[cfg_attr(feature = "typescript", ts(type = "Record<string, number>"))]
     pub omitted: std::collections::BTreeMap<String, usize>,
 }

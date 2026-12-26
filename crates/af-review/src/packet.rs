@@ -29,6 +29,8 @@ pub const NO_CARRIER: &str = "AF-REVIEW-020";
 pub const NO_PACKET: &str = "AF-REVIEW-021";
 /// The package of the user's intent, which no profile of 0.12.0 names.
 const INTENT: &str = "USER_REVIEW_INTENT";
+/// The package of the glossary's terms the packet's texts use.
+const GLOSSARY: &str = "PROJECT_GLOSSARY";
 /// The package of a node's prior findings. Every profile of SCCG 0.12.0
 /// names it (#1040), as a packet needs it: a node's open prior findings are
 /// what an agent cites or says no longer apply, and a pass with one open is
@@ -143,7 +145,8 @@ pub struct PacketPass {
 }
 
 /// The state of a package (PK3), as the catalogue names it: `partial` when
-/// a list of it was cut at the catalogue's `max_items` for it.
+/// a list of it was cut at the catalogue's `max_items` for it, or the
+/// glossary holds terms too long to be looked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
@@ -171,7 +174,9 @@ pub struct PacketPackage {
     /// Why it is not implemented.
     pub reason: Option<Reason>,
     /// For a `partial` package, how many items each list cut at its
-    /// `max_items` left out, by the field's name; none for any other.
+    /// `max_items` left out, by the field's name, and for the glossary how
+    /// many of its terms were not looked for in the texts, used there or not
+    /// ([`af_terms::TERM_LOOKED_FOR_MAX`]); none for any other.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub omitted: BTreeMap<String, usize>,
     /// The profile's exception for it when it is not available.
@@ -457,7 +462,7 @@ impl<'a> Builder<'a> {
         // names, so they are built after the others.
         let mut later: Vec<(&str, bool)> = Vec::new();
         for (id, required) in ids {
-            if id == "PROJECT_GLOSSARY" || id == HISTORY {
+            if id == GLOSSARY || id == HISTORY {
                 later.push((id, required));
                 out.push(placeholder(id, required));
                 continue;
@@ -478,7 +483,7 @@ impl<'a> Builder<'a> {
             }
         }
         for (id, required) in later {
-            let built = if id == "PROJECT_GLOSSARY" {
+            let built = if id == GLOSSARY {
                 self.glossary(&named)
             } else {
                 self.history(&named)
@@ -504,7 +509,9 @@ impl<'a> Builder<'a> {
     /// The package `id` in its state (PK3): available when every required
     /// field is there and one field is populated, empty when none is;
     /// partial when a list was cut at its `max_items`, its first items kept
-    /// in the field's order and the count left out in `omitted`.
+    /// in the field's order and the count left out in `omitted`. The glossary
+    /// is partial too, even with no term in it, when it holds terms that were
+    /// not looked for: it does not say that the texts use none.
     fn package(&self, profile: &Profile, id: &str, required: bool, built: Built) -> PacketPackage {
         let definition = self.case.catalogue.data_package(id);
         let mut omitted: BTreeMap<String, usize> = BTreeMap::new();
@@ -532,6 +539,14 @@ impl<'a> Builder<'a> {
                                 items.truncate(most);
                             }
                         }
+                    }
+                    let unsought = if id == GLOSSARY {
+                        self.sources.glossary.not_looked_for().count()
+                    } else {
+                        0
+                    };
+                    if unsought > 0 {
+                        *omitted.entry("terms".to_owned()).or_default() += unsought;
                     }
                     let state = if !omitted.is_empty() {
                         Availability::Partial

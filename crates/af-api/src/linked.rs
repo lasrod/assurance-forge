@@ -9,7 +9,7 @@
 //! folders it is allowed. Nothing is remembered from one opening of the case
 //! to the next, so each opening asks again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use sacm::model::{Document, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -40,13 +40,16 @@ pub(crate) struct LinkedFiles {
 /// document part is empty names this document (an `XPointer`), not a file.
 pub(crate) fn cited(document: &Document) -> Vec<(String, u32)> {
     let mut found: Vec<(String, u32)> = Vec::new();
+    // Where each is in `found`: a file may cite very many.
+    let mut places: HashMap<&str, usize> = HashMap::new();
     for element in document.elements() {
         for href in element.hrefs(ReferenceEnd::CitedElement) {
             let part = href.document();
             if part.is_empty() {
                 continue;
             }
-            match found.iter_mut().find(|(seen, _)| seen == part) {
+            let at = *places.entry(part).or_insert(found.len());
+            match found.get_mut(at) {
                 Some((_, count)) => *count += 1,
                 None => found.push((part.to_owned(), 1)),
             }
@@ -145,6 +148,7 @@ pub fn href_documents(xmi: &str) -> Vec<String> {
 /// [`href_documents`], with how many `href`s name each.
 pub(crate) fn href_counts(xmi: &str) -> Vec<(String, usize)> {
     let mut found: Vec<(String, usize)> = Vec::new();
+    let mut places: HashMap<String, usize> = HashMap::new();
     for value in href_values(xmi) {
         let value = unescape(value);
         // A type, `sacm:<Class>`, and one space, may come first.
@@ -153,9 +157,11 @@ pub(crate) fn href_counts(xmi: &str) -> Vec<(String, usize)> {
         if part.is_empty() {
             continue;
         }
-        match found.iter_mut().find(|(seen, _)| seen == part) {
-            Some((_, count)) => *count += 1,
-            None => found.push((part.to_owned(), 1)),
+        if let Some(at) = places.get(part) {
+            found[*at].1 += 1;
+        } else {
+            places.insert(part.to_owned(), found.len());
+            found.push((part.to_owned(), 1));
         }
     }
     found
@@ -323,6 +329,11 @@ impl LinkedFiles {
         document: &Document,
         recorded: &[af_review::LinkedDigest],
     ) -> Vec<LinkedFile> {
+        // The first said of each file counts.
+        let mut then: HashMap<&str, &str> = HashMap::new();
+        for each in recorded {
+            then.entry(&each.document).or_insert(&each.digest);
+        }
         cited(document)
             .into_iter()
             .map(|(part, citations)| {
@@ -341,11 +352,8 @@ impl LinkedFiles {
                         }
                     }
                 };
-                let changed = match (
-                    self.digests.get(&part),
-                    recorded.iter().find(|each| each.document == part),
-                ) {
-                    (Some(now), Some(then)) => *now != then.digest,
+                let changed = match (self.digests.get(&part), then.get(part.as_str())) {
+                    (Some(now), Some(then)) => now != then,
                     _ => false,
                 };
                 LinkedFile {

@@ -12,7 +12,7 @@ use af_gsn::ElementKind;
 use af_gsn::commands::{
     AddError, Narrowing, Refusal, TextSet, add_away, add_contract_module, away_choices,
     is_public_in, public_change, public_citers, public_citers_in, public_modules, public_narrowing,
-    public_plan, public_widening, removal, remove, set_public, set_public_in,
+    public_plan, public_widening, removal, remove, set_all_public, set_public, set_public_in,
 };
 use af_gsn::view::{Code, View, module_identifier, view};
 use af_gsn::wellformed::{self, Finding, Rule};
@@ -1413,4 +1413,52 @@ fn w107_what_is_promoted_is_cited_from_outside() {
         public_citers_in(&document, &shown, "sg", Some("platform")),
         [through.as_str()]
     );
+}
+
+/// Every node that can be made public, made so in one batch, is the case it
+/// is when each is marked in turn, read again before each: with an interface
+/// and without, in one module, several and nested ones.
+#[test]
+fn w67_all_made_public_at_once_are_as_each_made_in_turn() {
+    let mut marked = 0;
+    for name in [
+        "modular-public.sacm.xmi",
+        "modular.sacm.xmi",
+        "nested-modules.sacm.xmi",
+        "modules-numbered-per-module.sacm.xmi",
+        "assurance-forge-braking-example.sacm.xmi",
+    ] {
+        let document = sample(name);
+        let shown = view(&document, "en");
+        // A node public already is asked for too, and left as it is.
+        let ids: Vec<String> = shown
+            .nodes
+            .iter()
+            .filter(|node| public_plan(&document, &shown, &node.id, true, None).is_ok())
+            .map(|node| node.id.clone())
+            .collect();
+        let mut in_turn = document.clone();
+        for id in &ids {
+            let shown = view(&in_turn, "en");
+            set_public(&mut in_turn, &shown, id, true)
+                .unwrap_or_else(|error| panic!("{name} {id}: {error:?}"));
+        }
+        let mut at_once = document.clone();
+        set_all_public(&mut at_once, &shown, &ids)
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        assert_eq!(bytes(&at_once), bytes(&in_turn), "{name}");
+        marked += ids.len();
+
+        // One that cannot be leaves the document as it was.
+        let mut refused = document.clone();
+        let last = ids.len();
+        let with_unknown = [ids, vec!["nowhere".to_owned()]].concat();
+        let error = set_all_public(&mut refused, &shown, &with_unknown);
+        assert!(
+            matches!(&error, Err((at, AddError::Refused(Refusal::NotANode))) if *at == last),
+            "{error:?}"
+        );
+        assert_eq!(bytes(&refused), bytes(&document), "{name}");
+    }
+    assert!(marked > 20, "setup: {marked} nodes marked");
 }

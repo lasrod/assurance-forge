@@ -189,7 +189,8 @@ fn has_definition(document: &Document, id: &str) -> bool {
 /// AF-GLOS-003: for each node, each acronym its statement has in any of its
 /// languages that no term's text is and no occurrence covers, once, in the
 /// order first found. The GSN identifier of any node is not an acronym, nor
-/// is the number of a document of the case ([`document_numbers`]).
+/// is the number of a document of the case ([`document_numbers`]), nor is one
+/// a term too long to be looked for contains, which may cover it.
 fn acronyms(
     document: &Document,
     glossary: &Glossary,
@@ -197,7 +198,12 @@ fn acronyms(
     nodes: &[Node<'_>],
 ) -> Vec<Finding> {
     let matcher = Matcher::new(glossary);
-    let texts: HashSet<&str> = terms.iter().map(|term| term.value.as_str()).collect();
+    let mut texts: HashSet<&str> = terms.iter().map(|term| term.value.as_str()).collect();
+    texts.extend(glossary.not_looked_for().flat_map(|term| {
+        acronym_spans(&term.value)
+            .into_iter()
+            .map(|(start, end)| &term.value[start..end])
+    }));
     let identifiers: HashSet<&str> = nodes.iter().map(|node| node.identifier).collect();
     let numbers = document_numbers(document);
     let mut found = Vec::new();

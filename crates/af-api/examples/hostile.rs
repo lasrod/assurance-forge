@@ -15,11 +15,11 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use af_api::contract::OpenPhase;
+use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 9] = [
+const SHAPES: [(&str, &str); 19] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("chain", "n goals, each under the one before"),
@@ -32,11 +32,42 @@ const SHAPES: [(&str, &str); 9] = [
         "brackets",
         "one goal, a web address with n closing brackets",
     ),
+    (
+        "tokens",
+        "a pattern of one goal, n different tokens in its words",
+    ),
+    (
+        "parameters",
+        "a pattern of one goal with n tokens, and n parameters it does not use",
+    ),
+    ("files", "n goals, each citing one of a file of its own"),
+    (
+        "shared",
+        "n goals: one has the largest identifier, the others share one",
+    ),
+    (
+        "paired",
+        "n goals: one has the largest identifier, the others share theirs in pairs",
+    ),
+    ("public", "a GSN Metamodel file of n public goals, imported"),
+    (
+        "nested",
+        "n terms, each starting the next, and one long word of them",
+    ),
+    (
+        "cut",
+        "n terms, each starting the next and ending within a word",
+    ),
+    ("long", "a term of n bytes, and a text nearly like it"),
+    (
+        "full",
+        "n terms as long as are looked for, and a text nearly like them",
+    ),
 ];
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 13] = [
+const ALL: [(&str, usize); 23] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -50,6 +81,16 @@ const ALL: [(&str, usize); 13] = [
     ("texts", 300_000),
     ("word", 4_000_000),
     ("addresses", 1_000_000),
+    ("tokens", 300_000),
+    ("parameters", 60_000),
+    ("files", 150_000),
+    ("public", 20_000),
+    ("shared", 100_000),
+    ("paired", 100_000),
+    ("nested", 4_000),
+    ("cut", 2_500),
+    ("long", 1_000_000),
+    ("full", 3_000),
 ];
 
 /// The longest `all` lets a file take, and a Cancel wait, in milliseconds:
@@ -81,7 +122,108 @@ fn line(xml: &mut String, at: usize, sources: impl Iterator<Item = usize>, targe
     );
 }
 
+/// A goal that cites one of a file no other goal cites.
+fn citation(xml: &mut String, at: usize) {
+    let _ = write!(
+        xml,
+        "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"c{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\"><name content=\"G{at}\"/><citedElement href=\"file{at}.sacm#g\"/></argumentElement>"
+    );
+}
+
+/// A goal whose identifier ends in `number`, or for the first, in the largest
+/// there is: none above it is left to give.
+fn sharing(xml: &mut String, at: usize, number: usize) {
+    let number = if at == 0 { u64::MAX } else { number as u64 };
+    let _ = write!(
+        xml,
+        "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"c{at}\"><name content=\"N{at}\"/><taggedValue xmi:id=\"t{at}\"><key><value content=\"assuranceForge.gsn.identifier\"/></key><content><value content=\"G{number}\"/></content></taggedValue></argumentElement>"
+    );
+}
+
+/// A pattern file of one goal with `tokens` tokens in its words, declaring
+/// `parameters` others.
+fn pattern(tokens: usize, parameters: usize) -> String {
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\" isAbstract=\"true\"><name content=\"Pattern\"/><terminologyPackage xmi:id=\"terms\"><name content=\"Parameters\"/>",
+    );
+    for at in 0..parameters {
+        let _ = write!(
+            xml,
+            "<terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"p{at}\" value=\"{{p{at}}}\" isAbstract=\"true\"><name content=\"p{at}\"/></terminologyElement>"
+        );
+    }
+    xml.push_str(
+        "</terminologyPackage><argumentPackage xmi:id=\"pkg\"><name content=\"Argument\"/>",
+    );
+    let mut text = String::new();
+    for at in 0..tokens {
+        let _ = write!(text, "{{t{at}}} ");
+    }
+    goal(&mut xml, 0, &text);
+    xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
+    xml
+}
+
+/// A case of one goal, 200,000 bytes of `word` again and again, and `terms`
+/// terms: an `a` after `word` no times, once, twice and so on.
+fn starting(word: &str, terms: usize) -> String {
+    let terms = (0..terms).map(|at| format!("{}a", word.repeat(at)));
+    glossary(terms, word.repeat(200_000 / word.len()).trim_end())
+}
+
+/// A case of one goal that says `text`, and `terms`.
+fn glossary(terms: impl IntoIterator<Item = String>, text: &str) -> String {
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"Case\"/><terminologyPackage xmi:id=\"terms\"><name content=\"Terms\"/>",
+    );
+    for (at, value) in terms.into_iter().enumerate() {
+        let _ = write!(
+            xml,
+            "<terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"p{at}\" value=\"{value}\"><name content=\"p{at}\"/></terminologyElement>"
+        );
+    }
+    xml.push_str(
+        "</terminologyPackage><argumentPackage xmi:id=\"pkg\"><name content=\"Argument\"/>",
+    );
+    goal(&mut xml, 0, text);
+    xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
+    xml
+}
+
+/// A GSN Metamodel file of `goals` public goals.
+fn metamodel(goals: usize) -> String {
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:gsn_=\"http://scsc.acwg.gsn/2.0\" xmi:id=\"case\"><name content=\"Case\"/><argumentPackage xsi:type=\"gsn_:Module\" xmi:id=\"pkg\"><name content=\"Argument\"/>",
+    );
+    for at in 0..goals {
+        let _ = write!(
+            xml,
+            "<argumentElement xsi:type=\"gsn_:Goal\" xmi:id=\"c{at}\" assertionDeclaration=\"asserted\" isPublic=\"true\"><name content=\"G{at}\"/></argumentElement>"
+        );
+    }
+    xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
+    xml
+}
+
 fn case(shape: &str, n: usize) -> Option<String> {
+    match shape {
+        "tokens" => return Some(pattern(n, 0)),
+        "parameters" => return Some(pattern(n, n)),
+        "public" => return Some(metamodel(n)),
+        "nested" => return Some(starting("a", n)),
+        "cut" => return Some(starting("aa ", n)),
+        "long" => {
+            let text = "aa ".repeat(n / 3);
+            return Some(glossary([format!("{text}b")], text.trim_end()));
+        }
+        "full" => {
+            // Kana is compared at each character, not at each word.
+            let text = "あ".repeat(af_terms::TERM_LOOKED_FOR_MAX - 1);
+            let ends = ('\u{3400}'..).take(n).map(|end| format!("{text}{end}"));
+            return Some(glossary(ends, &"あ".repeat(330_000)));
+        }
+        _ => {}
+    }
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"Case\"/><argumentPackage xmi:id=\"pkg\"><name content=\"Argument\"/>",
     );
@@ -94,7 +236,12 @@ fn case(shape: &str, n: usize) -> Option<String> {
         _ => (n, short.to_owned()),
     };
     for at in 0..goals {
-        goal(&mut xml, at, &text);
+        match shape {
+            "files" => citation(&mut xml, at),
+            "shared" => sharing(&mut xml, at, 1),
+            "paired" => sharing(&mut xml, at, at.div_ceil(2)),
+            _ => goal(&mut xml, at, &text),
+        }
     }
     match shape {
         "wide" | "texts" => line(&mut xml, 0, 1..goals, 0),
@@ -102,7 +249,7 @@ fn case(shape: &str, n: usize) -> Option<String> {
         "chain" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, at - 1)),
         "dense" => (0..n - 1).for_each(|at| line(&mut xml, at, at + 1..n, at)),
         "cycle" => (0..n).for_each(|at| line(&mut xml, at, (0..n).filter(|each| *each != at), at)),
-        "word" | "addresses" | "brackets" => {}
+        "word" | "addresses" | "brackets" | "files" | "shared" | "paired" => {}
         _ => return None,
     }
     xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
@@ -186,6 +333,19 @@ fn open(xml: &str) -> Option<(u128, u128)> {
     timed("glossary", || core.glossary().is_some());
     timed("term_uses", || core.term_uses().is_some());
     timed("review", || core.review().is_some());
+    timed("files", || core.linked_files().len());
+    if xml.contains(&format!("\"G{}\"", u64::MAX)) {
+        let revision = core.diagram_ref().map_or(0, |diagram| diagram.revision);
+        timed("add", || {
+            core.add(None, ElementKind::Goal, revision);
+        });
+    }
+    if core.is_pattern() {
+        timed("summary", || drop(core.pattern_summary(xml)));
+    }
+    if xml.contains("scsc.acwg.gsn") {
+        timed("import", || drop(core.import_gsn_metamodel()));
+    }
     println!();
     Some((start.elapsed().as_millis(), unheard))
 }

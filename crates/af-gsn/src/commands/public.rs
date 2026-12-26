@@ -606,7 +606,41 @@ pub fn set_public_in(
     else {
         return Ok(TextSet::Unchanged);
     };
-    let emptied = plan.emptied(document);
+    let mutation = edit::batch(document, |tx| write(tx, plan)).map_err(AddError::Edit)?;
+    Ok(TextSet::Changed(mutation))
+}
+
+/// W67: makes each node of `ids` public in its own module, in their order,
+/// as [`set_public`] makes one, all in one batch, which costs what the
+/// document holds. `view` is the document's before the first: what is read
+/// from it, what each node is and whether it is public, no other's mark
+/// changes.
+///
+/// # Errors
+///
+/// The place in `ids` of the first node that cannot be made public, and why,
+/// as [`set_public`] says. The document is then unchanged.
+pub fn set_all_public(
+    document: &mut Document,
+    view: &View,
+    ids: &[String],
+) -> Result<(), (usize, AddError)> {
+    edit::batch(document, |tx| {
+        for (at, id) in ids.iter().enumerate() {
+            let plan = public_plan(tx.document(), view, id, true, None)
+                .map_err(|refusal| (at, AddError::Refused(refusal)))?;
+            if let Some(plan) = plan {
+                write(tx, plan).map_err(|error| (at, AddError::Edit(error)))?;
+            }
+        }
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+/// The operations of `plan`, made of the document `tx` holds.
+fn write(tx: &mut edit::Batch<'_>, plan: PublicPlan) -> Result<(), BatchError> {
+    let emptied = plan.emptied(tx.document());
     let first = plan.first();
     let made: HashMap<usize, ElementId> = plan
         .modules
@@ -614,64 +648,60 @@ pub fn set_public_in(
         .enumerate()
         .skip(first)
         .filter(|(_, (_, interface))| interface.is_none())
-        .map(|(at, (package, _))| (at, interface_id(document, package.as_str())))
+        .map(|(at, (package, _))| (at, interface_id(tx.document(), package.as_str())))
         .collect();
-    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
-        for citation in plan.removed {
-            tx.apply(DeleteElement::new(citation))?;
-        }
-        // An interface the editor made, left with nothing: removed in
-        // the same step, so the module shares everything again (MX16).
-        for interface in emptied {
-            tx.apply(DeleteElement::new(interface))?;
-        }
-        let mut cited: Vec<ElementId> = plan
-            .publications
-            .iter()
-            .map(|publication| publication.cites.clone())
-            .collect();
-        for (at, (package, existing)) in plan.modules.iter().enumerate().skip(first) {
-            let interface = match (existing, made.get(&at)) {
-                (Some(interface), _) => interface.clone(),
-                (None, Some(made)) => {
-                    tx.apply(
-                        CreateArgumentPackageInterface::new(
-                            package.clone(),
-                            LangString::default(),
-                            package.clone(),
-                        )
-                        .with_id(made.clone()),
-                    )?;
-                    made.clone()
-                }
-                (None, None) => unreachable!("an id is made when there is no interface"),
-            };
-            for (publication, cited) in plan.publications.iter().zip(&mut cited) {
-                if publication.from > at {
-                    continue;
-                }
-                let created = if publication.claim {
-                    tx.apply(CreateClaim::new(interface.clone(), LangString::default()))?
-                } else {
-                    tx.apply(CreateArtifactReference::new(
-                        interface.clone(),
+    for citation in plan.removed {
+        tx.apply(DeleteElement::new(citation))?;
+    }
+    // An interface the editor made, left with nothing: removed in
+    // the same step, so the module shares everything again (MX16).
+    for interface in emptied {
+        tx.apply(DeleteElement::new(interface))?;
+    }
+    let mut cited: Vec<ElementId> = plan
+        .publications
+        .iter()
+        .map(|publication| publication.cites.clone())
+        .collect();
+    for (at, (package, existing)) in plan.modules.iter().enumerate().skip(first) {
+        let interface = match (existing, made.get(&at)) {
+            (Some(interface), _) => interface.clone(),
+            (None, Some(made)) => {
+                tx.apply(
+                    CreateArgumentPackageInterface::new(
+                        package.clone(),
                         LangString::default(),
-                    ))?
-                };
-                let citation = created.created_ids()[0].clone();
-                super::away::cite(
-                    tx,
-                    &citation,
-                    &super::away::Cited::from(&*cited),
-                    publication.claim,
+                        package.clone(),
+                    )
+                    .with_id(made.clone()),
                 )?;
-                *cited = citation;
+                made.clone()
             }
+            (None, None) => unreachable!("an id is made when there is no interface"),
+        };
+        for (publication, cited) in plan.publications.iter().zip(&mut cited) {
+            if publication.from > at {
+                continue;
+            }
+            let created = if publication.claim {
+                tx.apply(CreateClaim::new(interface.clone(), LangString::default()))?
+            } else {
+                tx.apply(CreateArtifactReference::new(
+                    interface.clone(),
+                    LangString::default(),
+                ))?
+            };
+            let citation = created.created_ids()[0].clone();
+            super::away::cite(
+                tx,
+                &citation,
+                &super::away::Cited::from(&*cited),
+                publication.claim,
+            )?;
+            *cited = citation;
         }
-        Ok(())
-    })
-    .map_err(AddError::Edit)?;
-    Ok(TextSet::Changed(mutation))
+    }
+    Ok(())
 }
 
 /// An id for a new interface of `package`: `<package>_interface`, or the
