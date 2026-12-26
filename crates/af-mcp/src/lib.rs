@@ -428,6 +428,7 @@ impl Server {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
         let status = matches!(call, Call::Status);
+        let cited = matches!(call, Call::CitedFile(_));
         let message = self.message(name, arguments, client, at);
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match self.web.call(&message) {
@@ -444,6 +445,12 @@ impl Server {
                 .and_then(replied),
             Err(_) => return self.dispatch(name, arguments, call, client, at),
         };
+        // The page is asked, so that it lists the request as refused (DL10),
+        // but names no file: a location it gave would be read here, on the
+        // word of a page that cannot have asked its user (DL22).
+        if cited && answer.is_ok() {
+            return Err(Refusal::new(codes::BROWSER_CANNOT_READ_FILES, Vec::new()));
+        }
         answer.map(|answer| self.with_own_status(status, answer))
     }
 

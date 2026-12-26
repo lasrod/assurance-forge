@@ -58,7 +58,20 @@ impl Client {
 
     /// af-mcp, the client saying it is `info` (MCP's `clientInfo`).
     fn as_client(port: u16, waits: &[(&str, u64)], info: Value) -> Self {
+        Self::allowed(port, waits, info, None)
+    }
+
+    /// [`Client::as_client`], af-mcp allowed the folder `allowed`.
+    fn allowed(
+        port: u16,
+        waits: &[(&str, u64)],
+        info: Value,
+        allowed: Option<&std::path::Path>,
+    ) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_af-mcp"));
+        if let Some(folder) = allowed {
+            command.arg("--allow").arg(folder);
+        }
         command
             .args(["--web-port", &port.to_string(), "--web-origin", ORIGIN])
             .env(
@@ -839,6 +852,53 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
         logged.is_empty(),
         "a case's text in af-mcp's log (MF12): {logged:?}\n{log}"
     );
+}
+
+/// A page that does not refuse `cited_file`, as the application's does, but
+/// names a file inside a folder af-mcp is allowed: af-mcp reads nothing on
+/// its word (WB6).
+#[test]
+fn a_file_the_page_names_is_not_read() {
+    let folder = std::env::temp_dir().join(format!("af-mcp-named-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
+    let file = folder.join("notes.txt");
+    std::fs::write(&file, "the user's own words").unwrap_or_else(|error| panic!("setup: {error}"));
+    let (port, _held) = port();
+    let mut client = Client::allowed(
+        port,
+        &[],
+        json!({ "name": "scripted", "version": "1.0.0" }),
+        Some(&folder),
+    );
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let mut socket = dial(port);
+        assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
+        socket
+    });
+    assert_eq!(
+        client.answered("pair", json!({ "code": CODE }))["page"],
+        "connected"
+    );
+    let mut socket = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let asked = std::thread::spawn(move || {
+        let call = read(&mut socket);
+        say(
+            &mut socket,
+            &json!({ "reply": "answer", "answer": {
+                "of": { "case": "a.sacm", "state": "s", "mode": "application" },
+                "node": "Sn1", "resource": "R1", "location": file.to_string_lossy(),
+            } }),
+        );
+        // Open until af-mcp has answered.
+        (call, socket)
+    });
+    let refused = client.tool("cited_file", json!({ "node": "Sn1" }));
+    let _ = std::fs::remove_dir_all(&folder);
+    assert_eq!(refused, Err(("AF-MCP-037".to_owned(), Vec::new())));
+    // The page was asked, and so lists the request.
+    let (call, _socket) = asked.join().unwrap_or_else(|_| panic!("the page"));
+    assert_eq!(call.unwrap_or_default()["tool"], "cited_file");
 }
 
 #[test]
