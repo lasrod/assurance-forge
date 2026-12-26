@@ -133,7 +133,8 @@ function Is($property, $value) { New-Object System.Windows.Automation.PropertyCo
 function Both($a, $b) { New-Object System.Windows.Automation.AndCondition($a, $b) }
 $ours = Is $A::ProcessIdProperty ([int]$env:AF_PID)
 $isDialog = Both $ours (Is $A::ClassNameProperty '#32770')
-for ($try = 0; $try -lt 60; $try++) {
+$answered = $false
+for ($try = 0; $try -lt 40; $try++) {
   $dialog = $A::RootElement.FindFirst($S::Children, $isDialog)
   if (-not $dialog) {
     foreach ($window in $A::RootElement.FindAll($S::Children, $ours)) {
@@ -149,18 +150,24 @@ for ($try = 0; $try -lt 60; $try++) {
       Start-Sleep -Milliseconds 500
       [void]$W::SendMessageW([IntPtr]$name.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $env:AF_PATH)
       [void]$W::PostMessageW([IntPtr]$save.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
-      exit 0
+      $answered = $true
+      # A dialog still being made may take neither: it is answered until it closes.
+      Start-Sleep -Milliseconds 1000
     }
-  }
+  } elseif ($answered) { exit 0 }
   Start-Sleep -Milliseconds 500
 }
-[Console]::Error.WriteLine('no save dialog was shown')
+if ($answered) {
+  $all = $dialog.FindAll($S::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  $said = ($all | Where-Object { $_.Current.ClassName -in 'Static', 'Edit', 'Button' } | ForEach-Object { $_.Current.Name }) -join ' | '
+  [Console]::Error.WriteLine("the save dialog did not close: $said")
+} else { [Console]::Error.WriteLine('no save dialog was shown') }
 exit 1
 `;
   const done = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
     env: { ...process.env, AF_PID: String(pid), AF_PATH: path },
-    timeout: 60_000,
+    timeout: 90_000,
   });
   if (done.status !== 0) throw new Error(`the save dialog was not answered: ${done.stderr || done.error?.message}`);
 }

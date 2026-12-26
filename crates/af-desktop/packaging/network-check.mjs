@@ -42,7 +42,7 @@
 // held by `crates/xtask/tests/network.rs` and deny.toml's `[bans]`.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { NOBODY, askOutside, freePort, pageAt, use } from './network-use.mjs';
@@ -65,7 +65,8 @@ if (process.platform !== 'win32') {
 const LOOKUPS = ['HOST_RESOLVER_SYSTEM_TASK', 'HOST_RESOLVER_DNS_TASK'];
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const scratch = mkdtempSync(join(tmpdir(), 'af-network-check-'));
+// By its long name: CI's runner gives the short one, RUNNER~1.
+const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'af-network-check-')));
 const logFile = join(scratch, 'netlog.json');
 const port = sample ? await freePort() : null;
 const netLog = `--log-net-log="${logFile}"${port ? ` --remote-debugging-port=${port}` : ''}`;
