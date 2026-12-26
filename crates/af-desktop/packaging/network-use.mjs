@@ -1,0 +1,148 @@
+// What `network-check.mjs --use` does with the application while the network
+// log is written (#1679): the case it was started with is edited, saved and
+// exported, as its user would, over WebView2's own debugging port on the
+// loopback. The one window that is not the page's is the system's save dialog,
+// which is found through UI Automation and answered with window messages, so
+// that nothing depends on which window has the keyboard.
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+
+/** An address kept for documentation (RFC 5737): nobody has it. */
+export const NOBODY = '192.0.2.1';
+
+const STATEMENT = 'Unintended braking is detected within 50 ms.';
+
+/** A port of the loopback that is free now. */
+export function freePort() {
+  return new Promise((settle, fail) => {
+    const server = createServer();
+    server.on('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => settle(port));
+    });
+  });
+}
+
+/** The page of the application whose webview listens on `port`. */
+export async function pageAt(port) {
+  // The interface's own Playwright; no browser of its is needed.
+  const { chromium } = await import(new URL('../../../ui/node_modules/@playwright/test/index.mjs', import.meta.url).href);
+  let last;
+  for (let tries = 0; tries < 60; tries += 1) {
+    try {
+      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+      const page = browser.contexts()[0]?.pages()[0];
+      if (page) {
+        page.setDefaultTimeout(30_000);
+        return page;
+      }
+      await browser.close();
+    } catch (error) {
+      last = error;
+    }
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  throw new Error(`the webview opened no debugging port: ${last?.message ?? 'it has no page'}`);
+}
+
+/** Edits the case `file`, saves it, and exports its diagram into `folder`. */
+export async function use(page, { file, folder, pid }) {
+  const tree = page.getByRole('tree', { name: 'Argument Navigator' });
+  await tree.getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  const statement = page.getByTestId('element-statement');
+  await statement.fill(STATEMENT);
+  await statement.blur();
+  await page.getByTestId('modified').waitFor();
+  console.log('network-check: the case is opened and edited');
+
+  await page.keyboard.press('Control+s');
+  await until(() => readFileSync(file, 'utf8').includes(STATEMENT), 'the case on disk does not hold the edit');
+  console.log('network-check: the case is saved');
+
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Export', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Diagram as SVG…' }).click();
+  await page.getByTestId('export-svg-export').click();
+  const picture = join(folder, 'exported.svg');
+  answerSaveDialog(pid, picture);
+  await until(() => existsSync(picture) && statSync(picture).size > 0, 'no diagram was exported');
+  if (!readFileSync(picture, 'utf8').includes('<svg')) throw new Error('what was exported is no SVG');
+  console.log('network-check: the diagram is exported');
+}
+
+/**
+ * The page asks for something outside the computer, its policy set aside for
+ * it: what the check is to notice.
+ */
+export async function askOutside(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Page.setBypassCSP', { enabled: true });
+  await page.reload();
+  await page.evaluate(
+    (address) => Promise.race([fetch(`http://${address}/`, { mode: 'no-cors' }).catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]).then(() => undefined),
+    NOBODY,
+  );
+}
+
+async function until(holds, otherwise) {
+  for (let tries = 0; tries < 120; tries += 1) {
+    try {
+      if (holds()) return;
+    } catch {
+      // The file is being replaced.
+    }
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error(otherwise);
+}
+
+/** Names `path` in the save dialog of the process `pid`, and saves. 1001 and 1 are Windows' own ids for the name and the button. */
+function answerSaveDialog(pid, path) {
+  const script = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$W = Add-Type -PassThru -Name Messages -Namespace Af -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, string l);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
+$A = [System.Windows.Automation.AutomationElement]
+$S = [System.Windows.Automation.TreeScope]
+function Is($property, $value) { New-Object System.Windows.Automation.PropertyCondition($property, $value) }
+function Both($a, $b) { New-Object System.Windows.Automation.AndCondition($a, $b) }
+$ours = Is $A::ProcessIdProperty ([int]$env:AF_PID)
+$isDialog = Both $ours (Is $A::ClassNameProperty '#32770')
+for ($try = 0; $try -lt 60; $try++) {
+  $dialog = $A::RootElement.FindFirst($S::Children, $isDialog)
+  if (-not $dialog) {
+    foreach ($window in $A::RootElement.FindAll($S::Children, $ours)) {
+      $dialog = $window.FindFirst($S::Children, $isDialog)
+      if ($dialog) { break }
+    }
+  }
+  if ($dialog) {
+    $name = $dialog.FindFirst($S::Descendants, (Both (Is $A::AutomationIdProperty '1001') (Is $A::ClassNameProperty 'Edit')))
+    $save = $dialog.FindFirst($S::Children, (Is $A::AutomationIdProperty '1'))
+    if ($name -and $save) {
+      # WM_SETTEXT, then BM_CLICK, which does not wait for the dialog to end.
+      Start-Sleep -Milliseconds 500
+      [void]$W::SendMessageW([IntPtr]$name.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $env:AF_PATH)
+      [void]$W::PostMessageW([IntPtr]$save.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+      exit 0
+    }
+  }
+  Start-Sleep -Milliseconds 500
+}
+[Console]::Error.WriteLine('no save dialog was shown')
+exit 1
+`;
+  const done = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8',
+    env: { ...process.env, AF_PID: String(pid), AF_PATH: path },
+    timeout: 60_000,
+  });
+  if (done.status !== 0) throw new Error(`the save dialog was not answered: ${done.stderr || done.error?.message}`);
+}

@@ -2,7 +2,9 @@
 // release build is started and left alone, with Chromium's own network log
 // written by its WebView2, and the check fails on a TCP connection tried, or
 // a UDP datagram sent, to an address that is not the loopback's, and on a
-// host looked up, which asks a name server even where nothing then connects. WebView2
+// host looked up, which asks a name server even where nothing then connects. It
+// fails too on a request the page makes to another host, which the arguments
+// the webview is started with refuse before any connection. WebView2
 // looks for its components' updates about a minute after it starts, so the
 // application is left for 90 seconds (`--seconds`).
 //
@@ -19,22 +21,36 @@
 // needs an administrator and is meant for a machine thrown away: the profile
 // is then the application's own.
 //
-// It starts the application with no file, with its WebView2 profile in a
+// With `--use <case>` it is used instead of left alone (#1679): started with a
+// copy of that case, which is edited, saved and exported (`network-use.mjs`),
+// then left open for the rest of the time. This takes a build of the interface
+// that ships, not a placeholder page. With `--ask-outside` the page then asks
+// for an address outside the computer, and the check passes only when it has
+// noticed: `.github/workflows/properties.yml` runs both each week.
+//
+//   pnpm --dir ui wasm && pnpm --dir ui build
+//   cargo build -p af-desktop --release --features custom-protocol
+//   node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe --use testdata/sacm/prechecks.sacm.xmi
+//
+// It starts the application with no file or the copy, with its WebView2 profile in a
 // scratch folder (WebView2 takes the one named in the environment before the
 // application's), and stops what it started, by its process id. The log is
 // of the webview alone: that the project's own crates open no connection is
 // held by `crates/xtask/tests/network.rs` and deny.toml's `[bans]`.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { NOBODY, askOutside, freePort, pageAt, use } from './network-use.mjs';
 
 const [command, ...rest] = process.argv.slice(2);
 const policy = rest.includes('--policy');
 const seconds = rest.includes('--seconds') ? Number(rest[rest.indexOf('--seconds') + 1]) : 90;
-if (!command || !(seconds > 0)) {
-  console.error('usage: node network-check.mjs <af-desktop.exe> [--seconds <n>] [--policy]');
+const sample = rest.includes('--use') ? rest[rest.indexOf('--use') + 1] : null;
+const outsideAsked = rest.includes('--ask-outside');
+if (!command || !(seconds > 0) || sample === undefined || (outsideAsked && !sample)) {
+  console.error('usage: node network-check.mjs <af-desktop.exe> [--seconds <n>] [--policy] [--use <case> [--ask-outside]]');
   process.exit(2);
 }
 if (process.platform !== 'win32') {
@@ -48,7 +64,10 @@ const LOOKUPS = ['HOST_RESOLVER_SYSTEM_TASK', 'HOST_RESOLVER_DNS_TASK'];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const scratch = mkdtempSync(join(tmpdir(), 'af-network-check-'));
 const logFile = join(scratch, 'netlog.json');
-const netLog = `--log-net-log="${logFile}"`;
+const port = sample ? await freePort() : null;
+const netLog = `--log-net-log="${logFile}"${port ? ` --remote-debugging-port=${port}` : ''}`;
+const file = sample ? join(scratch, basename(sample)) : null;
+if (file) copyFileSync(sample, file);
 const env = { ...process.env };
 if (policy) {
   // WebView2 reads the policies only where the environment names nothing.
@@ -62,7 +81,7 @@ if (policy) {
   env.WEBVIEW2_USER_DATA_FOLDER = join(scratch, 'profile');
   env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = netLog;
 }
-const app = spawn(command, [], {
+const app = spawn(command, file ? [file] : [], {
   env,
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -75,7 +94,18 @@ app.on('error', (error) => {
 });
 app.on('exit', (code) => (exited = code ?? 'signal'));
 
-for (let left = seconds; left > 0 && exited === null; left -= 1) await wait(1000);
+const until = Date.now() + seconds * 1000;
+let unused = null;
+if (sample) {
+  try {
+    const page = await pageAt(port);
+    await use(page, { file, folder: scratch, pid: app.pid });
+    if (outsideAsked) await askOutside(page);
+  } catch (error) {
+    unused = error.message;
+  }
+}
+while (Date.now() < until && exited === null && unused === null) await wait(1000);
 const early = exited;
 
 if (exited === null) {
@@ -92,6 +122,7 @@ if (policy && reg('delete', '/f').status !== 0) console.warn('network-check: the
 await wait(2000);
 
 const failures = [];
+if (unused !== null) failures.push(`the application was not used as it should be: ${unused}`);
 const outside = new Map();
 let loopback = 0;
 if (early !== null) failures.push(`af-desktop ended on its own (${early}) before the ${seconds} s were over`);
@@ -107,12 +138,23 @@ try {
 } catch (error) {
   console.warn(`network-check: the scratch folder ${scratch} is left behind: ${error.message}`);
 }
+if (outsideAsked && unused === null) {
+  const noticed = failures.some((failure) => failure === `the page asked for ${NOBODY}`);
+  for (const failure of failures) console.log(`network-check, as it should: ${failure}`);
+  if (noticed) console.log('network-check: a request of the page to another computer is noticed');
+  else console.error(`network-check: the page asked for ${NOBODY}, and the check did not notice`);
+  process.exit(noticed ? 0 : 1);
+}
 if (failures.length) {
   for (const failure of failures) console.error(`network-check: ${failure}`);
   console.error(`af-desktop's standard error:\n${stderr || '(nothing)'}`);
   process.exit(1);
 }
-console.log('network-check: the webview of the release build made no connection beyond the computer');
+console.log(
+  sample
+    ? 'network-check: while a case was opened, edited, saved and exported, the webview made no connection beyond the computer'
+    : 'network-check: the webview of the release build made no connection beyond the computer',
+);
 process.exit(0);
 
 /** Reads a whole log: what it holds of connections made and hosts looked up. */
@@ -122,6 +164,7 @@ function read(log) {
     if (!(needed in log.constants.logEventTypes)) failures.push(`the log knows no event ${needed}: this WebView2 names it otherwise, and the check must be brought up to date`);
   }
   const udp = new Map();
+  const asked = new Set();
   let lookups = 0;
   for (const event of log.events) {
     const name = names.get(event.type);
@@ -130,6 +173,7 @@ function read(log) {
     // A UDP socket connected sends nothing: Chromium asks the system for a route so.
     if (name === 'TCP_CONNECT_ATTEMPT' && address) count(`tcp ${address}`, address);
     if (LOOKUPS.includes(name)) lookups += 1;
+    if (/\.localhost(:\d+)?$/.test(event.params?.initiator ?? '')) for (const host of hostAsked(event, names)) asked.add(host);
     if (name === 'UDP_BYTES_SENT') {
       const to = address ?? udp.get(event.source.id) ?? 'an address the log does not give';
       count(`udp ${to}`, to);
@@ -139,6 +183,7 @@ function read(log) {
   const times = log.events.map((event) => Number(event.time));
   const logged = times.length ? (times.reduce((a, b) => Math.max(a, b)) - times.reduce((a, b) => Math.min(a, b))) / 1000 : 0;
   if (logged < seconds * 0.9) failures.push(`the network log covers ${Math.round(logged)} s of ${seconds}: the rest was not checked`);
+  for (const host of asked) failures.push(`the page asked for ${host}`);
   if (lookups) failures.push(`the webview looked a host up, ${lookups} event(s)`);
   for (const [what, times] of outside) failures.push(`the webview connected outside the computer: ${what}, ${times} time(s)`);
   if (outside.size || lookups) failures.push(`what it asked for: ${[...new Set(log.events.flatMap((event) => hostAsked(event, names)))].join(', ')}`);

@@ -6,6 +6,7 @@ name: Properties
 # changes to the session's history the tests would let through. A broken
 # property prints its seed, and the commands that still break it. And files
 # made to be slow, small and near the size a case may have, are opened.
+# And the desktop application is used while its webview's network log is kept.
 
 on:
   schedule:
@@ -64,6 +65,42 @@ jobs:
       # Fails when one takes longer, or a Cancel waits longer, than the example
       # allows.
       - run: cargo run --release -p af-api --example hostile -- all
+
+  # The desktop's webview while the application is used (#1679): the release
+  # build with the interface that ships, which CI's Desktop job has not. Each
+  # week, as the runner's WebView2 changes without a change here.
+  connections:
+    name: Connections while the application is used
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup toolchain install   # what rust-toolchain.toml names
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm --dir ui install --frozen-lockfile
+      - run: pnpm --dir ui wasm
+      - run: pnpm --dir ui build
+      - run: cargo build -p af-desktop --release --features custom-protocol
+      # The runner is an administrator, whose WebView2 takes its arguments
+      # from a policy, not the environment.
+      - name: The check notices a request to another computer
+        run: node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe --policy --use testdata/sacm/prechecks.sacm.xmi --ask-outside --seconds 30
+      - name: Connections while a case is opened, edited, saved and exported
+        run: node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe --policy --use testdata/sacm/prechecks.sacm.xmi
 
   mutants:
     name: Mutants of the session
