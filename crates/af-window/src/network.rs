@@ -20,34 +20,43 @@ use std::path::{Path, PathBuf};
 /// Passing any takes the place of what wry passes when it is given none. The
 /// first argument is wry's and is kept; its autoplay policy is not, as the
 /// interface plays nothing. The next two stop the browser's own
-/// background requests. The last resolves every host but those Tauri serves
+/// background requests. The next resolves every host but those Tauri serves
 /// to nothing, which also stops the DNS probe and whatever a later runtime
-/// adds.
-pub const WEBVIEW_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+/// adds. The next keeps WebRTC from sending to another computer over UDP,
+/// which asks no resolver, and for which WebView2 has no Content Security
+/// Policy; over TCP it asks the resolver. `WebRtcHideLocalIpsWithMdns` among
+/// the features disabled stops the questions WebRTC otherwise sends on the
+/// local network. The last leaves out a proxy the system is set to, which one
+/// with a name in `.localhost` would otherwise be asked for any host.
+pub const WEBVIEW_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,WebRtcHideLocalIpsWithMdns \
      --disable-background-networking \
      --disable-component-update \
-     --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\"";
+     --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\" \
+     --webrtc-ip-handling-policy=disable_non_proxied_udp \
+     --no-proxy-server";
 
 /// The folder of WebView2's profile, in the application's own local data
 /// folder, for a webview started with [`WEBVIEW_ARGUMENTS`].
 ///
 /// WebView2 refuses a second webview on a profile in use with other
 /// arguments, and the application then does not start. So these arguments
-/// have a folder of their own, beside the one of a development build and of
-/// releases up to 0.4.0-alpha.1 ([`EARLIER`]). Other arguments need another
-/// folder, with this one's settings carried over.
-pub const PROFILE: &str = "webview-1";
+/// have a folder of their own, beside those of earlier releases
+/// ([`EARLIER`]). Other arguments need another folder, with this one's
+/// settings carried over.
+pub const PROFILE: &str = "webview-2";
 
-/// The profile folder WebView2 makes when it is given none.
-const EARLIER: &str = "";
+/// The profile folders of earlier arguments, the latest first: that of
+/// releases up to 0.7.0, and the one WebView2 makes when it is given none, a
+/// development build's and that of releases up to 0.4.0-alpha.1.
+const EARLIER: [&str; 2] = ["webview-1", ""];
 
 /// Where a profile keeps localStorage, which holds the interface's settings:
 /// the panels, the reviewer's name, the agents always allowed.
 const SETTINGS: [&str; 4] = ["EBWebView", "Default", "Local Storage", "leveldb"];
 
 /// The profile's folder in `local_data`, the application's local data
-/// folder, with the settings of the earlier profile copied into it the first
-/// time. Settings that cannot be copied are left behind: the interface then
+/// folder, with the settings of the latest earlier profile copied into it the
+/// first time. Settings that cannot be copied are left behind: the interface then
 /// starts with its defaults.
 pub fn profile(local_data: &Path) -> PathBuf {
     let profile = local_data.join(PROFILE);
@@ -58,9 +67,23 @@ pub fn profile(local_data: &Path) -> PathBuf {
     };
     // Not the profile's folder, which is made empty before WebView2 fills it.
     let to = within(&profile);
-    if !to.exists() && copy_files(&within(&local_data.join(EARLIER)), &to).is_err() {
-        // Half a database is worse than none.
-        let _ = std::fs::remove_dir_all(&to);
+    let earlier = EARLIER
+        .iter()
+        .map(|folder| within(&local_data.join(folder)))
+        .find(|settings| settings.exists());
+    if !to.exists()
+        && let Some(from) = earlier
+        && let Some(beside) = to.parent()
+    {
+        // Half a database is worse than none, so it gets its name when whole.
+        // The process's own number: another may be started at the same time.
+        let part = beside.join(format!("leveldb.part-{}", std::process::id()));
+        if copy_files(&from, &part)
+            .and_then(|()| std::fs::rename(&part, &to))
+            .is_err()
+        {
+            let _ = std::fs::remove_dir_all(&part);
+        }
     }
     profile
 }
@@ -101,11 +124,28 @@ mod tests {
         assert_eq!(
             (PROFILE, WEBVIEW_ARGUMENTS),
             (
-                "webview-1",
-                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\""
+                "webview-2",
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,WebRtcHideLocalIpsWithMdns --disable-background-networking --disable-component-update --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\" --webrtc-ip-handling-policy=disable_non_proxied_udp --no-proxy-server"
             ),
-            "WebView2 refuses a profile in use with other arguments: new arguments need a new PROFILE, and `profile` the one before it as EARLIER"
+            "WebView2 refuses a profile in use with other arguments: new arguments need a new PROFILE, and the one before it first in EARLIER"
         );
+    }
+
+    #[test]
+    fn the_latest_earlier_profile_is_the_one_carried_over() {
+        let folder = scratch("latest");
+        for (earlier, said) in [("", "oldest"), ("webview-1", "latest")] {
+            let settings = settings(&folder.join(earlier));
+            std::fs::create_dir_all(&settings).expect("setup: an earlier profile");
+            std::fs::write(settings.join("000003.log"), said).expect("setup: its settings");
+        }
+
+        let carried = settings(&profile(&folder)).join("000003.log");
+        assert_eq!(
+            std::fs::read_to_string(carried).ok().as_deref(),
+            Some("latest")
+        );
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -126,6 +166,13 @@ mod tests {
                 .ok()
                 .as_deref(),
             Some("first")
+        );
+        assert_eq!(
+            std::fs::read_dir(carried.parent().expect("a folder"))
+                .expect("the settings' folder")
+                .count(),
+            1,
+            "nothing is left of the copy being made"
         );
         assert!(
             !carried.join("LOCK").exists(),
