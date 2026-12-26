@@ -195,6 +195,7 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   recoveryFound: Core['recovery']['found'];
   recoveryRestore: Core['recovery']['restore'];
   recoveryDiscard: Core['recovery']['discard'];
+  recoveryNext: NonNullable<Core['recovery']['next']>;
   recoveryKeep: Core['recovery']['keep'];
   /** The web link (milestone 5, step 3, WL9): af-mcp's call answered on the core as the desktop answers it; `AgentReplied` as JSON text. */
   agentReply(instance: string, call: string): Promise<string>;
@@ -629,6 +630,7 @@ export function createWasmCalls(
     recoveryFound: (name) => recovery.found(name),
     recoveryRestore: () => recovery.restore(),
     recoveryDiscard: () => recovery.discard(),
+    recoveryNext: async () => (await recovery.next?.()) ?? null,
     recoveryKeep: (name, revision) => recovery.keep(name, revision),
     agentReply: async (instance, call) => core.agentReply(instance, call),
     agentsState: async (on, listening, failed) => answered<ShellAgents>(core.agentsState(on, listening, failed ?? undefined)),

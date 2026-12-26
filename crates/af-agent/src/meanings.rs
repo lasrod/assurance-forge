@@ -550,6 +550,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-015",
         "The desktop saved the case on the user's accept (Save when I accept a proposal) but not its review: another file is where its report goes beside the case. The user saves the review with File ▸ Save, which asks where.",
     ),
+    (
+        "AF-REPORT-016",
+        "The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….",
+    ),
+    (
+        "AF-REPORT-017",
+        "The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),
@@ -607,6 +615,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-SAVE-013",
         "The case is a GSN Metamodel file, open read-only: it is never saved over.",
+    ),
+    (
+        "AF-SAVE-015",
+        "The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As….",
     ),
     // GSN well-formedness (milestone 1).
     (

@@ -157,7 +157,8 @@ const NOT_WRITABLE: &str = "AF-SAVE-005";
 /// What `save` and `save_review` are refused with, beside their grant: on a
 /// file, af-mcp's own refusals of a report it cannot write; over the link,
 /// the browser's (AF-MCP-035) and the desktop's where File ▸ Save would ask
-/// (AF-MCP-033, AF-MCP-034) or a file changed on disk (AF-SAVE-004).
+/// (AF-MCP-033, AF-MCP-034) or a file changed on disk (AF-SAVE-004,
+/// AF-REPORT-016) or not read to tell (AF-SAVE-015, AF-REPORT-017).
 const SAVE_REFUSALS: &[&str] = &[
     codes::NOT_ALLOWED,
     codes::REPORT_CHANGED,
@@ -166,15 +167,19 @@ const SAVE_REFUSALS: &[&str] = &[
     codes::REPORT_PLACE_TAKEN,
     codes::BROWSER_CANNOT_SAVE,
     // The desktop's save, as the user's (SG6): the case written wrong, the
-    // file changed on disk, the case or the review changed meanwhile, a
+    // file changed on disk or not read to tell, the case or the review
+    // changed meanwhile, a
     // GSN Metamodel file open read-only, the report not read back.
     "AF-SAVE-002",
     "AF-SAVE-003",
     "AF-SAVE-004",
     "AF-SAVE-006",
     "AF-SAVE-013",
+    "AF-SAVE-015",
     "AF-REPORT-009",
     "AF-REPORT-010",
+    "AF-REPORT-016",
+    "AF-REPORT-017",
 ];
 
 /// What `cited_file` is refused with, beside its grant (#1025): the

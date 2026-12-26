@@ -346,8 +346,8 @@ export type Said =
   /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
   | { kind: 'recoverySetAside'; codes: string[] }
   | { kind: 'recoveryNotKept'; code: string }
-  /** The desktop set aside an earlier session's copy beside the file before keeping this one (#1062, #1088). */
-  | { kind: 'recoveryEarlierSetAside' };
+  /** The shell set aside an earlier session's copy before keeping this one: the desktop's beside the file (#1062, #1088), the browser's in its storage (#1747). */
+  | { kind: 'recoveryEarlierSetAside'; inBrowser?: boolean };
 
 /**
  * What an accepted edit gave, for the view to follow before it is painted:

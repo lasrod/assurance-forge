@@ -33,11 +33,11 @@ fn a_review_is_saved_beside_the_case_whole_and_opened_again() {
     let revision = desktop.core.revision();
     let review_revision = desktop.core.review_revision().unwrap_or_default();
     assert!(matches!(
-        desktop.save_review_to(&beside, revision, review_revision + 1, 2.0),
+        desktop.save_review_to(&beside, revision, review_revision + 1, 2.0, false),
         SaveResult::Refused { ref code, .. } if code == "AF-REPORT-009"
     ));
     assert!(!beside.exists());
-    let saved = desktop.save_review_to(&beside, revision, review_revision, 2.0);
+    let saved = desktop.save_review_to(&beside, revision, review_revision, 2.0, false);
     assert!(
         matches!(saved, SaveResult::Saved { ref name, .. } if name == "case.review.json"),
         "{saved:?}"
@@ -555,7 +555,7 @@ fn a_report_chosen_for_a_new_case_does_not_stay_linked_after_its_first_save() {
     let revision = desktop.core.revision();
     let shown = desktop.core.review_revision().unwrap_or_default();
     assert!(matches!(
-        desktop.save_review_to(&chosen, revision, shown, 1.0),
+        desktop.save_review_to(&chosen, revision, shown, 1.0, false),
         SaveResult::Saved { .. }
     ));
     assert_eq!(desktop.review_path(), Some(chosen.as_path()));
@@ -669,7 +669,7 @@ fn save_as_to_the_file_it_is_in_is_a_save_and_moves_no_report() {
     let revision = desktop.core.revision();
     let review_revision = desktop.core.review_revision().unwrap_or_default();
     assert!(matches!(
-        desktop.save_review_to(&elsewhere, revision, review_revision, 1.0),
+        desktop.save_review_to(&elsewhere, revision, review_revision, 1.0, false),
         SaveResult::Saved { .. }
     ));
     // Save As… to the same file: a Save, and the saved review stays in
@@ -772,5 +772,121 @@ fn save_as_puts_the_review_beside_the_new_case() {
         matches!(review_of(&then), Some(SaveResult::Saved { name, .. }) if name == "again.review.json"),
         "{then:?}"
     );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Another program's change to the review's report.
+const THEIRS: &[u8] = b"{\"changed\": \"elsewhere\"}";
+
+fn code_of(result: Option<&SaveResult>) -> Option<&str> {
+    match result {
+        Some(SaveResult::Refused { code, .. }) => Some(code),
+        _ => None,
+    }
+}
+
+/// A case whose report was opened (RR6) and then changed by another
+/// program, with a change of both not saved: the case's file, the report's.
+fn report_changed_elsewhere(test: &str) -> (Desktop, std::path::PathBuf, std::path::PathBuf) {
+    let (directory, case) = scratch(test);
+    let report = directory.join("case.review.json");
+    let mut before = opened(&case);
+    review_change(&mut before);
+    save_both(&mut before, &case, false);
+    let mut desktop = opened(&case);
+    assert!(matches!(
+        desktop.open_review_from(&report, 1.0),
+        Ok(ReviewOpened::Opened { .. })
+    ));
+    change(&mut desktop);
+    review_change(&mut desktop);
+    assert!(std::fs::write(&report, THEIRS).is_ok());
+    (desktop, case, report)
+}
+
+/// #1746: File ▸ Save saves the case, and leaves a report another program
+/// changed as it is; Save Review does too. A copy keeps the review meanwhile,
+/// and the report chosen in Save Review As… is replaced, and saved to since.
+#[test]
+fn issue_1746_a_report_changed_on_disk_is_not_overwritten_by_a_save() {
+    let (mut desktop, case, report) = report_changed_elsewhere("report-changed");
+    let then = save_both(&mut desktop, &case, false);
+    assert_eq!(code_of(review_of(&then)), Some("AF-REPORT-016"), "{then:?}");
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
+    assert!(!desktop.is_modified(), "the case is saved");
+    assert!(desktop.is_review_modified());
+    assert!(recovery::copy_path(&case).is_some_and(|copy| copy.exists()));
+
+    let revision = desktop.core.revision();
+    let shown = desktop.core.review_revision().unwrap_or_default();
+    let saved = desktop.save_review_to(&report, revision, shown, 2.0, false);
+    assert_eq!(code_of(Some(&saved)), Some("AF-REPORT-016"), "{saved:?}");
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
+    assert_eq!(desktop.review_path(), Some(report.as_path()));
+
+    let saved = desktop.save_review_to(&report, revision, shown, 3.0, true);
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+    assert!(!desktop.is_review_modified());
+    review_change(&mut desktop);
+    let then = save_both(&mut desktop, &case, false);
+    assert!(
+        matches!(review_of(&then), Some(SaveResult::Saved { .. })),
+        "its own report is no other's change: {then:?}"
+    );
+    let _ = std::fs::remove_dir_all(case.parent().unwrap_or(&case));
+}
+
+/// #1746: nor is it by an agent's save, or by saving on accept.
+#[test]
+fn issue_1746_a_report_changed_on_disk_is_not_overwritten_without_a_dialog() {
+    let (mut desktop, case, report) = report_changed_elsewhere("report-changed-agent");
+    let written = desktop.agent_save(false);
+    assert_eq!(written.case.as_deref(), Some("case.sacm.xmi"));
+    assert_eq!(written.review, None);
+    assert_eq!(
+        crate::tests::agents::refusal(&written),
+        Some("AF-REPORT-016")
+    );
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
+
+    crate::tests::agents::proposed(&mut desktop);
+    let (edit, save) = crate::tests::agents::accept_saving(&mut desktop);
+    assert!(matches!(edit, EditResult::Applied { .. }), "{edit:?}");
+    let Some(SaveResult::Saved { review, .. }) = save else {
+        panic!("the case not saved: {save:?}")
+    };
+    assert_eq!(code_of(review.as_deref()), Some("AF-REPORT-016"));
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
+    let _ = std::fs::remove_dir_all(case.parent().unwrap_or(&case));
+}
+
+/// #1746: a report the review was never read from is not written over
+/// unasked, whoever wrote it since the target was judged; one gone has
+/// nothing to lose, and is written again, as the case is.
+#[test]
+fn issue_1746_a_report_never_read_stays_and_one_gone_is_written() {
+    let (directory, case) = scratch("report-gone");
+    let mut desktop = opened(&case);
+    review_change(&mut desktop);
+    let report = directory.join("case.review.json");
+    assert!(std::fs::write(&report, THEIRS).is_ok());
+    let revision = desktop.core.revision();
+    let shown = desktop.core.review_revision().unwrap_or_default();
+    let saved = desktop.save_review_to(&report, revision, shown, 1.0, false);
+    assert_eq!(code_of(Some(&saved)), Some("AF-REPORT-016"), "{saved:?}");
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
+
+    let elsewhere = directory.join("other.review.json");
+    let saved = desktop.save_review_to(&elsewhere, revision, shown, 2.0, true);
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+    review_change(&mut desktop);
+    assert!(std::fs::remove_file(&elsewhere).is_ok());
+    let then = save_both(&mut desktop, &case, false);
+    assert!(
+        matches!(review_of(&then), Some(SaveResult::Saved { name, .. }) if name == "other.review.json"),
+        "{then:?}"
+    );
+    assert!(elsewhere.exists());
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
     let _ = std::fs::remove_dir_all(&directory);
 }

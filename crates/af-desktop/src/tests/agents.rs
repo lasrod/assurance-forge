@@ -199,7 +199,13 @@ fn an_agent_saves_the_review_of_a_case_with_no_file_to_its_report() {
     let report = directory.join("chosen.review.json");
     let review_revision = desktop.core.review_revision().unwrap_or_default();
     assert!(matches!(
-        desktop.save_review_to(&report, desktop.core.revision(), review_revision, 1.0),
+        desktop.save_review_to(
+            &report,
+            desktop.core.revision(),
+            review_revision,
+            1.0,
+            false
+        ),
         SaveResult::Saved { .. }
     ));
     let before = std::fs::read(&report).unwrap_or_default();
@@ -214,7 +220,7 @@ fn an_agent_saves_the_review_of_a_case_with_no_file_to_its_report() {
 }
 
 /// P1, proposed and closed: a top-level Goal added, for the user to accept.
-fn proposed(desktop: &mut Desktop) {
+pub(crate) fn proposed(desktop: &mut Desktop) {
     assert!(matches!(
         desktop.core.start_proposal(None, Some("Claude"), 1.0),
         EditResult::Shown { .. }
@@ -227,7 +233,7 @@ fn proposed(desktop: &mut Desktop) {
 }
 
 /// Save on accept (SG9): accepts P1, then saves as the page's setting asks.
-fn accept_saving(desktop: &mut Desktop) -> (EditResult, Option<SaveResult>) {
+pub(crate) fn accept_saving(desktop: &mut Desktop) -> (EditResult, Option<SaveResult>) {
     let edit = desktop.core.accept_proposal("P1", None, Some("Ana"), 3.0);
     let save = desktop.save_after_accept(&edit);
     (edit, save)
