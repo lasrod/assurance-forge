@@ -254,15 +254,16 @@ fn named_by_metadata(document: &Document, id: &ElementId) -> bool {
 /// The interfaces that implement the argument package `package`, in
 /// document order: "the package's interface" that W67 writes into.
 pub fn package_interfaces(document: &Document, package: &str) -> Vec<ElementId> {
+    // Asked of what names the package, not of every element.
     document
-        .elements()
-        .filter(|element| {
-            element.kind() == SacmKind::ArgumentPackageInterface
-                && element
-                    .implements()
-                    .is_some_and(|implemented| implemented.as_str() == package)
+        .referrers(package)
+        .into_iter()
+        .filter(|referrer| {
+            referrer.end() == ReferenceEnd::Implements
+                && referrer.position() == 0
+                && referrer.holder().kind() == SacmKind::ArgumentPackageInterface
         })
-        .map(|interface| interface.id().clone())
+        .map(|referrer| referrer.holder().id().clone())
         .collect()
 }
 

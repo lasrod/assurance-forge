@@ -187,7 +187,8 @@ pub use parameters::{
 pub use pattern_text::{description_refusal, set_pattern_text};
 pub use public::{
     Narrowing, PublicPlan, is_public_in, public_change, public_citers, public_citers_in,
-    public_modules, public_narrowing, public_plan, public_widening, set_public, set_public_in,
+    public_modules, public_narrowing, public_plan, public_widening, set_all_public, set_public,
+    set_public_in,
 };
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};

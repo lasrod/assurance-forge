@@ -441,11 +441,9 @@ pub fn import(document: &Document, language: &str) -> Result<Document, Vec<Refus
                 .map(|kept| kept.id.clone()),
         )
         .collect();
-    for id in public {
-        let shown = view::view(&imported, language);
-        commands::set_public(&mut imported, &shown, &id, true)
-            .map_err(|error| vec![refused(NOT_CARRIED, &id, Some(&add_code(error)))])?;
-    }
+    let shown = view::view(&imported, language);
+    commands::set_all_public(&mut imported, &shown, &public)
+        .map_err(|(at, error)| vec![refused(NOT_CARRIED, &public[at], Some(&add_code(error)))])?;
     // Each Strategy folded into the inference above it (W39). One view
     // serves every fold: W39 reads only what kind each node is and where it
     // is held, which no fold changes, the rest from the document.
