@@ -185,3 +185,13 @@ test('without it, the overview and the diagram are the choices', async ({ page }
   await expect(page.getByRole('radiogroup', { name: 'Shown in the centre' }).getByRole('radio')).toHaveCount(2);
   await expect(choice(page, 'Test view')).toHaveCount(0);
 });
+
+test('the question whether an agent may read names what it reads of a view beside the case', async ({ page }) => {
+  const asks = async (views: string) => {
+    await opened(page, EXAMPLE, `&agents=fake${views}`);
+    await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'read', 'Claude Code'));
+    return page.getByRole('alertdialog');
+  };
+  await expect(await asks('&views=test')).toContainText(`Allow Claude Code to read ${EXAMPLE} and its count?`);
+  await expect(await asks('')).toContainText(`Allow Claude Code to read ${EXAMPLE}?`);
+});

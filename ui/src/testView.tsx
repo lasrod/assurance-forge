@@ -40,6 +40,7 @@ function TestView({ core, shown, actions, show, version, title, outline, select,
 export const testView: CentreView = {
   id: 'test',
   words: { en: { viewName: 'Test view' }, ja: { viewName: 'テスト' } },
+  agentsRead: { en: { agentsRead: '{case} and its count' }, ja: { agentsRead: '{case} とその数' } },
   // For a pattern too, unlike the overview.
   offered: ({ copy }) => !copy,
   entries: [{ menu: 'review', action: 'count', words: { en: { name: 'Count Once More', notOffered: 'Not in a copy.' }, ja: { name: '数える', notOffered: '写しには使えません。' } } }],
