@@ -220,6 +220,26 @@ class WhatIsSent(unittest.TestCase):
             self.parts(commit, "in")
         self.assertEqual(read, ["in/a.rs"])
 
+    def test_only_what_is_public_is_sent_and_parts_are_of_its_main(self):
+        self.assertEqual(codex_review.PUBLIC, "https://github.com/lasrod/assurance-forge.git")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            here = Path(folder) / "here"
+            subprocess.run(["git", "clone", "--quiet", str(self.root), str(here)], env=without_git(dict(os.environ)), check=True, stderr=subprocess.DEVNULL)
+            self.git("checkout", "--quiet", "-b", "other")
+            other = self.commit({"a.rs": "fn of_the_branch() {}\n"}, "a branch, checked out")
+            public, self.root = self.root, here
+            not_pushed = self.commit({"a.rs": "fn not_public() {}\n"}, "not pushed")
+            with mock.patch.object(codex_review, "PUBLIC", str(public)), mock.patch.object(codex_review, "ROOT", here), contextlib.redirect_stderr(io.StringIO()):
+                commit, sent = codex_review.parts_from_github("bugs", ["a.rs"])
+                self.assertEqual(commit, self.base)
+                self.assertIn("1\tfn a() {}", sent)
+                commit, sent = codex_review.from_github(other)
+                self.assertEqual(commit, other)
+                self.assertIn("+fn of_the_branch() {}", sent)
+                for named in (None, not_pushed):
+                    with self.assertRaisesRegex(SystemExit, "not on GitHub"):
+                        codex_review.from_github(named)
+
 
 class WhatIsAskedFor(unittest.TestCase):
     def test_the_model_is_read_where_codex_names_it_and_nowhere_else(self):
@@ -249,7 +269,7 @@ class WhoIsAsked(unittest.TestCase):
                 return subprocess.CompletedProcess(parts, 0, rendered.encode())
             self.given = more["input"].decode()
             Path(parts[parts.index("--output-last-message") + 1]).write_text("a review", encoding="utf-8")
-            return subprocess.CompletedProcess(parts, 0, b"--------\nmodel: gpt-1\n--------\ntokens used\n1,234")
+            return subprocess.CompletedProcess(parts, 0, b"--------\nmodel: gpt-1\n--------\ntokens used 5\ntokens used\n1,234")
 
         with (
             mock.patch.object(codex_review, "from_github", return_value=("0" * 40, "the change")),

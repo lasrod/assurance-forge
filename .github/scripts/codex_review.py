@@ -415,8 +415,9 @@ def main(arguments: list[str]) -> int:
         print(log[-3000:], file=sys.stderr)
         raise SystemExit("Codex gave no review: that is not a review that found nothing")
     print(said)
-    used = re.search(r"tokens used\s+([\d,]+)", log)
-    print(f"\n({commit}, {model_of(log)}, {used[1] if used else 'an unknown number of'} tokens)")
+    # The last: what is before it may hold any text.
+    used = re.findall(r"^tokens used\s+([\d,]+)", log, re.MULTILINE)
+    print(f"\n({commit}, {model_of(log)}, {used[-1] if used else 'an unknown number of'} tokens)")
     return 0
 
 
