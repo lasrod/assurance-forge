@@ -421,7 +421,7 @@ pub(crate) fn paths(
     nodes: &[DiagramNode],
     band_top: &[f32],
     keep_off: &[(usize, Rect)],
-    work: &Work,
+    work: &Work<'_>,
 ) -> Vec<Vec<Point>> {
     let mut paths: Vec<Option<Vec<Point>>> = vec![None; links.len()];
     // What a routed line goes around, and the runs of those already routed.

@@ -3433,6 +3433,25 @@ fn the_marks_of_one_diagram_hold_no_more_than_their_limit() {
     assert_eq!(marker.term_marks(&node, &statement, &uses).len(), 1);
 }
 
+/// A text measured in part when a layout is given up is not kept: the next
+/// layout, of the same texts, is as a new engine's (#1681).
+#[test]
+fn a_layout_given_up_gives_nothing_and_keeps_nothing() {
+    let mut view = sample_view("terms.sacm.xmi", "en");
+    view.nodes[0].statement = Some("b".repeat(200_000));
+    let mut engine = engine();
+    let asked = std::cell::Cell::new(0);
+    let given_up = engine.layout_until(&view, &|| {
+        asked.set(asked.get() + 1);
+        true
+    });
+    assert!(given_up.is_none());
+    assert_eq!(asked.get(), 1, "asked no more once told");
+    assert_eq!(engine.cached_texts(), 0);
+    let whole = engine.layout_until(&view, &|| false);
+    assert_eq!(whole, Some(self::engine().layout(&view)));
+}
+
 // ===== The public decorator (R26; MX16 of the modular plan) =====
 
 /// The public decorator's two rectangles, symbol and tab, of the node `id`.

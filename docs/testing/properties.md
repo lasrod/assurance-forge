@@ -48,7 +48,8 @@ seed may mean another sequence once the commands change.
 - **On every pull request** that changes the core: 200 seeds of the first and
   70 of the second, in a few seconds each.
 - **Each week**, the **Properties** workflow: 20,000 seeds not run before, and
-  the mutation run below.
+  the mutation run below. It also opens the files made to be slow of
+  `cargo run --release -p af-api --example hostile -- all` (#1681).
 
 ## Would the tests notice?
 

@@ -367,7 +367,7 @@ Built:
 - `propose` from an earlier state of the same opening made against the case now, or refused with why (AU6)
 - what changed in the review since a place `review` gave, looked at only when an agent reads it, each decision told once (`review_changes`, AU7)
 - an away element's compartment, its dome and its rounded top in the render model (M1, M4)
-- an open in its phases, reading the file, checking the case and laying out the diagram, each told to a watch the shell implements, which may cancel it between them and after the last (`open_watched`, `OpenWatch`, AF-OPEN-001 to 004; RS8, RS9 and P7 of the responsiveness plan), and the problem list made after the open, when first asked for (RS7)
+- an open in its phases, reading the file, checking the case and laying out the diagram, each told to a watch the shell implements, which may cancel it between them, as the diagram is laid out and after the last (`open_watched`, `OpenWatch`, AF-OPEN-001 to 004; RS8, RS9 and P7 of the responsiveness plan), and the problem list made after the open, when first asked for (RS7)
 - the contract table of a contract module (`contract_table`, `ContractTable`, K5, CA14), and `case_overview`'s architecture views and contract tables for an agent (CA15)
 - the architecture view (`show_architecture`, `DiagramAt.architecture`, `Package.architecture`, K3): the whole case's or a module of modules', laid out at each request
 - a line of that view (`module_line`, `ModuleLine`, #1684): its two modules, what runs each way (`supportedBy`, `inContextOf`, `composite`) and the interfaces it goes through, derived from the view when it is selected, read only (CA13)
@@ -532,7 +532,7 @@ Built:
 - the link's answers over a real pipe (step 2, DL13), with the grants (DL14), and the commands' thread and order through Tauri's mock runtime, and the window live during an 8 s edit, driven over WebView2's debugging port (P4)
 - the release application driven with a real af-mcp and with Claude Code: the questions answered in its window, a finding arriving live and a proposal accepted ([tried with Claude Code](agents-on-the-desktop.md))
 - `review_request` over a real pipe, once granted, a request replaced since refused, withdrawn, and dropped with the case (DL16, DL17)
-- an open's phases sent to the page by the ticket it gave, and its Cancel run on the main thread, read by the open between its phases (`opening`, `cancel_open`, P7), checked through Tauri's mock runtime
+- an open's phases sent to the page by the ticket it gave, and its Cancel run on the main thread, read by the open between its phases and as it lays out the diagram (`opening`, `cancel_open`, P7), checked through Tauri's mock runtime
 - af-mcp beside the application, for the MCP dialog's setup (`agents_server`, step 4, DI8)
 - the user's AI tools connected and disconnected from that dialog (`agent_tools`, `connect_agent_tool`, `disconnect_agent_tool`, `af-connect`, DI16, #1619)
 - the packages from the Tauri bundler (`pnpm --dir ui package`, DI11), with af-mcp beside the application and the bundle and the plugin in its resources, found in each package's layout and opened by the shell (`agent_setup`, `open_agent_file`), and a place that does not last said (DI10): the Windows package built and installed for the user, the dialog checked in it and af-mcp started from it ([Distribution](distribution.md))

@@ -19,7 +19,8 @@ pub trait OpenWatch {
     fn phase(&mut self, phase: contract::OpenPhase);
 
     /// Whether the user has cancelled the open: read between its phases,
-    /// and once more after the last, before it is answered.
+    /// as the diagram is laid out, which can take long, and once more after
+    /// the last phase, before it is answered.
     fn cancelled(&mut self) -> bool;
 }
 
@@ -104,7 +105,7 @@ impl Core {
     /// [`Core::open`] in its phases (RS9), each told to `watch` as it
     /// starts: reading the file, checking the case, and, once the fonts
     /// are in, laying out the diagram, which [`Core::diagram`] then gives.
-    /// Between the phases, and after the last, the core asks `watch`
+    /// Between the phases, in a long layout and after the last, the core asks `watch`
     /// whether the user cancelled (RS8): a cancelled open is refused with
     /// [`contract::OPEN_CANCELLED`] and leaves nothing open, as a refused
     /// file does.
@@ -241,7 +242,17 @@ impl Core {
         });
         if lay_out && self.engine.is_some() {
             watch.phase(contract::OpenPhase::LayingOut);
-            let _ = self.diagram_ref();
+            // The layout asks as it goes. Told to stop, the open is refused
+            // below without asking again.
+            let asked = std::cell::RefCell::new(&mut *watch);
+            let cancelled = std::cell::Cell::new(false);
+            let _ = self.laid_out_until(&|| {
+                cancelled.set(asked.borrow_mut().cancelled());
+                cancelled.get()
+            });
+            if cancelled.get() {
+                return self.cancelled();
+            }
         }
         if watch.cancelled() {
             return self.cancelled();

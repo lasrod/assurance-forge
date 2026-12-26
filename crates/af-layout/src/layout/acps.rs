@@ -60,7 +60,7 @@ pub(crate) fn place_acps(
     around: &OnceCell<Around>,
     balls: &BallPlaces,
     stubs: bool,
-    work: &Work,
+    work: &Work<'_>,
     shaper: &Shaper<'_>,
     style: Style,
 ) -> Vec<usize> {
