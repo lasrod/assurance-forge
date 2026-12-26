@@ -330,6 +330,87 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     ]);
   });
 
+  describe('the statement of a node it adds (#1776)', () => {
+    const at = [node('claim_2', null)];
+    const add = change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] });
+    const writes = (text: string, ...language: Array<string | null>) => change('setText', at, { field: 'statement', texts: [text], textLanguages: language });
+    const moves = (from: string, to: string, whenHeld = 'refuse') => change('setStatementLanguage', at, { texts: [from, to, whenHeld] });
+    const removes = (language: string) => change('removeStatementText', at, { texts: [language] });
+    /** Every line: its words, then each text it quotes with its language. */
+    const list = (...changes: ProposalChange[]) =>
+      proposalLines(proposal('P1', [add, ...changes]), en, noTerms).map(({ parts, quotes }) => [parts.map((part) => (typeof part === 'string' ? part : 'node' in part ? part.label : part.text)).join(''), ...quotes.map(({ text, language }) => [text, language])]);
+    const adds = 'Adds a new Goal under G3';
+    const sets = 'Sets the statement of a node this proposal adds';
+    const [a, b, c] = [writes('A', 'en'), writes('B', 'en'), writes('C', 'ja')];
+
+    it('is quoted in every language on the line that adds it, but for a text written over or emptied', () => {
+      expect(list(a, c)).toEqual([[adds, ['A', 'en'], ['C', 'ja']]]);
+      expect(list(a, c, b)).toEqual([[adds, ['C', 'ja'], ['B', 'en']]]);
+      expect(list(a, c, writes('', 'en'))).toEqual([[adds, ['C', 'ja']]]);
+      expect(list(writes('A', null), writes('B', null))).toEqual([[adds, ['B', null]]]);
+    });
+
+    it('is a line of its own once a text is moved to another language', () => {
+      const moved = 'Says the English text of a node this proposal adds is in Japanese';
+      expect(list(a, moves('en', 'ja'), b, c)).toEqual([[adds, ['A', 'en']], [moved], [sets, ['B', 'en']], [sets, ['C', 'ja']]]);
+      expect(list(a, c, moves('en', 'ja', 'swap'), b)).toEqual([
+        [adds, ['A', 'en'], ['C', 'ja']],
+        ['Swaps the English text and the Japanese text of a node this proposal adds'],
+        [sets, ['B', 'en']],
+      ]);
+    });
+
+    it('reads otherwise where the order leaves another statement', () => {
+      const removed = 'Removes the English text of a node this proposal adds';
+      const kept = list(a, removes('en'), b);
+      const gone = list(a, b, removes('en'));
+      expect(kept).toEqual([[adds, ['A', 'en']], [removed], [sets, ['B', 'en']]]);
+      expect(gone).toEqual([[adds, ['B', 'en']], [removed]]);
+      // Emptied after that, the words name the language too.
+      expect(list(a, c, removes('ja'), writes('', 'en'))).toEqual([[adds, ['A', 'en'], ['C', 'ja']], ['Removes the Japanese text of a node this proposal adds'], [removed]]);
+    });
+
+    it('is a line of its own after the untagged texts are tagged, only where it had one', () => {
+      const tag = change('tagUntagged', [], { texts: ['ja'] });
+      const tagged = 'Tags the texts with no language as Japanese (ja)';
+      expect(list(a, tag, b)).toEqual([[adds, ['B', 'en']], [tagged]]);
+      expect(list(writes('A', null), tag, writes('B', null))).toEqual([[adds, ['A', null]], [tagged], [sets, ['B', null]]]);
+    });
+
+    it('is written over by none whose language is not known', () => {
+      expect(list(writes('A'), writes('B'))).toEqual([[adds, ['A', undefined], ['B', undefined]]]);
+      expect(list(writes('A'), writes(''), b)).toEqual([[adds, ['A', undefined]], [sets], [sets, ['B', 'en']]]);
+    });
+
+    it('starts afresh where the id is made again', () => {
+      const names = (identifier: string) => change('setText', at, { field: 'identifier', texts: [identifier] });
+      const remove = change('remove', at);
+      expect(list(a, names('G6'), remove, { ...add }, b, names('G7'), moves('en', 'ja'))).toEqual([
+        [`${adds} (G6)`, ['A', 'en']],
+        ['Removes G6 (new) and what is under it'],
+        [`${adds} (G7)`, ['B', 'en']],
+        ['Says the English text of G7 (new) is in Japanese'],
+      ]);
+    });
+
+    it('leaves the name, one text whatever its language (LG6), the last', () => {
+      const name = (text: string, language: string) => change('setText', at, { field: 'name', texts: [text], textLanguages: [language] });
+      expect(list(name('Braking', 'en'), name('制動', 'ja'), a)).toEqual([[adds, ['制動', 'ja'], ['A', 'en']]]);
+    });
+
+    it('keeps the words apart at a line break, and never drops a text with nothing to show', () => {
+      expect(list(writes('Limit 1\n0 failures\r\n\tin all', 'en'))).toEqual([[adds, ['Limit 1 0 failures in all', 'en']]]);
+      const unseen = String.fromCodePoint(0xe000);
+      expect(list(writes(unseen, 'en'))).toEqual([[adds, ['\uFFFD', 'en']]]);
+      const described = change('setDescriptionText', [node('G1')], { texts: [unseen, '1'], textLanguages: ['en', null] });
+      expect(proposalLines(proposal('P1', [described]), en, noTerms)).toEqual([
+        { parts: ['Sets description 2 of ', { node: 'G1', label: 'G1' }], quotes: [{ text: '\uFFFD', language: 'en' }] },
+      ]);
+      const line = change('setText', [node('rel', null), node('G1'), node('G2')], { field: 'statement', texts: [unseen], textLanguages: ['en'], replaced: 'Old\ntext' });
+      expect(changeWords(line, en, noTerms)).toMatch(/^Replaces .*Old text/);
+    });
+  });
+
   it('quotes each text in the language its command writes it in (#1190)', () => {
     const lines = proposalLines(
       proposal('P1', [

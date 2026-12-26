@@ -76,9 +76,23 @@ export function clean(text: string): string {
   return text.replace(/[\p{Cc}\u{E000}-\u{E00B}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, '');
 }
 
-/** `clean`, and at most `most` characters, an ellipsis for the rest. */
+/** Stands for a text that holds nothing the words can show, as Unicode's replacement character does. */
+const NOT_SHOWN = '\uFFFD';
+
+/**
+ * A text a proposal writes or takes out, as the words quote it: `clean`,
+ * each run of line breaks and tabs one space, so that the words around it
+ * stay apart. Only an empty text is empty: one with nothing to show is
+ * `NOT_SHOWN`.
+ */
+function said(text: string): string {
+  const shown = clean(text.replace(/[\t\n\v\f\r\u0085\u2028\u2029]+/g, ' '));
+  return text !== '' && shown.trim() === '' ? NOT_SHOWN : shown;
+}
+
+/** `said`, and at most `most` characters, an ellipsis for the rest. */
 function capped(text: string, most: number): string {
-  const characters = [...clean(text)];
+  const characters = [...said(text)];
   return characters.length > most ? `${characters.slice(0, most - 1).join('')}…` : characters.join('');
 }
 
@@ -88,7 +102,7 @@ function plainNode(t: T, added: ReadonlySet<string>, named: ReadonlyMap<string, 
     if (element?.identifier) return clean(element.identifier);
     if (element && added.has(element.id)) {
       const identifier = named.get(element.id);
-      return identifier ? t('proposalNodeAddedNamed', { identifier: clean(identifier) }) : t('proposalNodeAdded');
+      return identifier ? t('proposalNodeAddedNamed', { identifier: said(identifier) }) : t('proposalNodeAdded');
     }
     return t('proposalNodeNotInCase');
   };
@@ -108,11 +122,11 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
   const term = (element: ProblemElement | undefined) => {
     const named = element ? termName(element.id) : null;
     if (named === null) return null;
-    return typeof named === 'string' ? clean(named) : quote(clean(named.name), named.language);
+    return typeof named === 'string' ? said(named) : quote(said(named.name), named.language);
   };
   // A module by its identifier, else its id; what a file says, made safe.
   const module = (element: ProblemElement | undefined) => clean(element?.identifier ?? element?.id ?? '');
-  const texts = change.texts.map(clean);
+  const texts = change.texts.map(said);
   // A term or category the glossary does not have is said without a name.
   const named = (key: MessageKey, generic: MessageKey, element: ProblemElement | undefined) => {
     const name = term(element);
@@ -133,8 +147,14 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
         const line = heldLineName({ from: node(b), to: change.elements.slice(2).map(node) }, t);
         // No diagram shows the text it had, so it is said here.
         if (change.replaced === null) return t('proposalChangeSetLineDescription', { line });
-        const replaced = quote(clean(change.replaced), textLanguage(change, 0));
+        const replaced = quote(said(change.replaced), textLanguage(change, 0));
         return t(texts[0] ? 'proposalChangeReplaceLineDescription' : 'proposalChangeRemoveLineDescription', { line, replaced });
+      }
+      // Emptied, its statement in that language is removed, in words that name the language (#1776).
+      if (change.field === 'statement' && change.texts[0] === '') {
+        const language = textLanguage(change, 0);
+        if (language) return t('proposalChangeRemoveStatementText', { node: node(a), language: languageName(clean(language), t('interfaceLanguageTag')) });
+        if (language === null) return t('proposalChangeRemoveStatementTextNone', { node: node(a) });
       }
       return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'setPatternText':
@@ -365,7 +385,7 @@ function quotesOf(change: ProposalChange, t: T): Quoted[] {
   if (change.command === 'usePattern' || change.command === 'instantiate') {
     // An answer is the interface's words around a token and a value: its language is not one text's.
     return [...change.patternValues, ...change.patternInstances.flat()].map(({ token, value }) => ({
-      text: t('proposalPatternAnswer', { token: clean(token), value: clean(value) }),
+      text: t('proposalPatternAnswer', { token: said(token), value: said(value) }),
       language: undefined,
     }));
   }
@@ -377,10 +397,10 @@ function quotesOf(change: ProposalChange, t: T): Quoted[] {
   // What a report covers, and its version, are in the words (W106, #1489).
   if (change.command === 'setCovers') return [];
   if (change.command === 'setDescriptionText') {
-    const text = clean(change.texts[0] ?? '');
+    const text = said(change.texts[0] ?? '');
     return text === '' ? [] : [{ text, language: textLanguage(change, 0) }];
   }
-  return change.texts.map((text, index) => ({ text: clean(text), language: textLanguage(change, index) })).filter(({ text }) => text !== '');
+  return change.texts.map((text, index) => ({ text: said(text), language: textLanguage(change, index) })).filter(({ text }) => text !== '');
 }
 
 /** A piece of a change in words: text, a node the case draws, which the detail makes a link, or a text it quotes, in its language. */
@@ -407,52 +427,87 @@ function isFolded(field: TextField | null): field is 'identifier' | 'name' | 'st
   return field === 'identifier' || field === 'name' || field === 'statement';
 }
 
+/** The texts folded into the line of a node a proposal adds: a name is one text (LG6), a statement one in each language. */
+interface AddedTexts {
+  identifier?: string;
+  name?: Quoted;
+  statements: Quoted[];
+}
+
 /**
- * What a proposal's adds made, and the texts it sets on them: the node each
- * add or challenge made, its first id created, with the change that made it;
- * the texts later changes set on it, the last of each kind; and the
- * identifier each is given. The Goal added first under a new Strategy is
- * given by its own add, which takes the Strategy's placeholder (W3), not by
- * the Strategy's. A text set on what else a change created, as what an ACP or
- * a term made, is not among them.
+ * What a proposal's adds made: for each add or challenge, the texts later
+ * changes set on the node it made, its first id created, until that id is
+ * made again, the last of its identifier and name and its statement's last in
+ * each language (#1776); and those changes, `folded` into its line. Once a
+ * change moves or removes a statement's text of the node, or may give one a
+ * language, its next statements are lines of their own, in order, as is one
+ * that empties a text of a language not known: what they write over depends
+ * on it. The Goal added first under a new Strategy is given by its own add,
+ * which takes the Strategy's placeholder (W3), not by the Strategy's. A text
+ * set on what else a change created, as what an ACP or a term made, is not
+ * among them.
  */
 function addedTexts(proposal: ReviewProposal) {
-  const madeBy = new Map<string, ProposalChange>();
+  const setOn = new Map<ProposalChange, AddedTexts>();
+  const folded = new Set<ProposalChange>();
+  const nodes = new Map<string, { texts: AddedTexts; open: boolean }>();
   for (const change of proposal.changes) {
     const [made] = change.created;
-    if ((change.command === 'add' || change.command === 'challenge') && made !== undefined) madeBy.set(made, change);
-  }
-  const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
-  // The language each of those texts is written in.
-  const setIn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string | null | undefined>>>();
-  for (const change of proposal.changes) {
-    const [target] = change.elements;
-    const [text] = change.texts;
-    if (change.command === 'setText' && isFolded(change.field) && target && madeBy.has(target.id) && text !== undefined) {
-      setOn.set(target.id, { ...setOn.get(target.id), [change.field]: text });
-      setIn.set(target.id, { ...setIn.get(target.id), [change.field]: textLanguage(change, 0) });
+    if ((change.command === 'add' || change.command === 'challenge') && made !== undefined) {
+      const texts: AddedTexts = { statements: [] };
+      setOn.set(change, texts);
+      nodes.set(made, { texts, open: true });
+      continue;
     }
+    if (change.command === 'tagUntagged') {
+      for (const node of nodes.values()) if (node.texts.statements.some(({ language }) => !language)) node.open = false;
+    }
+    const node = nodes.get(change.elements[0]?.id ?? '');
+    if (!node) continue;
+    const { texts } = node;
+    if (change.command === 'setStatementLanguage' || change.command === 'removeStatementText') node.open = false;
+    const [text] = change.texts;
+    if (change.command !== 'setText' || !isFolded(change.field) || text === undefined) continue;
+    const language = textLanguage(change, 0);
+    if (change.field === 'identifier') texts.identifier = text;
+    else if (change.field === 'name') texts.name = { text, language };
+    else {
+      const unknown = language === undefined || texts.statements.some((each) => each.language === undefined);
+      if (text === '' && unknown) node.open = false;
+      if (!node.open) continue;
+      if (language !== undefined) texts.statements = texts.statements.filter((each) => each.language !== language);
+      if (text !== '') texts.statements.push({ text, language });
+    }
+    folded.add(change);
   }
-  const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier ? [[id, texts.identifier] as const] : [])));
-  return { madeBy, setOn, setIn, named };
+  return { setOn, folded };
+}
+
+/** Takes what `change` created into `added`, and the identifier the proposal gives the node it made into `named`. */
+function takeCreated(change: ProposalChange, setOn: ReadonlyMap<ProposalChange, AddedTexts>, added: Set<string>, named: Map<string, string>): void {
+  change.created.forEach((id) => added.add(id));
+  const texts = setOn.get(change);
+  const [made] = change.created;
+  if (!texts || made === undefined) return;
+  if (texts.identifier) named.set(made, texts.identifier);
+  else named.delete(made);
 }
 
 /**
  * A proposal's changes as its detail shows them (PP10 as amended): a node it
  * adds and the texts it then sets on it are one line ("Adds a new goal under
- * G2", quoting what it says); every other change is a line of its own,
+ * G2", quoting what it says), as far as `addedTexts` folds them; every other change is a line of its own,
  * quoting the words it writes; each node the case draws is a link.
  */
 export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
-  const { madeBy, setOn, setIn, named } = addedTexts(proposal);
+  const { setOn, folded } = addedTexts(proposal);
+  const named = new Map<string, string>();
   const nameOf = withAdded(proposal, termName);
   const added = new Set<string>();
   // A text set on what else a change created, as what an ACP or a term made, is a line of its own.
   const lines: ProposalLine[] = [];
   for (const change of proposal.changes) {
-    const [target] = change.elements;
-    const folded = change.command === 'setText' && isFolded(change.field) && target !== undefined && setOn.has(target.id);
-    if (!folded) {
+    if (!folded.has(change)) {
       const links: Array<{ node: string; label: string }> = [];
       const node: NodeWords = (element) => {
         if (element?.identifier) {
@@ -468,18 +523,14 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
       };
       let words = wordsWith(change, t, nameOf, node, quote);
       let quotes = quotesOf(change, t);
-      const made = change.created[0];
-      const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
-      if (texts && made !== undefined) {
-        if (texts.identifier) words = `${words} (${clean(texts.identifier)})`;
-        const languages = setIn.get(made) ?? {};
-        quotes = (['name', 'statement'] as const)
-          .filter((field) => typeof texts[field] === 'string' && texts[field] !== '')
-          .map((field) => ({ text: clean(texts[field]!), language: languages[field] }));
+      const texts = setOn.get(change);
+      if (texts) {
+        if (texts.identifier) words = `${words} (${said(texts.identifier)})`;
+        quotes = [...(texts.name?.text ? [texts.name] : []), ...texts.statements].map(({ text, language }) => ({ text: said(text), language }));
       }
       lines.push({ parts: cut(words, links, quoted), quotes });
     }
-    change.created.forEach((id) => added.add(id));
+    takeCreated(change, setOn, added, named);
   }
   return lines;
 }
@@ -499,12 +550,13 @@ function cut(words: string, links: ReadonlyArray<{ node: string; label: string }
 /** Every change of a proposal in words, in order, each knowing what the ones before it created. */
 export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName): string[] {
   // A node an earlier change added is named by the identifier the proposal gives it, as in its detail.
-  const { named } = addedTexts(proposal);
+  const { setOn } = addedTexts(proposal);
+  const named = new Map<string, string>();
   const nameOf = withAdded(proposal, termName);
   const added = new Set<string>();
   return proposal.changes.map((change) => {
     const words = wordsWith(change, t, nameOf, plainNode(t, added, named));
-    change.created.forEach((id) => added.add(id));
+    takeCreated(change, setOn, added, named);
     return words;
   });
 }
