@@ -22,13 +22,18 @@ use std::path::{Path, PathBuf};
 /// interface plays nothing. The next two stop the browser's own
 /// background requests. The next resolves every host but those Tauri serves
 /// to nothing, which also stops the DNS probe and whatever a later runtime
-/// adds. The last keeps WebRTC from sending over UDP, which asks no resolver
-/// and which no Content Security Policy covers; over TCP it asks the resolver.
-pub const WEBVIEW_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+/// adds. The next keeps WebRTC from sending to another computer over UDP,
+/// which asks no resolver, and for which WebView2 has no Content Security
+/// Policy; over TCP it asks the resolver. `WebRtcHideLocalIpsWithMdns` among
+/// the features disabled stops the questions WebRTC otherwise sends on the
+/// local network. The last leaves out a proxy the system is set to, which one
+/// with a name in `.localhost` would otherwise be asked for any host.
+pub const WEBVIEW_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,WebRtcHideLocalIpsWithMdns \
      --disable-background-networking \
      --disable-component-update \
      --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\" \
-     --webrtc-ip-handling-policy=disable_non_proxied_udp";
+     --webrtc-ip-handling-policy=disable_non_proxied_udp \
+     --no-proxy-server";
 
 /// The folder of WebView2's profile, in the application's own local data
 /// folder, for a webview started with [`WEBVIEW_ARGUMENTS`].
@@ -68,10 +73,17 @@ pub fn profile(local_data: &Path) -> PathBuf {
         .find(|settings| settings.exists());
     if !to.exists()
         && let Some(from) = earlier
-        && copy_files(&from, &to).is_err()
+        && let Some(beside) = to.parent()
     {
-        // Half a database is worse than none.
-        let _ = std::fs::remove_dir_all(&to);
+        // Half a database is worse than none, so it gets its name when whole.
+        // The process's own number: another may be started at the same time.
+        let part = beside.join(format!("leveldb.part-{}", std::process::id()));
+        if copy_files(&from, &part)
+            .and_then(|()| std::fs::rename(&part, &to))
+            .is_err()
+        {
+            let _ = std::fs::remove_dir_all(&part);
+        }
     }
     profile
 }
@@ -113,7 +125,7 @@ mod tests {
             (PROFILE, WEBVIEW_ARGUMENTS),
             (
                 "webview-2",
-                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\" --webrtc-ip-handling-policy=disable_non_proxied_udp"
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,WebRtcHideLocalIpsWithMdns --disable-background-networking --disable-component-update --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost\" --webrtc-ip-handling-policy=disable_non_proxied_udp --no-proxy-server"
             ),
             "WebView2 refuses a profile in use with other arguments: new arguments need a new PROFILE, and the one before it first in EARLIER"
         );
@@ -154,6 +166,13 @@ mod tests {
                 .ok()
                 .as_deref(),
             Some("first")
+        );
+        assert_eq!(
+            std::fs::read_dir(carried.parent().expect("a folder"))
+                .expect("the settings' folder")
+                .count(),
+            1,
+            "nothing is left of the copy being made"
         );
         assert!(
             !carried.join("LOCK").exists(),
