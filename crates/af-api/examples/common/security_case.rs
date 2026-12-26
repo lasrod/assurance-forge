@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch16) is accepted.",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch17) is accepted.",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -839,6 +839,11 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             (
                 "RL7",
                 "Threat: someone outside the project gets harmful code into it, by a pull request, or by an issue or comment that tells an agent to write it.",
+                "docs/security/threat-model.md#b11-the-build-and-release-path",
+            ),
+            (
+                "RL8",
+                "Threat: an AI agent that works on the project puts harmful code in it, misled by something it reads or by mistake.",
                 "docs/security/threat-model.md#b11-the-build-and-release-path",
             ),
         ],
