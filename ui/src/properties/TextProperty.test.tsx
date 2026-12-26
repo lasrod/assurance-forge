@@ -5,7 +5,7 @@
 // Escape, with nothing to put back, goes on to the panel. The browser check
 // is in e2e/editing.spec.ts.
 
-import { act, StrictMode } from 'react';
+import { act, StrictMode, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -486,6 +486,52 @@ describe('a text field that goes with a draft in it', () => {
 // #1286: a single line keeps the texts on its way in the order sent, as a
 // name does (#1271): the second refused while the first is on its way shows
 // the first, not the text before both.
+describe('a text changed or emptied by another edit as its field goes or is left (#1778)', () => {
+  /** Draws the field over `value`; once the text is `until`, what is round it takes it away, or takes the focus, before the frame is drawn, as Move to German does. */
+  function Around({ value, until, then, multiline }: { value: string; until: string; then: 'goes' | 'loses the focus'; multiline: boolean }) {
+    const [gone, setGone] = useState(false);
+    const other = useRef<HTMLButtonElement>(null);
+    useLayoutEffect(() => {
+      if (value !== until) return;
+      if (then === 'goes') setGone(true);
+      else other.current?.focus();
+    }, [value, until, then]);
+    return (
+      <div {...{ [FIELDS_OF]: 'element G1' }}>
+        <button ref={other} type="button" />
+        {!gone && <TextProperty label="Description" value={value} onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />}
+      </div>
+    );
+  }
+
+  for (const multiline of [true, false]) {
+    for (const then of ['goes', 'loses the focus'] as const) {
+      const kind = `${multiline ? 'prose' : 'a single line'} that ${then}`;
+      const draw = (value: string, until: string) => act(async () => root.render(<Around value={value} until={until} then={then} multiline={multiline} />));
+      const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement | HTMLTextAreaElement;
+
+      it(`sends the text applied before once, in ${kind}`, async () => {
+        await draw('', 'none');
+        field().focus();
+        await type(field(), 'Der Anhalteweg wird eingehalten.');
+        await press(field(), 'Enter');
+        await draw('Der Anhalteweg wird eingehalten.', 'none');
+        expect(document.activeElement).toBe(field());
+        await draw('', '');
+        expect(commits).toEqual(['Der Anhalteweg wird eingehalten.']);
+      });
+
+      it(`still sends what is typed and not sent, in ${kind}`, async () => {
+        await draw('Before', 'none');
+        field().focus();
+        await type(field(), 'Typed');
+        await draw('', '');
+        expect(commits).toEqual(['Typed']);
+      });
+    }
+  }
+});
+
 describe('a single line with two texts on their way', () => {
   /** The field, keyed `key`, of `value`, with each text sent held until it is answered. */
   const line = (key: string, value = 'Braking is safe') =>

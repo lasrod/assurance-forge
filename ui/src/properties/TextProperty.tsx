@@ -7,7 +7,7 @@
 // invalid, with the reason under it, until it is changed (DATUM's
 // ChoiceField does the same; #1300). What the draft does is decided in textDraft.ts.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from '../design';
 import { showAtOnce, useKeptDraft } from './keptDraft';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextAnswer, type TextOutcome } from './textDraft';
@@ -209,8 +209,11 @@ export function TextProperty({
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
   // A newer answer with the same text (`of`) is followed too, by its own rule.
+  // Before anything round it acts on the same answer: Move to German takes
+  // the field away, or the focus from it, as the text goes, and a field still
+  // holding the old text then would send it back as typed (#1778).
   const followed = useRef({ value, of });
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Just drawn, it shows its text or what it took over: nothing to follow.
     if (followed.current.value === value && followed.current.of === of) return;
     followed.current = { value, of };
@@ -223,7 +226,8 @@ export function TextProperty({
     // stand, over the answer of one sent before it, applied or on its way
     // (#1286). Any other text, an Undo's or another change's, is followed.
     const before = value === done || sending.current.some((each) => each.text === value);
-    setDraft((current) => (sent !== null && current === sent && before ? current : value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done)));
+    const next = (current: string) => (sent !== null && current === sent && before ? current : value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done));
+    setDraft(next);
     base.current = value;
     applied.current = null;
     // The text refused is the element's now (a Redo, a proposal taken): there
@@ -234,6 +238,8 @@ export function TextProperty({
       setRefused(false);
       setReason(null);
     }
+    // Known at once: the field may go, or be left, before it is drawn so.
+    newest.current = { ...newest.current, text: next(newest.current.text) };
   }, [value, of]);
   const latest = useRef(value);
   latest.current = value;
@@ -412,8 +418,9 @@ export function TextProperty({
     'data-mono': mono ? '' : undefined,
     'data-testid': testId,
     // Refused prose was said so as it was sent: left, it is not sent again.
+    // What it holds now: a text just followed may not be drawn yet.
     onBlur: () => {
-      if (!refused) commit(draft);
+      if (!newest.current.refused) commit(newest.current.text);
     },
     onKeyDown,
   };

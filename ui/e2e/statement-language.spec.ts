@@ -101,6 +101,56 @@ test('the English text moved to German, where it holds none: one edit, one undo 
   await expect(german(page)).toHaveValue('');
 });
 
+for (const place of ['the case', 'a proposal'] as const) {
+  test(`a text typed in the English field, then moved to German, in ${place}: one edit, not written back as English (#1778)`, async ({ page }) => {
+    const text = 'Der Anhalteweg wird eingehalten.';
+    await opened(page);
+    await select(page, 'G1');
+    if (place === 'a proposal') {
+      await page.getByTestId('element-review-propose').click();
+      await expect(page.getByTestId('proposal-banner')).toBeVisible();
+    }
+    const before = (await revision(page))!;
+    // A new Goal, which holds no text yet.
+    await select(page, 'G1');
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Add Goal', exact: true }).click();
+    await expect.poll(() => revision(page)).toBe(before + 1);
+    await expect(english(page)).toHaveValue('');
+    await english(page).fill(text);
+    await english(page).press('Tab');
+    await expect.poll(() => revision(page)).toBe(before + 2);
+    await choose(page, fieldMenu(page, 'element-statement'), 'Move to German');
+    await expect(german(page)).toHaveValue(text);
+    await expect(german(page)).toBeFocused();
+    await showLanguage(page, 'EN');
+    await expect(held(page)).toContainText(text);
+    await expect(english(page)).toHaveValue('');
+    // One Undo takes back the move, and nothing was sent after it: the text is English again, and German alone holds none.
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' }).click();
+    await expect(english(page)).toHaveValue(text);
+    await expect.poll(() => revision(page)).toBe(before + 4);
+    await showLanguage(page, 'DE');
+    await expect(german(page)).toHaveValue('');
+  });
+}
+
+test('a text typed, then moved replacing the German text: one edit, not written back as English (#1778)', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G1');
+  await english(page).fill('Typed in the English field.');
+  await english(page).press('Control+Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await choose(page, fieldMenu(page, 'element-statement'), 'Move to German, replacing its text');
+  await expect(german(page)).toHaveValue('Typed in the English field.');
+  await expect(german(page)).toBeFocused();
+  // The saved file is of the edits so far: a text written back would be in it.
+  const file = await saved(page);
+  expect(values(file, 'd_G1')).toEqual(['de:Typed in the English field.']);
+  expect(await revision(page)).toBe(3);
+});
+
 test('swapped with the German text: both kept, each in the other’s language, and the menu keeps the focus', async ({ page }) => {
   await opened(page);
   await select(page, 'G1');
