@@ -503,7 +503,9 @@ impl Review {
     /// with no kind of doubt; `AF-REVIEW-056` for one its reviewer withdrew
     /// (#997, #1753); `AF-REVIEW-051` for one recorded, or refuted
     /// and recorded (CR8), while a counter goal it names is a node of
-    /// `view`, the case as it is, naming the first that is.
+    /// `view`, the case as it is, naming the first that is; and for one
+    /// whose counter goal, recorded in this opening, Undo or Redo brought
+    /// back after it was opened again or resolved otherwise (#1753).
     pub fn recordable(&self, view: &View, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.challenge_index(id)?;
@@ -520,6 +522,15 @@ impl Review {
             return Err(Refusal::new(
                 RECORDED_ALREADY,
                 vec![id.to_owned(), counter_goal.to_owned()],
+            ));
+        }
+        let mut standing = self.standing.iter();
+        if let Some((_, counter_goal)) = standing.find(|(finding, counter_goal)| {
+            finding == id && view.nodes.iter().any(|node| node.id == *counter_goal)
+        }) {
+            return Err(Refusal::new(
+                RECORDED_ALREADY,
+                vec![id.to_owned(), counter_goal.clone()],
             ));
         }
         Ok(finding)
@@ -559,9 +570,10 @@ impl Review {
     /// gives none to a new element, which what the review says of the old
     /// one would then be said of (#1094, #1536).
     ///
-    /// But not what an undecided proposal makes, whatever else names it:
-    /// opened or made again, it is to be given the same ids, by which those
-    /// built on it and the agent that filed it name them.
+    /// But not what an undecided proposal makes, whatever else but a decision
+    /// or a suggestion names it: opened or made again, it is to be given the
+    /// same ids, by which those built on it and the agent that filed it name
+    /// them.
     ///
     /// Where something stands in for an element made no more (#1749), the id
     /// that one had is named still: what was made while it was reserved is
@@ -578,14 +590,10 @@ impl Review {
         let nodes = self.findings.iter().map(|finding| &finding.node);
         let marked = self.marks.iter().chain(&self.challenged);
         let asked = self.requests.iter().flat_map(|request| &request.nodes);
-        let decided = self.decisions.iter().map(|decision| &decision.report);
-        let suggested = self.suggestions.iter().map(|each| &each.report);
         named.extend(
             nodes
                 .chain(marked.map(|mark| &mark.node))
                 .chain(asked)
-                .chain(decided)
-                .chain(suggested)
                 .cloned(),
         );
         let counter_goals = self
@@ -610,6 +618,11 @@ impl Review {
                 }
             }
         }
+        // After: one an outdated proposal makes too is the user's report, and
+        // that proposal gives another when it is made again.
+        let decided = self.decisions.iter().map(|decision| &decision.report);
+        let suggested = self.suggestions.iter().map(|each| &each.report);
+        named.extend(decided.chain(suggested).cloned());
         named
     }
 
@@ -623,9 +636,14 @@ impl Review {
         counter_goals: impl IntoIterator<Item = &'a str>,
         revision: u32,
     ) {
+        let Some(filed_at) = self.finding(id).map(|finding| finding.filed_at) else {
+            return;
+        };
         for counter_goal in counter_goals {
-            self.recordings
-                .insert((id.to_owned(), counter_goal.to_owned()), revision);
+            self.recordings.insert(
+                (id.to_owned(), counter_goal.to_owned()),
+                (revision, filed_at),
+            );
         }
     }
 
@@ -645,6 +663,9 @@ impl Review {
     /// was gone; a refutation taken stays refuted, recorded in the case no
     /// longer. Not while a proposal is open, whose case is not the one
     /// shown.
+    ///
+    /// Which of the counter goals recorded stand in `view` is kept too, for
+    /// [`Review::recordable`] (#1753).
     pub fn retake(&mut self, view: &View, base: u32, origin: impl Fn(&str) -> Origin) -> bool {
         if self.open.is_some() {
             return false;
@@ -655,7 +676,8 @@ impl Review {
             }
             let recorded = self
                 .recordings
-                .get(&(finding.to_owned(), counter_goal.to_owned()));
+                .get(&(finding.to_owned(), counter_goal.to_owned()))
+                .map(|(revision, _)| revision);
             match origin(counter_goal) {
                 Origin::Base => recorded.is_some_and(|revision| *revision > base),
                 Origin::Made { revision, restored } => {
@@ -663,6 +685,19 @@ impl Review {
                 }
             }
         };
+        // Not of another finding with its id, in a report opened since.
+        let same = |id: &str, filed_at: f64| {
+            self.finding(id)
+                .is_some_and(|finding| finding.filed_at.to_bits() == filed_at.to_bits())
+        };
+        let standing = (self.recordings.iter())
+            .filter(|((id, counter_goal), (_, filed_at))| {
+                view.nodes.iter().any(|node| node.id == *counter_goal)
+                    && !impostor(id, counter_goal)
+                    && same(id, *filed_at)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
         let mut give_back = Vec::new();
         let mut take = Vec::new();
         for (index, finding) in self.findings.iter().enumerate() {
@@ -685,6 +720,7 @@ impl Review {
                 take.push(index);
             }
         }
+        self.standing = standing;
         let changed = take.len() + give_back.iter().filter(|(_, still)| *still).count() > 0;
         for (index, still) in give_back {
             let finding = &mut self.findings[index];

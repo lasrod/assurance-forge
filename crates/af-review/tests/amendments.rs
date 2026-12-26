@@ -214,7 +214,7 @@ fn a_withdrawn_finding_is_kept_withdrawn_and_is_not_open() {
     // The person does not reopen it, and a later review does not cite it:
     // each is told it is withdrawn, not that the person acted on it.
     assert_eq!(
-        code(review.reopen("F1")),
+        code(review.reopen_in(&shown, "F1")),
         (FINDING_WITHDRAWN, vec!["F1".to_owned()])
     );
     assert_eq!(

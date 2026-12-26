@@ -665,12 +665,17 @@ fn issue_1754_a_proposal_rejected_before_the_one_built_on_it_is_made_again_keeps
     let reword = serde_json::json!([{ "command": "setText", "element": goal,
         "field": "Statement", "text": "Of the first.", "language": "en" }]);
     let (built_on, _) = propose(&mut core, &reword, Some(&first));
-    let (other, _) = propose(&mut core, &add, None);
+    let adds_other = serde_json::json!([
+        { "command": "add", "parent": "S1", "kind": "Goal", "package": null, "as": "g" },
+        { "command": "setText", "element": "$g", "field": "Statement", "text": "Of the other.",
+            "language": "en" }]);
+    let (other, _) = propose(&mut core, &adds_other, None);
     // The user's own Goal takes the id: each proposal is to give another.
     assert_eq!(
         added(core.add(Some("S1"), ElementKind::Goal, core.revision())),
         goal
     );
+    applied(&core.set_text(&goal, TextField::Statement, "The user's."));
     // The case's copy, what changed, and the first made again: the one built
     // on it waits still.
     for _ in 0..3 {
@@ -702,9 +707,13 @@ fn issue_1754_a_proposal_rejected_before_the_one_built_on_it_is_made_again_keeps
         core.remake_proposal(&built_on, AT),
         ReviewResult::Done { .. }
     ));
-    applied(&core.accept_chain(&[first, built_on], &[None, None], None, AT));
-    assert_eq!(
-        core.element(&others).and_then(|element| element.statement),
-        None
-    );
+    applied(&core.accept_chain(&[first.clone(), built_on], &[None, None], None, AT));
+    let firsts = changes(&core, &first)[0].created[0].clone();
+    let says = |id: &str| {
+        let element = core.element(id).unwrap_or_else(|| panic!("no {id}"));
+        element.statement
+    };
+    assert_eq!(says(&firsts).as_deref(), Some("Of the first."));
+    assert_eq!(says(&others).as_deref(), Some("Of the other."));
+    assert_eq!(says(&goal).as_deref(), Some("The user's."));
 }

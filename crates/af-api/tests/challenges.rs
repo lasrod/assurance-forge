@@ -1317,3 +1317,100 @@ fn issue_1753_a_review_opened_counts_its_marks_of_challenges() {
         "{read:?}"
     );
 }
+
+/// How a counter goal comes back that its challenge no longer names.
+#[derive(Clone, Copy, Debug)]
+enum Back {
+    /// Undone, the challenge opened again, and redone.
+    Reopened,
+    /// Undone, the challenge resolved otherwise, and redone.
+    Resolved(ChallengeEnding),
+    /// Removed, the challenge opened again, and the removal undone.
+    Removed,
+}
+
+/// #1753: a counter goal that Undo or Redo brings back is its challenge's
+/// still, whatever was decided of the challenge meanwhile: no second is
+/// recorded beside it, nor is the challenge opened again, until it is gone.
+#[test]
+fn issue_1753_a_counter_goal_brought_back_is_its_challenges_still() {
+    for refuted in [false, true] {
+        for back in [
+            Back::Reopened,
+            Back::Resolved(ChallengeEnding::Fixed),
+            Back::Resolved(ChallengeEnding::Refuted),
+            Back::Removed,
+        ] {
+            let mut core = opened();
+            let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+            let record = |core: &mut Core| {
+                let revision = core.revision();
+                if refuted {
+                    core.record_refutation(&id, None, Some("It is tested."), AT, revision)
+                } else {
+                    core.record_challenge(&id, None, None, AT, revision)
+                }
+            };
+            let applied = |result: EditResult| {
+                assert!(matches!(result, EditResult::Applied { .. }), "{result:?}");
+            };
+            let RecordResult::Recorded {
+                counter_goal,
+                countered_by,
+                ..
+            } = record(&mut core)
+            else {
+                panic!("not recorded");
+            };
+            if matches!(back, Back::Removed) {
+                applied(core.remove(&counter_goal, core.revision()));
+                if let Some(countered_by) = &countered_by {
+                    assert!(core.element(countered_by).is_none(), "setup");
+                }
+            } else {
+                applied(core.undo());
+            }
+            if let Back::Resolved(ending) = back {
+                let resolved = core.resolve_challenge(&id, ending, None, Some("By hand."), AT);
+                assert!(done(resolved).is_ok());
+            } else {
+                assert!(done(core.reopen_finding(&id)).is_ok());
+            }
+            let decided = finding(&core, &id).status;
+            if matches!(back, Back::Removed) {
+                applied(core.undo());
+            } else {
+                applied(core.redo());
+            }
+            assert!(core.element(&counter_goal).is_some(), "setup");
+            // What the person decided since is not written over.
+            assert_eq!(finding(&core, &id).status, decided);
+
+            let stands = |goal: &str| {
+                (
+                    "AF-REVIEW-051".to_owned(),
+                    vec![id.clone(), goal.to_owned()],
+                )
+            };
+            let refused = |core: &mut Core| {
+                let recorded = match record(core) {
+                    RecordResult::Refused { code, arguments } => (code, arguments),
+                    other => panic!("{refuted}, {back:?}: {other:?}"),
+                };
+                assert_eq!(done(core.reopen_finding(&id)), Err(recorded.clone()));
+                recorded
+            };
+            assert_eq!(refused(&mut core), stands(&counter_goal), "{back:?}");
+            // One of a refutation's two gone, the other stands.
+            if let Some(countered_by) = &countered_by {
+                applied(core.remove(countered_by, core.revision()));
+                assert_eq!(refused(&mut core), stands(&counter_goal), "{back:?}");
+            }
+            // Gone, the way is open again.
+            applied(core.remove(&counter_goal, core.revision()));
+            assert!(done(core.reopen_finding(&id)).is_ok());
+            let again = record(&mut core);
+            assert!(matches!(again, RecordResult::Recorded { .. }), "{again:?}");
+        }
+    }
+}
