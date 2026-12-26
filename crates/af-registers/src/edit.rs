@@ -649,7 +649,7 @@ fn removal(
 
 /// The ids an element holds that a reference can name: its own, and its
 /// name's, content's, key's and location's, with their values'.
-fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
+pub(crate) fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
     [
         Some(element.id()),
         element.name_id(),
@@ -944,6 +944,9 @@ pub fn set_artifact(
             if now == wanted {
                 return Ok(None);
             }
+            // One that has none too: the report is said to have examined it
+            // at a version the case does not say, and a first one would say
+            // it (W106: never edited in place).
             if field == ArtifactField::Version && covers::is_covered(document, artifact) {
                 return Err(Refusal::VersionCovered.into());
             }

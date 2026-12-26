@@ -569,6 +569,18 @@ fn w106_an_input_with_a_fact_of_another_tool_stays() {
             &format!(r#"<value lang="ja" content="入力"/>{key}"#),
         ),
         ("the tag's gid", tag, r#"<taggedValue gid="t-7" xmi:id="#),
+        ("an id on its name", "<name ", r#"<name xmi:id="n-7" "#),
+        ("an id on its key", "<key>", r#"<key xmi:id="k-7">"#),
+        (
+            "an id on its key's value",
+            key.as_str(),
+            &format!(r#"<value xmi:id="v-7" content="{INPUT_KEY}""#),
+        ),
+        (
+            "an id on its value",
+            &format!(r#"<value content="{BCU}""#),
+            &format!(r#"<value xmi:id="v-7" content="{BCU}""#),
+        ),
     ] {
         let mut document = sample();
         let Some(input) = set(&mut document, bcu("ART_report", "4.2", true)) else {
@@ -583,7 +595,25 @@ fn w106_an_input_with_a_fact_of_another_tool_stays() {
         let (head, tail) = written.split_at(start);
         assert!(tail.contains(from), "setup: {what}: {tail}");
         let mut document = read(format!("{head}{}", tail.replacen(from, to, 1)).as_bytes());
+        let had = document.clone();
         set(&mut document, stop("ART_report"));
-        assert!(document.get(&input).is_some(), "{what}: the input went");
+        assert_eq!(
+            covered(&document, "ART_report"),
+            [],
+            "{what}: still covered"
+        );
+        // What it is, and what it holds, are as they were: written alike.
+        let text = |document: &Document| {
+            let written = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
+                .unwrap_or_else(|error| panic!("{what}: {error:?}"));
+            let at = written
+                .find(&format!(r#"xmi:id="{input}""#))
+                .unwrap_or_else(|| panic!("{what}: the input went"));
+            let start = written[..at].rfind('<').unwrap_or_default();
+            let end = written[at..].find("</artifactElement>").unwrap_or_default();
+            assert!(end > 0, "setup: {what}: its end");
+            written[start..at + end].to_owned()
+        };
+        assert_eq!(text(&document), text(&had), "{what}");
     }
 }

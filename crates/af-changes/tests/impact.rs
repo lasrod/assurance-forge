@@ -579,3 +579,24 @@ fn counter_evidence_is_no_repeat_of_what_it_rests_on() {
     assert_eq!(analysis.repeats, Vec::<String>::new());
     assert!(rests(&impact, "ART_DFA", "CSn"), "{analysis:?}");
 }
+
+/// An away Solution repeats the evidence it cites, and no other: of evidence
+/// whose doubt was answered, it rests on the answer as that does (#1772).
+#[test]
+fn an_away_solution_repeats_what_it_cites_alone() {
+    let text = argued(
+        &example(),
+        &package_of("G5"),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="OSn"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K0" source="OSn" target="G5"/><argumentElement xmi:type="sacm:Claim" xmi:id="DG" assertionDeclaration="defeated"><name content=""/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="AG"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K1" source="DG" target="OSn" isCounter="true"/><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K2" source="AG" target="DG" isCounter="true"/><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_answer" source="Sn3" target="AG"/>"#,
+    );
+    let text = argued(
+        &text,
+        &package_of("FG2"),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_OSn" isCitation="true" citedElement="OSn"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_away" source="away_OSn" target="FG2"/>"#,
+    );
+    let impact = of(&text, &baseline());
+    let analysis = report(&impact, "ART_DFA");
+    assert_eq!(analysis.repeats, Vec::<String>::new());
+    assert!(rests(&impact, "ART_DFA", "OSn"), "{analysis:?}");
+    assert!(rests(&impact, "ART_DFA", "away_OSn"), "{analysis:?}");
+}

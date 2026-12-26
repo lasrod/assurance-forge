@@ -511,9 +511,16 @@ impl<'v> Above<'v> {
                 }
             }
         }
-        // An away Solution repeats the evidence, and rests on nothing more.
-        // Other counter-evidence stands on what answers a doubt of it.
-        let repeats = |node: &&Node| node.kind == NodeKind::Solution && node.away.is_some();
+        // An away Solution of the evidence repeats it, and rests on nothing
+        // more. Another Solution, or its away one, stands on what answers a
+        // doubt of it.
+        let repeats = |node: &&Node| {
+            node.kind == NodeKind::Solution
+                && node
+                    .away
+                    .as_ref()
+                    .is_some_and(|away| start.contains(away.cites.as_str()))
+        };
         let found = |node: &&Node| {
             let id = node.id.as_str();
             reached.contains(id) && !start.contains(id)

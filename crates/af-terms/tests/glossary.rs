@@ -249,23 +249,31 @@ fn a_lang_not_shaped_as_a_language_tag_is_not_listed() {
 #[test]
 fn l8_a_name_that_is_an_expression_reads_as_its_text() {
     let (mut document, _) = sample("terms.sacm.xmi");
+    let value = |document: &sacm::model::Document| {
+        let term = document.get("term_odd");
+        term.and_then(|term| term.value()).map(str::to_owned)
+    };
+    let odd = value(&document);
+    // Named by another term than itself: what it is called is not its value.
     for id in ["tp_core", "cat_scope", "term_odd"] {
         sacm::edit::apply(
             &mut document,
             sacm::edit::SetName::new(
                 id,
-                sacm::model::LangString::default().with_expression("term_odd"),
+                sacm::model::LangString::default().with_expression("term_hazard"),
             ),
         )
         .unwrap_or_else(|error| panic!("setup: {id}: {error}"));
     }
     let found = glossary(&document, "en");
     let core = &found.packages[0];
-    assert_eq!(core.name.as_deref(), Some("ODD"));
+    assert_eq!(core.name.as_deref(), Some("hazard"));
     let category = core.categories.iter().find(|it| it.id == "cat_scope");
-    assert_eq!(category.and_then(|it| it.name.as_deref()), Some("ODD"));
-    assert_eq!(core.terms[0].name.as_deref(), Some("ODD"));
-    assert_eq!(core.terms[0].categories[0].name, "ODD");
+    assert_eq!(category.and_then(|it| it.name.as_deref()), Some("hazard"));
+    assert_eq!(core.terms[0].name.as_deref(), Some("hazard"));
+    assert_eq!(core.terms[0].value, "ODD");
+    assert_eq!(value(&document), odd);
+    assert_eq!(core.terms[0].categories[0].name, "hazard");
 }
 
 /// AF-GLOS-003 leaves out the number of a document of the case; one that a

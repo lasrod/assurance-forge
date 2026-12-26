@@ -486,6 +486,7 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             rows[at].1.push(piece);
         }
     };
+    let mut known = HashMap::new();
     for pairing in pairings(document, view) {
         let (claims, against) = match &pairing.claim {
             // A support is in the row its challenge would be in: through a
@@ -495,7 +496,7 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             }
             Target::Node(node) => (vec![node.id.clone()], None),
             Target::Line { relationship, .. } | Target::Relationship { relationship } => {
-                let claims = supported(relationship, &lines_of, &above, &is_strategy);
+                let claims = supported(relationship, &lines_of, &above, &is_strategy, &mut known);
                 let element = document.get(relationship.as_str());
                 let challenge = element.is_some_and(|element| element.is_counter());
                 let context = element.is_some_and(|element| {
@@ -698,11 +699,17 @@ fn side_of(node: &Node) -> Side {
 /// relationship the view draws no line for is its own row, as is one whose
 /// chain of challenges only comes back on itself: the counter evidence is
 /// never left out.
+///
+/// `known` has the rows of each relationship met before in the same view,
+/// none for one whose chain comes back on itself. So each is gone through
+/// once, and a chain of thousands in a file made to hold up the register
+/// does not (#1681, #1772).
 fn supported(
     relationship: &str,
     lines_of: &HashMap<&str, Vec<&Edge>>,
     above: &HashMap<&str, Vec<&str>>,
     is_strategy: &impl Fn(&str) -> bool,
+    known: &mut HashMap<String, Vec<String>>,
 ) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut push = |id: &str| {
@@ -710,19 +717,26 @@ fn supported(
             found.push(id.to_owned());
         }
     };
+    // The chain gone through: a relationship has one target, so one is next.
+    let mut chain: Vec<&str> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
-    let mut next: VecDeque<&str> = VecDeque::from([relationship]);
-    while let Some(relationship) = next.pop_front() {
-        if !seen.insert(relationship) {
-            continue;
+    let mut next = Some(relationship);
+    while let Some(relationship) = next.take() {
+        if let Some(rows) = known.get(relationship) {
+            rows.iter().for_each(|row| push(row));
+            break;
         }
+        if !seen.insert(relationship) {
+            break;
+        }
+        chain.push(relationship);
         let Some(lines) = lines_of.get(relationship).filter(|lines| !lines.is_empty()) else {
             push(relationship);
-            continue;
+            break;
         };
         for edge in lines {
             match edge.kind {
-                EdgeKind::Challenge if edge.to_relationship => next.push_back(&edge.to),
+                EdgeKind::Challenge if edge.to_relationship => next = Some(&edge.to),
                 EdgeKind::Challenge => push(&edge.to),
                 // A line from a Strategy: the inference's own line into the
                 // Strategy names its claim, so a Strategy under two Goals, of
@@ -745,6 +759,9 @@ fn supported(
                 }
             }
         }
+    }
+    for each in chain {
+        known.insert(each.to_owned(), found.clone());
     }
     if found.is_empty() {
         found.push(relationship.to_owned());
@@ -914,8 +931,13 @@ mod tests {
         let strategy = |id: &str| id.starts_with('S') && !id.starts_with("Sn");
         // Sn1's pairing names S1, the node its inference's line into S2 leaves.
         assert_eq!(support_rows("S1", &above, &strategy), ["G1"]);
-        assert_eq!(supported("I2", &lines_of, &above, &strategy), ["G1"]);
-        assert_eq!(supported("K1", &lines_of, &above, &strategy), ["G1"]);
+        let mut known = HashMap::new();
+        for relationship in ["K1", "I2", "K1"] {
+            assert_eq!(
+                supported(relationship, &lines_of, &above, &strategy, &mut known),
+                ["G1"]
+            );
+        }
         assert_eq!(support_rows("G1", &above, &strategy), ["G1"]);
     }
 }

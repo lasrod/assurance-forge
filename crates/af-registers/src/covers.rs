@@ -24,7 +24,7 @@ use sacm::model::{
     SacmElement,
 };
 
-use crate::edit::{LocationError, Refusal, artifact_removal, cites, in_pattern_copy};
+use crate::edit::{LocationError, Refusal, artifact_removal, cites, held_ids, in_pattern_copy};
 use crate::evidence::{name, name_language};
 
 /// The key of the `TaggedValue` that makes an `ArtifactAssetRelationship`
@@ -145,11 +145,32 @@ pub fn covers_unread(document: &Document, artifact: &str) -> bool {
 }
 
 /// Whether a report is said to cover `artifact` (V37): its version is then
-/// the one that report examined.
+/// the one that report examined. libSACM's index leaves out an `href`, so a
+/// dependency's targets held as one are read here: an `XPointer` into this
+/// file that names `artifact`, or that is of another form than an id and may
+/// name it. One into another file names nothing here.
 pub(crate) fn is_covered(document: &Document, artifact: &str) -> bool {
-    document.referrers(artifact).iter().any(|referrer| {
+    let named = document.referrers(artifact).iter().any(|referrer| {
         referrer.end() == ReferenceEnd::ArtifactTarget && is_dependency(referrer.holder())
-    })
+    });
+    named
+        || document
+            .elements()
+            .filter(|element| !element.hrefs(ReferenceEnd::ArtifactTarget).is_empty())
+            .filter(|element| is_dependency(*element))
+            .flat_map(|element| element.hrefs(ReferenceEnd::ArtifactTarget))
+            .filter(|href| href.document().is_empty())
+            .any(|href| pointed_id(href.fragment()).is_none_or(|id| id == artifact))
+}
+
+/// The id an `XPointer` of the form `xpointer(id('A1'))` names; `None` for
+/// one of another form, which is not evaluated.
+fn pointed_id(fragment: &str) -> Option<&str> {
+    let quoted = fragment.strip_prefix("xpointer(id(")?.strip_suffix("))")?;
+    ['\'', '"']
+        .into_iter()
+        .find_map(|quote| quoted.strip_prefix(quote)?.strip_suffix(quote))
+        .filter(|id| !id.contains(['\'', '"', '(', ')', ' ']))
 }
 
 /// Whether `element` says its sources depend on its targets (V37): an
@@ -515,6 +536,9 @@ pub(crate) fn only_an_input(document: &Document, element: SacmElement<'_>) -> bo
             && !element.is_citation()
             && !element.is_abstract()
             && !element.has_preserved_content()
+            // No `xmi:id` but its own: none on its name, or on a text or value
+            // it holds, which another tool may know it by.
+            && held_ids(element).count() == 1
             && element.proxies().is_empty()
             && ReferenceEnd::ALL
                 .iter()
@@ -522,7 +546,7 @@ pub(crate) fn only_an_input(document: &Document, element: SacmElement<'_>) -> bo
     };
     // The key alone, once and in no language.
     let written = |text: Option<&MultiLangString>| {
-        text.is_some_and(|text| matches!(text.values(), [only] if only.lang().is_none()))
+        text.is_some_and(|text| matches!(text.values(), [only] if only.lang().is_none() && !only.is_expression_lang_string()))
     };
     input_key(element).is_some()
         && element.date().is_none()

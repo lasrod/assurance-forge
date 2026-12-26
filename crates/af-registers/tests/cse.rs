@@ -911,3 +911,44 @@ fn ca2_counter_evidence_far_down_a_chain_of_challenges_is_of_its_claim() {
     }
     assert!(rows.iter().all(|claim| !claim.of_relationship));
 }
+
+/// A chain of thousands of challenges, in a file made so, does not hold up
+/// the register: each is gone through once (#1681, #1772). Gone through
+/// once for each piece, it takes minutes.
+#[test]
+fn ca2_a_chain_of_thousands_of_challenges_does_not_hold_up_the_register() {
+    const LINKS: usize = 8_000;
+    let document = sample();
+    let mut drawn = view(&document, "en");
+    let solution = drawn
+        .nodes
+        .iter()
+        .find(|node| node.kind == af_gsn::view::NodeKind::Solution && node.away.is_none())
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: a Solution"));
+    // Last first, so that no answer is at hand for the first asked.
+    for n in (1..=LINKS).rev() {
+        let mut node = solution.clone();
+        node.id = format!("CC{n}");
+        drawn.nodes.push(node);
+        drawn.edges.push(af_gsn::view::Edge {
+            from: format!("CC{n}"),
+            to: if n == 1 {
+                "AE1".to_owned()
+            } else {
+                format!("KC{}", n - 1)
+            },
+            to_relationship: true,
+            kind: af_gsn::view::EdgeKind::Challenge,
+            relationship: format!("KC{n}"),
+            multiplicity: None,
+            defeated: false,
+        });
+    }
+    let started = std::time::Instant::now();
+    let rows = claims(&document, &drawn, "en");
+    let took = started.elapsed();
+    let g2 = rows.iter().find(|claim| claim.node.identifier == "G2");
+    assert!(g2.is_some_and(|claim| claim.evidence.len() > LINKS));
+    assert!(took.as_secs() < 15, "it took {took:?}");
+}
