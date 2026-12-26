@@ -263,11 +263,11 @@ const DEPLOYS: [Deploy; 2] = [
 const REVIEWED: [(&str, &str); 2] = [
     (
         WEB,
-        "b1d8623f6fb18887742f636219938d66781f1ae7cfeea6974e3145529effcf87",
+        "d94502156dfeae6404389c26474e0b8e95444f692827dd6d325e74f733882a9d",
     ),
     (
         RELEASE,
-        "8f71c88d2632e2effd71666efd521e4abdc028ed9aad4276ecdcec4d5ea111f8",
+        "514b1aa7d9b18c4d6b549e798d9a3bf494789840af560ca27ae94257923cc777",
     ),
 ];
 

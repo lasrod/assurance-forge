@@ -542,12 +542,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Only for a pushed tag: the CI and Security runs of the commit on main
+  # passed (#1758). Runs not finished, as when the tag is pushed soon after
+  # the merge, are waited for, as web.yml's gate does. Written here and not
+  # shared with it, so that both are held by the fingerprints in
+  # crates/xtask/tests/web_hosting.rs. Checks out nothing.
+  checks:
+    name: The commit passed its checks
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # as web.yml's gate
+    permissions:
+      actions: read # the CI and Security runs of the commit
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: CI and Security passed
+        run: |
+          # The latest run of each on the commit's push to main: only
+          # completed/success passes. One not finished, or not read, is
+          # asked for again until 105 minutes after the first.
+          until=$((SECONDS + 6300))
+          passed=true
+          for workflow in ci.yml security.yml; do
+            while true; do
+              result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
+                --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end') || result=unread
+              case "$result" in completed/* | none) break ;; esac
+              [ "$SECONDS" -lt "$until" ] || break
+              echo "$workflow on $GITHUB_SHA: $result; asked again in a minute"
+              sleep 60
+            done
+            echo "$workflow on $GITHUB_SHA: $result"
+            [ "$result" = completed/success ] || passed=false
+          done
+          [ "$passed" = true ] ||
+            { echo "::error::$GITHUB_SHA has not passed its CI and Security runs on main: re-run this workflow's failed jobs once it has"; exit 1; }
+
   # Only for a pushed tag: every file attested, and the draft release made
   # with them. The only job with write permissions; it checks out nothing
   # and builds nothing.
   release:
     name: Attest and draft the release
-    needs: [prepare, assemble, plugins]
+    needs: [prepare, checks, assemble, plugins]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -400,6 +400,15 @@ jobs:
           node-version: ${{ needs.gate.outputs.node }}
           package-manager-cache: false
       - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
+      # Looked at again: the gate's answer is as old as the approval, or as the
+      # failed run this one repeats, and a later release may be out (#1758).
+      - name: Still the latest release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | {tag_name, draft} | tojson' > "$RUNNER_TEMP/releases.jsonl"
+          node site/site.mjs release "$TAG" < "$RUNNER_TEMP/releases.jsonl" ||
+            { echo "::error::$TAG is older than the latest published release: app. keeps that one"; exit 1; }
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
