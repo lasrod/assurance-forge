@@ -94,6 +94,33 @@ fn an_answer_for_the_client_answers_its_other_sessions_questions() {
     }
 }
 
+/// Always, which only filing has, answers its other sessions' too.
+#[test]
+fn always_answers_the_other_sessions_question_to_file() {
+    let mut grants = Grants::new([]);
+    let _ = grants.check("Claude Code", "s1", Need::File);
+    let _ = grants.check("Claude Code", "s2", Need::File);
+    let answered = grants.answer("A1", Answer::Always).unwrap_or_default();
+    assert_eq!(ids(&answered), ["A1", "A2"]);
+    assert_eq!(grants.waiting().count(), 0);
+    assert!(grants.check("Claude Code", "s2", Need::File).is_ok());
+}
+
+/// Not now is for the client: a session let in before is refused too.
+#[test]
+fn not_now_to_one_session_refuses_the_one_let_in_before() {
+    let mut grants = Grants::new([]);
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    let _ = grants.check("Claude Code", "s2", Need::Read);
+    assert!(grants.answer("A1", Answer::Once).is_ok());
+    assert!(grants.check("Claude Code", "s1", Need::Read).is_ok());
+    assert!(grants.answer("A2", Answer::NotNow).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::Read)).0,
+        "AF-MCP-005"
+    );
+}
+
 fn ids(asks: &[af_agent::grants::Ask]) -> Vec<&str> {
     asks.iter().map(|ask| ask.id.as_str()).collect()
 }
@@ -254,7 +281,7 @@ fn the_library_is_read_only_when_the_user_included_it_with_reading() {
     assert!(!grants.reads_library("Codex", "s3"));
     assert!(!grants.shares_library("Codex"));
     // Nor does a question to file.
-    let _ = grants.check("Claude Code", "s2", Need::File);
+    let _ = grants.check("Claude Code", "s1", Need::File);
     assert!(grants.answer_with_library("A4", Answer::Once, true).is_ok());
     assert!(!grants.reads_library("Claude Code", "s1"));
     // Stopped by the user: reading stays.

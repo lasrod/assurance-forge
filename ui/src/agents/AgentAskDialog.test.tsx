@@ -33,7 +33,7 @@ afterEach(() => {
 
 const asked = (id: string, need: AgentAsk['need'], filed: number | null = null, batch: number | null = null): AgentAsk => ({ id, client: 'claude-code', title: 'Claude Code', need, filed, batch });
 
-function shown(ask: AgentAsk, language: Language = 'en', sessions?: number) {
+function shown(ask: AgentAsk | null, language: Language = 'en', sessions?: number) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   act(() =>
     root.render(<AgentAskDialog ask={ask} sessions={sessions} caseName="brakes.sacm" t={t} onAnswer={(id, answer, library) => answers.push([id, answer, library])} />),
@@ -46,12 +46,27 @@ const click = (testId: string) => act(() => document.querySelector<HTMLElement>(
 describe('several sessions of one agent asking (#1735)', () => {
   const said = () => document.querySelector('[data-testid="agent-ask-sessions"]')?.textContent ?? null;
 
-  it('says how many, each with its own question, and nothing for one', () => {
+  it('says how many and whom an answer is for, and nothing for one', () => {
     shown(asked('A1', 'read'), 'en', 2);
-    expect(said()).toBe('2 sessions of Claude Code are asking. Each has its own question.');
+    expect(said()).toBe('2 sessions of Claude Code are asking. For this session answers one of them, any other answer all of them.');
     shown(asked('A2', 'read'), 'en', 1);
     expect(said()).toBeNull();
     shown(asked('A3', 'read'));
+    expect(said()).toBeNull();
+  });
+
+  it('says that the last is of another session, once one of several was let in', () => {
+    shown(asked('A1', 'read'), 'en', 2);
+    click('agent-ask-once');
+    shown(asked('A2', 'read'), 'en', 1);
+    expect(said()).toBe('Another session of Claude Code is asking. Not now also refuses the one you allowed.');
+    // Of another need, it is not one of those.
+    shown(asked('A3', 'save'), 'en', 1);
+    expect(said()).toBeNull();
+    // Nor is one asked after the last was answered.
+    shown(asked('A2', 'read'), 'en', 1);
+    click('agent-ask-once');
+    shown(asked('A4', 'read'), 'en', 1);
     expect(said()).toBeNull();
   });
 });
@@ -66,7 +81,20 @@ describe('the question to read and the pattern library (#900)', () => {
     expect(answers).toEqual([['A1', 'once', false]]);
   });
 
-  it('includes it when ticked, with For this session and with While this case is open', () => {
+  it('includes it when ticked, with For this session, and never in a later question of the same number', () => {
+    shown(asked('A1', 'read'));
+    act(() => box()!.click());
+    click('agent-ask-once');
+    expect(answers).toEqual([['A1', 'once', true]]);
+    shown(asked('A1', 'read'));
+    expect(box()!.checked).toBe(false);
+    act(() => box()!.click());
+    shown(null);
+    shown(asked('A1', 'read'));
+    expect(box()!.checked).toBe(false);
+  });
+
+  it('includes it when ticked, with While this case is open', () => {
     shown(asked('A1', 'read'));
     act(() => box()!.click());
     expect(box()!.checked).toBe(true);
