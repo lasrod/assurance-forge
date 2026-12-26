@@ -25,7 +25,7 @@ param(
     [string]$Checkout = 'C:\development\af-nightly',
     [string]$Repository = 'lasrod/assurance-forge',
     [string]$TaskName = 'Assurance Forge nightly',
-    # Extra arguments for run.ps1, e.g. '-Skip zap'.
+    # Extra arguments for run.ps1, e.g. '-Skip deny'.
     [string]$RunArguments = '',
     [switch]$CatchUp,
     [switch]$Unregister
@@ -47,6 +47,11 @@ if (-not (Test-Path (Join-Path $Checkout '.git'))) {
     Write-Host "Cloning $Repository into $Checkout (the nightly run's own checkout)"
     & git clone "https://github.com/$Repository.git" $Checkout
     if ($LASTEXITCODE -ne 0) { throw "git clone exited $LASTEXITCODE" }
+    # run.ps1 resets and cleans a checkout these scripts made, and no other.
+    Set-Content -Encoding ASCII (Join-Path $Checkout '.git\af-nightly') 'Made by scripts/nightly/register.ps1; run.ps1 resets and cleans it.'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $Checkout '.git\af-nightly'))) {
+    throw "These scripts did not make $Checkout, so run.ps1 would refuse it. Give another -Checkout, or, if it holds nothing of yours, delete it."
 }
 $script = Join-Path $Checkout 'scripts\nightly\run.ps1'
 if (-not (Test-Path $script)) {

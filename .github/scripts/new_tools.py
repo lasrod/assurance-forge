@@ -43,6 +43,7 @@ Needs the network, and GH_TOKEN for GitHub's answers. Only names go out.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import re
@@ -55,6 +56,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import cache
+from itertools import count
 from pathlib import Path
 
 # After Python's own folders: a file beside this one cannot stand in for a
@@ -333,16 +335,39 @@ def exceptions(text: str) -> set[str]:
     return listed
 
 
+# How long is waited before a server that did not answer is asked again, in
+# seconds: GitHub's file server has been away for longer than ten (#1785).
+WAITS = (3, 7, 15, 30, 60)
+# Nobody is waited for later than this after the first that did not answer, so
+# that a server that stays away fails the check and not the time limit of the
+# job (10 minutes, security.yml). A request itself is given half a minute.
+PATIENCE = 300
+_first_wait: list[float] = []
+
+
+def wait_again(attempt: int) -> bool:
+    """Waits before the next time a server is asked; False when it was asked enough."""
+    if attempt >= len(WAITS):
+        return False
+    _first_wait.append(time.monotonic())
+    if time.monotonic() + WAITS[attempt] > _first_wait[0] + PATIENCE:
+        return False
+    time.sleep(WAITS[attempt])
+    return True
+
+
 def ask(url: str, missing_is_none: bool = False):
-    """What a server answers, asked three times at most: JSON, or a list of it
-    for the index's lines, or a text for Rust's list of a version's files."""
+    """What a server answers, asked again for some two minutes while it is
+    away: JSON, or a list of it for the index's lines, or a text for Rust's
+    list of a version's files. One that stays away is an error: what is not
+    known is not let through."""
     headers = {"User-Agent": "new-tools-check"}
     # GitHub's token goes to GitHub alone.
     if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
-    for attempt in range(3):
+    for attempt in count():
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as answer:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as answer:
                 text = answer.read().decode("utf-8")
             if url.startswith(RUST_FILES):
                 return text
@@ -350,12 +375,12 @@ def ask(url: str, missing_is_none: bool = False):
         except urllib.error.HTTPError as error:
             if error.code == 404 and missing_is_none:
                 return None
-            if error.code in (401, 404) or attempt == 2:
+            if error.code in (401, 404) or not wait_again(attempt):
                 raise RuntimeError(f"{url} answered {error.code}") from error
-        except (urllib.error.URLError, TimeoutError) as error:
-            if attempt == 2:
+        # No connection, or one that broke, while the answer was read too.
+        except (OSError, http.client.HTTPException) as error:
+            if not wait_again(attempt):
                 raise RuntimeError(f"{url}: {error}") from error
-        time.sleep(3 * (attempt + 1))
 
 
 API = "https://api.github.com/repos"
