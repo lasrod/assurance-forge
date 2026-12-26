@@ -181,7 +181,9 @@ pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_setta
 pub use named::{Named, named};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
 pub use package_description::{describable, package_description_values, set_package_description};
-pub use parameters::{Declared, declaration_refusal, declare_parameter, pattern_repairs};
+pub use parameters::{
+    Declarations, Declared, PatternRepairs, declaration_refusal, declare_parameter, pattern_repairs,
+};
 pub use pattern_text::{description_refusal, set_pattern_text};
 pub use public::{
     Narrowing, PublicPlan, is_public_in, public_change, public_citers, public_citers_in,

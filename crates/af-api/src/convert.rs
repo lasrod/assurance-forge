@@ -1064,11 +1064,14 @@ pub(crate) fn pattern_file(
 ) -> crate::contract::PatternFile {
     use af_gsn::pattern::PatternTopic as Topic;
     let text = |topic| file.text(topic).map(str::to_owned);
+    // Read once for every token (a pattern may hold very many).
+    let declarations = af_gsn::commands::Declarations::new(document);
     let parameters = af_gsn::parameters::listed(document, view, language)
         .into_iter()
         .map(|row| {
             let refusal = match &row.parameter {
-                None => af_gsn::commands::declaration_refusal(document, &row.token)
+                None => declarations
+                    .refusal(&row.token)
                     .map(|refusal| refusal.code().to_owned()),
                 Some(parameter) if row.nodes.is_empty() => {
                     af_terms::edit::term_removal(document, &parameter.id)

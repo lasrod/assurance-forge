@@ -16,6 +16,8 @@
 //!
 //! It depends on libSACM alone, and does no I/O.
 
+use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
@@ -254,10 +256,22 @@ pub struct Matcher {
     /// Each term's text and id, the longest first; in document order among
     /// texts of one length.
     terms: Vec<(String, Arc<str>, Rule)>,
-    /// The terms by the character their text starts with, each list in the
-    /// order of `terms`: only those can start at a place (H5 of
-    /// `docs/roadmap/responsiveness.md`).
-    by_first: std::collections::HashMap<char, Vec<usize>>,
+    /// The terms' texts in the order of their bytes, each once, by the first
+    /// term that has it: a place is looked up among them, and not each term
+    /// tried there, as a glossary may hold very many.
+    sorted: Vec<Sorted>,
+    /// Where in `sorted` the texts that start with a character are: only
+    /// those can start at a place (H5 of `docs/roadmap/responsiveness.md`).
+    by_first: HashMap<char, Range<usize>>,
+}
+
+/// A text of [`Matcher::sorted`].
+#[derive(Clone, Copy, Debug)]
+struct Sorted {
+    /// Its term's place in [`Matcher::terms`].
+    term: usize,
+    /// The longest other text it starts with, by its place in `sorted`.
+    within: Option<usize>,
 }
 
 /// How a term's text is found (L3).
@@ -305,14 +319,61 @@ impl Matcher {
             .collect();
         // The longest first, so "safety case" is found before "safety".
         terms.sort_by_key(|(value, _, _)| std::cmp::Reverse(value.chars().count()));
-        let mut by_first: std::collections::HashMap<char, Vec<usize>> =
-            std::collections::HashMap::new();
-        for (index, (value, _, _)) in terms.iter().enumerate() {
+        let mut order: Vec<usize> = (0..terms.len()).collect();
+        // Stable: of the terms with one text, the first stays first.
+        order.sort_by(|a, b| terms[*a].0.cmp(&terms[*b].0));
+        order.dedup_by(|a, b| terms[*a].0 == terms[*b].0);
+        let mut sorted: Vec<Sorted> = Vec::with_capacity(order.len());
+        let mut by_first: HashMap<char, Range<usize>> = HashMap::new();
+        for (at, term) in order.into_iter().enumerate() {
+            let value = terms[term].0.as_str();
+            // What it starts with is the text before it, or one that starts
+            // that one: a text between the two starts with it as well.
+            let mut within = at.checked_sub(1);
+            while let Some(before) = within
+                && !value.starts_with(terms[sorted[before].term].0.as_str())
+            {
+                within = sorted[before].within;
+            }
+            sorted.push(Sorted { term, within });
             if let Some(first) = value.chars().next() {
-                by_first.entry(first).or_default().push(index);
+                by_first.entry(first).or_insert(at..at).end = at + 1;
             }
         }
-        Self { terms, by_first }
+        Self {
+            terms,
+            sorted,
+            by_first,
+        }
+    }
+
+    /// The terms whose text `rest` starts with, the longest first.
+    fn starting<'m>(
+        &'m self,
+        rest: &str,
+    ) -> impl Iterator<Item = &'m (String, Arc<str>, Rule)> + use<'m> {
+        // The last text not after `rest` starts with every text that `rest`
+        // starts with: each stands between the two.
+        let last = rest
+            .chars()
+            .next()
+            .and_then(|first| self.by_first.get(&first))
+            .and_then(|range| {
+                let upto = self.sorted[range.clone()]
+                    .partition_point(|each| self.terms[each.term].0.as_str() <= rest);
+                (range.start + upto).checked_sub(1)
+            });
+        let shared = last.map_or(0, |last| {
+            let value = &self.terms[self.sorted[last].term].0;
+            value
+                .bytes()
+                .zip(rest.bytes())
+                .take_while(|(a, b)| a == b)
+                .count()
+        });
+        std::iter::successors(last, |at| self.sorted[*at].within)
+            .map(|at| &self.terms[self.sorted[at].term])
+            .filter(move |(value, _, _)| value.len() <= shared)
     }
 
     /// Where `text` uses a term (L3): exactly as written, case-sensitive, the
@@ -326,24 +387,14 @@ impl Matcher {
                 rest.starts_with(value.as_str())
                     && (*rule == Rule::Substring || at_word_bounds(text, at, at + value.len()))
             };
-            // Only a term that starts with the character here can be here:
-            // each place tried those alone, in the same order, where it
-            // tried every term (H5).
-            let mut candidates = rest
-                .chars()
-                .next()
-                .and_then(|first| self.by_first.get(&first))
-                .into_iter()
-                .flatten()
-                .map(|&index| &self.terms[index]);
             #[cfg(test)]
             let hit = if reference::searching() {
                 self.terms.iter().find(here)
             } else {
-                candidates.find(here)
+                self.starting(rest).find(here)
             };
             #[cfg(not(test))]
-            let hit = candidates.find(here);
+            let hit = self.starting(rest).find(here);
             match hit {
                 Some((value, id, _)) => {
                     found.push(Occurrence {
@@ -591,6 +642,18 @@ mod tests {
             many.push((format!("q{q}"), (*qualifier).to_owned()));
         }
         many.push(("empty".to_owned(), String::new()));
+        // Texts that each start the next, two of them alike.
+        for (id, value) in [
+            ("n1", "a"),
+            ("n2", "a b"),
+            ("n3", "a b c"),
+            ("n4", "a b"),
+            ("n5", "a bc"),
+            ("n6", "{a"),
+            ("n7", "{a}"),
+        ] {
+            many.push((id.to_owned(), value.to_owned()));
+        }
         let pairs: Vec<(&str, &str)> = many
             .iter()
             .map(|(id, value)| (id.as_str(), value.as_str()))
@@ -601,6 +664,7 @@ mod tests {
             "主ブレーキ制御装置と冗長センサ、前輪 brake unitは安全である。".to_owned(),
             "ODDODD _x_x -primary- e\u{301} é rear-brake primarybrake".to_owned(),
             String::new(),
+            "a b c, a b, a b d, a bcd, a, ab, a b cd, {a}{a {a}b".to_owned(),
         ];
         for name in &names {
             let bytes = std::fs::read(format!("{folder}/{name}"))

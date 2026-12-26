@@ -82,9 +82,11 @@ fn texts_tokens(document: &Document, id: &str, label: bool) -> Vec<String> {
         return Vec::new();
     };
     let mut found: Vec<String> = Vec::new();
-    let mut add = |text: &str| {
+    // Looked up, not searched for in `found`: a text may hold very many.
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut add = |text| {
         for token in tokens(text) {
-            if !found.iter().any(|each| each == token) {
+            if seen.insert(token) {
                 found.push(token.to_owned());
             }
         }
@@ -112,7 +114,7 @@ fn texts_tokens(document: &Document, id: &str, label: bool) -> Vec<String> {
 /// The implementation constraints of `element` its ball's label tags name
 /// (R18), each once.
 fn labels(element: SacmElement<'_>) -> Vec<SacmElement<'_>> {
-    let named: Vec<&str> = element
+    let named: HashSet<&str> = element
         .tagged_values()
         .filter(|tag| {
             tag.key()
@@ -124,7 +126,7 @@ fn labels(element: SacmElement<'_>) -> Vec<SacmElement<'_>> {
         .collect();
     element
         .implementation_constraints()
-        .filter(|constraint| named.contains(&constraint.id().as_str()))
+        .filter(|constraint| named.contains(constraint.id().as_str()))
         .collect()
 }
 
@@ -141,6 +143,8 @@ fn own_texts(node: &Node) -> bool {
 /// text is drawn and edited as a node's is.
 pub fn token_uses(document: &Document, view: &View) -> Vec<(String, Vec<String>)> {
     let mut uses: Vec<(String, Vec<String>)> = Vec::new();
+    // Where each token is in `uses`.
+    let mut places: HashMap<String, usize> = HashMap::new();
     let mut seen: HashSet<&str> = HashSet::new();
     let texts = view.nodes.iter().chain(&view.descriptions);
     for node in texts.filter(|node| own_texts(node)) {
@@ -148,9 +152,12 @@ pub fn token_uses(document: &Document, view: &View) -> Vec<(String, Vec<String>)
             continue;
         }
         for token in node_tokens(document, &node.id) {
-            match uses.iter_mut().find(|(each, _)| *each == token) {
-                Some((_, nodes)) => nodes.push(node.id.clone()),
-                None => uses.push((token, vec![node.id.clone()])),
+            match places.get(&token) {
+                Some(at) => uses[*at].1.push(node.id.clone()),
+                None => {
+                    places.insert(token.clone(), uses.len());
+                    uses.push((token, vec![node.id.clone()]));
+                }
             }
         }
     }
@@ -279,8 +286,10 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
     let mut findings = Vec::new();
     let declared = parameters(document, af_terms::text::DEFAULT_LANGUAGE);
     let uses = token_uses(document, view);
+    let declares: HashSet<&str> = declared.iter().map(|each| each.token.as_str()).collect();
+    let used: HashSet<&str> = uses.iter().map(|(token, _)| token.as_str()).collect();
     for (token, nodes) in &uses {
-        if !declared.iter().any(|parameter| parameter.token == *token) {
+        if !declares.contains(token.as_str()) {
             findings.push(PatternFinding {
                 rule: PatternRule::UndeclaredToken,
                 elements: nodes.clone(),
@@ -289,7 +298,7 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
         }
     }
     for parameter in &declared {
-        if !uses.iter().any(|(token, _)| *token == parameter.token) {
+        if !used.contains(parameter.token.as_str()) {
             findings.push(PatternFinding {
                 rule: PatternRule::UnusedParameter,
                 elements: vec![parameter.id.clone()],
@@ -441,12 +450,18 @@ pub fn tops(view: &View) -> Vec<String> {
         .collect()
 }
 
-/// Whether a text of `document` outside its glossaries uses `token`: a
+/// Whether a text of `document` outside its glossaries uses `token`, as
+/// [`tokens_used`] reads them.
+pub fn token_used(document: &Document, token: &str) -> bool {
+    tokens_used(document).contains(token)
+}
+
+/// The tokens the texts of `document` outside its glossaries use: a
 /// name, or a value of a description, a tagged value or an implementation
 /// constraint, of any element, drawn or not. What a repair that removes a
 /// parameter asks before it is offered (AF-GSN-028), beside the check's
 /// reading of what the view draws.
-pub fn token_used(document: &Document, token: &str) -> bool {
+pub(crate) fn tokens_used(document: &Document) -> HashSet<&str> {
     let in_glossary = |element: SacmElement<'_>| {
         std::iter::successors(Some(element), |each| each.parent())
             .any(|each| each.kind() == SacmKind::TerminologyPackage)
@@ -454,17 +469,16 @@ pub fn token_used(document: &Document, token: &str) -> bool {
     document
         .elements()
         .filter(|element| !in_glossary(*element))
-        .any(|element| {
+        .flat_map(|element| {
             let name = element.name().and_then(|name| name.content());
             let values = element
                 .content()
                 .into_iter()
                 .flat_map(|content| content.values())
                 .filter_map(|value| value_text(document, value));
-            name.into_iter()
-                .chain(values)
-                .any(|text| tokens(text).contains(&token))
+            name.into_iter().chain(values).flat_map(tokens)
         })
+        .collect()
 }
 
 /// The definition of the parameter written `token` in `document`, read in
@@ -509,19 +523,21 @@ pub struct Listed {
 /// declare is the first's (AF-GLOS-001 says the two are written alike).
 pub fn listed(document: &Document, view: &View, language: &str) -> Vec<Listed> {
     let declared = parameters(document, language);
+    let mut first: HashMap<&str, &Parameter> = HashMap::new();
+    for parameter in &declared {
+        first.entry(&parameter.token).or_insert(parameter);
+    }
     let mut rows: Vec<Listed> = token_uses(document, view)
         .into_iter()
         .map(|(token, nodes)| Listed {
-            parameter: declared
-                .iter()
-                .find(|parameter| parameter.token == token)
-                .cloned(),
+            parameter: first.get(token.as_str()).map(|each| (*each).clone()),
             token,
             nodes,
         })
         .collect();
+    let mut listed: HashSet<String> = rows.iter().map(|row| row.token.clone()).collect();
     for parameter in declared {
-        if !rows.iter().any(|row| row.token == parameter.token) {
+        if listed.insert(parameter.token.clone()) {
             rows.push(Listed {
                 token: parameter.token.clone(),
                 parameter: Some(parameter),

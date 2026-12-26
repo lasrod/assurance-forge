@@ -29,6 +29,7 @@ pub(crate) fn problem_list(
     let mut counts = DiagnosticCounts::default();
     // What the repairs read of the case, made once for the whole list (H4).
     let repairs = commands::Repairs::new(document, view);
+    let pattern_repairs = commands::PatternRepairs::new(document, view);
     // What a review may be of, by its id, and whether it is drawn as a node.
     let mut reviewed = HashMap::new();
     for (node, drawn) in (view.nodes.iter().map(|node| (node, true)))
@@ -126,7 +127,8 @@ pub(crate) fn problem_list(
                     .collect();
             }
             if let Some(checked) = checked {
-                problem.repairs = commands::pattern_repairs(document, view, &checked)
+                problem.repairs = pattern_repairs
+                    .of(&checked)
                     .into_iter()
                     .map(|repair| convert::repair(repair, document, view, &mut names))
                     .collect();

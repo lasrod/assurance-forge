@@ -19,7 +19,7 @@ use af_api::contract::OpenPhase;
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 9] = [
+const SHAPES: [(&str, &str); 11] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("chain", "n goals, each under the one before"),
@@ -32,11 +32,19 @@ const SHAPES: [(&str, &str); 9] = [
         "brackets",
         "one goal, a web address with n closing brackets",
     ),
+    (
+        "tokens",
+        "a pattern of one goal, n different tokens in its words",
+    ),
+    (
+        "parameters",
+        "a pattern of one goal with n tokens, and n parameters it does not use",
+    ),
 ];
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 13] = [
+const ALL: [(&str, usize); 15] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -50,6 +58,8 @@ const ALL: [(&str, usize); 13] = [
     ("texts", 300_000),
     ("word", 4_000_000),
     ("addresses", 1_000_000),
+    ("tokens", 300_000),
+    ("parameters", 60_000),
 ];
 
 /// The longest `all` lets a file take, and a Cancel wait, in milliseconds:
@@ -81,7 +91,36 @@ fn line(xml: &mut String, at: usize, sources: impl Iterator<Item = usize>, targe
     );
 }
 
+/// A pattern file of one goal with `tokens` tokens in its words, declaring
+/// `parameters` others.
+fn pattern(tokens: usize, parameters: usize) -> String {
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\" isAbstract=\"true\"><name content=\"Pattern\"/><terminologyPackage xmi:id=\"terms\"><name content=\"Parameters\"/>",
+    );
+    for at in 0..parameters {
+        let _ = write!(
+            xml,
+            "<terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"p{at}\" value=\"{{p{at}}}\" isAbstract=\"true\"><name content=\"p{at}\"/></terminologyElement>"
+        );
+    }
+    xml.push_str(
+        "</terminologyPackage><argumentPackage xmi:id=\"pkg\"><name content=\"Argument\"/>",
+    );
+    let mut text = String::new();
+    for at in 0..tokens {
+        let _ = write!(text, "{{t{at}}} ");
+    }
+    goal(&mut xml, 0, &text);
+    xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
+    xml
+}
+
 fn case(shape: &str, n: usize) -> Option<String> {
+    match shape {
+        "tokens" => return Some(pattern(n, 0)),
+        "parameters" => return Some(pattern(n, n)),
+        _ => {}
+    }
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"Case\"/><argumentPackage xmi:id=\"pkg\"><name content=\"Argument\"/>",
     );
@@ -186,6 +225,9 @@ fn open(xml: &str) -> Option<(u128, u128)> {
     timed("glossary", || core.glossary().is_some());
     timed("term_uses", || core.term_uses().is_some());
     timed("review", || core.review().is_some());
+    if core.is_pattern() {
+        timed("summary", || drop(core.pattern_summary(xml)));
+    }
     println!();
     Some((start.elapsed().as_millis(), unheard))
 }

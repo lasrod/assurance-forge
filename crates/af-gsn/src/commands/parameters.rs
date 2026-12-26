@@ -13,6 +13,9 @@
 //! A case declares no parameter: its terms are concrete, and a token in a
 //! case is plain text (AF-EDIT-091).
 
+use std::cell::OnceCell;
+use std::collections::HashSet;
+
 use sacm::edit::{
     self, BatchError, BatchMutation, CreateDescription, CreateTerm, CreateTerminologyPackage,
     SetFlag,
@@ -20,7 +23,7 @@ use sacm::edit::{
 use sacm::model::{Document, ElementKind as SacmKind, Flag, LangString};
 
 use super::{AddError, Refusal, Repair, uninstantiated_change};
-use crate::parameters::{PatternFinding, PatternRule, token_used};
+use crate::parameters::{PatternFinding, PatternRule, tokens_used};
 use crate::pattern::is_pattern;
 use crate::view::View;
 use af_terms::text::DEFAULT_LANGUAGE;
@@ -40,20 +43,46 @@ pub struct Declared {
 /// brackets, without the space around it, and [`Refusal::TokenTaken`] where
 /// a term of the file is written so already.
 pub fn declaration_refusal(document: &Document, token: &str) -> Option<Refusal> {
-    if !is_pattern(document) {
-        return Some(Refusal::ParameterPatternOnly);
+    Declarations::new(document).refusal(token)
+}
+
+/// Why each of many tokens cannot be declared, as [`declaration_refusal`]
+/// says of one: the texts of the file's terms are read once for them all.
+pub struct Declarations<'a> {
+    document: &'a Document,
+    written: OnceCell<HashSet<&'a str>>,
+}
+
+impl<'a> Declarations<'a> {
+    pub fn new(document: &'a Document) -> Self {
+        Self {
+            document,
+            written: OnceCell::new(),
+        }
     }
-    let token = token.trim();
-    if !is_token(token) {
-        return Some(Refusal::NotAToken);
+
+    /// [`declaration_refusal`] of `token`.
+    pub fn refusal(&self, token: &str) -> Option<Refusal> {
+        if !is_pattern(self.document) {
+            return Some(Refusal::ParameterPatternOnly);
+        }
+        let token = token.trim();
+        if !is_token(token) {
+            return Some(Refusal::NotAToken);
+        }
+        self.written
+            .get_or_init(|| {
+                self.document
+                    .elements()
+                    .filter(|element| {
+                        matches!(element.kind(), SacmKind::Term | SacmKind::Expression)
+                    })
+                    .filter_map(|element| element.value())
+                    .collect()
+            })
+            .contains(token)
+            .then_some(Refusal::TokenTaken)
     }
-    document
-        .elements()
-        .any(|element| {
-            matches!(element.kind(), SacmKind::Term | SacmKind::Expression)
-                && element.value() == Some(token)
-        })
-        .then_some(Refusal::TokenTaken)
 }
 
 /// W79: declares `token`, without the space around it, a parameter of the
@@ -145,42 +174,72 @@ pub fn declare_parameter(
 /// 032), nor for a token left in an instance (AF-GSN-033): which node goes,
 /// or what the text says, is the author's.
 pub fn pattern_repairs(document: &Document, view: &View, finding: &PatternFinding) -> Vec<Repair> {
-    let argument = finding.argument.as_ref().map(|(_, value)| value.clone());
-    match finding.rule {
-        PatternRule::UndeclaredToken => argument
-            .map(|token| Repair::DeclareParameter {
-                refusal: declaration_refusal(document, &token),
-                token,
-            })
-            .into_iter()
-            .collect(),
-        PatternRule::UnusedParameter => finding
-            .elements
-            .first()
-            .zip(argument)
-            .map(|(term, token)| Repair::RemoveParameter {
-                term: term.clone(),
-                refusal: if token_used(document, &token) {
-                    Some(af_terms::edit::Refusal::InUse)
-                } else {
-                    af_terms::edit::term_removal(document, term)
-                },
-                token,
-            })
-            .into_iter()
-            .collect(),
-        PatternRule::TokenOnConcrete => finding
-            .elements
-            .first()
-            .map(|element| Repair::MarkUninstantiated {
-                element: element.clone(),
-                refusal: uninstantiated_change(document, view, element, true).err(),
-            })
-            .into_iter()
-            .collect(),
-        PatternRule::TopNotOneGoal
-        | PatternRule::NotIdentified
-        | PatternRule::NotDescribed
-        | PatternRule::TokenInInstance => Vec::new(),
+    PatternRepairs::new(document, view).of(finding)
+}
+
+/// The repairs of many pattern checks, as [`pattern_repairs`] gives those
+/// of one: what they read of the whole file is read once for them all.
+pub struct PatternRepairs<'a> {
+    document: &'a Document,
+    view: &'a View,
+    declarations: Declarations<'a>,
+    used: OnceCell<HashSet<&'a str>>,
+}
+
+impl<'a> PatternRepairs<'a> {
+    pub fn new(document: &'a Document, view: &'a View) -> Self {
+        Self {
+            document,
+            view,
+            declarations: Declarations::new(document),
+            used: OnceCell::new(),
+        }
+    }
+
+    /// [`pattern_repairs`] of `finding`.
+    pub fn of(&self, finding: &PatternFinding) -> Vec<Repair> {
+        let (document, view) = (self.document, self.view);
+        let argument = finding.argument.as_ref().map(|(_, value)| value.clone());
+        match finding.rule {
+            PatternRule::UndeclaredToken => argument
+                .map(|token| Repair::DeclareParameter {
+                    refusal: self.declarations.refusal(&token),
+                    token,
+                })
+                .into_iter()
+                .collect(),
+            PatternRule::UnusedParameter => finding
+                .elements
+                .first()
+                .zip(argument)
+                .map(|(term, token)| Repair::RemoveParameter {
+                    term: term.clone(),
+                    refusal: if self
+                        .used
+                        .get_or_init(|| tokens_used(document))
+                        .contains(token.as_str())
+                    {
+                        Some(af_terms::edit::Refusal::InUse)
+                    } else {
+                        af_terms::edit::term_removal(document, term)
+                    },
+                    token,
+                })
+                .into_iter()
+                .collect(),
+            PatternRule::TokenOnConcrete => finding
+                .elements
+                .first()
+                .map(|element| Repair::MarkUninstantiated {
+                    element: element.clone(),
+                    refusal: uninstantiated_change(document, view, element, true).err(),
+                })
+                .into_iter()
+                .collect(),
+            PatternRule::TopNotOneGoal
+            | PatternRule::NotIdentified
+            | PatternRule::NotDescribed
+            | PatternRule::TokenInInstance => Vec::new(),
+        }
     }
 }
