@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
@@ -330,6 +330,11 @@ impl Proposal {
     /// Whether it is a new pattern (TP18 b), not a change of the case.
     pub fn is_pattern(&self) -> bool {
         self.pattern.is_some()
+    }
+
+    /// Whether the case's change that made `made` accepted it.
+    fn accepted_at(&self, made: u32) -> bool {
+        matches!(self.status, ProposalStatus::Accepted { revision, .. } if revision == Some(made))
     }
 }
 
@@ -1450,11 +1455,30 @@ impl Review {
                 continue;
             }
             let (id, from) = (proposal.id.clone(), handed.from.clone());
-            let as_then = handed.steps == proposal.steps;
+            // What the one it is built on made is that one's again, though
+            // another had its id while it was not in the case (#1782).
+            let from_makes = self.proposal(&from).map(|from| {
+                let made = from.steps.iter().flat_map(|step| &step.created);
+                made.cloned().collect::<HashSet<String>>()
+            });
+            let back_to: HashMap<String, String> = proposal
+                .steps
+                .iter()
+                .flat_map(|step| step.command.ids())
+                .filter(|id| stands_in(id))
+                .map(|id| (id.clone(), stood_in_for(&id).to_owned()))
+                .filter(|(_, had)| from_makes.as_ref().is_some_and(|made| made.contains(had)))
+                .collect();
+            let as_then = handed.steps.len() == proposal.steps.len()
+                && handed.steps.iter().zip(&proposal.steps).all(|(then, now)| {
+                    then.created == now.created && then.command == now.command.with_ids(&back_to)
+                });
+            let then = handed.steps.clone();
             let against = self.proposal(&from).and_then(|from| from.against.clone());
             let proposal = &mut self.proposals[index];
             proposal.after = Some(from.clone());
             if as_then && against.is_some() {
+                proposal.steps = then;
                 proposal.against = against;
                 proposal.held = None;
             } else {
@@ -2350,17 +2374,106 @@ impl Review {
         }
     }
 
+    /// The case's change that made `revision` made elements that have, as
+    /// `anew` tells, the id of others Undo took back (#1782): what the
+    /// review says of those is said of none of these. A finding, a mark, a
+    /// request or a decision is of an element no longer there, and a
+    /// proposal that names one is outdated until filed again, as Make again
+    /// refuses it ([`names_gone`]). What a proposal makes itself, or one it
+    /// is built on, is its own still.
+    ///
+    /// Asked when the id is given again, not at the undo, which a redo takes
+    /// back.
+    pub fn given_anew(&mut self, revision: u32, anew: &dyn Fn(&str) -> bool) {
+        let commands = self.proposals.iter().flat_map(|proposal| &proposal.steps);
+        let mut named: BTreeSet<String> = commands.flat_map(|step| step.command.ids()).collect();
+        named.extend(self.told_of().cloned());
+        let mut gone: HashMap<String, String> = HashMap::new();
+        for id in named.into_iter().filter(|id| anew(id)) {
+            let other = self.unnamed_like(&id, gone.values());
+            gone.insert(id, other);
+        }
+        if gone.is_empty() {
+            return;
+        }
+        let mut moved = false;
+        for index in 0..self.proposals.len() {
+            let proposal = &self.proposals[index];
+            if proposal.accepted_at(revision) {
+                continue;
+            }
+            let above = self.made_above(proposal, revision);
+            let mut gone = gone.clone();
+            gone.retain(|id, _| !above.contains(id));
+            let mut steps = proposal.steps.clone();
+            for step in &mut steps {
+                step.command = step.command.with_ids(&gone);
+                gone.retain(|id, _| !step.created.contains(id));
+            }
+            if steps == proposal.steps {
+                continue;
+            }
+            let held = names_gone(&proposal.id, &steps, &HashMap::new()).err();
+            let proposal = &mut self.proposals[index];
+            proposal.steps = steps;
+            proposal.against = None;
+            proposal.held = held.map(|refusal| Held {
+                code: refusal.code.to_owned(),
+                arguments: refusal.arguments,
+            });
+            moved = true;
+        }
+        for node in self.told_of_mut() {
+            if let Some(other) = gone.get(node) {
+                node.clone_from(other);
+                moved = true;
+            }
+        }
+        if moved {
+            self.revision += 1;
+        }
+    }
+
+    /// The ids of what those `proposal` is built on make, and those they are
+    /// built on: each not accepted, or accepted by the change that made
+    /// `revision`, which left `proposal` built on none ([`Handed`]).
+    fn made_above(&self, proposal: &Proposal, revision: u32) -> HashSet<String> {
+        let mut made = HashSet::new();
+        let mut at = proposal;
+        for _ in 0..self.proposals.len() {
+            let handed = at.handed.as_ref().map(|handed| &handed.from);
+            let handed = handed.filter(|from| {
+                self.proposal(from)
+                    .is_some_and(|from| from.accepted_at(revision))
+            });
+            let Some(above) = at.after.as_ref().or(handed) else {
+                break;
+            };
+            let Some(above) = self.proposal(above) else {
+                break;
+            };
+            if !matches!(above.status, ProposalStatus::Accepted { .. })
+                || above.accepted_at(revision)
+            {
+                made.extend(above.steps.iter().flat_map(|step| &step.created).cloned());
+            }
+            at = above;
+        }
+        made
+    }
+
     /// What stands in place of `id`, an element that is made no more or has
     /// no id of its own yet: `id` marked ([`GONE`]), so that it is the id of
     /// nothing in the case, now or later, nor of a reserved one (#1749); and
-    /// another than any proposal's commands name or created, or `taken`
-    /// holds.
+    /// another than any proposal's commands name or created, the review says
+    /// something of (#1782), or `taken` holds.
     fn unnamed_like<'a>(&self, id: &str, taken: impl Iterator<Item = &'a String>) -> String {
         let mut named: HashSet<String> = taken.cloned().collect();
         for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
             named.extend(step.command.ids());
             named.extend(step.created.iter().cloned());
         }
+        named.extend(self.told_of().cloned());
         let stem = stood_in_for(id);
         let mut number = 1;
         loop {
@@ -2497,6 +2610,12 @@ const GONE: &str = "!gone";
 /// until its proposal is made again ([`GONE`]): nothing can be named by it.
 pub fn stands_in(id: &str) -> bool {
     id.contains(GONE)
+}
+
+/// The id an element had that `id` stands in for ([`GONE`]), to show it by:
+/// `None` where it stands in for none.
+pub fn id_had(id: &str) -> Option<String> {
+    stands_in(id).then(|| stood_in_for(id).to_owned())
 }
 
 /// The id the element had that `id` stands in for ([`GONE`]); `id` itself

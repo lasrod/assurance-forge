@@ -6,8 +6,8 @@
 
 use af_agent::{Answer, Request};
 use af_api::contract::{
-    EditResult, ElementKind, OpenResult, ProposalState, RecoveryCopy, ReviewProposal, ReviewResult,
-    ReviewWrite, TextField, WriteResult,
+    EditResult, ElementKind, FindingState, OpenResult, ProposalState, RecoveryCopy, ReviewProposal,
+    ReviewResult, ReviewScope, ReviewWrite, TextField, WriteResult,
 };
 use af_api::{AgentContext, Core};
 use af_layout::Style;
@@ -941,4 +941,174 @@ fn issue_1752_elements_renumbered_twice_keep_their_own_identifiers() {
         })
         .collect();
     assert_eq!(told, expected);
+}
+
+// ----- #1782 -----
+
+/// How the user makes a goal, takes it back and makes another that gets its
+/// SACM id: as a Strategy's first Goal, which takes the Strategy's
+/// placeholder (W3), or while an outdated proposal's own goal has the id.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Given {
+    AsPlaceholder,
+    ByAStaleOne,
+}
+
+/// The parent under which every goal made next gets one id, by `given`, and
+/// the goal the user made there, not taken back yet.
+fn given_again(core: &mut Core, given: Given) -> (String, String) {
+    let parent = match given {
+        Given::AsPlaceholder => {
+            done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone()
+        }
+        Given::ByAStaleOne => {
+            let mut commands = says("G2", "The agent's.");
+            let adds = goal("G3", "Its own.");
+            if let (Some(commands), Some(adds)) = (commands.as_array_mut(), adds.as_array()) {
+                commands.extend(adds.iter().cloned());
+            }
+            let (stale, _) = propose(core, &commands, None);
+            done(core.set_text("G2", TextField::Statement, "The user's."));
+            assert_eq!(of(core, &stale).state, ProposalState::Stale, "setup");
+            "G3".to_owned()
+        }
+    };
+    let made = another(core, &parent);
+    (parent, made)
+}
+
+/// A goal the user makes under `parent`, with no text: its id.
+fn another(core: &mut Core, parent: &str) -> String {
+    let made = core.add(Some(parent), ElementKind::Goal, core.revision());
+    match made {
+        EditResult::Applied {
+            element: Some(element),
+            ..
+        } => element,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Undone and another made with its id, the goal a proposal rewords is not
+/// that one: the proposal is outdated, and Make again and accept are
+/// refused. Until then it can be redone, and the proposal is current again.
+#[test]
+fn issue_1782_a_proposal_never_changes_the_next_goal_given_the_id() {
+    for given in [Given::AsPlaceholder, Given::ByAStaleOne] {
+        let mut core = opened("prechecks");
+        let (parent, named) = given_again(&mut core, given);
+        let (rewords, _) = propose(&mut core, &says(&named, "The agent's."), None);
+        let (built, _) = propose(&mut core, &goal(&named, "Under it."), Some(&rewords));
+        let (on_it, _) = propose(&mut core, &goal("G1", "Elsewhere."), Some(&rewords));
+        done(core.undo());
+        assert_eq!(
+            of(&core, &rewords).state,
+            ProposalState::Stale,
+            "{given:?}: undone"
+        );
+        done(core.redo());
+        assert_eq!(
+            of(&core, &rewords).state,
+            ProposalState::Current,
+            "{given:?}: redone"
+        );
+        done(core.undo());
+        assert_eq!(another(&mut core, &parent), named, "{given:?}: setup");
+        assert_eq!(held(&core, &rewords).0, "AF-REVIEW-014", "{given:?}");
+        assert_eq!(held(&core, &built).0, "AF-REVIEW-014", "{given:?}");
+        assert_eq!(held(&core, &on_it).0, "AF-REVIEW-033", "{given:?}");
+        assert_eq!(not_made(&mut core, &rewords).0, "AF-REVIEW-014");
+        assert_eq!(statement(&core, &named), None, "{given:?}");
+    }
+}
+
+/// So is one rejected, once opened again.
+#[test]
+fn issue_1782_nor_does_a_rejected_one_opened_again() {
+    for given in [Given::AsPlaceholder, Given::ByAStaleOne] {
+        let mut core = opened("prechecks");
+        let (parent, named) = given_again(&mut core, given);
+        let (rewords, _) = propose(&mut core, &says(&named, "The agent's."), None);
+        let rejected = core.reject_proposal(&rewords, None, None, AT);
+        assert!(
+            matches!(rejected, ReviewResult::Done { .. }),
+            "{rejected:?}"
+        );
+        done(core.undo());
+        assert_eq!(another(&mut core, &parent), named, "{given:?}: setup");
+        let opened = core.reopen_proposal(&rewords);
+        assert!(matches!(opened, ReviewResult::Done { .. }), "{opened:?}");
+        assert_eq!(not_made(&mut core, &rewords).0, "AF-REVIEW-014");
+    }
+}
+
+/// A finding and a review request of the goal undone are of no
+/// element of the case, not of the next given its id, also once the review
+/// is read again.
+#[test]
+fn issue_1782_what_is_said_of_an_undone_goal_is_not_said_of_the_next() {
+    for given in [Given::AsPlaceholder, Given::ByAStaleOne] {
+        for again in [Again::No, Again::Report, Again::Recovered] {
+            let mut core = opened("prechecks");
+            let (parent, named) = given_again(&mut core, given);
+            let guidelines = vec!["CL.1".to_owned()];
+            let filed = core.file_finding(&named, &guidelines, "Vague.", None, None, AT);
+            assert!(matches!(filed, ReviewResult::Done { .. }), "{filed:?}");
+            let asked = core.ask_review(ReviewScope::Element, vec![named.clone()], None, AT);
+            assert!(matches!(asked, ReviewResult::Done { .. }), "{asked:?}");
+            done(core.undo());
+            done(core.redo());
+            let state = |core: &Core| core.review().expect("review").findings[0].state.clone();
+            assert_eq!(state(&core), FindingState::Current, "{given:?}: redone");
+            done(core.undo());
+            assert_eq!(another(&mut core, &parent), named, "{given:?}: setup");
+            let core = read_again(core, "prechecks", again);
+            assert_eq!(state(&core), FindingState::Orphaned, "{given:?}, {again:?}");
+            let node = core.review().expect("review").findings.remove(0).node;
+            assert_ne!(node.id, named, "{given:?}, {again:?}");
+            let requests = core.review().expect("review").requests;
+            assert_eq!(requests[0].nodes, [node.id], "{given:?}, {again:?}");
+            // It is shown as it was called.
+            assert_eq!(node.identifier.as_deref(), Some(named.as_str()));
+        }
+    }
+}
+
+/// What a proposal names that the one it is built on makes stays named when
+/// that one is accepted: the goal it made is born then, and is that goal.
+#[test]
+fn issue_1782_what_an_accept_makes_is_what_those_built_on_it_name() {
+    let mut core = opened("prechecks");
+    let strategy = done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+    for parent in ["G3", strategy.as_str()] {
+        let (first, made) = propose(&mut core, &goal(parent, "The first's."), None);
+        let (second, _) = propose(&mut core, &says(&made, "Reworded."), Some(&first));
+        let (third, _) = propose(&mut core, &goal(&made, "Under it."), Some(&second));
+        done(core.accept_proposal(&first, None, None, AT));
+        assert_eq!(of(&core, &second).state, ProposalState::Current, "{parent}");
+        assert_eq!(of(&core, &third).state, ProposalState::Current, "{parent}");
+        done(core.accept_proposal(&second, None, None, AT));
+        assert_eq!(statement(&core, &made).as_deref(), Some("Reworded."));
+    }
+}
+
+/// The accept undone and another goal made in the Strategy's place, one
+/// built on the accepted proposal does not change it; the accepted one
+/// opened again makes its own goal, and the one built on it changes that.
+#[test]
+fn issue_1782_built_on_an_undone_accept_it_changes_the_goal_that_one_makes() {
+    let mut core = opened("prechecks");
+    let strategy = done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+    let (first, made) = propose(&mut core, &goal(&strategy, "The first's."), None);
+    let (second, _) = propose(&mut core, &says(&made, "Reworded."), Some(&first));
+    done(core.accept_proposal(&first, None, None, AT));
+    done(core.undo());
+    let users = another(&mut core, &strategy);
+    assert_eq!(users, made, "setup");
+    assert_eq!(not_made(&mut core, &second).0, "AF-REVIEW-014");
+    let opened = core.reopen_proposal(&first);
+    assert!(matches!(opened, ReviewResult::Done { .. }), "{opened:?}");
+    assert_eq!(of(&core, &second).state, ProposalState::Current);
+    done(core.accept_chain(&[first, second], &[None, None], None, AT));
+    assert_eq!(statement(&core, &users), None);
 }

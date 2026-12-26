@@ -295,7 +295,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-014",
-        "Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more.",
+        "Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more, or that the user undid and whose id another element has now. For the last two, file it again.",
     ),
     (
         "AF-REVIEW-015",
