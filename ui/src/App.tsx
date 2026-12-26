@@ -1013,7 +1013,10 @@ export function App({
       current = false;
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language, editLanguages?.reads]);
-  const agentsRead = views.reduce((read, each) => (each.agentsRead ? translateWith(each.agentsRead, language, 'agentsRead', { case: read }) : read), fileName ?? '');
+  // Also of a view a copy hides: agents read the file that is open, not the copy.
+  const agentsRead = views
+    .filter((each) => each.offered({ pattern: isPattern, copy: false }))
+    .reduce((read, each) => (each.agentsRead ? translateWith(each.agentsRead, language, 'agentsRead', { case: read }) : read), fileName ?? '');
   const viewsOffered = diagram === null ? [] : views.filter((each) => each.offered({ pattern: isPattern, copy: shownCopy !== null }));
   const centreShown = (centre?.of === opened && viewsOffered.find((each) => each.id === centre.view)?.id) || null;
   /** A view by its id, or the diagram. */
