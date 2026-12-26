@@ -650,3 +650,61 @@ fn rs6_one_held_stale_and_undone_back_waits_current_with_no_reason() {
     let made = of(&core, &id);
     assert_eq!((made.state, made.held), (ProposalState::Current, None));
 }
+
+/// #1754: a proposal rejected while the one built on it still waits. That
+/// one goes on naming what the rejected one made, not an element that another
+/// proposal is given the same new id for.
+#[test]
+fn issue_1754_a_proposal_rejected_before_the_one_built_on_it_is_made_again_keeps_the_two_together()
+{
+    let mut core = opened(true);
+    let add =
+        serde_json::json!([{ "command": "add", "parent": "S1", "kind": "Goal", "package": null }]);
+    let (first, created) = propose(&mut core, &add, None);
+    let goal = created[0][0].clone();
+    let reword = serde_json::json!([{ "command": "setText", "element": goal,
+        "field": "Statement", "text": "Of the first.", "language": "en" }]);
+    let (built_on, _) = propose(&mut core, &reword, Some(&first));
+    let (other, _) = propose(&mut core, &add, None);
+    // The user's own Goal takes the id: each proposal is to give another.
+    assert_eq!(
+        added(core.add(Some("S1"), ElementKind::Goal, core.revision())),
+        goal
+    );
+    // The case's copy, what changed, and the first made again: the one built
+    // on it waits still.
+    for _ in 0..3 {
+        core.rebase_next();
+    }
+    assert!(of(&core, &built_on).checking, "setup");
+    assert!(matches!(
+        core.reject_proposal(&first, None, None, AT),
+        ReviewResult::Done { .. }
+    ));
+    slices(&mut core);
+    // What the rejected one makes is what the one built on it changes.
+    let changes = |core: &Core, id: &str| of(core, id).changes;
+    assert_eq!(
+        changes(&core, &built_on)[0].elements[0].id,
+        changes(&core, &first)[0].created[0]
+    );
+    // The other accepted, the first opened again: the one built on it writes
+    // into the first's Goal, and leaves the other's alone.
+    let others = changes(&core, &other)[0].created[0].clone();
+    applied(&core.accept_proposal(&other, None, None, AT));
+    slices(&mut core);
+    assert!(matches!(
+        core.reopen_proposal(&first),
+        ReviewResult::Done { .. }
+    ));
+    slices(&mut core);
+    assert!(matches!(
+        core.remake_proposal(&built_on, AT),
+        ReviewResult::Done { .. }
+    ));
+    applied(&core.accept_chain(&[first, built_on], &[None, None], None, AT));
+    assert_eq!(
+        core.element(&others).and_then(|element| element.statement),
+        None
+    );
+}

@@ -3,8 +3,8 @@
 
 use af_api::Core;
 use af_api::contract::{
-    ChangeDecision, ChangeState, ChangeVerdict, ChangesOpened, EditResult, FoundRecovery,
-    OpenResult, RecoveryCopy, ReviewResult,
+    ArtifactField, ChangeDecision, ChangeState, ChangeVerdict, ChangesOpened, EditResult,
+    ElementKind, FoundRecovery, OpenResult, RecoveryCopy, ReviewResult,
 };
 use af_layout::Style;
 
@@ -215,4 +215,51 @@ fn wc8_a_decision_is_kept_in_the_review_and_another_version_asks_again() {
     let taken = core.undecide_change("ART_FIT", &shown);
     assert!(matches!(taken, ReviewResult::Done { .. }), "{taken:?}");
     assert_eq!(decision(&core, "ART_FIT"), None);
+}
+
+/// #1753: a report decided on and taken away again: a report made after it
+/// is another, with an id and a question of its own.
+#[test]
+fn issue_1753_a_new_report_does_not_show_the_decision_on_one_taken_away() {
+    let file = repository("changes/braking-baseline-4.3.changes.json");
+    let mut core = Core::without_fonts(Style::default(), "en");
+    open(&mut core);
+    core.open_changes(&file);
+    // A Solution with a report of its own, that covers what is changed.
+    let EditResult::Applied {
+        element: Some(evidence),
+        ..
+    } = core.add(Some("G1"), ElementKind::Solution, core.revision())
+    else {
+        panic!("setup: a Solution");
+    };
+    let report = |core: &mut Core| -> String {
+        let field = ArtifactField::Version;
+        let made = core.set_evidence_artifact(&evidence, None, "E", field, "A", None);
+        assert!(matches!(made, EditResult::Applied { .. }), "{made:?}");
+        let artifact = core
+            .evidence()
+            .and_then(|evidences| evidences.rows.into_iter().find(|row| row.id == evidence))
+            .and_then(|row| row.artifacts.into_iter().next())
+            .unwrap_or_else(|| panic!("no report"))
+            .artifact;
+        let covers = core.set_covers(&artifact, "brake-control-unit", None, None, Some("4.2"));
+        assert!(matches!(covers, EditResult::Applied { .. }), "{covers:?}");
+        artifact
+    };
+    let first = report(&mut core);
+    let shown = question(&core, &first);
+    let decided = core.decide_change(
+        &first,
+        &shown,
+        ChangeVerdict::StillValid,
+        Some("Logging only."),
+        None,
+        5.0,
+    );
+    assert!(matches!(decided, ReviewResult::Done { .. }), "{decided:?}");
+    core.undo();
+    core.undo();
+    let second = report(&mut core);
+    assert_eq!(decision(&core, &second), None, "{first} and {second}");
 }

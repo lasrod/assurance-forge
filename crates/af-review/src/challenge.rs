@@ -423,7 +423,7 @@ impl Review {
     ///
     /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no
     /// such finding, `AF-REVIEW-050` for one with no kind of doubt,
-    /// `AF-REVIEW-051` for one recorded whose counter goal is a node of
+    /// `AF-REVIEW-056` for one its reviewer withdrew, `AF-REVIEW-051` for one recorded whose counter goal is a node of
     /// `view`, the case as it is (it would stay in the case named by no
     /// finding), and `AF-REVIEW-046` for a refutation with no note.
     pub fn resolve_challenge(
@@ -500,12 +500,15 @@ impl Review {
     ///
     /// `AF-REVIEW-018` while a proposal is open, whose case is not the one
     /// shown; `AF-REVIEW-009` for no such finding; `AF-REVIEW-050` for one
-    /// with no kind of doubt; `AF-REVIEW-051` for one recorded, or refuted
+    /// with no kind of doubt; `AF-REVIEW-056` for one its reviewer withdrew
+    /// (#997, #1753); `AF-REVIEW-051` for one recorded, or refuted
     /// and recorded (CR8), while a counter goal it names is a node of
     /// `view`, the case as it is, naming the first that is.
     pub fn recordable(&self, view: &View, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
-        let finding = &self.findings[self.challenge_index(id)?];
+        let index = self.challenge_index(id)?;
+        self.not_withdrawn(index)?;
+        let finding = &self.findings[index];
         if let Status::Resolved {
             outcome: Some(outcome),
             ..
@@ -549,7 +552,8 @@ impl Review {
 
     /// Every SACM id the review names, whether the case holds it now or not:
     /// the nodes of its findings, marks and requests, what its proposals'
-    /// commands name, what those decided made, and the counter goals recorded in the case (CR7, CR8),
+    /// commands name, what those decided made, the reports decided on or
+    /// suggested about (WC9, #1753), and the counter goals recorded in the case (CR7, CR8),
     /// also of a finding [`Review::retake`] has taken while a node not its
     /// counter goal has the id. The core reserves them, so that libSACM
     /// gives none to a new element, which what the review says of the old
@@ -574,10 +578,14 @@ impl Review {
         let nodes = self.findings.iter().map(|finding| &finding.node);
         let marked = self.marks.iter().chain(&self.challenged);
         let asked = self.requests.iter().flat_map(|request| &request.nodes);
+        let decided = self.decisions.iter().map(|decision| &decision.report);
+        let suggested = self.suggestions.iter().map(|each| &each.report);
         named.extend(
             nodes
                 .chain(marked.map(|mark| &mark.node))
                 .chain(asked)
+                .chain(decided)
+                .chain(suggested)
                 .cloned(),
         );
         let counter_goals = self

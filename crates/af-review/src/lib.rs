@@ -1019,7 +1019,8 @@ impl Review {
     /// # Errors
     ///
     /// `AF-REVIEW-050` for a challenge, which is resolved one of CR7's
-    /// ways ([`Review::resolve_challenge`], [`Review::recorded`]).
+    /// ways ([`Review::resolve_challenge`], [`Review::recorded`]), and
+    /// `AF-REVIEW-056` for one its reviewer withdrew (#997, #1753).
     pub fn resolve(
         &mut self,
         id: &str,
@@ -1032,6 +1033,7 @@ impl Review {
         if self.findings[index].doubt.is_some() {
             return Err(Refusal::new(OUTCOME_NOT_OF_FINDING, vec![id.to_owned()]));
         }
+        self.not_withdrawn(index)?;
         Ok(self.resolve_at(index, by, note, None, at))
     }
 
@@ -1063,15 +1065,40 @@ impl Review {
         &self.findings[index]
     }
 
+    /// Refused with [`amend::FINDING_WITHDRAWN`] when the finding at `index`
+    /// was withdrawn by its reviewer (#997): it stays so, and the person
+    /// files their own if they disagree.
+    pub(crate) fn not_withdrawn(&self, index: usize) -> Result<(), Refusal> {
+        let finding = &self.findings[index];
+        match finding.status {
+            Status::Withdrawn { .. } => Err(Refusal::new(
+                amend::FINDING_WITHDRAWN,
+                vec![finding.id.clone()],
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// [`Review::reopen`], against `view`, the case as it is: not a
+    /// challenge recorded in it, or refuted and recorded, while its counter
+    /// goal stands there, which would be named by no finding (#1753).
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::reopen`], and `AF-REVIEW-051` as
+    /// [`Review::recordable`] says.
+    pub fn reopen_in(&mut self, view: &View, id: &str) -> Result<&Finding, Refusal> {
+        if self.findings[self.index(id)?].doubt.is_some() {
+            self.recordable(view, id)?;
+        }
+        self.reopen(id)
+    }
+
     /// Opens finding `id` again.
     pub fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
-        // Withdrawn by its reviewer (#997), it stays so: the person files
-        // their own finding if they disagree.
-        if matches!(self.findings[index].status, Status::Withdrawn { .. }) {
-            return Err(Refusal::new(amend::FINDING_WITHDRAWN, vec![id.to_owned()]));
-        }
+        self.not_withdrawn(index)?;
         if self.findings[index].status != Status::Open {
             self.findings[index].status = Status::Open;
             // Said no longer to apply before it was resolved: opened again,
