@@ -100,8 +100,24 @@ export function ageProblem(published, now) {
 export function builtElsewhere({ name, version, checksum }, page) {
   const { crate, num, checksum: published, trustpub_data: by } = page?.version ?? {};
   if (crate !== name || num !== version || published !== checksum) return 'crates.io does not give this version with the checksum locked';
-  if (by?.provider !== 'github' || by.repository !== OURS.get(name)) return `crates.io does not say that GitHub built it from ${OURS.get(name)}`;
+  if (!OURS.has(name) || by?.provider !== 'github' || by.repository !== OURS.get(name)) return `crates.io does not say that GitHub built it from ${OURS.get(name)}`;
   return null;
+}
+
+/**
+ * What is said of a version published at `published`: `old` enough, `listed`
+ * among the exceptions `allowed`, `ours`, or why it is refused. Only for one
+ * of ours that is too new and nothing else is `askPage` asked for
+ * crates.io's page of it.
+ */
+export async function verdict(label, published, { allowed, now, crate, askPage }) {
+  const problem = ageProblem(published, now);
+  if (!problem) return { as: 'old' };
+  if (allowed.has(label)) return { as: 'listed' };
+  // A time that is missing, or still to come, is no new version's.
+  if (!crate || !OURS.has(crate.name) || !problem.includes('days ago')) return { as: 'refused', problem };
+  const elsewhere = builtElsewhere(crate, await askPage());
+  return elsewhere ? { as: 'refused', problem: `${problem}; ${elsewhere}` } : { as: 'ours' };
 }
 
 /** The versions that may be new, from the text of the file that names them. */
@@ -173,28 +189,22 @@ async function main() {
   const names = [...new Set([...packages.values()].map((one) => one.name))];
   const allowed = exceptions(read(EXCEPTIONS));
   const needed = new Set();
-  const judge = (label, published) => {
-    const problem = ageProblem(published, now);
-    if (!problem) return;
-    if (allowed.has(label)) needed.add(label);
-    else problems.push(`${label}: ${problem}`);
+  let ours = 0;
+  const judge = async (label, published, crate) => {
+    // crates.io answers no client without a name.
+    const askPage = () => askAt(`${CRATE_PAGES}/${crate.name}/${crate.version}`, 'json', { 'User-Agent': 'new-versions-check' });
+    const said = await verdict(label, published, { allowed, now, crate, askPage });
+    if (said.as === 'listed') needed.add(label);
+    if (said.as === 'ours') ours += 1;
+    if (said.as === 'refused') problems.push(`${label}: ${said.problem}`);
   };
 
-  let ours = 0;
-  const judgeCrate = async (one) => {
-    const published = crateTime(one, await askAt(`${INDEX}/${indexPath(one.name)}`, 'text'));
-    const label = `cargo:${one.name}@${one.version}`;
-    if (!OURS.has(one.name) || !ageProblem(published, now)) return judge(label, published);
-    const problem = builtElsewhere(one, await askAt(`${CRATE_PAGES}/${one.name}/${one.version}`, 'json', { 'User-Agent': 'new-versions-check' })); // crates.io answers no client without a name
-    if (problem) problems.push(`${label}: ${ageProblem(published, now)}; ${problem}`);
-    else ours += 1;
-  };
   const waiting = [
-    ...crates.map((one) => () => judgeCrate(one)),
+    ...crates.map((one) => async () => judge(`cargo:${one.name}@${one.version}`, crateTime(one, await askAt(`${INDEX}/${indexPath(one.name)}`, 'text')), one)),
     // One answer has the times of all versions of a package.
     ...names.map((name) => async () => {
       const { time } = await askAt(`${REGISTRY}/${name.replaceAll('/', '%2f')}`);
-      for (const one of packages.values()) if (one.name === name) judge(`npm:${name}@${one.version}`, Object.hasOwn(time ?? {}, one.version) ? time[one.version] : undefined);
+      for (const one of packages.values()) if (one.name === name) await judge(`npm:${name}@${one.version}`, Object.hasOwn(time ?? {}, one.version) ? time[one.version] : undefined);
     }),
   ].map((work, at) => ({ work, label: at < crates.length ? `cargo:${crates[at].name}@${crates[at].version}` : `npm:${names[at - crates.length]}` }));
   const next = async () => {
