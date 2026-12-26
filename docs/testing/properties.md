@@ -50,6 +50,8 @@ seed may mean another sequence once the commands change.
 - **Each week**, the **Properties** workflow: 20,000 seeds not run before, and
   the mutation run below. It also opens the files made to be slow of
   `cargo run --release -p af-api --example hostile -- all` (#1681).
+  On Windows it uses the desktop application, and fails when its webview
+  connects to another computer (`network-check.mjs --use`, #1679).
 
 ## Would the tests notice?
 
