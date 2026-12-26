@@ -2,13 +2,13 @@
 // log is written (#1679): the case it was started with is edited, saved and
 // exported, as its user would, over WebView2's own debugging port on the
 // loopback. The one window that is not the page's is the system's save dialog,
-// which is found through UI Automation and answered with window messages, so
+// which is found through UI Automation and answered with a window message, so
 // that nothing depends on which window has the keyboard.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 /** An address kept for documentation (RFC 5737): nobody has it. */
 export const NOBODY = '192.0.2.1';
@@ -69,8 +69,10 @@ export async function use(page, { file, folder, pid }) {
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Export', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Diagram as SVG…' }).click();
   await page.getByTestId('export-svg-export').click();
-  const picture = join(folder, 'exported.svg');
-  answerSaveDialog(pid, picture);
+  // The dialog starts beside the case, with the case's name.
+  const picture = join(folder, `${basename(file).replace(/\.sacm\.xmi$/, '')}.svg`);
+  if (existsSync(picture)) throw new Error('there is an exported diagram already');
+  saveInDialog(pid);
   await until(() => existsSync(picture) && statSync(picture).size > 0, 'no diagram was exported').catch(async (error) => {
     const said = await page.getByTestId('status').textContent({ timeout: 2000 }).catch(() => 'nothing');
     throw new Error(`${error.message}; the application says: ${said}`);
@@ -121,14 +123,12 @@ async function until(holds, otherwise) {
   throw new Error(otherwise);
 }
 
-/** Names `path` in the save dialog of the process `pid`, and saves. 1001 and 1 are Windows' own ids for the name and the button. */
-function answerSaveDialog(pid, path) {
+/** Presses Save in the save dialog of the process `pid`, with the name and folder it offers. 1 is Windows' own id for the button. */
+function saveInDialog(pid) {
   const script = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $W = Add-Type -PassThru -Name Messages -Namespace Af -MemberDefinition @'
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, string l);
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, System.Text.StringBuilder l);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
 '@
 $A = [System.Windows.Automation.AutomationElement]
@@ -147,21 +147,13 @@ for ($try = 0; $try -lt 40; $try++) {
     }
   }
   if ($dialog) {
-    $name = $dialog.FindFirst($S::Descendants, (Both (Is $A::AutomationIdProperty '1001') (Is $A::ClassNameProperty 'Edit')))
     $save = $dialog.FindFirst($S::Children, (Is $A::AutomationIdProperty '1'))
-    if ($name -and $save) {
-      # WM_SETTEXT, then BM_CLICK, which does not wait for the dialog to end.
-      # A dialog still being made writes its own name over ours, so ours is
-      # read back (WM_GETTEXT) a second later.
+    if ($save) {
+      # BM_CLICK, posted: it does not wait for the dialog to end.
       Start-Sleep -Milliseconds 1000
-      [void]$W::SendMessageW([IntPtr]$name.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $env:AF_PATH)
-      Start-Sleep -Milliseconds 1000
-      $held = New-Object System.Text.StringBuilder 1024
-      [void]$W::SendMessageW([IntPtr]$name.Current.NativeWindowHandle, 0x000D, [IntPtr]1024, $held)
-      if ($held.ToString() -ne $env:AF_PATH) { continue }
       [void]$W::PostMessageW([IntPtr]$save.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
       $answered = $true
-      # A dialog still being made may take neither: it is answered until it closes.
+      # A dialog still being made may not take it: pressed until it closes.
       Start-Sleep -Milliseconds 1000
     }
   } elseif ($answered) { exit 0 }
@@ -176,7 +168,7 @@ exit 1
 `;
   const done = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
-    env: { ...process.env, AF_PID: String(pid), AF_PATH: path },
+    env: { ...process.env, AF_PID: String(pid) },
     timeout: 90_000,
   });
   if (done.status !== 0) throw new Error(`the save dialog was not answered: ${done.stderr || done.error?.message}`);
