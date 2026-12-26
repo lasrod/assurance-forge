@@ -347,8 +347,6 @@ export function TextProperty({
       const sent = alone ? left.sent : sending.current;
       const last = sent.at(-1);
       if (!last) return undefined;
-      // It showed the element's text, not the one on its way: so does the next, whatever the answer.
-      if (!left.typed && left.text === value) return { now: left, then: last.answer.then(() => undefined) };
       const now: Kept = { text: last.text, refused: false, reason: null, sent, applied: applied.current, at: of, typed: true };
       // Prose refused with no field to be marked in is marked in the next,
       // as a text refused with a reason is (#1300); a single line shows the

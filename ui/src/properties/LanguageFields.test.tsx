@@ -13,6 +13,7 @@ import { NameInLanguages, TextInLanguages, type OnNameIn } from './LanguageField
 import { ENGLISH_ONLY, LANGUAGES_UNKNOWN } from '../languages/languages';
 import { FIELDS_OF, fileShown } from './keptDraft';
 import { LanguageViewContext, type LanguageSide } from '../languages/languageView';
+import type { TextOutcome } from './textDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -669,44 +670,77 @@ describe('under the language switch (#1454)', () => {
     expect(commit).toHaveBeenLastCalledWith('止まる。', 'ja');
   });
 
-  it('a text typed and left while Move to German is on its way is sent once, and no empty one after it (#1778)', async () => {
-    let on: LanguageSide = 'english';
-    let texts: LangText = { values: [{ lang: 'en', text: 'A' }], shown: 0 };
-    let revision = 1;
-    let moved!: (made: number) => void;
-    const onAction = vi.fn(() => new Promise<number>((resolve) => (moved = resolve)));
-    const sent: string[] = [];
-    // Not answered: it waits in the core behind the move.
-    const onCommit = vi.fn((text: string, language: string) => {
-      sent.push(`${language}:${text}`);
-      return new Promise<'applied'>(() => {});
+  describe('a text typed and left while Move to German is on its way (#1778)', () => {
+    /** Asks for the move, sends `typed` one after the other, and draws the move's answer: English emptied, and its field gone for German's. */
+    async function moved(...typed: string[]) {
+      let on: LanguageSide = 'english';
+      let texts: LangText = { values: [{ lang: 'en', text: 'A' }], shown: 0 };
+      let revision = 1;
+      let made!: (revision: number) => void;
+      const onAction = vi.fn(() => new Promise<number>((resolve) => (made = resolve)));
+      const sent: string[] = [];
+      // Each waits in the core behind the move, until the test answers it.
+      const answers: ((answer: TextOutcome) => void)[] = [];
+      const onCommit = vi.fn((text: string, language: string) => {
+        sent.push(`${language}:${text}`);
+        return new Promise<TextOutcome>((resolve) => answers.push(resolve));
+      });
+      const drawn = () => (
+        <LanguageViewContext.Provider value={{ on, choose: (side) => ((on = side), root.render(drawn())), replacing: null, replace: () => {} }}>
+          <div {...{ [FIELDS_OF]: 'element G1' }}>
+            <TextInLanguages label="Description" texts={texts} languages={GERMAN} t={en} of={revision} onCommit={onCommit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
+          </div>
+        </LanguageViewContext.Provider>
+      );
+      await act(async () => root.render(drawn()));
+      const trigger = host.querySelector<HTMLElement>('.datum-field-label-action')!;
+      await act(async () => trigger.click());
+      const move = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === 'Move to German')!;
+      await act(async () => move.click());
+      expect(onAction).toHaveBeenCalledOnce();
+      for (const text of typed) {
+        await type(testid('statement')!, text);
+        await leave(testid('statement')!);
+      }
+      texts = { values: [{ lang: 'de', text: 'A' }], shown: 0 };
+      revision = 2;
+      await act(async () => {
+        made(2);
+        root.render(drawn());
+      });
+      expect(testid('statement')).toBeNull();
+      expect(value('statement-second')).toBe('A');
+      return {
+        sent,
+        answer: (at: number, answer: TextOutcome) => act(async () => answers[at]!(answer)),
+        english: () => act(async () => ((on = 'english'), root.render(drawn()))),
+      };
+    }
+
+    it('is sent once, and no empty one after it', async () => {
+      const { sent } = await moved('New English');
+      expect(sent).toEqual(['en:New English']);
     });
-    const drawn = () => (
-      <LanguageViewContext.Provider value={{ on, choose: (side) => ((on = side), root.render(drawn())), replacing: null, replace: () => {} }}>
-        <div {...{ [FIELDS_OF]: 'element G1' }}>
-          <TextInLanguages label="Description" texts={texts} languages={GERMAN} t={en} of={revision} onCommit={onCommit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
-        </div>
-      </LanguageViewContext.Provider>
-    );
-    await act(async () => root.render(drawn()));
-    const trigger = host.querySelector<HTMLElement>('.datum-field-label-action')!;
-    await act(async () => trigger.click());
-    const move = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === 'Move to German')!;
-    await act(async () => move.click());
-    expect(onAction).toHaveBeenCalledOnce();
-    await type(testid('statement')!, 'New English');
-    await leave(testid('statement')!);
-    expect(sent).toEqual(['en:New English']);
-    // The move's answer: English emptied, and its field gone for German's.
-    texts = { values: [{ lang: 'de', text: 'A' }], shown: 0 };
-    revision = 2;
-    await act(async () => {
-      moved(2);
-      root.render(drawn());
+
+    it('refused once its field is gone, is there and marked when English is shown again', async () => {
+      const { sent, answer, english } = await moved('New English');
+      await answer(0, 'refused');
+      await english();
+      expect(value('statement')).toBe('New English');
+      expect(testid('statement')!.getAttribute('aria-invalid')).toBe('true');
+      expect(sent).toEqual(['en:New English']);
     });
-    expect(testid('statement')).toBeNull();
-    expect(value('statement-second')).toBe('A');
-    expect(sent).toEqual(['en:New English']);
+
+    it('two of them, the last refused first, is the last, marked, whatever becomes of the first', async () => {
+      const { sent, answer, english } = await moved('First', 'Second');
+      await answer(1, 'refused');
+      await english();
+      expect(value('statement')).toBe('Second');
+      await answer(0, 'applied');
+      expect(value('statement')).toBe('Second');
+      expect(testid('statement')!.getAttribute('aria-invalid')).toBe('true');
+      expect(sent).toEqual(['en:First', 'en:Second']);
+    });
   });
 
   it('shows the other language’s text read only where this one has none, and says its language', () => {
