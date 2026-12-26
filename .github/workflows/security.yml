@@ -95,14 +95,14 @@ jobs:
         with:
           tool: osv-scanner@2.7.1
       # The lockfiles only: nothing is installed or fetched, and only package
-      # names and versions go to osv.dev.
+      # names and versions go to osv.dev. fuzz/own.lock is read as a Cargo.lock.
       - name: Scan the lockfiles
         run: |
           code=0
           osv-scanner scan source --config osv-scanner.toml \
-            -L Cargo.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml || code=$?
+            -L Cargo.lock -L Cargo.lock:fuzz/own.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml || code=$?
           osv-scanner scan source --config osv-scanner.toml \
-            -L Cargo.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml \
+            -L Cargo.lock -L Cargo.lock:fuzz/own.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml \
             --format sarif --output-file osv.sarif > /dev/null || true
           exit "$code"
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -110,6 +110,11 @@ jobs:
         with:
           sarif_file: osv.sarif
           category: osv-scanner
+      # Here, as the fuzz jobs are not required for a merge: Cargo fetches the
+      # crates to say which it takes, and builds none.
+      - name: The fuzz targets take only the versions locked
+        if: success() || failure()
+        run: sh fuzz/seed.sh && node ui/scripts/new-versions.mjs fuzz
       # And that each npm package is the one the registry signed, DATUM's built
       # by DATUM's repository (#1686). Run when the scan fails too.
       - if: success() || failure()
@@ -204,6 +209,13 @@ jobs:
       - name: The actions' pinned commits
         if: success() || failure()
         run: python3 -I .github/scripts/action_pins.py
+      # And no action, tool a workflow installs, or package of the website's
+      # build is in its first week (#1712).
+      - name: No action or tool in its first week
+        if: success() || failure()
+        run: python3 -I .github/scripts/new_tools.py
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Nothing in the repository's files is hidden from a reader (RL8). -I: a
       # file beside the script cannot stand in for a module of Python's.
       - name: No hidden or look-alike characters
@@ -246,6 +258,8 @@ jobs:
           toolchain: nightly-2026-11-25
       - run: cargo install cargo-fuzz --locked --version 0.13.2
       - run: sh fuzz/seed.sh
+      - name: Only the versions locked
+        run: node ui/scripts/new-versions.mjs fuzz
       - name: The seeds (cargo test)
         working-directory: fuzz
         run: cargo test
@@ -295,6 +309,8 @@ jobs:
       - run: cargo install cargo-fuzz --locked --version 0.13.2
       # The workspace's Cargo.lock, and the seeds.
       - run: sh fuzz/seed.sh
+      - name: Only the versions locked
+        run: node ui/scripts/new-versions.mjs fuzz
       - name: Build the target
         working-directory: fuzz
         run: cargo fuzz build "$TARGET"

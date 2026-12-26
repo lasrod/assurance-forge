@@ -6,8 +6,8 @@
 #
 #   sh fuzz/seed.sh && cd fuzz && cargo fuzz run <target> corpus/<target> -- -max_total_time=60
 #
-# seed.sh copies the workspace's Cargo.lock here first: the versions fuzzed
-# are those that ship. `cargo test` here runs the seeds through each target.
+# seed.sh makes the Cargo.lock here from the workspace's and own.lock: the
+# versions fuzzed are those that ship. `cargo test` here runs the seeds through each target.
 #
 # The weekly Security workflow runs each for a fixed time on Linux. An input
 # that once failed is kept as a regular test in the crate it belongs to.
