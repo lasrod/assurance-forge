@@ -3557,6 +3557,9 @@ fn made_again(
         theirs.extend(reach(record, case, case_view, now.document(), &now_view));
         // A line's description is of all its premises (W109): written for
         // others than it has now, a premise the user added or took away.
+        // And it is the line's own: changed since, the relationship itself
+        // is touched, which `reach` says only where the proposal gives the
+        // line no other premise (#1751).
         if let af_session::Command::SetText {
             element,
             field: af_gsn::commands::TextField::Statement,
@@ -3568,7 +3571,7 @@ fn made_again(
                     .iter()
                     .filter(|line| {
                         line.strip_prefix(element.as_str())
-                            .is_some_and(|ends| ends.starts_with(' '))
+                            .is_some_and(|ends| ends.is_empty() || ends.starts_with(' '))
                     })
                     .cloned(),
             );

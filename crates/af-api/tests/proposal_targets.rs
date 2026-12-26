@@ -404,3 +404,38 @@ fn issue_1750_the_review_says_which_text_goes_or_changes() {
     remove_first_description(&mut core);
     assert_eq!(replaced(&core), said);
 }
+
+// ----- #1751 -----
+
+/// The relationship of the lines from S1, one for them all.
+const LINE: &str = "I1";
+
+fn text_of(core: &Core, line: &str) -> String {
+    let line = core.relationship(line).expect("a line");
+    let first = line.description_texts.values.into_iter().next();
+    first.map(|value| value.text).unwrap_or_default()
+}
+
+#[test]
+fn issue_1751_a_lines_description_edited_since_is_not_written_over() {
+    let mut core = opened("prechecks");
+    done(core.set_text(LINE, TextField::Statement, "Before."));
+    let mut commands = goal("S1", "One more part.");
+    let described = says(LINE, "The agent's.")[0].clone();
+    commands.as_array_mut().expect("a list").push(described);
+    let (id, _) = propose(&mut core, &commands, None);
+    let (only_adds, _) = propose(&mut core, &goal("S1", "Another part."), None);
+    done(core.set_text(LINE, TextField::Statement, "The user's."));
+    assert_eq!(
+        held(&core, &id),
+        (
+            "AF-REVIEW-030".to_owned(),
+            vec![id.clone(), LINE.to_owned()]
+        )
+    );
+    let accepted = core.accept_proposal(&id, None, None, AT);
+    assert!(matches!(accepted, EditResult::Refused { .. }));
+    assert_eq!(text_of(&core, LINE), "The user's.");
+    // One that adds there and says nothing of the line is current still.
+    assert_eq!(of(&core, &only_adds).state, ProposalState::Current);
+}
