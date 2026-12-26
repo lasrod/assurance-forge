@@ -262,7 +262,15 @@ pub struct Matcher {
     sorted: Vec<Sorted>,
     /// Where in `sorted` the texts that start with a character are: only
     /// those can start at a place (H5 of `docs/roadmap/responsiveness.md`).
-    by_first: HashMap<char, Range<usize>>,
+    by_first: HashMap<char, Starts>,
+}
+
+/// The texts of [`Matcher::sorted`] that start with one character.
+#[derive(Clone, Debug)]
+struct Starts {
+    places: Range<usize>,
+    /// Whether one of them is found anywhere ([`Rule::Substring`]).
+    anywhere: bool,
 }
 
 /// A text of [`Matcher::sorted`].
@@ -272,6 +280,15 @@ struct Sorted {
     term: usize,
     /// The longest other text it starts with, by its place in `sorted`.
     within: Option<usize>,
+    /// How many texts it starts with.
+    depth: usize,
+    /// One it starts with, further on than `within`: with it, the longest
+    /// no longer than a length is found in a few steps.
+    far: Option<usize>,
+    /// The longest it starts with that is used where it stands in this
+    /// text, at the start of a word (L3). For whole words alone: a text with
+    /// one found anywhere in it is found anywhere too.
+    fits: Option<usize>,
 }
 
 /// How a term's text is found (L3).
@@ -324,7 +341,7 @@ impl Matcher {
         order.sort_by(|a, b| terms[*a].0.cmp(&terms[*b].0));
         order.dedup_by(|a, b| terms[*a].0 == terms[*b].0);
         let mut sorted: Vec<Sorted> = Vec::with_capacity(order.len());
-        let mut by_first: HashMap<char, Range<usize>> = HashMap::new();
+        let mut by_first: HashMap<char, Starts> = HashMap::new();
         for (at, term) in order.into_iter().enumerate() {
             let value = terms[term].0.as_str();
             // What it starts with is the text before it, or one that starts
@@ -335,9 +352,43 @@ impl Matcher {
             {
                 within = sorted[before].within;
             }
-            sorted.push(Sorted { term, within });
+            let substring = terms[term].2 == Rule::Substring;
+            sorted.push(match within {
+                None => Sorted {
+                    term,
+                    within,
+                    depth: 0,
+                    far: None,
+                    fits: None,
+                },
+                Some(before) => {
+                    let near = sorted[before];
+                    let next = value[terms[near.term].0.len()..].chars().next();
+                    let depth = |at: Option<usize>| at.map_or(0, |at| sorted[at].depth);
+                    let further = near.far.and_then(|far| sorted[far].far);
+                    // Two jumps of one length become one of both.
+                    let even = near.far.is_some()
+                        && near.depth - depth(near.far) == depth(near.far) - depth(further);
+                    Sorted {
+                        term,
+                        within,
+                        depth: near.depth + 1,
+                        far: if even { further } else { within },
+                        fits: if !next.is_some_and(is_word) {
+                            within
+                        } else {
+                            near.fits
+                        },
+                    }
+                }
+            });
             if let Some(first) = value.chars().next() {
-                by_first.entry(first).or_insert(at..at).end = at + 1;
+                let starts = by_first.entry(first).or_insert(Starts {
+                    places: at..at,
+                    anywhere: false,
+                });
+                starts.places.end = at + 1;
+                starts.anywhere |= substring;
             }
         }
         Self {
@@ -347,33 +398,49 @@ impl Matcher {
         }
     }
 
-    /// The terms whose text `rest` starts with, the longest first.
-    fn starting<'m>(
-        &'m self,
-        rest: &str,
-    ) -> impl Iterator<Item = &'m (String, Arc<str>, Rule)> + use<'m> {
+    /// The term used at the place `at` of `text` (L3): the longest whose
+    /// text is there, at word boundaries where its rule asks them. No term is
+    /// tried but it: a glossary may hold very many that each start the next.
+    fn used(&self, text: &str, at: usize) -> Option<&(String, Arc<str>, Rule)> {
+        let rest = &text[at..];
+        let starts = self.by_first.get(&rest.chars().next()?)?;
+        let within_word = text[..at].chars().next_back().is_some_and(is_word);
+        if within_word && !starts.anywhere {
+            return None;
+        }
         // The last text not after `rest` starts with every text that `rest`
         // starts with: each stands between the two.
-        let last = rest
-            .chars()
-            .next()
-            .and_then(|first| self.by_first.get(&first))
-            .and_then(|range| {
-                let upto = self.sorted[range.clone()]
-                    .partition_point(|each| self.terms[each.term].0.as_str() <= rest);
-                (range.start + upto).checked_sub(1)
-            });
-        let shared = last.map_or(0, |last| {
-            let value = &self.terms[self.sorted[last].term].0;
-            value
-                .bytes()
-                .zip(rest.bytes())
-                .take_while(|(a, b)| a == b)
-                .count()
-        });
-        std::iter::successors(last, |at| self.sorted[*at].within)
-            .map(|at| &self.terms[self.sorted[at].term])
-            .filter(move |(value, _, _)| value.len() <= shared)
+        let places = starts.places.clone();
+        let upto = self.sorted[places.clone()].partition_point(|each| self.text(each) <= rest);
+        let last = (places.start + upto).checked_sub(1)?;
+        if last < places.start {
+            return None;
+        }
+        // The longest of them that `rest` holds whole.
+        let shared = shared(self.text(&self.sorted[last]), rest);
+        let holds = |at: &usize| self.text(&self.sorted[*at]).len() <= shared;
+        let mut longest = Some(last);
+        while let Some(at) = longest.filter(|at| !holds(at)) {
+            let each = &self.sorted[at];
+            longest = each.far.filter(|far| !holds(far)).or(each.within);
+        }
+        let longest = longest?;
+        let each = &self.sorted[longest];
+        let (value, _, rule) = &self.terms[each.term];
+        let followed = || rest[value.len()..].chars().next().is_some_and(is_word);
+        let used = match rule {
+            Rule::Substring => Some(longest),
+            // What it starts with is of whole words as well.
+            Rule::Words if within_word => None,
+            Rule::Words if !followed() => Some(longest),
+            // Each shorter one is followed in `rest` as in this one's text.
+            Rule::Words => each.fits,
+        };
+        used.map(|used| &self.terms[self.sorted[used].term])
+    }
+
+    fn text(&self, each: &Sorted) -> &str {
+        &self.terms[each.term].0
     }
 
     /// Where `text` uses a term (L3): exactly as written, case-sensitive, the
@@ -383,18 +450,17 @@ impl Matcher {
         let mut at = 0;
         while at < text.len() {
             let rest = &text[at..];
-            let here = |(value, _, rule): &&(String, Arc<str>, Rule)| {
-                rest.starts_with(value.as_str())
-                    && (*rule == Rule::Substring || at_word_bounds(text, at, at + value.len()))
-            };
             #[cfg(test)]
             let hit = if reference::searching() {
-                self.terms.iter().find(here)
+                self.terms.iter().find(|(value, _, rule)| {
+                    rest.starts_with(value.as_str())
+                        && (*rule == Rule::Substring || at_word_bounds(text, at, at + value.len()))
+                })
             } else {
-                self.starting(rest).find(here)
+                self.used(text, at)
             };
             #[cfg(not(test))]
-            let hit = self.starting(rest).find(here);
+            let hit = self.used(text, at);
             match hit {
                 Some((value, id, _)) => {
                     found.push(Occurrence {
@@ -436,9 +502,31 @@ pub(crate) mod reference {
     }
 }
 
+/// How many bytes `a` and `b` start alike with.
+fn shared(a: &str, b: &str) -> usize {
+    const PART: usize = 64;
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    // In parts, which are compared at once.
+    let parts = a
+        .as_chunks::<PART>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<PART>().0)
+        .take_while(|(a, b)| a == b)
+        .count()
+        * PART;
+    parts
+        + a[parts..]
+            .iter()
+            .zip(&b[parts..])
+            .take_while(|(a, b)| a == b)
+            .count()
+}
+
 /// Whether the bytes `start..end` of `text` stand at word boundaries: the
 /// characters on either side, if any, are not letters or digits, Han,
 /// hiragana and katakana counting as neither (L3).
+#[cfg(test)]
 fn at_word_bounds(text: &str, start: usize, end: usize) -> bool {
     let before = text[..start].chars().next_back();
     let after = text[end..].chars().next();
@@ -691,6 +779,48 @@ mod tests {
             assert_eq!(indexed, reference::with(|| made.find(text)), "{text}");
         }
         assert!(found > 100, "setup: {found} uses found");
+    }
+
+    /// Every glossary of texts that start one another, in Latin letters and
+    /// kana, finds in every text what trying each term finds: the links
+    /// between the terms leave out none that is used, and find no other.
+    #[test]
+    fn h5_terms_that_start_one_another_are_matched_as_each_tried() {
+        let mut state = 1_u64;
+        let mut pick = |of: usize| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            usize::try_from(state >> 33).unwrap_or_default() % of
+        };
+        let mut found = 0;
+        for round in 0..3000 {
+            let letters = [["a", "b", " "], ["a", "あ", " "], ["a", "a", "a "]][round % 3];
+            let mut word =
+                |most: usize| -> String { (0..=pick(most)).map(|_| letters[pick(3)]).collect() };
+            let long = word(40);
+            let mut texts: Vec<String> = (0..8).map(|_| word(6)).collect();
+            texts.extend((1..=long.len()).filter_map(|end| long.get(..end).map(str::to_owned)));
+            let ids: Vec<String> = (0..texts.len()).map(|at| format!("t{at}")).collect();
+            let pairs: Vec<(&str, &str)> = ids
+                .iter()
+                .zip(&texts)
+                // Some left out, so that the links pass over lengths.
+                .filter(|_| word(1).len() == 1)
+                .map(|(id, text)| (id.as_str(), text.as_str()))
+                .collect();
+            let made = matcher(&pairs);
+            for text in [long.clone(), format!("{}{long}", word(5)), word(60)] {
+                let indexed = made.find(&text);
+                found += indexed.len();
+                assert_eq!(
+                    indexed,
+                    reference::with(|| made.find(&text)),
+                    "{pairs:?}: {text}"
+                );
+            }
+        }
+        assert!(found > 10_000, "setup: {found} uses found");
     }
 
     #[test]

@@ -267,7 +267,9 @@ test seen to fail.
 - **H5, the matching.** The matcher tried every term at every character:
   it then tried only the terms that start with the character there, in the
   same order; since 26 December 2026 it looks the place up among them, as
-  a pattern's parameters all start with `{`. A diagram's term marks made a shaper (five faces parsed) for
+  a pattern's parameters all start with `{`, and goes from one to the
+  longest it starts with that can be used there, as terms may each start
+  the next. A diagram's term marks made a shaper (five faces parsed) for
   each node and measured every mark again at every edit: one `TermMarker`
   a diagram, and the widths kept by text, size and font until the cache is
   dropped. One matcher shared by the term uses, the marks and the
