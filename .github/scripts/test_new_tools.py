@@ -146,19 +146,41 @@ class Workflows(unittest.TestCase):
 class Compilers(unittest.TestCase):
     USE = f"      - uses: dtolnay/rust-toolchain@{COMMIT} # master\n"
 
+    STEP = "".join(f"        {line}  # why\n" for line in new.DECLARED_BY)
+
     def test_the_compilers_of_a_workflow_are_read(self):
         text = self.USE + "        with:\n          toolchain: nightly-2026-11-25\n          targets: x\n"
         self.assertEqual(new.compilers(text), ({"nightly-2026-11-25"}, []))
-        text = f"          {new.DECLARED_BY}\n" + self.USE + f"        # why\n        with:\n          toolchain: {new.DECLARED}\n"
+        text = self.STEP + self.USE + f"        # why\n        with:\n          toolchain: {new.DECLARED}\n"
         self.assertEqual(new.compilers(text), (set(), []))
         self.assertEqual(new.compilers(f"      - uses: Swatinem/rust-cache@{COMMIT} # v2\n"), (set(), []))
 
     def test_the_declared_version_is_read_from_a_manifest(self):
         step = self.USE + f"        with:\n          toolchain: {new.DECLARED}\n"
-        for before in ["", "          version=stable\n", f"          {new.DECLARED_BY}\n          version=stable\n"]:
+        self.assertEqual(new.compilers(self.STEP + step), (set(), []))
+        # Another value, another output, another step between, and another job.
+        for before in [
+            "",
+            "          version=stable\n",
+            self.STEP.replace(new.DECLARED_BY[3], "version=stable"),
+            self.STEP.replace(new.DECLARED_BY[5], 'echo "version=stable" >> "$GITHUB_OUTPUT"'),
+            self.STEP + '          echo "version=stable" >> "$GITHUB_OUTPUT"\n',
+            self.STEP + "  another:\n    steps:\n",
+        ]:
             with self.subTest(before):
-                self.assertEqual(len(new.compilers(before + step)[1]), 1)
+                self.assertTrue(new.compilers(before + step)[1])
         self.assertEqual(len(new.compilers('          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"\n')[1]), 1)
+        self.assertEqual(len(new.compilers(self.STEP + step + '          echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"\n')[1]), 1)
+        self.assertEqual(new.compilers("            manifest: crates/a/Cargo.toml\n" + self.STEP + step)[1], [])
+        self.assertEqual(len(new.compilers("            manifest: other.txt\n" + self.STEP + step)[1]), 1)
+
+    def test_a_step_that_writes_the_file_rustup_reads_is_refused(self):
+        for step in ["echo nightly > rust-toolchain", "cp fuzz/rust-toolchain.toml .", "git diff --exit-code -- a; echo stable > rust-toolchain"]:
+            with self.subTest(step):
+                self.assertEqual(len(new.compilers(f"      - run: {step}\n")[1]), 1)
+        for line in ["      - rust-toolchain.toml\n", "        run: git diff --exit-code -- Cargo.lock rust-toolchain.toml\n", "      - run: cargo test   # by rust-toolchain.toml\n"]:
+            with self.subTest(line):
+                self.assertEqual(new.compilers(line), (set(), []))
 
     def test_another_action_that_installs_a_compiler_is_refused(self):
         for text in [
@@ -204,6 +226,9 @@ class Compilers(unittest.TestCase):
             "rustup.exe update",
             "rustup-init -y",
             "cargo +stable build",
+            "cargo +$VERSION build",
+            "cargo +${{ matrix.rust }} build",
+            'cargo "+${VERSION}" build',
             "cargo  +stable build",
             'cargo "+stable" build',
             "~/.cargo/bin/cargo +stable build",
@@ -244,6 +269,9 @@ class Compilers(unittest.TestCase):
             ("a/rust-toolchain.toml", '[toolchain]\nchannel = "1.100"\n'),
             ("a/Cargo.toml", '[package]\nrust-version = "stable"\n'),
             ("a/Cargo.toml", "[package]\nrust-version = 1.88\n"),
+            # Read otherwise by CI, which reads the line.
+            ("a/Cargo.toml", "[package]\nrust-version = '1.88'\n"),
+            ("a/Cargo.toml", '[package]\nrust-version = "1.88"\n[package.metadata.ci]\nrust-version = "1.101.0"\n'),
         ]:
             with self.subTest(path=path, text=text):
                 files = {"rust-toolchain.toml": good, path: text}
@@ -251,30 +279,42 @@ class Compilers(unittest.TestCase):
         self.assertEqual(len(new.repository_compilers([], None)[1]), 1)
 
     def test_a_compiler_is_as_old_as_rusts_own_list_says(self):
-        def rust(version, asked, said="1.101.0 (4fe83d837 2026-12-22)"):
+        def rust(version, asked, now, said="1.101.0 (4fe83d837 2026-12-22)", date="2026-12-24"):
             def ask(url):
                 self.assertEqual(url, f"https://static.rust-lang.org/dist/{asked}.toml")
-                return f'manifest-version = "2"\ndate = "2026-12-24"\n[pkg.rustc]\nversion = "{said}"\n'
+                return f'manifest-version = "2"\ndate = "{date}"\n[pkg.rustc]\nversion = "{said}"\n'
 
-            return new.rust_times(version, ask)
+            return new.rust_problem(version, now, ask)
 
-        times = rust("1.101.0", "channel-rust-1.101.0")
-        self.assertIn("1.5 days ago", new.too_new(times, NOW))
-        self.assertIn("days ago", new.too_new(times, datetime(2026, 12, 31, 14, tzinfo=timezone.utc)))
-        self.assertIsNone(new.too_new(times, datetime(2027, 1, 1, tzinfo=timezone.utc)))
-        rust("1.101", "channel-rust-1.101")
-        rust("nightly-2026-12-24", "2026-12-24/channel-rust-nightly", "1.103.0-nightly (x)")
+        def at(*when):
+            return datetime(*when, tzinfo=timezone.utc)
+
+        nightly = ("nightly-2026-12-24", "2026-12-24/channel-rust-nightly")
+        for version, asked, said in [("1.101.0", "channel-rust-1.101.0", "1.101.0 (x)"), ("1.101", "channel-rust-1.101", "1.101.0 (x)"), (*nightly, "1.103.0-nightly (x)")]:
+            with self.subTest(version):
+                # The day itself too: a repair may be taken on it.
+                for now in [at(2026, 12, 24), at(2026, 12, 24, 12), at(2026, 12, 31, 23, 59, 59)]:
+                    self.assertIsInstance(rust(version, asked, now, said), new.Young)
+                self.assertIsNone(rust(version, asked, at(2027, 1, 1), said))
+                early = rust(version, asked, at(2026, 12, 23, 23), said)
+                self.assertIn("still to come", early)
+                self.assertNotIsInstance(early, new.Young)
         for version in ["1.100.0", "1.10", "1.101.1"]:
             with self.assertRaises(ValueError):
-                rust(version, f"channel-rust-{version}")
+                rust(version, f"channel-rust-{version}", at(2027, 1, 1))
+        for instead in [{"said": "1.101.0 (x)"}, {"said": "1.103.0-nightly (x)", "date": "2026-11-25"}, {"said": "1.103.0-beta.1 (x)"}]:
+            with self.subTest(instead), self.assertRaises(ValueError):
+                rust(*nightly, at(2027, 1, 1), **instead)
 
 
 class Whole(unittest.TestCase):
     """What main() does with what the rest says, the network left out."""
 
     def said(self, **instead):
-        old = {name: mock.Mock(return_value=[OLD]) for name in ["cargo_times", "release_times", "python_times", "rust_times"]}
-        old |= {"action_problem": mock.Mock(return_value=None), "not_known": mock.Mock(return_value=None)}
+        old = {name: mock.Mock(return_value=[OLD]) for name in ["cargo_times", "release_times", "python_times"]}
+        old |= {name: mock.Mock(return_value=None) for name in ["action_problem", "not_known", "rust_problem"]}
+        # Not those of the file: a repair listed there is for the real run.
+        old["exceptions"] = mock.Mock(return_value=set())
         out = io.StringIO()
         with mock.patch.multiple(new, **(old | instead)), contextlib.redirect_stdout(out):
             code = new.main()
@@ -285,14 +325,21 @@ class Whole(unittest.TestCase):
         self.assertEqual(code, 0, said)
 
     def test_the_age_of_each_compiler_is_asked(self):
-        code, said = self.said(rust_times=lambda version: [f"{datetime.now(timezone.utc):%Y-%m-%dT00:00:00Z}"])
+        young = {"rust_problem": lambda version, now: new.Young("too young")}
+        code, said = self.said(**young)
         self.assertEqual(code, 1)
         pinned = new.pinned_compiler((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))
         nightly = new.pinned_compiler((ROOT / "fuzz/rust-toolchain.toml").read_text(encoding="utf-8"))
         for version in [pinned, nightly, "1.88", "1.90"]:
-            self.assertIn(f"rust:{version}: published", said)
+            self.assertIn(f"rust:{version}: too young", said)
         # And one that a workflow alone names.
-        self.assertIn("rust:1.2.3: published", self.said(compilers=lambda text: ({"1.2.3"}, []), rust_times=lambda version: [f"{datetime.now(timezone.utc):%Y-%m-%dT00:00:00Z}"])[1])
+        self.assertIn("rust:1.2.3: too young", self.said(**young, compilers=lambda text: ({"1.2.3"}, []))[1])
+
+    def test_a_repair_that_is_listed_may_be_young_and_nothing_else(self):
+        only = {"compilers": lambda text: ({"1.2.3"}, []), "exceptions": lambda text: {"rust:1.2.3"}}
+        for why, code in [(new.Young("too young"), 0), ("nobody knows", 1)]:
+            with self.subTest(why):
+                self.assertEqual(self.said(**only, rust_problem=lambda version, now: why if version == "1.2.3" else None)[0], code)
 
     def test_what_is_refused_is_said(self):
         for name, instead in [("compilers", lambda text: (set(), ["refused so"])), ("fetched", lambda text, workflow: (set(), ["refused so"])), ("repository_compilers", lambda files, read: (set(), ["refused so"]))]:
@@ -444,6 +491,9 @@ class Files(unittest.TestCase):
 
         self.assertEqual(listed(f"action:a/b@{COMMIT}"), {f"action:a/b@{COMMIT}"})
         self.assertEqual(listed("rust:1.101.1", "CVE-2026-0001"), {"rust:1.101.1"})
+        for name in ["1.101", "stable", "nightly"]:  # whatever is newest that day
+            with self.assertRaises(ValueError):
+                listed(f"rust:{name}")
         self.assertEqual(listed("cargo:tokio@1.55.1"), set())  # new-versions.mjs's
         with self.assertRaises(ValueError):
             listed("pypi:one@1.0", "because")

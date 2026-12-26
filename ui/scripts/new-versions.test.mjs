@@ -181,6 +181,7 @@ test('a repair of an action, a tool or a Python package may be listed too', () =
     assert.deepEqual([...exceptions(JSON.stringify([{ version, repairs: 'CVE-2026-0001' }]))], [version]);
     assert.throws(() => exceptions(JSON.stringify([{ version, repairs: 'new' }])));
   }
+  for (const version of ['rust:1.101', 'rust:stable']) assert.throws(() => exceptions(JSON.stringify([{ version, repairs: 'CVE-2026-0001' }])));
   assert.throws(() => exceptions(JSON.stringify([{ version: 'action:owner@v1', repairs: 'CVE-2026-0001' }])));
   // A version may be moved to another commit.
   assert.throws(() => exceptions(JSON.stringify([{ version: 'action:owner/name@v1.2.3', repairs: 'CVE-2026-0001' }])));
