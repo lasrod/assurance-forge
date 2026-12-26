@@ -1892,7 +1892,7 @@ fn a_report_numbered_near_the_largest_or_not_as_ids_are_is_refused() {
             "-5".to_owned(),
             " 5".to_owned(),
             "5a".to_owned(),
-            "５".to_owned(),
+            "\u{FF15}".to_owned(),
             String::new(),
         ] {
             let id = format!("{prefix}{number}");

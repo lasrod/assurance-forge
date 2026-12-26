@@ -219,7 +219,7 @@ fn case(shape: &str, n: usize) -> Option<String> {
         "full" => {
             // Kana is compared at each character, not at each word.
             let text = "あ".repeat(af_terms::TERM_LOOKED_FOR_MAX - 1);
-            let ends = ('㐀'..).take(n).map(|end| format!("{text}{end}"));
+            let ends = ('\u{3400}'..).take(n).map(|end| format!("{text}{end}"));
             return Some(glossary(ends, &"あ".repeat(330_000)));
         }
         _ => {}
