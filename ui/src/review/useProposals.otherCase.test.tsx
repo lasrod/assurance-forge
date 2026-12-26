@@ -79,6 +79,10 @@ const core = {
     await waited('review');
     return review;
   },
+  startProposal: async () => {
+    say('start');
+    return showing('P9');
+  },
   openProposal: async (id: string) => {
     say(`open ${id}`);
     return showing(id);
@@ -146,6 +150,7 @@ const each = (id: string, pattern: object | null = null) => ({ id, answers: null
 const review = { open: null, findings: [], proposals: [each('P1'), each('P2'), each('P3', { name: 'A pattern' })] } as unknown as Review;
 
 const setSelected = vi.fn();
+const showNode = vi.fn();
 let root: Root;
 let doc: CaseDocument;
 let hook: ReturnType<typeof useProposals>;
@@ -164,7 +169,7 @@ function Page() {
     named: null,
     termName: (() => null) as never,
     setSelected,
-    showNode: () => undefined,
+    showNode,
     guardSettled: (then) => then(),
     followEdit: () => undefined,
     t: (key) => key,
@@ -201,6 +206,7 @@ const toTheOther = () => told.filter((each) => each.startsWith('other'));
 
 beforeEach(async () => {
   setSelected.mockClear();
+  showNode.mockClear();
   revision = 1;
   proposal = null;
   waits = null;
@@ -260,11 +266,12 @@ it('does not reject those built on it in the case opened after the first', async
 
 it('does not show in the case opened the proposal chosen in the one before', async () => {
   await preview('P1');
-  await overtaken('diagram', () => hook.proposalActions.preview('P2', null));
+  await overtaken('diagram', () => hook.proposalActions.preview('P2', 'G2'));
   expect(told).toEqual(['first.sacm: close']);
   await open('first.sacm');
-  await overtaken('history', () => hook.proposalActions.preview('P2', null));
+  await overtaken('history', () => hook.proposalActions.preview('P2', 'G2'));
   expect(toTheOther()).toEqual([]);
+  expect(showNode).not.toHaveBeenCalled();
 });
 
 it('does not reopen a decided proposal in the case opened meanwhile', async () => {
@@ -431,8 +438,105 @@ it('a proposal decided twice while another file may be opening is decided once, 
     told = [];
     await act(async () => first());
     await settle();
-    expect(told[0]).toBe(`${held}: ${made}`);
+    expect(told.filter((each) => !each.includes('open pattern'))).toEqual([`first.sacm: ${made}`]);
   }
+});
+
+for (const [what, begun] of [
+  ['a preview', () => void hook.proposalActions.preview('P1', null)],
+  ['an accept', () => void hook.proposalActions.acceptNow('P1')],
+] as const) {
+  it(`${what} never drawn in one case holds up no preview in the next`, async () => {
+    waits = { call: 'diagram', until: new Promise(() => undefined) };
+    await act(async () => begun());
+    await settle();
+    expect(waits).toBeNull();
+    await open('other.sacm');
+    await preview('P2');
+  });
+}
+
+it('a preview of one case drawn late does not take over one asked in the next', async () => {
+  let answer: () => void = () => undefined;
+  waits = { call: 'diagram', until: new Promise((resolve) => (answer = resolve)) };
+  await act(async () => void hook.proposalActions.preview('P1', null));
+  await settle();
+  await open('other.sacm');
+  told = [];
+  await act(async () => {
+    void hook.proposalActions.preview('P2', null);
+    answer();
+  });
+  await settle();
+  expect(told).toEqual(['other.sacm: open P2']);
+});
+
+it('a node wanted of a proposal never drawn is not shown in the next case', async () => {
+  waits = { call: 'diagram', until: new Promise(() => undefined) };
+  await act(async () => void hook.proposalActions.preview('P9', 'G7'));
+  await settle();
+  await open('other.sacm');
+  await act(async () => hook.startProposal(null, null));
+  await settle();
+  expect(hook.proposalOpen).toBe('P9');
+  expect(showNode).not.toHaveBeenCalled();
+});
+
+it('an undo of a decision never answered in one case leaves the next case its own', async () => {
+  const decided = () => act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+  /** Undoes the decision, its closing not drawn until answered. */
+  const undoing = async () => {
+    let answer: () => void = () => undefined;
+    waits = { call: 'diagram', until: new Promise((resolve) => (answer = resolve)) };
+    await act(async () => void hook.undoDecision());
+    await settle();
+    return () => act(async () => answer());
+  };
+  await decided();
+  await settle();
+  const first = await undoing();
+  await open('other.sacm');
+  await decided();
+  await settle();
+  told = [];
+  await undoing();
+  expect(told).toEqual(['other.sacm: close']);
+  // The first one's end leaves the second one's still on its way.
+  await first();
+  await settle();
+  let again: boolean | null = null;
+  await act(async () => void hook.undoDecision().then((said) => (again = said)));
+  expect(again).toBe(true);
+});
+
+it('a preview asked for and replaced before it is begun closes and shows nothing', async () => {
+  await preview('P1');
+  told = [];
+  showNode.mockClear();
+  let answer: () => void = () => undefined;
+  waits = { call: 'history', until: new Promise((resolve) => (answer = resolve)) };
+  await act(async () => void hook.proposalActions.preview('P2', 'G2'));
+  await act(async () => void hook.proposalActions.preview('P1', 'G1'));
+  await act(async () => answer());
+  await settle();
+  expect(told).toEqual([]);
+  waits = { call: 'history', until: new Promise((resolve) => (answer = resolve)) };
+  await act(async () => void hook.proposalActions.preview('P1', 'G2'));
+  await act(async () => void hook.proposalActions.preview('P1', 'G1'));
+  await act(async () => answer());
+  await settle();
+  expect(showNode.mock.calls).toEqual([['G1'], ['G1']]);
+});
+
+it('a proposal started in one case and never drawn lets another be started in the next', async () => {
+  waits = { call: 'diagram', until: new Promise(() => undefined) };
+  await act(async () => hook.startProposal(null, null));
+  await settle();
+  await open('other.sacm');
+  told = [];
+  await act(async () => hook.startProposal(null, null));
+  await settle();
+  expect(told).toEqual(['other.sacm: start']);
 });
 
 describe('while the core may be given another file', () => {

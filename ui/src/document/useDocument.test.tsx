@@ -29,13 +29,18 @@ let working: Promise<void> | null;
 let proposal: string | null;
 /** What a save answers, once it has done to the core what it does. */
 let saving: () => SaveResult;
-const keep = vi.fn(async () => ({ result: 'kept' }));
 const discard = vi.fn(async () => undefined);
 /** The copy found when a file opens. */
 let copy: object | null;
+const keep = vi.fn(async (): Promise<{ result: string }> => ({ result: 'kept' }));
+/** What the review was changed to, and whether that is saved. */
+let reviewAt: number;
+let reviewSaved: boolean;
+/** The text sizes the core lays out with. */
+let size: number;
 
 const history = (): History =>
-  ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: false, reviewRevision: 0, rebasing: 0, readOnly: null, pattern: null, proposal }) as unknown as History;
+  ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: !reviewSaved, reviewRevision: reviewAt, rebasing: 0, readOnly: null, pattern: null, proposal }) as unknown as History;
 const answer = async (_name: string, asked: number): Promise<SaveResult> => (asked === revision ? saving() : { result: 'refused', code: 'AF-SAVE-006' });
 /** The list of packages waits for this. */
 let listing: Promise<void> | null = null;
@@ -52,9 +57,17 @@ const made = () => {
   return { result: 'applied', revision, element: null, created: [], changed: [], deleted: [] };
 };
 const setText = vi.fn(async () => made());
+const setStyle = vi.fn(async (style: { size: number }) => void (size = style.size));
+/** The changes of the review given to the core. */
+const marked = vi.fn(async () => {
+  reviewAt += 1;
+  reviewSaved = false;
+  return { result: 'done', revision: reviewAt };
+});
 const undo = vi.fn(async () => made());
 const close = vi.fn(async () => undefined);
 const showing = (id: string | null) => async () => {
+  if (working) await working;
   revision += 1;
   proposal = id;
   return { result: 'shown', revision, proposal };
@@ -87,7 +100,7 @@ const core = {
     if (listing) await listing;
     return [{ id: 'P', name: `at ${revision}` }];
   },
-  problems: async () => ({ revision, reviewRevision: 0 }),
+  problems: async () => ({ revision, reviewRevision: reviewAt }),
   // Behind the open on its way, as the core answers its calls in order.
   history: async () => {
     if (opening) await opening;
@@ -100,7 +113,9 @@ const core = {
   undo,
   openProposal: showing('P1'),
   closeProposal: showing(null),
-  markNothingFound: async () => ({ result: 'done', revision: 1 }),
+  markNothingFound: marked,
+  setStyle,
+  readIn: async () => true,
   save,
   saveAs,
   handedOver: null,
@@ -112,8 +127,8 @@ const start = async () => core;
 
 let root: Root;
 let doc: CaseDocument;
-function Page() {
-  doc = useDocument(start, 'en', 'en');
+function Page({ language = 'en' }: { language?: 'en' | 'ja' }) {
+  doc = useDocument(start, 'en', language);
   return null;
 }
 
@@ -141,6 +156,9 @@ beforeEach(async () => {
   working = null;
   proposal = null;
   copy = null;
+  reviewAt = 0;
+  reviewSaved = true;
+  size = 0;
   saving = () => {
     savedAt = revision;
     return { result: 'saved', revision, name: 'case.sacm' };
@@ -654,4 +672,226 @@ it('no recovery copy is looked for once the file is closed as it opens (#1783)',
   await settle();
   expect(find).not.toHaveBeenCalled();
   listing = null;
+});
+
+describe('what follows an edit, a save or a change of the review (#1767, #1775)', () => {
+  const nothing = () => undefined;
+  const mark = () => act(async () => void doc.changeReview((on) => on.markNothingFound('G1', 'clarity', null, 0)));
+  const kept = () => act(async () => new Promise((resolve) => setTimeout(resolve, RECOVERY_DELAY + 50)));
+
+  it('a recovery copy that got no answer is tried again, and said when that fails too', async () => {
+    keep.mockClear();
+    keep.mockRejectedValueOnce(new Error('ipc')).mockRejectedValueOnce(new Error('ipc'));
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledOnce();
+    expect(doc.state.kind).toBe('undevelopedSet');
+    await kept();
+    expect(keep).toHaveBeenCalledTimes(2);
+    expect(doc.state).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2 * RECOVERY_DELAY)));
+    expect(keep).toHaveBeenCalledTimes(3);
+    expect(keep).toHaveBeenLastCalledWith('case.sacm', 2);
+  });
+
+  for (const [how, change] of [
+    ['the interface’s language', () => root.render(<Page language="ja" />)],
+    ['the case’s language', () => void doc.readIn('ja', nothing)],
+  ] as const) {
+    it(`a save stays known while ${how} waits for its fonts`, async () => {
+      await edit();
+      let arrive: () => void = nothing;
+      faces = new Promise((resolve) => (arrive = resolve));
+      await act(async () => change());
+      await settle();
+      await act(async () => void doc.save(false));
+      await settle();
+      expect(doc.history?.modified).toBe(false);
+      await act(async () => arrive());
+      await settle();
+      expect(doc.history?.modified).toBe(false);
+    });
+  }
+
+  it('a finding made while the diagram is not drawn is kept to recover', async () => {
+    faces = new Promise(nothing);
+    await edit();
+    await kept();
+    keep.mockClear();
+    await mark();
+    await kept();
+    expect(keep).toHaveBeenCalled();
+    expect(doc.history?.reviewModified).toBe(true);
+  });
+
+  it('an agent’s finding filed while the diagram is not drawn is kept to recover', async () => {
+    faces = new Promise(nothing);
+    await edit();
+    await kept();
+    keep.mockClear();
+    await marked();
+    await act(async () => doc.reviewChanged());
+    await kept();
+    expect(keep).toHaveBeenCalled();
+    expect(doc.history?.reviewModified).toBe(true);
+  });
+
+  it('a finding made while the history cannot be read is taken as not saved', async () => {
+    unread = true;
+    await mark();
+    await settle();
+    expect(doc.history?.reviewModified).toBe(true);
+    expect(doc.history?.modified).toBe(false);
+  });
+
+  it('a command given while an undo waits is of the case before it', async () => {
+    await edit();
+    let answered: () => void = nothing;
+    undo.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (answered = resolve));
+      return made();
+    });
+    act(() => doc.undo(nothing));
+    const later = await edit();
+    expect(undeveloped).toHaveBeenCalledOnce();
+    await act(async () => answered());
+    await settle();
+    expect(undeveloped).toHaveBeenLastCalledWith('G1', true, 2);
+    expect(later.now).toBe('refused');
+  });
+
+  it('a change of the review follows the edits asked before it', async () => {
+    let answerFirst: () => void = nothing;
+    working = new Promise((resolve) => (answerFirst = resolve));
+    act(() => {
+      void doc.setUndeveloped('G1', true, 1, 'G1', nothing);
+      void doc.setUndeveloped('G2', true, 1, 'G2', nothing);
+    });
+    await mark();
+    await settle();
+    expect(marked).not.toHaveBeenCalled();
+    working = null;
+    await act(async () => answerFirst());
+    await settle();
+    expect(undeveloped).toHaveBeenCalledTimes(2);
+    expect(marked).toHaveBeenCalledOnce();
+    expect(marked.mock.invocationCallOrder[0]).toBeGreaterThan(undeveloped.mock.invocationCallOrder[1]!);
+  });
+
+  it('a change of the review that waited is known where an open was asked for and cancelled meanwhile', async () => {
+    vi.stubGlobal('fetch', () => new Promise(nothing));
+    await act(async () => doc.openExample());
+    let answerFirst: () => void = nothing;
+    working = new Promise((resolve) => (answerFirst = resolve));
+    act(() => {
+      void doc.setUndeveloped('G1', true, 1, 'G1', nothing);
+      void doc.setUndeveloped('G2', true, 1, 'G2', nothing);
+    });
+    await mark();
+    await act(async () => doc.cancelOpen());
+    await settle();
+    working = null;
+    await act(async () => answerFirst());
+    await settle();
+    expect(marked).toHaveBeenCalledOnce();
+    expect(doc.history?.reviewModified).toBe(true);
+  });
+
+  for (const [how, bytes] of [
+    ['read', async () => new TextEncoder().encode('<other/>').buffer],
+    ['not read', async () => Promise.reject(new Error('gone'))],
+  ] as const) {
+    it(`a file asked for and ${how} after something else was asked for leaves the case open`, async () => {
+      const file = new File(['<other/>'], 'other.sacm');
+      Object.defineProperty(file, 'arrayBuffer', { value: bytes });
+      const asks = vi.fn();
+      close.mockClear();
+      await act(async () => doc.openFile(file, asks, () => false));
+      await settle();
+      expect(doc.fileName).toBe('case.sacm');
+      expect(asks).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(doc.reading).toBe(false);
+    });
+  }
+
+  it('recovery copies that get no answer are said, however steadily the case is changed', async () => {
+    keep.mockClear();
+    keep.mockRejectedValueOnce(new Error('ipc')).mockRejectedValueOnce(new Error('ipc'));
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledOnce();
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledTimes(2);
+    expect(doc.state).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
+  });
+
+  it('a recovery copy is asked for at least twice a minute, however long it gets no answer', async () => {
+    keep.mockClear();
+    keep.mockRejectedValue(new Error('ipc'));
+    vi.useFakeTimers();
+    try {
+      act(() => void doc.setUndeveloped('G1', true, 1, 'G1', nothing));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300_000)));
+      const before = keep.mock.calls.length;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+      expect(keep.mock.calls.length - before).toBe(2);
+    } finally {
+      vi.useRealTimers();
+      keep.mockReset();
+      keep.mockResolvedValue({ result: 'kept' });
+    }
+  });
+
+  it('a change of the review still waiting its turn is not made of the file opened next', async () => {
+    let answerFirst: () => void = nothing;
+    working = new Promise((resolve) => (answerFirst = resolve));
+    act(() => {
+      void doc.setUndeveloped('G1', true, 1, 'G1', nothing);
+      void doc.setUndeveloped('G2', true, 1, 'G2', nothing);
+    });
+    let made: unknown;
+    await act(async () => void doc.changeReview((on) => on.markNothingFound('G1', 'clarity', null, 0)).then((result) => (made = result)));
+    await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
+    await settle();
+    expect(doc.fileName).toBe('other.sacm');
+    await act(async () => answerFirst());
+    await settle();
+    expect(marked).not.toHaveBeenCalled();
+    expect(made).toMatchObject({ result: 'refused' });
+  });
+
+  it('the last text size asked for is the one laid out, however fast it is asked', async () => {
+    const sized = (to: number) => doc.setTextStyle({ size: to } as never);
+    await act(async () => void (await sized(10)));
+    await act(async () => void (await Promise.all([sized(12), sized(10)])));
+    expect(size).toBe(10);
+    // One that failed is tried again.
+    setStyle.mockRejectedValueOnce(new Error('ipc'));
+    await act(async () => void (await sized(14)));
+    expect(size).toBe(10);
+    await act(async () => void (await sized(14)));
+    expect(size).toBe(14);
+  });
+
+  it('text sent as an open is cancelled does not reach the case from the proposal being closed', async () => {
+    await act(async () => void doc.proposal((on) => on.openProposal('P1'), undefined, nothing));
+    await settle();
+    vi.stubGlobal('fetch', () => new Promise(nothing));
+    await act(async () => doc.openExample());
+    let closed: () => void = nothing;
+    working = new Promise((resolve) => (closed = resolve));
+    faces = new Promise(nothing);
+    await act(async () => void doc.proposal((on) => on.closeProposal(0), undefined, nothing));
+    await act(async () => doc.cancelOpen());
+    await act(async () => closed());
+    expect(proposal).toBeNull();
+    const typed = vi.fn();
+    await act(async () => void doc.setText('G1', 'statement', 'new', 'goal', nothing).then(typed));
+    await settle();
+    expect(setText).not.toHaveBeenCalled();
+    expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
+  });
 });

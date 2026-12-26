@@ -13,7 +13,8 @@ import { useProposals } from './useProposals';
 
 const showNode = vi.fn();
 const nothing = () => undefined;
-const core = { history: async () => ({ revision: 1, proposal: null }) } as unknown as CaseDocument['core'];
+let held: string | null = null;
+const core = { history: async () => ({ revision: 1, proposal: held }) } as unknown as CaseDocument['core'];
 const doc = { proposal: async () => 'applied', sameReview: () => async () => true } as unknown as CaseDocument;
 let root: Root;
 let hook: ReturnType<typeof useProposals>;
@@ -43,6 +44,7 @@ const show = (page: Parameters<typeof Page>[0]) => act(async () => root.render(<
 
 beforeEach(() => {
   vi.clearAllMocks();
+  held = null;
   root = createRoot(document.createElement('div'));
 });
 afterEach(() => act(async () => root.unmount()));
@@ -54,4 +56,16 @@ it('waits for the proposal to be drawn, not only told by the history', async () 
   expect(showNode).not.toHaveBeenCalled();
   await show({ drawn: 2, revision: 2, proposal: 'P1' });
   expect(showNode).toHaveBeenCalledExactlyOnceWith('G9');
+});
+
+it('waits for a proposal open already, whose node is not drawn yet (#1775)', async () => {
+  held = 'P1';
+  await show({ drawn: 1, revision: 2, proposal: 'P1' });
+  await act(async () => hook.proposalActions.preview('P1', 'G9'));
+  expect(showNode).not.toHaveBeenCalled();
+  await show({ drawn: 2, revision: 2, proposal: 'P1' });
+  expect(showNode).toHaveBeenCalledExactlyOnceWith('G9');
+  // Drawn, it is shown at once.
+  await act(async () => hook.proposalActions.preview('P1', 'G8'));
+  expect(showNode).toHaveBeenLastCalledWith('G8');
 });
