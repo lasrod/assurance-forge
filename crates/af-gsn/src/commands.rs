@@ -2052,6 +2052,8 @@ pub(crate) struct Identifiers {
     /// The numbers given after each prefix asked for. No prefix is another
     /// and a digit, so none gives an identifier of another's.
     series: HashMap<String, Series>,
+    /// The numbers free, once none is above the highest.
+    free: Option<Free>,
 }
 
 impl Identifiers {
@@ -2083,6 +2085,7 @@ impl Identifiers {
         Self {
             taken,
             series: HashMap::new(),
+            free: None,
         }
     }
 
@@ -2095,11 +2098,14 @@ impl Identifiers {
 
     /// The same, for `prefix`, such as `CG` for a counter goal (W31).
     pub(crate) fn next_prefixed(&mut self, prefix: &str) -> String {
-        let taken = &self.taken;
+        let (taken, free) = (&self.taken, &mut self.free);
         self.series
             .entry(prefix.to_owned())
             .or_insert_with(|| Series::above(highest(taken, prefix)))
-            .next(prefix, taken)
+            .next(prefix, |place| {
+                free.get_or_insert_with(|| Free::of(taken))
+                    .number(prefix, place)
+            })
     }
 }
 
@@ -2115,12 +2121,11 @@ pub(crate) fn highest(taken: &[String], prefix: &str) -> Option<u64> {
 
 /// The numbers given after one prefix, each once. A file may hold the
 /// largest number there is, above which there is none: the lowest number
-/// free is then given, and the next free after it.
+/// free is then given, and the next free after it ([`Free`]).
 pub(crate) struct Series {
     last: u64,
-    /// The identifiers taken, once numbers start again from the lowest;
-    /// until then each is above them all.
-    again: Option<HashSet<String>>,
+    /// How many of the lowest free are given; none while one is above.
+    again: usize,
 }
 
 impl Series {
@@ -2128,27 +2133,65 @@ impl Series {
     pub(crate) fn above(highest: Option<u64>) -> Self {
         Self {
             last: highest.unwrap_or(0),
-            again: None,
+            again: 0,
         }
     }
 
-    /// `prefix` and the next number, `taken` the identifiers taken before
-    /// the first was given.
-    pub(crate) fn next(&mut self, prefix: &str, taken: &[String]) -> String {
-        loop {
-            self.last = self.last.checked_add(1).unwrap_or_else(|| {
-                self.again
-                    .get_or_insert_with(|| taken.iter().cloned().collect());
-                1
-            });
-            let next = format!("{prefix}{}", self.last);
-            if self
-                .again
-                .as_ref()
-                .is_none_or(|taken| !taken.contains(&next))
-            {
-                return next;
+    /// `prefix` and the next number. `free` answers the lowest numbers no
+    /// identifier taken before the first was given has, by their place.
+    pub(crate) fn next(&mut self, prefix: &str, free: impl FnOnce(usize) -> u64) -> String {
+        let number = match self.last.checked_add(1) {
+            Some(next) => {
+                self.last = next;
+                next
             }
+            None => {
+                self.again += 1;
+                free(self.again - 1)
+            }
+        };
+        format!("{prefix}{number}")
+    }
+}
+
+/// The lowest numbers free after each prefix, once none is above the highest:
+/// each looked for once, whoever asks, as a problem list numbers anew for
+/// every identifier shared.
+pub(crate) struct Free {
+    taken: HashSet<String>,
+    /// Those found so far, from the lowest, by prefix.
+    found: HashMap<String, Vec<u64>>,
+    /// How many identifiers were looked up.
+    #[cfg(test)]
+    pub(crate) looked: usize,
+}
+
+impl Free {
+    pub(crate) fn of(taken: &[String]) -> Self {
+        Self {
+            taken: taken.iter().cloned().collect(),
+            found: HashMap::new(),
+            #[cfg(test)]
+            looked: 0,
+        }
+    }
+
+    /// The lowest number free after `prefix` but for `place` lower ones.
+    pub(crate) fn number(&mut self, prefix: &str, place: usize) -> u64 {
+        let found = self.found.entry(prefix.to_owned()).or_default();
+        loop {
+            if let Some(number) = found.get(place) {
+                return *number;
+            }
+            let mut next = found.last().map_or(1, |last| last + 1);
+            while self.taken.contains(&format!("{prefix}{next}")) {
+                next += 1;
+                #[cfg(test)]
+                {
+                    self.looked += 1;
+                }
+            }
+            found.push(next);
         }
     }
 }

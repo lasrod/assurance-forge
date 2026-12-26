@@ -8,13 +8,15 @@
 //! is given the next of its own prefix, by W15. Both work from one plan, so
 //! what the problem offers is what the edit makes, refusals included.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use sacm::edit::{self, BatchError, BatchMutation};
 use sacm::model::Document;
 
 use super::{
-    AddError, GSN_IDENTIFIER_KEY, Identifiers, Nodes, Refusal, Series, identifier_operation_with,
+    AddError, Free, GSN_IDENTIFIER_KEY, Identifiers, Nodes, Refusal, Series,
+    identifier_operation_with,
 };
 use crate::ElementKind;
 use crate::view::{Node, NodeKind, View};
@@ -66,6 +68,9 @@ pub(crate) struct Numbering<'v> {
     /// The highest number taken after each prefix that ends in no digit:
     /// what a search of `taken` for that prefix finds (`highest`).
     highest: HashMap<String, u64>,
+    /// The numbers free, once a prefix has none above its highest: made once
+    /// for every renumbering, as each gives the same lowest ones.
+    free: RefCell<Option<Free>>,
     /// Each identifier taken in a module, with the SACM ids of whose it is:
     /// a drawn node's identifier, an element's SACM id or its tagged
     /// identifier, by the module that holds it (MX22).
@@ -133,6 +138,7 @@ impl<'v> Numbering<'v> {
             sharing,
             taken,
             highest,
+            free: RefCell::new(None),
             owners,
         }
     }
@@ -213,7 +219,11 @@ impl Given<'_> {
                 }
                 Series::above(numbering.highest.get(prefix).copied())
             })
-            .next(prefix, &numbering.taken)
+            .next(prefix, |place| {
+                let mut free = numbering.free.borrow_mut();
+                free.get_or_insert_with(|| Free::of(&numbering.taken))
+                    .number(prefix, place)
+            })
     }
 }
 
@@ -368,5 +378,32 @@ mod tests {
             }
         }
         assert!(checked > 1000, "setup: {checked} identifiers taken");
+    }
+
+    /// With the largest number taken, each renumbering gives the lowest
+    /// numbers free, as if it were made alone, and the numbers taken below
+    /// them are passed once for all of them: a list of many identifiers
+    /// shared in pairs passed them for each.
+    #[test]
+    fn many_renumberings_past_the_largest_number_pass_the_taken_ones_once() {
+        let document = generated::case(300);
+        let shown = view(&document, "en");
+        let mut numbering = Numbering::of(&document, &shown);
+        for number in 1..=300 {
+            numbering.taken.push(format!("Q{number}"));
+        }
+        numbering.taken.retain(|identifier| identifier != "Q7");
+        numbering.highest.insert("Q".to_owned(), u64::MAX);
+        for _ in 0..200 {
+            let mut given = Given {
+                numbering: &numbering,
+                series: HashMap::new(),
+            };
+            let three = [(); 3].map(|()| given.next_prefixed("Q"));
+            assert_eq!(three, ["Q7", "Q301", "Q302"]);
+        }
+        let free = numbering.free.borrow();
+        let looked = free.as_ref().map(|free| free.looked);
+        assert_eq!(looked, Some(299), "each taken number once");
     }
 }
