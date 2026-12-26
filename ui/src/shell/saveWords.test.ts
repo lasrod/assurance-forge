@@ -73,6 +73,11 @@ describe('a review report’s refusal in words', () => {
     });
   });
 
+  it('says a file or a report not read to tell whether it changed, and the way out (#1746)', () => {
+    expect(saveReason('AF-SAVE-015', null, t)).toContain('Save As…');
+    expect(isReportCode('AF-REPORT-017') && t('AF-REPORT-017')).toContain('Save Review As…');
+  });
+
   it('words every AF-REPORT code the interface has a message for, and no other', () => {
     // A pattern file's form (`InPattern`) is asked for through `translate`, not by name.
     const codes = Object.keys(MESSAGES.en).filter((key) => key.startsWith('AF-REPORT-') && isMessageKey(key));

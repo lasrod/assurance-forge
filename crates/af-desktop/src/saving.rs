@@ -10,7 +10,9 @@ use af_api::contract::{
 };
 use af_files::{Capped, write_whole};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// A file as it was last read or saved: the open document's, or its
 /// review's report.
@@ -35,6 +37,13 @@ pub(crate) const CHANGED_ON_DISK: &str = "AF-SAVE-004";
 /// AF-REPORT-016: the review's report has changed on disk since it was
 /// opened or saved (#1746), as AF-SAVE-004 says of the case.
 pub(crate) const REPORT_CHANGED_ON_DISK: &str = "AF-REPORT-016";
+
+/// AF-SAVE-015: the file is there and could not be read, so it is not known
+/// whether it has changed on disk.
+pub(crate) const NOT_READ: &str = "AF-SAVE-015";
+
+/// AF-REPORT-017: the same of the review's report (#1746).
+pub(crate) const REPORT_NOT_READ: &str = "AF-REPORT-017";
 
 /// AF-SAVE-005: the system refused to write the file.
 pub(crate) const NOT_WRITABLE: &str = "AF-SAVE-005";
@@ -289,7 +298,8 @@ impl Desktop {
     /// (AF-REPORT-009). `chosen` is whether the user chose `path` in the
     /// save dialog, as for [`Desktop::save_to`]: when not, a report that
     /// holds something other than when it was opened or last saved is not
-    /// written over (AF-REPORT-016, #1746). The report saved to is the one
+    /// written over (AF-REPORT-016, #1746), nor one that cannot be read to
+    /// tell (AF-REPORT-017). The report saved to is the one
     /// Save Review writes from then on. With the case unchanged too, its
     /// copy goes (R3, RR8).
     pub fn save_review_to(
@@ -323,14 +333,13 @@ impl Desktop {
                 };
             }
         };
-        if !chosen
-            && changed_on_disk(
-                path,
-                self.review_file.as_ref(),
-                af_files::read_capped(path, af_review::report::BYTES_MAX),
-            )
-        {
-            return save_refused(REPORT_CHANGED_ON_DISK);
+        if !chosen {
+            let read = || af_files::read_capped(path, af_review::report::BYTES_MAX);
+            match on_disk(path, self.review_file.as_ref(), read) {
+                OnDisk::AsKnown => {}
+                OnDisk::Changed => return save_refused(REPORT_CHANGED_ON_DISK),
+                OnDisk::NotRead => return save_refused(REPORT_NOT_READ),
+            }
         }
         if write_whole(path, json.as_bytes()).is_err() {
             return save_refused(NOT_WRITABLE);
@@ -371,8 +380,8 @@ impl Desktop {
     /// with nowhere to go (AF-MCP-033) or whose place beside the case is
     /// another file (AF-MCP-034, after the case is saved, as Save asks after
     /// it) is not. A file changed on disk is not written over (AF-SAVE-004),
-    /// and then nothing is; nor is a report changed on disk (AF-REPORT-016),
-    /// the case saved.
+    /// nor one not read to tell (AF-SAVE-015), and then nothing is; nor is
+    /// such a report (AF-REPORT-016, AF-REPORT-017), the case saved.
     pub fn agent_save(&mut self, review_only: bool) -> af_api::agents::SaveWritten {
         use af_api::agents::SaveWritten;
         // Unsaved as the agent is told (SG4): a new case, which no file
@@ -457,7 +466,8 @@ impl Desktop {
     /// over a file another program changed since (R6), which is refused as
     /// a file changed on disk is (AF-SAVE-004); a review whose place beside the case is another
     /// file is not, the case saved (AF-REPORT-015), nor one whose report
-    /// changed on disk (AF-REPORT-016). A file open read-only
+    /// changed on disk (AF-REPORT-016) or could not be read to tell
+    /// (AF-REPORT-017; AF-SAVE-015 for the case). A file open read-only
     /// is refused as Save refuses it (AF-SAVE-013). A save refused never
     /// undoes the accept.
     pub fn save_after_accept(&mut self, accepted: &EditResult) -> Option<SaveResult> {
@@ -766,8 +776,12 @@ impl Desktop {
                 }
             };
         }
-        if !chosen && changed_on_disk(path, self.file.as_ref(), read_case(path)) {
-            return save_refused(CHANGED_ON_DISK);
+        if !chosen {
+            match on_disk(path, self.file.as_ref(), || read_case(path)) {
+                OnDisk::AsKnown => {}
+                OnDisk::Changed => return save_refused(CHANGED_ON_DISK),
+                OnDisk::NotRead => return save_refused(NOT_READ),
+            }
         }
         if write_whole(path, xmi.as_bytes()).is_err() {
             return save_refused(NOT_WRITABLE);
@@ -913,26 +927,62 @@ impl Desktop {
     }
 }
 
-/// Whether the file at `path`, just read as `now`, holds something other
-/// than it did when `known` was read or written: another program has changed
-/// it (S5). What it holds is compared, not its time or length, so a change of
-/// the same length is seen and a file touched but not changed is not taken as
-/// changed; one at another path than `known`'s was never read. A file that is
-/// not there has nothing to lose; one that cannot be read cannot be written
-/// either, and the write is refused for it.
+/// What a file about to be written over holds, against what it held when it
+/// was last read or written (S5).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OnDisk {
+    /// The same, or it is gone: a write loses nothing.
+    AsKnown,
+    /// Something else: another program has changed it, or it was never read.
+    Changed,
+    /// It is there and could not be read, so it may have been changed.
+    NotRead,
+}
+
+/// How often, and how long apart, a file that cannot be read before a save is
+/// read: a virus scanner or a sync client holds one for a moment.
+const READS: u32 = 5;
+const READ_AGAIN: Duration = Duration::from_millis(100);
+
+/// Whether the file at `path`, as `read` reads it, holds what it did when
+/// `known` was read or written (S5). What it holds is compared, not its time
+/// or length, so a change of the same length is seen and a file touched but
+/// not changed is not taken as changed; one at another path than `known`'s was
+/// never read. Only a file that is not there has nothing to lose: one that
+/// cannot be read is replaced by a write all the same, which renames another
+/// over it and needs no leave to read it (#1746).
 ///
 /// A file larger than its kind is read is not one that was read or written (a
 /// save is read back under the same limit), so it has changed; it is not read
 /// to find out (SD14).
-fn changed_on_disk(path: &Path, known: Option<&FileOnDisk>, now: std::io::Result<Capped>) -> bool {
-    let now = match now {
-        Ok(Capped::Bytes(now)) => now,
-        Ok(Capped::TooLarge(_)) => return true,
-        Err(_) => return false,
+fn on_disk(
+    path: &Path,
+    known: Option<&FileOnDisk>,
+    read: impl Fn() -> std::io::Result<Capped>,
+) -> OnDisk {
+    let mut now = read();
+    for _ in 1..READS {
+        match &now {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                std::thread::sleep(READ_AGAIN);
+                now = read();
+            }
+            _ => break,
+        }
+    }
+    let same = match now {
+        Ok(Capped::Bytes(now)) => known
+            .filter(|file| same_file(&file.path, path))
+            .is_some_and(|file| digest(&now) == file.content),
+        Ok(Capped::TooLarge(_)) => false,
+        Err(error) if error.kind() == ErrorKind::NotFound => true,
+        Err(_) => return OnDisk::NotRead,
     };
-    known
-        .filter(|file| same_file(&file.path, path))
-        .is_none_or(|file| digest(&now) != file.content)
+    if same {
+        OnDisk::AsKnown
+    } else {
+        OnDisk::Changed
+    }
 }
 
 #[cfg(test)]

@@ -642,7 +642,7 @@ fn named(folder: &Path, prefix: &str) -> usize {
 /// long as the answer is kept, while removing or replacing it is still
 /// let through, so that a test sees whether anything tried (#1116).
 #[cfg(windows)]
-fn held_open(path: &Path) -> std::fs::File {
+pub(crate) fn held_open(path: &Path) -> std::fs::File {
     use std::os::windows::fs::OpenOptionsExt as _;
     const FILE_SHARE_DELETE: u32 = 4;
     let held = std::fs::OpenOptions::new()
