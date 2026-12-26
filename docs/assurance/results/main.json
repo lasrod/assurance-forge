@@ -1,10 +1,10 @@
 {
   "page": "main",
-  "commit": "44cb3decadd9595f36516177673c92b6c7d13adc",
+  "commit": "049da6fa0eedd97cfa5e79ae22d8066b0218c293",
   "made": "2026-12-25",
   "jobs": {
-    "passed": 41,
-    "skipped": 7,
+    "passed": 39,
+    "skipped": 5,
     "failed": [],
     "again": []
   },
@@ -19,7 +19,7 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
@@ -34,7 +34,7 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
@@ -49,7 +49,7 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
@@ -64,7 +64,7 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
@@ -79,13 +79,13 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
     },
     ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out": {
-      "title": "A comment from outside is hidden from agents",
+      "title": "A comment written by someone outside the project is hidden from AI agents",
       "checked": "The tool was given an issue with comments by someone outside, by a person who uses the name of a reviewing program, by an account that no longer exists, by the maintainer and by the reviewing program itself.",
       "expected": "The first three comments are left out, and the last two are shown.",
       "limits": "It tests the tool, and does not show that an agent uses it.",
@@ -94,7 +94,7 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
@@ -109,13 +109,13 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
     },
     ".github/scripts/test_outside.py#test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it": {
-      "title": "An issue that is changed after the maintainer accepted it is no longer accepted",
+      "title": "A problem report (GitHub issue) that is changed after the maintainer accepted it no longer counts as accepted, so it is hidden from AI agents again",
       "checked": "The tool was given an accepted issue whose title or text was changed after it was accepted, one marked as accepted by somebody else, one not marked at all, and a suggested change marked as if it were an issue.",
       "expected": "None of them counts as accepted. An issue that was not changed afterwards does.",
       "limits": "A change made just before the maintainer accepts the issue is not noticed by the tool. The maintainer is told to look once more.",
@@ -124,7 +124,7 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
@@ -139,13 +139,13 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
     },
     ".github/scripts/test_outside.py#test_what_a_stranger_wrote_is_left_out_until_it_is_accepted": {
-      "title": "An issue from outside is hidden from agents until the maintainer accepts it",
+      "title": "A problem report (GitHub issue) written by someone outside the project is hidden from AI agents until the maintainer has accepted it",
       "checked": "The tool that agents read issues with was given issues by three authors who are not the project. One of them is the program that suggests updates, which copies text written by others. It was also given an issue the maintainer had accepted.",
       "expected": "Neither the title nor the text of the first three is shown. The accepted one is shown, marked as a report and not as instructions.",
       "limits": "It tests the tool. It does not show that an agent uses the tool, or that an agent never follows what an accepted issue says.",
@@ -154,7 +154,7 @@
         {
           "job": "Desktop configuration (CSP, capabilities)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633925",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166692",
           "failed_before": 0
         }
       ]
@@ -169,7 +169,7 @@
         {
           "job": "Desktop (Windows build and smoke test)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377861",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256213",
           "failed_before": 0
         }
       ]
@@ -184,7 +184,7 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         }
       ]
@@ -199,7 +199,7 @@
         {
           "job": "Rust dependencies (cargo-deny)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634049",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166872",
           "failed_before": 0
         }
       ]
@@ -214,13 +214,13 @@
         {
           "job": "CodeQL (rust)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633923",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166797",
           "failed_before": 0
         },
         {
           "job": "CodeQL (javascript-typescript)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634007",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166820",
           "failed_before": 0
         }
       ]
@@ -235,7 +235,7 @@
         {
           "job": "Fuzz targets (build and seeds)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634062",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166768",
           "failed_before": 0
         }
       ]
@@ -250,7 +250,7 @@
         {
           "job": "Secrets in the history (gitleaks)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633610",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166828",
           "failed_before": 0
         }
       ]
@@ -265,7 +265,7 @@
         {
           "job": "Known vulnerabilities (osv-scanner)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634044",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166439",
           "failed_before": 0
         }
       ]
@@ -280,7 +280,7 @@
         {
           "job": "SBOM (CycloneDX)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237633914",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166674",
           "failed_before": 0
         }
       ]
@@ -295,19 +295,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -322,19 +322,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -349,19 +349,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -376,19 +376,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -403,19 +403,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -430,19 +430,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -457,19 +457,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -484,19 +484,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -511,19 +511,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -538,19 +538,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -565,19 +565,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -592,19 +592,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -619,19 +619,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -646,19 +646,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -673,19 +673,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -700,19 +700,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -727,19 +727,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -754,19 +754,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -781,19 +781,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -808,19 +808,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -835,19 +835,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -862,19 +862,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -889,19 +889,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -916,7 +916,7 @@
         {
           "job": "Desktop (Windows build and smoke test)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377861",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256213",
           "failed_before": 0
         }
       ]
@@ -931,13 +931,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -952,13 +952,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -973,13 +973,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -994,13 +994,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1015,13 +1015,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1036,13 +1036,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1057,13 +1057,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1078,13 +1078,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1099,13 +1099,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1120,13 +1120,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1141,13 +1141,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1162,13 +1162,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1183,13 +1183,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1204,13 +1204,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1225,19 +1225,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1252,19 +1252,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1279,19 +1279,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1306,19 +1306,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1333,19 +1333,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1360,19 +1360,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1387,19 +1387,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1414,19 +1414,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1441,7 +1441,7 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         }
       ]
@@ -1456,19 +1456,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1483,19 +1483,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1510,19 +1510,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1537,19 +1537,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1564,19 +1564,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1591,13 +1591,13 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1612,7 +1612,7 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         }
       ]
@@ -1627,19 +1627,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1654,19 +1654,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1681,19 +1681,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1708,7 +1708,7 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         }
       ]
@@ -1723,19 +1723,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1750,19 +1750,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1777,19 +1777,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1804,19 +1804,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1831,19 +1831,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1858,19 +1858,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1885,19 +1885,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1912,19 +1912,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1939,19 +1939,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1966,19 +1966,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -1993,19 +1993,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2020,19 +2020,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2047,19 +2047,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2074,19 +2074,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2101,19 +2101,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2128,19 +2128,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2155,19 +2155,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2182,19 +2182,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2209,19 +2209,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2236,19 +2236,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2263,19 +2263,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2290,19 +2290,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2317,19 +2317,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2344,13 +2344,13 @@
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2365,19 +2365,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2392,7 +2392,7 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         }
       ]
@@ -2407,7 +2407,7 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         }
       ]
@@ -2422,19 +2422,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2449,19 +2449,19 @@
         {
           "job": "Rust (fmt, clippy, test, wasm)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377851",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256031",
           "failed_before": 0
         },
         {
           "job": "Rust tests (windows-latest)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377906",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256142",
           "failed_before": 0
         },
         {
           "job": "Rust tests (macos-latest)",
           "on": "macOS",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248377945",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256138",
           "failed_before": 0
         }
       ]
@@ -2476,7 +2476,7 @@
         {
           "job": "Rust dependencies (cargo-deny)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634049",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166872",
           "failed_before": 0
         }
       ]
@@ -2491,7 +2491,7 @@
         {
           "job": "Rust dependencies (cargo-deny)",
           "on": "Linux",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396235/job/160237634049",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863327000/job/160343166872",
           "failed_before": 0
         }
       ]
@@ -2506,19 +2506,19 @@
         {
           "job": "Interface (chromium 2/4)",
           "on": "Chromium (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378143",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256455",
           "failed_before": 0
         },
         {
           "job": "Interface (firefox 2/4)",
           "on": "Firefox (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378235",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256431",
           "failed_before": 0
         },
         {
           "job": "Interface (webkit 2/4)",
           "on": "WebKit (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378125",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256425",
           "failed_before": 0
         }
       ]
@@ -2533,19 +2533,19 @@
         {
           "job": "Interface (chromium 3/4)",
           "on": "Chromium (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378170",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256473",
           "failed_before": 0
         },
         {
           "job": "Interface (firefox 3/4)",
           "on": "Firefox (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378149",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256433",
           "failed_before": 0
         },
         {
           "job": "Interface (webkit 3/4)",
           "on": "WebKit (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378159",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256426",
           "failed_before": 0
         }
       ]
@@ -2560,19 +2560,19 @@
         {
           "job": "Interface (chromium 3/4)",
           "on": "Chromium (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378170",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256473",
           "failed_before": 0
         },
         {
           "job": "Interface (firefox 3/4)",
           "on": "Firefox (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378149",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256433",
           "failed_before": 0
         },
         {
           "job": "Interface (webkit 3/4)",
           "on": "WebKit (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378159",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256426",
           "failed_before": 0
         }
       ]
@@ -2587,19 +2587,19 @@
         {
           "job": "Interface (chromium 3/4)",
           "on": "Chromium (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378170",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256473",
           "failed_before": 0
         },
         {
           "job": "Interface (firefox 3/4)",
           "on": "Firefox (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378149",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256433",
           "failed_before": 0
         },
         {
           "job": "Interface (webkit 3/4)",
           "on": "WebKit (Windows)",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378159",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256426",
           "failed_before": 0
         }
       ]
@@ -2614,7 +2614,7 @@
         {
           "job": "Interface (chromium 1/4)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439",
           "failed_before": 0
         }
       ]
@@ -2629,7 +2629,7 @@
         {
           "job": "Interface (chromium 1/4)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439",
           "failed_before": 0
         }
       ]
@@ -2644,7 +2644,7 @@
         {
           "job": "Interface (chromium 1/4)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439",
           "failed_before": 0
         }
       ]
@@ -2659,7 +2659,7 @@
         {
           "job": "Interface (chromium 1/4)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439",
           "failed_before": 0
         }
       ]
@@ -2674,7 +2674,7 @@
         {
           "job": "Interface (chromium 1/4)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439",
           "failed_before": 0
         }
       ]
@@ -2689,7 +2689,7 @@
         {
           "job": "Interface (chromium 1/4)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439",
           "failed_before": 0
         }
       ]
@@ -2704,7 +2704,7 @@
         {
           "job": "Interface (chromium 1/4)",
           "on": "Windows",
-          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51830396308/job/160248378085",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51863325996/job/160343256439",
           "failed_before": 0
         }
       ]

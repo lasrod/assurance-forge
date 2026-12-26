@@ -12,7 +12,7 @@ guarantee.
 | Suggest a feature or share an idea | [Discussions → Ideas](https://github.com/lasrod/assurance-forge/discussions/categories/ideas) |
 | Report something broken | [Open a bug report](https://github.com/lasrod/assurance-forge/issues/new/choose) |
 | Report a security vulnerability | **Not an issue** — see [SECURITY.md](SECURITY.md) |
-| Contribute code | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Suggest a change | An issue, in words: code from outside is not taken ([CONTRIBUTING.md](CONTRIBUTING.md)) |
 | Find out whether a capability exists | [The capability file](docs/capabilities.toml), explained in [its reference page](docs/reference/capabilities.md) |
 | Understand how a GSN argument is held in SACM 2.3 | [GSN to SACM 2.3 mapping](docs/standards/sacm-gsn-mapping.md) |
 
