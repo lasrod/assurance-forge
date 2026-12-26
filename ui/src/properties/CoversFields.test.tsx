@@ -42,6 +42,15 @@ describe('the fields of what a report covers (#1489)', () => {
     expect(row('id:Loose').querySelector('[data-testid="stop-covering"]')).toBeNull();
   });
 
+  it('says that the version is not known where it is the only one, also read only (#1769)', () => {
+    draw([thing('Unit', 'unit', null), thing('Loose', null, null)], none);
+    const field = (id: string) => row(id).querySelector('input')!;
+    // Nothing can name it to the core: read only, never blank.
+    expect([field('id:Loose').value, field('id:Loose').readOnly]).toEqual(['not known', true]);
+    // Typed in, the words are no text of its own, which leaving it would send.
+    expect([field('key:unit').value, field('key:unit').placeholder, field('key:unit').readOnly]).toEqual(['', 'not known', false]);
+  });
+
   it('shows the key of things that share a name', () => {
     const twice = ['a', 'b'].map((key) => ({ ...thing(key, key, '1'), name: 'Unit' }));
     draw([...twice, thing('Rig', 'rig', '1')], none);

@@ -198,6 +198,91 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(field('element-description-2')?.value).toBe('Back');
   });
 
+  /** Adds a set and types `text` in it, applied as the focus goes to `to`. */
+  async function added(place: number, text: string, to: Element | null = null) {
+    await press(testid('element-description-add')!);
+    const set = field(`element-description-${place}`)!;
+    set.focus();
+    await type(set, text);
+    if (to instanceof HTMLElement) to.focus();
+    else await leave(set);
+  }
+  const english = (text: string): LangText => ({ values: [{ lang: 'en', text }], shown: null });
+
+  it('one added keeps its field, focus and draft when another is added after it (#1769)', async () => {
+    show(details([]));
+    await added(2, 'First');
+    show(details([english('First')]), { revision: 2 });
+    const first = field('element-description-2')!;
+    await added(3, 'Second', first);
+    expect(edits.add).toHaveBeenCalledTimes(2);
+    await type(first, 'First, half');
+    show(details([english('First'), english('Second')]), { revision: 3 });
+    expect(field('element-description-3')?.value).toBe('Second');
+    expect(field('element-description-2')).toBe(first);
+    expect(document.activeElement).toBe(first);
+    expect(first.value).toBe('First, half');
+    // Half typed, it is not applied.
+    expect(edits.set).not.toHaveBeenCalled();
+  });
+
+  /** Holds each add until the test answers it. */
+  function held() {
+    let made: (key: string) => void = () => {};
+    let answer: (outcome: 'applied' | 'refused') => void = () => {};
+    edits.add = vi.fn((_id: string, _about: string, _text: string, _language: string, _place: number, tell: (key: string) => void) => {
+      made = tell;
+      return new Promise<'applied' | 'refused'>((resolve) => (answer = resolve));
+    });
+    return { made: (key: string) => act(async () => made(key)), answer: (outcome: 'applied' | 'refused') => act(async () => answer(outcome)) };
+  }
+
+  it('one removed before the add is answered is removed once it is made (#1769)', async () => {
+    const add = held();
+    show(details([]));
+    await added(2, 'Scope');
+    await press(host.querySelector<HTMLElement>('.datum-field-label-action')!);
+    await press(document.querySelector<HTMLElement>('[role="menuitem"]')!);
+    expect(testid('element-description-new')).toBeNull();
+    expect(edits.remove).toHaveBeenCalledOnce();
+    const [id, about, key, place] = edits.remove.mock.calls[0];
+    expect([id, about, place]).toEqual(['G1', 'goal', 2]);
+    await add.made('D2');
+    expect(await key).toBe('D2');
+  });
+
+  it('a set removed with nothing sent removes nothing', async () => {
+    show(details([]));
+    await press(testid('element-description-add')!);
+    await press(host.querySelector<HTMLElement>('.datum-field-label-action')!);
+    await press(document.querySelector<HTMLElement>('[role="menuitem"]')!);
+    expect(testid('element-description-new')).toBeNull();
+    expect(edits.remove).not.toHaveBeenCalled();
+  });
+
+  it('one emptied before the add is answered is emptied, and typed in again is added anew (#1769)', async () => {
+    const add = held();
+    show(details([]));
+    await press(testid('element-description-add')!);
+    const set = field('element-description-2')!;
+    const apply = () => act(async () => void set.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    set.focus();
+    await type(set, 'Scope');
+    await apply();
+    await type(set, '');
+    await apply();
+    expect(edits.set).toHaveBeenCalledOnce();
+    const [, , key, , text, language] = edits.set.mock.calls[0];
+    expect([text, language]).toEqual(['', 'en']);
+    await add.made('D2');
+    expect(await key).toBe('D2');
+    await add.answer('applied');
+    await type(set, 'Another');
+    await apply();
+    expect(edits.add).toHaveBeenCalledTimes(2);
+    expect(edits.set).toHaveBeenCalledOnce();
+  });
+
   it('takes the empty set away when it is left, or on Escape, and nothing is made', async () => {
     show(details([]));
     await press(testid('element-description-add')!);

@@ -51,8 +51,8 @@ export function languageCopy(languages: EditLanguages, t: T): LanguageCopy {
   return { locale: languages.interface, spoken: (name) => t('languageSpoken', { name }), none: t('languageNone') };
 }
 
-/** Applies a text in `language`, one of the case's two, and answers what the core made of it. */
-export type OnTextIn = (text: string, language: string) => Promise<TextOutcome>;
+/** Applies a text in `language`, one of the case's two, and answers what the core made of it; `onMade` hears the revision an applied edit made. */
+export type OnTextIn = (text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
 
 /**
  * Applies a statement's language menu's action to the value `source` names
@@ -175,8 +175,10 @@ export function TextInLanguages({
     if (focusAfter && revision !== null && revision >= focusAfter.made) {
       // The switch follows the text to its language (#1454), and the field
       // is drawn before the focus goes to it.
+      // Not while the person types elsewhere by now: the panel stays as it is (#1769).
       if (on !== null && on !== focusAfter.side) {
-        choose?.(focusAfter.side);
+        if (typesOutside(group.current)) setFocusAfter(null);
+        else choose?.(focusAfter.side);
         return;
       }
       const at = document.activeElement;
@@ -323,7 +325,7 @@ export function TextInLanguages({
           of={of}
           holds={`${holds} ${english.writes}`}
           waiting={waiting}
-          onCommit={(text) => onCommit(text, english.writes)}
+          onCommit={(text, _takes, onMade) => onCommit(text, english.writes, onMade)}
           hint={hint}
           multiline={multiline}
           rows={rows}
@@ -355,7 +357,7 @@ export function TextInLanguages({
           of={of}
           holds={`${holds} ${field.writes}`}
           waiting={waiting}
-          onCommit={(text) => onCommit(text, field.writes)}
+          onCommit={(text, _takes, onMade) => onCommit(text, field.writes, onMade)}
           hint={hint}
           multiline={multiline}
           rows={rows}
@@ -401,7 +403,7 @@ export function TextInLanguages({
         of={of}
         holds={`${holds} ${english.writes}`}
         waiting={waiting}
-        onCommit={(text) => onCommit(text, english.writes)}
+        onCommit={(text, _takes, onMade) => onCommit(text, english.writes, onMade)}
         hint={hint}
         multiline={multiline}
         rows={rows}
@@ -424,7 +426,7 @@ export function TextInLanguages({
           of={of}
           holds={`${holds} ${second.writes}`}
           waiting={waiting}
-          onCommit={(text) => onCommit(text, second.writes)}
+          onCommit={(text, _takes, onMade) => onCommit(text, second.writes, onMade)}
           hint={hint}
           multiline={multiline}
           rows={rows}
@@ -520,6 +522,12 @@ function useRowFocus(box: RefObject<HTMLElement | null>): () => void {
   return useCallback(() => {
     lost.current = true;
   }, []);
+}
+
+/** Whether the focus is in a field to type or choose in outside `box`. */
+function typesOutside(box: HTMLElement | null): boolean {
+  const at = document.activeElement;
+  return at !== null && at.matches('input, textarea, select, [contenteditable]') && !box?.contains(at);
 }
 
 /** A value read only, labelled with its language: not a control, not a Tab stop. */
@@ -765,8 +773,10 @@ function SwitchedName({
   useLayoutEffect(() => {
     setSaid((now) => (now && revision !== null && revision > now.made ? null : now));
     if (!focusAfter || revision === null || revision <= (focusAfter.after ?? -1)) return;
+    // Not while the person types elsewhere by now (#1769).
     if (focusAfter.side !== null && focusAfter.side !== on) {
-      choose(focusAfter.side);
+      if (typesOutside(box.current)) setFocusAfter(null);
+      else choose(focusAfter.side);
       return;
     }
     const at = document.activeElement;
@@ -778,9 +788,11 @@ function SwitchedName({
   }, [revision, focusAfter, on, choose, testId]);
   // The name last sent: until the revision it made is shown, it is the name, not the one read.
   const sent = useRef<{ text: string; made: number | null; answer: Promise<TextAnswer> } | null>(null);
+  // The name last applied, with the revision it made.
+  const applied = useRef<{ text: string; made: number } | null>(null);
   const shownNow = useRef({ name, revision });
   shownNow.current = { name, revision };
-  const commit = async (text: string, takes: () => boolean): Promise<TextAnswer> => {
+  const commit = async (text: string, takes: () => boolean, onMade: (revision: number) => void): Promise<TextAnswer> => {
     // An empty field in place of a name in another language replaces nothing.
     if (!here && text.trim() === '') return 'unchanged';
     let made: number | null = null;
@@ -788,7 +800,16 @@ function SwitchedName({
     // One language: the name keeps its own. Two: the one shown (LG6).
     const language = two ? to : nameChoice(name, nameLanguage, languages).choice;
     const on: NonNullable<typeof sent.current> = { text, made: null, answer: Promise.resolve('refused') };
-    on.answer = onCommit(text, language, (revision) => (made = on.made = revision), takes);
+    on.answer = onCommit(
+      text,
+      language,
+      (revision) => {
+        made = on.made = revision;
+        applied.current = { text, made: revision };
+        onMade(revision);
+      },
+      takes,
+    );
     sent.current = on;
     const answer = await on.answer;
     if (answer === 'applied' && made !== null && nameReplaced(before, language)) {
@@ -800,12 +821,18 @@ function SwitchedName({
     const language = tagOf(into, languages);
     let made: number | null = null;
     // A name typed just before, applied as the menu was opened: that one is marked, never the one it replaced.
-    const before = sent.current;
-    const answered = await before?.answer.catch((): TextAnswer => 'refused');
+    // One typed and applied while it waits is newer still, and is waited for too (#1769).
+    let before = sent.current;
+    let answered = await before?.answer.catch((): TextAnswer => 'refused');
+    while (before !== sent.current) {
+      before = sent.current;
+      answered = await before?.answer.catch((): TextAnswer => 'refused');
+    }
     if (answered !== undefined && typeof answered !== 'string') return;
-    if (answered === 'refused' && before === sent.current && before?.made === null && field()?.getAttribute('aria-invalid') === 'true') return;
+    if (answered === 'refused' && before?.made === null && field()?.getAttribute('aria-invalid') === 'true') return;
     const now = shownNow.current;
-    const text = before && answered === 'applied' && before.made !== null && (now.revision ?? 0) < before.made ? before.text : (now.name ?? '');
+    const last = applied.current;
+    const text = last && (now.revision ?? 0) < last.made ? last.text : (now.name ?? '');
     const answer = await onCommit(text, language, (revision) => (made = revision));
     if (answer !== 'applied' || made === null) return;
     setSaid({ made, text: t('nameMarked', { language: languageName(language, ui) }) });
@@ -1159,7 +1186,7 @@ function ChosenName({
           of={revision}
           waiting={waiting}
           readOnly={readOnly}
-          onCommit={(text, takes) => onCommit(text, choice.choice, () => {}, takes)}
+          onCommit={(text, takes, onMade) => onCommit(text, choice.choice, onMade, takes)}
           errorLabel={t('severityError')}
           hint={hint}
           placeholder={placeholder}

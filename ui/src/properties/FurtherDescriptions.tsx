@@ -35,12 +35,13 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * be the answer of the add that makes its description, null if that add
  * was refused: it is sent at once, among the edits a save waits for, and
  * made once the key is known; with none, its text is added instead, its
- * key given to `made`.
+ * key given to `made`. A removal's key may be that answer too: with none,
+ * and for a text emptied, nothing is made.
  */
 export interface FurtherDescriptionEdits {
   add: (id: string, about: NodeKind, text: string, language: string, place: number, made: (key: string) => void) => Promise<TextOutcome>;
   set: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number, text: string, language: string, made?: (key: string) => void) => Promise<TextOutcome>;
-  remove: (id: string, about: NodeKind, key: string, place: number) => Promise<TextOutcome>;
+  remove: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number) => Promise<TextOutcome>;
 }
 
 /** The test id of the first field of the description labelled `place` (2 for the second). */
@@ -106,16 +107,16 @@ export function FurtherDescriptions({
   const adding = useRef<{ key: Promise<string | null> } | null>(null);
   // The key of the description the set's own add made, as the add answers.
   const [madeKey, setMadeKey] = useState<string | null>(null);
-  // The description the set's own add made, by what names it, keyed as the
-  // set was, so its fields stay with their focus and draft wherever it
-  // moves after.
-  const [adopted, setAdopted] = useState<{ of: string; key: string } | null>(null);
+  // Each description a set's own add made here, by what names it, keyed as
+  // the set was, so its fields stay with their focus and draft wherever it
+  // moves after, and when another is added (#1769).
+  const [adopted, setAdopted] = useState<ReadonlyMap<string, string>>(new Map());
   // The set becomes it once the details hold it, whatever else changed.
   const made = pending && madeKey !== null && keys.includes(madeKey) ? madeKey : null;
-  const kept = made !== null ? { of: made, key: newKey } : adopted;
+  const keptKey = (of: string) => (of === made ? newKey : adopted.get(of));
   useEffect(() => {
     if (made === null) return;
-    setAdopted({ of: made, key: newKey });
+    setAdopted((before) => new Map(before).set(made, newKey));
     setPending(false);
     setMadeKey(null);
     adding.current = null;
@@ -182,6 +183,29 @@ export function FurtherDescriptions({
     setPending(false);
     setFocusAfter({ count, testId: ADD_DESCRIPTION });
   };
+  // The set goes, its add perhaps on its way: what that makes is removed as
+  // soon as it is named, as the user took it away (#1769).
+  const removeSet = () => {
+    const sent = adding.current;
+    adding.current = null;
+    setPending(false);
+    if (sent) void edits.remove(details.id, details.kind, sent.key, place);
+    // After the menu has closed and given the focus back to a
+    // trigger that is gone with the set.
+    setTimeout(() => setFocusAfter({ count, testId: ADD_DESCRIPTION }));
+  };
+  // A field of the set emptied, its add on its way: the text goes from what
+  // that makes, and with the last of its texts the description, which the
+  // next text typed then makes anew.
+  const emptied = async (sent: { key: Promise<string | null> }, language: string): Promise<TextOutcome> => {
+    const outcome = await edits.set(details.id, details.kind, sent.key, place, '', language);
+    const set = box.current?.querySelector<HTMLElement>('[data-testid="element-description-new"]');
+    if (outcome === 'applied' && adding.current === sent && set && empty(set)) {
+      adding.current = null;
+      setMadeKey(null);
+    }
+    return outcome;
+  };
   const remove = async (index: number) => {
     if (behind) return;
     const outcome = await edits.remove(details.id, details.kind, keyOf(index - 1), index + 1);
@@ -200,9 +224,9 @@ export function FurtherDescriptions({
       {[
         ...further.map((texts, at) => {
           const index = at + 1;
-          const own = kept !== null && kept.of === keyOf(at) ? kept.key : `d ${keyOf(at)}`;
+          const own = keptKey(keyOf(at)) ?? `d ${keyOf(at)}`;
           return (
-            // Keyed by what names it, the one the set made keyed as the set.
+            // Keyed by what names it, one a set made keyed as the set.
             <div className="af-further-description" key={own}>
               <TextInLanguages
                 label={label(index + 1)}
@@ -237,7 +261,7 @@ export function FurtherDescriptions({
               holds={`${details.id} description ${newKey}`}
               waiting={behind}
               onCommit={(text, language) => {
-                if (text.trim() === '') return Promise.resolve('unchanged');
+                if (text.trim() === '') return adding.current ? emptied(adding.current, language) : Promise.resolve('unchanged');
                 const set = newKey;
                 const made = (key: string) => {
                   if (current.current === set) setMadeKey(key);
@@ -266,16 +290,11 @@ export function FurtherDescriptions({
               help={count === 0 ? help : undefined}
               multiline
               // As a description's, so the set is the same fields once added;
-              // here it takes the set away, nothing having been made.
+              // here it takes the set away, and what its add makes.
               removeMenu={{
                 label: t('descriptionMenu', { field: label(place) }),
                 item: t('descriptionRemove', { n: place }),
-                onRemove: () => {
-                  setPending(false);
-                  // After the menu has closed and given the focus back to a
-                  // trigger that is gone with the set.
-                  setTimeout(() => setFocusAfter({ count, testId: ADD_DESCRIPTION }));
-                },
+                onRemove: removeSet,
               }}
               data-testid={descriptionTestId(place)}
             />

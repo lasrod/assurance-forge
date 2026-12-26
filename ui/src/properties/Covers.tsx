@@ -201,7 +201,8 @@ export function CoversFields({
         // At two versions, or with no key to change it by, it is shown and not typed in.
         const several = row.versions.length + (row.unknown ? 1 : 0) > 1;
         const readOnly = !onCovers || row.key === null || several;
-        const versions = several && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
+        // Where it is typed in, that no version is known is the empty field's placeholder.
+        const versions = readOnly && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
         return (
           <div className="af-contents af-covered" key={row.id} data-covered={row.id} data-testid="covered-row">
             <TextProperty
@@ -214,6 +215,7 @@ export function CoversFields({
               onCommit={commit(row)}
               errorLabel={t('severityError')}
               hint={readOnly ? t('coversVersionHint') : `${t('fieldHint')} ${t('coversVersionHint')}`}
+              placeholder={row.unknown ? t('coversVersionUnknown') : undefined}
               mono
               action={command}
               data-testid="covered-version"
