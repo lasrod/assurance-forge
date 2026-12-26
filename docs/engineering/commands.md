@@ -26,7 +26,8 @@ cargo +1.90 check -p af-desktop --all-targets
 
 A version is taken in when it is seven days old (DE1 in
 [the threat model](../security/threat-model.md)); the check asks the
-registries. One that repairs a vulnerability may be newer: name it in
+registries. The maintainer's own `sacm` may be newer when crates.io says that
+GitHub built it from libSACM's repository. One that repairs a vulnerability may be newer: name it in
 `.github/new-versions.json` with the advisory it repairs, and take it out when
 the check says so.
 

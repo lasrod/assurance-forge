@@ -175,11 +175,11 @@ export function signatureProblem({ name, version, integrity }, dist, keys = KEYS
 }
 
 /** What `url` answers, asked again when it is busy or does not answer. */
-export async function askAt(url, as = 'json') {
+export async function askAt(url, as = 'json', headers = {}) {
   for (let turn = 1; ; turn += 1) {
     let why;
     try {
-      const answer = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+      const answer = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) });
       if (answer.ok) return as === 'bytes' ? Buffer.from(await answer.arrayBuffer()) : await answer[as]();
       why = `answered ${answer.status}`;
       if (answer.status < 500 && answer.status !== 429) turn = Infinity;
