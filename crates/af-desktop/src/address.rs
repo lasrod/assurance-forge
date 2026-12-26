@@ -84,8 +84,8 @@ pub const CHANGELOG: &str = "changelog.json";
 
 /// The links of the changelog in Help ▸ What's New… (#1577), read from the
 /// interface built into `app`, which the page cannot change: the very file
-/// the page draws. A development build reads it from `ui/dist`; where there
-/// is none, or of another commit, those links do not open.
+/// the page draws. A development build reads it from `ui/dist`, which may
+/// be older than the page: then only the links `ui/dist` holds open.
 pub fn changelog_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> BTreeSet<String> {
     app.asset_resolver()
         .get(CHANGELOG.to_owned())
