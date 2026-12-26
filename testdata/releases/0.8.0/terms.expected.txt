@@ -1,0 +1,18 @@
+en G1 Goal G1 Some("SystemSafe") Some("This safety case shows the system is acceptably safe in its ODD, whatever the ODDS of failure.") in Some("pkg_main") []
+en G2 Goal G2 Some("HazardsControlled") Some("Hazard analysis found every hazard, and each hazard is controlled to ISO 26262.") in Some("pkg_main") []
+en G3 Goal G3 Some("ScopeStated") Some("ODD") in Some("pkg_main") []
+en C1 Context C1 Some("Hazard") Some("A potential source of harm.") in Some("pkg_main") []
+en claim_1 Goal G4 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_main") []
+en G1 -> G2 SupportedBy by I1 None
+en G1 -> G3 SupportedBy by I1 None
+en G2 -> C1 InContextOf by AC1 None
+en ACP I1 "ACP1"
+ja G1 Goal G1 Some("SystemSafe") Some("この論証は、ODD においてシステムが許容できる程度に安全であることを示す。") in Some("pkg_main") []
+ja G2 Goal G2 Some("HazardsControlled") Some("すべての危険源は特定され、制御されている。") in Some("pkg_main") []
+ja G3 Goal G3 Some("ScopeStated") Some("ODD") in Some("pkg_main") []
+ja C1 Context C1 Some("Hazard") Some("危害の潜在的な源。") in Some("pkg_main") []
+ja claim_1 Goal G4 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_main") []
+ja G1 -> G2 SupportedBy by I1 None
+ja G1 -> G3 SupportedBy by I1 None
+ja G2 -> C1 InContextOf by AC1 None
+ja ACP I1 "ACP1"

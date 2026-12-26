@@ -1,0 +1,36 @@
+en G1 Goal G1 Some("ShellChecksCommands") Some("Every command the desktop shell offers its interface checks its arguments and acts only on the case the user opened.") in Some("argpkg_pattern") []
+en A1 Assumption A1 Some("NoOtherCommand") Some("The interface reaches the shell by no other way than its commands.") in Some("argpkg_pattern") ["uninstantiated"]
+en S1 Strategy S1 Some("OverCommands") Some("Argument over each command of the desktop shell.") in Some("argpkg_pattern") []
+en C1 Context C1 Some("CommandList") Some("The commands {list} lists.") in Some("argpkg_pattern") ["uninstantiated"]
+en G2 Goal G2 Some("CommandChecked") Some("{command} checks its arguments and acts only on the open case.") in Some("argpkg_pattern") ["uninstantiated"]
+en C2 Context C2 Some("ThreatEntry") Some("The threat model's entry for {command}.") in Some("argpkg_pattern") ["uninstantiated"]
+en G3 Goal G3 Some("ArgumentsChecked") Some("{command} refuses an argument outside what it accepts.") in Some("argpkg_pattern") ["uninstantiated"]
+en G4 Goal G4 Some("FilesConfined") Some("{command} reads and writes files only in the folder of the opened case.") in Some("argpkg_pattern") ["undeveloped", "uninstantiated"]
+en Sn1 Solution Sn1 Some("RefusalTests") Some("Tests of the arguments {command} refuses.") in Some("argpkg_pattern") ["uninstantiated"]
+en claim_1 Goal G5 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("argpkg_pattern") []
+en G1 -> A1 InContextOf by X0 Some((Optional, None))
+en G1 -> S1 SupportedBy by I1 None
+en S1 -> G2 SupportedBy by I1 Some((Many, Some("one per command (99)")))
+en S1 -> C1 InContextOf by X1 None
+en G2 -> C2 InContextOf by X2 None
+en G2 -> G3 SupportedBy by I2 None
+en G2 -> G4 SupportedBy by I2 None
+en G3 -> Sn1 SupportedBy by E1 None
+ja G1 Goal G1 Some("ShellChecksCommands") Some("デスクトップシェルがインターフェースに提供するすべてのコマンドは、引数を検査し、利用者が開いたケースだけに作用する。") in Some("argpkg_pattern") []
+ja A1 Assumption A1 Some("NoOtherCommand") Some("インターフェースはコマンド以外の方法でシェルに届かない。") in Some("argpkg_pattern") ["uninstantiated"]
+ja S1 Strategy S1 Some("OverCommands") Some("デスクトップシェルの各コマンドについての議論。") in Some("argpkg_pattern") []
+ja C1 Context C1 Some("CommandList") Some("{list} が挙げるコマンド。") in Some("argpkg_pattern") ["uninstantiated"]
+ja G2 Goal G2 Some("CommandChecked") Some("{command} は引数を検査し、開いているケースだけに作用する。") in Some("argpkg_pattern") ["uninstantiated"]
+ja C2 Context C2 Some("ThreatEntry") Some("{command} の脅威モデルの項目。") in Some("argpkg_pattern") ["uninstantiated"]
+ja G3 Goal G3 Some("ArgumentsChecked") Some("{command} は受け付ける範囲の外の引数を拒否する。") in Some("argpkg_pattern") ["uninstantiated"]
+ja G4 Goal G4 Some("FilesConfined") Some("{command} は開いたケースのフォルダの中だけでファイルを読み書きする。") in Some("argpkg_pattern") ["undeveloped", "uninstantiated"]
+ja Sn1 Solution Sn1 Some("RefusalTests") Some("{command} が拒否する引数の試験。") in Some("argpkg_pattern") ["uninstantiated"]
+ja claim_1 Goal G5 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("argpkg_pattern") []
+ja G1 -> A1 InContextOf by X0 Some((Optional, None))
+ja G1 -> S1 SupportedBy by I1 None
+ja S1 -> G2 SupportedBy by I1 Some((Many, Some("コマンドごとに 1 つ (99)")))
+ja S1 -> C1 InContextOf by X1 None
+ja G2 -> C2 InContextOf by X2 None
+ja G2 -> G3 SupportedBy by I2 None
+ja G2 -> G4 SupportedBy by I2 None
+ja G3 -> Sn1 SupportedBy by E1 None

@@ -60,3 +60,35 @@ others (#1123).
 - **Changed:** every path goes through `crates/af-mcp/src/paths.rs`. The tests in
   `crates/af-mcp/tests/paths.rs` and `cited_file.rs` try links on opening,
   saving and reading a cited file.
+
+### 26 December 2026: before release 0.8.0
+
+Read side by side: the slow files (GHSA-6pgw-4gq8-798m, #1681), the two numbers
+at their largest (GHSA-cg74-rv8p-pwgj, GHSA-xfcc-2xjx-6hc9), WebRTC (#1722), the
+files a browser page names (#1739), the addresses of What's New (#1741) and the
+keys on a command line (#1742).
+
+**Work that grows faster than the file.** After the first slow shapes of a case
+were repaired, the same was found in a pattern's tokens and parameters, in the
+glossary, in the files a case cites and in an import.
+
+- **Cause:** a search of all the others for each one is quick on every case the
+  project has, and the first repair looked at drawing and problems only.
+- **Changed:** `cargo run --release -p af-api --example hostile -- all` opens a
+  file of each such shape and says how long each reading takes. It is run by
+  hand, as times differ between computers: nothing in CI fails when a new
+  search of this kind is written.
+
+**A number from a file, and one more.** The next identifier, and the next id of
+a review, were each the highest one read and one more, which the largest number
+has not. The overflow check, there to stop a wrong number, then stopped the
+application.
+
+- **Cause:** the number was taken for one the application had written itself.
+- **Changed:** after the largest identifier the lowest free one is given, and a
+  report numbered above 999,999,999 is refused, each held by tests.
+
+**A check that lets through what it does not know**, again: the desktop opened an
+address that looked like one of the project's pages (#1741). It now opens those
+of its own list. What a script in the page could still do is in
+[the threat model](threat-model.md#b3-the-system-webview-and-the-native-boundary), NB5.
