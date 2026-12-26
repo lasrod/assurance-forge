@@ -217,7 +217,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'setDescriptionText':
       // No diagram shows the text it had, so it is said, as a line's is (#1750).
       if (change.replaced !== null) {
-        const replaced = quote(clean(change.replaced), textLanguage(change, 0));
+        const replaced = quote(said(change.replaced), textLanguage(change, 0));
         return t(texts[0] ? 'proposalChangeReplaceDescriptionText' : 'proposalChangeRemoveDescriptionText', { node: node(a), n: descriptionNumber(change.texts[1]), replaced });
       }
       // An empty text removes one, also where the one it had is not known.
@@ -225,7 +225,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'removeDescription': {
       const n = descriptionNumber(change.texts[0]);
       if (change.replaced === null) return t('proposalChangeRemoveDescription', { node: node(a), n });
-      return t('proposalChangeRemoveDescriptionSaying', { node: node(a), n, replaced: quote(clean(change.replaced), textLanguage(change, 0)) });
+      return t('proposalChangeRemoveDescriptionSaying', { node: node(a), n, replaced: quote(said(change.replaced), textLanguage(change, 0)) });
     }
     case 'removeStatementText': {
       const language = clean(change.texts[0] ?? '');

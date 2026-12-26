@@ -132,6 +132,10 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(of1(['1']), ja, noTerms)).toBe('G1の説明 2（Old scope）を削除する');
     expect(changeWords(of1(['New', '1']), en, noTerms)).toBe('Replaces description 2 of G1, which says Old scope');
     expect(changeWords(of1(['', '1']), en, noTerms)).toBe('Removes a text of description 2 of G1, which says Old scope');
+    // A line break in it is a space, as in every text quoted.
+    const lines = change('setDescriptionText', at, { texts: ['', '1'], textLanguages: ['en', null], replaced: 'Limit 1\n0 failures' });
+    expect(changeWords(lines, en, noTerms)).toBe('Removes a text of description 2 of G1, which says Limit 1 0 failures');
+    expect(changeWords({ ...lines, command: 'removeDescription', texts: ['1'] }, en, noTerms)).toBe('Removes description 2 of G1, which says Limit 1 0 failures');
     // Where that text is not known, a removal is still said as one.
     const unsaid = change('setDescriptionText', at, { texts: ['', '1'], textLanguages: ['en', null] });
     expect(changeWords(unsaid, en, noTerms)).toBe('Removes a text of description 2 of G1');
