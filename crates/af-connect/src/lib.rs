@@ -94,7 +94,9 @@ pub struct Found {
     /// The settings file, where the tool was found.
     pub settings: Option<String>,
     /// What a change leaves beside it: a copy of the file, or for Claude
-    /// Code the entry that goes; none where nothing goes.
+    /// Code the entry that goes; none where nothing goes, or only what
+    /// Connect writes again. Where it is taken by then, [`Done::copy`] is
+    /// another.
     pub copy: Option<String>,
     /// What the tool would start once connected, with the arguments an
     /// af-mcp was given before.
@@ -137,14 +139,14 @@ pub enum Refused {
     /// the new one nor it could be put in, or it holds what may be a key and
     /// was not put on a command line (#1742).
     Lost(PathBuf),
-    /// It was written, and the settings are something else again: the tool
-    /// wrote its own over it.
+    /// It was written, and the settings do not hold it any more: there is no
+    /// entry, or the old one is back. What changed them is not known.
     NotKept(Option<PathBuf>),
-    /// Another entry than the old and the new one came to be there while
-    /// Claude Code's commands ran. It was left as it is.
+    /// Another entry than the old and the new one is there after the change.
+    /// It was left as it is.
     Other(Option<PathBuf>),
-    /// Claude Code's settings could not be read after a command ran: what
-    /// came of it is not known, and nothing more was run.
+    /// The settings could not be read after the change, or are gone: what
+    /// came of it is not known, and nothing more was done.
     Unread(Option<PathBuf>),
 }
 
@@ -208,12 +210,15 @@ struct Settings {
 
 impl Settings {
     fn of(tool: Tool, places: &Places) -> Option<Self> {
-        let file = places.settings(tool)?;
+        Some(Self::at(tool, places.settings(tool)?))
+    }
+
+    fn at(tool: Tool, file: PathBuf) -> Self {
         let text = read(&file).and_then(|text| {
             let entry = entry(tool, &text)?;
             Ok((text, entry))
         });
-        Some(Self { file, text })
+        Self { file, text }
     }
 
     fn found(&self, tool: Tool, places: &Places, af_mcp: &Path) -> Found {
@@ -224,11 +229,15 @@ impl Settings {
         } else {
             self.file.exists()
         };
+        let state = read.map_or(State::Unreadable, |(text, _)| {
+            state(tool, places, &self.file, text, entry, af_mcp)
+        });
+        // What would only be taken out leaves none where `apply` keeps none.
+        let goes = matches!(state, State::Connected { .. } | State::Package { .. });
+        let leaves = leaves && !(goes && entry.is_some_and(|entry| entry.only_ours(af_mcp)));
         Found {
             tool,
-            state: read.map_or(State::Unreadable, |(text, _)| {
-                state(tool, places, &self.file, text, entry, af_mcp)
-            }),
+            state,
             settings: Some(self.file.to_string_lossy().into_owned()),
             copy: leaves
                 .then(|| next_copy(&self.file))
@@ -286,7 +295,7 @@ fn state(
     }
     match entry {
         None => State::NotConnected,
-        Some(entry) if same_program(&entry.command, af_mcp) => State::Connected {
+        Some(entry) if entry.starts(af_mcp) => State::Connected {
             args: entry.args.clone(),
         },
         Some(entry) => State::Other {
@@ -371,7 +380,7 @@ pub fn leave(tool: Tool, places: &Places, af_mcp: &Path) -> Result<(), Refused> 
         .as_ref()
         .ok()
         .and_then(|(_, entry)| entry.as_ref())
-        .filter(|entry| same_program(&entry.command, af_mcp))
+        .filter(|entry| entry.starts(af_mcp))
         .map(Entry::word);
     match ours {
         Some(seen) => apply(tool, places, af_mcp, settings, None, Some(&seen)).map(drop),
@@ -397,16 +406,17 @@ fn apply(
     let args = kept(old.as_ref());
     // Disconnect asks nothing where the entry is only ours, which Connect
     // writes again: so it leaves no copy the user was not told of.
-    let only_ours = program.is_none()
-        && old.as_ref().is_some_and(|old| {
-            same_program(&old.command, af_mcp) && old.args.is_empty() && old.plain().is_some()
-        });
+    let only_ours = program.is_none() && old.as_ref().is_some_and(|old| old.only_ours(af_mcp));
     // A path that is not text would be written as another.
     let program = program
         .map(|program| program.to_str().ok_or(Refused::Nothing))
         .transpose()?;
-    let copy = if tool == Tool::ClaudeCode {
-        claude_code(places, &file, old.as_ref(), program, &args, !only_ours)?
+    let wanted = program.map(|program| json_entry(program, &args));
+    let (copy, filled) = if tool == Tool::ClaudeCode {
+        let settings = (file.as_path(), before.as_str());
+        let new = program.map(|program| (program, args.as_slice()));
+        let copy = claude_code(places, settings, old.as_ref(), new, !only_ours)?;
+        (copy, !before.trim().is_empty())
     } else {
         let after = match (tool, program) {
             (Tool::Codex, Some(program)) => codex::set(&before, NAME, program, &args)?,
@@ -414,22 +424,36 @@ fn apply(
             (_, Some(program)) => json::set(&before, NAME, &json_entry(program, &args))?,
             (_, None) => json::remove(&before, NAME)?,
         };
-        write(&file, &before, &after, !only_ours)?
+        let copy = write(&file, &before, &after, !only_ours)?;
+        (copy, !after.trim().is_empty())
     };
     // Read back: what is said is what the file holds.
-    let now = look(tool, places, af_mcp);
-    let as_asked = match (&now.state, program) {
-        (State::Connected { .. }, Some(_)) | (State::NotConnected, None) => true,
-        (State::Package { also, .. }, None) => also.is_none(),
-        _ => false,
-    };
-    if !as_asked {
-        return Err(Refused::NotKept(copy));
+    let now = settled(tool, &file, filled);
+    if let Some(other) = otherwise(&now, wanted.as_ref(), old.as_ref()) {
+        return Err(other(copy));
     }
     Ok(Done {
-        now,
+        now: now.found(tool, places, af_mcp),
         copy: copy.map(|copy| copy.to_string_lossy().into_owned()),
     })
+}
+
+/// Why `now` is not as asked, `wanted` being the entry it was to hold; none
+/// where it is.
+fn otherwise(
+    now: &Settings,
+    wanted: Option<&Value>,
+    old: Option<&Entry>,
+) -> Option<fn(Option<PathBuf>) -> Refused> {
+    let Ok((_, entry)) = &now.text else {
+        return Some(Refused::Unread);
+    };
+    match (entry, wanted) {
+        (None, None) => None,
+        (Some(entry), Some(wanted)) if entry.same(wanted) => None,
+        (Some(entry), _) if !old.is_some_and(|old| entry.same(&old.value)) => Some(Refused::Other),
+        _ => Some(Refused::NotKept),
+    }
 }
 
 /// Claude Code's own commands, judged by what its settings then hold, not
@@ -438,13 +462,15 @@ fn apply(
 /// is neither the old nor the new one, nothing more is done. The entry that
 /// goes is kept in a file first, which goes again only where that entry is
 /// seen to be there; one that may hold a key is not put back
-/// ([`Entry::plain`]).
+/// ([`Entry::plain`]). `remove` takes a name and no entry, so one that
+/// another program writes just before it runs goes with it, unseen.
+///
+/// `file` held `before`; `new` is the program to start and its arguments.
 fn claude_code(
     places: &Places,
-    file: &Path,
+    (file, before): (&Path, &str),
     old: Option<&Entry>,
-    program: Option<&str>,
-    args: &[String],
+    new: Option<(&str, &[String])>,
     keep: bool,
 ) -> Result<Option<PathBuf>, Refused> {
     let claude = places.claude_code().ok_or(Refused::Command)?;
@@ -452,29 +478,46 @@ fn claude_code(
         .filter(|_| keep)
         .map(|old| entry_kept(file, old))
         .transpose()?;
-    let read = || settled(file).map_err(|_| Refused::Unread(copy.clone()));
-    // Why it stops at `now`, an entry that should not be there.
-    let stopped = |now: &Entry| {
-        if !old.is_some_and(|old| now.same(old)) {
-            return Refused::Other(copy.clone());
-        }
+    let settings = || settled(Tool::ClaudeCode, file, !before.trim().is_empty()).text;
+    let read = || match settings() {
+        Ok((_, entry)) => Ok(entry),
+        Err(_) => Err(Refused::Unread(copy.clone())),
+    };
+    let forget = || {
         if let Some(copy) = &copy {
             let _ = std::fs::remove_file(copy);
         }
+    };
+    // Why it stops at `now`, an entry that should not be there.
+    let stopped = |now: &Entry| {
+        if !old.is_some_and(|old| now.same(&old.value)) {
+            return Refused::Other(copy.clone());
+        }
+        forget();
         Refused::Command
     };
-    if old.is_some() {
+    if let Some(old) = old {
+        // Another may have been written since the user was shown this one.
+        let changed = match settings() {
+            Ok((_, Some(now))) if now == *old => None,
+            Ok(_) => Some(Refused::Changed),
+            Err(refused) => Some(refused),
+        };
+        if let Some(refused) = changed {
+            forget();
+            return Err(refused);
+        }
         run::remove(&claude, places);
         if let Some(now) = read()? {
             return Err(stopped(&now));
         }
     }
-    let Some(program) = program else {
+    let Some((program, args)) = new else {
         return Ok(copy);
     };
     run::add(&claude, places, program, args);
     match read()? {
-        Some(now) if now.command == program && now.args == args => return Ok(copy),
+        Some(now) if now.same(&json_entry(program, args)) => return Ok(copy),
         Some(now) => return Err(stopped(&now)),
         None => {}
     }
@@ -491,23 +534,28 @@ fn claude_code(
     Err(Refused::Lost(kept.clone()))
 }
 
-/// Claude Code's entry, read again for a moment while the file is being
-/// written by one of its sessions.
-fn settled(file: &Path) -> Result<Option<Entry>, Refused> {
-    let mut found = Err(Refused::Unreadable);
-    for _ in 0..5 {
-        found = read(file).and_then(|text| Ok(entry(Tool::ClaudeCode, &text)?));
-        if found.is_ok() {
-            break;
+/// The settings, read again for a moment while the file is being written
+/// by the tool. Where they were `filled`, an empty file or none is one that
+/// does not read, and not one without our entry.
+fn settled(tool: Tool, file: &Path, filled: bool) -> Settings {
+    let mut tries = 0;
+    loop {
+        let mut found = Settings::at(tool, file.to_owned());
+        if filled && matches!(&found.text, Ok((text, _)) if text.trim().is_empty()) {
+            found.text = Err(Refused::Unreadable);
+        }
+        tries += 1;
+        if found.text.is_ok() || tries == 5 {
+            return found;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    found
 }
 
 /// An entry under our name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Entry {
+    /// The program, or the address of a server that has none.
     command: String,
     /// None of them where one is not text: a part would mean another thing.
     args: Vec<String>,
@@ -516,6 +564,22 @@ struct Entry {
 }
 
 impl Entry {
+    /// The program it starts; none for a server reached by an address.
+    fn program(&self) -> Option<&str> {
+        self.value.get("command").and_then(Value::as_str)
+    }
+
+    /// Whether it starts the program at `path`.
+    fn starts(&self, path: &Path) -> bool {
+        self.program()
+            .is_some_and(|program| same_program(program, path))
+    }
+
+    /// Whether it is what Connect writes, with nothing of the user's own.
+    fn only_ours(&self, af_mcp: &Path) -> bool {
+        self.starts(af_mcp) && self.args.is_empty() && self.plain().is_some()
+    }
+
     /// [`Found::entry`]: of all it holds, and not what that is.
     fn word(&self) -> String {
         let mut hasher = DefaultHasher::new();
@@ -563,9 +627,9 @@ impl Entry {
     /// Whether it is `other`, whole, but for what Claude Code writes where
     /// there was nothing: `claude mcp add` a type of `stdio`, no arguments
     /// and an empty `env`, `add-json` no arguments (seen with 2.1.322).
-    fn same(&self, other: &Self) -> bool {
-        let told = |entry: &Self| {
-            let mut value = entry.value.clone();
+    fn same(&self, other: &Value) -> bool {
+        let told = |entry: &Value| {
+            let mut value = entry.clone();
             if let Some(fields) = value.as_object_mut() {
                 fields.retain(|key, value| match key.as_str() {
                     "type" => *value != "stdio",
@@ -576,7 +640,7 @@ impl Entry {
             }
             value
         };
-        told(self) == told(other)
+        told(&self.value) == told(other)
     }
 }
 
@@ -596,7 +660,7 @@ fn known(key: &str, value: &Value) -> bool {
 /// folders the user allowed it stay allowed. Another program's mean nothing
 /// to it.
 fn kept(old: Option<&Entry>) -> Vec<String> {
-    old.filter(|old| is_af_mcp(&old.command))
+    old.filter(|old| old.program().is_some_and(is_af_mcp))
         .map(|old| old.args.clone())
         .unwrap_or_default()
 }

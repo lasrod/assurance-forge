@@ -320,7 +320,7 @@ export type AgentTool = {
   tool: AgentToolName;
   /** Its settings file, where the tool was found. */
   settings: string | null;
-  /** What a change leaves beside the settings: a copy of the file, or for Claude Code the entry that goes. */
+  /** What a change leaves beside the settings: a copy of the file, or for Claude Code the entry that goes; null where none is made. */
   copy: string | null;
   /** The command it would start once connected, with the arguments an af-mcp was given before. */
   runs: string;
@@ -335,6 +335,11 @@ export type AgentTool = {
   | { state: 'package'; version: string | null; older: boolean; also: string | null }
 );
 
+/** What a change of an AI tool came to: the copy it left, which is another than the one foreseen where that name was taken by then. */
+export interface AgentToolDone {
+  copy: string | null;
+}
+
 /** What a change of an AI tool is refused with: its code, and the copy it left of what was there. */
 export interface AgentToolRefusal {
   code: string;
@@ -345,8 +350,8 @@ export interface AgentToolRefusal {
 export interface AgentTools {
   look(): Promise<AgentTool[]>;
   /** `seen` is the tool's `entry` as the user was shown it: refused where it is another by now. */
-  connect(tool: AgentToolName, seen: string | null): Promise<unknown>;
-  disconnect(tool: AgentToolName, seen: string | null): Promise<unknown>;
+  connect(tool: AgentToolName, seen: string | null): Promise<AgentToolDone>;
+  disconnect(tool: AgentToolName, seen: string | null): Promise<AgentToolDone>;
 }
 
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */

@@ -16,6 +16,7 @@ fn main() {
     connects_replaces_and_disconnects();
     puts_the_old_server_back();
     stops_where_the_settings_say_it_must();
+    sets_up_where_there_is_no_file_yet();
     puts_no_key_on_a_command_line();
     names_the_copy_really_made();
     carries_no_part_of_arguments_that_are_not_all_text();
@@ -32,7 +33,7 @@ fn claude(args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     // What another program could read of this command line.
     let said = std::fs::read_to_string("command-lines").unwrap_or_default();
-    if std::fs::write("command-lines", format!("{said}{}\n", words.join(" "))).is_err() {
+    if std::fs::write("command-lines", format!("{said}{}\n", json!(words))).is_err() {
         return 1;
     }
     let servers = &mut settings["mcpServers"];
@@ -75,12 +76,20 @@ fn claude(args: &[String]) -> i32 {
     if done && after("changed-after") {
         settings["mcpServers"][NAME]["env"] = json!({"KEY": "new"});
     }
+    if done && after("malformed-after") {
+        settings["mcpServers"][NAME]["args"] = json!(["--allow", null]);
+    }
     let text = if after("unreadable-after") {
         "{".to_owned()
+    } else if after("empty-after") || after("missing-after") {
+        String::new()
     } else {
         settings.to_string()
     };
     if !done || std::fs::write(file, text).is_err() {
+        return 1;
+    }
+    if after("missing-after") && std::fs::remove_file(".claude.json").is_err() {
         return 1;
     }
     i32::from(words.first() == Some(&"remove") && Path::new("remove-says-no").exists())
@@ -178,16 +187,32 @@ fn copies(user: &User) -> usize {
         .count()
 }
 
-/// The commands run, in order: the first word of each.
-fn ran(user: &User) -> Vec<String> {
-    command_lines(user)
+/// The commands run, in order: each its arguments, the entry of `add-json`
+/// read.
+fn ran(user: &User) -> Vec<Value> {
+    std::fs::read_to_string(user.root.join("command-lines"))
+        .unwrap_or_default()
         .lines()
-        .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
+        .map(|line| {
+            let mut words: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{e}"));
+            if words[0] == "add-json" {
+                let entry = words[4].as_str().map(serde_json::from_str);
+                words[4] = entry.and_then(Result::ok).unwrap_or_default();
+            }
+            words
+        })
         .collect()
 }
 
-fn command_lines(user: &User) -> String {
-    std::fs::read_to_string(user.root.join("command-lines")).unwrap_or_default()
+/// The first `n` commands of a replacement that puts back `old`'s entry.
+fn first(n: usize, old: &Value) -> Vec<Value> {
+    let mut commands = vec![
+        json!(["remove", "-s", "user", NAME]),
+        json!(["add", "-s", "user", NAME, "--", "/new/af-mcp"]),
+        json!(["add-json", "-s", "user", NAME, old[NAME]]),
+    ];
+    commands.truncate(n);
+    commands
 }
 
 /// The `n`th copy made beside the settings.
@@ -207,108 +232,121 @@ fn holds_the_old_one(user: &User, refused: &Refused, old: &Value) {
 
 fn puts_the_old_server_back() {
     let bare = json!({ NAME: {"command": "old"} });
-    let whole = &["remove", "add", "add-json"][..];
     for (faults, commands) in [
-        (&["add-fails"][..], whole),
-        (&["add-does-nothing"], whole),
-        (&["remove-says-no", "add-fails"], whole),
+        (&["add-fails"][..], 3),
+        (&["add-does-nothing"], 3),
+        (&["remove-says-no", "add-fails"], 3),
         // It is there still: nothing is added over it.
-        (&["remove-fails"], &["remove"]),
+        (&["remove-fails"], 1),
     ] {
         let user = User::new("back", &json!({ "mcpServers": old_server() }));
         assert_eq!(replaced(&user, faults), Err(Refused::Command), "{faults:?}");
         assert_eq!(user.servers(), old_server(), "{faults:?}");
         assert_eq!(copies(&user), 0, "{faults:?}");
-        assert_eq!(ran(&user), commands, "{faults:?}");
+        assert_eq!(ran(&user), first(commands, &old_server()), "{faults:?}");
         // What Claude Code adds to it is no other entry.
         let user = User::new("back-bare", &json!({ "mcpServers": bare }));
         assert_eq!(replaced(&user, faults), Err(Refused::Command), "{faults:?}");
         assert_eq!(user.servers()[NAME]["command"], "old");
         assert_eq!(copies(&user), 0, "{faults:?}");
+        assert_eq!(ran(&user), first(commands, &bare), "{faults:?}");
     }
     // It took the entry out and answered that it did not: it is replaced.
     let user = User::new("says-no", &json!({ "mcpServers": old_server() }));
     assert_eq!(replaced(&user, &["remove-says-no"]), Ok(()));
-    assert_eq!(ran(&user), ["remove", "add"]);
+    assert_eq!(ran(&user), first(2, &Value::Null));
 }
 
 /// After each command the settings are read, and the next runs only where
 /// no entry is there: what does not read, and another's entry, are left.
 fn stops_where_the_settings_say_it_must() {
     let another = json!({ NAME: {"command": "another"} });
-    let changed =
-        json!({ NAME: {"type": "stdio", "command": "old", "args": ["-x"], "env": {"KEY": "new"}} });
-    let (first, second, third) = (
-        &["remove"][..],
-        &["remove", "add"][..],
-        &["remove", "add", "add-json"][..],
-    );
+    let with_key = |command: &str, args: Value| json!({ NAME: {"type": "stdio", "command": command, "args": args, "env": {"KEY": "new"}} });
+    let old_changed = with_key("old", json!(["-x"]));
+    let new_changed = with_key("/new/af-mcp", json!([]));
+    let malformed = json!({ NAME: {
+        "type": "stdio", "command": "/new/af-mcp", "args": ["--allow", null], "env": {}
+    } });
     type Came = fn(Option<PathBuf>) -> Refused;
-    // The faults, the commands run, what came of it, and the servers then:
-    // none where they do not read.
-    type Case<'a> = (&'a [&'a str], &'a [&'a str], Came, Option<&'a Value>);
-    let cases: [Case<'_>; 8] = [
-        (&["unreadable-after-remove"], first, Refused::Unread, None),
-        (&["unreadable-after-add"], second, Refused::Unread, None),
-        (
-            &["add-fails", "unreadable-after-add-json"],
-            third,
-            Refused::Unread,
-            None,
-        ),
-        (
-            &["other-after-remove"],
-            first,
-            Refused::Other,
-            Some(&another),
-        ),
-        (&["other-after-add"], second, Refused::Other, Some(&another)),
+    let lost: Came = |copy| Refused::Lost(copy.unwrap_or_default());
+    let (unread, other): (Came, Came) = (Refused::Unread, Refused::Other);
+    // The faults, how many commands were run, what came of it, and the
+    // servers then: none where they do not read.
+    for (faults, commands, came, servers) in [
+        (&["unreadable-after-remove"][..], 1, unread, None),
+        (&["empty-after-remove"], 1, unread, None),
+        (&["missing-after-remove"], 1, unread, None),
+        (&["unreadable-after-add"], 2, unread, None),
+        (&["empty-after-add"], 2, unread, None),
+        (&["missing-after-add"], 2, unread, None),
+        (&["add-fails", "unreadable-after-add-json"], 3, unread, None),
+        (&["add-fails", "missing-after-add-json"], 3, unread, None),
+        (&["other-after-remove"], 1, other, Some(&another)),
+        (&["other-after-add"], 2, other, Some(&another)),
+        // The new one with a key, or other arguments, is not the new one.
+        (&["changed-after-add"], 2, other, Some(&new_changed)),
+        (&["malformed-after-add"], 2, other, Some(&malformed)),
         (
             &["add-fails", "other-after-add-json"],
-            third,
-            Refused::Other,
+            3,
+            other,
             Some(&another),
         ),
         // The old one with another key is not the old one.
         (
             &["add-fails", "changed-after-add-json"],
-            third,
-            Refused::Other,
-            Some(&changed),
+            3,
+            other,
+            Some(&old_changed),
         ),
-        (
-            &["add-fails", "add-json-fails"],
-            third,
-            |copy| Refused::Lost(copy.unwrap_or_default()),
-            Some(&Value::Null),
-        ),
-    ];
-    for (faults, commands, came, servers) in cases {
+        (&["add-fails", "add-json-fails"], 3, lost, Some(&json!({}))),
+    ] {
         let user = User::new("stops", &json!({ "mcpServers": old_server() }));
-        let refused = replaced(&user, faults).err();
-        assert_eq!(refused, Some(came(Some(copy_of(&user, 1)))), "{faults:?}");
-        holds_the_old_one(&user, &came(Some(copy_of(&user, 1))), &old_server());
-        assert_eq!(ran(&user), commands, "{faults:?}");
-        match servers {
-            Some(Value::Null) => assert_eq!(user.servers().get(NAME), None, "{faults:?}"),
-            Some(servers) => assert_eq!(&user.servers(), servers, "{faults:?}"),
-            None => assert_eq!(
-                std::fs::read_to_string(user.root.join(".claude.json")).ok(),
-                Some("{".to_owned()),
-                "{faults:?}"
-            ),
+        let came = came(Some(copy_of(&user, 1)));
+        assert_eq!(
+            replaced(&user, faults).err().as_ref(),
+            Some(&came),
+            "{faults:?}"
+        );
+        holds_the_old_one(&user, &came, &old_server());
+        assert_eq!(ran(&user), first(commands, &old_server()), "{faults:?}");
+        if let Some(servers) = servers {
+            assert_eq!(&user.servers(), servers, "{faults:?}");
         }
     }
     // Nothing was there: there is no copy to point to.
     for (fault, came) in [
         ("add-fails", Refused::Command),
         ("unreadable-after-add", Refused::Unread(None)),
+        ("empty-after-add", Refused::Unread(None)),
+        ("missing-after-add", Refused::Unread(None)),
         ("other-after-add", Refused::Other(None)),
+        ("changed-after-add", Refused::Other(None)),
+        ("malformed-after-add", Refused::Other(None)),
     ] {
         let user = User::new("stops-new", &json!({}));
-        assert_eq!(replaced(&user, &[fault]), Err(came));
-        assert_eq!(ran(&user), ["add"], "{fault}");
+        assert_eq!(replaced(&user, &[fault]), Err(came), "{fault}");
+        assert_eq!(ran(&user), first(2, &Value::Null)[1..], "{fault}");
         assert_eq!(copies(&user), 0, "{fault}");
+    }
+}
+
+/// Claude Code that has written no settings yet, or an empty file.
+fn sets_up_where_there_is_no_file_yet() {
+    for (empty, fault, came) in [
+        (false, None, Ok(())),
+        (true, None, Ok(())),
+        (false, Some("add-fails"), Err(Refused::Command)),
+    ] {
+        let user = User::new("first", &json!({}));
+        let file = user.root.join(".claude.json");
+        if empty {
+            std::fs::write(file, "").unwrap_or_else(|e| panic!("{e}"));
+        } else {
+            std::fs::remove_file(file).unwrap_or_else(|e| panic!("{e}"));
+        }
+        assert_eq!(replaced(&user, fault.as_slice()), came);
+        assert_eq!(ran(&user), first(2, &Value::Null)[1..]);
     }
 }
 
@@ -338,10 +376,7 @@ fn puts_no_key_on_a_command_line() {
             let refused = replaced(&user, &[fault]).err();
             assert_eq!(refused, Some(Refused::Lost(copy_of(&user, 1))), "{old}");
             holds_the_old_one(&user, &Refused::Lost(copy_of(&user, 1)), &old);
-            assert_eq!(
-                command_lines(&user),
-                format!("remove -s user {NAME}\nadd -s user {NAME} -- /new/af-mcp\n")
-            );
+            assert_eq!(ran(&user), first(2, &old), "{old}");
         }
     }
 }
@@ -356,13 +391,17 @@ fn names_the_copy_really_made() {
     let seen = look(Tool::ClaudeCode, &user.places, new);
     assert_eq!(seen.copy.map(PathBuf::from), Some(copy_of(&user, 1)));
     std::fs::write(copy_of(&user, 1), "another's").unwrap_or_else(|e| panic!("{e}"));
-    let refused = connect(Tool::ClaudeCode, &user.places, new, seen.entry.as_deref()).err();
-    assert_eq!(refused, Some(Refused::Lost(copy_of(&user, 2))));
-    let told = Refusal::from(Refused::Lost(copy_of(&user, 2)));
+    let refused = connect(Tool::ClaudeCode, &user.places, new, seen.entry.as_deref());
+    let told = refused.map_err(Refusal::from).err();
     assert_eq!(
         serde_json::to_value(told).ok(),
         Some(json!({ "code": "agent-tool-lost", "copy": copy_of(&user, 2) }))
     );
+    let text = |n| std::fs::read_to_string(copy_of(&user, n)).unwrap_or_else(|e| panic!("{e}"));
+    let kept: Value = serde_json::from_str(&text(2)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(kept, json!({ "mcpServers": old }));
+    assert_eq!(text(1), "another's");
+    assert_eq!(copies(&user), 2);
 }
 
 /// `--allow`, something else, `/` is not `--allow /`: none is carried over,
@@ -389,8 +428,10 @@ fn disconnects_or_says_what_is_there() {
         let old =
             json!({ NAME: {"type": "stdio", "command": "/new/af-mcp", "args": [], "env": env} });
         type Came = fn(Option<PathBuf>) -> Refused;
-        let cases: [(&str, Came); 3] = [
+        let cases: [(&str, Came); 5] = [
             ("unreadable-after-remove", Refused::Unread),
+            ("empty-after-remove", Refused::Unread),
+            ("missing-after-remove", Refused::Unread),
             ("other-after-remove", Refused::Other),
             ("remove-fails", |_| Refused::Command),
         ];
@@ -401,7 +442,7 @@ fn disconnects_or_says_what_is_there() {
             let refused = disconnect(Tool::ClaudeCode, &user.places, new, seen.as_deref()).err();
             let came = came(kept.then(|| copy_of(&user, 1)));
             assert_eq!(refused.as_ref(), Some(&came), "{fault}");
-            assert_eq!(ran(&user), ["remove"], "{fault}");
+            assert_eq!(ran(&user), first(1, &old), "{fault}");
             if came.copy().is_some() {
                 holds_the_old_one(&user, &came, &old);
             } else {

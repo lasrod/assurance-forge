@@ -432,3 +432,141 @@ fn what_the_line_shown_leaves_out_of_an_entry_is_named_without_its_value() {
     let entry = entry(Tool::ClaudeCode, &text).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(entry.map(|entry| entry.more()), Some(vec![]));
 }
+
+fn entry_of(value: &str) -> Entry {
+    let text = format!(r#"{{"mcpServers":{{"{NAME}":{value}}}}}"#);
+    entry(Tool::ClaudeCode, &text)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .unwrap_or_else(|| panic!("{text}"))
+}
+
+#[test]
+fn an_entry_written_since_the_user_was_shown_theirs_is_not_removed() {
+    let user = User::new("since");
+    // Never run: a file that is no program, so nothing else changes.
+    user.write(&format!("home/.local/bin/claude{EXE}"), "");
+    let old = entry_of(r#"{"command":"old"}"#);
+    let another = format!(r#"{{"mcpServers":{{"{NAME}":{{"command":"another"}}}}}}"#);
+    for (text, refused) in [
+        (another.as_str(), Refused::Changed),
+        // With an empty env it is another by the word the user saw it by.
+        (
+            r#"{"mcpServers":{"assurance-forge":{"command":"old","env":{}}}}"#,
+            Refused::Changed,
+        ),
+        ("{}", Refused::Changed),
+        ("{", Refused::Unreadable),
+        ("", Refused::Unreadable),
+    ] {
+        let file = user.write("home/.claude.json", text);
+        let new = Some(("/new/af-mcp", &[][..]));
+        let came = claude_code(&user.places, (&file, "{ }"), Some(&old), new, true);
+        assert_eq!(came, Err(refused), "{text}");
+        assert_eq!(self::text(&file), text);
+        assert!(
+            !user
+                .root
+                .join("home/.claude.json.before-assurance-forge-1")
+                .exists()
+        );
+    }
+}
+
+#[test]
+fn a_server_reached_by_an_address_is_no_program_of_ours() {
+    let user = User::new("address");
+    let ours = user.af_mcp.to_string_lossy().replace('\\', "/");
+    let file = user.write(
+        DESKTOP,
+        &format!(r#"{{"mcpServers":{{"{NAME}":{{"url":"{ours}","args":["--allow","/"]}}}}}}"#),
+    );
+    let before = text(&file);
+    // Its arguments were never an af-mcp's.
+    let seen = look(Tool::ClaudeDesktop, &user.places, &user.af_mcp);
+    assert!(matches!(seen.state, State::Other { .. }), "{seen:?}");
+    assert!(!seen.runs.contains("--allow"), "{seen:?}");
+    assert_eq!(
+        leave(Tool::ClaudeDesktop, &user.places, &user.af_mcp),
+        Ok(())
+    );
+    assert_eq!(text(&file), before);
+    let done = user
+        .connect_seen(Tool::ClaudeDesktop)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(done.now.state, CONNECTED);
+}
+
+#[test]
+fn what_the_settings_hold_at_the_end_is_told_apart() {
+    let wanted = json!({"command": "/new/af-mcp", "args": ["--allow", "/a"]});
+    let old = entry_of(r#"{"command":"old"}"#);
+    let new = r#"{"type":"stdio","command":"/new/af-mcp","args":["--allow","/a"],"env":{}}"#;
+    let came = |text: Result<Option<Entry>, Refused>, wanted: Option<&Value>| {
+        let text = text.map(|entry| (String::new(), entry));
+        let now = Settings {
+            file: PathBuf::new(),
+            text,
+        };
+        otherwise(&now, wanted, Some(&old)).map(|came| came(None))
+    };
+    let other = Some(Refused::Other(None));
+    let not_kept = Some(Refused::NotKept(None));
+    for (now, connecting, disconnecting) in [
+        (Ok(Some(entry_of(new))), None, other.clone()),
+        (
+            Ok(Some(entry_of(
+                r#"{"command":"/new/af-mcp","args":["--allow","/"]}"#,
+            ))),
+            other.clone(),
+            other.clone(),
+        ),
+        (
+            Ok(Some(entry_of(
+                r#"{"command":"/new/af-mcp","args":["--allow","/a"],"env":{"KEY":"x"}}"#,
+            ))),
+            other.clone(),
+            other,
+        ),
+        (Ok(Some(old.clone())), not_kept.clone(), not_kept.clone()),
+        (Ok(None), not_kept, None),
+        (
+            Err(Refused::Unreadable),
+            Some(Refused::Unread(None)),
+            Some(Refused::Unread(None)),
+        ),
+    ] {
+        assert_eq!(came(now.clone(), Some(&wanted)), connecting, "{now:?}");
+        assert_eq!(came(now.clone(), None), disconnecting, "{now:?}");
+    }
+}
+
+#[test]
+fn a_copy_is_foreseen_only_where_one_is_made() {
+    let user = User::new("foreseen");
+    user.write(
+        "roaming/Claude/Claude Extensions/local.mcpb.x/manifest.json",
+        r#"{"name":"assurance-forge","version":"0.0.1"}"#,
+    );
+    let ours = user.af_mcp.to_string_lossy().replace('\\', "/");
+    for (rest, kept) in [("", false), (r#","args":["--allow","/a"]"#, true)] {
+        // Beside the bundle, where the entry alone goes, and without it.
+        for on in [true, false] {
+            user.write(
+                "roaming/Claude/Claude Extensions Settings/local.mcpb.x.json",
+                &format!(r#"{{"isEnabled":{on}}}"#),
+            );
+            user.write(
+                DESKTOP,
+                &format!(r#"{{"mcpServers":{{"{NAME}":{{"command":"{ours}"{rest}}}}}}}"#),
+            );
+            let seen = look(Tool::ClaudeDesktop, &user.places, &user.af_mcp);
+            assert_eq!(seen.copy.is_some(), kept, "{on} {seen:?}");
+            let done = if on {
+                user.connect_seen(Tool::ClaudeDesktop)
+            } else {
+                user.disconnect_seen(Tool::ClaudeDesktop)
+            };
+            assert_eq!(done.map(|done| done.copy), Ok(seen.copy), "{on} {rest}");
+        }
+    }
+}

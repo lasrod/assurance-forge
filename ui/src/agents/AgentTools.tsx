@@ -270,11 +270,13 @@ export function AgentToolList({
     const run = action === 'disconnect' ? link.disconnect(tool.tool, tool.entry) : link.connect(tool.tool, tool.entry);
     void run
       .then(
-        () => {
+        (done) => {
           const restart = tool.tool === 'claudeDesktop';
           const said: MessageKey =
             action === 'connect' || action === 'replace' ? (restart ? 'agentToolDoneRestart' : 'agentToolDone') : restart ? 'agentToolGoneRestart' : 'agentToolGone';
-          say(t(said, { client }), false);
+          const text = t(said, { client });
+          // Another copy than the question named, or one it did not.
+          say(done.copy && done.copy !== tool.copy ? t('agentToolDoneCopy', { done: text, copy: done.copy }) : text, false);
           setFocusName(tool.tool);
         },
         (error: unknown) => say(refusalText(error, tool, t), true),

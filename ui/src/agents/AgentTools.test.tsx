@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 //
-// What a change of Claude Code's settings came to, said beside its tool where
-// it was not done (#1742): what is known and no more, and where the copy the
-// shell made is, not the one the question foresaw.
+// What a change of Claude Code's settings came to, said beside its tool
+// (#1742): what is known and no more, and where the copy the shell made is,
+// not the one the question foresaw.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { AgentToolList } from './AgentTools';
-import type { AgentServer, AgentTool, AgentToolRefusal } from '../core/Core';
+import type { AgentTool, AgentToolDone, AgentToolRefusal } from '../core/Core';
 import { translate, type Language } from '../i18n/messages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,20 +28,27 @@ afterEach(() => {
 /** The copy the question names, and the one then made. */
 const FORESEEN = '/home/u/.claude.json.before-assurance-forge-1';
 const MADE = '/home/u/.claude.json.before-assurance-forge-2';
-const tool = (more: string[]): AgentTool =>
-  ({ tool: 'claudeCode', state: 'connected', args: [], settings: '/home/u/.claude.json', copy: FORESEEN, runs: '/opt/af-mcp', entry: 'e1', more }) as AgentTool;
+const base = { tool: 'claudeCode', settings: '/home/u/.claude.json', copy: FORESEEN, runs: '/opt/af-mcp', entry: 'e1' } as const;
+/** Ours, with a key: disconnected once asked about. */
+const OURS: AgentTool = { ...base, state: 'connected', args: [], more: ['env'] };
+/** Ours as Connect writes it: disconnected with no question and no copy. */
+const PLAIN: AgentTool = { ...base, copy: null, state: 'connected', args: [], more: [] };
+/** An older server: replaced. */
+const OLDER: AgentTool = { ...base, state: 'other', command: 'old', more: ['url'] };
 
-async function shown(more: string[], refusal: AgentToolRefusal | string, language: Language) {
+/** The list, its one action pressed and the question answered; what it asked of the shell, which answers `came`. */
+async function acted(tool: AgentTool, came: AgentToolDone | { refused: AgentToolRefusal | string }, language: Language) {
   const asked: string[] = [];
-  const refuse = async (which: string) => {
-    asked.push(which);
-    throw refusal;
+  const answer = (what: string) => async (which: string, seen: string | null) => {
+    asked.push(`${what} ${which} ${seen}`);
+    if ('refused' in came) throw came.refused;
+    return came;
   };
   await act(async () =>
     root.render(
       <AgentToolList
-        tools={{ look: async () => [tool(more)], connect: refuse, disconnect: refuse } as never}
-        server={{ bundle: false } as unknown as AgentServer}
+        tools={{ look: async () => [tool], connect: answer('connect'), disconnect: answer('disconnect') }}
+        server={{ path: '/opt/af-mcp', os: 'linux', found: true }}
         t={(key, values) => translate(language, key, values)}
         onTools={() => undefined}
         onOpenFile={() => undefined}
@@ -51,37 +58,69 @@ async function shown(more: string[], refusal: AgentToolRefusal | string, languag
   );
   const press = (testId: string) => act(async () => document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!.click());
   await press('agent-tool-act');
-  return { asked, press, came: () => document.querySelector('[data-testid="agent-tool-came"]')!.textContent };
+  const question = document.querySelector('[data-testid="agent-tool-plan"]')?.textContent ?? null;
+  if (question !== null) {
+    expect(asked).toEqual([]);
+    await press('agent-tool-confirm');
+  }
+  return { asked, question, said: document.querySelector('[data-testid="agent-tool-came"]')!.textContent! };
 }
 
 const UNKNOWN = { en: 'it is not known whether the change was made', ja: '変更されたかどうかは不明です' };
 const OTHER = { en: 'It was left as it is.', ja: 'そのサーバーは変更していません。' };
 const LOST = { en: 'the new one could not be added', ja: '新しいサーバーを追加できませんでした' };
-const OVER = { en: 'wrote its own settings over the change', ja: '自身の設定で変更を上書きしました' };
+const GONE = { en: 'settings no longer hold the change', ja: '設定に変更が残っていません' };
 const COPIED = { en: ` ${MADE}.`, ja: ` ${MADE} ` };
 
-const CODES = { 'agent-tool-unread': UNKNOWN, 'agent-tool-other': OTHER, 'agent-tool-not-kept': OVER, 'agent-tool-lost': LOST };
-const cases = (['en', 'ja'] as const).flatMap((language) => Object.entries(CODES).map(([code, words]) => ({ language, code, words })));
+const CODES = { 'agent-tool-unread': UNKNOWN, 'agent-tool-other': OTHER, 'agent-tool-not-kept': GONE, 'agent-tool-lost': LOST };
+const LANGUAGES = ['en', 'ja'] as const;
+const cases = LANGUAGES.flatMap((language) => Object.entries(CODES).map(([code, words]) => ({ language, code, words })));
+const alone = (said: string, words: (typeof CODES)[keyof typeof CODES], language: Language) => {
+  for (const each of Object.values(CODES)) expect(said.includes(each[language])).toBe(each === words);
+};
 
-it.each(cases)('$code says that alone, and the copy that was made, in $language', async ({ language, code, words }) => {
-  const kept = await shown(['url'], { code, copy: MADE }, language);
-  // An address beside the program goes with it: asked about first.
-  expect(kept.asked).toEqual([]);
-  expect(document.querySelector('[data-testid="agent-tool-more"]')!.textContent).toContain('url');
-  await kept.press('agent-tool-confirm');
-  expect(kept.asked).toEqual(['claudeCode']);
-  expect(kept.came()).toContain(COPIED[language]);
-  expect(kept.came()).not.toContain(FORESEEN);
-  for (const other of Object.values(CODES)) expect(kept.came()!.includes(other[language])).toBe(other === words);
+it.each(cases)('replacing, $code says that alone, and the copy that was made, in $language', async ({ language, code, words }) => {
+  const { asked, question, said } = await acted(OLDER, { refused: { code, copy: MADE } }, language);
+  expect(asked).toEqual(['connect claudeCode e1']);
+  // What goes with it by name, and the copy foreseen.
+  expect(question).toContain('url');
+  expect(question).toContain(FORESEEN);
+  expect(said).toContain(COPIED[language]);
+  expect(said).not.toContain(FORESEEN);
+  alone(said, words, language);
 });
 
-it.each(cases.filter(({ code }) => code !== 'agent-tool-lost'))('$code names no copy where none was made, in $language', async ({ language, code, words }) => {
-  const without = await shown([], { code, copy: null }, language);
-  expect(without.asked).toEqual(['claudeCode']);
-  expect(without.came()).toContain(words[language]);
-  expect(without.came()).not.toContain('before-assurance-forge');
+// Lost is only ever said of a server that was to be replaced.
+const leaving = cases.filter(({ code }) => code !== 'agent-tool-lost');
+it.each(leaving)('disconnecting, $code names the copy where one was made and none else, in $language', async ({ language, code, words }) => {
+  const kept = await acted(OURS, { refused: { code, copy: MADE } }, language);
+  expect(kept.asked).toEqual(['disconnect claudeCode e1']);
+  expect(kept.said).toContain(COPIED[language]);
+  alone(kept.said, words, language);
+  const none = await acted(PLAIN, { refused: { code, copy: null } }, language);
+  expect(none.asked).toEqual(['disconnect claudeCode e1']);
+  expect(none.question).toBeNull();
+  expect(none.said).not.toContain('before-assurance-forge');
+  alone(none.said, words, language);
+});
+
+it.each(LANGUAGES)('done, the copy is named where it is another than the one shown, in %s', async (language) => {
+  for (const tool of [OLDER, OURS]) {
+    const as = await acted(tool, { copy: FORESEEN }, language);
+    expect(as.said).not.toContain('before-assurance-forge');
+    const another = await acted(tool, { copy: MADE }, language);
+    expect(another.said).toContain(as.said);
+    expect(another.said).toContain(COPIED[language]);
+  }
+});
+
+it('no copy is promised where none is made', async () => {
+  const beside: AgentTool = { ...base, copy: null, state: 'package', version: null, older: false, also: '/opt/af-mcp', more: [] };
+  const { asked, question } = await acted(beside, { copy: null }, 'en');
+  expect(asked).toEqual(['connect claudeCode e1']);
+  expect(question).not.toContain('Copy kept');
 });
 
 it('a command that failed otherwise is said not to be done', async () => {
-  expect((await shown([], 'core-poisoned', 'en')).came()).toBe('Not done. Try again.');
+  expect((await acted(PLAIN, { refused: 'core-poisoned' }, 'en')).said).toBe('Not done. Try again.');
 });
