@@ -26,12 +26,15 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 export function AgentAskDialog({
   ask,
   caseName,
+  read = caseName,
   t,
   onAnswer,
 }: {
   ask: AgentAsk | null;
   /** The case open, by its file name. */
   caseName: string;
+  /** What an agent let to read reads: the case, with what a view adds to it. */
+  read?: string;
   t: T;
   /** The answer, with whether the user included their pattern library: only ever for a question to read. */
   onAnswer: (id: string, answer: AgentAnswer, library: boolean) => void;
@@ -65,7 +68,7 @@ export function AgentAskDialog({
       role="alertdialog"
       title={
         reading
-          ? t('agentsAskReadTitle', { client, case: caseName })
+          ? t('agentsAskReadTitle', { client, case: read })
           : saving
             ? t('agentsAskSaveTitle', { client, case: caseName })
             : citing

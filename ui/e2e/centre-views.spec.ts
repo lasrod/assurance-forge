@@ -185,3 +185,18 @@ test('without it, the overview and the diagram are the choices', async ({ page }
   await expect(page.getByRole('radiogroup', { name: 'Shown in the centre' }).getByRole('radio')).toHaveCount(2);
   await expect(choice(page, 'Test view')).toHaveCount(0);
 });
+
+test('the question whether an agent may read names what it reads of a view beside the case', async ({ page }) => {
+  const PATTERN = 'pattern-file.sacm.xmi';
+  const asks = async (views: string, sample = EXAMPLE) => {
+    await opened(page, sample, `&agents=fake${views}`);
+    await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'read', 'Claude Code'));
+    return page.getByRole('alertdialog');
+  };
+  await expect(await asks('&views=test')).toContainText(`Allow Claude Code to read ${EXAMPLE} and its count?`);
+  await expect(await asks('')).toContainText(`Allow Claude Code to read ${EXAMPLE}?`);
+  // Nor of a view that is not offered for what is open.
+  await expect(await asks('&views=argument')).toContainText(`${EXAMPLE} and its count?`);
+  await expect(await asks('&views=test', PATTERN)).toContainText(`${PATTERN} and its count?`);
+  await expect(await asks('&views=argument', PATTERN)).toContainText(`Allow Claude Code to read ${PATTERN}?`);
+});
