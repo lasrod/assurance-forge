@@ -267,3 +267,33 @@ fn save_and_save_review_answer_what_their_output_schemas_say() {
     let saved = answer(side.saved(&core, asked, SaveWritten::default()));
     assert_eq!(saved["of"], overview["of"], "{saved}");
 }
+
+/// A tool of the application's own, which af-mcp passes on (MF28).
+#[test]
+fn a_tool_the_application_answers_itself_is_under_the_same_grants() {
+    let core = opened();
+    let mut side = AgentSide::default();
+    let mut permit = |files| side.permit(&core, &call("notes", "s1"), files);
+    let refusal = permit(false).expect_err("nothing is granted yet");
+    assert_eq!(refusal.code, "AF-MCP-004");
+    let asked = side.agents(true, true, None);
+    assert_eq!(asked.asks.len(), 1);
+    assert_eq!(asked.asks[0].need, AgentNeed::Read);
+    let request = &asked.clients[0].requests[0];
+    assert_eq!(request.tool, "notes");
+    assert_eq!(request.code.as_deref(), Some("AF-MCP-004"));
+    let allow = |side: &mut AgentSide, asked: &str| {
+        side.answer_ask(asked, Answer::Once, false)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    };
+    allow(&mut side, &refusal.arguments[0]);
+    assert!(side.permit(&core, &call("notes", "s1"), false).is_ok());
+    // To file is asked apart, and another session is asked again.
+    let filing = side
+        .permit(&core, &call("notes", "s1"), true)
+        .expect_err("it may not file");
+    assert_eq!(side.agents(true, true, None).asks[0].need, AgentNeed::File);
+    allow(&mut side, &filing.arguments[0]);
+    assert!(side.permit(&core, &call("notes", "s1"), true).is_ok());
+    assert!(side.permit(&core, &call("notes", "s2"), false).is_err());
+}

@@ -20,11 +20,10 @@
 //! gives the case's name and the instance answering, carries the messages
 //! and tells the page.
 
+pub use af_agent::Refusal;
 use af_agent::grants::{Grants, Need};
 pub use af_agent::link::{Call, MALFORMED, Reply};
-use af_agent::{
-    Call as Tool, InApplication, OutcomeAnswer, Refusal, Request, Status, codes, modes,
-};
+use af_agent::{Call as Tool, InApplication, OutcomeAnswer, Request, Status, codes, modes};
 
 use crate::contract::{
     AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
@@ -482,6 +481,24 @@ impl AgentSide {
                 Ok(answer)
             }
         }
+    }
+
+    /// Whether the user lets `call` read the case, and file beside when
+    /// `files`: for a tool the application answers itself, as af-mcp does
+    /// not know it (MF28). What is not granted yet is asked of the user, and
+    /// the call is among the client's requests, as any other is.
+    ///
+    /// # Errors
+    ///
+    /// The refusal to answer it with.
+    pub fn permit(&mut self, core: &Core, call: &Call, files: bool) -> Result<(), Refusal> {
+        let client = call.client.clone().unwrap_or_default();
+        let session = call.session.clone().unwrap_or_default();
+        let permitted = self.granted(core, &client, &session, files);
+        let refused = permitted.as_ref().err().map(|each| each.code.as_str());
+        self.grants.record(&client, &call.tool, call.at, refused);
+        self.events.push(AgentEvent::Changed);
+        permitted
     }
 
     /// Whether `client`, in `session`, may read the case, and file when

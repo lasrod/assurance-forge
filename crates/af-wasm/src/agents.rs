@@ -42,6 +42,40 @@ impl WasmCore {
                 arguments: Vec::new(),
             },
         };
+        self.replied(reply)
+    }
+
+    /// Whether the user lets `call`, of a tool the page answers itself
+    /// (MF28), read the case, and file beside when `files`: as `agentReply`
+    /// answers, a refusal, or an answer of nothing where it may.
+    #[wasm_bindgen(js_name = agentPermit)]
+    pub fn agent_permit(&mut self, call: &str, files: bool) -> Result<String, JsError> {
+        if !self.agents_on {
+            return Err(JsError::new("agents-off"));
+        }
+        let permitted = match serde_json::from_str::<af_api::agents::Call>(call) {
+            Ok(call) => self.agents.permit(&self.core, &call, files),
+            Err(_) => Err(af_api::agents::Refusal::new(
+                af_agent_malformed(),
+                Vec::new(),
+            )),
+        };
+        let reply = match permitted {
+            Ok(()) => af_api::agents::Reply::Answer {
+                answer: serde_json::Value::Null,
+            },
+            Err(refusal) => af_api::agents::Reply::Refused {
+                code: refusal.code,
+                arguments: refusal.arguments,
+            },
+        };
+        self.replied(reply)
+    }
+}
+
+impl WasmCore {
+    /// `reply`, with what the page is to be told.
+    fn replied(&mut self, reply: af_api::agents::Reply) -> Result<String, JsError> {
         let mut replied = Replied {
             reply,
             changed: false,
@@ -57,7 +91,10 @@ impl WasmCore {
         }
         json(&replied)
     }
+}
 
+#[wasm_bindgen]
+impl WasmCore {
     /// The agents as the page shows them (DL10), with the page's own `on`,
     /// `listening` and `failed`: `Agents` as JSON.
     #[wasm_bindgen(js_name = agentsState)]
