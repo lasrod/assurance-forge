@@ -71,7 +71,10 @@ export async function use(page, { file, folder, pid }) {
   await page.getByTestId('export-svg-export').click();
   const picture = join(folder, 'exported.svg');
   answerSaveDialog(pid, picture);
-  await until(() => existsSync(picture) && statSync(picture).size > 0, 'no diagram was exported');
+  await until(() => existsSync(picture) && statSync(picture).size > 0, 'no diagram was exported').catch(async (error) => {
+    const said = await page.getByTestId('status').textContent({ timeout: 2000 }).catch(() => 'nothing');
+    throw new Error(`${error.message}; the application says: ${said}`);
+  });
   if (!readFileSync(picture, 'utf8').includes('<svg')) throw new Error('what was exported is no SVG');
   console.log('network-check: the diagram is exported');
 }
@@ -125,6 +128,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $W = Add-Type -PassThru -Name Messages -Namespace Af -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, string l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, System.Text.StringBuilder l);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
 '@
 $A = [System.Windows.Automation.AutomationElement]
@@ -147,8 +151,14 @@ for ($try = 0; $try -lt 40; $try++) {
     $save = $dialog.FindFirst($S::Children, (Is $A::AutomationIdProperty '1'))
     if ($name -and $save) {
       # WM_SETTEXT, then BM_CLICK, which does not wait for the dialog to end.
-      Start-Sleep -Milliseconds 500
+      # A dialog still being made writes its own name over ours, so ours is
+      # read back (WM_GETTEXT) a second later.
+      Start-Sleep -Milliseconds 1000
       [void]$W::SendMessageW([IntPtr]$name.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $env:AF_PATH)
+      Start-Sleep -Milliseconds 1000
+      $held = New-Object System.Text.StringBuilder 1024
+      [void]$W::SendMessageW([IntPtr]$name.Current.NativeWindowHandle, 0x000D, [IntPtr]1024, $held)
+      if ($held.ToString() -ne $env:AF_PATH) { continue }
       [void]$W::PostMessageW([IntPtr]$save.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
       $answered = $true
       # A dialog still being made may take neither: it is answered until it closes.
