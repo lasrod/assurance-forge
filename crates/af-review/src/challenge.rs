@@ -557,7 +557,9 @@ impl Review {
     ///
     /// But not what an undecided proposal makes, whatever else names it:
     /// opened or made again, it is to be given the same ids, by which those
-    /// built on it and the agent that filed it name them.
+    /// built on it and the agent that filed it name them. Only where a
+    /// proposal not built on it names one is that one the case's own, whose
+    /// id is given to no other (#1749).
     pub fn ids_named(&self) -> std::collections::BTreeSet<String> {
         let mut named = std::collections::BTreeSet::new();
         for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
@@ -594,6 +596,22 @@ impl Review {
                     named.remove(made);
                 }
             }
+        }
+        for proposal in &self.proposals {
+            // What it names of the open one, taken back or not, is not the
+            // case's: that is settled as the open one is closed.
+            let on_open = |open: &String| self.chain_reaches(&proposal.id, open);
+            if self.open.as_ref().is_some_and(on_open) {
+                continue;
+            }
+            let made: std::collections::HashSet<&String> = self
+                .proposals
+                .iter()
+                .filter(|each| self.chain_reaches(&proposal.id, &each.id))
+                .flat_map(|each| each.steps.iter().flat_map(|step| &step.created))
+                .collect();
+            let commands = proposal.steps.iter().map(|step| step.command.ids());
+            named.extend(commands.flatten().filter(|id| !made.contains(id)));
         }
         named
     }

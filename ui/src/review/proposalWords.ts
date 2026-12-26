@@ -200,7 +200,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
         const replaced = quote(clean(change.replaced), textLanguage(change, 0));
         return t(texts[0] ? 'proposalChangeReplaceDescriptionText' : 'proposalChangeRemoveDescriptionText', { node: node(a), n: descriptionNumber(change.texts[1]), replaced });
       }
-      return t('proposalChangeSetDescriptionText', { node: node(a), n: descriptionNumber(change.texts[1]) });
+      // An empty text removes one, also where the one it had is not known.
+      return t(texts[0] ? 'proposalChangeSetDescriptionText' : 'proposalChangeRemoveDescriptionTextUnsaid', { node: node(a), n: descriptionNumber(change.texts[1]) });
     case 'removeDescription': {
       const n = descriptionNumber(change.texts[0]);
       if (change.replaced === null) return t('proposalChangeRemoveDescription', { node: node(a), n });

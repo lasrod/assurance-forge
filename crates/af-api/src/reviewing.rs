@@ -510,13 +510,16 @@ impl Core {
                             state_of(proposal),
                             &views_of(proposal),
                             &documents_of(proposal),
-                            proposal
-                                .after
-                                .as_ref()
-                                .and_then(|after| base_views.get(after))
-                                .map_or(against, |(_, document)| document),
+                            (
+                                against,
+                                proposal
+                                    .after
+                                    .as_ref()
+                                    .and_then(|after| base_views.get(after))
+                                    .map(|(_, document)| document),
+                            ),
                             &mut pattern_files,
-                            &open.reads,
+                            &self.language,
                         );
                         made.checking = checking;
                         made.reopens =
