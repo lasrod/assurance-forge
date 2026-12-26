@@ -87,8 +87,9 @@ are only in the recovery copy is an unsaved review.
   R5 says, and asked for again (a page loaded again) the same one is
   answered; one the core cannot read is set aside as unreadable, under the
   first free time from now, and said (R7), and the next is offered, as is
-  one no later read will read either, which only a folder under its name
-  or data that is not what it says proves (AF-RECOVER-008); one there but
+  one no later read will read either, which only a folder or anything else
+  that is no regular file under its name, or data that is not what it says,
+  proves (AF-RECOVER-008); one there but
   not read now for any other reason (held by another program, an antivirus
   scan, a sync client: Windows' sharing or lock violation, a busy file; or
   its access denied, which a file being deleted or locked down for a moment
@@ -100,7 +101,9 @@ are only in the recovery copy is an unsaved review.
   (#1106). The file's own `recovery.json` is read by the same rule (#1116):
   one not read now is said, AF-RECOVER-007, and held as found, so that no
   keep, save, discard or close of that session writes over it or removes
-  it, and nothing of it is restored. Each keep while it is held reads it
+  it, and nothing of it is restored. One the core cannot read that cannot be
+  moved aside either, in a folder that is read-only say, is said and held in
+  the same way, never said to be set aside (#1748). Each keep while it is held reads it
   again: still held, the keep is not made, and the status line says so
   once, "Changes cannot be kept against a crash. An earlier copy of changes
   to this file is held open by another program." (AF-RECOVER-009, as R8's
