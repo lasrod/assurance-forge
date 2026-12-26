@@ -1,4 +1,4 @@
-"""The characters and the files the repository may hold (RL7)."""
+"""The characters and the files the repository may hold (RL8)."""
 
 import hashlib
 import unittest
