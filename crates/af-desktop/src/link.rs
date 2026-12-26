@@ -68,7 +68,10 @@ impl Desktop {
         // So is a cited file's location given to af-mcp, or refused (#1025).
         let citing = security_log::reads_cited(&call).then(|| call.clone());
         let mut wrote = None;
-        let reply =
+        // Off, nothing is answered or asked, as in the browser (DL5): a
+        // call that waited for the application's lock as the user turned
+        // Agents (MCP) off. The link has stopped, and closes on it (#1737).
+        let reply = if self.agents.on {
             match self
                 .agents
                 .side
@@ -103,7 +106,13 @@ impl Desktop {
                     wrote = Some(written.clone());
                     self.agents.side.saved(&self.core, asked, written)
                 }
-            };
+            }
+        } else {
+            Reply::Refused {
+                code: af_agent::codes::LINK_CLOSED.to_owned(),
+                arguments: Vec::new(),
+            }
+        };
         if let Some(call) = filing {
             self.security.record(Entry::filing(&call, &reply));
         }
@@ -236,7 +245,9 @@ impl Desktop {
         always: Vec<String>,
         start: impl FnOnce() -> std::io::Result<af_link::Server>,
     ) {
-        self.agents.side.set_always(always);
+        for client in self.agents.side.set_always(always) {
+            self.security.record(Entry::always_withdrawn(&client));
+        }
         self.agents.on = on;
         if on {
             if self.agents.server.is_none() {
@@ -267,6 +278,12 @@ impl Desktop {
         self.agents.side.changed();
     }
 
+    /// af-mcp's session `session` ended (#1761): what it asked and the user
+    /// has not answered is withdrawn.
+    pub fn agent_session_ended(&mut self, session: &str) {
+        self.agents.side.session_ended(session);
+    }
+
     /// What the page is to be told, taken.
     pub fn take_agent_events(&mut self) -> Vec<AgentEvent> {
         self.agents.side.take_events()
@@ -283,6 +300,23 @@ pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
         let (reply, events) = reply(&app.state::<Mutex<Desktop>>(), instance, call);
         emit(&app, events);
         reply
+    })
+}
+
+/// What hears that af-mcp's session ended, in the running application
+/// (#1761): its questions are withdrawn, and the page told. Once the lock
+/// is poisoned nothing is asked any more, and nothing is done.
+pub fn ended(app: tauri::AppHandle) -> af_link::Ended {
+    use tauri::Manager as _;
+    Arc::new(move |session: &str| {
+        let events = match app.state::<Mutex<Desktop>>().lock() {
+            Ok(mut desktop) => {
+                desktop.agent_session_ended(session);
+                desktop.take_agent_events()
+            }
+            Err(_) => return,
+        };
+        emit(&app, events);
     })
 }
 

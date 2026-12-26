@@ -293,6 +293,117 @@ fn a_connection_open_is_answered_no_more_once_the_link_stops() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A server that answers as [`echo`] does, and the sessions it was told
+/// ended.
+fn hearing(dir: &std::path::Path) -> (Server, Arc<Mutex<Vec<String>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&seen);
+    let server = Server::start_with(
+        dir,
+        "0.0.0-test",
+        Arc::new(|_: &str, call: Call| Reply::Answer {
+            answer: json!(call.tool),
+        }),
+        Limits::default(),
+        None,
+        Some(Arc::new(move |session: &str| {
+            heard
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(session.to_owned());
+        })),
+    )
+    .unwrap_or_else(|error| panic!("start: {error}"));
+    (server, seen)
+}
+
+fn sessions(seen: &Mutex<Vec<String>>) -> Vec<String> {
+    seen.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+/// Waits up to `wait` for `seen` to hold a session.
+fn ended_within(seen: &Mutex<Vec<String>>, wait: Duration) -> Vec<String> {
+    let started = Instant::now();
+    while sessions(seen).is_empty() && started.elapsed() < wait {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    sessions(seen)
+}
+
+#[test]
+fn a_session_ends_with_the_last_connection_it_keeps_and_not_with_a_calls() {
+    // #1761: af-mcp opens a connection for each call (DL3), so a call's
+    // end says nothing of its session.
+    let dir = folder("ended");
+    let (server, seen) = hearing(&dir);
+    let open = || {
+        let mut link = Link::open(server.record()).unwrap_or_else(|error| panic!("open: {error}"));
+        assert!(link.call(&call("status")).is_ok());
+        link
+    };
+    let quiet = Duration::from_millis(300);
+    drop(open());
+    assert!(ended_within(&seen, quiet).is_empty(), "a call's");
+    let mut first = open();
+    // Only the session that called on it, and only as itself.
+    assert_eq!(first.stay("another").ok(), Some(false));
+    assert_eq!(first.stay("s1").ok(), Some(true));
+    drop(open());
+    assert!(ended_within(&seen, quiet).is_empty(), "a call beside it");
+    let mut second = open();
+    assert_eq!(second.stay("s1").ok(), Some(true));
+    drop(first);
+    assert!(ended_within(&seen, quiet).is_empty(), "another is kept");
+    drop(second);
+    assert_eq!(ended_within(&seen, Duration::from_secs(5)), ["s1"]);
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_link_turned_off_tells_of_no_session_that_ends_after() {
+    // #1761: the session may have asked over the link turned on since.
+    let dir = folder("ended-off");
+    let (server, seen) = hearing(&dir);
+    let mut link = Link::open(server.record()).unwrap_or_else(|error| panic!("open: {error}"));
+    assert!(link.call(&call("status")).is_ok());
+    assert_eq!(link.stay("s1").ok(), Some(true));
+    server.stop();
+    drop(link);
+    assert!(ended_within(&seen, Duration::from_millis(300)).is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_call_the_link_stopped_during_is_not_answered() {
+    // #1737: it waited for the application as the user turned the link off.
+    let dir = folder("stopped-during");
+    let (taken, waits) = std::sync::mpsc::channel();
+    let (go, going) = std::sync::mpsc::channel::<()>();
+    let going = Mutex::new(going);
+    let server = Server::start(
+        &dir,
+        "0.0.0-test",
+        Arc::new(move |_: &str, call: Call| {
+            let _ = taken.send(());
+            let _ = going.lock().map(|going| going.recv());
+            Reply::Answer {
+                answer: json!(call.tool),
+            }
+        }),
+    )
+    .unwrap_or_else(|error| panic!("start: {error}"));
+    let mut link = Link::open(server.record()).unwrap_or_else(|error| panic!("open: {error}"));
+    let called = std::thread::spawn(move || link.call(&call("review")).is_err());
+    assert!(waits.recv_timeout(Duration::from_secs(5)).is_ok());
+    server.stop();
+    assert!(go.send(()).is_ok());
+    assert!(called.join().unwrap_or(false), "answered once it was off");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_call_not_answered_in_time_is_given_up_and_the_link_not_used_again() {
     let dir = folder("slow");
@@ -403,6 +514,7 @@ fn told(dir: &std::path::Path, limits: Limits) -> (Server, Arc<Mutex<Vec<Event>>
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push(event);
         })),
+        None,
     )
     .unwrap_or_else(|error| panic!("start: {error}"));
     (server, seen)

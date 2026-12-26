@@ -575,16 +575,7 @@ impl AgentSide {
         let Some(asked) = self.held.asked.as_ref() else {
             return;
         };
-        let waits_on_user = matches!(
-            refused,
-            Some(
-                codes::ASKED_TO_READ
-                    | codes::ASKED_TO_FILE
-                    | codes::ASKED_TO_SAVE
-                    | codes::ASKED_TO_READ_FILES
-                    | codes::FINDINGS_BATCH
-            )
-        );
+        let waits_on_user = refused.is_some_and(codes::asks);
         if (refused.is_some() && !waits_on_user) || call.at < asked.at as f64 {
             return;
         }
@@ -869,14 +860,24 @@ impl AgentSide {
     }
 
     /// The clients the user always allows to file, as the page keeps them
-    /// (DL7).
-    pub fn set_always(&mut self, always: Vec<String>) {
-        self.grants.set_always(always);
+    /// (DL7). One no longer among them loses its grants to file on the case
+    /// open too (#1761): those, for the desktop's security log (SD13).
+    pub fn set_always(&mut self, always: Vec<String>) -> Vec<String> {
+        self.grants.set_always(always)
     }
 
-    /// Agents (MCP) turned off: what was granted goes with the link (DL5).
+    /// Agents (MCP) turned off: what was granted goes with the link (DL5);
+    /// a Not now and the count of findings last as the case does (DL23).
     pub fn turned_off(&mut self) {
-        self.grants.case_changed();
+        self.grants.turned_off();
+    }
+
+    /// af-mcp's session `session` ended (#1761): what it asked and the user
+    /// has not answered is withdrawn, and the page told.
+    pub fn session_ended(&mut self, session: &str) {
+        if self.grants.session_ended(session) {
+            self.events.push(AgentEvent::Changed);
+        }
     }
 
     /// Agents (MCP) set on or off: the page reads them again.

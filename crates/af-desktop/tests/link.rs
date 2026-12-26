@@ -77,7 +77,8 @@ fn open_file(test: &str, file: std::path::PathBuf) -> Open {
     let dir = std::env::temp_dir().join(format!("af-desktop-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let shared = Arc::clone(&desktop);
-    let server = Server::start(
+    let hearing = Arc::clone(&desktop);
+    let server = Server::start_with(
         &dir,
         "0.0.0-test",
         Arc::new(move |instance: &str, call: Call| {
@@ -86,13 +87,32 @@ fn open_file(test: &str, file: std::path::PathBuf) -> Open {
                 .unwrap_or_else(PoisonError::into_inner)
                 .link_reply(instance, call)
         }),
+        af_link::Limits::default(),
+        None,
+        Some(Arc::new(move |session: &str| {
+            hearing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .agent_session_ended(session);
+        })),
     )
     .unwrap_or_else(|error| panic!("start: {error}"));
+    turn_on(&desktop);
     Open {
         desktop,
         server,
         dir,
     }
+}
+
+/// Agents (MCP) on, over the link the test itself listens on.
+fn turn_on(desktop: &Mutex<Desktop>) {
+    desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_agents(true, Vec::new(), || {
+            Err(std::io::Error::other("the test's own"))
+        });
 }
 
 impl Open {
@@ -356,6 +376,56 @@ fn turned_off_the_link_stops_and_what_was_granted_goes() {
         desktop.core_mut().agent_challenges(),
         af_agent::ChallengeSetting::Never
     );
+}
+
+#[test]
+fn a_call_that_waited_as_agents_were_turned_off_asks_nothing() {
+    // #1737: past the link's own check, it waits for the desktop's lock.
+    let open = open("off-waiting");
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    desktop.set_agents(false, Vec::new(), || Err(std::io::Error::other("off")));
+    let _ = desktop.take_agent_events();
+    let call = Call {
+        tool: "review".to_owned(),
+        arguments: Some(json!({})),
+        client: Some("scripted".to_owned()),
+        title: None,
+        session: Some("s1".to_owned()),
+        at: 1_764_000_000_000.0,
+    };
+    assert_eq!(refused(desktop.link_reply("app-1", call)).0, "AF-MCP-014");
+    let agents = desktop.agents();
+    assert!(agents.asks.is_empty(), "{agents:?}");
+    assert!(agents.clients.is_empty(), "{agents:?}");
+    assert!(desktop.take_agent_events().is_empty());
+}
+
+#[test]
+fn a_session_that_ends_takes_its_question_with_it_and_the_page_is_told() {
+    // #1761.
+    let open = open("session-ends");
+    let mut link = open.link();
+    let _ = refused(call(&mut link, "s1", "review", json!({})));
+    assert_eq!(link.stay("s1").ok(), Some(true));
+    let mut other = open.link();
+    let (_, asked) = refused(call(&mut other, "s2", "review", json!({})));
+    let _ = open.events();
+    drop(link);
+    let waiting = || -> Vec<String> {
+        let desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        desktop
+            .agents()
+            .asks
+            .iter()
+            .map(|ask| ask.id.clone())
+            .collect()
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while waiting().len() > 1 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(waiting(), asked);
+    assert!(open.events().contains(&AgentEvent::Changed));
 }
 
 #[test]
@@ -1124,6 +1194,7 @@ fn each_connection_to_the_link_is_logged() {
             }),
             limits,
             Some(security.link_events()),
+            None,
         )
         .unwrap_or_else(|error| panic!("start: {error}"))
     };
@@ -2230,6 +2301,7 @@ fn open_replying(test: &str, file: std::path::PathBuf) -> Open {
         }),
     )
     .unwrap_or_else(|error| panic!("start: {error}"));
+    turn_on(&desktop);
     Open {
         desktop,
         server,
@@ -2356,6 +2428,7 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
         }),
     )
     .unwrap_or_else(|error| panic!("start: {error}"));
+    turn_on(&desktop);
     let mut link = af_link::Link::open(server.record()).unwrap_or_else(|error| panic!("{error}"));
     assert!(matches!(
         call(&mut link, "s1", "status", json!({})),

@@ -437,6 +437,8 @@ fn over_the_link_a_client_with_no_name_files_as_an_agent() {
     // stays its own.
     for client in [Some(""), None] {
         let mut desktop = opened(&testdata("sacm/prechecks.sacm.xmi"));
+        // On, with no link of its own: the test calls in its place.
+        desktop.set_agents(true, Vec::new(), || Err(std::io::Error::other("none")));
         let packet = link_answer(
             &mut desktop,
             "review_packet",

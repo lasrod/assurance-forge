@@ -25,6 +25,13 @@ export const DIAL_EVERY = 2000;
  */
 export const UNANSWERED_AFTER = 60_000;
 
+/**
+ * How many dials in a row find nothing listening before the af-mcp the page was paired with is taken to have ended
+ * (#1761). It listens for as long as it runs, so one connection gone, as after the computer slept, is dialled again and
+ * let in; two, as one dial can meet it with its few places for a handshake taken.
+ */
+const GONE_AFTER = 2;
+
 /** Where the page keeps its code while Agents (MCP) is on, for this tab alone: a reload dials with it again (WL8). */
 const PAIRING_KEY = 'assurance-forge.agents.pairing.v1';
 
@@ -117,6 +124,8 @@ export interface WorkerAgents {
   setChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files before the user is asked (#1151). */
   setFindingsCap(cap: number): Promise<void>;
+  /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761). */
+  sessionEnded(session: string): Promise<void>;
   tell(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
   /** The library's patterns, for `patterns` and `pattern` (#900). */
   tellPatterns(patterns: LibraryPattern[]): Promise<void>;
@@ -214,6 +223,9 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   let waiting: (() => void) | null = null;
   // Connections in a row that ended with no word this page knows (#1465).
   let wordless = 0;
+  // The af-mcp session last paired with, until it is known to have ended, and the dials in a row since that nothing took (#1761).
+  let session: string | null = null;
+  let unheard = 0;
   // The instance the core answers as (MF13): new each time the link is turned on.
   let instance = '';
   const changes = new Set<() => void>();
@@ -246,6 +258,15 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     if (pairing?.state === 'unanswered') say('dialing');
   };
 
+  /** The session last paired with ended: its questions leave the page (#1761). A core that stopped asks nothing. */
+  const sessionEnded = () => {
+    const ended = session;
+    session = null;
+    unheard = 0;
+    if (ended === null) return;
+    void worker.sessionEnded(ended).then(changed, () => undefined);
+  };
+
   const schedule = () => {
     waiting?.();
     waiting = null;
@@ -271,6 +292,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     // Each message in turn: the proofs take a moment, and calls are answered in the order sent.
     let queue = Promise.resolve();
     let opened = false;
+    // Whether anything was said on it: a program that takes the connection and says nothing has not answered (#1737).
+    let heard = false;
     let paired = false;
     // Whether what this connection came to is already told, or af-mcp spoke as this page does.
     let understood = false;
@@ -336,6 +359,10 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         return;
       }
       if ('welcome' in greeting && mcpNonce) {
+        // The port is one af-mcp's for as long as it runs: another session on it is there because the last one ended.
+        const now = String(greeting.welcome.session);
+        if (session !== now) sessionEnded();
+        session = now;
         paired = true;
         connected = true;
         say('connected');
@@ -346,10 +373,14 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     };
     ws.onopen = () => {
       opened = true;
-      if (socket === ws) answered();
+      unheard = 0;
       ws.send(JSON.stringify({ pair: { page } }));
     };
     ws.onmessage = (event: MessageEvent) => {
+      if (socket === ws && !heard) {
+        heard = true;
+        answered();
+      }
       const text = typeof event.data === 'string' ? event.data : '';
       queue = queue.then(() => handle(text)).catch(() => end());
     };
@@ -364,6 +395,10 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         if (wordless > 1) say('differs');
       } else if (!opened) {
         wordless = 0;
+        if (wasOurs && session !== null) {
+          unheard += 1;
+          if (unheard >= GONE_AFTER) sessionEnded();
+        }
         if (pairing?.state === 'differs') {
           // Nothing listens any more: waiting for one again.
           say('dialing');
@@ -381,7 +416,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       }
       if (wasOurs || !socket) {
         // One that had answered is gone: the wait starts again.
-        if (opened) watch();
+        if (heard) watch();
         schedule();
       }
     };
@@ -404,6 +439,9 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     const ws = socket;
     socket = null;
     connected = false;
+    // Its questions go with the setting (DL5).
+    session = null;
+    unheard = 0;
     ws?.close();
     pairing = null;
     storage?.removeItem(PAIRING_KEY);
