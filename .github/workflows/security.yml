@@ -178,9 +178,7 @@ jobs:
       - if: matrix.language == 'rust'
         run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - if: matrix.language == 'rust'
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+        run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
@@ -209,7 +207,7 @@ jobs:
       - name: The actions' pinned commits
         if: success() || failure()
         run: python3 -I .github/scripts/action_pins.py
-      # And no action, tool a workflow installs, or package of the website's
+      # And no action, tool a workflow installs, Rust compiler or package of the website's
       # build is in its first week (#1712).
       - name: No action or tool in its first week
         if: success() || failure()

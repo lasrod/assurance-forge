@@ -1,4 +1,4 @@
-"""No action, tool or Python package is taken in during its first week (#1712;
+"""No action, tool, Rust compiler or Python package is taken in during its first week (#1712;
 DE1 and DE4 of docs/security/threat-model.md), as ui/scripts/new-versions.mjs
 asks of the libraries in the lockfiles.
 
@@ -20,14 +20,19 @@ What is read, and whose word is taken for its age:
 - A file of a GitHub release: when the release and the file were last published.
 - An image: named by its content (its digest) and listed in IMAGES.
 - requirements-docs.txt: when PyPI got each file whose hash is there.
+- A Rust compiler, of a rust-toolchain.toml, a manifest's `rust-version` or a
+  workflow: the day in Rust's own list of that version's files, counted from its
+  end. Only one exact version is read: `stable` is whatever is newest that day.
+  A `rust-version` may leave out the last number, and is then the newest of its
+  line: a job checks with it, and nothing we publish is built with it.
 
 A step that fetches with a command of FETCHES in another way is refused until it
 is read here, or named in NOT_READ with its workflow and why. This finds what is overlooked, not
 what is hidden, nor what a program that a step runs fetches: wasm-pack its
 wasm-bindgen and wasm-opt, Playwright its browsers. A version that repairs a
 vulnerability may be newer when .github/new-versions.json names it with its
-advisory: `action:owner/name@<commit>`, `tool:name@1.2.3` or `pypi:name@1.2.3`. A tool of
-an install-action taken so is named too: its age is no longer the action's.
+advisory: `action:owner/name@<commit>`, `tool:name@1.2.3`, `pypi:name@1.2.3` or
+`rust:1.2.3`. A tool of an install-action taken so is named too: its age is no longer the action's.
 
 It guards what comes into main. A pull request's own jobs may run a new version
 before this has refused it.
@@ -44,6 +49,7 @@ import re
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -75,7 +81,13 @@ NOT_READ = {
     "npx --prefix ui/kit-sites playwright install --with-deps --only-shell chromium": KIT,
     'curl -fsSL -o ui-bundle.zip "$ANTORA_UI_URL"': KIT,
     'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"': ("web.yml", "this project's own release"),
+    'echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"': ("ci.yml", "the manifests' `rust-version`, read there"),
+    'cargo --version | grep -F "cargo ${{ steps.declared.outputs.version }}."': ("ci.yml", "compares a version, and fetches nothing"),
 }
+
+# What a step asks of rustup: the compiler of a rust-toolchain.toml, or a part
+# of it.
+RUSTUP = {"rustup toolchain install", "rustup show active-toolchain", "rustup component add llvm-tools-preview"}
 
 # The images a step runs, by their very content, each with why it was taken:
 # a registry does not say when it was given one.
@@ -92,6 +104,10 @@ FETCHES = re.compile(
     rf"|npm(?:\.cmd)? {OPTIONS}(?:install|i|ci|add|exec|x|update)|pnpm(?:\.cmd)? (?:{OPTIONS}(?:dlx|add|update|up)|.*--(?:no-frozen-lockfile|frozen-lockfile[= ]false))"
     rf"|yarn(?:\.cmd)? {OPTIONS}(?:install|add|dlx|up)|bun {OPTIONS}(?:add|install|x)"
     r"|gh (?:release download|extension install|run download)))(?=[\s\"']|$)"
+    # By any path, and with the name or the version in quotes.
+    r"|(?<![\w-])rustup(?:-init)?(?:\.exe|\.sh)?[\"']?(?=\s|$)"
+    r"|(?<![\w-])(?:cargo(?:-\w+)?|rust[\w-]+|clippy-driver)(?:\.exe)?[\"']?\s+[\"']?[+$]\S"
+    r"|RUSTUP_\w+"
     # A job's or a service's image.
     r"|^\s*(?:container|image):(?:\s|$)",
     re.IGNORECASE,
@@ -109,6 +125,26 @@ REQUIREMENT = re.compile(r"(?P<name>[a-z0-9._-]+)==(?P<version>[0-9][0-9a-z.]*)(
 # A command that YAML puts together from several lines: none is read whole.
 FOLDED = re.compile(r"^(?P<indent> *)(?:- )?run:(?: *>.*| +[^|>\s].*\n(?P=indent) (?! *(?:- )?[\w-]+:(?:\s|$)) *\S.*| *\n(?P=indent) .*)", re.MULTILINE)
 HASH = re.compile(r"    --hash=sha256:(?P<hash>[0-9a-f]{64})(?P<more> \\)?")
+RUST_ACTION = "dtolnay/rust-toolchain"
+RUST = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+|nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}")
+RUST_VERSION = re.compile(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?")
+# The step that checks with the manifests' `rust-version`: all its lines, and
+# right after it the action that takes what it says.
+DECLARED = "${{ steps.declared.outputs.version }}"
+DECLARED_BY = [
+    "- id: declared",
+    "shell: bash",
+    "run: |",
+    """version=$(sed -nE 's/^rust-version = "([0-9.]+)"$/\\1/p' "${{ matrix.manifest }}")""",
+    """if [ -z "$version" ]; then echo "no rust-version in ${{ matrix.manifest }}"; exit 1; fi""",
+    """echo "version=$version" >> "$GITHUB_OUTPUT\"""",
+    """echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV\"""",
+]
+# What a workflow may do with a rust-toolchain.toml: be started by a change to
+# it, and see that a build did not change it.
+TOOLCHAIN_FILE = re.compile(r"- rust-toolchain\.toml|run: git diff --exit-code -- [\w./ -]+")
+# The other actions with Rust in their name that may be used: they install none.
+NO_COMPILER = {"Swatinem/rust-cache"}
 ADVISORY = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}|RUSTSEC-\d{4}-\d{4}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,}")
 
 
@@ -156,6 +192,8 @@ def fetched(text: str, workflow: str = "") -> tuple[set[tuple[str, ...]], list[s
             continue
         line = re.sub(r"^(?:- )?run: ", "", line.strip())
         step = re.sub(r"\$\{(\w+)\}", value, line)
+        if re.sub(r"\s+#.*", "", step) in RUSTUP:
+            continue
         if one := CARGO.fullmatch(step):
             found.add(("cargo", one["name"], one["version"]))
         elif one := DOWNLOAD.fullmatch(step):
@@ -164,6 +202,83 @@ def fetched(text: str, workflow: str = "") -> tuple[set[tuple[str, ...]], list[s
             continue
         elif step != f"pip install --require-hashes -r {REQUIREMENTS}" and NOT_READ.get(line, ("",))[0] != (workflow or None) and not LOCAL.fullmatch(step) and not APT.fullmatch(step):
             refused.append(line)
+    return found, refused
+
+
+def compilers(text: str) -> tuple[set[str], list[str]]:
+    """The Rust versions a workflow has rust-toolchain install, and the uses of
+    it that name no one version."""
+    lines = [line for line in text.splitlines() if not re.fullmatch(r"\s*(?:#.*)?", line)]
+    found, refused, read = set(), [], set()
+    plain = [re.sub(r"\s+#.*", "", line).strip() for line in lines]
+    # Where what the whole step says is taken, and the lines of those steps.
+    after_it = {at for at in range(len(lines)) if plain[max(at - len(DECLARED_BY), 0) : at] == DECLARED_BY}
+    its_own = {at - back for at in after_it for back in range(1, len(DECLARED_BY) + 1)}
+    for at, line in enumerate(lines):
+        used = re.search(r"uses:\s*[\"']?([\w.-]+/[\w./-]+)", line)
+        if "RUSTUP_TOOLCHAIN" in line and at not in its_own:
+            refused.append(f"RUSTUP_TOOLCHAIN is set to something else than a manifest's rust-version: {plain[at]}")
+        if not used and "rust-toolchain" in plain[at].lower() and not TOOLCHAIN_FILE.fullmatch(plain[at]):
+            refused.append(f"a step that may write the file rustup reads: {plain[at]}")
+        if after_it and re.search(r"(?<![\w.-])manifest[\"']?\s*:", plain[at]) and not re.fullmatch(r"(?:- )?manifest: (?:[\w-]+/)*Cargo\.toml", plain[at]):
+            refused.append(f"not a manifest that is read: {plain[at]}")
+        if used and used[1] == RUST_ACTION:
+            following = [*lines[at + 1 :], "", ""]
+            name = following[1].strip().removeprefix("toolchain: ")
+            read.add(at + 2)
+            if following[0].strip() != "with:" or name == following[1].strip() or not (RUST.fullmatch(name) or (name == DECLARED and at in after_it)):
+                refused.append(f"{RUST_ACTION} takes `toolchain:` first, with one version: {name}")
+            elif name != DECLARED:
+                found.add(name)
+        elif used and "rust" in used[1].lower() and used[1] not in NO_COMPILER:
+            refused.append(f"an action that may install a Rust compiler: {used[1]}")
+        elif at not in read and re.search(r"(?:^|[\s{,])[\"']?(?:toolchain[\"']?\s*:(?:\s|$)|channel[\"']?\s*:\s*[\"']?(?:stable|beta|nightly|\d))", line):
+            refused.append(f"a compiler named to something else than {RUST_ACTION}: {line.strip()}")
+    return found, refused
+
+
+def pinned_compiler(text: str) -> str:
+    """The version a rust-toolchain.toml names."""
+    of = tomllib.loads(text)
+    chosen = of.get("toolchain")
+    if of.keys() != {"toolchain"} or not isinstance(chosen, dict) or not chosen.keys() <= {"channel", "components", "targets"}:
+        raise ValueError("a rust-toolchain.toml has a channel, components and targets, and nothing else")
+    channel = chosen.get("channel")
+    if not isinstance(channel, str) or not RUST.fullmatch(channel):
+        raise ValueError(f"a rust-toolchain.toml names one version of Rust, not {channel}")
+    return channel
+
+
+def declared_compiler(text: str) -> set[str]:
+    """The `rust-version` a Cargo.toml states, which CI builds with too."""
+    of = tomllib.loads(text)
+    stated = [part.get("rust-version") for part in (of.get("package", {}), of.get("workspace", {}).get("package", {}))]
+    # `rust-version.workspace = true` is the workspace's.
+    stated = [one for one in stated if one is not None and one != {"workspace": True}]
+    if strange := [one for one in stated if not isinstance(one, str) or not RUST_VERSION.fullmatch(one)]:
+        raise ValueError(f"not a version of Rust: {strange[0]}")
+    # CI reads the line, not the key: the two must say the same, and one thing.
+    if len(stated) > 1 or re.findall(r'^rust-version = "([0-9.]+)"$', text, re.MULTILINE) != stated:
+        raise ValueError('CI would read another rust-version: write it once, as `rust-version = "1.88"`')
+    return set(stated)
+
+
+def repository_compilers(files: list[str], read) -> tuple[set[str], list[str]]:
+    """The Rust versions the repository's files name, and what is refused."""
+    found, refused = set(), []
+    for path in files:
+        name = path.rsplit("/", 1)[-1].lower()
+        try:
+            if name == "rust-toolchain":  # rustup takes it before the .toml
+                raise ValueError("written as rust-toolchain.toml only")
+            if name == "rust-toolchain.toml":
+                found.add(pinned_compiler(read(path)))
+            elif name == "cargo.toml":
+                found |= declared_compiler(read(path))
+        except ValueError as error:
+            refused.append(f"{path}: {error}")
+    if "rust-toolchain.toml" not in files:
+        refused.append("no rust-toolchain.toml")
     return found, refused
 
 
@@ -209,16 +324,18 @@ def exceptions(text: str) -> set[str]:
     same file, refuses a line of another form, and minds the libraries."""
     listed = set()
     for one in json.loads(text):
-        if re.match(r"action:|tool:|pypi:", one["version"]):
-            if not ADVISORY.fullmatch(one["repairs"]):
+        if re.match(r"action:|tool:|pypi:|rust:", one["version"]):
+            if not ADVISORY.fullmatch(one["repairs"]) or (one["version"].startswith("rust:") and one["repairs"].startswith("PYSEC")):
                 raise ValueError(f"{EXCEPTIONS}: not an advisory: {one['repairs']}")
+            if one["version"].startswith("rust:") and not RUST.fullmatch(one["version"].removeprefix("rust:")):
+                raise ValueError(f"{EXCEPTIONS}: not one version of Rust: {one['version']}")
             listed.add(one["version"])
     return listed
 
 
 def ask(url: str, missing_is_none: bool = False):
     """What a server answers, asked three times at most: JSON, or a list of it
-    for the index's lines."""
+    for the index's lines, or a text for Rust's list of a version's files."""
     headers = {"User-Agent": "new-tools-check"}
     # GitHub's token goes to GitHub alone.
     if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
@@ -227,6 +344,8 @@ def ask(url: str, missing_is_none: bool = False):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as answer:
                 text = answer.read().decode("utf-8")
+            if url.startswith(RUST_FILES):
+                return text
             return [json.loads(line) for line in text.splitlines()] if "index.crates.io" in url else json.loads(text)
         except urllib.error.HTTPError as error:
             if error.code == 404 and missing_is_none:
@@ -240,6 +359,7 @@ def ask(url: str, missing_is_none: bool = False):
 
 
 API = "https://api.github.com/repos"
+RUST_FILES = "https://static.rust-lang.org/dist"
 OURS = "lasrod/assurance-forge"
 
 
@@ -301,6 +421,23 @@ def python_times(name: str, version: str, hashes: set[str], ask=ask) -> list:
     return [files[one] for one in hashes]
 
 
+def rust_problem(version: str, now: datetime, ask=ask) -> str | None:
+    """Why a compiler may not be taken yet, or None. A version without its last
+    number is the newest of its line, as rustup takes it."""
+    nightly = version.removeprefix("nightly-") if version.startswith("nightly-") else None
+    of = tomllib.loads(ask(f"{RUST_FILES}/{nightly}/channel-rust-nightly.toml" if nightly else f"{RUST_FILES}/channel-rust-{version}.toml"))
+    said, published = of["pkg"]["rustc"]["version"], of["date"]
+    number = r"\d+\.\d+\.\d+-nightly" if nightly else re.escape(version) + (r"\.\d+" if version.count(".") == 1 else "")
+    if not re.match(rf"{number} \(", said) or nightly not in (None, published):
+        raise ValueError(f"Rust's list for {version} is of {said}, {published}")
+    # A day, not a time: the week is counted from its end, so never too short.
+    day = datetime.strptime(published, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    if day > now:
+        return f"published on a day still to come, {published}"
+    until = day + timedelta(days=DAYS + 1)
+    return Young(f"published {published}: wait until {until:%Y-%m-%d}, when it is {DAYS} days old") if now < until else None
+
+
 def not_known(commit: str, name: str, version: str, ask=ask) -> str | None:
     """Why install-action, at a commit, would not check a tool, or None."""
     manifest = ask(f"https://raw.githubusercontent.com/{INSTALLER}/{commit}/manifests/{name}.json", missing_is_none=True)
@@ -335,7 +472,7 @@ def judged(said: dict[tuple, str | None], allowed: set[str]) -> tuple[list[str],
 
 def main() -> int:
     now = datetime.now(timezone.utc)
-    wrong, work = [], {}
+    wrong, work, compiler = [], {}, set()
     actions = 0
     for path in sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]):
         text = path.read_text(encoding="utf-8")
@@ -346,6 +483,9 @@ def main() -> int:
         wrong += [f"{path.name}, {line}" for line in refused]
         for commit, name, version in tools:
             work[f"tool:{name}@{version}", commit] = lambda one=(commit, name, version): not_known(*one)
+        rust, refused = compilers(text)
+        compiler |= rust
+        wrong += [f"{path.name}: {line}" for line in refused]
         steps, refused = fetched(text, path.name)
         wrong += [f"{path.name}: fetches in a way {Path(__file__).name} does not read: {line}" for line in refused]
         for kind, *one in steps:
@@ -356,6 +496,11 @@ def main() -> int:
         wrong.append(f"{REQUIREMENTS}: more than one file has this name")
     if not actions:
         wrong.append("no action read")
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8")
+    rust, refused = repository_compilers(listed.split("\0"), lambda path: (ROOT / path).read_text(encoding="utf-8"))
+    wrong += refused
+    for version in compiler | rust:
+        work[f"rust:{version}", ""] = lambda version=version: rust_problem(version, now)
     for (name, version), hashes in requirements((ROOT / REQUIREMENTS).read_text(encoding="utf-8")).items():
         work[f"pypi:{name}@{version}", ""] = lambda one=(name, version, hashes): too_new(python_times(*one), now)
 
@@ -373,7 +518,7 @@ def main() -> int:
     for label in sorted(allowed - needed):
         print(f"{label}: may leave {EXCEPTIONS}, it is old enough or not used")
     repaired = f", but {len(needed)} that repair a vulnerability" if needed else ""
-    print("\n".join(sorted(wrong)) or f"{len(work)} actions, tools and Python packages, each published {DAYS} days ago or more{repaired}")
+    print("\n".join(sorted(wrong)) or f"{len(work)} actions, tools, Rust compilers and Python packages, each published {DAYS} days ago or more{repaired}")
     return 1 if wrong else 0
 
 

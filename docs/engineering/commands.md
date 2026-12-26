@@ -35,8 +35,9 @@ the check says so.
 node ui/scripts/new-versions.mjs
 ```
 
-The same holds for a workflow's actions and tools and for the website's Python
-packages. The check asks GitHub, crates.io and PyPI; `GH_TOKEN` is any token of
+The same holds for the Rust compiler, for a workflow's actions and tools and for
+the website's Python packages. The check asks Rust's own server, GitHub,
+crates.io and PyPI; `GH_TOKEN` is any token of
 GitHub's:
 
 ```bash
