@@ -27,6 +27,19 @@ pub fn first_written(value: &mut LangString) {
     }
 }
 
+/// A new element's name: `text` without the space around it, tagged with
+/// `language`, English for none (W16); none when it is empty. For a package
+/// the application names by itself, `language` is the interface's, whose
+/// words the name is (#1772).
+pub fn new_name(text: &str, language: Option<&str>) -> LangString {
+    let text = text.trim();
+    if text.is_empty() {
+        LangString::default()
+    } else {
+        LangString::new(text).with_lang(language.unwrap_or(DEFAULT_LANGUAGE))
+    }
+}
+
 /// The primary subtag of a language tag, in lower case: `ja` of `ja-JP`.
 fn primary(tag: &str) -> String {
     tag.split('-')
@@ -148,13 +161,18 @@ pub fn written_index(document: &Document, values: &[LangString], language: &str)
 /// edited, #1307); with none, a new value tagged `language` is added after
 /// the others. Every other value is kept as it is.
 ///
-/// An empty `text` deletes that value, as [`removed`] does (#1307, decided
+/// An empty `text` deletes the value it empties ([`emptied_index`]), as [`removed`] does (#1307, decided
 /// by the maintainer on 15 December 2026): a field cleared leaves no empty
 /// `<value lang=".." content=""/>` behind. The values left may then be
 /// none, which the caller writes as it writes a text with none.
 pub fn written(document: &Document, values: &[LangString], text: &str, language: &str) -> Written {
     let mut values = values.to_vec();
-    let index = match written_index(document, &values, language) {
+    let place = if text.is_empty() {
+        emptied_index(document, &values, language)
+    } else {
+        written_index(document, &values, language)
+    };
+    let index = match place {
         Some(index) => index,
         None if text.is_empty() => return Written::Unchanged,
         None => {
@@ -163,7 +181,7 @@ pub fn written(document: &Document, values: &[LangString], text: &str, language:
         }
     };
     let now = value_text(document, &values[index]);
-    if now == Some(text) || (text.is_empty() && now.is_none()) {
+    if now == Some(text) {
         return Written::Unchanged;
     }
     if values[index].is_expression_lang_string() {
@@ -180,27 +198,43 @@ pub fn written(document: &Document, values: &[LangString], text: &str, language:
     Written::Values(values)
 }
 
-/// Whether the value a text in `language` goes into ([`written_index`])
-/// reads as something: there is a text in that language to empty.
-pub fn held_in(document: &Document, values: &[LangString], language: &str) -> bool {
-    written_index(document, values, language)
-        .and_then(|index| value_text(document, &values[index]))
-        .is_some_and(|text| !text.is_empty())
+/// Which of `values` an emptied text in `language` empties: as
+/// [`written_index`] finds one, of those that read as something, so the one
+/// shown ([`in_language_index`]). An empty value beside it, `en` beside
+/// `en-GB`, is no text to empty (#1772). `None` when there is none.
+pub fn emptied_index(document: &Document, values: &[LangString], language: &str) -> Option<usize> {
+    let reads = |at: &usize| value_text(document, &values[*at]).is_some();
+    let place = |wanted: &dyn Fn(&str) -> bool| {
+        values
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| reads(at))
+            .find(|(_, value)| value.lang().is_some_and(wanted))
+            .map(|(at, _)| at)
+    };
+    place(&|lang| lang.eq_ignore_ascii_case(language))
+        .or_else(|| place(&|lang| primary(lang) == primary(language)))
+        .or_else(|| written_index(document, values, language).filter(reads))
 }
 
-/// Whether a value of `values` other than the one a text in `language`
-/// goes into ([`written_index`]) reads as something: emptying `language`'s
+/// Whether there is a text in `language` to empty ([`emptied_index`]).
+pub fn held_in(document: &Document, values: &[LangString], language: &str) -> bool {
+    emptied_index(document, values, language).is_some()
+}
+
+/// Whether a value of `values` other than the one an emptied text in
+/// `language` empties ([`emptied_index`]) reads as something: emptying `language`'s
 /// value then leaves the text held in another language (LG1).
 pub fn held_elsewhere(document: &Document, values: &[LangString], language: &str) -> bool {
-    let index = written_index(document, values, language);
+    let index = emptied_index(document, values, language);
     values.iter().enumerate().any(|(at, value)| {
         Some(at) != index && value_text(document, value).is_some_and(|text| !text.is_empty())
     })
 }
 
 /// #1307: which of `values` a text in `from` is, to re-tag or remove it
-/// ([`retagged`], [`removed`]): for a language tag, the value a text in it
-/// is written into ([`written_index`]: the exact tag, else the first of its
+/// ([`retagged`], [`removed`]): for a language tag, the one shown in it
+/// ([`emptied_index`]: the exact tag, else the first of its
 /// primary language, and for English the value with no language read as
 /// English); for the empty tag, a value with no language (no `lang`, or
 /// `lang=""`) that is not the one read as English, else that one. Only a
@@ -215,7 +249,7 @@ pub fn held_index(document: &Document, values: &[LangString], from: &str) -> Opt
             .position(|(at, value)| is_untagged(value) && Some(at) != english && reads(at))
             .or(english);
     }
-    written_index(document, values, from).filter(|at| reads(*at))
+    emptied_index(document, values, from)
 }
 
 /// What a re-tag does when the language it moves a text to holds a text
@@ -297,8 +331,9 @@ pub fn retagged(
         return Retagged::Values(values);
     };
     let held = value_text(document, &values[target]).is_some();
-    // A term's text there is not re-tagged by a swap nor deleted by a replace (L8).
-    if held && when_held != WhenHeld::Refuse && values[target].is_expression_lang_string() {
+    // A term's text there is not re-tagged by a swap nor deleted by a replace
+    // (L8), nor taken for no text where the term is missing (#1772).
+    if (!held || when_held != WhenHeld::Refuse) && values[target].is_expression_lang_string() {
         return Retagged::Expression;
     }
     match (held, when_held) {
@@ -1668,5 +1703,43 @@ mod tests {
             choice_refused(&several, "en", &german, &french),
             Some((SECOND_HELD, vec!["de".to_owned(), "1".to_owned()]))
         );
+    }
+
+    /// #1772: `en-GB` read as English beside an empty `en` is what an
+    /// emptied English field empties, and what a re-tag from it moves.
+    #[test]
+    fn an_emptied_text_is_the_one_shown_not_an_empty_one_beside_it() {
+        let document = Document::default();
+        let held = values(&[
+            (Some("en"), ""),
+            (Some("en-GB"), "Safe"),
+            (Some("ja"), "安全"),
+        ]);
+        assert_eq!(in_language(&document, &held, "en"), Some("Safe"));
+        assert!(held_in(&document, &held, "en"));
+        assert!(held_elsewhere(&document, &held, "en"));
+        assert_eq!(held_index(&document, &held, "en"), Some(1));
+        let Written::Values(left) = written(&document, &held, "", "en") else {
+            panic!("nothing was emptied");
+        };
+        assert_eq!(pairs(&left), of(&[(Some("en"), ""), (Some("ja"), "安全")]));
+    }
+
+    /// #1772 (W94, L8): a value naming a term the file does not hold reads
+    /// as nothing, and is still not the re-tag's to replace.
+    #[test]
+    fn a_re_tag_never_replaces_a_text_whose_term_is_missing() {
+        let mut held = values(&[(Some("en"), "Sicher")]);
+        held.push(
+            LangString::default()
+                .with_expression("gone")
+                .with_lang("de"),
+        );
+        for when in [WhenHeld::Refuse, WhenHeld::Swap, WhenHeld::Replace] {
+            assert_eq!(
+                retagged(&Document::default(), &held, "en", "de", when),
+                Retagged::Expression
+            );
+        }
     }
 }

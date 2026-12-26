@@ -139,6 +139,7 @@ fn an_edit_inside_the_copy_is_refused_and_taken_back() {
         Command::AddTerm {
             package: Some(glossary),
             new_package_name: "Glossary".to_owned(),
+            new_package_language: None,
             name: "Shell".to_owned(),
             text: "shell".to_owned(),
             definition: String::new(),
@@ -222,6 +223,7 @@ fn a_term_of_the_case_goes_into_the_cases_glossary_written_as_a_parameter_is() {
             &Command::AddTerm {
                 package: None,
                 new_package_name: "Glossary".to_owned(),
+                new_package_language: None,
                 name: "Command".to_owned(),
                 text: "{command}".to_owned(),
                 definition: String::new(),

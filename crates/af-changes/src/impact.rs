@@ -344,6 +344,10 @@ struct Above<'v> {
     /// Each node with the relationships whose lines leave it: a Strategy may
     /// be the reasoning of several.
     leaving: HashSet<(&'v str, &'v str)>,
+    /// Each node with the relationships whose lines enter it. One that also
+    /// leaves a Strategy is an inference it is the reasoning of, and no
+    /// context of it, nor a challenge.
+    entering: HashSet<(&'v str, &'v str)>,
     strategies: HashSet<&'v str>,
 }
 
@@ -449,6 +453,11 @@ impl<'v> Above<'v> {
                 .iter()
                 .map(|edge| (edge.from.as_str(), edge.relationship.as_str()))
                 .collect(),
+            entering: view
+                .edges
+                .iter()
+                .map(|edge| (edge.to.as_str(), edge.relationship.as_str()))
+                .collect(),
             strategies: view
                 .nodes
                 .iter()
@@ -474,8 +483,9 @@ impl<'v> Above<'v> {
         let start: HashSet<&str> = evidence.iter().map(String::as_str).collect();
         let mut reached = start.clone();
         let mut lines: HashSet<usize> = HashSet::new();
-        // Each node with the relationship it was reached by: a Strategy that
-        // is the reasoning of two is gone through once for each.
+        // Each node with the inference it was reached by a premise of: a
+        // Strategy that is the reasoning of two is gone through once for
+        // each. What is in its context, or answers a doubt of it, is of both.
         let mut seen: HashSet<(&str, Option<&str>)> = HashSet::new();
         let mut left: Vec<(&str, Option<&str>)> = start
             .iter()
@@ -493,15 +503,17 @@ impl<'v> Above<'v> {
                 lines.extend(by);
                 reached.insert(to);
                 let by = line
-                    .filter(|_| self.strategies.contains(to))
-                    .map(|line| line.relationship.as_str());
+                    .filter(|line| line.from == *to && self.strategies.contains(to))
+                    .map(|line| line.relationship.as_str())
+                    .filter(|relationship| self.entering.contains(&(*to, *relationship)));
                 if seen.insert((to, by)) {
                     left.push((to, by));
                 }
             }
         }
         // An away Solution repeats the evidence, and rests on nothing more.
-        let repeats = |node: &&Node| node.kind == NodeKind::Solution;
+        // Other counter-evidence stands on what answers a doubt of it.
+        let repeats = |node: &&Node| node.kind == NodeKind::Solution && node.away.is_some();
         let found = |node: &&Node| {
             let id = node.id.as_str();
             reached.contains(id) && !start.contains(id)

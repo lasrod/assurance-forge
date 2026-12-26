@@ -544,3 +544,46 @@ fn codes() {
         assert_eq!(refusal.code(), code);
     }
 }
+
+/// Only what has the shape W106 writes goes with the last report (#1772):
+/// an input that another tool gave a fact of its own stays.
+#[test]
+fn w106_an_input_with_a_fact_of_another_tool_stays() {
+    let key = format!(r#"<value content="{INPUT_KEY}""#);
+    let tag = r#"<taggedValue xmi:id="#;
+    for (what, from, to) in [
+        ("a gid", "version=\"4.2\"", "version=\"4.2\" gid=\"unit-7\""),
+        (
+            "abstract",
+            "version=\"4.2\"",
+            "version=\"4.2\" isAbstract=\"true\"",
+        ),
+        (
+            "a uuid",
+            "version=\"4.2\"",
+            "version=\"4.2\" xmi:uuid=\"urn:7\"",
+        ),
+        (
+            "a second key",
+            key.as_str(),
+            &format!(r#"<value lang="ja" content="入力"/>{key}"#),
+        ),
+        ("the tag's gid", tag, r#"<taggedValue gid="t-7" xmi:id="#),
+    ] {
+        let mut document = sample();
+        let Some(input) = set(&mut document, bcu("ART_report", "4.2", true)) else {
+            panic!("an input is covered");
+        };
+        let written = xmi::write(&document, &WriteOptions::default().with_mode(Mode::Strict))
+            .unwrap_or_else(|error| panic!("setup: {error:?}"));
+        let at = written
+            .find(&format!(r#"xmi:id="{input}""#))
+            .unwrap_or_else(|| panic!("setup: {input}"));
+        let start = written[..at].rfind('<').unwrap_or_default();
+        let (head, tail) = written.split_at(start);
+        assert!(tail.contains(from), "setup: {what}: {tail}");
+        let mut document = read(format!("{head}{}", tail.replacen(from, to, 1)).as_bytes());
+        set(&mut document, stop("ART_report"));
+        assert!(document.get(&input).is_some(), "{what}: the input went");
+    }
+}

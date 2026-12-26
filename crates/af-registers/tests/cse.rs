@@ -877,3 +877,37 @@ fn ca3_a_chain_of_strategies_brings_each_ones_argument_to_the_row() {
         .collect();
     assert_eq!(acps, [("ACP1", "I1", vec!["Sn4"])]);
 }
+
+/// However long a chain of challenges is, its counter evidence is of the
+/// claim it leads to (#1772).
+#[test]
+fn ca2_counter_evidence_far_down_a_chain_of_challenges_is_of_its_claim() {
+    let at = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1""#;
+    let mut chain = String::new();
+    for n in 1..=20 {
+        let target = if n == 1 {
+            "AE1".to_owned()
+        } else {
+            format!("KC{}", n - 1)
+        };
+        chain.push_str(&format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CC{n}"><name content="" /></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="KC{n}" source="CC{n}" target="{target}" isCounter="true"/>"#
+        ));
+    }
+    let document = changed(at, &format!("{chain}{at}"));
+    let drawn = view(&document, "en");
+    let rows = claims(&document, &drawn, "en");
+    let g2 = rows
+        .iter()
+        .find(|claim| claim.node.identifier == "G2")
+        .unwrap_or_else(|| panic!("G2's row"));
+    for n in 1..=20 {
+        assert!(
+            g2.evidence
+                .iter()
+                .any(|piece| piece.evidence.id == format!("CC{n}")),
+            "CC{n} is left out"
+        );
+    }
+    assert!(rows.iter().all(|claim| !claim.of_relationship));
+}

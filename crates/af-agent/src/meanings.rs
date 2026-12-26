@@ -1409,6 +1409,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EVID-023",
         "The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone.",
     ),
+    (
+        "AF-EVID-024",
+        "The case says another report covers this artifact at the version it has, so its version is not changed: that would change what the other report examined. For evidence of a new version, cite a new artifact: stopCiting for this one, then setEvidenceArtifact.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",

@@ -69,6 +69,7 @@ fn named(
     let place = ArtifactPlace {
         artifact,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     set_artifact(document, &drawn, evidence, place, field, text, language)
 }
@@ -962,4 +963,79 @@ fn w112_an_owner_that_is_a_term_is_read_and_not_changed_as_text() {
         refusal(set(&mut document, "Sn1", None, ArtifactField::Owner, "")),
         Refusal::IsExpression
     );
+}
+
+/// W106, WC3 (#1772): `ART_report`, which evidence cites, is also what
+/// `ART_audit` is said to have covered, as another tool's file may have it.
+/// Its version is then what the other report examined, and is not changed
+/// under it: AF-EVID-024. All else of it still is.
+#[test]
+fn w106_the_version_another_report_covered_is_not_changed() {
+    let mut document = sample();
+    let link = edit::apply(
+        &mut document,
+        sacm::edit::CreateArtifactAssetRelationship::new(
+            "arp_evidence",
+            sacm::model::LangString::new("Covers"),
+            ["ART_audit"],
+            ["ART_report"],
+        ),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .created_ids()[0]
+        .clone();
+    made(set(
+        &mut document,
+        "Sn1",
+        Some("ART_report"),
+        ArtifactField::Version,
+        "3",
+    ));
+    // Untagged, it says nothing of what is covered (WC3).
+    let mut other = document.clone();
+    made(set(
+        &mut other,
+        "Sn1",
+        Some("ART_report"),
+        ArtifactField::Version,
+        "9.9",
+    ));
+    edit::apply(
+        &mut document,
+        sacm::edit::SetTaggedValue::new(link, af_registers::covers::DEPENDS_ON_KEY, "true"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let before = document.clone();
+    for text in ["9.9", ""] {
+        assert_eq!(
+            refusal(set(
+                &mut document,
+                "Sn1",
+                Some("ART_report"),
+                ArtifactField::Version,
+                text,
+            ))
+            .code(),
+            "AF-EVID-024"
+        );
+        assert!(document == before, "a refusal changed the document");
+    }
+    // The version it has already changes nothing.
+    assert!(matches!(
+        set(
+            &mut document,
+            "Sn1",
+            Some("ART_report"),
+            ArtifactField::Version,
+            "3",
+        ),
+        Ok(None)
+    ));
+    made(set(
+        &mut document,
+        "Sn1",
+        Some("ART_report"),
+        ArtifactField::Date,
+        "2026-12-26",
+    ));
 }

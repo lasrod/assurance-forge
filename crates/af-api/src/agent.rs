@@ -1581,8 +1581,18 @@ impl Core {
                     // A tag that finds nothing to tag gives the case no language.
                     tagged_second = af_gsn::commands::untagged(written_on, Some(tagged)).tagged > 0;
                 }
+                // A package's name is in one of the two as well (#1772).
+                let named = step.command.package_language_mut().and_then(|asked| {
+                    match two.written_in(asked) {
+                        Some(written) => {
+                            *asked = written.to_owned();
+                            None
+                        }
+                        None => Some(asked.clone()),
+                    }
+                });
                 // A name may keep the language it has (LG6).
-                match step.command.edit_language(written_on, &two) {
+                match named.map_or_else(|| step.command.edit_language(written_on, &two), Err) {
                     Ok(None) => {}
                     Ok(Some(written)) => {
                         if let Some(asked) = step.command.written_language_mut() {

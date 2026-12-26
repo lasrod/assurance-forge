@@ -219,6 +219,12 @@ pub enum Command {
         token: String,
         definition: String,
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
     },
     /// Use the pattern `pattern`, the text of a pattern file, on the Goal
     /// `goal`, or on a new top-level Goal in the argument package `package`
@@ -488,6 +494,12 @@ pub enum Command {
     AddTerm {
         package: Option<String>,
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         /// Its full name, where `text` is an abbreviation; empty for none.
         #[serde(default)]
         name: String,
@@ -579,6 +591,12 @@ pub enum Command {
         /// The name of the terminology package made for it when the file
         /// has none.
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         name: String,
         /// The language the name is written in (LG6): English or the case's
         /// second language; any other is refused (AF-EDIT-127). Absent,
@@ -612,6 +630,12 @@ pub enum Command {
         resource: Option<String>,
         /// The name of the `ArtifactPackage` made when the file has none.
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         /// The location, such as a file's path or a web address, held
         /// without the space around it. Empty clears the value in
         /// `language`, never one in another language (W46).
@@ -642,6 +666,12 @@ pub enum Command {
         artifact: Option<String>,
         /// The name of the `ArtifactPackage` made when the file has none.
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         field: registers::ArtifactField,
         /// As typed, without the space around it: a date has no form
         /// (`2026-12-03` is usual).
@@ -876,6 +906,34 @@ impl Command {
     /// Whether the command names the element `id`.
     pub fn names(&self, id: &str) -> bool {
         self.ids().iter().any(|named| named == id)
+    }
+
+    /// The language of the name the command gives a glossary or an artifact
+    /// package it makes where the file has none, when it says one (#1772).
+    pub fn package_language_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Command::DeclareParameter {
+                new_package_language,
+                ..
+            }
+            | Command::AddTerm {
+                new_package_language,
+                ..
+            }
+            | Command::AddCategory {
+                new_package_language,
+                ..
+            }
+            | Command::SetEvidenceLocation {
+                new_package_language,
+                ..
+            }
+            | Command::SetEvidenceArtifact {
+                new_package_language,
+                ..
+            } => new_package_language.as_mut(),
+            _ => None,
+        }
     }
 
     /// The language the command writes a text in (LG7 of

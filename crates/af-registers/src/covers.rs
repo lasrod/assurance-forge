@@ -20,7 +20,8 @@ use sacm::edit::{
     CreateArtifactAssetRelationship, DeleteElement, RemoveReference, SetTaggedValue,
 };
 use sacm::model::{
-    Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd, SacmElement,
+    Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
+    SacmElement,
 };
 
 use crate::edit::{LocationError, Refusal, artifact_removal, cites, in_pattern_copy};
@@ -140,6 +141,14 @@ pub fn covers_unread(document: &Document, artifact: &str) -> bool {
                         .get(target.as_str())
                         .is_none_or(|element| element.kind() != SacmKind::Artifact)
                 })
+    })
+}
+
+/// Whether a report is said to cover `artifact` (V37): its version is then
+/// the one that report examined.
+pub(crate) fn is_covered(document: &Document, artifact: &str) -> bool {
+    document.referrers(artifact).iter().any(|referrer| {
+        referrer.end() == ReferenceEnd::ArtifactTarget && is_dependency(referrer.holder())
     })
 }
 
@@ -495,12 +504,32 @@ pub(crate) fn only_covered(document: &Document, id: &str) -> bool {
 }
 
 /// Whether `element` is an input that says nothing but its name, version
-/// and key, and covers nothing itself, as W106 makes one. One that says more
-/// may be a document evidence cites too, such as an FMEA a review covers.
+/// and key, and covers nothing itself, exactly as W106 makes one. One that
+/// says more may be a document evidence cites too, such as an FMEA a review
+/// covers, or hold what another tool knows it by.
 pub(crate) fn only_an_input(document: &Document, element: SacmElement<'_>) -> bool {
+    let bare = |element: SacmElement<'_>| {
+        element.gid().is_none()
+            && element.uuid().is_none()
+            && element.label().is_none()
+            && !element.is_citation()
+            && !element.is_abstract()
+            && !element.has_preserved_content()
+            && element.proxies().is_empty()
+            && ReferenceEnd::ALL
+                .iter()
+                .all(|&end| element.references(end).is_empty() && element.hrefs(end).is_empty())
+    };
+    // The key alone, once and in no language.
+    let written = |text: Option<&MultiLangString>| {
+        text.is_some_and(|text| matches!(text.values(), [only] if only.lang().is_none()))
+    };
     input_key(element).is_some()
         && element.date().is_none()
-        && !element.has_preserved_content()
+        && bare(element)
         && element.children().count() == 1
+        && element.children().all(|tag| {
+            bare(tag) && tag.children().count() == 0 && written(tag.key()) && written(tag.content())
+        })
         && dependencies(document, element.id().as_str()).is_empty()
 }

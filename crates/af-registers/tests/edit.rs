@@ -54,6 +54,7 @@ fn set(
     let place = Place {
         resource,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     set_location(document, &drawn, evidence, place, text, language)
 }
@@ -583,4 +584,46 @@ fn af_evid_005_a_value_something_refers_to_is_not_removed() {
         Refusal::Referred
     );
     assert!(document == before, "the document changed");
+}
+
+/// A reference naming one `Resource` twice cites one (#1772).
+#[test]
+fn w45_a_resource_named_twice_is_the_only_one_cited() {
+    let path = format!(
+        "{}/../../testdata/sacm/evidence.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let at = text.find(r#"xmi:id="Sn1""#).expect("setup: Sn1");
+    let from = at + text[at..].find("RES_report").expect("setup: its Resource");
+    let text = format!("{}RES_report {}", &text[..from], &text[from..]);
+    let mut document = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+    .into_document();
+    let located = made(set(&mut document, "Sn1", None, "b.pdf", "en"));
+    assert_eq!(located.resource, "RES_report");
+}
+
+/// A location shown from `en-GB` beside an empty `en` is cleared (#1772).
+#[test]
+fn w46_a_location_shown_from_a_regional_tag_is_cleared() {
+    let mut document = sample();
+    let values: sacm::model::MultiLangString = [
+        sacm::model::LangString::new("").with_lang("en"),
+        sacm::model::LangString::new("a.pdf").with_lang("en-GB"),
+        sacm::model::LangString::new("ja.pdf").with_lang("ja"),
+    ]
+    .into_iter()
+    .collect();
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::SetLocation::new("RES_report", values),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    assert_eq!(locations(&document, "Sn1", "en"), ["a.pdf"]);
+    made(set(&mut document, "Sn1", Some("RES_report"), "", "en"));
+    assert_eq!(locations(&document, "Sn1", "en"), ["ja.pdf"]);
 }

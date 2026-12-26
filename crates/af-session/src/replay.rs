@@ -123,7 +123,16 @@ impl Session {
                 token,
                 definition,
                 new_package_name,
-            } => Some(gsn(self.declare_parameter(token, definition, new_package_name))?.1),
+                new_package_language,
+            } => Some(
+                gsn(self.declare_parameter(
+                    token,
+                    definition,
+                    new_package_name,
+                    new_package_language.as_deref(),
+                ))?
+                .1,
+            ),
             Command::UsePattern {
                 pattern,
                 copy,
@@ -309,6 +318,7 @@ impl Session {
             Command::AddTerm {
                 package,
                 new_package_name,
+                new_package_language,
                 name,
                 text,
                 definition,
@@ -318,6 +328,7 @@ impl Session {
                 let place = Place {
                     package: package.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 let definition = (!definition.is_empty()).then(|| af_terms::edit::Definition {
                     text: definition,
@@ -347,12 +358,14 @@ impl Session {
             Command::AddCategory {
                 package,
                 new_package_name,
+                new_package_language,
                 name,
                 language,
             } => {
                 let place = Place {
                     package: package.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 Some(term(self.add_category(place, name, language.as_deref()))?.1)
             }
@@ -366,12 +379,14 @@ impl Session {
                 evidence,
                 resource,
                 new_package_name,
+                new_package_language,
                 text,
                 language,
             } => {
                 let place = registers::Place {
                     resource: resource.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 self.set_evidence_location(&view, evidence, place, text, language)
                     .map_err(location)?
@@ -386,6 +401,7 @@ impl Session {
                 evidence,
                 artifact,
                 new_package_name,
+                new_package_language,
                 field,
                 text,
                 language,
@@ -393,6 +409,7 @@ impl Session {
                 let place = registers::ArtifactPlace {
                     artifact: artifact.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 self.set_evidence_artifact(
                     &view,

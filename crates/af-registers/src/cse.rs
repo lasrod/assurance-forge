@@ -495,7 +495,7 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             }
             Target::Node(node) => (vec![node.id.clone()], None),
             Target::Line { relationship, .. } | Target::Relationship { relationship } => {
-                let claims = supported(relationship, &lines_of, &above, &is_strategy, 0);
+                let claims = supported(relationship, &lines_of, &above, &is_strategy);
                 let element = document.get(relationship.as_str());
                 let challenge = element.is_some_and(|element| element.is_counter());
                 let context = element.is_some_and(|element| {
@@ -694,15 +694,15 @@ fn side_of(node: &Node) -> Side {
 /// The rows the relationship `relationship` supports, in the view's order
 /// of its lines: the node each of its lines leaves, or, for a line from a
 /// Strategy, the claims above the Strategy ([`above_strategy`]); for a
-/// challenge, the rows of what it challenges. Its own id where the view
-/// draws no line for it, or a chain of challenges comes back on itself: the
-/// counter evidence is never left out.
+/// challenge, the rows of what it challenges, however long the chain. A
+/// relationship the view draws no line for is its own row, as is one whose
+/// chain of challenges only comes back on itself: the counter evidence is
+/// never left out.
 fn supported(
     relationship: &str,
     lines_of: &HashMap<&str, Vec<&Edge>>,
     above: &HashMap<&str, Vec<&str>>,
     is_strategy: &impl Fn(&str) -> bool,
-    depth: usize,
 ) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut push = |id: &str| {
@@ -710,41 +710,44 @@ fn supported(
             found.push(id.to_owned());
         }
     };
-    let lines = lines_of
-        .get(relationship)
-        .filter(|lines| !lines.is_empty() && depth <= 16);
-    let Some(lines) = lines else {
-        push(relationship);
-        return found;
-    };
-    for edge in lines {
-        match edge.kind {
-            EdgeKind::Challenge if edge.to_relationship => {
-                for claim in supported(&edge.to, lines_of, above, is_strategy, depth + 1) {
-                    push(&claim);
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut next: VecDeque<&str> = VecDeque::from([relationship]);
+    while let Some(relationship) = next.pop_front() {
+        if !seen.insert(relationship) {
+            continue;
+        }
+        let Some(lines) = lines_of.get(relationship).filter(|lines| !lines.is_empty()) else {
+            push(relationship);
+            continue;
+        };
+        for edge in lines {
+            match edge.kind {
+                EdgeKind::Challenge if edge.to_relationship => next.push_back(&edge.to),
+                EdgeKind::Challenge => push(&edge.to),
+                // A line from a Strategy: the inference's own line into the
+                // Strategy names its claim, so a Strategy under two Goals, of
+                // two inferences, gives each its own; with none, as under
+                // another Strategy, the claims above it.
+                _ if is_strategy(&edge.from) => {
+                    let into_it = lines
+                        .iter()
+                        .any(|line| line.kind != EdgeKind::Challenge && line.to == edge.from);
+                    if !into_it {
+                        for claim in above_strategy(&edge.from, above, is_strategy) {
+                            push(&claim);
+                        }
+                    }
                 }
-            }
-            EdgeKind::Challenge => push(&edge.to),
-            // A line from a Strategy: the inference's own line into the
-            // Strategy names its claim, so a Strategy under two Goals, of
-            // two inferences, gives each its own; with none, as under
-            // another Strategy, the claims above it.
-            _ if is_strategy(&edge.from) => {
-                let into_it = lines
-                    .iter()
-                    .any(|line| line.kind != EdgeKind::Challenge && line.to == edge.from);
-                if !into_it {
-                    for claim in above_strategy(&edge.from, above, is_strategy) {
+                _ => {
+                    for claim in support_rows(&edge.from, above, is_strategy) {
                         push(&claim);
                     }
                 }
             }
-            _ => {
-                for claim in support_rows(&edge.from, above, is_strategy) {
-                    push(&claim);
-                }
-            }
         }
+    }
+    if found.is_empty() {
+        found.push(relationship.to_owned());
     }
     found
 }
@@ -911,8 +914,8 @@ mod tests {
         let strategy = |id: &str| id.starts_with('S') && !id.starts_with("Sn");
         // Sn1's pairing names S1, the node its inference's line into S2 leaves.
         assert_eq!(support_rows("S1", &above, &strategy), ["G1"]);
-        assert_eq!(supported("I2", &lines_of, &above, &strategy, 0), ["G1"]);
-        assert_eq!(supported("K1", &lines_of, &above, &strategy, 0), ["G1"]);
+        assert_eq!(supported("I2", &lines_of, &above, &strategy), ["G1"]);
+        assert_eq!(supported("K1", &lines_of, &above, &strategy), ["G1"]);
         assert_eq!(support_rows("G1", &above, &strategy), ["G1"]);
     }
 }
