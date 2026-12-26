@@ -1637,3 +1637,42 @@ fn an_artifact_removed_is_one_command_that_undo_restores_exactly() {
     assert_eq!(cited, Err(af_session::RunError::Refused("AF-EVID-014")));
     assert_eq!(session.records().len(), records);
 }
+
+#[test]
+fn a_state_is_undone_until_its_own_command_is_made_again() {
+    let mut session = Session::new(sample(), 4);
+    add_solution(&mut session);
+    add_solution(&mut session);
+    assert!(!session.undone(5) && !session.undone(6), "both stand");
+
+    session.undo();
+    assert!(session.undone(6), "taken back");
+    assert!(!session.undone(5), "the one before it stands");
+
+    session.undo();
+    session.redo();
+    assert!(!session.undone(5), "made again");
+    assert!(session.undone(6), "another made again leaves it undone");
+
+    add_solution(&mut session);
+    assert!(session.undone(6), "and so does a command made since");
+}
+
+#[test]
+fn a_command_forgotten_is_not_made_again_nor_those_made_on_it() {
+    let mut session = Session::new(sample(), 4);
+    for _ in 0..3 {
+        add_solution(&mut session);
+    }
+    for _ in 0..3 {
+        session.undo();
+    }
+
+    session.forget_redo(9);
+    assert_eq!(session.can_redo(), Some(5), "no command to redo made 9");
+
+    session.forget_redo(6);
+    assert!(session.redo().is_some(), "the one before it");
+    assert_eq!(session.can_redo(), None);
+    assert!(!session.undone(5) && session.undone(6) && session.undone(7));
+}
