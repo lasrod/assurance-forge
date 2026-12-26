@@ -236,10 +236,12 @@ impl Session {
     /// The state the document was in before its last change, while undo or
     /// redo can still give it back ([`Session::document_at`]): what the
     /// last command or redo changed it from, or for an undo, the state it
-    /// took back.
+    /// took back. A save's rewrite of the references (SF8) changes every
+    /// state with the document, so the state before it is the one it is in.
     pub fn state_before_last(&self) -> Option<u32> {
         match self.records.last()?.command {
             Command::Undo { revision } => Some(revision),
+            Command::Relink { .. } => Some(self.state()),
             _ => {
                 let before = self.undo.iter().rev().nth(1);
                 Some(before.map_or(self.base, |step| step.record.revision))
@@ -494,6 +496,12 @@ impl Session {
     /// The revision redo would make again, if any.
     pub fn can_redo(&self) -> Option<u32> {
         self.redo.last().map(|step| step.record.revision)
+    }
+
+    /// Every document undo and redo return to: what a save to another
+    /// folder rewrites besides the document (SF8, #1765).
+    pub fn past(&self) -> impl Iterator<Item = &Document> {
+        self.undo.iter().chain(&self.redo).map(|step| &step.before)
     }
 
     /// The command [`Session::undo`] would take back.

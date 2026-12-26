@@ -451,6 +451,85 @@ fn sf6_a_linked_file_changed_with_the_case_unchanged_makes_a_proposal_stale() {
     assert_eq!(p1(&core), stale);
 }
 
+/// #1765: while the proposals wait to be made again after a save to another
+/// folder and an undo (RS6), each is as current as it was: the case it was
+/// made against is named from the new folder with the case.
+#[test]
+fn sf8_a_proposal_that_waits_after_a_save_elsewhere_is_still_current() {
+    use af_api::contract::{EditResult, ElementKind, ProposalState, Relinked};
+    let mut core = proposed_with_steering();
+    core.rebase_in_slices(true);
+    let to = |part: &str| Relinked {
+        from: part.to_owned(),
+        to: format!("../src/{part}"),
+    };
+    // Nothing the proposal, which sets G1's statement, names.
+    let revision = core.revision();
+    assert!(
+        matches!(
+            core.add(None, ElementKind::Goal, revision),
+            EditResult::Applied { .. }
+        ),
+        "setup"
+    );
+    while core.history().rebasing > 0 {
+        let _ = core.rebase_next();
+    }
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+    let known = [to(STEERING), to("linked-absent.sacm.xmi")];
+    assert!(core.mark_saved_relinked(core.revision(), &known, AT));
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+    while core.history().rebasing > 0 {
+        let _ = core.rebase_next();
+    }
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+}
+
+/// #1765: a state undo returns to that names a file by a proxy too, which no
+/// edit rewrites, is forgotten by a save to another folder; one whose files
+/// keep their names from there is not.
+#[test]
+fn sf8_undo_gives_back_no_reference_a_save_elsewhere_could_not_rewrite() {
+    use af_api::contract::{EditResult, ElementKind, Relinked};
+    let text = String::from_utf8(sample("linked-case.sacm.xmi")).unwrap_or_default();
+    let at = text.find("<argumentPackage ").expect("setup: a package");
+    let close = at + text[at..].find('>').expect("setup") + 1;
+    let proxied = format!(
+        "{}<argumentElement href=\"proxied.sacm#SG2\" />{}",
+        &text[..close],
+        &text[close..]
+    );
+    let named = |part: &str, to: &str| Relinked {
+        from: part.to_owned(),
+        to: to.to_owned(),
+    };
+    for (proxy, kept) in [("proxied.sacm", true), ("../src/proxied.sacm", false)] {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        assert!(
+            matches!(core.open(proxied.as_bytes()), OpenResult::Opened { .. }),
+            "setup"
+        );
+        let revision = core.revision();
+        assert!(
+            matches!(
+                core.add(Some("G1"), ElementKind::Goal, revision),
+                EditResult::Applied { .. }
+            ),
+            "setup"
+        );
+        assert_eq!(core.kept_documents().len(), 3, "the proxy's too");
+        let known = [
+            named(STEERING, "../src/linked-steering.sacm.xmi"),
+            named("linked-absent.sacm.xmi", "../src/linked-absent.sacm.xmi"),
+            named("proxied.sacm", proxy),
+        ];
+        assert!(core.mark_saved_relinked(core.revision(), &known, AT));
+        assert_eq!(core.history().can_undo, kept, "{proxy}");
+    }
+}
+
 /// SF6: the review report records each linked file read and those each
 /// proposal was made with, as version 9; read back, the proposal waits
 /// until the file is read again with the same bytes, and a file read with

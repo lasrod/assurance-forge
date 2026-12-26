@@ -490,16 +490,60 @@ impl Review {
         self.linked_recorded = recorded;
     }
 
-    /// The proposals' linked files, and the elements of a linked file
-    /// their commands cite (`part#id`), under the document parts a save to
-    /// another folder rewrote them to (SF8): each names the same file.
-    pub fn rename_linked(&mut self, documents: &[(String, String)]) {
+    /// The document part of every linked file the proposals were made with
+    /// or their commands cite: what a save to another folder names anew with
+    /// the case's (SF8). A file may be given more than once.
+    pub fn linked_parts(&self) -> Vec<String> {
+        self.proposals
+            .iter()
+            .flat_map(|proposal| {
+                let cited = proposal
+                    .steps
+                    .iter()
+                    .filter_map(|step| match &step.command {
+                        af_session::Command::AddAway { cites, .. } => {
+                            cites.split_once('#').map(|(part, _)| part.to_owned())
+                        }
+                        _ => None,
+                    });
+                let read = proposal.linked.iter().map(|linked| linked.document.clone());
+                read.chain(cited)
+            })
+            .collect()
+    }
+
+    /// The proposals' linked files, the elements of a linked file their
+    /// commands cite (`part#id`), and the cases they were made against,
+    /// under the document parts a save to another folder rewrote them to
+    /// (SF8): each names the same file, so a proposal is as current after it
+    /// as before.
+    pub fn rename_linked(&mut self, documents: &[af_session::Relinked]) {
         let to = |part: &str| {
             documents
                 .iter()
-                .find(|(from, _)| from == part)
-                .map(|(_, to)| to.clone())
+                .find(|each| each.from == part && each.from != each.to)
+                .map(|each| each.to.clone())
         };
+        // Proposals made against one case still share it.
+        let mut cases: Vec<(Arc<Document>, Arc<Document>)> = Vec::new();
+        for against in self
+            .proposals
+            .iter_mut()
+            .filter_map(|proposal| proposal.against.as_mut())
+        {
+            let known = cases.iter().find(|(was, _)| Arc::ptr_eq(was, against));
+            let now = known.map(|(_, now)| Arc::clone(now)).unwrap_or_else(|| {
+                let mut now = (**against).clone();
+                let now = match af_session::relinked(&mut now, documents) {
+                    Ok(Some(_)) => Arc::new(now),
+                    // As it was: made again on the case, if it differs.
+                    Ok(None) | Err(_) => Arc::clone(against),
+                };
+                cases.push((Arc::clone(against), Arc::clone(&now)));
+                now
+            });
+            *against = now;
+        }
         let mut renamed = false;
         for proposal in &mut self.proposals {
             for linked in &mut proposal.linked {

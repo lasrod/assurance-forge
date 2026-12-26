@@ -735,9 +735,11 @@ impl Desktop {
     ///
     /// Saved to another folder than the case's (module files plan SF8),
     /// each relative `href` is rewritten so that it names the same file
-    /// from there, as one command undo takes back, and the answer lists
-    /// them; one that cannot be (its file is not there now, or is on
-    /// another drive) refuses the save, naming it, and nothing is written.
+    /// from there, and the answer lists them; one that cannot be (its file
+    /// is not there now, or is on another drive) refuses the save, naming
+    /// it, and nothing is written. What Undo and Redo return to is rewritten
+    /// with the case, so that Undo takes back the last edit and leaves the
+    /// references as they are (#1765).
     /// A file the case cites is never written over (SF5).
     pub fn save_to(&mut self, path: &Path, revision: u32, chosen: bool) -> SaveResult {
         if revision != self.core.revision() {
@@ -752,8 +754,8 @@ impl Desktop {
                 };
             }
         };
-        let relinked = match self.relinks(path, chosen, &xmi) {
-            Ok(relinked) => relinked,
+        let moved_to = match self.relinks(path, chosen, &xmi) {
+            Ok(moved_to) => moved_to,
             Err((code, document)) => {
                 return SaveResult::Refused {
                     code: code.to_owned(),
@@ -761,11 +763,20 @@ impl Desktop {
                 };
             }
         };
+        let relinked = moved_to
+            .as_ref()
+            .map_or_else(Vec::new, |named| named.relinked.clone());
         if let Some(document) = self.core.relink_blocked(&relinked) {
             return SaveResult::Refused {
                 code: af_api::SAVE_LINKED_NOT_REWRITTEN.to_owned(),
                 document: Some(document),
             };
+        }
+        // What Undo returns to is named anew too (#1765), which waits for the
+        // proposal open to be closed, as the case's own does.
+        let in_proposal = self.core.history().proposal.is_some();
+        if in_proposal && moved_to.as_ref().is_some_and(|named| named.anew) {
+            return save_refused(af_api::SAVE_RELINK_IN_PROPOSAL);
         }
         if !relinked.is_empty() {
             (revision, xmi) = match self.core.write_relinked(&relinked) {
@@ -790,10 +801,12 @@ impl Desktop {
         }
         // When, by this computer's clock: what an agent is told (#1045).
         let at = recent::now() as f64;
-        let marked = if relinked.is_empty() {
-            self.core.mark_saved(revision, at)
-        } else {
-            self.core.mark_saved_relinked(revision, &relinked, at)
+        let marked = match &moved_to {
+            Some(named) if !in_proposal => {
+                self.core
+                    .mark_saved_relinked(revision, &named.documents, at)
+            }
+            _ => self.core.mark_saved(revision, at),
         };
         if !marked {
             return save_refused(CHANGED_MEANWHILE);
@@ -836,10 +849,10 @@ impl Desktop {
         self.save_as_only = false;
         // In another folder, a relative reference names another file: the
         // linked files read from the old one are asked for again (SF2),
-        // unless the save rewrote each to name the same file (SF8), and
-        // the core keeps them under their new names.
+        // unless the save told what each is named from there (SF8), and the
+        // core keeps them under their new names.
         let folder = |file: &FileOnDisk| file.path.parent().map(Path::to_path_buf);
-        if relinked.is_empty()
+        if moved_to.is_none()
             && self.file.as_ref().and_then(folder) != path.parent().map(Path::to_path_buf)
         {
             self.core.forget_linked_files();
@@ -869,25 +882,26 @@ impl Desktop {
     }
 
     /// What a save of the case, written as `xmi`, to `path` rewrites of its
-    /// relative `href`s (module files plan SF8): none in the case's own
+    /// relative `href`s (module files plan SF8): `None` in the case's own
     /// folder, or for a case with no folder, whose references name nothing
     /// on disk yet; otherwise each document part whose file, found from the
     /// case's folder, is named otherwise from the new one. Refused, with
     /// the document part, when its file is not there now (AF-SAVE-008),
     /// cannot be named from the new folder (AF-SAVE-009: another drive), or
     /// is the file chosen (AF-SAVE-010: a linked file is never written,
-    /// SF5).
+    /// SF5). One that only what is kept beside the case names, as what Undo
+    /// returns to (#1765), refuses nothing: it is left out of what is told.
     fn relinks(
         &self,
         path: &Path,
         chosen: bool,
         xmi: &str,
-    ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
+    ) -> Result<Option<Named>, (&'static str, String)> {
         let Some(old) = self.file.as_ref().and_then(|file| file.path.parent()) else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         let Some(new) = path.parent() else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         // A name alone is in the folder the program is in.
         let (old, new) = (folder_named(old), folder_named(new));
@@ -906,16 +920,59 @@ impl Desktop {
             }
         }
         if !moved {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         // The folder is not there: the write that follows is refused. Asked
         // of the folder itself: Windows gives the same error for one that is
         // there, on a volume it has no name for.
         if absent(new) {
-            return Ok(Vec::new());
+            return Ok(None);
         }
-        relinked_from(old, std::fs::canonicalize(new).ok().as_deref(), parts)
+        let folder = std::fs::canonicalize(new).ok();
+        let mut documents = named_from(old, folder.as_deref(), &parts)?;
+        let relinked: Vec<_> = documents
+            .iter()
+            .filter(|each| anew(each))
+            .cloned()
+            .collect();
+        let mut anew = !relinked.is_empty();
+        for part in self.core.kept_documents() {
+            if parts.contains(&part) {
+                continue;
+            }
+            let part = [part];
+            match named_from(old, folder.as_deref(), &part) {
+                Ok(named) => {
+                    anew |= named.iter().any(self::anew);
+                    documents.extend(named);
+                }
+                // What names it is forgotten, or made with a file not read.
+                Err(_) => anew = true,
+            }
+        }
+        Ok(Some(Named {
+            relinked,
+            documents,
+            anew,
+        }))
     }
+}
+
+/// What a save to another folder names each file from there (SF8).
+struct Named {
+    /// The case's own references named anew: what the answer lists.
+    relinked: Vec<af_api::contract::Relinked>,
+    /// Every relative reference of the case and of what is kept beside it
+    /// ([`af_api::Core::kept_documents`]), with its name from the new folder,
+    /// the same or not; but one only the latter hold, whose file has none.
+    documents: Vec<af_api::contract::Relinked>,
+    /// Whether any of them has another name from there, or none.
+    anew: bool,
+}
+
+/// Whether `named` has another name than it had.
+fn anew(named: &af_api::contract::Relinked) -> bool {
+    named.from != named.to
 }
 
 /// `folder`, the parent of a path: `.` for the empty one of a name alone.
@@ -933,33 +990,35 @@ fn absent(path: &Path) -> bool {
 }
 
 /// `parts`, the documents a case in the folder `old` cites, as they are named
-/// from `folder`: only those named otherwise from there. Refused as `relinks`
-/// says, and when the system could not say what `folder` is (`None`), so that
-/// no reference is left naming another file unsaid (SF8, #1748).
-fn relinked_from(
+/// from `folder`: each relative one, whether named otherwise from there or
+/// not. Refused as `relinks` says, and when the system could not say what
+/// `folder` is (`None`), so that no reference is left naming another file
+/// unsaid (SF8, #1748).
+fn named_from(
     old: &Path,
     folder: Option<&Path>,
-    parts: Vec<String>,
+    parts: &[String],
 ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
-    let mut relinked = Vec::new();
+    let mut named = Vec::new();
     for part in parts {
-        let Some(at) = af_api::linked_path(old, &part) else {
+        let Some(at) = af_api::linked_path(old, part) else {
             // Absolute, or with a scheme: kept as it is.
             continue;
         };
         if absent(&at) {
-            return Err((af_api::SAVE_LINKED_NOT_THERE, part));
+            return Err((af_api::SAVE_LINKED_NOT_THERE, part.clone()));
         }
         let to = folder
             .zip(std::fs::canonicalize(&at).ok())
             .and_then(|(folder, file)| relative_from(folder, &file))
             .and_then(|segments| af_api::uri_of(&segments))
             .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
-        if to != part {
-            relinked.push(af_api::contract::Relinked { from: part, to });
-        }
+        named.push(af_api::contract::Relinked {
+            from: part.clone(),
+            to,
+        });
     }
-    Ok(relinked)
+    Ok(named)
 }
 
 /// What a file about to be written over holds, against what it held when it
@@ -1105,7 +1164,7 @@ mod on_disk_tests {
 
 #[cfg(test)]
 mod relative_tests {
-    use super::{absent, folder_named, relative_from, relinked_from};
+    use super::{absent, folder_named, named_from, relative_from};
     use std::path::Path;
 
     /// Where the system cannot say what the new folder is, a save that would
@@ -1116,24 +1175,24 @@ mod relative_tests {
         let old = root.join("old");
         assert!(std::fs::create_dir_all(&old).is_ok());
         assert!(std::fs::write(old.join("x.sacm"), b"x").is_ok());
-        let parts = || vec!["x.sacm".to_owned()];
+        let parts = ["x.sacm".to_owned()];
         assert_eq!(
-            relinked_from(&old, None, parts()),
+            named_from(&old, None, &parts),
             Err((af_api::SAVE_LINKED_NOT_NAMED, "x.sacm".to_owned()))
         );
         assert_eq!(
-            relinked_from(&old, None, vec!["gone.sacm".to_owned()]),
+            named_from(&old, None, &["gone.sacm".to_owned()]),
             Err((af_api::SAVE_LINKED_NOT_THERE, "gone.sacm".to_owned()))
         );
         // No relative reference: nothing to leave wrong.
         assert_eq!(
-            relinked_from(&old, None, vec!["https://example.com/x".to_owned()]),
+            named_from(&old, None, &["https://example.com/x".to_owned()]),
             Ok(Vec::new())
         );
         let new = std::fs::canonicalize(&root).ok();
         assert_eq!(
-            relinked_from(&old, new.as_deref(), parts())
-                .map(|relinked| relinked.into_iter().map(|one| one.to).collect::<Vec<_>>()),
+            named_from(&old, new.as_deref(), &parts)
+                .map(|named| named.into_iter().map(|one| one.to).collect::<Vec<_>>()),
             Ok(vec!["old/x.sacm".to_owned()])
         );
         let _ = std::fs::remove_dir_all(&root);

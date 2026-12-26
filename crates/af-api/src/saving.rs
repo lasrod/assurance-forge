@@ -125,41 +125,12 @@ pub(crate) fn retake(open: &mut Open) {
     }
 }
 
-/// The rewrites of a save to another folder that `command` made (SF8),
-/// each turned back when `back`, for an undo of it: none for any other.
-pub(crate) fn relink_of(
-    command: Option<&af_session::Command>,
-    back: bool,
-) -> Vec<af_session::Relinked> {
-    match command {
-        Some(af_session::Command::Relink { documents }) => documents
-            .iter()
-            .map(|each| {
-                let (from, to) = if back {
-                    (each.to.clone(), each.from.clone())
-                } else {
-                    (each.from.clone(), each.to.clone())
-                };
-                af_session::Relinked { from, to }
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// The linked files read, and the proposals made with them and their
 /// citations, named by `documents`' new names (SF8, SF6): each the same
-/// file. Nothing for no rewrite.
-pub(crate) fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) {
-    if documents.is_empty() {
-        return;
-    }
+/// file.
+fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) {
     open.linked.rename(documents);
-    let pairs: Vec<(String, String)> = documents
-        .iter()
-        .map(|each| (each.from.clone(), each.to.clone()))
-        .collect();
-    open.review.rename_linked(&pairs);
+    open.review.rename_linked(documents);
     open.review.set_linked(open.linked.digests());
 }
 
@@ -273,13 +244,44 @@ impl Core {
         relink_blocked(open.session.document(), &relinked_of(documents))
     }
 
-    /// The shell has saved what [`Core::write_relinked`] gave at `revision`
-    /// for `documents`: the case's `href`s are rewritten as written, as one
-    /// command undo takes back, the linked files read are kept under their
-    /// new document parts, and the document is saved. `false`, and nothing
-    /// changed, when the document has changed since, a proposal is open or
-    /// the file is open read-only (GF-1). Saved at `at`, as
-    /// [`Core::mark_saved`].
+    /// The document part of each file named by what is kept beside the case
+    /// open (#1765): by the documents Undo and Redo return to, the proposals
+    /// and the linked files read. Each once, whether the case names it too
+    /// or not. A save to another folder tells [`Core::mark_saved_relinked`]
+    /// what each is named from there.
+    pub fn kept_documents(&self) -> Vec<String> {
+        let Some(open) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let session = open.case();
+        let mut parts: Vec<String> = Vec::new();
+        let mut add = |part: &str| {
+            if !parts.iter().any(|known| known == part) {
+                parts.push(part.to_owned());
+            }
+        };
+        for document in session.past() {
+            linked::parts_in(document).into_iter().for_each(&mut add);
+        }
+        for part in open.review.linked_parts().iter().chain(open.linked.parts()) {
+            add(part);
+        }
+        parts
+    }
+
+    /// The shell has saved to another folder what [`Core::write_relinked`]
+    /// gave at `revision`, or [`Core::write`] where the case names no file
+    /// anew. `documents` tells what each file the case, or what is kept
+    /// beside it ([`Core::kept_documents`]), names by a relative `href` is
+    /// named from there, one whose name stays the same included. The case's
+    /// `href`s are rewritten as written, and with them those of the
+    /// documents Undo and Redo return to, so that Undo takes back the user's
+    /// last edit and never the rewrite (#1765); one of those that names a
+    /// file `documents` does not tell is forgotten, with those beyond it. The
+    /// linked files read and the proposals are kept under the new document
+    /// parts, and the document is saved. `false`, and nothing changed, when
+    /// the document has changed since, a proposal is open or the file is
+    /// open read-only (GF-1). Saved at `at`, as [`Core::mark_saved`].
     pub fn mark_saved_relinked(
         &mut self,
         revision: u32,
@@ -291,7 +293,8 @@ impl Core {
             Some(open)
                 if revision == self.revision && open.proposed.is_none() && !open.read_only =>
             {
-                match open.session.relink(&documents) {
+                let follows = |document: &Document| linked::follows(document, &documents);
+                match open.session.relink(&documents, follows) {
                     Ok(record) => {
                         rename_linked(open, &documents);
                         record
