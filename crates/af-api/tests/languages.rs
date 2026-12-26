@@ -1700,6 +1700,12 @@ fn issue_1776_a_proposal_gives_a_new_statement_in_every_language() {
         (Some("ja"), "制動は必須である。"),
     ];
     assert_eq!(written, both);
+    let made = &proposal.changes[0].created[0];
+    for change in &proposal.changes[1..] {
+        assert_eq!(change.command, "setText");
+        assert_eq!(change.field, Some(af_api::contract::TextField::Statement));
+        assert_eq!(&change.elements[0].id, made);
+    }
     let shown = core.open_proposal(&proposal.id);
     assert!(matches!(shown, EditResult::Shown { .. }), "{shown:?}");
     let made = core
