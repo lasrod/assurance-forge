@@ -20,11 +20,10 @@
 //! gives the case's name and the instance answering, carries the messages
 //! and tells the page.
 
+pub use af_agent::Refusal;
 use af_agent::grants::{Grants, Need};
 pub use af_agent::link::{Call, MALFORMED, Reply};
-use af_agent::{
-    Call as Tool, InApplication, OutcomeAnswer, Refusal, Request, Status, codes, modes,
-};
+use af_agent::{Call as Tool, InApplication, OutcomeAnswer, Request, Status, codes, modes};
 
 use crate::contract::{
     AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
@@ -171,17 +170,7 @@ impl AgentSide {
         instance: &str,
         call: Call,
     ) -> Replying {
-        let client = call.client.clone().unwrap_or_default();
-        if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
-            self.titles.insert(client.clone(), title);
-        }
-        let session = call
-            .session
-            .as_deref()
-            .filter(|session| !session.is_empty())
-            .map(str::to_owned);
-        // A grant **Once** is for a session: a call that names none is not
-        // one of af-mcp's.
+        let (client, session) = self.caller(&call);
         let answered = match (session, af_agent::call(&call.tool, call.arguments.as_ref())) {
             (None, _) => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
             (Some(session), Ok(Tool::Save | Tool::SaveReview)) => {
@@ -288,6 +277,20 @@ impl AgentSide {
             },
         };
         self.recorded(core, &asked.call, answered)
+    }
+
+    /// Who makes `call`: its client, whose title is kept for the questions,
+    /// and its session. A grant **Once** is for a session: a call that names
+    /// none is not one of af-mcp's.
+    fn caller(&mut self, call: &Call) -> (String, Option<String>) {
+        let client = call.client.clone().unwrap_or_default();
+        let session = call.session.clone().filter(|session| !session.is_empty());
+        let title = call.title.clone().filter(|title| !title.is_empty());
+        // One not of af-mcp's names no one in a question that waits.
+        if let Some(title) = title.filter(|_| session.is_some()) {
+            self.titles.insert(client.clone(), title);
+        }
+        (client, session)
     }
 
     /// `answered` as the reply to `call`, recorded where the user sees a
@@ -482,6 +485,36 @@ impl AgentSide {
                 Ok(answer)
             }
         }
+    }
+
+    /// Whether the user lets `call` read the case, and file beside when
+    /// `files`: for a tool the application answers itself, as af-mcp does
+    /// not know it (MF28). What is not granted yet is asked of the user, and
+    /// the call is among the client's requests, as any other is, with
+    /// whether it was let: not what the application then answers.
+    ///
+    /// These are the grants alone. A tool that files a finding goes through
+    /// `file_finding`, which also counts them (DL23) and is refused once the
+    /// user stopped the review.
+    ///
+    /// # Errors
+    ///
+    /// The refusal to answer it with.
+    pub fn permit(&mut self, core: &Core, call: &Call, files: bool) -> Result<(), Refusal> {
+        let (client, session) = self.caller(call);
+        let permitted = match session {
+            None => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
+            Some(session) => self.granted(core, &client, &session, files),
+        };
+        let refused = permitted.as_ref().err().map(|each| each.code.as_str());
+        self.grants.record(&client, &call.tool, call.at, refused);
+        // Waiting on the user is activity on the request the agent took; let
+        // through, only the application knows whether it did anything.
+        if refused.is_some() {
+            self.heard(core, call, refused);
+        }
+        self.events.push(AgentEvent::Changed);
+        permitted
     }
 
     /// Whether `client`, in `session`, may read the case, and file when

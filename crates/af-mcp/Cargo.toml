@@ -39,5 +39,11 @@ getrandom = "0.4.3"
 # the check that they launch af-mcp (milestone 5, step 4).
 xtask = { path = "../xtask" }
 
+# Its own program, which serves a build with a tool of its own (MF28) and is
+# the client of it.
+[[test]]
+name = "build"
+harness = false
+
 [lints]
 workspace = true

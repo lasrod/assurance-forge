@@ -19,7 +19,7 @@ in progress, or one of which a part waits.
 | Decisions | About | Decided | State |
 |---|---|---|---|
 | SG1 to SG10 | [An agent's save](../architecture/agent-save.md) | 11 December 2026 | built |
-| MF1 to MF27 | [Agents over MCP on a file](../architecture/agents-on-a-file.md) | each in its row | built |
+| MF1 to MF28 | [Agents over MCP on a file](../architecture/agents-on-a-file.md) | each in its row | built |
 | DL1 to DL23 | [Agents over MCP on the desktop](../architecture/agents-on-the-desktop.md) | each in its row | built |
 | DI1 to DI17 | [The packages, the bundle and the plugin](../architecture/distribution.md) | 7, 8 and 24 December 2026 | built |
 | JF1 to JF6 | [The Japanese faces fetched when needed](../architecture/japanese-faces.md) | 12 December 2026 | built |

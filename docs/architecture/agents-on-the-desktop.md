@@ -67,6 +67,7 @@ review as a person's does (PP1).
 | AF-MCP-048 | `file_finding` from a client that filed a batch of findings on the case open, in all its sessions: asked in the application whether it may file more; the request id and the number filed are the arguments (DL23) |
 | AF-MCP-049 | `file_finding` after the user answered Not now to that question: refused for the client, in every session, until the case is closed or opened again; marks, citations and proposals still taken (DL23) |
 | AF-MCP-050 | `change_impact` or `suggest_decision` with no change file open beside the case (MF27) |
+| AF-MCP-051 | A tool of a build of af-mcp (MF28), which only the application open answers, with none open, or while af-mcp holds a file's review not saved |
 | AF-MCP-028 | `amend_finding` or `withdraw_finding` on a finding this session did not file in the review under way, or one the person changed since; the finding's id is the argument (MF20) |
 | AF-MCP-023 | `cite_finding` or `no_longer_applies` on a finding this session filed in the review under way: only a prior finding is cited or said no longer to apply; the finding's id is the argument (MF18, MF23) |
 | AF-REVIEW-059 | `no_longer_applies` with no reason, or a blank one; the finding's id is the argument (MF23) |

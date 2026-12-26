@@ -265,6 +265,9 @@ pub mod codes {
     /// `change_impact`, `suggest_decision`: the user has no change file open
     /// beside the case (WC11, #1489).
     pub const NO_CHANGE_FILE: &str = "AF-MCP-050";
+    /// A tool only the application open answers (MF28), with none open, or
+    /// while af-mcp holds a review of a file that is not saved.
+    pub const ONLY_OPEN: &str = "AF-MCP-051";
 }
 
 /// What stopped, AF-MCP-047's argument (#1144): the part the user starts
