@@ -20,6 +20,24 @@ verdict, the third ([below](#the-score-and-the-verdict)), the judging, the
 fourth ([below](#the-judging)), and the cheaper deciding run the maintainer
 decided on 19 December 2026 ([below](#the-deciding-run)).
 
+## SCCG contract 5 comparison (#1788)
+
+Use the commit immediately before the migration as the baseline. Run from
+the candidate branch with a fresh output folder for each experiment.
+
+```bash
+node scripts/eval/review-eval.mjs all ../review-1788-live \
+  --baseline "$(git rev-parse 347e33e3)" --candidate "$(git rev-parse HEAD)" \
+  --expect-sccg 0.12.2,0.14.0 --model claude-sonnet-5-5 \
+  --cases testdata/sacm/challenges.sacm.xmi --runs 5 --concurrency 2 --seed 1788
+```
+
+For a rehearsal use `--dry-run --runs 1` in place of `--runs 5` and a
+different output folder. Check both plans for evidence, justification and
+challenge reviews and for CL.3, EV.1, EV.4, EV.7, EV.8, RD.3, SU.6 and SU.11.
+Compare the findings and blocked judgments for these guidelines before
+deciding on the upgrade. A rehearsal checks the plumbing only.
+
 ## Running it
 
 ```bash

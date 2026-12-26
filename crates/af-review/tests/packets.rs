@@ -1824,6 +1824,16 @@ fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways()
 }
 
 #[test]
+fn an_away_solution_without_its_target_reports_the_unresolved_citation() {
+    let mut held = Held::new(parse(MODULAR), "en");
+    held.view.nodes.retain(|n| n.id != "BSn1");
+    let packet = held.built("away_solution");
+    let unresolved = field(&packet, "SUPPORTED_CLAIMS", "unresolved_references");
+    assert_eq!(unresolved[0]["cites"], "BSn1");
+    assert_eq!(unresolved[0]["citation_unavailable"], true);
+}
+
+#[test]
 fn pk1_an_away_element_has_no_packet_and_says_what_it_repeats() {
     let held = Held::new(parse(MODULAR), "en");
     for (away, cites) in [
@@ -2528,6 +2538,24 @@ fn small(elements: &str) -> Held {
     )
 }
 
+/// As in SCCG's challenge-target-scope, the earlier context has the later
+/// link. Its place in the argument determines its place in the packet.
+#[test]
+fn direct_context_follows_argument_order_before_any_cut() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C2" target="G1"><name content="X2"/></argumentElement>"#,
+    );
+    let packet = held.built("G1");
+    assert_eq!(
+        ids(field(&packet, "DIRECT_CONTEXT", "context_elements")),
+        ["C2", "C1"]
+    );
+}
+
 /// An inherited item's `distance` and `through`, by its id.
 fn reached(items: &Value, id: &str) -> (Value, Value) {
     let found = item(items, id);
@@ -3028,6 +3056,37 @@ fn l3_a_term_too_long_to_find_makes_the_glossary_partial() {
             .iter()
             .any(|finding| finding.text == "SOTIF")
     );
+}
+
+/// Contract 5 (#1788): a checked nonmatch never counts as an omission.
+/// Even with no matches, skipping a term leaves a partial glossary.
+#[test]
+fn glossary_without_matches_is_empty_only_after_a_complete_search() {
+    let held = small(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Braking"/></argumentElement>"#,
+    );
+    for (length, state, omitted) in [
+        (1000, Availability::Empty, json!({})),
+        (1001, Availability::Partial, json!({"terms":1})),
+    ] {
+        let source = with_term(Some(&"x".repeat(length)), None);
+        let terms = glossary(&source.document, source.language);
+        let built = packet(
+            held.case(),
+            Sources {
+                glossary: &terms,
+                review: &Review::new(),
+                current: &BTreeSet::new(),
+            },
+            "G1",
+            None,
+        )
+        .expect("packet of G1");
+        let sent = package(&built, "PROJECT_GLOSSARY");
+        assert_eq!(sent.state, state);
+        assert_eq!(json!(sent.omitted), omitted);
+        assert_eq!(json!(sent.data), json!({"terms":[]}));
+    }
 }
 
 /// A glossary with no term too long to be looked for gives the packets and

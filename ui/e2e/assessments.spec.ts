@@ -31,11 +31,20 @@ async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280) {
   const report = JSON.parse(readFileSync(await (await download).path(), 'utf-8'));
   const [mark] = report.marks;
   report.marks = [];
+  report.snapshots = [{
+    node: mark.node, profile: 'claim_review', sccgVersion: mark.sccgVersion, digest: 'a'.repeat(64),
+    packageAvailability: {
+      SELECTED_CLAIM: { state: 'available' },
+      DIRECT_CONTEXT: { state: 'partial', omitted: { context_elements: 11 } },
+      ...Object.fromEntries(['PARENT', 'CHILDREN', 'STRATEGY', 'INHERITED_CONTEXT', 'EVIDENCE_PATH', 'CONFIDENCE_OF',
+        'EVIDENCE_ITEM', 'EVIDENCE_BASIS', 'PROJECT_GLOSSARY', 'STANDARD_LINKS', 'CHANGE_HISTORY'].map((id) => [id, { state: 'empty' }])),
+    },
+  }];
   const assessed = (guideline: string, code: string, cannotJudge?: object) => ({ ...mark, guideline, code, client: 'claude-code', ...(cannotJudge && { cannotJudge }) });
   report.assessments = [
-    assessed('CL.1', 'cannot_judge', { package: 'DIRECT_CONTEXT', state: 'partial', reason: 'The packet lists 20 of the 31 contexts.' }),
+    assessed('CL.1', 'cannot_judge', { package: 'DIRECT_CONTEXT', reason: 'The packet lists 20 of the 31 contexts.' }),
     assessed('CL.2', 'no_finding'),
-    assessed('CL.5', 'cannot_judge', { package: 'DIRECT_CONTEXT', state: 'partial' }),
+    assessed('CL.5', 'cannot_judge', { package: 'DIRECT_CONTEXT', reason: 'The scope is unclear.' }),
   ];
   await sample(page, language, width);
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(report)) });
@@ -48,7 +57,7 @@ test('a guideline that could not be judged is under its pass, and never reads as
   const items = wording(page).getByTestId('pass-not-judged').getByRole('listitem');
   await expect(items).toHaveCount(2);
   await expect(items.first()).toContainText('CL.1');
-  await expect(items.first().getByTestId('pass-stopped')).toHaveText(/: incomplete$/);
+  await expect(items.first().getByTestId('pass-stopped')).toHaveText('Direct context');
   await expect(items.first()).toContainText('The packet lists 20 of the 31 contexts.');
   await wording(page).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/pass-en.png` });
@@ -97,6 +106,10 @@ test('the Overview and the Checked filter count it, and lead to it', async ({ pa
   await expect(row).toContainText('2 guidelines not judged');
   await row.click();
   await expect(page.getByTestId('review-checked')).toContainText('CL.1 could not be judged');
+  const availability = page.getByTestId('review-availability');
+  await availability.locator('summary').click();
+  await expect(availability).toContainText('Direct context · Partial (context_elements × 11)');
+  await expect(availability.getByRole('listitem')).toHaveCount(13);
   await page.screenshot({ path: `${SHOTS}/checked-en.png` });
 
   await page.getByRole('radio', { name: 'Overview', exact: true }).check();

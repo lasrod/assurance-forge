@@ -261,11 +261,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-069",
-        "cannot_judge names the data package that stopped the assessment, as package, and that package's availability state in the packet, as state; no other code takes either. The guideline follows.",
+        "For cannot_judge give the supporting package and a non-blank reason. Other codes take neither. The guideline follows.",
     ),
     (
         "AF-REVIEW-070",
-        "The package is not a data package the SCCG catalogue publishes, or the state is not an availability state it names: give them as the packet does. The package and the state follow.",
+        "Give a supporting package from this review profile. The refused package follows.",
     ),
     (
         "AF-REVIEW-071",

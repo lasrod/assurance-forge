@@ -223,7 +223,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         AssessRequest,
         Filed,
-        "Records how guidelines of the packet's node were assessed, each once, with the codes of the packet's review_result: no_finding, not_applicable, or cannot_judge with package, the id of the data package of the packet that stopped it, and state, that package's state there (a partial package, or a required one not implemented, can stop a guideline; an optional package not implemented, or a cited file that could not be read, stops nothing). A guideline with a problem is assessed finding by filing the finding with file_finding, and is not assessed here while the finding is open, a prior one said no longer to apply included: leave such a guideline out. A pass is completed when each of its guidelines is assessed: after filing in a pass, assess the rest of it here in one call; mark_nothing_found records no_finding on every guideline of a pass not assessed otherwise. Guidelines of several passes may be given together. All are recorded, or none is; a guideline assessed again takes the new code."
+        "Records how guidelines of the packet's node were assessed, each once, with the codes of the packet's review_result: no_finding, not_applicable, or cannot_judge with package, the id of a supporting package in this profile, and a non-blank reason explaining why it prevented judgment, even when available. A guideline with a problem is assessed finding by filing the finding with file_finding, and is not assessed here while the finding is open, a prior one said no longer to apply included: leave such a guideline out. A pass is completed when each of its guidelines is assessed: after filing in a pass, assess the rest of it here in one call; mark_nothing_found records no_finding on every guideline of a pass not assessed otherwise. Guidelines of several passes may be given together. All are recorded, or none is; a guideline assessed again takes the new code."
     ),
     tool!(
         "cite_finding",
@@ -344,7 +344,7 @@ In the desktop application you may instead save with save, which writes only wha
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it. \
 Each finding cites one guideline. In a review, a pass is completed when each of its guidelines is assessed: a finding is its \
 guideline's assessment, and assess records the others, a guideline that cannot be judged on the data supplied as cannot_judge \
-with the package that stopped it and its state. ",
+with the supporting package that stopped it and a reason. ",
     writing_answers!(),
     writing_nodes!(),
     writing_findings!(),

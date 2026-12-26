@@ -113,8 +113,8 @@ pub use review::{
     KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage, PacketPackageShown,
     PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult, PassCoverage, RecordResult,
     RequestKind, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewPacket,
-    ReviewRequestKept, ReviewRequestNode, ReviewRequestStatus, ReviewResult, StillApplies,
-    Unmarked,
+    ReviewRequestKept, ReviewRequestNode, ReviewRequestStatus, ReviewResult, ReviewSnapshot,
+    StillApplies, SuppliedPackage, Unmarked,
 };
 
 #[cfg(feature = "typescript")]
@@ -347,6 +347,8 @@ pub fn typescript() -> String {
         ReviewResult::decl(&cfg),
         ReviewMark::decl(&cfg),
         ReviewAssessment::decl(&cfg),
+        ReviewSnapshot::decl(&cfg),
+        SuppliedPackage::decl(&cfg),
         AssessmentCode::decl(&cfg),
         NodeCoverage::decl(&cfg),
         PassCoverage::decl(&cfg),

@@ -100,6 +100,8 @@ struct File {
     /// absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     assessments: Vec<AssessmentOut>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    snapshots: Vec<crate::availability::Snapshot>,
     /// What was decided of the reports a change to the product
     /// affects (WC9, #1489); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -133,7 +135,8 @@ struct AssessmentOut {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CannotJudgeOut {
     package: String,
-    state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
 }
@@ -552,6 +555,7 @@ pub fn write(
             .collect(),
         requests: kept.requests.iter().map(request_out).collect(),
         challenged: kept.challenged.iter().map(challenged_out).collect(),
+        snapshots: kept.snapshots.clone(),
         assessments: kept.assessments.iter().map(assessment_out).collect(),
         decisions: kept.decisions.clone(),
         suggestions: kept.suggestions.clone(),
@@ -626,13 +630,19 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             vec![format!("{} noLongerApplies", finding.id)],
         ));
     }
-    // An assessment names a package and its state for `cannot_judge`, and
+    // An assessment names a package and a reason for `cannot_judge`, and
     // only then, neither blank.
     for assessment in &file.assessments {
         let cannot_judge = assessment.code == AssessmentCode::CannotJudge;
         let blank = assessment.cannot_judge.as_ref().is_some_and(|stopped| {
             stopped.package.trim().is_empty()
-                || stopped.state.trim().is_empty()
+                || stopped
+                    .state
+                    .as_ref()
+                    .is_some_and(|state| state.trim().is_empty())
+                || (stopped.reason.is_none() && stopped.state.is_none())
+                || (assessment.sccg_version == case.catalogue.sccg_version
+                    && stopped.state.is_some())
                 || stopped
                     .reason
                     .as_ref()
@@ -794,15 +804,11 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
                     .contains(&assessment.guideline)
                 });
             let known = assessment.cannot_judge.as_ref().is_none_or(|stopped| {
-                case.catalogue
-                    .data_packages
+                ROLES
                     .iter()
-                    .any(|each| each.id == stopped.package)
-                    && case
-                        .catalogue
-                        .availability_states
-                        .iter()
-                        .any(|each| each.id == stopped.state)
+                    .find(|each| each.as_str() == assessment.filed_against.role)
+                    .and_then(|each| af_sccg::profile_of(case.catalogue, *each))
+                    .is_some_and(|profile| profile.supports(case.catalogue, &stopped.package))
             });
             if !of_pass || !known {
                 return Err(Refusal::new(MALFORMED, vec![at]));
@@ -871,6 +877,14 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.challenged = file.challenged.into_iter().map(challenged_in).collect();
+    if file
+        .snapshots
+        .iter()
+        .any(|snapshot| !snapshot.valid(case.catalogue))
+    {
+        return Err(Refusal::new(MALFORMED, vec!["snapshots".to_owned()]));
+    }
+    review.snapshots = file.snapshots;
     review.assessments = file.assessments.into_iter().map(assessment_in).collect();
     review.decisions = file.decisions;
     if let Some(report) = review.decision_not_written() {

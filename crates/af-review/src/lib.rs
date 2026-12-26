@@ -32,6 +32,7 @@ use std::collections::{BTreeSet, HashSet};
 
 pub mod amend;
 pub mod assess;
+pub mod availability;
 pub mod challenge;
 pub mod decision;
 pub mod packet;
@@ -401,10 +402,10 @@ pub type Added = (&'static str, Option<&'static str>, &'static str);
 /// and retired none (`docs/roadmap/sccg-0.12.md`). Its SU.1 in the
 /// assumption, justification and context profiles is not here: under
 /// 0.11.0 the application added SU.1 to them itself (#1024), so their pass
-/// is as it was. SCCG 0.12.1 and 0.12.2 changed packages and pre-checks,
+/// is as it was. SCCG 0.12.1 through 0.14.0 changed packages and text,
 /// not a pass's guidelines. A mark of a version not here is of a pass not
 /// known, so stale.
-pub const PASS_HISTORY: [(&str, &[Added]); 4] = [
+pub const PASS_HISTORY: [(&str, &[Added]); 5] = [
     ("0.11.0", &[]),
     (
         "0.12.0",
@@ -417,6 +418,7 @@ pub const PASS_HISTORY: [(&str, &[Added]); 4] = [
     ),
     ("0.12.1", &[]),
     ("0.12.2", &[]),
+    ("0.14.0", &[]),
 ];
 
 /// Whether the pass `pass` of `profile` holds guidelines now, in the
@@ -510,6 +512,8 @@ pub struct Review {
     /// written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     assessments: Vec<Assessment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    snapshots: Vec<availability::Snapshot>,
     /// What was decided of the reports a change affects (WC9, #1489), in the
     /// order first decided. Not written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -633,6 +637,7 @@ impl Review {
         self.findings.is_empty()
             && self.marks.is_empty()
             && self.assessments.is_empty()
+            && self.snapshots.is_empty()
             && self.challenged.is_empty()
             && self.requests.is_empty()
             && self.decisions.is_empty()
@@ -824,6 +829,7 @@ impl Review {
         self.taken.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
+        self.snapshots = kept.snapshots;
         self.challenged = kept.challenged;
         self.decisions = kept.decisions;
         self.suggestions = kept.suggestions;

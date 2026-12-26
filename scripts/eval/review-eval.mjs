@@ -563,8 +563,8 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
   const { summary } = ran;
   // A pass left open is cannot-judge only where the answer names a
-  // guideline of it with the code and a package the packet sent partial,
-  // or required and not implemented (stoppingPackages; #1397, L6a); the packet is read again, from the
+  // guideline of it with the code and a supporting package the packet sent
+  // (stoppingPackages; #1397, L6a); the packet is read again, from the
   // case the session left unchanged, only for such an answer.
   // A build whose pass reviewer has `assess` (L6c) records it instead, and
   // its answer is not read for it: there a pass with a guideline left
@@ -589,6 +589,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   const scratchCase = join(folder, plan.caseName);
   return {
     pass: pass.id,
+    packetDigest: saved.report?.snapshots?.find((snapshot) => snapshot.node === node.sacmId)?.digest ?? null,
     outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered, cannotJudge: !recorded && cannotJudge.length > 0 }),
     // The guidelines that could not be judged: as the review records them
     // (L6c; the package of each is in `coverage`), or as the answer of a
@@ -676,7 +677,12 @@ async function runUnit(unit, context) {
   });
   // Written after each pass, so an interruption loses at most the pass
   // under way.
+  // Each session opens its own copy. Never pool passes from different
+  // packet sets in a single review, including after a resumed run.
   const pushPass = (entry) => {
+    if (entry.packetDigest && passes.some((pass) => pass.packetDigest && pass.packetDigest !== entry.packetDigest)) {
+      throw new Refusal(`${unit.key}: packet data changed between passes, start a new review`);
+    }
     passes.push(entry);
     writeJson(recordPath, record());
   };
@@ -691,7 +697,7 @@ async function runUnit(unit, context) {
     const before = previous === null ? null : (previous.passes.find((entry) => entry.pass === pass.id) ?? null);
     const action = resumeAction(before);
     if (action === 'keep') {
-      passes.push(before);
+      pushPass(before);
       continue;
     }
     if (action === 'recheck') {

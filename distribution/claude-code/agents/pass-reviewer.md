@@ -59,11 +59,12 @@ look for them: judge the node as its review packet gives it.
    when it could not be read.
    **Assess each guideline of the pass once**, with one of the codes:
    `finding` (not met: at least one finding, filed or cited),
-   `no_finding`, `not_applicable` or `cannot_judge` (a partial package of
-   the packet, or a required one not implemented, cannot settle it: name
-   that package and its state). An optional package not implemented, or a
-   cited file that could not be read, is not `cannot_judge`: it stops
-   nothing, so judge on what the case gives, and say so in the finding.
+   `no_finding`, `not_applicable` or `cannot_judge`. For a blocked judgment, name
+   the supporting package and explain what prevented judgment. Even an
+   available package can be insufficient. Follow `when_partial` and the
+   profile's `data_rationale`, including the scope of inherited assumptions
+   and the origins of evidence. If the selected element is unavailable,
+   stop without assessing any guideline and report `not_performed`.
    Assurance Forge records each: a finding filed is its guideline's
    `finding`, and step 5 records the rest.
 3. Read the packet's prior findings (in its CHANGE_HISTORY): what earlier
@@ -101,8 +102,8 @@ look for them: judge the node as its review packet gives it.
    `guideline` and `code`, but those with an open finding: one you filed,
    one you cited with `cite_finding`, or a prior one you said no longer
    applies, which stays open and is its guideline's assessment; for `cannot_judge`, also `package`, the id of
-   the package of the packet that stopped it, `state`, that package's
-   state there, and, in a sentence, `reason`. The pass is complete when
+   the supporting package that stopped it, and a non-blank `reason`.
+   Never supply `state`. The pass is complete when
    each of its guidelines is assessed; a `cannot_judge` stays one, so it
    never reads as clean.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`
@@ -112,7 +113,7 @@ look for them: judge the node as its review packet gives it.
 
 Say the node, the pass, each guideline of the pass with its assessment
 code, one to a line as its id, a colon and the code (for `cannot_judge`,
-then the package that stopped it and its state), and
+then the package that stopped it and the reason), and
 each finding filed (its id, the guideline it
 cites and the problem in one line, and whether you amended or withdrew it), each prior finding cited (its id, as
 still applying), each said no longer to apply (its id and the reason), or

@@ -172,14 +172,14 @@ function stopped(assessment: ReviewAssessment, packages: readonly GuidelinePacka
   const words: Record<string, MessageKey> = { available: 'packetAvailable', partial: 'passStoppedPartial', empty: 'passStoppedEmpty' };
   return {
     name: packages.find((each) => each.id === assessment.package)?.displayName ?? assessment.package ?? '',
-    state: t(words[assessment.packageState ?? ''] ?? 'passStoppedAbsent'),
+    state: assessment.packageState ? t(words[assessment.packageState] ?? 'passStoppedAbsent') : '',
   };
 }
 
 /** What stopped a guideline being judged, as "Evidence item: incomplete". */
 export function stoppedText(assessment: ReviewAssessment, packages: readonly GuidelinePackage[], t: T): string {
   const { name, state } = stopped(assessment, packages, t);
-  return `${name}: ${state}`;
+  return state ? `${name}: ${state}` : name;
 }
 
 /** `stoppedText`, the package's name marked as the English it is. */
@@ -187,7 +187,7 @@ export function Stopped({ assessment, packages, t }: { assessment: ReviewAssessm
   const { name, state } = stopped(assessment, packages, t);
   return (
     <span data-testid="pass-stopped">
-      <span lang="en">{name}</span>: {state}
+      <span lang="en">{name}</span>{state && `: ${state}`}
     </span>
   );
 }

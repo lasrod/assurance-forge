@@ -439,11 +439,7 @@ pub struct AssessGuideline {
     /// the packet that stopped the assessment.
     #[serde(default)]
     pub package: Option<String>,
-    /// For `cannot_judge`, and only for it: that package's state in the
-    /// packet, as `partial` or `not_implemented`.
-    #[serde(default)]
-    pub state: Option<String>,
-    /// For `cannot_judge`, optional: why the package stopped it.
+    /// For `cannot_judge`, a non-blank explanation of what stopped judgment.
     #[serde(default)]
     pub reason: Option<String>,
 }

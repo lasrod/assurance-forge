@@ -9,7 +9,7 @@
 //!   otherwise, by the pass's mark that it found nothing (PK7), which stays
 //!   the shorthand for `no_finding`.
 //! - `cannot_judge`: recorded with the data package that stopped it and
-//!   that package's availability state, so a person can tell missing data
+//!   a specific reason, so a person can tell missing data
 //!   from a clean result.
 //!
 //! A pass is completed when each of its guidelines is assessed, and clean
@@ -32,11 +32,11 @@ use crate::{
 /// `finding`, which is recorded by filing the finding. The code is the
 /// argument.
 pub const ASSESSMENT_CODE_UNKNOWN: &str = "AF-REVIEW-068";
-/// `cannot_judge` without the package that stopped it and its state, or a
-/// package or state given with another code. The guideline is the argument.
+/// `cannot_judge` without the package that stopped it and a reason, or a
+/// package or reason given with another code. The guideline is the argument.
 pub const CANNOT_JUDGE_PACKAGE: &str = "AF-REVIEW-069";
-/// A package the catalogue does not publish, or a state it does not name:
-/// the package and the state are the arguments.
+/// A package outside the profile’s supporting packages:
+/// the package is the argument.
 pub const PACKAGE_UNKNOWN: &str = "AF-REVIEW-070";
 /// The guideline has an open finding on the node, which is its assessment:
 /// the guideline and the finding's id are the arguments.
@@ -80,12 +80,13 @@ impl Code {
 }
 
 /// What stopped a `cannot_judge`: the data package, by the catalogue's id,
-/// its availability state, and, if the reviewer gave one, why.
+/// the reason and, only in legacy reports, a state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CannotJudge {
     pub package: String,
-    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -124,9 +125,7 @@ pub struct Assess {
     pub code: String,
     /// For `cannot_judge`: the package that stopped it.
     pub package: Option<String>,
-    /// For `cannot_judge`: that package's availability state.
-    pub state: Option<String>,
-    /// For `cannot_judge`, optional: why.
+    /// For `cannot_judge`, why.
     pub reason: Option<String>,
 }
 
@@ -225,8 +224,8 @@ impl Review {
     /// refused with (unknown, retired, not in the node's profile),
     /// `AF-REVIEW-073` for one given twice, `AF-REVIEW-068` for a code an
     /// assessment does not record, `AF-REVIEW-069` for a `cannot_judge`
-    /// without its package and state or another code with them,
-    /// `AF-REVIEW-070` for a package or state the catalogue does not name,
+    /// without its package and reason or another code with them,
+    /// `AF-REVIEW-070` for a package outside the profile’s supporting data,
     /// and `AF-REVIEW-071` for a guideline an open finding of the node
     /// cites.
     pub fn assess_by(
@@ -339,28 +338,19 @@ impl Review {
             let code = Code::read(each.code.trim())
                 .ok_or_else(|| Refusal::new(ASSESSMENT_CODE_UNKNOWN, vec![each.code.clone()]))?;
             let package = text(each.package.as_deref());
-            let state = text(each.state.as_deref());
-            let cannot_judge = match (code, package, state) {
-                (Code::CannotJudge, Some(package), Some(state)) => {
+            let reason = text(each.reason.as_deref());
+            let cannot_judge = match (code, package, reason) {
+                (Code::CannotJudge, Some(package), Some(reason)) => {
                     let package = package.trim().to_owned();
-                    let state = state.trim().to_owned();
-                    let known_package = case
-                        .catalogue
-                        .data_packages
-                        .iter()
-                        .any(|known| known.id == package);
-                    let known_state = case
-                        .catalogue
-                        .availability_states
-                        .iter()
-                        .any(|known| known.id == state);
-                    if !known_package || !known_state {
-                        return Err(Refusal::new(PACKAGE_UNKNOWN, vec![package, state]));
+                    let profile = af_sccg::role(case.view, at_node)
+                        .and_then(|role| af_sccg::profile_of(case.catalogue, role));
+                    if !profile.is_some_and(|profile| profile.supports(case.catalogue, &package)) {
+                        return Err(Refusal::new(PACKAGE_UNKNOWN, vec![package]));
                     }
                     Some(CannotJudge {
                         package,
-                        state,
-                        reason: text(each.reason.as_deref()).map(|reason| reason.trim().to_owned()),
+                        state: None,
+                        reason: Some(reason.trim().to_owned()),
                     })
                 }
                 (Code::CannotJudge, _, _) => {
@@ -369,7 +359,7 @@ impl Review {
                         vec![each.guideline.clone()],
                     ));
                 }
-                (_, None, None) if text(each.reason.as_deref()).is_none() => None,
+                (_, None, None) if each.reason.is_none() && each.package.is_none() => None,
                 _ => {
                     return Err(Refusal::new(
                         CANNOT_JUDGE_PACKAGE,

@@ -46,6 +46,20 @@ const review: Review = {
 };
 
 describe('reviewMarkdown', () => {
+  it('shows optional package omissions even without a blocked assessment', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: { ...review, snapshots: [{
+        node: 'g1', sccgVersion: '0.14.0', notPerformed: null,
+        packages: [{ id: 'PROJECT_GLOSSARY', state: 'partial', omitted: { terms: 2 } }],
+      }] },
+      order: ['g1'], nodeText: () => null, guidelineTitle: () => null,
+      passName: () => 'all', termName: () => null, time: String, t: t as never,
+    });
+    expect(text).toContain('mdPackageAvailability · g1 · SCCG 0.14.0');
+    expect(text).toContain('partial (terms × 2)');
+  });
+
   it('lists findings by node in the argument order, escapes the reviewer’s text, and puts orphaned ones last', () => {
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',

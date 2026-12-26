@@ -91,7 +91,7 @@ writeFileSync(
 
 const prompt = `Use only the assurance-forge MCP tools. One safety case file is in the folder this server was allowed.
 1. Call cases, then open_case with the case it lists.
-2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, call file_finding for each problem you find in it. Then record every guideline of the pass that has no open finding: call mark_nothing_found for the pass if you filed nothing in it and each guideline is no_finding, and otherwise call assess once with each of them and its code (no_finding, not_applicable, or cannot_judge with the package that stopped it and that package's state). Every guideline of every pass must end with a finding or an assessment.
+2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, call file_finding for each problem you find in it. Then record every guideline of the pass that has no open finding: call mark_nothing_found for the pass if you filed nothing in it and each guideline is no_finding, and otherwise call assess once with each of them and its code (no_finding, not_applicable, or cannot_judge with the supporting package that stopped it and a reason). Every guideline of every pass must end with a finding or an assessment.
 3. Call save_review.
 4. End with a short summary: what you filed in each pass, and each refusal you met.`;
 writeFileSync(join(out, 'prompt.txt'), `${prompt}\n`);
@@ -237,7 +237,7 @@ console.log(`claude: exit ${exitCode}${timedOut ? ' (timed out)' : ''}, ${second
 console.log(`tools called: ${Object.entries(toolsCalled).map(([name, count]) => `${name.replace('mcp__assurance-forge__', '')} ${count}`).join(', ') || 'none'}`);
 console.log(`refusals: ${Object.entries(counts).map(([code, count]) => `${code} ${count}`).join(', ') || 'none'}`);
 for (const entry of perPass) {
-  const stopped = entry.cannotJudge.map((each) => `${each.guideline} cannot_judge (${each.package} ${each.state})`).join(', ');
+  const stopped = entry.cannotJudge.map((each) => `${each.guideline} cannot_judge (${each.package} ${each.reason ?? each.state})`).join(', ');
   console.log(`pass ${entry.pass ?? '(one)'}: ${entry.findings} finding(s)${entry.marked ? ', marked nothing found' : ''}${stopped ? `, ${stopped}` : ''}`);
 }
 console.log(result.passed ? 'agent run passed' : `agent run FAILED:\n${failures.map((line) => `- ${line}`).join('\n')}`);

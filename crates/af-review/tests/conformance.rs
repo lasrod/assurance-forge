@@ -8,7 +8,7 @@
 //!   case, with `missing` (a check Forge does not run is not passed);
 //! - each `packets` expectation: the package of the node's review packet,
 //!   its state, `omitted`, the ids of each field (in order when `order` is
-//!   `exact`), `details` and `count`;
+//!   `exact`), `details`, `count`, `via`, `support_origins` and `unavailable_citations`;
 //! - an `ambiguous` result either way.
 //!
 //! What Forge does not match yet is listed in
@@ -402,7 +402,20 @@ impl<'a> Writer<'a> {
         let meta = self.meta_claim(from, to);
         let written = match type_ {
             // A Strategy's support is written with the line into it.
-            "supported_by" if from_kind == "GSN Strategy" => return,
+            "supported_by" if from_kind == "GSN Strategy" => {
+                // A nested strategy is a source of its parent's inference.
+                // Its own outgoing links still need their SACM relationships.
+                if !self.links.iter().any(|each| {
+                    text_of(each, "to") == from
+                        && self.kind(text_of(each, "from")) == "GSN Strategy"
+                }) {
+                    return;
+                }
+                let id = self.fresh("I");
+                format!(
+                    r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{to}" target="{from}"{meta}><name content="{id}"/></argumentElement>"#
+                )
+            }
             "in_context_of" => {
                 let id = self.fresh("X");
                 format!(
@@ -710,10 +723,81 @@ fn ids_of(value: &Value) -> Vec<String> {
 
 fn state_name(state: Availability) -> &'static str {
     match state {
+        Availability::Withheld => "withheld",
         Availability::Available => "available",
         Availability::Partial => "partial",
         Availability::Empty => "empty",
         Availability::NotImplemented => "not_implemented",
+    }
+}
+
+/// Compare the complete maps in contract 5 fixtures, including empty maps.
+/// The order of links within each entry matters even for unordered fields.
+fn compare_paths(expected: &Value, data: &serde_json::Map<String, Value>, wrong: &mut Vec<String>) {
+    for (key, fields) in [
+        ("via", ["supported_claims", "intermediates"]),
+        ("support_origins", ["path_elements", "evidence_items"]),
+        ("unavailable_citations", ["path_elements", "evidence_items"]),
+    ] {
+        let Some(want) = expected.get(key) else {
+            continue;
+        };
+        let mut got = serde_json::Map::new();
+        for field in fields {
+            for item in data
+                .get(field)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let value = if key == "unavailable_citations" {
+                    if item["citation_unavailable"] != true {
+                        continue;
+                    }
+                    &item["cites"]
+                } else {
+                    &item[key]
+                };
+                let id = text_of(item, "element_id");
+                if got.insert(id.to_owned(), value.clone()).is_some() {
+                    wrong.push(format!("{key}: repeated element {id}"));
+                }
+            }
+        }
+        let got = Value::Object(got);
+        if &got != want {
+            wrong.push(format!("{key} {got}, expected {want}"));
+        }
+    }
+}
+
+#[test]
+fn path_maps_check_both_lists_and_the_order_of_each_elements_links() {
+    use serde_json::json;
+    let data = json!({
+        "supported_claims": [{"element_id":"G", "via":["S"]}],
+        "intermediates": [{"element_id":"S", "via":["E"]}],
+        "path_elements": [{"element_id":"A", "support_origins":["G"], "cites":"X", "citation_unavailable":true}],
+        "evidence_items": [{"element_id":"E", "support_origins":["G","J"]}]
+    });
+    let data = data.as_object().expect("package fields");
+    let expected = json!({
+        "via":{"G":["S"], "S":["E"]},
+        "support_origins":{"A":["G"], "E":["G","J"]},
+        "unavailable_citations":{"A":"X"}
+    });
+    let mut wrong = Vec::new();
+    compare_paths(&expected, data, &mut wrong);
+    assert!(wrong.is_empty(), "{wrong:?}");
+    for mismatch in [
+        json!({"via":{"G":["S"]}}),
+        json!({"support_origins":{"A":["G"], "E":["J","G"]}}),
+        json!({"unavailable_citations":{}}),
+        json!({"unavailable_citations":{"A":"Y"}}),
+    ] {
+        wrong.clear();
+        compare_paths(&mismatch, data, &mut wrong);
+        assert_eq!(wrong.len(), 1, "{mismatch}");
     }
 }
 
@@ -753,6 +837,7 @@ fn packet_compared(expected: &Value, built: &Result<Packet, String>) -> Option<S
         }
     }
     let data = package.data.clone().unwrap_or_default();
+    compare_paths(expected, &data, &mut wrong);
     let exact = text_of(expected, "order") == "exact";
     if let Some(fields) = expected["ids"].as_object() {
         for (field, want) in fields {
