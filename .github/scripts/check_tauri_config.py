@@ -205,6 +205,8 @@ def check_config(config: dict, problems: list[str], program: Path = DESKTOP) -> 
     if dev_url is not None and dev_url != own_dev_url:
         problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {own_dev_url}")
     check_associations(table(config.get("bundle")), problems, program)
+    if table(config.get("bundle")).get("createUpdaterArtifacts"):
+        problems.append("bundle.createUpdaterArtifacts makes updater artifacts; the application has no updater")
     # The packages' configuration is merged over this one: what this sets for
     # Linux is in the packages too unless they set it again.
     check_linux(CONFIG, table(config.get("bundle")), program, problems, claims=program == DESKTOP)

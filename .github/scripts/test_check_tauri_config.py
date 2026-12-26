@@ -132,6 +132,13 @@ class LinuxPackages(unittest.TestCase):
         self.assertTrue(any("only the application opens any" in p for p in problems), problems)
         self.assertTrue(any("ui/dist-connect" in p for p in problems), problems)
 
+    def test_updater_artifacts_are_refused_in_both_configurations(self) -> None:
+        bundle = {"createUpdaterArtifacts": True}
+        for check in (gate.check_config, gate.check_packages):
+            problems: list[str] = []
+            check({"bundle": bundle}, problems)
+            self.assertTrue(any("has no updater" in p for p in problems), problems)
+
     def test_connect_defines_no_type(self) -> None:
         # The application's own type, which the application may define.
         source = self.write("af.xml", mime_file(""))

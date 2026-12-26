@@ -549,6 +549,7 @@ jobs:
   # crates/xtask/tests/web_hosting.rs. Checks out nothing.
   checks:
     name: The commit passed its checks
+    needs: [assemble, plugins] # so that what it reads is not old when the files are attested
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 120 # as web.yml's gate
@@ -561,27 +562,34 @@ jobs:
       - name: CI and Security passed
         run: |
           # The latest run of each on the commit's push to main: only
-          # completed/success passes. One not finished, or not read, is
-          # asked for again until 105 minutes after the first; one not there
-          # for five minutes, as GitHub makes it soon after the push.
+          # completed/success passes. Both are asked for again, once a
+          # minute, until both have ended or 105 minutes have gone; one that
+          # is not there is waited for five, as GitHub makes it soon after
+          # the push.
+          run() {
+            gh api "repos/$GH_REPO/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end' || echo unread
+          }
           until=$((SECONDS + 6300))
           there=$((SECONDS + 300))
-          passed=true
-          for workflow in ci.yml security.yml; do
-            while true; do
-              result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
-                --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end') || result=unread
-              case "$result" in completed/*) break ;; esac
-              if [ "$result" = none ] && [ "$SECONDS" -ge "$there" ]; then break; fi
-              [ "$SECONDS" -lt "$until" ] || break
-              echo "$workflow on $GITHUB_SHA: $result; asked again in a minute"
-              sleep 60
+          while true; do
+            ci=$(run ci.yml)
+            security=$(run security.yml)
+            echo "$GITHUB_SHA: CI $ci, Security $security"
+            if [ "$ci" = completed/success ] && [ "$security" = completed/success ]; then exit 0; fi
+            waiting=false
+            for result in "$ci" "$security"; do
+              case "$result" in
+                completed/*) ;;
+                none) if [ "$SECONDS" -lt "$there" ]; then waiting=true; fi ;;
+                *) waiting=true ;;
+              esac
             done
-            echo "$workflow on $GITHUB_SHA: $result"
-            [ "$result" = completed/success ] || passed=false
+            if [ "$waiting" = false ] || [ "$SECONDS" -ge "$until" ]; then break; fi
+            sleep 60
           done
-          [ "$passed" = true ] ||
-            { echo "::error::$GITHUB_SHA has not passed its CI and Security runs on main: re-run this workflow's failed jobs once it has"; exit 1; }
+          echo "::error::$GITHUB_SHA has not passed its CI and Security runs on main: re-run this workflow's failed jobs once it has"
+          exit 1
 
   # Only for a pushed tag: every file attested, and the draft release made
   # with them. The only job with write permissions; it checks out nothing

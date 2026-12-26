@@ -85,6 +85,8 @@ $Deadline = $Started.AddMinutes($TotalMinutes)
 # reset may replace under this run.
 $ScriptHash = (Get-FileHash $PSCommandPath).Hash
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
+# Git works on the checkout it is started in, whatever the caller's was.
+Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE, Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
 # In the checkout's .git, where no reset or clean reaches: this script made it.
 $MadeHere = Join-Path $Checkout '.git\af-nightly'
 
@@ -325,7 +327,7 @@ function Show-Plan {
     }
     Show-Check 'claude' $claude $claudeDetail ([bool]$BeforeRelease)
     $ghAuth = (Get-Native 'gh' @('auth', 'status')).Code -eq 0
-    Show-Check 'gh auth' $ghAuth $(if ($ghAuth) { 'signed in' } else { 'gh auth login: no issue can be opened' })
+    Show-Check 'gh auth' $ghAuth $(if ($ghAuth) { 'signed in' } else { 'gh auth login: no issue can be opened' }) (-not $NoIssue)
     $freeAt = if (Test-Path $Checkout) { $Checkout } else { Split-Path $Checkout -Parent }
     $free = Get-FreeGb $freeAt
     Show-Check 'disk space' ($free -gt $MinFreeGb) "$free GB free on $([System.IO.Path]::GetPathRoot($freeAt)) (needs more than $MinFreeGb)"
@@ -510,7 +512,7 @@ foreach ($step in (Get-Steps)) {
 # ===== The report =====
 
 $failed = @($Results | Where-Object { $_.Result -eq 'failed' })
-$overall = if ($failed.Count -eq 0) { 'passed' } else { 'failed' }
+$overall = if ($failed.Count -eq 0 -and $checkoutPassed) { 'passed' } else { 'failed' }
 $shortSha = if ($sha.Length -ge 8) { $sha.Substring(0, 8) } else { $sha }
 $date = $Started.ToString('yyyy-MM-dd')
 $minutesAll = [int]((Get-Date) - $Started).TotalMinutes
@@ -603,7 +605,7 @@ Write-Utf8 $lastPath (@{ result = $overall; sha = $sha; date = $Started.ToString
 
 # ===== The last runs kept =====
 
-$runs = @(Get-ChildItem -Directory $Reports | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}-\d{4}-' } | Sort-Object Name -Descending)
+$runs = @(Get-ChildItem -Directory $Reports | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}-\d{4}-' -and (Test-Path (Join-Path $_.FullName 'nightly.log')) } | Sort-Object Name -Descending)
 if ($runs.Count -gt $Keep) {
     foreach ($old in $runs[$Keep..($runs.Count - 1)]) {
         Remove-Item -Recurse -Force $old.FullName -ErrorAction SilentlyContinue

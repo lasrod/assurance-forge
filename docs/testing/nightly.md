@@ -322,5 +322,5 @@ was off (`-CatchUp` does). The desktop application is not driven: it needs
 an unlocked session, and CI builds it and opens a sample on Windows.
 
 It needs: git, Rust with the `wasm32-unknown-unknown` target, wasm-pack,
-Node and pnpm, `gh` signed in, Claude Code signed in, and, for the optional steps, cargo-deny and Docker
-Desktop. `-DryRun` checks each.
+Node and pnpm, `gh` signed in, Claude Code signed in, and, for its optional step, cargo-deny. `-DryRun`
+checks each.
