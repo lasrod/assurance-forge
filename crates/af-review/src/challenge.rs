@@ -562,7 +562,8 @@ impl Review {
     /// Where something stands in for an element made no more (#1749), the id
     /// that one had is named still: what was made while it was reserved is
     /// given the same ids only while it is, also once the review is read
-    /// again.
+    /// again. An undecided proposal whose own element is stood in for so
+    /// makes nothing of that id, which another may have since.
     pub fn ids_named(&self) -> std::collections::BTreeSet<String> {
         let mut named = std::collections::BTreeSet::new();
         for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
@@ -597,7 +598,7 @@ impl Review {
         for proposal in &self.proposals {
             if proposal.status == ProposalStatus::Open {
                 for made in proposal.steps.iter().flat_map(|step| &step.created) {
-                    named.remove(stood_in_for(made));
+                    named.remove(made);
                 }
             }
         }

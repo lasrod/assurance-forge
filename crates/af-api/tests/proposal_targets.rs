@@ -512,6 +512,43 @@ fn after_taking_back(then: Then, adds: bool, gone: &str, again: Again) -> Result
     say(&core, ["The agent's.", "B."])
 }
 
+/// What stands in for the element a stale proposal makes says nothing of
+/// the id it had, which another has since: taken back, that one's id is
+/// given to no other while a proposal, or a finding, names it.
+#[test]
+fn issue_1749_a_stale_one_does_not_give_away_the_id_its_own_had() {
+    for by_a_finding in [false, true] {
+        let mut core = opened("prechecks");
+        let (first, same) = propose(&mut core, &goal("G3", "The first's."), None);
+        let (second, made) = propose(&mut core, &goal("G3", "The second's."), None);
+        assert_eq!(made, same, "setup: both make the same id");
+        let (third, own) = propose(&mut core, &goal(&made, "Under it."), Some(&second));
+        done(core.open_proposal(&second));
+        done(core.set_text(&made, TextField::Statement, "Edited."));
+        done(core.close_proposal(AT));
+        assert_eq!(held(&core, &third).0, "AF-REVIEW-034");
+        done(core.accept_proposal(&first, None, None, AT));
+        done(core.accept_proposal(&second, None, None, AT));
+        assert_eq!(statement(&core, &own).as_deref(), Some("Edited."), "setup");
+        let mut fourth = None;
+        if by_a_finding {
+            let guidelines: Vec<String> = vec!["CL.1".to_owned()];
+            let filed = core.file_finding(&own, &guidelines, "Vague.", None, None, AT);
+            assert!(matches!(filed, ReviewResult::Done { .. }), "{filed:?}");
+        } else {
+            fourth = Some(propose(&mut core, &says(&own, "The agent's."), None).0);
+        }
+        done(core.undo());
+        let users = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+        done(core.set_text(&users[0], TextField::Statement, "The user's."));
+        assert_ne!(users[0], own, "by a finding: {by_a_finding}");
+        if let Some(fourth) = fourth {
+            assert_eq!(not_made(&mut core, &fourth).0, "AF-REVIEW-014");
+        }
+        assert_eq!(statement(&core, &users[0]).as_deref(), Some("The user's."));
+    }
+}
+
 // ----- #1750 -----
 
 /// G1 with the further descriptions the file has, then "Third", "Fourth".
