@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import codex_review
-from codex_review import LARGEST, LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, prompt, review_of, without_git
+from codex_review import LARGEST, LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, parts_of, prompt, review_of, without_git
 
 
 class CodexReview(unittest.TestCase):
@@ -33,7 +33,7 @@ class CodexReview(unittest.TestCase):
             self.assertEqual(parts[parts.index(tool) - 1], "--disable", tool)
         for setting in ("include_environment_context=false", "skills.include_instructions=false", "project_doc_max_bytes=0", 'approval_policy="never"', 'model_provider="openai"', 'forced_login_method="chatgpt"'):
             self.assertEqual(parts[parts.index(setting) - 1], "--config", setting)
-        for option, value in (("--sandbox", "read-only"), ("--web-search", "disabled"), ("--cd", "folder")):
+        for option, value in (("--model", codex_review.MODEL), ("--sandbox", "read-only"), ("--web-search", "disabled"), ("--cd", "folder")):
             self.assertEqual(parts[parts.index(option) + 1], value)
         for option in ("--ignore-user-config", "--ephemeral", "--no-subagents"):
             self.assertIn(option, parts)
@@ -177,6 +177,36 @@ class WhatIsSent(unittest.TestCase):
         self.assertNotIn("locked", sent)
         self.assertIn("not given to you (made from other files, or recorded): Cargo.lock", sent)
         self.assertIn("Cargo.lock", said)
+
+    def parts(self, commit, *named, looked_for="security"):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            return parts_of(commit, looked_for, list(named), root=self.root), said.getvalue()
+
+    def test_the_parts_named_are_sent_whole_and_no_others(self):
+        large = ("x" * 99 + "\n") * (LARGEST_FILE // 100 + 1)
+        commit = self.commit({"in/a.rs": "fn a() {}\nfn b() {}\n", "in/large.rs": large, "in/c.bin": b"\0private", "in/pnpm-lock.yaml": "locked\n", "inner.rs": "private\n"}, "parts")
+        sent, said = self.parts(commit, "in\\")
+        for part in ("weaknesses", "===== in/a.rs =====\n1\tfn a() {}\n2\tfn b() {}", f"{LARGEST_FILE // 100 + 1}\tx"):
+            self.assertIn(part, sent)
+        for part in ("private", "locked", "mistakes a user would meet"):
+            self.assertNotIn(part, sent)
+        for name in ("in/c.bin", "in/pnpm-lock.yaml"):
+            self.assertIn(name, said)
+        self.assertIn("mistakes a user would meet", self.parts(commit, "a.rs", looked_for="bugs")[0])
+
+    def test_a_part_that_cannot_be_sent_whole_stops_it(self):
+        commit = self.commit({"large.rs": "x" * LARGEST, "Cargo.lock": "locked\n"}, "large")
+        for named in (["large.rs"], ["a.rs", "not_there.rs"], ["Cargo.lock"], ["a.*"]):
+            with self.assertRaises(SystemExit, msg=named):
+                self.parts(commit, *named)
+
+
+class WhatIsAskedFor(unittest.TestCase):
+    def test_a_review_of_parts_says_what_to_look_for_and_where(self):
+        for arguments in (["--read"], ["--read", "security"], ["--read", "style", "a.rs"], ["--read", "bugs", "--other"], ["a", "b"]):
+            with mock.patch.object(codex_review, "public_copy", side_effect=AssertionError), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(codex_review.main(arguments), 2, arguments)
 
 
 class WhoIsAsked(unittest.TestCase):
