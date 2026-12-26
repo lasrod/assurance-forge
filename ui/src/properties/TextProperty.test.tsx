@@ -788,7 +788,7 @@ describe('a text sent twice, with another between', () => {
       await send('A');
       await send('B');
       await send('A');
-      await answer(0, 'refused');
+      await answer(0, multiline ? 'refused' : { outcome: 'refused', reason: 'No.' });
       expect(field().value).toBe('A');
       expect(field().hasAttribute('aria-invalid')).toBe(false);
       await answer(1, 'applied');
@@ -808,6 +808,77 @@ describe('a text sent twice, with another between', () => {
       await send('B');
       expect(commits).toEqual(['B', 'B']);
     });
+
+    it(`seen, and then taken back, is sent again also before its answer comes, and Escape puts back what stands, in ${kind}`, async () => {
+      await draw(multiline);
+      await send('B');
+      await draw(multiline, 'B');
+      await draw(multiline, 'C');
+      await type(field(), 'X');
+      await press(field(), 'Escape');
+      expect(field().value).toBe('C');
+      await send('B');
+      expect(commits).toEqual(['B', 'B']);
+      await answer(0, 'applied');
+      expect(field().value).toBe('B');
+    });
+
+    it(`undone back to the text sent before it, both seen and not answered, follows, in ${kind}`, async () => {
+      await draw(multiline);
+      await send('A');
+      await send('B');
+      await draw(multiline, 'A');
+      await draw(multiline, 'B');
+      await draw(multiline, 'A');
+      expect(field().value).toBe('A');
+      await answer(0, 'applied');
+      await answer(1, 'applied');
+      await leave(field());
+      expect(field().value).toBe('A');
+      expect(commits).toEqual(['A', 'B']);
+    });
+
+    it(`applied late, after a text sent since was seen and undone, is sent when typed again, in ${kind}`, async () => {
+      await draw(multiline);
+      await send('A');
+      await send('B');
+      await draw(multiline, 'B');
+      await draw(multiline, 'C');
+      await answer(0, 'applied');
+      await answer(1, 'applied');
+      await send('A');
+      expect(commits).toEqual(['A', 'B', 'A']);
+    });
+
+    it(`refused when it is the element's text already, is not marked, in ${kind}`, async () => {
+      await draw(multiline);
+      await send('A');
+      await draw(multiline, 'A');
+      expect(asked[0]!()).toBe(false);
+      await answer(0, multiline ? 'refused' : { outcome: 'refused', reason: 'No.' });
+      expect(field().value).toBe('A');
+      expect(field().hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    for (const back of ['typed back', 'put back by Escape']) {
+      it(`on its way, typed over and ${back}, still takes its refusal, in ${kind}`, async () => {
+        await draw(multiline);
+        await send('A');
+        await type(field(), 'Ax');
+        if (back === 'typed back') await type(field(), 'A');
+        else await press(field(), 'Escape');
+        expect(field().value).toBe('A');
+        await leave(field());
+        expect(commits).toEqual(['A']);
+        await answer(0, multiline ? 'refused' : { outcome: 'refused', reason: 'No.' });
+        expect(field().value).toBe('A');
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        // Only passed through, it is not sent again.
+        field().focus();
+        await leave(field());
+        expect(commits).toEqual(['A']);
+      });
+    }
   }
 
   it('takes no refusal it would not show: made read only while the text is on its way', async () => {
@@ -883,6 +954,7 @@ describe('a single line refused with a reason (#1300)', () => {
     expect(field().value).toBe('G2');
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(description(field())).toContain('Another element of this module has that ID.');
+    field().focus();
     await leave(field());
     expect(commits).toEqual(['G2']);
   });

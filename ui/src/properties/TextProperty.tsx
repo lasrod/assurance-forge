@@ -126,6 +126,14 @@ interface Sent {
   reason?: string;
   /** The element's text was seen to be this one before the answer came: what is shown since is newer than the answer (#1784). */
   seen?: boolean;
+  /** Another text has been seen since it (an Undo's, one sent after it): it is not the text that will stand. */
+  past?: boolean;
+}
+
+/** The text on its way that will stand once it is applied: the last sent, unless another was seen since. */
+function awaited(sent: readonly Sent[]): Sent | null {
+  const last = sent.at(-1);
+  return last === undefined || last.past === true ? null : last;
 }
 
 /** What a field that goes hands to the one drawn in its place (keptDraft.ts). */
@@ -186,7 +194,7 @@ export function TextProperty({
   // refused, the one sent before it, while that is on its way (#1286).
   const base = useRef(value);
   const sending = useRef<readonly Sent[]>([]);
-  const pending = () => sending.current.at(-1)?.text ?? null;
+  const pending = () => awaited(sending.current)?.text ?? null;
   // How many texts this field has sent: a refusal of one sent before the last is not said at the field.
   const sends = useRef(0);
   // The text last applied, until an answer after it comes: the element's
@@ -223,8 +231,8 @@ export function TextProperty({
   // what is shown, though it may read the same (#1784).
   const shows = useRef<Sent | null>(null);
   // Asked as an answer comes, which may be after the field was drawn otherwise.
-  const editable = useRef(!readOnly);
-  editable.current = !readOnly;
+  const says = useRef(false);
+  says.current = !readOnly && errorLabel !== undefined;
 
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
@@ -240,8 +248,15 @@ export function TextProperty({
     if (followed.current.value === value && followed.current.of === of) return;
     followed.current = { value, of };
     const from = base.current;
-    const now = sending.current.find((each) => !each.seen && each.text === value);
-    if (now) now.seen = true;
+    if (value !== from) {
+      // The core takes them in the order sent: one sent before a text seen is not what is seen after it.
+      for (const each of sending.current) if (each.seen) each.past = true;
+      const now = sending.current.find((each) => !each.past && each.text === value);
+      if (now) {
+        now.seen = true;
+        for (const each of sending.current.slice(0, sending.current.indexOf(now))) each.past = true;
+      }
+    }
     const sent = pending();
     const done = applied.current;
     // A text on its way stays until its answer, as the text that will
@@ -282,7 +297,16 @@ export function TextProperty({
     // a text on its way or applied is not sent again, and the text before
     // it, typed back, is.
     const text = unsent(draft);
-    if (text === null) return;
+    if (text === null) {
+      // The text on its way, typed back: its answer is of what is shown again.
+      const sent = awaited(sending.current);
+      if (own.current && sent !== null) {
+        shows.current = sent;
+        newest.current = { ...newest.current, text: sent.text };
+        setDraft(sent.text);
+      }
+      return;
+    }
     // A single line shows what is sent, without the space around it.
     if (!multiline) {
       setDraft(text);
@@ -294,7 +318,7 @@ export function TextProperty({
     // Asked as a refusal comes: what `follow` will do with one with a reason.
     const order = (sends.current += 1);
     const takes = () =>
-      there.current && editable.current && errorLabel !== undefined && shows.current === sent && sends.current === order && shown(field.current);
+      there.current && says.current && shows.current === sent && latest.current !== text && sends.current === order && shown(field.current);
     sent.answer = onCommit(text, takes)
       .then(
         (answer): TextOutcome => {
@@ -323,7 +347,7 @@ export function TextProperty({
       // answers; refused, the others stay on their way.
       sending.current = outcome === 'applied' ? sending.current.slice(place + 1) : sending.current.filter((each) => each !== sent);
       // Seen already, what is shown since stands (an Undo's, another edit's).
-      if (outcome === 'applied' && !sent.seen) applied.current = text;
+      if (outcome === 'applied' && !sent.seen && !sent.past) applied.current = text;
       // Refused, a single line shows the text as it stands: the one sent
       // before it, while that is on its way, not an older answer's (#1286);
       // refused with a reason, it keeps the text, as prose does (#1300).
@@ -335,14 +359,16 @@ export function TextProperty({
       // Any other answer for the text shown clears a mark it had: applied,
       // unchanged, or refused with nothing said, which shows the text as it
       // stands again (#1300).
-      const marked = keeps && outcome === 'refused';
+      // The element's own text by now, another change's, is not marked.
+      const marked = keeps && outcome === 'refused' && latest.current !== text;
       if (!still) return;
       setRefused(marked);
       setReason(marked ? why : null);
       if (marked && why !== null) setSaid((last) => ({ text: why, key: (last?.key ?? 0) + 1 }));
       const after = afterAnswer(newest.current.text, text, outcome, now, keeps);
       setDraft(after);
-      if (after !== text) shows.current = sending.current.at(-1) ?? null;
+      // Not kept, it shows the one sent before it, which may read the same.
+      if (after !== text || (outcome === 'refused' && !keeps)) shows.current = awaited(sending.current);
       // Known at once: the field may go before it is drawn so, and sends nothing refused again.
       newest.current = { text: after, refused: marked, reason: marked ? why : null };
     });
@@ -361,7 +387,7 @@ export function TextProperty({
     apply: (left) => {
       if (left.refused) return { now: left };
       // Sent already: its answer may have come since the field went.
-      const alone = left.sent.at(-1)?.text === left.text;
+      const alone = left.sent.at(-1)?.text === left.text && left.sent.at(-1)?.past !== true;
       if (!alone) commit(left.text);
       const sent = alone ? left.sent : sending.current;
       const last = sent.at(-1);
@@ -420,7 +446,8 @@ export function TextProperty({
       // Known at once: the field may be left, or go, before it is drawn so.
       newest.current = { text: current, refused: false, reason: null };
       own.current = false;
-      shows.current = null;
+      // Put back to the text on its way, it shows that one, and its answer.
+      shows.current = awaited(sending.current);
       setDraft(current);
       setRefused(false);
       setReason(null);
