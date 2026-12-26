@@ -83,11 +83,13 @@ const NOT_SHOWN = '\uFFFD';
  * A text a proposal writes or takes out, as the words quote it: `clean`,
  * each run of line breaks and tabs one space, so that the words around it
  * stay apart. Only an empty text is empty: one with nothing to show is
- * `NOT_SHOWN`.
+ * `NOT_SHOWN`, one of characters drawn as nothing among them, as zero-width
+ * spaces and blank Braille are (#1779).
  */
 function said(text: string): string {
   const shown = clean(text.replace(/[\t\n\v\f\r\u0085\u2028\u2029]+/g, ' '));
-  return text !== '' && shown.trim() === '' ? NOT_SHOWN : shown;
+  const drawn = shown.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '');
+  return text !== '' && drawn.trim() === '' ? NOT_SHOWN : shown;
 }
 
 /** `said`, and at most `most` characters, an ellipsis for the rest. */
@@ -96,13 +98,18 @@ function capped(text: string, most: number): string {
   return characters.length > most ? `${characters.slice(0, most - 1).join('')}…` : characters.join('');
 }
 
-/** A node by its identifier as the view draws it, or as what the proposal added, or as lost. */
-function plainNode(t: T, added: ReadonlySet<string>, named: ReadonlyMap<string, string> = new Map()): NodeWords {
+/** What the changes of a proposal so far created: each id with the line of the list that adds it, null where the list has no numbers. */
+type Added = Map<string, number | null>;
+
+/** A node by its identifier as the view draws it, or as what the proposal added, by the line that adds it where it has no identifier (#1779), or as lost. */
+function plainNode(t: T, added: ReadonlyMap<string, number | null>, named: ReadonlyMap<string, string> = new Map()): NodeWords {
   return (element) => {
     if (element?.identifier) return clean(element.identifier);
-    if (element && added.has(element.id)) {
+    const line = element && added.get(element.id);
+    if (element && line !== undefined) {
       const identifier = named.get(element.id);
-      return identifier ? t('proposalNodeAddedNamed', { identifier: said(identifier) }) : t('proposalNodeAdded');
+      if (identifier) return t('proposalNodeAddedNamed', { identifier: said(identifier) });
+      return line === null ? t('proposalNodeAdded') : t('proposalNodeAddedInLine', { line });
     }
     return t('proposalNodeNotInCase');
   };
@@ -113,7 +120,7 @@ function plainNode(t: T, added: ReadonlySet<string>, named: ReadonlyMap<string, 
  * changes created.
  */
 export function changeWords(change: ProposalChange, t: T, termName: TermName, added: ReadonlySet<string> = new Set()): string {
-  return wordsWith(change, t, termName, plainNode(t, added));
+  return wordsWith(change, t, termName, plainNode(t, new Map([...added].map((id) => [id, null]))));
 }
 
 function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords, quote: QuoteWords = asItIs): string {
@@ -153,6 +160,10 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       // Emptied, its statement in that language is removed, in words that name the language (#1776).
       if (change.field === 'statement' && change.texts[0] === '') {
         const language = textLanguage(change, 0);
+        // A choice's label, in a case: every language of it goes, and its bound (`choice::set_label`, #1779).
+        const choice = a?.kind === 'choice';
+        if (choice && language) return t('proposalChangeRemoveChoiceLabel', { node: node(a), language: languageName(clean(language), t('interfaceLanguageTag')) });
+        if (choice && language === null) return t('proposalChangeRemoveChoiceLabelNone', { node: node(a) });
         if (language) return t('proposalChangeRemoveStatementText', { node: node(a), language: languageName(clean(language), t('interfaceLanguageTag')) });
         if (language === null) return t('proposalChangeRemoveStatementTextNone', { node: node(a) });
       }
@@ -378,6 +389,12 @@ const ARTIFACT_WORDS: Record<ArtifactField, { set: MessageKey; made: MessageKey 
 const PATTERN_NAME_MOST = 80;
 const PATTERN_VERSION_MOST = 24;
 
+/** A new pattern's name as its file says it, made safe as every text from a file (#1779), with its language; else its identifier, else `id`, which are no case text. */
+export function newPatternName(pattern: NonNullable<ReviewProposal['pattern']>, id: string): Quoted {
+  if (pattern.name !== null) return { text: said(pattern.name), language: pattern.nameLanguage };
+  return { text: said(pattern.identifier ?? id), language: undefined };
+}
+
 /** A pattern named in a change's words: its name quoted, and its version, if any. */
 function patternNamed(name: string, version: string, t: T): string {
   const quoted = t('proposalQuoted', { text: name });
@@ -418,7 +435,12 @@ export type WordPart = string | { node: string; label: string } | Quoted;
 /** A line of a proposal's detail: the change in words, and the words it writes, quoted, each in its language. */
 export interface ProposalLine {
   parts: WordPart[];
-  quotes: Quoted[];
+  quotes: ProposalQuote[];
+}
+
+/** A text a line quotes; `field` says which of a new node's texts it is, where its line quotes its name and its statement (#1779). */
+export interface ProposalQuote extends Quoted {
+  field?: 'name' | 'statement';
 }
 
 /** Stands for a node in a sentence until it is cut into parts: no translation holds it. */
@@ -492,9 +514,9 @@ function addedTexts(proposal: ReviewProposal) {
   return { setOn, folded };
 }
 
-/** Takes what `change` created into `added`, and the identifier the proposal gives the node it made into `named`. */
-function takeCreated(change: ProposalChange, setOn: ReadonlyMap<ProposalChange, AddedTexts>, added: Set<string>, named: Map<string, string>): void {
-  change.created.forEach((id) => added.add(id));
+/** Takes what `change`, said on `line` of the list, created into `added`, and the identifier the proposal gives the node it made into `named`. */
+function takeCreated(change: ProposalChange, line: number | null, setOn: ReadonlyMap<ProposalChange, AddedTexts>, added: Added, named: Map<string, string>): void {
+  change.created.forEach((id) => added.set(id, line));
   const texts = setOn.get(change);
   const [made] = change.created;
   if (!texts || made === undefined) return;
@@ -512,7 +534,7 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
   const { setOn, folded } = addedTexts(proposal);
   const named = new Map<string, string>();
   const nameOf = withAdded(proposal, termName);
-  const added = new Set<string>();
+  const added: Added = new Map();
   // A text set on what else a change created, as what an ACP or a term made, is a line of its own.
   const lines: ProposalLine[] = [];
   for (const change of proposal.changes) {
@@ -531,15 +553,18 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
         return `${QUOTE}${quoted.length - 1}${QUOTE}`;
       };
       let words = wordsWith(change, t, nameOf, node, quote);
-      let quotes = quotesOf(change, t);
+      let quotes: ProposalQuote[] = quotesOf(change, t);
       const texts = setOn.get(change);
       if (texts) {
         if (texts.identifier) words = `${words} (${said(texts.identifier)})`;
-        quotes = [...(texts.name?.text ? [texts.name] : []), ...texts.statements].map(({ text, language }) => ({ text: said(text), language }));
+        const name = texts.name?.text ? [texts.name] : [];
+        const both = name.length > 0 && texts.statements.length > 0;
+        const quoteAs = (field: 'name' | 'statement') => ({ text, language }: Quoted) => ({ text: said(text), language, ...(both && { field }) });
+        quotes = [...name.map(quoteAs('name')), ...texts.statements.map(quoteAs('statement'))];
       }
       lines.push({ parts: cut(words, links, quoted), quotes });
     }
-    takeCreated(change, setOn, added, named);
+    takeCreated(change, lines.length, setOn, added, named);
   }
   return lines;
 }
@@ -556,16 +581,16 @@ function cut(words: string, links: ReadonlyArray<{ node: string; label: string }
     .filter((piece) => piece !== '');
 }
 
-/** Every change of a proposal in words, in order, each knowing what the ones before it created. */
-export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName): string[] {
+/** Every change of a proposal in words, in order, each knowing what the ones before it created; `numbered` when they are listed with their numbers. */
+export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName, numbered = false): string[] {
   // A node an earlier change added is named by the identifier the proposal gives it, as in its detail.
   const { setOn } = addedTexts(proposal);
   const named = new Map<string, string>();
   const nameOf = withAdded(proposal, termName);
-  const added = new Set<string>();
-  return proposal.changes.map((change) => {
+  const added: Added = new Map();
+  return proposal.changes.map((change, index) => {
     const words = wordsWith(change, t, nameOf, plainNode(t, added, named));
-    takeCreated(change, setOn, added, named);
+    takeCreated(change, numbered ? index + 1 : null, setOn, added, named);
     return words;
   });
 }
@@ -586,12 +611,12 @@ export function proposalSummary(proposal: ReviewProposal, t: T, termName: TermNa
 function summaryWith(proposal: ReviewProposal, t: T, termName: TermName, quote: QuoteWords): string {
   // A new pattern an agent proposed (TP18 b), by its name as its file says it, else by its identifier, which is no case text.
   if (proposal.pattern) {
-    const { name, nameLanguage, identifier } = proposal.pattern;
-    return t('proposalSummaryPattern', { name: name !== null ? quote(name, nameLanguage) : (identifier ?? proposal.id) });
+    const { text, language } = newPatternName(proposal.pattern, proposal.id);
+    return t('proposalSummaryPattern', { name: proposal.pattern.name !== null ? quote(text, language) : text });
   }
   const [first] = proposal.changes;
   if (!first) return t('proposalSummaryEmpty');
-  const words = wordsWith(first, t, termName, plainNode(t, new Set()), quote);
+  const words = wordsWith(first, t, termName, plainNode(t, new Map()), quote);
   const more = proposal.changes.length - 1;
   return more === 0 ? t('proposalSummary', { first: words }) : t('proposalSummaryMore', { first: words, more });
 }

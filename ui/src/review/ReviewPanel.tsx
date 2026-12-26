@@ -12,7 +12,7 @@
 // a counter goal (CR7), and one recorded whose counter goal is gone is open
 // again.
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from '../shell/barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, PassCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
@@ -23,7 +23,7 @@ import { alsoNames, findingSummary, problemParts } from '../shared/findingSummar
 import { codeList } from '../shared/codeList';
 import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';
-import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
+import { newPatternName, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
 import { acceptNeededWords } from './ProposalBanner';
 import { RecordedAs } from './ReviewerDialog';
 import { agentName } from '../agents/agentNames';
@@ -2205,7 +2205,7 @@ function ProposalDetail({
         <div data-testid="review-proposal-pattern">
           <h4>{t('proposalPatternHeading')}</h4>
           {/* Its name and intent in their language (#1190); an identifier in its name's place keeps the interface's. */}
-          <p lang={proposal.pattern.name !== null ? langOf(proposal.pattern.nameLanguage) : undefined}>{proposal.pattern.name ?? proposal.pattern.identifier}</p>
+          <p lang={proposal.pattern.name !== null ? langOf(proposal.pattern.nameLanguage) : undefined}>{newPatternName(proposal.pattern, proposal.id).text}</p>
           {proposal.pattern.identifier && (
             <p className="datum-meta">
               {t('proposalPatternVersion', { identifier: proposal.pattern.identifier, version: proposal.pattern.version ?? '' })}
@@ -2241,9 +2241,13 @@ function ProposalDetail({
                 ),
               )}
               {line.quotes.map((quote, at) => (
-                <blockquote key={at} className="af-proposal-quote" data-testid="review-proposal-quote" lang={langOf(quote.language)}>
-                  {quote.text}
-                </blockquote>
+                <Fragment key={at}>
+                  {/* Which text it is, where a name and a statement are both there (#1779). */}
+                  {quote.field && <span className="datum-meta af-proposal-field">{t(quote.field === 'name' ? 'awayName' : 'awayStatement')}</span>}
+                  <blockquote className="af-proposal-quote" data-testid="review-proposal-quote" lang={langOf(quote.language)}>
+                    {quote.text}
+                  </blockquote>
+                </Fragment>
               ))}
             </li>
           ))}

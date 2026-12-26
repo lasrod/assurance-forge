@@ -1790,6 +1790,11 @@
     white-space: pre-wrap;
   }
 
+  .af-proposal-field {
+    display: block;
+    margin-block-start: var(--datum-space-4);
+  }
+
   .af-finding h3 {
     margin: 0 0 var(--datum-space-8);
     font-size: var(--datum-type-control-size);

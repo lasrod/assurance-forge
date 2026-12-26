@@ -7,7 +7,7 @@
 import type { ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
 import { codeList } from '../shared/codeList';
 import type { MessageKey } from '../i18n/messages';
-import { proposalWords, type TermName } from './proposalWords';
+import { newPatternName, proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
@@ -180,12 +180,13 @@ export function reviewMarkdown(input: MarkdownInput): string {
     const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `${t('listSeparator')}${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
     // A new pattern (T8): what its file says of itself, as the Review tab names it.
     if (proposal.pattern) {
-      const { name, identifier, version } = proposal.pattern;
-      out.push(`  - ${plain(t('proposalSummaryPattern', { name: name ?? identifier ?? proposal.id }))}`);
+      const { identifier, version } = proposal.pattern;
+      out.push(`  - ${plain(t('proposalSummaryPattern', { name: newPatternName(proposal.pattern, proposal.id).text }))}`);
       if (identifier) out.push(`  - ${plain(t('proposalPatternVersion', { identifier, version: version ?? '' }))}`);
     }
     // In order, each knowing what the ones before it added, as the Review tab says them.
-    for (const words of proposalWords(proposal, t, input.termName)) out.push(`  - ${plain(words)}`);
+    // Numbered: a later change names a node with no identifier by the one that adds it (#1779).
+    proposalWords(proposal, t, input.termName, true).forEach((words, index) => out.push(`  ${index + 1}. ${plain(words)}`));
     // Why, as whoever proposed it wrote it (AU8).
     if (proposal.why) out.push(`  - ${t('mdWhy')}: ${plain(proposal.why)}`);
     if (proposal.client) out.push(`  - ${byAgent('mdMadeByAgent', 'mdMadeByAgentFor', proposal.by, proposal.client)}`);
