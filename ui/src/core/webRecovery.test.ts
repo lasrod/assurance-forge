@@ -678,6 +678,20 @@ describe('the browser recovery copies', () => {
       expect(copies.get('a.sacm')).toBe('ok crashed');
     });
 
+    it('leaves no copy of the session behind for a case saved while it is read again', async () => {
+      const { copies, aside, store } = failing(2);
+      copies.set('a.sacm', 'ok crashed');
+      const state = { revision: 2, modified: true };
+      const recovery = createWebRecovery(fakeCore(state).core, store);
+      await recovery.found('a.sacm');
+      const keeping = recovery.keep('a.sacm', 2);
+      state.modified = false;
+      await recovery.saved('a.sacm');
+      await keeping;
+      expect(copies.has('a.sacm')).toBe(false);
+      expect(aside).toMatchObject([{ copy: 'ok crashed' }]);
+    });
+
     it('is not offered in the opening that set it aside, over what is kept since', async () => {
       const { copies, aside, store } = failing(2);
       copies.set('a.sacm', 'ok crashed');

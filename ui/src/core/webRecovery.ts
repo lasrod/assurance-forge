@@ -203,13 +203,16 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   };
   /**
    * Removes the copy of `name`, unless one that could not be read may be
-   * there: as it is asked, for the file may be given up before its turn, and
-   * as it is done. Answers whether it was removed.
+   * there as it is done, or was as it was asked and the file is given up
+   * since, which forgets that. A keep before it may have read that one
+   * meanwhile and written the session's, which goes. Answers whether it was
+   * removed.
    */
-  const removing = async (name: string): Promise<boolean> => {
-    if (unread === name) return false;
+  const removing = (name: string): Promise<boolean> => {
+    const held = unread === name;
+    const open = generation;
     return queue(async () => {
-      if (unread === name) return false;
+      if (unread === name || (held && open !== generation)) return false;
       await store.delete(name);
       return true;
     });
