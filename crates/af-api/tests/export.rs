@@ -513,7 +513,7 @@ fn issue_1235_an_export_is_titled_by_the_name_the_case_is_given() {
         let titled = format!("<title>{title}</title>");
         assert!(text(&page).contains(&titled), "{titled}");
         let revision = core.revision();
-        core.set_case_name(&case, "Enterprise trust", Some("en"), revision)
+        core.set_case_name(&case, "Enterprise trust", Some(""), revision)
     };
     assert!(matches!(
         titled("Case New assurance case"),

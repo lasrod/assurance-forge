@@ -379,7 +379,6 @@ fn the_terms_of_two_pattern_packages_are_each_their_own() {
         af_terms::edit::Place {
             package: None,
             new_package_name: "Glossary",
-            new_package_language: None,
         },
         "List",
         "{list}",

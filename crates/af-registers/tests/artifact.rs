@@ -69,7 +69,6 @@ fn named(
     let place = ArtifactPlace {
         artifact,
         new_package_name: "Evidence",
-        new_package_language: None,
     };
     set_artifact(document, &drawn, evidence, place, field, text, language)
 }

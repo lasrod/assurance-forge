@@ -28,7 +28,7 @@ use std::fmt;
 use af_gsn::commands::Named;
 use af_gsn::evidence::{OWNER_KEY, STATUS_KEY, first_text, keyed, tag_text};
 use af_gsn::view::{NodeKind, View};
-use af_terms::text::{self, Written};
+use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArtifact, CreateArtifactPackage,
     CreateResource, DeleteElement, EditError, Operation, PackageDeletePolicy, RemoveReference,
@@ -213,9 +213,6 @@ pub struct Place<'a> {
     /// The name of the `ArtifactPackage` made when the file has none, in the
     /// interface language: the frontend's word for evidence (EV7).
     pub new_package_name: &'a str,
-    /// The language of `new_package_name`, the interface's (#1772): English
-    /// for none.
-    pub new_package_language: Option<&'a str>,
 }
 
 /// What a location set changed.
@@ -265,7 +262,6 @@ pub fn set_location(
     language: &str,
 ) -> Result<Option<Located>, LocationError> {
     let text = text.trim();
-    let package_name = text::new_name(place.new_package_name, place.new_package_language);
     let is_solution = view
         .nodes
         .iter()
@@ -281,7 +277,8 @@ pub fn set_location(
         (None, [only]) => only.as_str(),
         (None, []) if text.is_empty() => return Ok(None),
         (None, []) => {
-            return first_location(document, evidence, text, language, &package_name).map(Some);
+            return first_location(document, evidence, text, language, place.new_package_name)
+                .map(Some);
         }
         (None, _) => return Err(Refusal::ChooseResource.into()),
     };
@@ -368,14 +365,14 @@ fn first_location(
     evidence: &str,
     text: &str,
     language: &str,
-    package_name: &LangString,
+    new_package_name: &str,
 ) -> Result<Located, LocationError> {
     let package = package_beside(document, evidence, SacmKind::Artifact);
     let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, package_name.clone())?,
+            None => make_package(tx, new_package_name)?,
         };
         let location = LangString::new(text).with_lang(language);
         let created =
@@ -419,14 +416,21 @@ fn package_beside(document: &Document, evidence: &str, kind: SacmKind) -> Option
     })
 }
 
-/// Makes the file's first `ArtifactPackage`, named `name`, in its first `AssuranceCasePackage`, or a root when it has none,
+/// Makes the file's first `ArtifactPackage`, named `name` as a new term is
+/// named, in its first `AssuranceCasePackage`, or a root when it has none,
 /// as W40 makes a glossary.
-fn make_package(tx: &mut edit::Batch<'_>, name: LangString) -> Result<ElementId, BatchError> {
+fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, BatchError> {
     let case = tx
         .document()
         .roots()
         .find(|root| root.kind() == SacmKind::AssuranceCasePackage)
         .map(|case| case.id().clone());
+    let name = name.trim();
+    let name = if name.is_empty() {
+        LangString::default()
+    } else {
+        LangString::new(name).with_lang(DEFAULT_LANGUAGE)
+    };
     let created = tx.apply(match case {
         Some(case) => CreateArtifactPackage::new(case, name),
         None => CreateArtifactPackage::root(name),
@@ -819,9 +823,6 @@ pub struct ArtifactPlace<'a> {
     /// The name of the `ArtifactPackage` made when the file has none, in the
     /// interface language, as a location's (EV7).
     pub new_package_name: &'a str,
-    /// The language of `new_package_name`, the interface's (#1772): English
-    /// for none.
-    pub new_package_language: Option<&'a str>,
 }
 
 /// What an attribute set changed.
@@ -882,7 +883,6 @@ pub fn set_artifact(
     language: Option<&str>,
 ) -> Result<Option<Dated>, LocationError> {
     let text = text.trim();
-    let package_name = text::new_name(place.new_package_name, place.new_package_language);
     let reference = solution(document, view, evidence)?;
     let cited = cited_of_kind(document, reference, SacmKind::Artifact);
     let artifact = match (place.artifact, cited.as_slice()) {
@@ -899,7 +899,7 @@ pub fn set_artifact(
                 text,
                 language,
             };
-            return first_artifact(document, evidence, first, &package_name).map(Some);
+            return first_artifact(document, evidence, first, place.new_package_name).map(Some);
         }
         (None, _) => return Err(Refusal::ChooseArtifact.into()),
     };
@@ -1097,7 +1097,7 @@ fn first_artifact(
     document: &mut Document,
     evidence: &str,
     first: First<'_>,
-    package_name: &LangString,
+    new_package_name: &str,
 ) -> Result<Dated, LocationError> {
     let First {
         field,
@@ -1114,7 +1114,7 @@ fn first_artifact(
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, package_name.clone())?,
+            None => make_package(tx, new_package_name)?,
         };
         let create = CreateArtifact::new(package, name.clone().unwrap_or_default());
         let create = match field {

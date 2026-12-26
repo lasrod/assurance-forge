@@ -192,7 +192,7 @@ impl Session {
 
     /// Declares `token` a parameter of the pattern, with `definition`, in
     /// the file's first glossary or one made for it named
-    /// `new_package_name`, in `new_package_language` (W79).
+    /// `new_package_name` (W79).
     ///
     /// # Errors
     ///
@@ -205,21 +205,14 @@ impl Session {
         token: &str,
         definition: &str,
         new_package_name: &str,
-        new_package_language: Option<&str>,
     ) -> Result<(commands::Declared, ChangeRecord), AddError> {
         let before = self.document.clone();
-        let declared = commands::declare_parameter(
-            &mut self.document,
-            token,
-            definition,
-            new_package_name,
-            new_package_language,
-        )?;
+        let declared =
+            commands::declare_parameter(&mut self.document, token, definition, new_package_name)?;
         let command = Command::DeclareParameter {
             token: token.to_owned(),
             definition: definition.to_owned(),
             new_package_name: new_package_name.to_owned(),
-            new_package_language: new_package_language.map(str::to_owned),
         };
         let record = self.made(before, command, &declared.mutation)?;
         Ok((declared, record))

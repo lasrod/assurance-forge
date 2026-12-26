@@ -52,7 +52,6 @@ fn place(package: Option<&str>) -> Place<'_> {
     Place {
         package,
         new_package_name: "Glossary",
-        new_package_language: None,
     }
 }
 

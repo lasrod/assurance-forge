@@ -1944,7 +1944,6 @@ Declare `token`, a token in curly brackets such as `{command}` that the pattern'
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `definition` (string, required): named in the description above.
-- `newPackageLanguage` (string, required): The language `newPackageName` is written in: English or the case's second language, as `setText`'s (AF-EDIT-127); English when left out.
 - `newPackageName` (string, required): named in the description above.
 - `token` (string, required): named in the description above.
 
@@ -2192,7 +2191,6 @@ Add a term written `text`, named `name`, to the terminology package `package`, o
 - `definition` (string, optional): What the term means, in `language`; left out for none.
 - `language` (string, optional): The language `definition` is written in: English or the case's second language, as `setText`'s (AF-EDIT-127); English when left out.
 - `name` (string, optional, default ""): Its full name, where `text` is an abbreviation; empty for none.
-- `newPackageLanguage` (string, required): The language `newPackageName` is written in: English or the case's second language, as `setText`'s (AF-EDIT-127); English when left out.
 - `newPackageName` (string, required): named in the description above.
 - `package` (string, required, may be null): named in the description above.
 - `text` (string, required): The term as the statements write it, found in them as written.
@@ -2246,7 +2244,6 @@ Add a category named `name`, placed as a term is (W42).
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `language` (string, optional): The language the name is written in (LG6): English or the case's second language; any other is refused (AF-EDIT-127). Absent, English.
 - `name` (string, required): named in the description above.
-- `newPackageLanguage` (string, required): The language `newPackageName` is written in: English or the case's second language, as `setText`'s (AF-EDIT-127); English when left out.
 - `newPackageName` (string, required): The name of the terminology package made for it when the file has none.
 - `package` (string, required, may be null): The SACM id of the terminology package to add it to; when null, the file's one, refused when it has several (AF-TERM-008), or a new one when it has none.
 
@@ -2273,7 +2270,6 @@ Set the location of the evidence `evidence`, in the `Resource` `resource` it cit
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `evidence` (string, required): named in the description above.
 - `language` (string, required): The language the location is written in: English or the case's second language, as `setText`'s (AF-EDIT-127). Its value in it is set (in English, a value with no language read as English, #1307), or a new one added beside the others (W17, LG1).
-- `newPackageLanguage` (string, required): The language `newPackageName` is written in: English or the case's second language, as `setText`'s (AF-EDIT-127); English when left out.
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
 - `resource` (string, required, may be null): named in the description above.
 - `text` (string, required): The location, such as a file's path or a web address, held without the space around it. Empty clears the value in `language`, never one in another language (W46).
@@ -2301,7 +2297,6 @@ Set the name, the version, the date, the owner (the person or team responsible f
 - `evidence` (string, required): named in the description above.
 - `field` ([`ArtifactField`](#artifactfield-type), required)
 - `language` (string, optional): For the name: the language it is written in (LG6), English, the case's second language, or the one a name with text has; any other is refused (AF-EDIT-127). The name takes it. Absent, a name that has text keeps the language it has (W16). A name written where there was none, a new Artifact's or one with no text, is refused without a language or with an empty one (AF-EVID-010): give the language it is written in. Not used for the other fields.
-- `newPackageLanguage` (string, required): The language `newPackageName` is written in: English or the case's second language, as `setText`'s (AF-EDIT-127); English when left out.
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
 - `text` (string, required): As typed, without the space around it: a date has no form (`2026-12-03` is usual).
 
@@ -2620,7 +2615,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (50)
 
@@ -2987,7 +2982,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-TERM-013 | Another glossary of the case has that name, and a glossary is shown and chosen by its name. Give another name, or add the terms to the glossary that has it. |
 | AF-TERM-014 | A glossary's name cannot be empty: it is shown and chosen by it. |
 
-### AF-EVID (24)
+### AF-EVID (23)
 
 | Code | Meaning |
 |---|---|
@@ -3014,7 +3009,6 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-021 | The case has no input with that key: give name, and the language it is written in, to add it; or use the key it has, as element gives it for a report that covers it. |
 | AF-EVID-022 | The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing. |
 | AF-EVID-023 | The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone. |
-| AF-EVID-024 | The case says another report covers this artifact at the version it has, so its version is not changed: that would change what the other report examined. For evidence of a new version, cite a new artifact: stopCiting for this one, then setEvidenceArtifact. |
 
 ### AF-GLOS (3)
 

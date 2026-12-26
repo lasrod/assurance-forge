@@ -346,9 +346,9 @@ texts with no language, so they are treated as English."; 「ケースに言語�
 ないテキストがあるため、英語として扱っています。」), and its repair, "Set
 language of untagged texts…", opens the dialog, which counts them. The
 texts are those the dialog tags, but the names of packages alone do not
-make the problem: the editor itself names a new case's argument package
-and a module it adds with no language (W34, W51), and so named the case
-too before #1772, and a case made in it is not one to tag. The problem gives no count, so it never disagrees with the
+make the problem: the editor itself names a new case, its argument package
+and a module it adds with no language (W34, W51), and a case made in it is
+not one to tag. The problem gives no count, so it never disagrees with the
 dialog's, which tags those names too. It is
 **information**, not a warning: with the texts read as English nothing is
 wrong, and most files carry no tags, so a warning would mark nearly every

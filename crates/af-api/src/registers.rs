@@ -598,7 +598,6 @@ impl Core {
         let place = af_registers::edit::Place {
             resource,
             new_package_name,
-            new_package_language: Some(&self.language),
         };
         match open
             .session
@@ -662,7 +661,6 @@ impl Core {
         let place = af_registers::edit::ArtifactPlace {
             artifact,
             new_package_name,
-            new_package_language: Some(&self.language),
         };
         match open.session.set_evidence_artifact(
             &open.view,

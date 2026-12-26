@@ -27,19 +27,6 @@ pub fn first_written(value: &mut LangString) {
     }
 }
 
-/// A new element's name: `text` without the space around it, tagged with
-/// `language`, English for none (W16); none when it is empty. For a package
-/// the application names by itself, `language` is the interface's, whose
-/// words the name is (#1772).
-pub fn new_name(text: &str, language: Option<&str>) -> LangString {
-    let text = text.trim();
-    if text.is_empty() {
-        LangString::default()
-    } else {
-        LangString::new(text).with_lang(language.unwrap_or(DEFAULT_LANGUAGE))
-    }
-}
-
 /// The primary subtag of a language tag, in lower case: `ja` of `ja-JP`.
 fn primary(tag: &str) -> String {
     tag.split('-')

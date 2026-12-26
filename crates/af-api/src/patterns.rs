@@ -115,12 +115,10 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        match open.session.declare_parameter(
-            token,
-            definition,
-            new_package_name,
-            Some(&self.language),
-        ) {
+        match open
+            .session
+            .declare_parameter(token, definition, new_package_name)
+        {
             Ok((declared, record)) => self.changed(&record, Some(declared.term)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),

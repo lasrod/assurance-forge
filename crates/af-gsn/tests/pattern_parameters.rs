@@ -142,7 +142,7 @@ fn of(document: &Document, rule: PatternRule) -> Vec<PatternFinding> {
 }
 
 fn declare(document: &mut Document, token: &str, definition: &str) -> String {
-    declare_parameter(document, token, definition, "Glossary", None)
+    declare_parameter(document, token, definition, "Glossary")
         .expect("declared")
         .term
 }
@@ -288,14 +288,8 @@ fn af_gsn_027_a_token_no_parameter_declares_is_repaired_by_declaring_it() {
         }]
     );
     // The repair: one batch, which makes the glossary and the term.
-    let made = declare_parameter(
-        &mut document,
-        "{item}",
-        "An item of the list.",
-        "Glossary",
-        None,
-    )
-    .expect("declared");
+    let made = declare_parameter(&mut document, "{item}", "An item of the list.", "Glossary")
+        .expect("declared");
     assert!(of(&document, PatternRule::UndeclaredToken).is_empty());
     assert_eq!(found(&document), []);
     let read = round_trip(&document);
@@ -714,7 +708,7 @@ fn a_case_is_not_checked_and_declares_nothing() {
         Some(Refusal::ParameterPatternOnly)
     );
     assert!(matches!(
-        declare_parameter(&mut document, "{system}", "", "Glossary", None),
+        declare_parameter(&mut document, "{system}", "", "Glossary"),
         Err(AddError::Refused(Refusal::ParameterPatternOnly))
     ));
     assert_eq!(written(&document), before);
@@ -730,7 +724,6 @@ fn w79_refuses_what_is_not_one_token_and_a_token_written_already() {
         af_terms::edit::Place {
             package: None,
             new_package_name: "Glossary",
-            new_package_language: None,
         },
         "",
         "{plain}",
@@ -755,7 +748,7 @@ fn w79_refuses_what_is_not_one_token_and_a_token_written_already() {
         );
         assert!(
             matches!(
-                declare_parameter(&mut document, token, "", "Glossary", None),
+                declare_parameter(&mut document, token, "", "Glossary"),
                 Err(AddError::Refused(found)) if found == refusal
             ),
             "{token}"

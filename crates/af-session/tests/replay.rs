@@ -73,7 +73,6 @@ fn edits(session: &mut Session) {
     let place = Place {
         package: None,
         new_package_name: "Glossary",
-        new_package_language: None,
     };
     let term = match session.add_term(
         place,
@@ -101,7 +100,6 @@ fn edits(session: &mut Session) {
     let place = Place {
         package: Some(&glossary),
         new_package_name: "Glossary",
-        new_package_language: None,
     };
     let category = match session.add_category(place, "Parts", None) {
         Ok((made, _)) => made.element,

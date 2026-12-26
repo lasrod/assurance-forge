@@ -400,7 +400,6 @@ fn every_command() -> Vec<Command> {
         Command::AddTerm {
             package: None,
             new_package_name: s("Terms"),
-            new_package_language: None,
             name: s("Brake"),
             text: s("brake"),
             definition: String::new(),
@@ -421,7 +420,6 @@ fn every_command() -> Vec<Command> {
         Command::AddCategory {
             package: None,
             new_package_name: s("Terms"),
-            new_package_language: None,
             name: s("Parts"),
             language: None,
         },
@@ -435,7 +433,6 @@ fn every_command() -> Vec<Command> {
             evidence: s("Sn1"),
             resource: None,
             new_package_name: s("Artifacts"),
-            new_package_language: None,
             text: s("r.pdf"),
             language: s("en"),
         },
@@ -446,7 +443,6 @@ fn every_command() -> Vec<Command> {
             evidence: s("Sn1"),
             artifact: None,
             new_package_name: s("Artifacts"),
-            new_package_language: None,
             field: af_session::ArtifactField::Version,
             text: s("abc1234"),
             language: None,
@@ -507,7 +503,6 @@ fn every_command() -> Vec<Command> {
             token: s("{threat}"),
             definition: s("A threat to a command."),
             new_package_name: s("Glossary"),
-            new_package_language: None,
         },
         Command::UsePattern {
             pattern: s("<sacm:AssuranceCasePackage isAbstract=\"true\"/>"),

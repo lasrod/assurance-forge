@@ -54,10 +54,9 @@ fn refused(result: Result<TextSet, AddError>) -> Refusal {
     }
 }
 
-/// A case made with New Case (W51), named what its exports are titled: the
-/// language the application gave its name is kept (#1772).
+/// A case made with New Case (W51), named what its exports are titled.
 #[test]
-fn issue_1235_a_new_case_is_named_and_stays_in_its_language() {
+fn issue_1235_a_new_case_is_named_and_stays_in_no_language() {
     let made = new_case("New assurance case", "Main argument").expect("setup");
     let mut document = made.document;
     let package = document.roots().next().expect("a root").id().clone();
@@ -67,7 +66,7 @@ fn issue_1235_a_new_case_is_named_and_stays_in_its_language() {
     let name = document.get(package.as_str()).and_then(|case| case.name());
     assert_eq!(
         name.map(|name| (name.content(), name.lang())),
-        Some((Some("Enterprise trust"), Some("en")))
+        Some((Some("Enterprise trust"), None))
     );
 }
 
