@@ -37,6 +37,9 @@ let copy: object | null;
 const history = (): History =>
   ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: false, reviewRevision: 0, rebasing: 0, readOnly: null, pattern: null, proposal }) as unknown as History;
 const answer = async (_name: string, asked: number): Promise<SaveResult> => (asked === revision ? saving() : { result: 'refused', code: 'AF-SAVE-006' });
+/** The list of packages waits for this. */
+let listing: Promise<void> | null = null;
+const find = vi.fn(async () => copy);
 const save = vi.fn(answer);
 const saveAs = vi.fn(answer);
 const undeveloped = vi.fn(async (_id: string, _undeveloped: boolean, asked: number) => {
@@ -80,7 +83,10 @@ const core = {
     return { revision, layout: revision, package: null, architecture: false };
   },
   outline: async () => ({ revision, rows: [{ id: `row at ${revision}` }], descriptions: [] }),
-  packages: async () => [{ id: 'P', name: `at ${revision}` }],
+  packages: async () => {
+    if (listing) await listing;
+    return [{ id: 'P', name: `at ${revision}` }];
+  },
   problems: async () => ({ revision, reviewRevision: 0 }),
   // Behind the open on its way, as the core answers its calls in order.
   history: async () => {
@@ -100,7 +106,7 @@ const core = {
   handedOver: null,
   // One listed, and no longer there.
   recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
-  recovery: { found: async () => copy, keep, discard },
+  recovery: { found: find, keep, discard },
 } as unknown as Core;
 const start = async () => core;
 
@@ -635,4 +641,17 @@ describe('a recovery copy discarded', () => {
       expect(doc.state).toEqual({ kind: failed ? 'recoveryNotDiscarded' : 'recoveryDiscarded' });
     });
   }
+});
+
+it('no recovery copy is looked for once the file is closed as it opens (#1783)', async () => {
+  find.mockClear();
+  let list: () => void = () => undefined;
+  listing = new Promise<void>((resolve) => (list = resolve));
+  await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
+  await settle();
+  await act(async () => void doc.closeFile());
+  await act(async () => list());
+  await settle();
+  expect(find).not.toHaveBeenCalled();
+  listing = null;
 });

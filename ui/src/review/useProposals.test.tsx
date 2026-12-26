@@ -25,6 +25,7 @@ function Page({ drawn, revision, proposal }: { drawn: number; revision: number; 
     diagram: { revision: drawn } as unknown as CaseDocument['diagram'],
     history: { revision, proposal } as unknown as CaseDocument['history'],
     review: null,
+    reviews: 0,
     named: null,
     termName: nothing as never,
     setSelected: nothing,
