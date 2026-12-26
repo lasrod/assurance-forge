@@ -2,7 +2,7 @@
 // and wasm-opt: each at the version named here, taken in only when its
 // archive has the SHA-256 written here (#1726). wasm-pack would download
 // both by itself with no checksum, but takes the ones it finds on PATH first,
-// where wasm.mjs puts these.
+// where wasm.mjs puts these, and forbids it to install any other.
 //
 // Kept under node_modules/.cache, so that they are downloaded once.
 //
@@ -27,13 +27,15 @@ const BINARYEN = '117';
 const bindgen = (target) => ({
   url: `https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${BINDGEN}/wasm-bindgen-${BINDGEN}-${target}.tar.gz`,
   bin: `wasm-bindgen-${BINDGEN}-${target}`,
+  program: 'wasm-bindgen',
 });
 const binaryen = (target) => ({
   url: `https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN}/binaryen-version_${BINARYEN}-${target}.tar.gz`,
   bin: `binaryen-version_${BINARYEN}/bin`,
+  program: 'wasm-opt',
 });
 
-/** By Node's `platform-arch`: each archive, its SHA-256 and the folder in it that holds the program. */
+/** By Node's `platform-arch`: each archive, its SHA-256, the folder in it that holds the program, and the program. */
 export const TOOLS = {
   'win32-x64': [
     { ...bindgen('x86_64-pc-windows-msvc'), sha256: '844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad' },
@@ -85,9 +87,12 @@ async function download(url, fetched = fetch) {
 }
 
 /** The archive's folder that holds the program, from the cache or downloaded, checked and unpacked. */
-export async function tool({ url, sha256, bin }, cache = CACHE, fetched = fetch) {
+export async function tool({ url, sha256, bin, program }, cache = CACHE, fetched = fetch) {
   const kept = join(cache, sha256);
-  if (existsSync(kept)) return join(kept, bin);
+  const whole = (folder) => existsSync(join(folder, bin, program)) || existsSync(join(folder, bin, `${program}.exe`));
+  if (whole(kept)) return join(kept, bin);
+  // One that lost its program, as to a virus scanner, is fetched again.
+  rmSync(kept, { recursive: true, force: true });
   const archive = await download(url, fetched);
   const found = createHash('sha256').update(archive).digest('hex');
   if (found !== sha256) throw new Error(`${url} has the SHA-256 ${found}, not ${sha256}: it is not used`);
@@ -100,11 +105,16 @@ export async function tool({ url, sha256, bin }, cache = CACHE, fetched = fetch)
     const { status, error, stderr } = spawnSync('tar', ['-xzf', 'archive.tar.gz'], { cwd: fresh, encoding: 'utf8' });
     if (error || status !== 0) throw new Error(`tar could not unpack ${url}: ${error?.message ?? stderr}`);
     rmSync(join(fresh, 'archive.tar.gz'));
-    if (!existsSync(join(fresh, bin))) throw new Error(`${url} has no ${bin}`);
-    try {
-      renameSync(fresh, kept);
-    } catch (moved) {
-      if (!existsSync(kept)) throw moved; // else another build put it there meanwhile
+    if (!whole(fresh)) throw new Error(`${url} has no ${bin}/${program}`);
+    for (let attempt = 1; !whole(kept); attempt += 1) {
+      // Another build may put it there meanwhile; and on Windows a virus
+      // scanner holds what was just unpacked for a moment.
+      try {
+        renameSync(fresh, kept);
+      } catch (moved) {
+        if (attempt === 10) throw moved;
+        await pause(0.5);
+      }
     }
   } finally {
     rmSync(fresh, { recursive: true, force: true });

@@ -28,8 +28,9 @@ What is read, and whose word is taken for its age:
 
 A step that fetches with a command of FETCHES in another way is refused until it
 is read here, or named in NOT_READ with its workflow and why. This finds what is overlooked, not
-what is hidden, nor what a program that a step runs fetches: wasm-pack its
-wasm-bindgen and wasm-opt, Playwright its browsers. A version that repairs a
+what is hidden, nor what a program that a step runs fetches: Playwright its
+browsers, ui/scripts/wasm-tools.mjs wasm-bindgen and wasm-opt by their
+checksums. A version that repairs a
 vulnerability may be newer when .github/new-versions.json names it with its
 advisory: `action:owner/name@<commit>`, `tool:name@1.2.3`, `pypi:name@1.2.3` or
 `rust:1.2.3`. A tool of an install-action taken so is named too: its age is no longer the action's.
