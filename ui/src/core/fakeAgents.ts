@@ -7,7 +7,7 @@
 // web link's does (`AgentSide`): what the core answers or refuses is real.
 
 import type { AgentFiled, AgentNeed, AgentSaved, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentTool, AgentsLink, AgentsPairing } from './Core';
+import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentTool, AgentToolRefusal, AgentsLink, AgentsPairing } from './Core';
 import type { WorkerAgents } from './webAgents';
 
 /** What the core answered a scripted agent's call: its answer, or its refusal's code and arguments. */
@@ -71,8 +71,8 @@ declare global {
     __assuranceForgeAgentToolsAsked?: string[];
     /** The shell cannot say how the tools are set up. */
     __assuranceForgeAgentToolsUnread?: boolean;
-    /** The code the shell refuses the next change with. */
-    __assuranceForgeAgentToolsRefuse?: string;
+    /** What the shell refuses the next change with. */
+    __assuranceForgeAgentToolsRefuse?: AgentToolRefusal;
     /** Set before the page loads: the shell could not open a file. */
     __assuranceForgeAgentsOpenFails?: boolean;
   }
@@ -97,7 +97,7 @@ function changeTool(what: string, tool: AgentTool['tool'], change: (found: Agent
   const refuse = window.__assuranceForgeAgentToolsRefuse;
   if (refuse) {
     window.__assuranceForgeAgentToolsRefuse = undefined;
-    // As Tauri rejects: with the command's own text.
+    // As Tauri rejects: with what the command answered.
     throw refuse;
   }
   window.__assuranceForgeAgentTools = (window.__assuranceForgeAgentTools ?? fakeTools()).map((each) => (each.tool === tool ? change(each) : each));

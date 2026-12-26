@@ -4,7 +4,7 @@
 //! answer with these.
 
 use crate::setup::{self, AgentFile, AgentServer};
-use crate::{Done, Found, Places, Refused, TOOLS, Tool};
+use crate::{Done, Found, Places, Refusal, Refused, TOOLS, Tool};
 use std::path::{Path, PathBuf};
 
 /// af-mcp beside this program, with the bundle and the plugin in
@@ -94,12 +94,12 @@ pub fn connect(
     server: Option<AgentServer>,
     tool: Tool,
     seen: Option<&str>,
-) -> Result<Done, String> {
+) -> Result<Done, Refusal> {
     with_tools(server, |places, af_mcp| {
         crate::connect(tool, places, af_mcp, seen)
     })
     .unwrap_or(Err(Refused::Nothing))
-    .map_err(|refused| refused.code().to_owned())
+    .map_err(Refusal::from)
 }
 
 /// Takes this program's af-mcp out of `tool`, as [`connect`] puts it in.
@@ -107,12 +107,12 @@ pub fn disconnect(
     server: Option<AgentServer>,
     tool: Tool,
     seen: Option<&str>,
-) -> Result<Done, String> {
+) -> Result<Done, Refusal> {
     with_tools(server, |places, af_mcp| {
         crate::disconnect(tool, places, af_mcp, seen)
     })
     .unwrap_or(Err(Refused::Nothing))
-    .map_err(|refused| refused.code().to_owned())
+    .map_err(Refusal::from)
 }
 
 /// Takes this program's af-mcp out of every tool that starts it, as the

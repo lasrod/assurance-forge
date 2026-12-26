@@ -41,7 +41,7 @@ pub(crate) fn connect_agent_tool(
     app: tauri::AppHandle,
     tool: af_connect::Tool,
     seen: Option<String>,
-) -> Result<af_connect::Done, String> {
+) -> Result<af_connect::Done, af_connect::Refusal> {
     shell::connect(this_agent_server(&app), tool, seen.as_deref())
 }
 
@@ -51,7 +51,7 @@ pub(crate) fn disconnect_agent_tool(
     app: tauri::AppHandle,
     tool: af_connect::Tool,
     seen: Option<String>,
-) -> Result<af_connect::Done, String> {
+) -> Result<af_connect::Done, af_connect::Refusal> {
     shell::disconnect(this_agent_server(&app), tool, seen.as_deref())
 }
 

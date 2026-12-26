@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 //
 // What a change of Claude Code's settings came to, said beside its tool where
-// the settings do not read afterwards (#1742): neither that it was done nor
-// that it was not, and where the old entry is, if one was kept.
+// it was not done (#1742): what is known and no more, and where the copy the
+// shell made is, not the one the question foresaw.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { AgentToolList } from './AgentTools';
-import type { AgentServer, AgentTool } from '../core/Core';
+import type { AgentServer, AgentTool, AgentToolRefusal } from '../core/Core';
 import { translate, type Language } from '../i18n/messages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,15 +25,17 @@ afterEach(() => {
   host.remove();
 });
 
-const COPY = '/home/u/.claude.json.before-assurance-forge-1';
+/** The copy the question names, and the one then made. */
+const FORESEEN = '/home/u/.claude.json.before-assurance-forge-1';
+const MADE = '/home/u/.claude.json.before-assurance-forge-2';
 const tool = (more: string[]): AgentTool =>
-  ({ tool: 'claudeCode', state: 'connected', args: [], settings: '/home/u/.claude.json', copy: COPY, runs: '/opt/af-mcp', entry: 'e1', more }) as AgentTool;
+  ({ tool: 'claudeCode', state: 'connected', args: [], settings: '/home/u/.claude.json', copy: FORESEEN, runs: '/opt/af-mcp', entry: 'e1', more }) as AgentTool;
 
-async function shown(more: string[], code: string, language: Language) {
+async function shown(more: string[], refusal: AgentToolRefusal | string, language: Language) {
   const asked: string[] = [];
   const refuse = async (which: string) => {
     asked.push(which);
-    throw code;
+    throw refusal;
   };
   await act(async () =>
     root.render(
@@ -52,21 +54,34 @@ async function shown(more: string[], code: string, language: Language) {
   return { asked, press, came: () => document.querySelector('[data-testid="agent-tool-came"]')!.textContent };
 }
 
-it.each([
-  ['en', 'it is not known whether the change was made'],
-  ['ja', '変更されたかどうかは不明です'],
-] as const)('settings that do not read afterwards are said so, in %s, with the copy only where there is one', async (language, words) => {
-  const without = await shown([], 'agent-tool-unread', language);
-  expect(without.asked).toEqual(['claudeCode']);
-  expect(without.came()).toContain(words);
-  expect(without.came()).not.toContain(COPY);
-});
+const UNKNOWN = { en: 'it is not known whether the change was made', ja: '変更されたかどうかは不明です' };
+const OTHER = { en: 'It was left as it is.', ja: 'そのサーバーは変更していません。' };
+const LOST = { en: 'the new one could not be added', ja: '新しいサーバーを追加できませんでした' };
+const OVER = { en: 'wrote its own settings over the change', ja: '自身の設定で変更を上書きしました' };
+const COPIED = { en: ` ${MADE}.`, ja: ` ${MADE} ` };
 
-it.each(['en', 'ja'] as const)('an address beside the program is asked about first, and the copy named, in %s', async (language) => {
-  const kept = await shown(['url'], 'agent-tool-unread-kept', language);
+const CODES = { 'agent-tool-unread': UNKNOWN, 'agent-tool-other': OTHER, 'agent-tool-not-kept': OVER, 'agent-tool-lost': LOST };
+const cases = (['en', 'ja'] as const).flatMap((language) => Object.entries(CODES).map(([code, words]) => ({ language, code, words })));
+
+it.each(cases)('$code says that alone, and the copy that was made, in $language', async ({ language, code, words }) => {
+  const kept = await shown(['url'], { code, copy: MADE }, language);
+  // An address beside the program goes with it: asked about first.
   expect(kept.asked).toEqual([]);
   expect(document.querySelector('[data-testid="agent-tool-more"]')!.textContent).toContain('url');
   await kept.press('agent-tool-confirm');
   expect(kept.asked).toEqual(['claudeCode']);
-  expect(kept.came()).toContain(COPY);
+  expect(kept.came()).toContain(COPIED[language]);
+  expect(kept.came()).not.toContain(FORESEEN);
+  for (const other of Object.values(CODES)) expect(kept.came()!.includes(other[language])).toBe(other === words);
+});
+
+it.each(cases.filter(({ code }) => code !== 'agent-tool-lost'))('$code names no copy where none was made, in $language', async ({ language, code, words }) => {
+  const without = await shown([], { code, copy: null }, language);
+  expect(without.asked).toEqual(['claudeCode']);
+  expect(without.came()).toContain(words[language]);
+  expect(without.came()).not.toContain('before-assurance-forge');
+});
+
+it('a command that failed otherwise is said not to be done', async () => {
+  expect((await shown([], 'core-poisoned', 'en')).came()).toBe('Not done. Try again.');
 });

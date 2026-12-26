@@ -415,6 +415,9 @@ fn what_the_line_shown_leaves_out_of_an_entry_is_named_without_its_value() {
         (r#""type":"s3cret""#, "type"),
         (r#""args":[{"key":"s3cret"}]"#, "args"),
         (r#""env":{"KEY":"s3cret"}"#, "env"),
+        // Empty, it is named too: it goes, and leaves a copy.
+        (r#""headers":{}"#, "headers"),
+        (r#""cwd":null"#, "cwd"),
     ] {
         let text = format!(r#"{{"mcpServers":{{"{NAME}":{{"command":"af-mcp",{rest}}}}}}}"#);
         let entry = entry(Tool::ClaudeCode, &text)

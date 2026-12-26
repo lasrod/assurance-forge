@@ -335,7 +335,13 @@ export type AgentTool = {
   | { state: 'package'; version: string | null; older: boolean; also: string | null }
 );
 
-/** The desktop's shell connects the AI tools; each change refused with a code. */
+/** What a change of an AI tool is refused with: its code, and the copy it left of what was there. */
+export interface AgentToolRefusal {
+  code: string;
+  copy: string | null;
+}
+
+/** The desktop's shell connects the AI tools; each change refused with an AgentToolRefusal. */
 export interface AgentTools {
   look(): Promise<AgentTool[]>;
   /** `seen` is the tool's `entry` as the user was shown it: refused where it is another by now. */

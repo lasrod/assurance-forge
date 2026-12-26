@@ -118,8 +118,9 @@ pub struct Done {
     pub copy: Option<String>,
 }
 
-/// Why it was not done. Nothing was changed, but where it says so.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Why it was not done. Nothing was changed, but where it says so. A path
+/// is that of the copy really made of what was there, and still there.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
     /// The tool is not there, or there is nothing of ours to change.
     Nothing,
@@ -129,35 +130,66 @@ pub enum Refused {
     Unreadable,
     /// The copy or the settings could not be written.
     Unwritten,
-    /// Claude Code's own command did not do it; an entry it took out was
-    /// put back.
+    /// Claude Code's own command did not do it: an entry that was there is
+    /// there still, or was put back.
     Command,
-    /// Connecting, Claude Code's own command took the entry out, and neither the new
-    /// one nor it could be put in, or it holds what may be a key and was not
-    /// put on a command line (#1742): what it held is in the copy.
-    Lost,
+    /// Connecting, Claude Code's own command took the entry out, and neither
+    /// the new one nor it could be put in, or it holds what may be a key and
+    /// was not put on a command line (#1742).
+    Lost(PathBuf),
     /// It was written, and the settings are something else again: the tool
     /// wrote its own over it.
-    NotKept,
-    /// Claude Code's settings could not be read after its commands ran: what
-    /// came of them is not known. `kept`: an entry that was there is in the
-    /// copy.
-    Unread { kept: bool },
+    NotKept(Option<PathBuf>),
+    /// Another entry than the old and the new one came to be there while
+    /// Claude Code's commands ran. It was left as it is.
+    Other(Option<PathBuf>),
+    /// Claude Code's settings could not be read after a command ran: what
+    /// came of it is not known, and nothing more was run.
+    Unread(Option<PathBuf>),
 }
 
 impl Refused {
     /// Its code, as the page words it.
-    pub fn code(self) -> &'static str {
+    pub fn code(&self) -> &'static str {
         match self {
             Self::Nothing => "agent-tool-nothing",
             Self::Changed => "agent-tool-changed",
             Self::Unreadable => "agent-tool-unreadable",
             Self::Unwritten => "agent-tool-unwritten",
             Self::Command => "agent-tool-command",
-            Self::Lost => "agent-tool-lost",
-            Self::NotKept => "agent-tool-not-kept",
-            Self::Unread { kept: true } => "agent-tool-unread-kept",
-            Self::Unread { kept: false } => "agent-tool-unread",
+            Self::Lost(_) => "agent-tool-lost",
+            Self::NotKept(_) => "agent-tool-not-kept",
+            Self::Other(_) => "agent-tool-other",
+            Self::Unread(_) => "agent-tool-unread",
+        }
+    }
+
+    /// The copy it left.
+    pub fn copy(&self) -> Option<&Path> {
+        match self {
+            Self::Lost(copy) => Some(copy),
+            Self::NotKept(copy) | Self::Other(copy) | Self::Unread(copy) => copy.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+/// A [`Refused`] as the page is given it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Refusal {
+    pub code: &'static str,
+    /// [`Refused::copy`], where the user finds what was there.
+    pub copy: Option<String>,
+}
+
+impl From<Refused> for Refusal {
+    fn from(refused: Refused) -> Self {
+        Self {
+            code: refused.code(),
+            copy: refused
+                .copy()
+                .map(|copy| copy.to_string_lossy().into_owned()),
         }
     }
 }
@@ -367,7 +399,7 @@ fn apply(
     // writes again: so it leaves no copy the user was not told of.
     let only_ours = program.is_none()
         && old.as_ref().is_some_and(|old| {
-            same_program(&old.command, af_mcp) && old.args.is_empty() && old.plain()
+            same_program(&old.command, af_mcp) && old.args.is_empty() && old.plain().is_some()
         });
     // A path that is not text would be written as another.
     let program = program
@@ -392,7 +424,7 @@ fn apply(
         _ => false,
     };
     if !as_asked {
-        return Err(Refused::NotKept);
+        return Err(Refused::NotKept(copy));
     }
     Ok(Done {
         now,
@@ -401,11 +433,12 @@ fn apply(
 }
 
 /// Claude Code's own commands, judged by what its settings then hold, not
-/// by what they answer. The entry that goes is kept in a file first; where
-/// the change did not come about it is put back, and that file goes; one
-/// that may hold a key is not put back, and its file stays
-/// ([`Entry::plain`]). The file stays too where the settings do not read
-/// afterwards: nothing more is done to what cannot be seen.
+/// by what they answer: they are read after each, and the next runs only
+/// where no entry is there. Where they do not read, or hold an entry that
+/// is neither the old nor the new one, nothing more is done. The entry that
+/// goes is kept in a file first, which goes again only where that entry is
+/// seen to be there; one that may hold a key is not put back
+/// ([`Entry::plain`]).
 fn claude_code(
     places: &Places,
     file: &Path,
@@ -419,48 +452,43 @@ fn claude_code(
         .filter(|_| keep)
         .map(|old| entry_kept(file, old))
         .transpose()?;
+    let read = || settled(file).map_err(|_| Refused::Unread(copy.clone()));
+    // Why it stops at `now`, an entry that should not be there.
+    let stopped = |now: &Entry| {
+        if !old.is_some_and(|old| now.same(old)) {
+            return Refused::Other(copy.clone());
+        }
+        if let Some(copy) = &copy {
+            let _ = std::fs::remove_file(copy);
+        }
+        Refused::Command
+    };
     if old.is_some() {
         run::remove(&claude, places);
+        if let Some(now) = read()? {
+            return Err(stopped(&now));
+        }
     }
-    if let Some(program) = program {
-        run::add(&claude, places, program, args);
-    }
-    let unread = |_| Refused::Unread {
-        kept: copy.is_some(),
-    };
-    let now = settled(file).map_err(unread)?;
-    let done = match (&now, program) {
-        (None, None) => true,
-        (Some(now), Some(program)) => now.command == program && now.args == args,
-        _ => false,
-    };
-    if done {
+    let Some(program) = program else {
         return Ok(copy);
+    };
+    run::add(&claude, places, program, args);
+    match read()? {
+        Some(now) if now.command == program && now.args == args => return Ok(copy),
+        Some(now) => return Err(stopped(&now)),
+        None => {}
     }
-    let Some(old) = old else {
+    // Connecting, what was there has its copy.
+    let (Some(old), Some(kept)) = (old, &copy) else {
         return Err(Refused::Command);
     };
-    let is_back = |now: &Option<Entry>| now.as_ref().is_some_and(|now| now.holds(old));
-    if !is_back(&now) {
-        // Disconnecting, the old one went as asked, and another is there.
-        if program.is_none() {
-            return Err(Refused::NotKept);
-        }
-        if !old.plain() {
-            return Err(Refused::Lost);
-        }
-        if now.is_some() {
-            run::remove(&claude, places);
-        }
-        run::add_json(&claude, places, &old.value);
-        if !is_back(&settled(file).map_err(unread)?) {
-            return Err(Refused::Lost);
+    if let Some(plain) = old.plain() {
+        run::add_json(&claude, places, &plain);
+        if let Some(now) = read()? {
+            return Err(stopped(&now));
         }
     }
-    if let Some(copy) = copy {
-        let _ = std::fs::remove_file(copy);
-    }
-    Err(Refused::Command)
+    Err(Refused::Lost(kept.clone()))
 }
 
 /// Claude Code's entry, read again for a moment while the file is being
@@ -481,6 +509,7 @@ fn settled(file: &Path) -> Result<Option<Entry>, Refused> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Entry {
     command: String,
+    /// None of them where one is not text: a part would mean another thing.
     args: Vec<String>,
     /// All it holds.
     value: Value,
@@ -494,50 +523,72 @@ impl Entry {
         format!("{:016x}", hasher.finish())
     }
 
-    /// [`Found::more`]: also what the entry's line does not show of its
-    /// program, arguments, address and type.
+    /// [`Found::more`]: every field that is not [`known`], an empty one too,
+    /// but for the address of a server that has no command, which is shown.
     fn more(&self) -> Vec<String> {
-        let empty = |value: &Value| match value {
-            Value::Null => true,
-            Value::Array(values) => values.is_empty(),
-            Value::Object(values) => values.is_empty(),
-            _ => false,
-        };
         self.value
             .as_object()
             .into_iter()
             .flatten()
             .filter(|(key, value)| {
-                let shown = match key.as_str() {
-                    "command" => true,
-                    "url" => self.value.get("command").is_none(),
-                    "args" => value
-                        .as_array()
-                        .is_some_and(|args| args.iter().all(Value::is_string)),
-                    "type" => *value == "stdio",
-                    _ => false,
-                };
-                !shown && !empty(value)
+                let shown = *key == "url" && self.value.get("command").is_none();
+                !shown && !known(key, value)
             })
             .map(|(key, _)| key.clone())
             .collect()
     }
 
-    /// Whether it is a program and its arguments and nothing else, in the
-    /// form Claude Code writes: what its tool puts on a command line itself
-    /// when it starts it. Anything else, an `env`, `headers`, an address or
-    /// a field not known here, can be a key.
-    fn plain(&self) -> bool {
-        self.value.get("command").is_some() && self.more().is_empty()
+    /// The entry again, where it is a program and its arguments and nothing
+    /// else: what Claude Code puts on a command line itself when it starts
+    /// it. None where it has any other field, an `env`, `headers`, an
+    /// address, or one not known here, empty or not: it can hold a key.
+    fn plain(&self) -> Option<Value> {
+        let fields = self.value.as_object()?;
+        if !fields.iter().all(|(key, value)| known(key, value)) {
+            return None;
+        }
+        let mut plain = json!({ "command": fields.get("command")?.as_str()? });
+        if let Some(args) = fields.get("args") {
+            plain["args"] = texts(args)?.into();
+        }
+        if fields.contains_key("type") {
+            plain["type"] = "stdio".into();
+        }
+        if fields.contains_key("env") {
+            plain["env"] = json!({});
+        }
+        Some(plain)
     }
 
-    /// Whether it has all that `other` has; Claude Code may add to it.
-    fn holds(&self, other: &Self) -> bool {
-        other.value.as_object().is_some_and(|other| {
-            other
-                .iter()
-                .all(|(key, value)| self.value.get(key) == Some(value))
-        })
+    /// Whether it is `other`, whole, but for what Claude Code writes where
+    /// there was nothing: `claude mcp add` a type of `stdio`, no arguments
+    /// and an empty `env`, `add-json` no arguments (seen with 2.1.322).
+    fn same(&self, other: &Self) -> bool {
+        let told = |entry: &Self| {
+            let mut value = entry.value.clone();
+            if let Some(fields) = value.as_object_mut() {
+                fields.retain(|key, value| match key.as_str() {
+                    "type" => *value != "stdio",
+                    "args" => *value != json!([]),
+                    "env" => *value != json!({}),
+                    _ => true,
+                });
+            }
+            value
+        };
+        told(self) == told(other)
+    }
+}
+
+/// Whether a field is one of a program and its arguments, as Claude Code
+/// writes them, the empty `env` of `claude mcp add` among them.
+fn known(key: &str, value: &Value) -> bool {
+    match key {
+        "command" => value.is_string(),
+        "args" => texts(value).is_some(),
+        "type" => *value == "stdio",
+        "env" => *value == json!({}),
+        _ => false,
     }
 }
 
@@ -566,6 +617,15 @@ fn line(program: &str, args: &[String]) -> String {
         .join(" ")
 }
 
+/// The texts of an array that holds nothing else.
+fn texts(value: &Value) -> Option<Vec<String>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|text| text.as_str().map(str::to_owned))
+        .collect()
+}
+
 fn json_entry(program: &str, args: &[String]) -> Value {
     let mut entry = json!({ "command": program });
     if !args.is_empty() {
@@ -590,13 +650,7 @@ fn entry(tool: Tool, text: &str) -> Result<Option<Entry>, Unexpected> {
         .and_then(Value::as_str)
         .ok_or(Unexpected)?
         .to_owned();
-    let args = value
-        .get("args")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|arg| arg.as_str().map(str::to_owned))
-        .collect();
+    let args = value.get("args").and_then(texts).unwrap_or_default();
     Ok(Some(Entry {
         command,
         args,
