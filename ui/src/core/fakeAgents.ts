@@ -7,7 +7,7 @@
 // web link's does (`AgentSide`): what the core answers or refuses is real.
 
 import type { AgentFiled, AgentNeed, AgentSaved, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentTool, AgentsLink, AgentsPairing } from './Core';
+import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentTool, AgentToolDone, AgentToolRefusal, AgentsLink, AgentsPairing } from './Core';
 import type { WorkerAgents } from './webAgents';
 
 /** What the core answered a scripted agent's call: its answer, or its refusal's code and arguments. */
@@ -71,8 +71,8 @@ declare global {
     __assuranceForgeAgentToolsAsked?: string[];
     /** The shell cannot say how the tools are set up. */
     __assuranceForgeAgentToolsUnread?: boolean;
-    /** The code the shell refuses the next change with. */
-    __assuranceForgeAgentToolsRefuse?: string;
+    /** What the shell refuses the next change with. */
+    __assuranceForgeAgentToolsRefuse?: AgentToolRefusal;
     /** Set before the page loads: the shell could not open a file. */
     __assuranceForgeAgentsOpenFails?: boolean;
   }
@@ -92,16 +92,26 @@ function fakeTools(): AgentTool[] {
 }
 
 /** `what` recorded, and `tool` changed as the shell would, unless the test has it refused. */
-function changeTool(what: string, tool: AgentTool['tool'], change: (found: AgentTool) => AgentTool) {
+function changeTool(what: string, tool: AgentTool['tool'], change: (found: AgentTool) => AgentTool): AgentToolDone {
+  const set = (to: typeof change) => {
+    window.__assuranceForgeAgentTools = (window.__assuranceForgeAgentTools ?? fakeTools()).map((each) => (each.tool === tool ? to(each) : each));
+  };
+  const copy = window.__assuranceForgeAgentTools?.find((each) => each.tool === tool)?.copy ?? null;
   (window.__assuranceForgeAgentToolsAsked ??= []).push(what);
   const refuse = window.__assuranceForgeAgentToolsRefuse;
   if (refuse) {
     window.__assuranceForgeAgentToolsRefuse = undefined;
-    // As Tauri rejects: with the command's own text.
+    // The old entry is gone then, and the new one is not there.
+    if (refuse.code === 'agent-tool-lost') set(gone);
+    // As Tauri rejects: with what the command answered.
     throw refuse;
   }
-  window.__assuranceForgeAgentTools = (window.__assuranceForgeAgentTools ?? fakeTools()).map((each) => (each.tool === tool ? change(each) : each));
+  set(change);
+  return { copy };
 }
+
+/** `found` with no entry of ours. */
+const gone = ({ tool, settings, copy, runs }: AgentTool): AgentTool => ({ tool, settings, copy, runs, entry: null, more: [], state: 'notConnected' });
 
 /** The stand-in, answering a scripted agent's calls on `core`, the core's worker, when it is given. */
 export function fakeAgents(core?: WorkerAgents): AgentsLink {
@@ -220,14 +230,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
         if (window.__assuranceForgeAgentToolsUnread) throw new Error('unread');
         return structuredClone((window.__assuranceForgeAgentTools ??= fakeTools()));
       },
-      connect: async (tool, seen) => {
+      connect: async (tool, seen) =>
         changeTool(`connect ${tool} ${seen ?? '-'}`, tool, (found) =>
           found.state === 'package' ? { ...found, also: null, entry: null } : { tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: 'ours', more: [], state: 'connected', args: [] },
-        );
-      },
-      disconnect: async (tool, seen) => {
-        changeTool(`disconnect ${tool} ${seen ?? '-'}`, tool, (found) => ({ tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: null, more: [], state: 'notConnected' }));
-      },
+        ),
+      disconnect: async (tool, seen) => changeTool(`disconnect ${tool} ${seen ?? '-'}`, tool, gone),
     },
     set: async (on, always) => {
       await slow('set');
@@ -250,9 +257,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     answer: async (id, answer, library) => {
       const ask = state.asks.find((each) => each.id === id);
       if (!ask) throw new Error('AF-MCP-011');
-      answers.set(id, answer);
       libraries.set(id, library);
-      state.asks = state.asks.filter((each) => each.id !== id);
+      // As the grants take it: any answer but for the session is for the client's others that wait too (#1735).
+      const answered = state.asks.filter((each) => each.id === id || (answer !== 'once' && each.client === ask.client && each.need === ask.need));
+      for (const each of answered) answers.set(each.id, answer);
+      state.asks = state.asks.filter((each) => !answered.includes(each));
       const asked = client(ask.client);
       if (answer !== 'notNow') {
         if (ask.need === 'read') {

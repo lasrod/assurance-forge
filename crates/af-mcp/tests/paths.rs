@@ -201,6 +201,35 @@ fn a_link_that_stays_inside_is_followed_on_every_path() {
     }
 }
 
+/// What an entry is comes from its folder's list (#1736), and for a link
+/// from what it leads to: a folder named as a case is searched and not
+/// listed, one linked too, and a case linked is listed and not searched.
+#[test]
+fn cases_tells_a_folder_from_a_case_whatever_its_name() {
+    let scratch = Scratch::new("named");
+    let folder = scratch.allowed.join("old.sacm");
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
+    let case = scratch.allowed.join("brake").join(CASE);
+    std::fs::copy(&case, folder.join("in.sacm")).unwrap_or_else(|error| panic!("setup: {error}"));
+    let linked = link_folder(&folder, &scratch.allowed.join("link.sacm"));
+    let file = link_file(&case, &scratch.allowed.join("one.sacm"));
+    let mut server = scratch.server();
+    let cases = answered(&mut server, "cases", json!({}));
+    let listed: Vec<String> = cases["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|path| path.replace('\\', "/"))
+        .collect();
+    let has = |end: &str| listed.iter().any(|path| path.ends_with(end));
+    assert!(has("/old.sacm/in.sacm"), "{listed:?}");
+    assert!(!has("/old.sacm"), "{listed:?}");
+    assert_eq!(has("/link.sacm/in.sacm"), linked, "{listed:?}");
+    assert!(!has("/link.sacm"), "{listed:?}");
+    assert_eq!(has("/one.sacm"), file, "{listed:?}");
+}
+
 /// A link out of the allowed folder, to `hop` beside it, is refused on
 /// every path, as before #1123: a case opened through a folder linked out,
 /// and the report written when the case's folder is made such a link since

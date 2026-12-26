@@ -85,6 +85,14 @@ const CASE_TOO_LARGE: &str = "SACM-SEC-003";
 /// The case file names `cases` lists: SACM's.
 const CASE_SUFFIXES: [&str; 4] = [".sacm.xmi", ".sacm.xml", ".sacm", ".xmi"];
 
+/// What an entry of a folder is, as the folder lists it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Entry {
+    File,
+    Folder,
+    Link,
+}
+
 /// The case open on a file, and the report beside it.
 struct OnFile {
     /// Resolved: inside an allowed folder.
@@ -428,6 +436,7 @@ impl Server {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
         let status = matches!(call, Call::Status);
+        let cited = matches!(call, Call::CitedFile(_));
         let message = self.message(name, arguments, client, at);
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match self.web.call(&message) {
@@ -444,6 +453,12 @@ impl Server {
                 .and_then(replied),
             Err(_) => return self.dispatch(name, arguments, call, client, at),
         };
+        // The page is asked, so that it lists the request as refused (DL10),
+        // but names no file: a location it gave would be read here, on the
+        // word of a page that cannot have asked its user (DL22).
+        if cited && answer.is_ok() {
+            return Err(Refusal::new(codes::BROWSER_CANNOT_READ_FILES, Vec::new()));
+        }
         answer.map(|answer| self.with_own_status(status, answer))
     }
 
@@ -857,18 +872,23 @@ impl Server {
         let Ok(entries) = std::fs::read_dir(resolved) else {
             return;
         };
-        // Each entry's name and whether it is a link, as the folder lists
-        // it: never followed to find out.
-        let mut entries: Vec<(std::ffi::OsString, bool)> = entries
+        // Each entry's name and what it is, as the folder lists it: never
+        // followed to find out, and not asked for one by one, which took
+        // most of the time in a large folder (#1736).
+        let mut entries: Vec<(std::ffi::OsString, Entry)> = entries
             .filter_map(Result::ok)
             .map(|entry| {
-                // What cannot be told is taken for a link, and checked.
-                let link = entry.file_type().map_or(true, |kind| kind.is_symlink());
-                (entry.file_name(), link)
+                let is = match entry.file_type() {
+                    Ok(kind) if kind.is_dir() => Entry::Folder,
+                    Ok(kind) if !kind.is_symlink() => Entry::File,
+                    // What cannot be told is taken for a link, and checked.
+                    _ => Entry::Link,
+                };
+                (entry.file_name(), is)
             })
             .collect();
         entries.sort();
-        for (entry, link) in entries {
+        for (entry, is) in entries {
             let path = folder.join(&entry);
             if cases.len() > CASES_MAX {
                 return;
@@ -882,15 +902,16 @@ impl Server {
             }
             // A link out of an allowed folder, or to another computer, is
             // not followed.
-            let here = if link {
+            let (here, folder) = if is == Entry::Link {
                 let Ok((_, here)) = self.resolve(&path, "") else {
                     continue;
                 };
-                here
+                let folder = here.is_dir();
+                (here, folder)
             } else {
-                resolved.join(&entry)
+                (resolved.join(&entry), is == Entry::Folder)
             };
-            if here.is_dir() {
+            if folder {
                 if depth + 1 < CASES_DEPTH {
                     self.walk(&path, &here, depth + 1, cases);
                 }

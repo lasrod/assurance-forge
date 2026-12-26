@@ -84,6 +84,7 @@ export async function saved(core: Core, runtime: Runtime): Promise<void> {
   const { name } = opened;
   await core.recovery.found(name);
   await core.recovery.restore();
+  await core.recovery.next?.();
   let revision = (await core.history()).revision;
   revision = after(await core.setText('G1', 'statement', 'Saved by either runtime: 安全 & <sound>.', 'en'), revision);
   await core.fileFinding('G1', ['CL.1'], 'Two claims. 二つの主張。', 'Split it.', 'Ana', AT);

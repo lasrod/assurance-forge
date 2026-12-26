@@ -225,6 +225,142 @@ test('Discard’s message stays exposed when a question opens frames after it (#
   }
 });
 
+/**
+ * Opens the sample from the welcome page of `page`, the browser's storage
+ * failing the first `reads` reads of the copy, as it may for a moment.
+ */
+async function openedFailing(page: Page, reads: number) {
+  await page.goto('/');
+  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeVisible();
+  await expect.poll(() => page.workers().some((each) => each.url().includes('wasm.worker'))).toBe(true);
+  const worker = page.workers().find((each) => each.url().includes('wasm.worker'))!;
+  // The recovery copy is read in the core's worker, whose storage is its own to break.
+  await worker.evaluate((failures) => {
+    let left = failures;
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (this: IDBObjectStore, key: IDBValidKey) {
+      if (this.name === 'copies' && left > 0) {
+        left -= 1;
+        throw new DOMException('Internal error.', 'UnknownError');
+      }
+      return get.call(this, key);
+    } as typeof get;
+  }, reads);
+  const bytes = await (await page.request.get(`/samples/${SAMPLE}`)).body();
+  await page.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: bytes });
+  await expect.poll(async () => (await hook(page))?.revision).toBeGreaterThanOrEqual(1);
+}
+
+test('a copy the storage does not give the first time is still offered (#1747)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await openedFailing(again, 1);
+  await expect(dialog(again)).toBeVisible();
+  await again.getByTestId('recovery-restore').click();
+  await expect(modified(again)).toBeVisible();
+});
+
+test('a copy that cannot be read is said and kept, and offered after what is changed meanwhile (#1747)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await openedFailing(again, 2);
+  await expect(status(again)).toHaveText(
+    'Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened.',
+  );
+  await expect(dialog(again)).toBeHidden();
+  expect(await copies(again)).toEqual([SAMPLE]);
+  await change(again);
+  await expect(status(again)).toHaveText('An unsaved copy from an earlier session was set aside in this browser. It is offered when the file is next opened.');
+  await again.close({ runBeforeUnload: false });
+
+  const last = await context.newPage();
+  await opened(last);
+  await expect(dialog(last)).toBeVisible();
+  await last.getByTestId('recovery-discard').click();
+  await expect(dialog(last)).toContainText('from an earlier session');
+  await last.getByTestId('recovery-restore').click();
+  await expect(modified(last)).toBeVisible();
+  // The session's copy from then on, and nothing more to offer once given up.
+  await expect.poll(() => copies(last)).toEqual([SAMPLE]);
+  await (await fileMenu(last)).getByRole('menuitem', { name: 'Close' }).click();
+  await last.getByTestId('unsaved-discard').click();
+  await opened(last);
+  await expect(dialog(last)).toBeHidden();
+});
+
+/** The copies set aside in the browser of `page`, after `change` of the two stores. */
+const setAside = (page: Page, change: { copy?: { name: string; copy: string }; aside?: { name: string; copy: string }; clear?: boolean } = {}) =>
+  page.evaluate(
+    (made) =>
+      new Promise<{ copy: string }[]>((resolve, reject) => {
+        const opening = indexedDB.open('assurance-forge-recovery');
+        opening.onupgradeneeded = () => {
+          opening.result.createObjectStore('copies', { keyPath: 'name' });
+          opening.result.createObjectStore('set-aside', { autoIncrement: true });
+        };
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const transaction = opening.result.transaction(['copies', 'set-aside'], 'readwrite');
+          const copies = transaction.objectStore('copies');
+          const aside = transaction.objectStore('set-aside');
+          if (made.clear) copies.clear();
+          if (made.copy) copies.put(made.copy);
+          if (made.aside) aside.add({ ...made.aside, setAsideAt: 1, earlier: true });
+          const all = aside.getAll();
+          transaction.oncomplete = () => {
+            opening.result.close();
+            resolve(all.result);
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    change,
+  );
+
+test('a copy set aside is restored without replacing one there by then, and stays (#1747)', async ({ page, context }) => {
+  // One this version reads: what a keep writes.
+  await opened(page);
+  await change(page);
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  const copy = await page.evaluate(
+    (name) =>
+      new Promise<string>((resolve) => {
+        const opening = indexedDB.open('assurance-forge-recovery');
+        opening.onsuccess = () => {
+          const kept = opening.result.transaction('copies').objectStore('copies').get(name);
+          kept.onsuccess = () => {
+            opening.result.close();
+            resolve(kept.result.copy);
+          };
+        };
+      }),
+    SAMPLE,
+  );
+  await page.close({ runBeforeUnload: false });
+  const again = await context.newPage();
+  await again.goto('/');
+  await setAside(again, { clear: true, aside: { name: SAMPLE, copy } });
+  await opened(again);
+  await expect(dialog(again)).toContainText('from an earlier session');
+  await setAside(again, { copy: { name: SAMPLE, copy: 'another tab’s' } });
+  await again.getByTestId('recovery-restore').click();
+  await expect(modified(again)).toBeVisible();
+  expect(await setAside(again)).toHaveLength(1);
+});
+
+test('a copy set aside that is damaged is said once, and kept (#1747)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeVisible();
+  // Its SACM is not SACM: no later version reads it either.
+  const damaged = JSON.stringify({ format: 'assurance-forge-recovery', version: 1, name: SAMPLE, base: '', writtenAt: 1, xmi: 'not SACM' });
+  expect(await setAside(page, { aside: { name: SAMPLE, copy: damaged } })).toHaveLength(1);
+  await opened(page);
+  await expect(status(page)).toContainText('was found but cannot be read, and was set aside.');
+  await expect(dialog(page)).toBeHidden();
+  await opened(page);
+  await expect(canvas(page)).toBeVisible();
+  await expect(status(page)).not.toContainText('cannot be read');
+  expect(await setAside(page)).toMatchObject([{ copy: damaged }]);
+});
+
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await opened(again);

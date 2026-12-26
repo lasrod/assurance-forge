@@ -1,22 +1,22 @@
 // The modules of the case, its contract modules and patterns, and its name.
 import { useCallback } from 'react';
-import type { Core, EditResult, ContractParticipants, ContractTable } from '../core/Core';
+import type { ContractParticipants, ContractTable } from '../core/Core';
 import type { DocumentState, EditShown, GlossaryAnswer } from './documentState';
 import type { Edits } from './edits';
 
-export function useModuleCommands({ coreRef, shown, edit, followingEdits }: Pick<Edits, 'coreRef' | 'shown' | 'edit' | 'followingEdits'>) {
+export function useModuleCommands({ coreRef, shown, edit }: Pick<Edits, 'coreRef' | 'shown' | 'edit'>) {
   /**
    * A change of a module from the Case Explorer (W57 to W59), with the
    * package it made and a refusal's code. The canvas keeps its view; the
    * selection stays if it is still drawn.
    */
   const moduleEdit = useCallback(
-    async (run: (on: Core) => Promise<EditResult>, onShown: EditShown, said: DocumentState): Promise<GlossaryAnswer> => {
+    async (run: Parameters<Edits['edit']>[0], onShown: EditShown, said: DocumentState): Promise<GlossaryAnswer> => {
       let element: string | null = null;
       let code: string | null = null;
       const outcome = await edit(
-        async (on) => {
-          const result = await run(on);
+        async (on, following) => {
+          const result = await run(on, following);
           if (result.result === 'applied') element = result.element;
           if (result.result === 'refused') code = result.code;
           return result;
@@ -87,9 +87,9 @@ export function useModuleCommands({ coreRef, shown, edit, followingEdits }: Pick
   const setCaseName = useCallback(
     (id: string, name: string, language: string, { written, retagged }: { written: string | null; retagged: boolean }, onShown: EditShown) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on) => on.setCaseName(id, name, language, await followingEdits(revision)), onShown, { kind: 'caseRenamed', name: name.trim(), language: written, retagged });
+      return moduleEdit(async (on, following) => on.setCaseName(id, name, language, await following(revision)), onShown, { kind: 'caseRenamed', name: name.trim(), language: written, retagged });
     },
-    [shown, moduleEdit, followingEdits],
+    [shown, moduleEdit],
   );
   /**
    * Removes the argument package `id`, named `name` in the status (W59), as
@@ -99,9 +99,9 @@ export function useModuleCommands({ coreRef, shown, edit, followingEdits }: Pick
   const removeModule = useCallback(
     (id: string, name: string, onShown: EditShown, contract = false) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name, contract });
+      return moduleEdit(async (on, following) => on.removeModule(id, await following(revision)), onShown, { kind: 'moduleRemoved', name, contract });
     },
-    [shown, moduleEdit, followingEdits],
+    [shown, moduleEdit],
   );
   /**
    * Removes the pattern package `id`, the copy of the pattern `name` (W82),
@@ -111,9 +111,9 @@ export function useModuleCommands({ coreRef, shown, edit, followingEdits }: Pick
   const removePattern = useCallback(
     (id: string, name: string, onShown: EditShown, language?: string | null) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on) => on.removePattern(id, await followingEdits(revision)), onShown, { kind: 'patternRemoved', name, language });
+      return moduleEdit(async (on, following) => on.removePattern(id, await following(revision)), onShown, { kind: 'patternRemoved', name, language });
     },
-    [shown, moduleEdit, followingEdits],
+    [shown, moduleEdit],
   );
   return {
     addModule,

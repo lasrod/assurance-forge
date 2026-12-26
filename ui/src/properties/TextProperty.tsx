@@ -7,7 +7,7 @@
 // invalid, with the reason under it, until it is changed (DATUM's
 // ChoiceField does the same; #1300). What the draft does is decided in textDraft.ts.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from '../design';
 import { showAtOnce, useKeptDraft } from './keptDraft';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextAnswer, type TextOutcome } from './textDraft';
@@ -138,6 +138,8 @@ interface Kept {
   /** Applied, with no answer yet that shows it; of the answer `at` (`of`), as a later one may have taken it back. */
   applied: string | null;
   at: unknown;
+  /** Whether the text is the user's, not one the field only followed. */
+  typed: boolean;
 }
 
 /** How a field's language is said, in the interface's language (DATUM's LanguageProps). */
@@ -205,17 +207,24 @@ export function TextProperty({
   // goes, or a draft just taken over, is in no render of it.
   const newest = useRef({ text: draft, refused, reason });
   newest.current = { text: draft, refused, reason };
+  // Whether what it shows is the user's: the element's text, followed or put
+  // back, is never sent as typed, also while a text sent before it is on its
+  // way and is the one that will stand (#1778).
+  const own = useRef(false);
+  const unsent = (text: string) =>
+    !own.current && text === value ? null : toSend(text, standing(pending(), applied.current, value), multiline);
 
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
   // A newer answer with the same text (`of`) is followed too, by its own rule.
+  // Before anything round it acts on the same answer: Move to German takes
+  // the field away, or the focus from it, as the text goes, and a field still
+  // holding the old text then would send it back as typed (#1778).
   const followed = useRef({ value, of });
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Just drawn, it shows its text or what it took over: nothing to follow.
     if (followed.current.value === value && followed.current.of === of) return;
     followed.current = { value, of };
-    // Read now: React may run the update later, when `base` is already the
-    // new text and the draft would look typed over.
     const from = base.current;
     const sent = pending();
     const done = applied.current;
@@ -223,7 +232,13 @@ export function TextProperty({
     // stand, over the answer of one sent before it, applied or on its way
     // (#1286). Any other text, an Undo's or another change's, is followed.
     const before = value === done || sending.current.some((each) => each.text === value);
-    setDraft((current) => (sent !== null && current === sent && before ? current : value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done)));
+    // Typed and not sent, it stays, also where it is the element's text
+    // before, typed back over a text on its way.
+    const { text: shownNow } = newest.current;
+    const typedOver = own.current && shownNow !== standing(sent, done, from);
+    const stays = typedOver || (sent !== null && shownNow === sent && before);
+    const text = stays ? shownNow : value !== from ? followValue(shownNow, from, sent, value, done) : followAnswer(shownNow, from, sent, value, done);
+    setDraft(text);
     base.current = value;
     applied.current = null;
     // The text refused is the element's now (a Redo, a proposal taken): there
@@ -234,6 +249,9 @@ export function TextProperty({
       setRefused(false);
       setReason(null);
     }
+    // Known at once: the field may go, or be left, before it is drawn so.
+    if (text !== newest.current.text) own.current = false;
+    newest.current = { ...newest.current, text };
   }, [value, of]);
   const latest = useRef(value);
   latest.current = value;
@@ -243,7 +261,7 @@ export function TextProperty({
     // Against the text as it will stand, not the one the answers still show:
     // a text on its way or applied is not sent again, and the text before
     // it, typed back, is.
-    const text = toSend(draft, standing(pending(), applied.current, value), multiline);
+    const text = unsent(draft);
     if (text === null) return;
     // A single line shows what is sent, without the space around it.
     if (!multiline) {
@@ -317,10 +335,9 @@ export function TextProperty({
     of: `${holds} ${value}`,
     draft: () => {
       const { text, refused, reason } = newest.current;
-      const unsent = toSend(text, standing(pending(), applied.current, value), multiline) !== null;
       const ahead = sending.current.length > 0 || (applied.current !== null && applied.current !== value);
-      if (readOnly || !(unsent || ahead)) return undefined;
-      return { text, refused, reason, sent: sending.current, applied: applied.current, at: of };
+      if (readOnly || !(ahead || unsent(text) !== null)) return undefined;
+      return { text, refused, reason, sent: sending.current, applied: applied.current, at: of, typed: own.current };
     },
     apply: (left) => {
       if (left.refused) return { now: left };
@@ -330,7 +347,7 @@ export function TextProperty({
       const sent = alone ? left.sent : sending.current;
       const last = sent.at(-1);
       if (!last) return undefined;
-      const now: Kept = { text: last.text, refused: false, reason: null, sent, applied: applied.current, at: of };
+      const now: Kept = { text: last.text, refused: false, reason: null, sent, applied: applied.current, at: of, typed: true };
       // Prose refused with no field to be marked in is marked in the next,
       // as a text refused with a reason is (#1300); a single line shows the
       // text sent before it, while that is on its way (#1286), else the
@@ -357,6 +374,7 @@ export function TextProperty({
       const dropped = !multiline && left.sent.some((each) => each.outcome === 'refused' && each.text === left.text);
       const text = dropped ? standing(pending(), done, value) : left.text;
       newest.current = { text, refused: left.refused, reason: left.reason };
+      own.current = left.typed;
       setDraft(text);
       setRefused(left.refused);
       setReason(left.reason);
@@ -367,16 +385,21 @@ export function TextProperty({
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     // While an input method is composing, Enter and Escape are its own.
     if (event.nativeEvent.isComposing) return;
+    // What it holds now, as a key just before may not be drawn yet.
+    const { text: draft, refused } = newest.current;
     if (event.key === 'Escape') {
       // The text as it stands: one applied or on its way, not an older answer's.
       const current = standing(pending(), applied.current, value);
       // Nothing to put back: the key goes on, to the panel (#861).
-      if (draft === current && !refused) return;
+      if (!refused && (draft === current || (!own.current && draft === value))) return;
       event.preventDefault();
       event.stopPropagation();
       // The focus stays in the field, so a screen reader still has it, and
       // the text is put back as an edit of the field's own (#861).
       putBack(event.currentTarget, current);
+      // Known at once: the field may be left, or go, before it is drawn so.
+      newest.current = { text: current, refused: false, reason: null };
+      own.current = false;
       setDraft(current);
       setRefused(false);
       setReason(null);
@@ -388,6 +411,7 @@ export function TextProperty({
 
   const onChange = (text: string) => {
     typed();
+    own.current = true;
     newest.current = { text, refused: false, reason: null };
     setDraft(text);
     setRefused(false);
@@ -412,8 +436,9 @@ export function TextProperty({
     'data-mono': mono ? '' : undefined,
     'data-testid': testId,
     // Refused prose was said so as it was sent: left, it is not sent again.
+    // What it holds now: a text just followed may not be drawn yet.
     onBlur: () => {
-      if (!refused) commit(draft);
+      if (!newest.current.refused) commit(newest.current.text);
     },
     onKeyDown,
   };

@@ -107,7 +107,8 @@ pub struct Ask {
     /// `A1`, `A2`, …: what the agent's refusal names.
     pub id: String,
     pub client: String,
-    /// The sessions it was handed to: **Once** is for them.
+    /// The session that asked, for which **Once** is (#1735); for
+    /// [`Need::MoreFindings`], each that did, its batch being the client's.
     pub sessions: Vec<String>,
     pub need: Need,
     pub outcome: Outcome,
@@ -262,16 +263,15 @@ impl Grants {
             Need::CitedFiles => codes::ASKED_TO_READ_FILES,
             Need::MoreFindings => codes::FINDINGS_BATCH,
         };
-        // One question per client and need: a session that asks while it
-        // waits is handed it too, and its answer is for each of them.
-        if let Some(waiting) = self
-            .asks
-            .iter_mut()
-            .find(|ask| ask.client == client && ask.need == need && ask.outcome == Outcome::Waiting)
-        {
-            if !waiting.sessions.iter().any(|given| given == session) {
-                waiting.sessions.push(session.to_owned());
-            }
+        // One question per session and need: handed to another session that
+        // asks while it waits, **Once** would let in one the user was not
+        // told of (#1735).
+        if let Some(waiting) = self.asks.iter().find(|ask| {
+            ask.client == client
+                && ask.need == need
+                && ask.outcome == Outcome::Waiting
+                && ask.sessions.iter().any(|given| given == session)
+        }) {
             return Err(Refusal::new(code, vec![waiting.id.clone()]));
         }
         self.last_ask += 1;
@@ -370,8 +370,10 @@ impl Grants {
         self.batches.entry(client.to_owned()).or_default().filed += 1;
     }
 
-    /// The user's `answer` to the ask `id`: **Once** is for the sessions it
-    /// was handed to. **Always** is for filing and **While this case is open**
+    /// The user's `answer` to the ask `id`: **Once** is for the session that
+    /// asked. Any other is for the client, so it answers the same question of
+    /// its other sessions too. Gives the asks answered, `id`'s first, for the
+    /// shell to log (SD13). **Always** is for filing and **While this case is open**
     /// for reading, saving and reading cited files; either other way is
     /// taken as for every session of the client while the case is open, so
     /// saving and reading cited files are never kept past the case (SG7,
@@ -380,14 +382,14 @@ impl Grants {
     /// # Errors
     ///
     /// AF-MCP-011 (`request`) for an ask there is not, or answered already.
-    pub fn answer(&mut self, id: &str, answer: Answer) -> Result<(), Refusal> {
+    pub fn answer(&mut self, id: &str, answer: Answer) -> Result<Vec<Ask>, Refusal> {
         self.answer_with_library(id, answer, false)
     }
 
     /// The user's `answer` to the ask `id`, as [`Grants::answer`], with
     /// `library` whether they included their pattern library (TP15, #900).
-    /// Only a question to read that is allowed gives it, for the same
-    /// sessions as the reading.
+    /// Only a question to read that is allowed gives it, for as long and as
+    /// many sessions as the reading.
     ///
     /// # Errors
     ///
@@ -397,7 +399,7 @@ impl Grants {
         id: &str,
         answer: Answer,
         library: bool,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Vec<Ask>, Refusal> {
         let ask = self
             .asks
             .iter_mut()
@@ -421,7 +423,7 @@ impl Grants {
             } else {
                 batch.until = Some(batch.filed + cap);
             }
-            return Ok(());
+            return Ok(vec![ask.clone()]);
         }
         let given: Vec<Grant> = match answer {
             Answer::Once => ask.sessions.iter().cloned().map(Grant::Session).collect(),
@@ -451,10 +453,20 @@ impl Grants {
             Need::Save => &mut self.save,
             Need::CitedFiles => &mut self.cited,
             // Answered above.
-            Need::MoreFindings => return Ok(()),
+            Need::MoreFindings => return Ok(vec![ask.clone()]),
         };
         grants.entry(ask.client.clone()).or_default().extend(given);
-        Ok(())
+        let mut answered = vec![ask.clone()];
+        if answer != Answer::Once {
+            let (client, need, outcome) = (ask.client.clone(), ask.need, ask.outcome);
+            for other in self.asks.iter_mut().filter(|other| {
+                other.client == client && other.need == need && other.outcome == Outcome::Waiting
+            }) {
+                other.outcome = outcome;
+                answered.push(other.clone());
+            }
+        }
+        Ok(answered)
     }
 
     /// How the ask `id` ended, told to `client` in `session` only if it

@@ -148,6 +148,7 @@ fn review_then(
                         revision,
                         review_revision,
                         recent::now() as f64,
+                        true,
                     ),
                     Err(_) => save_refused(SHELL_FAILED),
                 },
@@ -171,17 +172,17 @@ pub(crate) async fn save_review(
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
     let known = lock(&state)?.review_path().map(Path::to_owned);
-    let path = match known {
-        Some(path) => path,
+    let (path, chosen) = match known {
+        Some(path) => (path, false),
         None => {
             let beside = lock(&state)?.beside("json");
             match choose_path(&app, &window, beside, "review.json", ("Review", &["json"])) {
-                Some(path) => path,
+                Some(path) => (path, true),
                 None => return Ok(SaveResult::Cancelled),
             }
         }
     };
-    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at, chosen))
 }
 
 /// File ▸ Save Review As…: to a report the user names, beside the case by
@@ -205,7 +206,7 @@ pub(crate) async fn save_review_as(
     let Some(path) = choose_path(&app, &window, start, "review.json", ("Review", &["json"])) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at, true))
 }
 
 /// File ▸ Open Review…: a report the user chooses, in place of the review

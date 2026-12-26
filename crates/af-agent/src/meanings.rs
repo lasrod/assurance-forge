@@ -295,7 +295,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-014",
-        "Made again on the case as it is, one of the proposal's commands was refused or created a different number of elements.",
+        "Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more.",
     ),
     (
         "AF-REVIEW-015",
@@ -350,7 +350,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-031",
-        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
+        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements, change nothing, or set or remove a further description that is another now, or not known to be the same, at the place it names. The proposal is stale. The user may make it again, but for a further description that is refused with this code too: file another proposal on the case as it is now.",
     ),
     (
         "AF-REVIEW-032",
@@ -358,11 +358,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-033",
-        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal. Once that one is removed, the proposal is built on none, and the user may make it again on the case as it is.",
+        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal. Once that one is removed, the proposal is built on none, and the user may make it again on the case as it is, unless it names what that one made (AF-REVIEW-014) or a further description by its place (AF-REVIEW-031): then file it again.",
     ),
     (
         "AF-REVIEW-034",
-        "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again.",
+        "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again; it must be filed again if it names what the user took out of that one (AF-REVIEW-014) or a further description by its place (AF-REVIEW-031).",
     ),
     (
         "AF-REVIEW-041",
@@ -550,6 +550,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-015",
         "The desktop saved the case on the user's accept (Save when I accept a proposal) but not its review: another file is where its report goes beside the case. The user saves the review with File ▸ Save, which asks where.",
     ),
+    (
+        "AF-REPORT-016",
+        "The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….",
+    ),
+    (
+        "AF-REPORT-017",
+        "The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),
@@ -607,6 +615,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-SAVE-013",
         "The case is a GSN Metamodel file, open read-only: it is never saved over.",
+    ),
+    (
+        "AF-SAVE-015",
+        "The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As….",
     ),
     // GSN well-formedness (milestone 1).
     (

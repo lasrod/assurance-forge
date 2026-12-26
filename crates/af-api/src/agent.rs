@@ -3029,10 +3029,12 @@ impl Core {
                     .steps
                     .iter()
                     .flat_map(|step| step.created.iter().cloned())
+                    .filter(|id| !af_review::proposal::stands_in(id))
                     .collect(),
                 renamed: proposal
                     .renamed
                     .iter()
+                    .filter(|pair| !af_review::proposal::stands_in(&pair.is))
                     .map(|pair| af_agent::Renamed {
                         was: pair.was.clone(),
                         is: pair.is.clone(),

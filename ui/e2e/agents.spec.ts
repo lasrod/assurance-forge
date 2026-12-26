@@ -406,6 +406,29 @@ test('a question waiting behind the one answered is opened anew, and a second En
   expect(await answered(page, cited)).toBe('notNow');
 });
 
+// #1735: each session has its own question, the next looking as the last did
+// and its buttons in the same place.
+test('a double click lets in one session, and the other is asked for as another', async ({ page }) => {
+  await opened(page);
+  const first = await ask(page, 'Claude Code', 'read');
+  const second = await ask(page, 'Claude Code', 'read');
+  const question = page.getByRole('alertdialog');
+  await expect(question).toContainText('2 sessions of Claude Code are asking.');
+  const box = (await question.getByRole('button', { name: 'For this session' }).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await expect(question).toContainText('Another session of Claude Code is asking.');
+  // The second click of a double click, after the next question took the last one's place.
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  expect(await answered(page, first)).toBe('once');
+  expect(await answered(page, second)).toBeNull();
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'For this session' }).click();
+  expect(await answered(page, second)).toBe('once');
+  await expect(question).toHaveCount(0);
+});
+
 test('what an agent saves is said in the status bar', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);

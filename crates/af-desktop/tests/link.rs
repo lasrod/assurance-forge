@@ -1258,7 +1258,7 @@ fn a_grant_refused_is_logged() {
         .unwrap_or_else(PoisonError::into_inner)
         .keep_security_log_in(log.clone());
     let mut link = open.link();
-    // Two sessions ask while the question waits: each is answered, and
+    // Two sessions ask: Not now is for the client, so each is answered, and
     // each is logged.
     let (_, asked) = refused(call(&mut link, "s2", "review", json!({})));
     let _ = refused(call(&mut link, "s3", "review", json!({})));
@@ -1688,7 +1688,7 @@ fn the_agent_is_told_what_is_unsaved_and_when_the_desktop_saved_it() {
             .unwrap_or_else(|| panic!("a review"));
         let report = folder.join("prechecks.review.json");
         assert!(matches!(
-            desktop.save_review_to(&report, revision, review_revision, now() as f64),
+            desktop.save_review_to(&report, revision, review_revision, now() as f64, false),
             af_api::contract::SaveResult::Saved { .. }
         ));
     }

@@ -4,7 +4,7 @@
 
 use af_agent::grants::{Answer, Grants, LOGGED, Need, Outcome};
 
-fn code(result: Result<(), af_agent::Refusal>) -> (String, Vec<String>) {
+fn code<T>(result: Result<T, af_agent::Refusal>) -> (String, Vec<String>) {
     let refusal = result.err().unwrap_or_else(|| panic!("allowed"));
     (refusal.code, refusal.arguments)
 }
@@ -48,6 +48,81 @@ fn reading_is_asked_once_and_once_is_for_the_session_that_asked() {
     // An ask is told only to the client and sessions it was handed to.
     assert!(grants.outcome("A1", "Codex", "s1").is_err());
     assert!(grants.outcome("A1", "Claude Code", "s9").is_err());
+}
+
+/// #1735: a session that asks while another's question waits is not let in by
+/// the user's answer for that one session.
+#[test]
+fn for_this_session_is_for_the_one_that_asked_though_another_waits() {
+    for need in [Need::Read, Need::File, Need::Save, Need::CitedFiles] {
+        let mut grants = Grants::new([]);
+        assert_eq!(code(grants.check("Claude Code", "s1", need)).1, ["A1"]);
+        assert_eq!(code(grants.check("Claude Code", "s2", need)).1, ["A2"]);
+        // Asked again, each is named its own.
+        assert_eq!(code(grants.check("Claude Code", "s1", need)).1, ["A1"]);
+        assert_eq!(code(grants.check("Claude Code", "s2", need)).1, ["A2"]);
+        assert!(grants.outcome("A1", "Claude Code", "s2").is_err());
+        let answered = grants.answer("A1", Answer::Once).unwrap_or_default();
+        assert_eq!(ids(&answered), ["A1"], "{need:?}");
+        assert!(grants.check("Claude Code", "s1", need).is_ok());
+        assert_eq!(code(grants.check("Claude Code", "s2", need)).1, ["A2"]);
+    }
+}
+
+/// An answer for the client leaves no question of its other sessions behind
+/// that it has answered; one of another need or client waits on.
+#[test]
+fn an_answer_for_the_client_answers_its_other_sessions_questions() {
+    for (answer, outcome) in [
+        (Answer::WhileOpen, Outcome::Allowed),
+        (Answer::NotNow, Outcome::Refused),
+    ] {
+        let mut grants = Grants::new([]);
+        let _ = grants.check("Claude Code", "s1", Need::Read);
+        let _ = grants.check("Claude Code", "s2", Need::Read);
+        let _ = grants.check("Claude Code", "s2", Need::Save);
+        let _ = grants.check("Codex", "s3", Need::Read);
+        let answered = grants.answer("A2", answer).unwrap_or_default();
+        assert_eq!(ids(&answered), ["A2", "A1"]);
+        assert!(answered.iter().all(|ask| ask.outcome == outcome));
+        assert_eq!(
+            grants.outcome("A1", "Claude Code", "s1").ok(),
+            Some(outcome)
+        );
+        let waiting: Vec<_> = grants.waiting().map(|ask| ask.id.as_str()).collect();
+        assert_eq!(waiting, ["A3", "A4"]);
+    }
+}
+
+/// Always, which only filing has, answers its other sessions' too.
+#[test]
+fn always_answers_the_other_sessions_question_to_file() {
+    let mut grants = Grants::new([]);
+    let _ = grants.check("Claude Code", "s1", Need::File);
+    let _ = grants.check("Claude Code", "s2", Need::File);
+    let answered = grants.answer("A1", Answer::Always).unwrap_or_default();
+    assert_eq!(ids(&answered), ["A1", "A2"]);
+    assert_eq!(grants.waiting().count(), 0);
+    assert!(grants.check("Claude Code", "s2", Need::File).is_ok());
+}
+
+/// Not now is for the client: a session let in before is refused too.
+#[test]
+fn not_now_to_one_session_refuses_the_one_let_in_before() {
+    let mut grants = Grants::new([]);
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    let _ = grants.check("Claude Code", "s2", Need::Read);
+    assert!(grants.answer("A1", Answer::Once).is_ok());
+    assert!(grants.check("Claude Code", "s1", Need::Read).is_ok());
+    assert!(grants.answer("A2", Answer::NotNow).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::Read)).0,
+        "AF-MCP-005"
+    );
+}
+
+fn ids(asks: &[af_agent::grants::Ask]) -> Vec<&str> {
+    asks.iter().map(|ask| ask.id.as_str()).collect()
 }
 
 #[test]
@@ -144,11 +219,11 @@ fn always_withdrawn_asks_every_session_again_at_its_next_filing() {
     );
     assert_eq!(
         code(grants.check("Claude Code", "s2", Need::File)).1,
-        vec!["A4"]
+        vec!["A5"]
     );
     assert_eq!(
         code(grants.check("Claude Code", "s3", Need::File)).1,
-        vec!["A4"]
+        vec!["A6"]
     );
 
     // A name kept from an earlier run, never seen in this one.
@@ -182,39 +257,6 @@ fn each_clients_latest_requests_are_kept() {
 }
 
 #[test]
-fn a_question_waiting_is_handed_to_each_session_and_once_is_for_them_all() {
-    let mut grants = Grants::new([]);
-    assert_eq!(
-        code(grants.check("Claude Code", "s1", Need::Read)).1,
-        vec!["A1"]
-    );
-    // Another session asks while A1 waits: the same question, handed to it.
-    assert_eq!(
-        code(grants.check("Claude Code", "s2", Need::Read)).1,
-        vec!["A1"]
-    );
-    assert_eq!(grants.waiting().count(), 1);
-    assert_eq!(
-        grants.outcome("A1", "Claude Code", "s2").ok(),
-        Some(Outcome::Waiting)
-    );
-    assert!(grants.answer("A1", Answer::Once).is_ok());
-    // Told allowed, each is.
-    for session in ["s1", "s2"] {
-        assert_eq!(
-            grants.outcome("A1", "Claude Code", session).ok(),
-            Some(Outcome::Allowed)
-        );
-        assert!(grants.check("Claude Code", session, Need::Read).is_ok());
-    }
-    // One not handed it is asked.
-    assert_eq!(
-        code(grants.check("Claude Code", "s3", Need::Read)).0,
-        "AF-MCP-004"
-    );
-}
-
-#[test]
 fn the_library_is_read_only_when_the_user_included_it_with_reading() {
     let mut grants = Grants::new([]);
     // Reading alone: the case, not the library.
@@ -223,7 +265,7 @@ fn the_library_is_read_only_when_the_user_included_it_with_reading() {
     assert!(grants.reads("Claude Code", "s1"));
     assert!(!grants.reads_library("Claude Code", "s1"));
     assert!(!grants.shares_library("Claude Code"));
-    // Included with Once: for the sessions asked, as the reading is.
+    // Included with Once: for the session that asked, as the reading is.
     let _ = grants.check("Claude Code", "s2", Need::Read);
     assert!(grants.answer_with_library("A2", Answer::Once, true).is_ok());
     assert!(grants.reads_library("Claude Code", "s2"));
@@ -239,7 +281,7 @@ fn the_library_is_read_only_when_the_user_included_it_with_reading() {
     assert!(!grants.reads_library("Codex", "s3"));
     assert!(!grants.shares_library("Codex"));
     // Nor does a question to file.
-    let _ = grants.check("Claude Code", "s2", Need::File);
+    let _ = grants.check("Claude Code", "s1", Need::File);
     assert!(grants.answer_with_library("A4", Answer::Once, true).is_ok());
     assert!(!grants.reads_library("Claude Code", "s1"));
     // Stopped by the user: reading stays.
@@ -336,14 +378,9 @@ fn reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case() {
         code(grants.check("Claude Code", "s1", Need::CitedFiles)),
         ("AF-MCP-036".to_owned(), vec!["A2".to_owned()])
     );
-    // Asked once: another session asking meanwhile is handed the same.
-    assert_eq!(
-        code(grants.check("Claude Code", "s2", Need::CitedFiles)),
-        ("AF-MCP-036".to_owned(), vec!["A2".to_owned()])
-    );
+    // For this session.
     assert!(grants.answer("A2", Answer::Once).is_ok());
     assert!(grants.check("Claude Code", "s1", Need::CitedFiles).is_ok());
-    assert!(grants.check("Claude Code", "s2", Need::CitedFiles).is_ok());
     assert_eq!(
         code(grants.check("Claude Code", "s3", Need::CitedFiles)).1,
         vec!["A3"]

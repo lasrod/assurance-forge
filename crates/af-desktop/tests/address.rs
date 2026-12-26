@@ -2,8 +2,15 @@
 //! or `https` address as the parser writes it, that the open case holds.
 
 use af_api::Core;
-use af_desktop::address::{NOT_HELD, REFUSED, SOURCE, checked, checked_product, product};
+use af_desktop::address::{
+    CHANGELOG, NOT_HELD, REFUSED, SOURCE, changelog_links, checked, checked_product, links_of,
+    product,
+};
 use af_layout::Style;
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use tauri::test::{MockRuntime, mock_builder, mock_context};
+use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 
 fn opened() -> Core {
     let path = format!(
@@ -87,10 +94,19 @@ fn the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_sourc
     let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
     let licence = catalogue.document.license.url.clone();
     assert_eq!(product(), vec![licence.clone(), SOURCE.to_owned()]);
-    assert_eq!(checked_product(&licence), Ok(licence));
+    assert_eq!(checked_product(&licence, &BTreeSet::new()), Ok(licence));
     // Help ▸ About's link to the source (#1453, MB7).
-    assert_eq!(checked_product(SOURCE), Ok(SOURCE.to_owned()));
-    assert!(checked_product("https://github.com/lasrod/assurance-forge/issues").is_err());
+    assert_eq!(
+        checked_product(SOURCE, &BTreeSet::new()),
+        Ok(SOURCE.to_owned())
+    );
+    assert!(
+        checked_product(
+            "https://github.com/lasrod/assurance-forge/issues",
+            &BTreeSet::new()
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -115,7 +131,11 @@ fn an_address_off_the_products_list_is_refused_even_when_the_case_holds_it() {
         "javascript:alert(1)",
         "",
     ] {
-        assert_eq!(checked_product(address), Err(REFUSED), "{address:?}");
+        assert_eq!(
+            checked_product(address, &BTreeSet::new()),
+            Err(REFUSED),
+            "{address:?}"
+        );
     }
 }
 
@@ -123,12 +143,17 @@ fn an_address_off_the_products_list_is_refused_even_when_the_case_holds_it() {
 fn a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does() {
     let commit = "0123456789abcdef0123456789abcdef01234567";
     let page = |rest: &str| format!("{SOURCE}/blob/{rest}");
+    // Even a changelog that held each of them.
+    let holding = |address: &str| links_of(&changelog(&[address]));
     for address in [
         format!("{SOURCE}/issues/1577"),
         "https://github.com/lasrod/datum-ui/issues/339".to_owned(),
         page(&format!("{commit}/docs/user-guide/did-not-start.md")),
     ] {
-        assert_eq!(checked_product(&address), Ok(address.clone()));
+        assert_eq!(
+            checked_product(&address, &holding(&address)),
+            Ok(address.clone())
+        );
     }
     for address in [
         // What a script in the page could carry a case's text out with.
@@ -150,8 +175,98 @@ fn a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does() {
         page("main/docs/a.md"),
         page("0123/docs/a.md"),
     ] {
-        assert_eq!(checked_product(&address), Err(REFUSED), "{address:?}");
+        assert_eq!(
+            checked_product(&address, &holding(&address)),
+            Err(REFUSED),
+            "{address:?}"
+        );
     }
+}
+
+/// `/changelog.json` as the interface's build writes it, with `links`: the
+/// first in an entry's lead, the others in its text.
+fn changelog(links: &[&str]) -> Vec<u8> {
+    let link = |href: &&str| serde_json::json!({ "type": "link", "text": "#1", "href": href });
+    let (lead, rest) = links.split_at(1);
+    let mut entry: Vec<serde_json::Value> = rest.iter().map(link).collect();
+    entry.push(serde_json::json!({
+        "type": "strong", "parts": lead.iter().map(link).collect::<Vec<_>>()
+    }));
+    serde_json::json!({ "releases": [{
+        "version": "0.7.0", "date": "2026-12-25", "about": [],
+        "groups": [{ "name": "Fixed", "entries": [entry] }],
+    }] })
+    .to_string()
+    .into_bytes()
+}
+
+/// The interface built into an application: this changelog, where any.
+struct Interface(Option<Vec<u8>>);
+
+impl tauri::Assets<MockRuntime> for Interface {
+    fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
+        match key.as_ref() {
+            "/changelog.json" => self.0.as_deref().map(Cow::Borrowed),
+            // What Tauri answers with for a file that is not there.
+            "/index.html" => Some(Cow::Borrowed(b"<!doctype html>")),
+            _ => None,
+        }
+    }
+    fn iter(&self) -> Box<AssetsIter<'_>> {
+        Box::new(std::iter::empty())
+    }
+    fn csp_hashes(&self, _: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
+        Box::new(std::iter::empty())
+    }
+}
+
+#[test]
+fn only_the_links_of_the_changelog_the_application_ships_open() {
+    // #1741: a commit's 40 digits, a page's path and an issue's number can
+    // each spell a case's text, in the right shape.
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let spelt = "5468652062726162652066616c73206174203430";
+    let shipped = [
+        format!("{SOURCE}/issues/1577"),
+        "https://github.com/lasrod/datum-ui/issues/339".to_owned(),
+        format!("{SOURCE}/blob/{commit}/docs/user-guide/did-not-start.md"),
+    ];
+    let links = |interface: Interface| {
+        let app = mock_builder()
+            .build(mock_context(interface))
+            .unwrap_or_else(|error| panic!("setup: {error}"));
+        changelog_links(app.handle())
+    };
+    let known = links(Interface(Some(changelog(
+        &shipped.each_ref().map(String::as_str),
+    ))));
+    for address in &shipped {
+        assert_eq!(checked_product(address, &known), Ok(address.clone()));
+    }
+    for address in [
+        format!("{SOURCE}/issues/1578"),
+        "https://github.com/lasrod/datum-ui/issues/1577".to_owned(),
+        format!("{SOURCE}/blob/{spelt}/docs/user-guide/did-not-start.md"),
+        format!("{SOURCE}/blob/{commit}/docs/the-brake-fails-at-40.md"),
+    ] {
+        assert_eq!(checked_product(&address, &known), Err(REFUSED), "{address}");
+    }
+    // An interface with no changelog, or one that does not read, has none.
+    assert_eq!(links(Interface(None)), BTreeSet::new());
+    assert_eq!(links(Interface(Some(b"{".to_vec()))), BTreeSet::new());
+}
+
+#[test]
+fn the_interface_is_built_with_its_changelog_under_the_name_the_shell_reads() {
+    let source = |path: &str| {
+        let path = format!("{}/../../ui/{path}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"))
+    };
+    let made = format!("const changelogRead = () => made('{CHANGELOG}', () => changelog(");
+    assert!(source("vite.config.ts").contains(&made), "{made}");
+    // And it is what What's New… draws.
+    let read = format!("fetch(new URL('{CHANGELOG}', document.baseURI)");
+    assert!(source("src/shell/whatsNew.ts").contains(&read), "{read}");
 }
 
 /// A case whose one Goal's statement is `statement`.

@@ -591,7 +591,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'recoveryNotKept':
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'recoveryEarlierSetAside':
-      return { text: t('recoveryEarlierSetAside') };
+      return { text: t(state.inBrowser ? 'recoveryEarlierSetAsideInBrowser' : 'recoveryEarlierSetAside') };
     case 'result': {
       const result = state.result;
       // The counts come with the problem list, after the diagram (RS7).

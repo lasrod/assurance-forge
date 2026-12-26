@@ -95,6 +95,22 @@ describe('a keep refused while the file’s own copy is held open (#1116)', () =
   });
 });
 
+describe('what the status says of a storage that did not answer (#1747)', () => {
+  it('says that a copy, if there is one, is kept and offered at the next open', () => {
+    expect(unreadableSaid(['AF-RECOVER-010'], (key, values) => translate('en', key, values))).toBe(
+      'Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened.',
+    );
+    expect(unreadableSaid(['AF-RECOVER-010'], (key, values) => translate('ja', key, values))).toContain('コピーは残し');
+  });
+
+  it('says it with one set aside, when the others could not be listed (#1747)', () => {
+    expect(unreadableSaid(['AF-RECOVER-005', 'AF-RECOVER-010'], (key, values) => translate('en', key, values))).toBe(
+      'A copy of changes to this file was found but cannot be read, and was set aside. It is larger than Assurance Forge reads. ' +
+        'Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened.',
+    );
+  });
+});
+
 describe('what the status says of copies that cannot be read (R7, #1106)', () => {
   const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
   const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);

@@ -64,7 +64,7 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     (
         "open_product_address",
         "address",
-        "a web address, handed to the system's browser only when the parser reads it as http or https, written as the parser writes it, and it is on the fixed list of the product's own addresses the shell holds or has the exact shape of a changelog's link (`address::checked_product`); a path, a file, another scheme or any other address is refused",
+        "a web address, handed to the system's browser only when the parser reads it as http or https, written as the parser writes it, and it is on the fixed list of the product's own addresses the shell holds or is a link of the changelog built into it (`address::checked_product`); a path, a file, another scheme or any other address is refused",
     ),
     // Tickets: the page's number for an open it may cancel (RS8).
     ("open_dialog", "ticket", "the open's number, to cancel it"),

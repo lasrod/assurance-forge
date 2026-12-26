@@ -36,6 +36,7 @@ const NO_SINGULAR: Readonly<Record<string, string>> = {
   recoverySetAsideMany: 'Only of two copies or more: one is recoverySetAside.',
   recoveryNotReadMany: 'Only of two copies or more: one is recoveryNotRead.',
   agentsAllowMore: 'No noun follows the count: "Allow {count} more" is right for any count.',
+  agentsAskSessions: 'Only of two sessions or more: one has nothing said of it.',
 };
 
 describe('English counts agree in number (#780)', () => {

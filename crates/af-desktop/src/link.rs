@@ -182,13 +182,10 @@ impl Desktop {
         answer: af_agent::grants::Answer,
         library: bool,
     ) -> Result<(), af_agent::Refusal> {
-        let asked = self.agents.side.waiting(id).cloned();
-        self.agents.side.answer_ask(id, answer, library)?;
-        for entry in asked
-            .map(|ask| Entry::grant(&ask, answer, library))
-            .unwrap_or_default()
-        {
-            self.security.record(entry);
+        for ask in self.agents.side.answer_ask(id, answer, library)? {
+            for entry in Entry::grant(&ask, answer, library) {
+                self.security.record(entry);
+            }
         }
         Ok(())
     }

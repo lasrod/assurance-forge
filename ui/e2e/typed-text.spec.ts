@@ -134,27 +134,72 @@ async function openNext(page: Page) {
   await page.getByTestId('open-file').setInputFiles({ name: 'next.sacm.xmi', mimeType: 'application/xml', buffer });
 }
 
+const unsaved = (page: Page) => page.getByRole('alertdialog');
+
 const sent = (page: Page, from = 0) => page.evaluate((at) => (window.__assuranceForgeSent ?? []).slice(at).map((call) => call.method), from);
 
-test('text typed in one file is never applied to the file opened after it', async ({ page }) => {
+test('text typed in one file is asked about before the next opens, and never applied to that', async ({ page }) => {
   await selected(page, ENGLISH_ONLY, 'G1');
   await typeAtEnd(page, 'element-statement');
   await openNext(page);
+  await unsaved(page).getByRole('button', { name: 'Don’t save' }).click();
+  // Once: the text was sent before it was asked.
+  await expect(unsaved(page)).toHaveCount(0);
   await expect(page.getByText('next.sacm.xmi').first()).toBeVisible();
   await expect(page.getByTestId('element-statement')).toHaveCount(0);
   await pick(page, 'G1');
   await expect(page.getByTestId('element-statement')).not.toHaveValue(/DRAFT/);
-  // No text was sent to the core; opening the file made the revision.
-  expect(await sent(page)).not.toContain('setText');
+  const methods = await sent(page);
+  expect(methods.filter((method) => method === 'setText')).toHaveLength(1);
+  expect(methods.indexOf('setText')).toBeLessThan(methods.lastIndexOf('open'));
+});
+
+test('a file dropped while a text is typed asks about it, and Cancel keeps it', async ({ page }) => {
+  await selected(page, ENGLISH_ONLY, 'G1');
+  const text = await typeAtEnd(page, 'element-statement');
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['<x/>'], 'other.sacm'));
+    document.querySelector('.af-canvas-host')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('element-statement')).toHaveValue(text);
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('modified')).toHaveText('Case not saved');
+});
+
+test('text typed while the next file is still being read is asked about before that opens', async ({ page }) => {
+  let give = () => undefined as void;
+  const read = new Promise<void>((resolve) => (give = resolve));
+  await page.route(/assurance-forge-braking-example/, async (route) => {
+    await read;
+    await route.continue();
+  });
+  await selected(page, ENGLISH_ONLY, 'G1');
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Explore an example' }).click();
+  const text = await typeAtEnd(page, 'element-statement');
+  await expect(unsaved(page)).toHaveCount(0);
+  give();
+  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('element-statement')).toHaveValue(text);
+  // The case is as before: it can be edited, and the example chosen again.
+  await typeAtEnd(page, 'element-statement');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => revision(page)).toBe(3);
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Explore an example' }).click();
+  await unsaved(page).getByRole('button', { name: 'Don’t save' }).click();
+  await expect(page.getByText('assurance-forge-braking-example').first()).toBeVisible();
 });
 
 test('text typed is not applied to a file still being opened, which the core holds before the page shows it', async ({ page }) => {
   test.slow();
-  await selected(page, ENGLISH_ONLY, 'G1', 'en', '&slowOpen=600');
-  await typeAtEnd(page, 'element-statement');
+  await selected(page, ENGLISH_ONLY, 'G1', 'en', '&slowOpen=1200');
   const before = (await sent(page)).length;
   await openNext(page);
   await expect.poll(() => sent(page, before), { intervals: [10] }).toContain('open');
+  await typeAtEnd(page, 'element-statement');
   await resize(page, 640);
   await expect(page.getByTestId('element-statement')).toHaveCount(0);
   await expect(page.getByText('next.sacm.xmi').first()).toBeAttached({ timeout: wait(20_000) });

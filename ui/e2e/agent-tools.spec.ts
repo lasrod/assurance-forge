@@ -95,17 +95,21 @@ test('with the bundle and an entry, only the entry goes; and an older bundle is 
 
 test('a change that is refused is said beside its button, which stays', async ({ page }) => {
   const dialog = await opened(page, [{ ...codex, state: 'notConnected' }]);
-  await page.evaluate(() => void (window.__assuranceForgeAgentToolsRefuse = 'agent-tool-unwritten'));
+  await page.evaluate(() => void (window.__assuranceForgeAgentToolsRefuse = { code: 'agent-tool-unwritten', copy: null }));
   const connect = dialog.getByRole('button', { name: 'Connect Codex…' });
   await connect.click();
   await page.getByTestId('agent-tool-confirm').click();
   await expect(dialog.getByTestId('agent-tool-came')).toContainText(`Not done: ${codex.settings} could not be written.`);
   await expect(connect).toBeFocused();
-  // An older server lost on the way is said to be, with where its entry is.
-  await page.evaluate(() => void (window.__assuranceForgeAgentToolsRefuse = 'agent-tool-lost'));
-  await connect.click();
+});
+
+test('an older server lost as it is replaced is said to be, with where its entry is, and the tool is not connected', async ({ page }) => {
+  const dialog = await opened(page, [{ ...code, state: 'other', command: OLD, entry: 'w1', more: ['env'], copy: `${code.settings}.before-assurance-forge-1` }]);
+  await page.evaluate(() => void (window.__assuranceForgeAgentToolsRefuse = { code: 'agent-tool-lost', copy: '/the/copy-2' }));
+  await dialog.getByRole('button', { name: 'Replace the server in Claude Code…' }).click();
   await page.getByTestId('agent-tool-confirm').click();
-  await expect(dialog.getByTestId('agent-tool-came')).toContainText('The old entry is in');
+  expect(await asked(page)).toEqual(['connect claudeCode w1']);
+  await expect(dialog.getByTestId('agent-tool-came')).toContainText('The old entry is in /the/copy-2.');
   await expect(dialog.getByTestId('agent-tool-state')).toHaveText('Not connected');
 });
 
