@@ -204,6 +204,13 @@ jobs:
       - name: The actions' pinned commits
         if: success() || failure()
         run: python3 -I .github/scripts/action_pins.py
+      # And no action, tool a workflow installs, or package of the website's
+      # build is in its first week (#1712).
+      - name: No action or tool in its first week
+        if: success() || failure()
+        run: python3 -I .github/scripts/new_tools.py
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Nothing in the repository's files is hidden from a reader (RL8). -I: a
       # file beside the script cannot stand in for a module of Python's.
       - name: No hidden or look-alike characters
@@ -246,6 +253,8 @@ jobs:
           toolchain: nightly-2026-11-25
       - run: cargo install cargo-fuzz --locked --version 0.13.2
       - run: sh fuzz/seed.sh
+      - name: Only the versions locked
+        run: node ui/scripts/new-versions.mjs fuzz
       - name: The seeds (cargo test)
         working-directory: fuzz
         run: cargo test
@@ -295,6 +304,8 @@ jobs:
       - run: cargo install cargo-fuzz --locked --version 0.13.2
       # The workspace's Cargo.lock, and the seeds.
       - run: sh fuzz/seed.sh
+      - name: Only the versions locked
+        run: node ui/scripts/new-versions.mjs fuzz
       - name: Build the target
         working-directory: fuzz
         run: cargo fuzz build "$TARGET"

@@ -1,0 +1,297 @@
+"""No action, tool or Python package is taken in during its first week (#1712;
+DE1 and DE4 of docs/security/threat-model.md), as ui/scripts/new-versions.mjs
+asks of the libraries in the lockfiles.
+
+    python .github/scripts/new_tools.py
+
+What is read, and whose word is taken for its age:
+
+- An action: when GitHub published the version's release, and when GitHub first
+  made a check suite for the commit. A commit's own date is its author's to
+  write, so it is not asked. That the commit is the version's is action_pins.py's
+  to check.
+- A tool of taiki-e/install-action: the action, at its pinned commit, must have
+  the tool's very version with a SHA-256. The tool is then as old as the action.
+  A version the action does not know it would take from elsewhere, unchecked.
+- `cargo install --locked` of one version: crates.io's index.
+- A file of a GitHub release: when the release and the file were last published.
+- An image: named by its content (its digest) and listed in IMAGES.
+- requirements-docs.txt: when PyPI got each file whose hash is there.
+
+A step that fetches in another way is refused until it is read here, or named
+in NOT_READ with why. This finds what is overlooked, not what is hidden: whoever
+writes a workflow can fetch in ways not looked for. A version that repairs a
+vulnerability may be newer when .github/new-versions.json names it with its
+advisory: `action:owner/name@v1.2.3`, `tool:name@1.2.3` or `pypi:name@1.2.3`.
+
+Needs the network, and GH_TOKEN for GitHub's answers. Only names go out.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+# After Python's own folders: a file beside this one cannot stand in for a
+# module of Python's, which `python -I` is for.
+sys.path.append(str(Path(__file__).resolve().parent))
+
+from action_pins import ON_A_BRANCH, ROOT, WORKFLOWS, Pin, pins  # noqa: E402
+
+DAYS = 7
+EXCEPTIONS = ".github/new-versions.json"
+REQUIREMENTS = "requirements-docs.txt"
+INSTALLER = "taiki-e/install-action"
+
+# Steps that fetch and whose age is not read, each with why.
+KIT = "the website kit's test sites (#865)"
+NOT_READ = {
+    "pip install -r ui/kit-sites/mkdocs/requirements.txt": KIT,
+    "pip install -r ui/kit-sites/sphinx/requirements.txt": KIT,
+    "npm install --no-audit --no-fund": KIT,
+    "npx docusaurus build --out-dir build": KIT,
+    "npx antora --stacktrace antora-playbook.yml": KIT,
+    "npm install --prefix ui/kit-sites --no-audit --no-fund --no-save": KIT,
+    "npx --prefix ui/kit-sites playwright install --with-deps --only-shell chromium": KIT,
+    'curl -fsSL -o ui-bundle.zip "$ANTORA_UI_URL"': KIT,
+    'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"': "this project's own release",
+}
+
+# The images a step runs, by their very content, each with why it was taken:
+# a registry does not say when it was given one.
+IMAGES = {
+    "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c": "released 29 November 2026",
+}
+
+FETCHES = re.compile(
+    r"(?<![\w./-])(?:curl|wget|pip3?|pipx|uvx?|gem|npx|brew|choco|winget|iwr|Invoke-WebRequest|docker (?:run|pull)"
+    r"|cargo (?:install|binstall)|go install|npm (?:install|i|ci|exec)|pnpm (?:dlx|add)|gh release download)\s+\S"
+)
+VERSION = r"\d+\.\d+\.\d+"
+CARGO = re.compile(rf"cargo install (?P<name>[a-z0-9-]+) --locked --version (?P<version>{VERSION})")
+DOWNLOAD = re.compile(
+    r"curl -fsSL -o [\w.-]+ \"?https://github\.com/(?P<repository>[\w.-]+/[\w.-]+)/releases/download/(?P<tag>[\w.-]+)/(?P<file>[\w.-]+)\"?"
+)
+LOCAL = re.compile(r"curl (?:--[a-z-]+ (?:[\w/]+ )?)+http://127\.0\.0\.1:\d+/")
+IMAGE = re.compile(r"(?:timeout \d+ )?docker run (?:--?[a-z-]+ (?:[\w.:-]+ |\"[^\" ]+\" )?)+(?P<image>[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}) [^;&|]+(?:\|\| code=\$\?)?")
+APT = re.compile(r"sudo apt-get install -y --no-install-recommends [\w.\s-]+")
+TOOLS = re.compile(rf"(?P<indent> +)tool: (?P<tools>[a-z0-9-]+@{VERSION}(?:,[a-z0-9-]+@{VERSION})*)")
+REQUIREMENT = re.compile(r"(?P<name>[a-z0-9-]+)==(?P<version>[0-9][0-9a-z.]*) \\")
+HASH = re.compile(r"    --hash=sha256:(?P<hash>[0-9a-f]{64})(?P<more> \\)?")
+ADVISORY = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}|RUSTSEC-\d{4}-\d{4}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,}")
+
+
+def installed(text: str) -> tuple[set[tuple[str, str, str]], list[str]]:
+    """The tools a workflow has install-action install, `(commit, name,
+    version)`, and the uses of it that are written otherwise: `with:` and
+    `tool:` alone follow it, so nothing turns its checks off."""
+    lines = text.splitlines()
+    found, refused = set(), []
+    for at, line in enumerate(lines):
+        used = re.search(rf"{INSTALLER}@([0-9a-f]{{40}})", line)
+        if not used or line.lstrip().startswith("#"):
+            continue
+        rest = [*lines[at + 1 : at + 4], "", "", ""]
+        tool = TOOLS.fullmatch(rest[1])
+        after = len(rest[2]) - len(rest[2].lstrip())
+        if rest[0].strip() != "with:" or not tool or (rest[2].strip() and after >= len(tool["indent"])):
+            refused.append(f"line {at + 1}: {INSTALLER} takes `tool: name@1.2.3` and nothing else")
+            continue
+        found |= {(used[1], *one.split("@")) for one in tool["tools"].split(",")}
+    return found, refused
+
+
+def fetched(text: str) -> tuple[set[tuple[str, ...]], list[str]]:
+    """What a workflow's steps fetch: `("cargo", name, version)` and
+    `("release", repository, tag, file)`, and the lines not read."""
+    values: dict[str, set[str]] = {}
+    for name, value in re.findall(r"^ +([A-Z][A-Z0-9_]*): ([\w.-]+)$", text, re.MULTILINE):
+        values.setdefault(name, set()).add(value)
+
+    def value(name: re.Match) -> str:
+        known = values.get(name[1], set())
+        return next(iter(known)) if len(known) == 1 else name[0]
+
+    found, refused = set(), []
+    whole = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    for line in re.sub(r"\s*\\\n\s*", " ", whole).splitlines():
+        if not FETCHES.search(line):
+            continue
+        line = re.sub(r"^(?:- )?run: ", "", line.strip())
+        step = re.sub(r"\$\{(\w+)\}", value, line)
+        if one := CARGO.fullmatch(step):
+            found.add(("cargo", one["name"], one["version"]))
+        elif one := DOWNLOAD.fullmatch(step):
+            found.add(("release", one["repository"], one["tag"], one["file"]))
+        elif (one := IMAGE.fullmatch(step)) and one["image"] in IMAGES:
+            continue
+        elif step != f"pip install --require-hashes -r {REQUIREMENTS}" and line not in NOT_READ and not LOCAL.fullmatch(step) and not APT.fullmatch(step):
+            refused.append(line)
+    return found, refused
+
+
+def requirements(text: str) -> dict[tuple[str, str], set[str]]:
+    """Each package of requirements-docs.txt with the hashes of its files."""
+    found: dict[tuple[str, str], set[str]] = {}
+    current, open_ = None, False
+    for line in text.splitlines():
+        if not open_ and re.fullmatch(r"\s*(?:#.*)?", line):
+            continue
+        if not open_ and (one := REQUIREMENT.fullmatch(line)) and (one["name"], one["version"]) not in found:
+            current, open_ = found.setdefault((one["name"], one["version"]), set()), True
+        elif open_ and (one := HASH.fullmatch(line)):
+            current.add(one["hash"])
+            open_ = bool(one["more"])
+        else:
+            raise ValueError(f"{REQUIREMENTS}: a line not written as uv writes it: {line}")
+    if not found or open_:
+        raise ValueError(f"{REQUIREMENTS} has no packages, or ends within one")
+    return found
+
+
+def too_new(times: list, now: datetime) -> str | None:
+    """Why what was published at `times` may not be taken yet, or None."""
+    if not times:
+        return "nobody says when it was published"
+    for one in times:
+        if not isinstance(one, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", one):
+            return "nobody says when it was published"
+        age = now - datetime.strptime(one[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        if age < timedelta(0):
+            return f"published at a time still to come, {one}"
+        if age < timedelta(days=DAYS):
+            return f"published {one}, {age / timedelta(days=1):.1f} days ago: wait until it is {DAYS} days old"
+    return None
+
+
+def exceptions(text: str) -> set[str]:
+    """What may be new, of what this script reads. new-versions.mjs reads the
+    same file, refuses a line of another form, and minds the libraries."""
+    listed = set()
+    for one in json.loads(text):
+        if re.match(r"action:|tool:|pypi:", one["version"]):
+            if not ADVISORY.fullmatch(one["repairs"]):
+                raise ValueError(f"{EXCEPTIONS}: not an advisory: {one['repairs']}")
+            listed.add(one["version"])
+    return listed
+
+
+def ask(url: str, missing_is_none: bool = False):
+    """What a server answers, asked three times at most: JSON, or a list of it
+    for the index's lines."""
+    headers = {"User-Agent": "new-tools-check"}
+    # GitHub's token goes to GitHub alone.
+    if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as answer:
+                text = answer.read().decode("utf-8")
+            return [json.loads(line) for line in text.splitlines()] if "index.crates.io" in url else json.loads(text)
+        except urllib.error.HTTPError as error:
+            if error.code == 404 and missing_is_none:
+                return None
+            if error.code in (401, 404) or attempt == 2:
+                raise RuntimeError(f"{url} answered {error.code}") from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            if attempt == 2:
+                raise RuntimeError(f"{url}: {error}") from error
+        time.sleep(3 * (attempt + 1))
+
+
+API = "https://api.github.com/repos"
+
+
+def action_times(pin: Pin, ask=ask) -> list:
+    repository, commit, version = pin
+    suites = ask(f"{API}/{repository}/commits/{commit}/check-suites?per_page=100")["check_suites"]
+    times = [min((one["created_at"] for one in suites), default=None)]
+    if repository not in ON_A_BRANCH:
+        times.append(ask(f"{API}/{repository}/releases/tags/{version}")["published_at"])
+    return times
+
+
+def cargo_times(name: str, version: str, ask=ask) -> list:
+    # crates.io's index keeps a name of four letters or more so.
+    if len(name) < 4:
+        raise ValueError(f"{name}: a name this short is not read")
+    return [one.get("pubtime") for one in ask(f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}") if one["vers"] == version]
+
+
+def release_times(repository: str, tag: str, file: str, ask=ask) -> list:
+    release = ask(f"{API}/{repository}/releases/tags/{tag}")
+    files = [one["updated_at"] for one in release["assets"] if one["name"] == file]
+    if len(files) != 1:
+        raise ValueError(f"release {tag} of {repository} has no file {file}")
+    return [release["published_at"], *files]
+
+
+def python_times(name: str, version: str, hashes: set[str], ask=ask) -> list:
+    files = {one["digests"]["sha256"]: one["upload_time_iso_8601"] for one in ask(f"https://pypi.org/pypi/{name}/{version}/json")["urls"]}
+    if strange := hashes - files.keys():
+        raise ValueError(f"PyPI has no file with the hash {min(strange)}")
+    return [files[one] for one in hashes]
+
+
+def not_known(commit: str, name: str, version: str, ask=ask) -> str | None:
+    """Why install-action, at a commit, would not check a tool, or None."""
+    manifest = ask(f"https://raw.githubusercontent.com/{INSTALLER}/{commit}/manifests/{name}.json", missing_is_none=True)
+    files = [one for one in ((manifest or {}).get(version) or {}).values() if isinstance(one, dict)]
+    if not files or not all(re.fullmatch(r"[0-9a-f]{64}", one.get("hash") or "") for one in files):
+        return f"{INSTALLER} at its pinned commit has no checksum for it"
+    return None
+
+
+def main() -> int:
+    now = datetime.now(timezone.utc)
+    wrong, work = [], {}
+    for path in sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]):
+        text = path.read_text(encoding="utf-8")
+        for pin in pins(text)[0]:  # what it refuses, action_pins.py says
+            work[f"action:{pin[0]}@{pin[2]}", pin[1]] = lambda pin=pin: too_new(action_times(pin), now)
+        tools, refused = installed(text)
+        wrong += [f"{path.name}, {line}" for line in refused]
+        for commit, name, version in tools:
+            work[f"tool:{name}@{version}", commit] = lambda one=(commit, name, version): not_known(*one)
+        steps, refused = fetched(text)
+        wrong += [f"{path.name}: fetches in a way {Path(__file__).name} does not read: {line}" for line in refused]
+        for kind, *one in steps:
+            times = cargo_times if kind == "cargo" else release_times
+            work[f"tool:{one[0]}@{one[1]}", *one] = lambda times=times, one=tuple(one): too_new(times(*one), now)
+    if not work:
+        wrong.append("no action read")
+    for (name, version), hashes in requirements((ROOT / REQUIREMENTS).read_text(encoding="utf-8")).items():
+        work[f"pypi:{name}@{version}", ""] = lambda one=(name, version, hashes): too_new(python_times(*one), now)
+
+    allowed = exceptions((ROOT / EXCEPTIONS).read_text(encoding="utf-8"))
+    needed = set()
+
+    def judge(entry):
+        try:
+            return entry[1]()
+        except Exception as error:  # an answer of another form is no proof of age
+            return f"not known: {type(error).__name__}: {error}"
+
+    with ThreadPoolExecutor(8) as several:
+        for (label, *_), said in zip(work, several.map(judge, work.items())):
+            if said and label in allowed and "days ago" in said:
+                needed.add(label)
+            elif said:
+                wrong.append(f"{label}: {said}")
+    for label in sorted(allowed - needed):
+        print(f"{label}: may leave {EXCEPTIONS}, it is old enough or not used")
+    repaired = f", but {len(needed)} that repair a vulnerability" if needed else ""
+    print("\n".join(sorted(wrong)) or f"{len(work)} actions, tools and Python packages, each published {DAYS} days ago or more{repaired}")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

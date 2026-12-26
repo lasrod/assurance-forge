@@ -35,6 +35,19 @@ the check says so.
 node ui/scripts/new-versions.mjs
 ```
 
+The same holds for a workflow's actions and tools and for the website's Python
+packages. The check asks GitHub, crates.io and PyPI; `GH_TOKEN` is any token of
+GitHub's:
+
+```bash
+GH_TOKEN=$(gh auth token) python .github/scripts/new_tools.py
+```
+
+`requirements-docs.txt` is made again with the command at its head, the date
+after `--exclude-newer` being seven days ago. The crates only the fuzz targets
+need are in `fuzz/own.lock`, written by hand from the `fuzz/Cargo.lock` that
+Cargo makes after `sh fuzz/seed.sh`.
+
 ## Characters and files that are not text
 
 A character that is not shown or looks like another is written as an escape
