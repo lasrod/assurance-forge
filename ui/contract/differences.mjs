@@ -8,9 +8,9 @@ const both = (names, web, desktop) => Object.fromEntries(names.map((name) => [na
 export const MEMBERS = {
   // The desktop has files and the system's dialogs; a page has a file input and downloads.
   ...both(['openDialog', 'openReviewDialog', 'openChangesDialog', 'pickPatternFile', 'saveAs', 'saveReviewAs', 'library.addFolder'], 'null', 'function'),
-  // A folder it may read: the report beside the case, a file the case cites, a copy set aside.
+  // A folder it may read: the report beside the case, a file the case cites.
   reviewBeside: { web: 'null', desktop: 'object' },
-  ...both(['reviewBeside.exists', 'reviewBeside.open', 'recovery.next'], undefined, 'function'),
+  ...both(['reviewBeside.exists', 'reviewBeside.open'], undefined, 'function'),
   readLinkedFile: { web: 'null', desktop: 'function' },
   // Save on accept writes the file with no question, which a page cannot (SG9).
   ...both(['acceptProposalSaving', 'acceptChainSaving'], 'null', 'function'),
