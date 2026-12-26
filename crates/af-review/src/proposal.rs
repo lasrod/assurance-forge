@@ -1865,6 +1865,14 @@ impl Review {
         let direct = self.made_on_other(id, steps, opened, built);
         let mut held = !direct.is_empty();
         self.held_built_on_only(id, Some(&direct), PROPOSAL_AFTER_EDITED, true);
+        for built_on_it in &direct {
+            let then = built.iter().find(|(filed, _)| filed == built_on_it);
+            self.forget_made(
+                built_on_it,
+                then.map_or(opened, |(_, then)| then.as_slice()),
+                steps,
+            );
+        }
         for (filed, then) in built {
             if then.as_slice() == steps {
                 continue;
@@ -1883,9 +1891,34 @@ impl Review {
                 PROPOSAL_AFTER_EDITED,
                 true,
             );
+            self.forget_made(filed, then, steps);
             held = true;
         }
         held
+    }
+
+    /// Proposal `id`, made on what the commands `then` of the one it is
+    /// built on left, and those built on it, name by no id of the case what
+    /// those commands made and `steps`, that one's now, no longer do
+    /// (#1749): another may have made an element with that id since.
+    fn forget_made(&mut self, id: &str, then: &[Step], steps: &[Step]) {
+        let made = |steps: &[Step]| -> Vec<String> {
+            let created = steps.iter().flat_map(|step| &step.created);
+            created.cloned().collect()
+        };
+        let still: HashSet<String> = made(steps).into_iter().collect();
+        let mut gone: HashMap<String, String> = HashMap::new();
+        for made in made(then).into_iter().filter(|made| !still.contains(made)) {
+            let other = self.unnamed_like(&made, gone.values());
+            gone.insert(made, other);
+        }
+        let Some(proposal) = self.proposals.iter_mut().find(|each| each.id == id) else {
+            return;
+        };
+        for step in &mut proposal.steps {
+            step.command = step.command.with_ids(&gone);
+        }
+        self.carry_ids(Some((id.to_owned(), gone)), &[]);
     }
 
     /// The open proposal `id`, whose commands are `steps`, is dropped as it
@@ -2020,6 +2053,7 @@ impl Review {
             }
         };
         let proposal = &self.proposals[index];
+        names_gone(id, &proposal.steps)?;
         let (made, records) = Session::replayed_each(base.clone(), 0, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
         // The identifiers its elements had, from the case it was last made
@@ -2119,10 +2153,12 @@ impl Review {
                 .leaves(&after, case, language)
                 .ok()
                 .and_then(|mut left| left.pop().map(|(_, document)| document));
-            let made = base.as_ref().map(|base| {
-                Session::replayed_given(base.clone(), 0, &proposal.steps, language, &ids)
-            });
             let this = proposal.id.clone();
+            let made = base.as_ref().map(|base| {
+                names_gone(&this, &proposal.steps)?;
+                Session::replayed_given(base.clone(), 0, &proposal.steps, language, &ids)
+                    .map_err(|replayed| not_made(&this, &replayed))
+            });
             let proposal = &mut self.proposals[index];
             match made {
                 Some(Ok((made, records))) => {
@@ -2151,8 +2187,7 @@ impl Review {
                     // edited itself, takes them as they are now (SF6).
                     carried.insert(this, own);
                 }
-                Some(Err(replayed)) => {
-                    let refusal = not_made(&this, &replayed);
+                Some(Err(refusal)) => {
                     proposal.held = Some(Held {
                         code: refusal.code.to_owned(),
                         arguments: refusal.arguments,
@@ -2235,18 +2270,21 @@ impl Review {
         }
     }
 
-    /// An id in the form of `id` that no proposal's commands name or
-    /// created, nor `taken` holds.
+    /// What stands in place of `id`, an element that is made no more or has
+    /// no id of its own yet: `id` marked ([`GONE`]), so that it is the id of
+    /// nothing in the case, now or later, nor of a reserved one (#1749); and
+    /// another than any proposal's commands name or created, or `taken`
+    /// holds.
     fn unnamed_like<'a>(&self, id: &str, taken: impl Iterator<Item = &'a String>) -> String {
         let mut named: HashSet<String> = taken.cloned().collect();
         for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
             named.extend(step.command.ids());
             named.extend(step.created.iter().cloned());
         }
-        let stem = id.trim_end_matches(|each: char| each.is_ascii_digit());
-        let mut number = named.len();
+        let stem = id.split_once(GONE).map_or(id, |(stem, _)| stem);
+        let mut number = 1;
         loop {
-            let other = format!("{stem}{number}");
+            let other = format!("{stem}{GONE}{number}");
             if !named.contains(&other) {
                 return other;
             }
@@ -2369,6 +2407,27 @@ impl Review {
             .position(|proposal| proposal.id == id)
             .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![id.to_owned()]))
     }
+}
+
+/// The mark in what stands for an element that is made no more, as
+/// `claim_5!gone1` ([`Review::unnamed_like`]): an id is an `NCName`, which
+/// holds no `!`, so libSACM gives and takes none with it.
+const GONE: &str = "!gone";
+
+/// Refused, as a command that cannot be made is, when one of `steps` names
+/// an element that is made no more ([`GONE`]), whatever a file may hold
+/// (#1749): by proposal `id`, and the command's place. One of its own is
+/// given its id by the command that makes it.
+fn names_gone(id: &str, steps: &[Step]) -> Result<(), Refusal> {
+    let mut made: HashSet<&str> = HashSet::new();
+    for (index, step) in steps.iter().enumerate() {
+        let gone = |named: &String| named.contains(GONE) && !made.contains(named.as_str());
+        if step.command.ids().iter().any(gone) {
+            return Err(not_made(id, &Replayed { index, error: None }));
+        }
+        made.extend(step.created.iter().map(String::as_str));
+    }
+    Ok(())
 }
 
 /// Refused when `proposal` is accepted or rejected.

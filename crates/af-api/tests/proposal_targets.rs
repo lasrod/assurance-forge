@@ -1,0 +1,273 @@
+//! A proposal changes what it was made to change, or nothing: the element
+//! it names is never another once the proposal it is built on is removed
+//! or edited (#1749), nor the description another one of the node (#1750),
+//! and a line's description the user edited since is not written over
+//! (#1751). Each goes the way an agent and the user go it.
+
+use af_agent::{Answer, Request};
+use af_api::contract::{
+    EditResult, ElementKind, OpenResult, ProposalState, ReviewProposal, ReviewResult, TextField,
+};
+use af_api::{AgentContext, Core};
+use af_layout::Style;
+use serde_json::{Value, json};
+
+const AT: f64 = 1_764_000_000_000.0;
+
+fn opened(name: &str) -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/{name}.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    opened_from(&std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}")))
+}
+
+fn opened_from(bytes: &[u8]) -> Core {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+fn context() -> AgentContext<'static> {
+    AgentContext {
+        answerer: "app-1",
+        case: "case.sacm.xmi",
+        client: Some("Claude Code"),
+        session: "s1",
+        at: AT,
+        mode: af_agent::modes::APPLICATION,
+    }
+}
+
+/// An agent's proposal of `commands`, built on `after` if given: its id and
+/// the first id its first command created, empty for none.
+fn propose(core: &mut Core, commands: &Value, after: Option<&str>) -> (String, String) {
+    let state = match core.answer(Request::CaseOverview, context()) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    };
+    let commands = commands
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|command| command.as_object().cloned())
+        .map(af_agent::ProposedCommand)
+        .collect();
+    let asked = af_agent::ProposeRequest {
+        commands,
+        answers: None,
+        state,
+        preview: Some(false),
+        reviewer: None,
+        after: after.map(str::to_owned),
+        new_pattern: None,
+        why: None,
+    };
+    match core.answer(Request::Propose(asked), context()) {
+        Ok(Answer::Proposed(proposed)) => (
+            proposed.proposal.expect("filed"),
+            proposed.created[0].first().cloned().unwrap_or_default(),
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A Goal under `parent` that says `text`.
+fn goal(parent: &str, text: &str) -> Value {
+    json!([
+        { "command": "add", "parent": parent, "kind": "Goal", "package": null, "as": "g" },
+        { "command": "setText", "element": "$g", "field": "Statement", "text": text, "language": "en" }
+    ])
+}
+
+fn says(element: &str, text: &str) -> Value {
+    json!([{ "command": "setText", "element": element, "field": "Statement", "text": text,
+        "language": "en" }])
+}
+
+fn done(result: EditResult) -> Vec<String> {
+    match result {
+        EditResult::Applied { created, .. } => created,
+        EditResult::Refused { code } => panic!("refused: {code}"),
+        _ => Vec::new(),
+    }
+}
+
+fn of(core: &Core, id: &str) -> ReviewProposal {
+    core.review()
+        .and_then(|review| review.proposals.into_iter().find(|each| each.id == id))
+        .unwrap_or_else(|| panic!("no {id}"))
+}
+
+fn held(core: &Core, id: &str) -> (String, Vec<String>) {
+    let proposal = of(core, id);
+    assert_eq!(proposal.state, ProposalState::Stale, "{proposal:?}");
+    let held = proposal.held.expect("why it is stale");
+    (held.code, held.arguments)
+}
+
+/// Make again is refused, with its code and arguments, and the proposal
+/// stays one that cannot be accepted.
+fn not_made(core: &mut Core, id: &str) -> (String, Vec<String>) {
+    let refused = match core.remake_proposal(id, AT) {
+        ReviewResult::Refused { code, arguments } => (code, arguments),
+        other => panic!("made again: {other:?}"),
+    };
+    let accepted = core.accept_proposal(id, None, None, AT);
+    assert!(
+        matches!(accepted, EditResult::Refused { .. }),
+        "{accepted:?}"
+    );
+    refused
+}
+
+fn made_again(core: &mut Core, id: &str) {
+    let made = core.remake_proposal(id, AT);
+    assert!(matches!(made, ReviewResult::Done { .. }), "{made:?}");
+}
+
+fn statement(core: &Core, id: &str) -> Option<String> {
+    core.element(id).and_then(|element| element.statement)
+}
+
+/// The user's own Goals under G3, `many` of them, each saying its number.
+fn own_goals(core: &mut Core, many: usize) -> Vec<String> {
+    (0..many)
+        .map(|number| {
+            let made = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+            done(core.set_text(&made[0], TextField::Statement, &format!("Own {number}.")));
+            made[0].clone()
+        })
+        .collect()
+}
+
+fn started(core: &mut Core) -> String {
+    match core.start_proposal(None, None, AT) {
+        EditResult::Shown {
+            proposal: Some(id), ..
+        } => id,
+        other => panic!("{other:?}"),
+    }
+}
+
+// ----- #1749 -----
+
+#[test]
+fn issue_1749_built_on_one_removed_it_never_names_an_element_of_the_case() {
+    let mut core = opened("prechecks");
+    let own = own_goals(&mut core, 12);
+    let (first, made) = propose(&mut core, &goal("G3", "The first's."), None);
+    let (second, _) = propose(&mut core, &says(&made, "Reworded."), Some(&first));
+    let (third, _) = propose(&mut core, &goal(&made, "Under it."), Some(&second));
+    done(core.remove_proposal(&first, AT));
+    assert_eq!(
+        held(&core, &second),
+        (
+            "AF-REVIEW-033".to_owned(),
+            vec![second.clone(), first.clone()]
+        )
+    );
+    // Nothing they name is in the case, nor becomes so.
+    let later = own_goals(&mut core, 12);
+    for proposal in [&second, &third] {
+        let named = of(&core, proposal).changes[0].elements[0].id.clone();
+        assert!(core.element(&named).is_none(), "{proposal} names {named}");
+    }
+    assert_eq!(not_made(&mut core, &second).0, "AF-REVIEW-014");
+    assert_eq!(not_made(&mut core, &third).0, "AF-REVIEW-033");
+    for goals in [own, later] {
+        for (number, each) in goals.iter().enumerate() {
+            assert_eq!(
+                statement(&core, each).as_deref(),
+                Some(format!("Own {number}.").as_str())
+            );
+        }
+    }
+    // The report keeps the proposal, and is read back.
+    let json = match core.write_review("case.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    let mut read = opened("prechecks");
+    let opened = read.open_review(json.as_bytes(), AT);
+    assert!(
+        !matches!(opened, af_api::contract::ReviewOpened::Refused { .. }),
+        "{opened:?}"
+    );
+}
+
+/// The same where the one it is built on stays, or is dropped as it changes
+/// nothing, but no longer makes the element: the user took its add back.
+#[test]
+fn issue_1749_built_on_what_the_user_took_back_it_never_names_what_another_made() {
+    for dropped in [true, false] {
+        let mut core = opened("prechecks");
+        let (another, same) = propose(&mut core, &goal("G3", "Another's."), None);
+        let open = started(&mut core);
+        let made = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+        assert_eq!(made[0], same, "setup: both make the same id");
+        let (built, _) = propose(&mut core, &says(&same, "Reworded."), Some(&open));
+        done(core.undo());
+        if !dropped {
+            done(core.set_text("G1", TextField::Statement, "Something else."));
+        }
+        done(core.close_proposal(AT));
+        assert_eq!(held(&core, &built).0, "AF-REVIEW-034");
+        done(core.accept_proposal(&another, None, None, AT));
+        assert_eq!(statement(&core, &same).as_deref(), Some("Another's."));
+        not_made(&mut core, &built);
+    }
+}
+
+/// What a stale one makes itself has no id of the case either, while it
+/// waits to be made again under other ids: an agent told of it would write
+/// under another element.
+#[test]
+fn issue_1749_what_a_stale_one_makes_is_said_by_no_id_of_the_case() {
+    let mut core = opened("prechecks");
+    own_goals(&mut core, 12);
+    let (another, same) = propose(&mut core, &goal("G3", "Another's."), None);
+    let (first, made) = propose(&mut core, &goal("G3", "The first's."), None);
+    assert_eq!(made, same, "setup: both make the same id");
+    let (second, _) = propose(&mut core, &goal(&made, "Under the first's."), Some(&first));
+    done(core.open_proposal(&first));
+    done(core.set_text(&made, TextField::Statement, "Edited."));
+    done(core.close_proposal(AT));
+    assert_eq!(held(&core, &second).0, "AF-REVIEW-034");
+    // The first's Goal gets the id the second gives its own.
+    done(core.accept_proposal(&another, None, None, AT));
+    let said = of(&core, &second).changes[0].created[0].clone();
+    assert!(core.element(&said).is_none(), "{said} is in the case");
+    made_again(&mut core, &second);
+    done(core.accept_chain(&[first, second.clone()], &[None, None], None, AT));
+    let now = of(&core, &second).changes[0].created[0].clone();
+    assert_eq!(
+        statement(&core, &now).as_deref(),
+        Some("Under the first's.")
+    );
+}
+
+/// Not even in a file that holds an element by the very mark, which is no
+/// id a file may give.
+#[test]
+fn issue_1749_what_is_made_no_more_is_no_element_whatever_the_file_holds() {
+    let marked = "claim_1!gone1";
+    let xmi = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup")
+    .replace(r#"xmi:id="G4""#, &format!(r#"xmi:id="{marked}""#))
+    .replace(r#""G4""#, &format!(r#""{marked}""#));
+    let mut core = opened_from(xmi.as_bytes());
+    let had = statement(&core, marked).expect("setup: the element is read");
+    let (first, made) = propose(&mut core, &goal("G3", "The first's."), None);
+    assert_eq!(made, "claim_1", "setup");
+    let (second, _) = propose(&mut core, &says(&made, "Reworded."), Some(&first));
+    done(core.remove_proposal(&first, AT));
+    not_made(&mut core, &second);
+    assert_eq!(statement(&core, marked), Some(had));
+}
