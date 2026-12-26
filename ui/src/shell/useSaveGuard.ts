@@ -38,8 +38,8 @@ export function useSaveGuard({
   doc: Pick<CaseDocument, 'save' | 'settledHistory'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
-  // (plan decision S8): `guard` runs `then` at once, or once the user has
-  // saved or chosen not to.
+  // (plan decision S8): `guardSettled` runs `then` at once, or once the user
+  // has saved or chosen not to.
   const modifiedNow = useRef(modified);
   modifiedNow.current = modified;
   const [unsaved, setUnsaved] = useState<(() => void) | null>(null);
@@ -111,16 +111,16 @@ export function useSaveGuard({
       );
     held.reduceRight<() => void>((after, work) => () => setUnsavedView({ work, then: after }), restNow)();
   }, [settledHistory]);
-  const guard = useCallback((then: (asked: Asked) => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
-  // `guard`, once the edits on their way are answered: a text field left by
-  // the click that asked has sent its text, and is asked about.
+  // Asked of the core, once the edits on their way are applied: a text field
+  // left by the click that asked has sent its text, and is asked about, as an
+  // edit not drawn yet is (#1744). What the page last heard is asked about
+  // only where the core does not answer.
   const guardSettled = useCallback(
-    (then: (asked: Asked) => void) =>
-      void settledHistory().then(
-        (past) => (past ? ask(past.modified, past.reviewModified, then) : guard(then)),
-        () => guard(then),
-      ),
-    [ask, guard, settledHistory],
+    (then: (asked: Asked) => void) => {
+      const heard = () => ask(modifiedNow.current, findingsNow.current, then);
+      void settledHistory().then((past) => (past ? ask(past.modified, past.reviewModified, then) : heard()), heard);
+    },
+    [ask, settledHistory],
   );
   const { save: saveWith } = doc;
   // SF8: the browser knows no folders, so a save rewrites no reference: once
@@ -157,7 +157,6 @@ export function useSaveGuard({
   const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
   return {
     guardSettled,
-    guard,
     saveWith,
     linkedGate,
     save,

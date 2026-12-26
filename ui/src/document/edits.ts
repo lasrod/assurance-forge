@@ -17,7 +17,7 @@ export interface Edits {
   /** The request of the last open: an answer asked before it is of another file. */
   latest: RefObject<number>;
   outlineRef: RefObject<OutlineRow[]>;
-  /** The edits not yet answered. */
+  /** The edits not yet shown, or refused. */
   inflight: RefObject<Set<Promise<TextOutcome>>>;
   setState: Dispatch<SetStateAction<DocumentState>>;
   setReviewStale: Dispatch<SetStateAction<boolean>>;

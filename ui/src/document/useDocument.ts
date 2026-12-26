@@ -149,6 +149,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The revision on screen, or null. A relayout (language, text size) shows a
   // diagram only of that revision, and only a newer layout of it.
   const shown = useRef<number | null>(null);
+  // The revision the last edit put on screen, as `shown` holds it: for what
+  // follows from the history of a revision once it is the one on screen.
+  const [reached, setReached] = useState<number | null>(null);
   /**
    * The edits applied lately: the revision on screen when each was sent, and
    * the one it made. A command asked at a revision these alone have moved on
@@ -161,6 +164,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // is on its way, and reads its picture again once shown, so a language or
   // text size chosen meanwhile is not lost.
   const missed = useRef(false);
+  /**
+   * The newest revision an edit of the page's made in the core: ahead of the
+   * one on screen while its diagram waits, for a slow layout or the Japanese
+   * faces (#1744). Null while no edit was made of the file open.
+   */
+  const applied = useRef<number | null>(null);
   const showRelayout = useCallback((next: DiagramAt | null) => {
     if (next && shown.current !== null && next.revision > shown.current) missed.current = true;
     setDiagram((current) => newerDiagram(current, next, shown.current));
@@ -176,7 +185,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const clear = useCallback(() => {
     shown.current = null;
     coreAhead.current.clear();
+    applied.current = null;
     followed.current = [];
+    setReached(null);
     setDiagram(null);
     setOutline(null);
     setPackages([]);
@@ -838,14 +849,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [core, show],
   );
 
+  /** The edits not yet shown, or refused. */
+  const inflight = useRef(new Set<Promise<TextOutcome>>());
+  /** Of those, the ones the core has not yet answered: what a question or a save waits for (#1744). */
+  const applying = useRef(new Set<Promise<TextOutcome>>());
+  /** The revision the core holds once the edits asked are applied: the one on screen, or an edit's not drawn yet. */
+  const revisionApplied = useCallback((): number | null => (shown.current === null ? null : Math.max(shown.current, applied.current ?? 0)), []);
   /**
-   * Runs a command and shows what it gave: the new revision's diagram, trees
-   * and history, with `onShown` told in the same update so the view follows
-   * before it is painted. A refusal changes nothing and says why. `about` is
+   * Runs a command and shows what it gave: the new revision's diagram and
+   * trees, with `onShown` told in the same update so the view follows before
+   * it is painted. Its history is taken on its own, as soon as it is
+   * answered: the case is changed, and not saved, whatever becomes of its
+   * diagram (#1744). A refusal changes nothing and says why. `about` is
    * the kind of node an add was asked for, which a refusal names. Answers
    * what the core made of it.
    */
-  const inflight = useRef(new Set<Promise<TextOutcome>>());
   const runEdit = useCallback(
     async (
       run: (on: Core) => Promise<EditResult>,
@@ -907,21 +925,31 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // A proposal opened or closed (PP3) shows another case: read again as
       // after an edit, with nothing added to select.
       const added = result.result === 'applied' ? result.element : null;
+      const historyRead = on.history();
+      historyRead.then(
+        (past) => {
+          // Never over a later edit's.
+          if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
+        },
+        () => undefined,
+      );
       let answers;
       try {
         answers = await Promise.all([
           on.diagram(),
           on.outline(),
           on.packages(),
-          on.history(),
           added ? on.element(added) : Promise.resolve(null),
+          historyRead,
         ]);
       } catch (error) {
         // The core made the change but its new picture could not be read. The
         // revision on screen follows the core all the same, so the next menu
-        // and relayout are taken as current and bring the picture back.
-        if (request === latest.current) {
+        // and relayout are taken as current and bring the picture back. Not
+        // when a later edit is shown already, as an Undo of this one is.
+        if (request === latest.current && shown.current !== null && shown.current <= result.revision) {
           shown.current = result.revision;
+          setReached(result.revision);
           if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
           setState(relayoutFailed(error));
           readProblems(on, request);
@@ -929,13 +957,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         sayTheSave();
         return 'applied';
       }
-      const [next, rows, held, past, details] = answers;
+      const [next, rows, held, details] = answers;
       // Another file was opened meanwhile, or a later command is on its way.
       if (request !== latest.current || !next || next.revision !== result.revision) {
         sayTheSave();
         return 'applied';
       }
       shown.current = result.revision;
+      setReached(result.revision);
       if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
       readProblems(on, request);
       onShown(diagramRef.current, next, anchor, added);
@@ -943,7 +972,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setDiagram((current) => newerDiagram(current, next, shown.current));
       if (rows && rows.revision === shown.current) setOutline(rows);
       setPackages(held);
-      setHistory(past);
       if (missed.current) {
         missed.current = false;
         void Promise.all([on.diagram(), on.outline()]).then(
@@ -981,15 +1009,27 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [showRelayout, readProblems, refreshRecent, setOutline],
   );
   /**
-   * `runEdit`, kept among the edits in flight until it is answered: a save
-   * waits for them, so a text applied just before it (a field left by
-   * Ctrl+S) is in what is saved.
+   * `runEdit`, kept among the edits in flight until it is shown, and among
+   * those being applied until the core has answered: a save waits for the
+   * latter, so a text applied just before it (a field left by Ctrl+S) is in
+   * what is saved, and not for a diagram, which may never come (#1744).
    */
   const edit = useCallback(
-    (...args: Parameters<typeof runEdit>): Promise<TextOutcome> => {
-      const running = runEdit(...args);
+    (run: Parameters<typeof runEdit>[0], ...rest: Parameters<typeof runEdit> extends [unknown, ...infer Rest] ? Rest : never): Promise<TextOutcome> => {
+      const request = latest.current;
+      let answered: (outcome: TextOutcome) => void = () => undefined;
+      const application = new Promise<TextOutcome>((resolve) => (answered = resolve));
+      applying.current.add(application);
+      void application.then(() => applying.current.delete(application));
+      const running = runEdit(async (on) => {
+        const result = await run(on);
+        if ('revision' in result && request === latest.current) applied.current = Math.max(applied.current ?? 0, result.revision);
+        answered(result.result === 'refused' ? 'refused' : 'applied');
+        return result;
+      }, ...rest);
       inflight.current.add(running);
-      void running.finally(() => inflight.current.delete(running));
+      // One that never reached the core, or that it did not answer.
+      void running.then(answered, () => answered('refused')).finally(() => inflight.current.delete(running));
       return running;
     },
     [runEdit],
@@ -1017,14 +1057,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     return shown.current ?? revision;
   }, []);
   /**
-   * The history once the edits on their way are answered: whether the case
+   * The history once the edits on their way are applied, drawn or not
+   * (#1744): whether the case
    * and its review have changes not saved, as a question before replacing
    * the case must know it. The last answer shown can be older: a field left
    * by the click that asked sends its text just before. Null when nothing is
    * open or the core did not answer.
    */
   const settledHistory = useCallback(async (): Promise<History | null> => {
-    await Promise.allSettled([...inflight.current]);
+    await Promise.allSettled([...applying.current]);
     const on = coreRef.current;
     if (!on || shown.current === null) return null;
     try {
@@ -1108,12 +1149,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setState({ kind: 'saveRefused', code: 'AF-SAVE-013' });
         return false;
       }
-      const outcomes = await Promise.allSettled([...inflight.current]);
+      const outcomes = await Promise.allSettled([...applying.current]);
       if (outcomes.some((outcome) => outcome.status === 'fulfilled' && outcome.value === 'refused')) return false;
       const saving = as && on.saveAs ? on.saveAs : on.save;
-      // The revision on screen once the edits on their way are answered:
-      // what the user asked to save.
-      const revision = shown.current;
+      // The revision once the edits on their way are applied, whether or
+      // not it is drawn yet: what the user asked to save.
+      const revision = revisionApplied();
       if (revision === null) return false;
       const reviewRevision = withReview ? await reviewAsked(on, request) : null;
       if (request !== latest.current) return false;
@@ -1147,7 +1188,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refreshRecent(on);
       return true;
     },
-    [fileName, history, refreshRecent, relinked, reviewAsked],
+    [fileName, history, refreshRecent, relinked, reviewAsked, revisionApplied],
   );
 
   /**
@@ -1159,8 +1200,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
       const request = latest.current;
-      await Promise.allSettled([...inflight.current]);
-      const revision = shown.current;
+      await Promise.allSettled([...applying.current]);
+      const revision = revisionApplied();
       const reviewRevision = await reviewAsked(on, request);
       if (revision === null || request !== latest.current) return false;
       const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
@@ -1185,7 +1226,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       return true;
     },
-    [fileName, reviewAsked],
+    [fileName, reviewAsked, revisionApplied],
   );
   /**
    * A review report opened in place of the review (RR6), by `read`: the
@@ -1364,6 +1405,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The opening whose slices were being asked and not all answered.
   const underway = useRef<number | null>(null);
   useEffect(() => {
+    // Of an edit not drawn yet: asked once it is (`reached`), and those
+    // asked for the revision on screen go on until then.
+    if (history && shown.current !== null && history.revision > shown.current) return;
     rebaseAsked.current += 1;
     const mine = rebaseAsked.current;
     const on = coreRef.current;
@@ -1415,7 +1459,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       );
     };
     next();
-  }, [history, readProblems]);
+  }, [history, reached, readProblems]);
   useEffect(() => {
     if (!core || !history || fileName === null || recovery !== null) return;
     const { revision, modified } = history;

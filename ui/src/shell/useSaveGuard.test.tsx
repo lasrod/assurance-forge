@@ -38,7 +38,11 @@ function Page({ modified = false, reviewModified = false, linked = [], readOnly 
   });
   return null;
 }
-const show = (held: Held) => act(async () => root.render(<Page {...held} />));
+/** The page drawn with what it last heard; the core says the same unless a test says otherwise. */
+const show = (held: Held) => {
+  settledHistory.mockResolvedValue({ modified: held.modified ?? false, reviewModified: held.reviewModified ?? false, readOnly: null });
+  return act(async () => root.render(<Page {...held} />));
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -49,13 +53,13 @@ afterEach(() => act(async () => root.unmount()));
 describe('before changes are lost', () => {
   it('nothing is asked where nothing is', async () => {
     await show({});
-    await act(async () => hook.guard(then));
+    await act(async () => hook.guardSettled(then));
     expect(then).toHaveBeenCalledOnce();
   });
 
   it('the review is asked about, then the case, then it goes on', async () => {
     await show({ modified: true, reviewModified: true });
-    await act(async () => hook.guard(then));
+    await act(async () => hook.guardSettled(then));
     expect(hook.losing).not.toBeNull();
     expect(hook.unsaved).toBeNull();
     await act(async () => hook.losing?.());
@@ -70,7 +74,7 @@ describe('before changes are lost', () => {
     await show({ reviewModified: true, works: [work('one'), work('two')] });
     // The case is changed by what a view saves.
     settledHistory.mockResolvedValue({ modified: true, reviewModified: true });
-    await act(async () => hook.guard(then));
+    await act(async () => hook.guardSettled(then));
     for (const name of ['one', 'two']) {
       expect(hook.unsavedView?.work.name).toBe(name);
       expect(hook.losing).toBeNull();
@@ -89,6 +93,14 @@ describe('before changes are lost', () => {
   it('an edit still on its way is asked about', async () => {
     await show({});
     settledHistory.mockResolvedValue({ modified: true, reviewModified: false });
+    await act(async () => hook.guardSettled(then));
+    expect(then).not.toHaveBeenCalled();
+    expect(hook.unsaved).not.toBeNull();
+  });
+
+  it('what the page last heard is asked about where the core does not answer', async () => {
+    await show({ modified: true });
+    settledHistory.mockRejectedValue(new Error('core-poisoned'));
     await act(async () => hook.guardSettled(then));
     expect(then).not.toHaveBeenCalled();
     expect(hook.unsaved).not.toBeNull();
