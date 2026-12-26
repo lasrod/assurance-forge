@@ -21,6 +21,211 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+### Added
+
+- **F8 swaps between a case's two languages.** The diagram, the Argument
+  Navigator and every panel change together, from wherever you are, also
+  while typing: what you have typed is applied, and you go on in the same
+  text in the other language. The language switch in the panels now changes
+  the diagram too, and the diagram no longer follows the language of the
+  menus once a case is open. An export of the diagram is in the language
+  shown (#1690).
+
+### Changed
+
+- **The braking example says what it does not show.** The backup is now also
+  timed when the pedal switch brings it on, in a test table of its own, and
+  the assumption that it works says that what its check at start finds is not
+  yet shown (#1671).
+
+### Fixed
+
+- **Cancel stops an open while its diagram is being laid out**, on the desktop
+  too. It waited until the layout had ended, which can take long for a very
+  large case (#1681).
+
+- **A case of some thousand goals, each under the one before, opens.** It left
+  the window blank. The Argument Navigator nests 1,000 levels, and lists what is
+  deeper at the last of them, each with its level (#1681).
+
+- **The Legend explains the architecture view.** With the diagram of modules
+  open, it lists what is drawn: modules, contract modules, interface
+  connectors, and each arrow between them, the double arrow among them. It
+  was empty there. The exported page and the website kit list them too, and
+  an element or a line that is not drawn as GSN has its entry (#1683).
+
+- **A line of the architecture view says what it is.** Select a line between
+  two modules, and Element Properties names both, says what runs each way
+  (supported by, in context of, or both) and which interfaces it goes
+  through. It said "Nothing is selected." (#1684).
+
+- **The Overview and Diagram switch can be read in a narrow window.** The
+  controls over the diagram go onto a second row where they do not fit, instead
+  of cutting the switch to a sliver (#1703).
+
+- **A valid case file with a tab or a line break after `<?xml` opens.** It was
+  refused as malformed (#1714).
+
+- **For this session lets in one session of an agent.** When a second session
+  of the same agent asked while the question waited, your answer let it in
+  too. Each session now has its own question, which says how many are asking
+  (#1735).
+
+- **An agent lists the cases and patterns of a large folder in much less
+  time.** For a folder with 35,000 files and folders in it, on Windows, it
+  took two to three seconds and now takes less than half of one (#1736).
+
+- **An edit in Japanese is no longer lost without a question while its fonts
+  load.** In the browser, such an edit in an English interface is marked as not
+  saved at once, and kept to recover about a second later, also when the fonts
+  cannot be loaded; and Close, Open, a recent file, a dropped file and an import
+  ask about it (#1744).
+- **Three more changes are asked about before they are lost:** a text still
+  being typed when a file is dropped or the desktop window is closed; a change
+  made while the next file, the example or a pattern is still being read; and a
+  finding, yours or an agent's, filed while the question is open (#1744).
+- **A change asked for while a proposal is being closed no longer reaches the
+  case, nor the other way round.** It is refused, and can be made again on what
+  is then shown (#1744).
+
+- **A case saved to another folder can be saved again.** After Save As… of a
+  case that cites other files, Save was refused until the case was edited
+  again, saying that the case had changed (#1745).
+
+- **A review report changed by another program is no longer overwritten.** In
+  the desktop application, when the report has changed on disk since it was
+  opened or saved, Save, Save Review, an agent's save and a save on accept
+  leave it as it is and say so; Save and a save on accept still save the case.
+  Use **Review ▸ Save Review As…** for another name, or to replace it. A case
+  file or a report that is there but cannot be read, and so may have changed,
+  is not overwritten either (#1746).
+
+- **The browser no longer loses unsaved changes when its storage fails for a
+  moment.** When the copy kept against a crash could not be read as its file
+  was opened, the browser took it for no copy and deleted it. It is now read
+  again, and while it cannot be read it is kept, the status line says so, and
+  it is offered when the file is next opened. A copy set aside that is
+  damaged is said once, and kept; one of a later version is said at each
+  opening, and offered by a version that can read it (#1747).
+
+- **A proposal built on one you remove no longer changes another element.**
+  Checked against the case again, it could name another goal of yours in
+  place of the one that was never made, and accepting it wrote over that
+  goal. It now stays one that cannot be accepted, and says that the proposal
+  it was built on is gone. The same holds where you took back, in the
+  proposal it was built on, the change that made the goal and have made no
+  other there since (#1749).
+
+- **A proposal checked again no longer changes another description than it
+  meant.** One that changes or removes a further description of an element
+  names it by its number. After you removed an earlier one, **Check against
+  the case now** let it change the next one instead. It is now refused, and
+  so is one where the description it meant is no longer known. The Review tab
+  also says the text that the change replaces or removes (#1750).
+
+- **Your edit of a line's description is no longer written over by a
+  proposal.** An agent's proposal that both added a goal under a strategy and
+  described its line stayed ready to accept after you edited that
+  description, and accepting it replaced your text. It is now out of date
+  after your edit, until you check it against the case (#1751).
+
+- **The identifiers of a waiting proposal's goals no longer change places.**
+  When you accepted two other proposals first, the Review tab, and the agent
+  that made the waiting one, could be told each of its goals' new identifier
+  as another's (#1752).
+
+- **Accepting or rejecting a proposal no longer reaches another case.** When
+  another case was opened while the proposal was still being closed, the
+  accept or the rejection could reach that case's proposal of the same name,
+  as each case begins at P1. It now stops; when the open dialog is cancelled
+  or a recent file is no longer there, the case stays open and it goes on
+  (#1775).
+
+- **A proposal's changes list the statement of a new element in every
+  language.** Where a proposal added an element and wrote its statement in
+  two languages, the Review tab quoted only the last of them, so you could
+  accept a text the list never showed. Each is now quoted, and one
+  written after a text is moved to another language or removed is listed on
+  its own. A line break in a quoted text no longer joins the words around it
+  (#1776).
+
+- **Move to German no longer writes the text back in English.** A description
+  typed in one language and then moved to the other from its menu, also in
+  place of the text there, was at once written again in the first, as a second
+  edit, with nothing said: the case then held the same sentence in both. It is
+  now one edit, and the first language is left empty. The same for any second
+  language, in the case and in a proposal. If you moved a text you had just
+  typed, look at both languages of that description (#1778).
+
+### Security
+
+- **A small case file made to be slow no longer keeps the application busy for
+  minutes.** A file of a few goals that each support all the others, with one
+  very long word, with very many assurance claim points, or with one long text
+  of addresses beside many goals, kept the diagram or the problem list busy for
+  minutes or more, or took gigabytes of memory.
+  The work of drawing a diagram now has a limit, which otherwise only a case
+  with very many crossing lines can reach; past it, lines are drawn straight,
+  claim points where they first fall, and web addresses and terms without
+  their links (GHSA-6pgw-4gq8-798m, #1681).
+
+- **A case that cites very many other files, and a GSN Metamodel file with
+  very many public elements, no longer keep the application busy.** The first
+  did at each change of the case, for ten seconds in a file of 14 MB, and the
+  second when it was imported, for 18 seconds in one of 0.4 MB (GHSA-6pgw-4gq8-798m).
+
+- **An identifier that ends in the largest number the application holds no
+  longer stops it.** After `G18446744073709551615`, in a file opened or in an
+  agent's proposal not yet accepted, the next element added, or the list of
+  problems of a file where two share it, left the application refusing every
+  action until it was started again. The next element is given the lowest
+  number free (GHSA-cg74-rv8p-pwgj).
+
+- **A pattern file made to be slow no longer keeps the application busy for
+  minutes.** A pattern with very many different tokens or parameters did when
+  it was opened, and when the Patterns panel listed it without its being
+  opened; so did, for less long, a glossary of very many terms that each start
+  the next. A term of more than 1,000 characters is kept as it is, but its uses
+  in statements are no longer marked or listed (GHSA-6pgw-4gq8-798m).
+
+- **A review report numbered to the largest number can no longer spoil a
+  review.** Opened, it made the application give two findings, proposals or
+  requests one id, after which the review could not be saved, or a review
+  request not be cancelled. Such a report is refused, as a malformed one is.
+  A recovery copy kept of such a review still gives back the case's changes;
+  the review it brings back cannot be saved as a report while it holds such an
+  id (GHSA-xfcc-2xjx-6hc9).
+
+- **On Windows, the desktop's page can no longer send data out over WebRTC.**
+  WebRTC is what browsers make calls with. A script that got into the page,
+  which no known way lets it, could have sent data to another computer with
+  it. A proxy set in Windows is no longer used by the window either, which
+  needs no network. The settings of the window are carried over (#1722).
+
+- **af-mcp reads no file a browser page names.** A page in a browser cannot
+  have an agent read a file on your computer. af-mcp now holds to that by
+  itself, where it relied on the page to refuse (#1739).
+
+- **The desktop opens only the links What's New really has.** It opened any
+  address of the project on GitHub that looked like one of them. A script that
+  got into the page, which no known way lets it, could have spelt words of your
+  case in such an address. What such a script could still do is in the threat
+  model, NB5 (#1741).
+
+- **A failed setup of Claude Code no longer shows a server's keys on a command
+  line.** The older Assurance Forge server was put back with a command that
+  held all of its settings, where other programs on the computer could read
+  them for a moment. Its environment variables, headers, address and any other
+  settings are now never put there: a server that has some is not put back by
+  itself, and you are told which file its settings are in. A server that
+  another program is seen to have set up meanwhile is left as it is; one set up
+  in the moment before Claude Code's own command runs can still be taken out,
+  as that command cannot be told which server to expect. A server's program and
+  arguments are still put there, as they are whenever Claude Code starts it, so
+  do not give a key as an argument (#1742).
+
 ## [0.7.0] - 2026-12-25
 
 ### Upgrading
@@ -1774,7 +1979,8 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.7.0...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.8.0...main
+[0.8.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.8.0
 [0.7.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.7.0
 [0.6.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.6.0
 [0.5.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.5.0
