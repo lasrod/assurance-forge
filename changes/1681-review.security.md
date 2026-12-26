@@ -2,4 +2,4 @@
   review.** Opened, it made the application give two findings, proposals or
   requests one id, after which the review could not be saved, or a review
   request not be cancelled. Such a report is refused, as a malformed one is,
-  and so is such a recovery copy (GHSA-TODO, #1681).
+  and so is such a recovery copy (GHSA-xfcc-2xjx-6hc9).
