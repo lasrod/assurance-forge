@@ -22,14 +22,20 @@ decided on 19 December 2026 ([below](#the-deciding-run)).
 
 ## SCCG contract 5 comparison (#1788)
 
-Use the commit immediately before the migration as the baseline. Run from
-the candidate branch with a fresh output folder for each experiment.
+Open [North Quay platform 2](../../testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi)
+in Assurance Forge to read the whole argument. After an independent review,
+use the [walkthrough and defect guide](platform-gates.md) to compare findings.
+This is a qualitative comparison. The ten frozen, scored cases stay unchanged.
+
+Run from the candidate branch. Both builds read the same case from this
+checkout, even though the baseline predates the case. Choose a fresh output
+folder outside any project for each experiment.
 
 ```bash
 node scripts/eval/review-eval.mjs all ../review-1788-live \
   --baseline "$(git rev-parse 347e33e3)" --candidate "$(git rev-parse HEAD)" \
   --expect-sccg 0.12.2,0.14.0 --model claude-sonnet-5-5 \
-  --cases testdata/sacm/challenges.sacm.xmi --runs 5 --concurrency 2 --seed 1788
+  --cases testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi --runs 5 --concurrency 2 --seed 1788
 ```
 
 For a rehearsal use `--dry-run --runs 1` in place of `--runs 5` and a
