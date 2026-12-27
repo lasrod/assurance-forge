@@ -42,10 +42,29 @@ describe('the fields of what a report covers (#1489)', () => {
     expect(row('id:Loose').querySelector('[data-testid="stop-covering"]')).toBeNull();
   });
 
+  it('says that the version is not known where it is the only one, also read only (#1769)', () => {
+    draw([thing('Unit', 'unit', null), thing('Loose', null, null)], none);
+    const field = (id: string) => row(id).querySelector('input')!;
+    // Nothing can name it to the core: read only, never blank.
+    expect([field('id:Loose').value, field('id:Loose').readOnly]).toEqual(['not known', true]);
+    // Typed in, the words are no text of its own, which leaving it would send.
+    expect([field('key:unit').value, field('key:unit').placeholder, field('key:unit').readOnly]).toEqual(['', 'not known', false]);
+  });
+
   it('shows the key of things that share a name', () => {
     const twice = ['a', 'b'].map((key) => ({ ...thing(key, key, '1'), name: 'Unit' }));
     draw([...twice, thing('Rig', 'rig', '1')], none);
     expect([...host.querySelectorAll('label')].map((label) => label.textContent)).toEqual(['Unit a version', 'Unit b version', 'Rig version']);
+  });
+
+  it('one stopped leaves the focus in the field typed in by then (#1769)', async () => {
+    const things = [thing('Unit', 'unit', '1'), thing('Rig', 'rig', '2'), thing('Pump', 'pump', '3')];
+    const applied: OnCovers = () => new Promise(() => {});
+    draw(things, applied);
+    await act(async () => row('key:unit').querySelector<HTMLButtonElement>('[data-testid="stop-covering"]')!.click());
+    act(() => row('key:pump').querySelector('input')!.focus());
+    draw(things.slice(1), applied);
+    expect(document.activeElement).toBe(row('key:pump').querySelector('input'));
   });
 
   it('sends one stop for a double press', async () => {

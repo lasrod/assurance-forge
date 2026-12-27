@@ -13,6 +13,9 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /** A copy there but not read just now: left where it is, offered again when the file is next opened (#1106). */
 export const RECOVER_NOT_READ = 'AF-RECOVER-007';
 
+/** The copy could not be written, or the keep got no answer at all (#1767). */
+export const RECOVER_NOT_WRITTEN = 'AF-RECOVER-004';
+
 /** The browser did not answer whether it holds a copy of the file, or one set aside (#1747): one there is kept, and offered at the next open. */
 export const RECOVER_NOT_KNOWN = 'AF-RECOVER-010';
 

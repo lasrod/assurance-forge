@@ -159,8 +159,10 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
     // A challenge of a relationship sits beside the line into the node the
     // relationship reaches, so the tree mostly hangs it there; it goes with
     // the node the relationship leaves, in whose fragment the line is drawn,
-    // wherever the tree hangs it.
+    // wherever the tree hangs it: the first of them, as a node of several
+    // parents is drawn where its first parent is (DX10).
     let mut belongs = parent.clone();
+    let mut placed: HashSet<usize> = HashSet::new();
     for edge in &view.edges {
         if edge.kind != EdgeKind::Challenge || !edge.to_relationship {
             continue;
@@ -179,7 +181,9 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
         let challenged = lines()
             .find(|each| index.get(each.to.as_str()).copied() == parent[challenger])
             .or_else(|| lines().next());
-        if let Some(&from) = challenged.and_then(|each| index.get(each.from.as_str())) {
+        if let Some(&from) = challenged.and_then(|each| index.get(each.from.as_str()))
+            && placed.insert(challenger)
+        {
             belongs[challenger] = Some(from);
         }
     }
@@ -254,6 +258,14 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
         Some((from, Some(*index.get(edge.to.as_str())?)))
     };
 
+    // Whether a node has an argument of its own.
+    let argued = |node: usize| {
+        view.edges.iter().any(|edge| {
+            edge.kind == EdgeKind::SupportedBy
+                && matches!(ends(edge), Some((above, Some(_))) if above == node)
+        })
+    };
+
     let mut fragments = Vec::with_capacity(cuts.len() + 1);
     for fragment in 0..=cuts.len() {
         let mut drawn: BTreeSet<usize> = (0..count).filter(|&n| home[n] == fragment).collect();
@@ -268,11 +280,16 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                 continue;
             }
             copies.insert(to);
-            if edge.kind == EdgeKind::SupportedBy && !down.contains(&to) {
+            // A goal challenged here whose argument is elsewhere says so too.
+            let continues = edge.kind == EdgeKind::SupportedBy
+                || (edge.kind == EdgeKind::Challenge && argued(to));
+            if continues && !down.contains(&to) {
                 down.push(to);
             }
         }
-        // The challengers of relationships drawn here whose home is not.
+        // The challengers of relationships drawn here whose home is not. One
+        // with an argument of its own has it there, and says so: without the
+        // mark it would look undeveloped (#1773).
         let challenges = |edge: &af_gsn::view::Edge| {
             edge.to_relationship && drawn_in.get(edge.to.as_str()) == Some(&fragment)
         };
@@ -281,6 +298,9 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                 && home[from] != fragment
             {
                 copies.insert(from);
+                if argued(from) && !down.contains(&from) {
+                    down.push(from);
+                }
             }
         }
         drawn.extend(&copies);

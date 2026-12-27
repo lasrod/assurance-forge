@@ -3234,6 +3234,7 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
         handler,
         af_link::Limits::default(),
         Some(events),
+        None,
     )
     .unwrap_or_else(|error| panic!("application: {error}"));
     Application {

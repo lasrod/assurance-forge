@@ -4,7 +4,7 @@
 
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LibraryEntry } from './patternLibrary';
 import { usePatternUse } from './usePatternUse';
 
@@ -12,7 +12,9 @@ import { usePatternUse } from './usePatternUse';
 
 it('is read before the case is asked about, so nothing is changed between the answer and the open (#1744)', async () => {
   let read: (text: string) => void = () => undefined;
-  const guard = vi.fn<(then: () => void) => void>();
+  const asked = vi.fn<(then: () => void) => void>();
+  // As the closing question's: asked once the file is read, if it is there.
+  const guard = (then: () => void, read?: Promise<boolean>) => void read?.then((there) => there && asked(then));
   const openShipped = vi.fn();
   let hook!: ReturnType<typeof usePatternUse>;
   function Page() {
@@ -39,80 +41,97 @@ it('is read before the case is asked about, so nothing is changed between the an
   const root = createRoot(document.createElement('div'));
   await act(async () => root.render(<Page />));
   act(() => hook.openFromLibrary({ kind: 'shipped', file: { id: 'p', name: 'p.sacm' } } as unknown as LibraryEntry));
-  expect(guard).not.toHaveBeenCalled();
+  expect(asked).not.toHaveBeenCalled();
   await act(async () => read('<pattern/>'));
-  expect(guard).toHaveBeenCalledOnce();
+  expect(asked).toHaveBeenCalledOnce();
   expect(openShipped).not.toHaveBeenCalled();
   // At once when it is answered.
-  guard.mock.calls[0]![0]();
+  asked.mock.calls[0]![0]();
   expect(openShipped).toHaveBeenCalledExactlyOnceWith('p.sacm', '<pattern/>');
   await act(async () => root.unmount());
 });
 
-/** The hook in a page, on a case with no node selected, over a core whose `patternForm` and `instantiateForm` the test answers. */
-async function page(core: object, text: (entry: LibraryEntry) => Promise<string | null> = async () => null) {
-  const shown: { hook: ReturnType<typeof usePatternUse> } = { hook: undefined as never };
-  function Page() {
-    shown.hook = usePatternUse({
-      core: core as never,
-      opened: 1,
-      diagram: { revision: 3, diagram: { nodes: [], edges: [] } } as never,
-      outline: [],
+describe('Use pattern…', () => {
+  /** The files being read, in the order asked for, each to be answered. */
+  let reads: ((text: string) => void)[];
+  /** The forms asked of the core, likewise. */
+  let forms: (() => void)[];
+  let hook: ReturnType<typeof usePatternUse>;
+  let root: ReturnType<typeof createRoot>;
+  // The same each time it is drawn, as the page's are.
+  const t = (key: string) => key;
+  const doc = { addChoices: async () => ({ choices: [{ kind: 'goal', refusal: null }] }) } as never;
+  function Page({ opened = 1, selected = null }: { opened?: number; selected?: string | null }) {
+    hook = usePatternUse({
+      core: { patternForm: (text: string) => text === 'gone' ? Promise.reject(new Error('gone')) : new Promise((resolve) => forms.push(() => resolve({ kind: 'form', form: text }))) } as never,
+      opened,
+      diagram: { revision: 1, diagram: { nodes: ['G1', 'G2'].map((id) => ({ id, kind: 'goal' })), edges: [] } } as never,
+      outline: ['G1', 'G2'].map((id) => ({ id, reference: false, identifier: id, statement: null })) as never,
       caseOpen: true,
       isPattern: false,
-      selected: null,
+      selected,
       proposalOpen: null,
       shownPackage: null,
       shownContract: false,
       readOnlyView: false,
       editReadOnly: undefined,
-      library: { text, refresh: async () => undefined } as never,
+      library: { text: () => new Promise((resolve) => reads.push(resolve)), refresh: async () => undefined } as never,
       guard: () => undefined,
-      t: said,
-      doc: { addChoices } as never,
+      t,
+      doc,
     });
     return null;
   }
-  const root = createRoot(document.createElement('div'));
-  await act(async () => root.render(<Page />));
-  return { shown, leave: () => act(async () => root.unmount()) };
-}
-const said = (key: string) => key;
-const addChoices = async () => ({ choices: [{ kind: 'goal', refusal: null }] });
-
-it('shows the pattern asked for last, whichever answer comes last (#1770)', async () => {
-  const answer: Record<string, (form: object) => void> = {};
-  const patternForm = (text: string) => new Promise((resolve) => (answer[text] = resolve));
-  const { shown, leave } = await page({ patternForm });
-  await act(async () => {
-    void shown.hook.readPattern('old.sacm', 'old');
-    void shown.hook.readPattern('new.sacm', 'new');
+  const render = (page: { opened?: number; selected?: string | null }) => act(async () => root.render(<Page {...page} />));
+  const entry = (name: string) => ({ kind: 'folder', file: { id: name, name }, summary: {} }) as unknown as LibraryEntry;
+  beforeEach(async () => {
+    reads = [];
+    forms = [];
+    root = createRoot(document.createElement('div'));
+    await render({ selected: 'G1' });
   });
-  await act(async () => answer.new!({ kind: 'form', form: {} }));
-  expect(shown.hook.useAsk?.file).toBe('new.sacm');
-  await act(async () => answer.old!({ kind: 'form', form: {} }));
-  expect(shown.hook.useAsk?.file).toBe('new.sacm');
-  await leave();
-});
+  afterEach(() => act(async () => root.unmount()));
 
-it('uses the library’s pattern chosen last, whichever file is read last (#1770)', async () => {
-  const read: Record<string, (text: string) => void> = {};
-  const text = (entry: LibraryEntry) => new Promise<string>((resolve) => (read[entry.file.name] = resolve));
-  const { shown, leave } = await page({ patternForm: async () => ({ kind: 'form', form: {} }) }, text);
-  const entry = (name: string) => ({ kind: 'shipped', file: { id: name, name }, summary: { unusable: null } }) as unknown as LibraryEntry;
-  await act(async () => {
-    shown.hook.useFromLibrary(entry('old.sacm'));
-    shown.hook.useFromLibrary(entry('new.sacm'));
+  it('keeps the goal it was asked on, and the last asked for wins (#1775)', async () => {
+    await act(async () => hook.useFromLibrary(entry('one')));
+    await render({ selected: 'G2' });
+    await act(async () => hook.useFromLibrary(entry('two')));
+    await act(async () => reads[1]!('two'));
+    await act(async () => reads[0]!('one'));
+    for (const form of forms) await act(async () => form());
+    expect(hook.useAsk).toMatchObject({ file: 'two', goal: { id: 'G2' } });
   });
-  await act(async () => read['new.sacm']!('new'));
-  await act(async () => read['old.sacm']!('old'));
-  expect(shown.hook.useAsk?.file).toBe('new.sacm');
-  await leave();
-});
 
-it('says a pattern whose form could not be asked for was not read (#1770)', async () => {
-  const { shown, leave } = await page({ patternForm: () => Promise.reject(new Error('gone')) });
-  await act(async () => shown.hook.readPattern('p.sacm', '<pattern/>'));
-  expect(shown.hook.useAsk).toMatchObject({ file: 'p.sacm', result: { kind: 'refused', code: 'file-unreadable' } });
-  await leave();
+  it('is of the goal it was asked on, whatever is selected since', async () => {
+    await act(async () => hook.useFromLibrary(entry('one')));
+    await render({ selected: 'G2' });
+    await act(async () => reads[0]!('one'));
+    await act(async () => forms[0]!());
+    expect(hook.useAsk).toMatchObject({ file: 'one', goal: { id: 'G1' } });
+  });
+
+  it('a file picked in the browser is for what it was picked for, not for what was asked since', async () => {
+    await act(async () => hook.startUsePattern('G1'));
+    await render({ selected: 'G2' });
+    await act(async () => hook.useFromLibrary(entry('two')));
+    await act(async () => void hook.readPattern('picked', 'picked', hook.patternRequest()));
+    await act(async () => reads[0]!('two'));
+    for (const form of forms) await act(async () => form());
+    expect(forms).toHaveLength(1);
+    expect(hook.useAsk).toMatchObject({ file: 'two', goal: { id: 'G2' } });
+  });
+
+  it('says a pattern whose form could not be asked for was not read (#1770)', async () => {
+    await act(async () => hook.useFromLibrary(entry('one')));
+    await act(async () => reads[0]!('gone'));
+    expect(hook.useAsk).toMatchObject({ file: 'one', goal: { id: 'G1' }, result: { kind: 'refused', code: 'file-unreadable' } });
+  });
+
+  it('opens on no case but the one it was asked in', async () => {
+    await act(async () => hook.useFromLibrary(entry('one')));
+    await act(async () => reads[0]!('one'));
+    await render({ opened: 2, selected: 'G1' });
+    await act(async () => forms[0]!());
+    expect(hook.useAsk).toBeNull();
+  });
 });

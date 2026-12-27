@@ -1788,6 +1788,13 @@
     padding-inline-start: var(--datum-space-12);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Over the rule for a word under a line of the Checked filter, which has no space. */
+  .af-finding li > .af-proposal-field {
+    display: block;
+    margin-block-start: var(--datum-space-4);
   }
 
   .af-finding h3 {
