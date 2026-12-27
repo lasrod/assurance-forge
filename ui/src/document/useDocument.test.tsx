@@ -29,6 +29,9 @@ let working: Promise<void> | null;
 let proposal: string | null;
 /** What a save answers, once it has done to the core what it does. */
 let saving: () => SaveResult;
+const discard = vi.fn(async () => undefined);
+/** The copy found when a file opens. */
+let copy: object | null;
 const keep = vi.fn(async (): Promise<{ result: string }> => ({ result: 'kept' }));
 /** What the review was changed to, and whether that is saved. */
 let reviewAt: number;
@@ -39,6 +42,9 @@ let size: number;
 const history = (): History =>
   ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: !reviewSaved, reviewRevision: reviewAt, rebasing: 0, readOnly: null, pattern: null, proposal }) as unknown as History;
 const answer = async (_name: string, asked: number): Promise<SaveResult> => (asked === revision ? saving() : { result: 'refused', code: 'AF-SAVE-006' });
+/** The list of packages waits for this. */
+let listing: Promise<void> | null = null;
+const find = vi.fn(async () => copy);
 const save = vi.fn(answer);
 const saveAs = vi.fn(answer);
 const undeveloped = vi.fn(async (_id: string, _undeveloped: boolean, asked: number) => {
@@ -90,7 +96,10 @@ const core = {
     return { revision, layout: revision, package: null, architecture: false };
   },
   outline: async () => ({ revision, rows: [{ id: `row at ${revision}` }], descriptions: [] }),
-  packages: async () => [{ id: 'P', name: `at ${revision}` }],
+  packages: async () => {
+    if (listing) await listing;
+    return [{ id: 'P', name: `at ${revision}` }];
+  },
   problems: async () => ({ revision, reviewRevision: reviewAt }),
   // Behind the open on its way, as the core answers its calls in order.
   history: async () => {
@@ -112,7 +121,7 @@ const core = {
   handedOver: null,
   // One listed, and no longer there.
   recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
-  recovery: { found: async () => null, keep },
+  recovery: { found: find, keep, discard },
 } as unknown as Core;
 const start = async () => core;
 
@@ -146,6 +155,7 @@ beforeEach(async () => {
   unread = false;
   working = null;
   proposal = null;
+  copy = null;
   reviewAt = 0;
   reviewSaved = true;
   size = 0;
@@ -633,6 +643,35 @@ describe('a save that rewrote the references of the case (#1745)', () => {
       expect(saved).toBe(true);
     });
   }
+});
+
+describe('a recovery copy discarded', () => {
+  for (const failed of [false, true]) {
+    it(failed ? 'and not gone is said to be there still (#1783)' : 'is said to be', async () => {
+      copy = { result: 'found', name: 'case.sacm', writtenAt: 1, baseMatches: true };
+      await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+      await settle();
+      expect(doc.recovery).not.toBeNull();
+      if (failed) discard.mockRejectedValueOnce(new Error('blocked'));
+      await act(async () => doc.discardRecovery());
+      await settle();
+      expect(doc.recovery).toBeNull();
+      expect(doc.state).toEqual({ kind: failed ? 'recoveryNotDiscarded' : 'recoveryDiscarded' });
+    });
+  }
+});
+
+it('no recovery copy is looked for once the file is closed as it opens (#1783)', async () => {
+  find.mockClear();
+  let list: () => void = () => undefined;
+  listing = new Promise<void>((resolve) => (list = resolve));
+  await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
+  await settle();
+  await act(async () => void doc.closeFile());
+  await act(async () => list());
+  await settle();
+  expect(find).not.toHaveBeenCalled();
+  listing = null;
 });
 
 describe('what follows an edit, a save or a change of the review (#1767, #1775)', () => {

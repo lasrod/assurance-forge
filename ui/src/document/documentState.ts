@@ -345,6 +345,7 @@ export type Said =
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
   | { kind: 'reviewRequestRefused'; text: string }
   | { kind: 'recoveryDiscarded' }
+  | { kind: 'recoveryNotDiscarded' }
   | { kind: 'reportDiscarded' }
   /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
   | { kind: 'recoverySetAside'; codes: string[] }

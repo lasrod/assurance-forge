@@ -364,7 +364,7 @@ export function App({
   // the review's own revision, which the problem list carries (FI6).
   // Read again too once every open proposal is made again after a change
   // of the case (RS6).
-  const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
+  const { value: review, checking: reviewChecking, at: reviewAt, reviews } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased, doc.reviewsNow);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
   const [whatsNewShown, setWhatsNewShown] = useState(false);
@@ -484,7 +484,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),

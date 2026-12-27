@@ -590,6 +590,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
+    case 'recoveryNotDiscarded':
+      return { text: t('recoveryNotDiscarded'), tone: 'error' };
     case 'reportDiscarded':
       return { text: t('reportDiscarded') };
     case 'recoverySetAside':

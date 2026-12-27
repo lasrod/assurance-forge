@@ -1,0 +1,179 @@
+//! What becomes of a question to the user when the af-mcp that asked it
+//! ends (#1761): the program itself, over the desktop's link, with
+//! `AgentSide` answering as the desktop does. af-mcp opens a connection for
+//! each call (DL3), so the question stays while it lives, whatever its
+//! calls do, and goes when its process does.
+
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use af_api::agents::AgentSide;
+use serde_json::{Value, json};
+
+struct Application {
+    _server: af_link::Server,
+    side: Arc<Mutex<AgentSide>>,
+    dir: PathBuf,
+}
+
+impl Application {
+    fn start() -> Self {
+        let case = format!(
+            "{}/../../testdata/sacm/prechecks.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(&case).unwrap_or_else(|error| panic!("setup: {error}"));
+        let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
+        assert!(matches!(
+            core.open(&bytes),
+            af_api::contract::OpenResult::Opened { .. }
+        ));
+        let core = Mutex::new(core);
+        let side = Arc::new(Mutex::new(AgentSide::default()));
+        let (answering, hearing) = (Arc::clone(&side), Arc::clone(&side));
+        let dir = std::env::temp_dir().join(format!("af-mcp-session-end-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let server = af_link::Server::start_with(
+            &dir,
+            "0.0.0-test",
+            Arc::new(move |instance: &str, call: af_link::Call| {
+                let mut core = core.lock().unwrap_or_else(PoisonError::into_inner);
+                answering
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .reply(&mut core, Some("prechecks.sacm.xmi"), instance, call)
+            }),
+            af_link::Limits::default(),
+            None,
+            Some(Arc::new(move |_: &str, session: &str| {
+                hearing
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .session_ended(session);
+            })),
+        )
+        .unwrap_or_else(|error| panic!("application: {error}"));
+        Self {
+            _server: server,
+            side,
+            dir,
+        }
+    }
+
+    /// The questions waiting for the user.
+    fn waiting(&self) -> Vec<String> {
+        self.side
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .agents(true, true, None)
+            .asks
+            .into_iter()
+            .map(|ask| ask.id)
+            .collect()
+    }
+}
+
+/// An af-mcp of its own, as an agent's client starts it.
+struct Agent {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next: u64,
+}
+
+impl Agent {
+    fn start(application: &Application) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_af-mcp"))
+            .env(af_link::INSTANCES_VARIABLE, &application.dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("setup: {error}"));
+        let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
+        let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
+        Self {
+            child,
+            stdin,
+            stdout,
+            next: 0,
+        }
+    }
+
+    /// The tool's answer, or its refusal, as the agent reads it.
+    fn call(&mut self, tool: &str, arguments: &Value) -> Value {
+        self.next += 1;
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": self.next,
+            "method": "tools/call",
+            "params": {
+                "name": tool,
+                "arguments": arguments,
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    "io.modelcontextprotocol/clientInfo": { "name": "scripted", "version": "1.0.0" },
+                    "io.modelcontextprotocol/clientCapabilities": {}
+                }
+            }
+        });
+        writeln!(self.stdin, "{request}")
+            .and_then(|()| self.stdin.flush())
+            .unwrap_or_else(|error| panic!("write: {error}"));
+        let mut line = String::new();
+        self.stdout
+            .read_line(&mut line)
+            .unwrap_or_else(|error| panic!("read: {error}"));
+        let answer: Value =
+            serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
+        answer["result"]["content"][0]["text"]
+            .as_str()
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_else(|| panic!("{tool}: {answer}"))
+    }
+
+    /// Stopped with no warning, as when its client is closed or crashes.
+    fn kill(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn a_question_waits_while_its_agent_lives_and_goes_with_it() {
+    let application = Application::start();
+    let mut gone = Agent::start(&application);
+    let mut alive = Agent::start(&application);
+    let asked = |agent: &mut Agent| {
+        let refused = agent.call("review", &json!({}));
+        assert_eq!(refused["code"], "AF-MCP-004", "{refused}");
+        refused["arguments"][0]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    let first = asked(&mut gone);
+    let second = asked(&mut alive);
+    // Calls after it, each over a connection of its own, end nothing: the
+    // same question waits.
+    for agent in [&mut gone, &mut alive] {
+        assert_eq!(agent.call("status", &json!({}))["mode"], "application");
+    }
+    assert_eq!(asked(&mut gone), first);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(application.waiting(), [first.clone(), second.clone()]);
+
+    gone.kill();
+    let until = Instant::now() + Duration::from_secs(10);
+    while application.waiting().len() > 1 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(application.waiting(), std::slice::from_ref(&second));
+    let outcome = alive.call("outcome", &json!({ "request": second }));
+    assert_eq!(outcome["outcome"], "waiting", "{outcome}");
+    alive.kill();
+    let _ = std::fs::remove_dir_all(&application.dir);
+}

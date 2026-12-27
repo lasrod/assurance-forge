@@ -274,7 +274,9 @@ pub struct NodeToken {
 /// A node as an agent reads it: its texts are the case's, data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NodeRef {
-    /// The SACM id of the node, or of an ACP's description.
+    /// The SACM id of the node, or of an ACP's description. One that ends
+    /// in `!gone` and a number is of an element the user undid, whose id
+    /// another element has now: it names no element of the case.
     pub id: String,
     /// Its GSN identifier as the whole case shows it: `[Module]G1` where a
     /// node of another module has the same identifier, which each module

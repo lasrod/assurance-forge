@@ -150,7 +150,7 @@ pub fn glossary(document: &Document, language: &str) -> Glossary {
                 .map(|pattern| pattern.id().as_str().to_owned());
             Package {
                 id: package.id().as_str().to_owned(),
-                name: name(package),
+                name: name(document, package),
                 // A pattern package's glossary is read only (TP14).
                 addable: package.kind() == SacmKind::TerminologyPackage && pattern.is_none(),
                 terms,
@@ -181,7 +181,7 @@ fn held_by(
         if element.kind() == SacmKind::Category {
             categories.push(Category {
                 id: element.id().as_str().to_owned(),
-                name: name(element),
+                name: name(document, element),
                 uses: document
                     .referrers(element.id().as_str())
                     .iter()
@@ -213,7 +213,7 @@ pub fn term(document: &Document, element: SacmElement<'_>, language: &str) -> Op
     Some(Term {
         id: element.id().as_str().to_owned(),
         kind,
-        name: name(element),
+        name: name(document, element),
         value: element.value()?.to_owned(),
         definition: element
             .descriptions()
@@ -228,7 +228,7 @@ pub fn term(document: &Document, element: SacmElement<'_>, language: &str) -> Op
                 id: category.as_str().to_owned(),
                 name: document
                     .get(category.as_str())
-                    .and_then(name)
+                    .and_then(|category| name(document, category))
                     .unwrap_or_else(|| category.as_str().to_owned()),
             })
             .collect(),
@@ -256,12 +256,12 @@ fn is_package(kind: SacmKind) -> bool {
     )
 }
 
-/// An element's name (T2), `None` when it has none or it is empty.
-fn name(element: SacmElement<'_>) -> Option<String> {
+/// An element's name (T2), its term's text for one that is an
+/// `ExpressionLangString` (L8); `None` when it has none or it is empty.
+fn name(document: &Document, element: SacmElement<'_>) -> Option<String> {
     element
         .name()
-        .and_then(|name| name.content())
-        .filter(|name| !name.is_empty())
+        .and_then(|name| text::value_text(document, name))
         .map(str::to_owned)
 }
 

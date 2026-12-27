@@ -239,7 +239,9 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
    * with the number its label shows (`place`). A set's key may be on its
    * way, an add's answer: the set is sent at once, among the edits a save
    * waits for, and made once the key is known; with none (the add
-   * refused), its text is added instead, its key given to `made`.
+   * refused), its text is added instead, its key given to `made`. A
+   * removal's key may be on its way too (#1769); with none, it changes
+   * nothing, nor does a text emptied.
    */
   const furtherDescription = useCallback(
     (
@@ -247,7 +249,7 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
       change:
         | { kind: 'add'; text: string; language: string; place: number; made?: (key: string) => void }
         | { kind: 'set'; key: string | Promise<string | null>; place: number; text: string; language: string; made?: (key: string) => void }
-        | { kind: 'remove'; key: string; place: number },
+        | { kind: 'remove'; key: string | Promise<string | null>; place: number },
       about: NodeKind | null,
       onShown: EditShown,
     ) => {
@@ -265,12 +267,13 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
       return edit(
         async (on) => {
           if (change.kind === 'add') return added(on, change.text, change.language, change.made);
-          if (change.kind === 'remove') return on.removeDescription(id, change.key);
           const key = await change.key;
           if (key === null) {
+            if (change.kind === 'remove' || change.text.trim() === '') return { result: 'unchanged' };
             if (said.kind === 'furtherDescription') said.action = 'added';
             return added(on, change.text, change.language, change.made);
           }
+          if (change.kind === 'remove') return on.removeDescription(id, key);
           return on.setDescriptionText(id, key, change.text, change.language);
         },
         'mark',

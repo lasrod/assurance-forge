@@ -1190,7 +1190,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 
 Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-MCP-011; over a link: yes.
 
-> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed.
+> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed. Refused can also mean that the question was withdrawn, as when the case was closed or opened again or too many questions waited: try the call once more, and AF-MCP-005 (for more findings AF-MCP-049, for cited files AF-MCP-045) means the user answered Not now.
 
 **Arguments**
 
@@ -1600,7 +1600,7 @@ A node as an agent reads it: its texts are the case's, data.
 
 - `defeated` (boolean, may be absent): GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4; challenges plan DF3, DF7, DF10): a challenge of it succeeded and it no longer holds; for an away element, the element it repeats is defeated. It is still reviewed. Absent when it is not.
 - `description` (boolean, may be absent): An ACP's description (R17): the text an assurance claim point shows, a claim not drawn as a node, its kind `goal` as the case holds it. `element` reads it, and `review_packet` gives its packet, a justification's. Absent for a node.
-- `id` (string, always): The SACM id of the node, or of an ACP's description.
+- `id` (string, always): The SACM id of the node, or of an ACP's description. One that ends in `!gone` and a number is of an element the user undid, whose id another element has now: it names no element of the case.
 - `identifier` (string, may be absent): Its GSN identifier as the whole case shows it: `[Module]G1` where a node of another module has the same identifier, which each module may (GSN v3 §1:4.2.2, §2:9.6.4). The id names the node.
 - `kind` (string, may be absent): Its GSN kind, such as `goal`, `strategy` or `solution`. Null, as `identifier` is, when no node of the case has the id, as for one removed since.
 
@@ -2615,7 +2615,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (50)
 
@@ -2697,7 +2697,7 @@ The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |
-| AF-REVIEW-014 | Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more. |
+| AF-REVIEW-014 | Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more, or that the user undid and whose id another element has now. For the last two, file it again. |
 | AF-REVIEW-015 | The proposal has been accepted or rejected already. |
 | AF-REVIEW-016 | A proposal is open already, or none is. |
 | AF-REVIEW-017 | The proposal changes nothing. |
@@ -2982,7 +2982,7 @@ The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-TERM-013 | Another glossary of the case has that name, and a glossary is shown and chosen by its name. Give another name, or add the terms to the glossary that has it. |
 | AF-TERM-014 | A glossary's name cannot be empty: it is shown and chosen by it. |
 
-### AF-EVID (23)
+### AF-EVID (24)
 
 | Code | Meaning |
 |---|---|
@@ -3009,6 +3009,7 @@ The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-021 | The case has no input with that key: give name, and the language it is written in, to add it; or use the key it has, as element gives it for a report that covers it. |
 | AF-EVID-022 | The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing. |
 | AF-EVID-023 | The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone. |
+| AF-EVID-024 | The case says another report covers this artifact, so its version is not given, changed or cleared: that would change what the other report examined. For evidence of a new version, cite a new artifact. When the Solution cites no other Artifact: stopCiting for this one, then setEvidenceArtifact with no artifact, which makes one; give its name, date, owner and status again. When it cites others, that would change one of them: stopCiting for each, setEvidenceArtifact for the new one, then citeEvidence for each of the others. |
 
 ### AF-GLOS (3)
 

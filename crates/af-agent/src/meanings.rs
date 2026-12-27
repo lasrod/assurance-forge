@@ -295,7 +295,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-014",
-        "Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more.",
+        "Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more, or that the user undid and whose id another element has now. For the last two, file it again.",
     ),
     (
         "AF-REVIEW-015",
@@ -1408,6 +1408,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EVID-023",
         "The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone.",
+    ),
+    (
+        "AF-EVID-024",
+        "The case says another report covers this artifact, so its version is not given, changed or cleared: that would change what the other report examined. For evidence of a new version, cite a new artifact. When the Solution cites no other Artifact: stopCiting for this one, then setEvidenceArtifact with no artifact, which makes one; give its name, date, owner and status again. When it cites others, that would change one of them: stopCiting for each, setEvidenceArtifact for the new one, then citeEvidence for each of the others.",
     ),
     // The glossary.
     (

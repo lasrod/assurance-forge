@@ -5313,3 +5313,30 @@ fn issue_1586_a_term_is_added_with_its_definition_as_one_undo_step() {
         Some(added.definition)
     );
 }
+
+/// What uses a term is called what the glossary calls it, a name that is
+/// another term's text among them (L8, #1772).
+#[test]
+fn issue_1772_a_use_of_a_term_is_named_as_the_glossary_names_it() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/sacm/terms.sacm.xmi"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let name = r#"<name content="Hazard" />"#;
+    assert_eq!(text.matches(name).count(), 1, "setup: the term's name");
+    let text = text.replace(
+        name,
+        r#"<name xmi:type="sacm:ExpressionLangString" expression="term_odd" />"#,
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(text.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let uses = core
+        .glossary_uses("cat_risk")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let labels: Vec<&str> = uses.uses.iter().map(|one| one.label.as_str()).collect();
+    assert_eq!(labels, ["ODD", "危険源"]);
+}
