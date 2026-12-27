@@ -2334,19 +2334,19 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_8">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#threats-by-boundary" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#threats-by-boundary" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_9">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#the-inventories" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#the-inventories" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_10">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#the-security-architecture-and-the-threat-model" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#the-security-architecture-and-the-threat-model" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_11">
@@ -2502,7 +2502,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_36">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b1-the-users-files" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b1-the-users-files" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_37">
@@ -2731,7 +2731,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_48">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b7-browser-storage" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b7-browser-storage" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_49">
@@ -2773,7 +2773,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_55">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/guide.md#removing-what-the-application-keeps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/guide.md#removing-what-the-application-keeps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_56">
@@ -2827,7 +2827,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_64">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_65">
@@ -2863,7 +2863,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_70">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b5-af-mcp-and-the-desktop-over-af-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b5-af-mcp-and-the-desktop-over-af-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_71">
@@ -3077,7 +3077,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_85">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_86">
@@ -3203,49 +3203,49 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_106">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#ai-risks-and-known-limitations" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#ai-risks-and-known-limitations" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_107">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/guide.md#the-grants" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/guide.md#the-grants" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_108">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/guide.md#what-an-agents-review-is-and-is-not" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/guide.md#what-an-agents-review-is-and-is-not" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_109">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/guide.md#removing-what-the-application-keeps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/guide.md#removing-what-the-application-keeps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_110">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/roadmap/security-1-0.md#steps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/roadmap/security-1-0.md#steps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_111">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_112">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/asvs-5-l2.md#the-count" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/asvs-5-l2.md#the-count" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_113">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_114">
@@ -3257,7 +3257,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_115">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#what-is-checked-and-where" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#what-is-checked-and-where" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_116">
@@ -3305,31 +3305,31 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_123">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#owasp-top-10-for-llm-applications-2025" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#owasp-top-10-for-llm-applications-2025" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_124">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_125">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#samm-2-where-the-project-stands" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#samm-2-where-the-project-stands" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_126">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/asvs-5-l2.md#where-the-gaps-go" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/asvs-5-l2.md#where-the-gaps-go" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_127">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_128">
@@ -3502,7 +3502,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_137">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/guide.md#installing" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/guide.md#installing" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_138">
@@ -3574,13 +3574,13 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_149">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/GOVERNANCE.md#roles" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/GOVERNANCE.md#roles" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_150">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/GOVERNANCE.md#what-comes-from-outside" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/GOVERNANCE.md#what-comes-from-outside" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_151">
@@ -3616,91 +3616,91 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_156">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/maintainer-account.md#what-makes-it-unlikely" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/maintainer-account.md#what-makes-it-unlikely" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_157">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/maintainer-account.md#what-is-done-if-it-happens" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/maintainer-account.md#what-is-done-if-it-happens" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_158">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/maintainer-account.md#what-is-still-possible" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/maintainer-account.md#what-is-still-possible" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_159">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b11-the-build-and-release-path" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b11-the-build-and-release-path" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_160">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_161">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b11-the-build-and-release-path" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b11-the-build-and-release-path" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_162">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_163">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_164">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_165">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#712s-ten-threats" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#712s-ten-threats" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_166">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/threat-model.md#gaps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/threat-model.md#gaps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_167">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/asvs-5-l2.md#where-the-gaps-go" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/asvs-5-l2.md#where-the-gaps-go" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_168">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_169">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_170">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/SECURITY.md#remediation-time-frames" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/SECURITY.md#remediation-time-frames" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_171">
@@ -3724,7 +3724,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_174">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/security/asvs-5-l2.md#the-count" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/9095abbae0add63ce2dfa5b2f18a34b689781ed0/docs/security/asvs-5-l2.md#the-count" />
       </location>
     </artifactElement>
   </artifactPackage>
@@ -8066,7 +8066,7 @@
       </taggedValue>
       <description xmi:id="description_414">
         <content>
-          <value lang="en" content="NIST SSDF 1.1 is met in part: 7 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), keeping each release (PS.3), reviewing the design (PW.2) and reviewing the code (PW.7). The assessment G1.5.1 cites names each gap." />
+          <value lang="en" content="NIST SSDF 1.1 is met in part: 6 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), reviewing the design (PW.2) and reviewing the code (PW.7). The assessment G1.5.1 cites names each gap." />
         </content>
       </description>
     </argumentElement>
