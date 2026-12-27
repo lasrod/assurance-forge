@@ -57,6 +57,22 @@ test('evidence whose text restates its work product is a candidate for EV.10 (#1
   await expect(row(page, 'Solution Sn1 restates its work product')).toContainText('check-evidence-restated · EV.10');
 });
 
+test('a goal that says what is required is a candidate for CL.1, and not when it quotes a requirement (#1179)', async ({ page }) => {
+  await opened(page);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG1( ?[,、]|$)/ }).click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G1');
+  await page.getByTestId('element-statement').fill('The brake shall engage within 0.5 s.');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
+  await expect(page.getByTestId('element-sccg-candidates')).toContainText('Uses “shall”, “must”, “is required to” or “needs to”, so may state a requirement, not what holds.');
+  await page.getByTestId('problem-counts').click();
+  await expect(row(page, 'Goal G1 uses “shall”')).toContainText('check-claim-requirement-phrasing · CL.1');
+  await page.getByTestId('element-statement').fill('The requirement “The brake shall engage” is satisfied.');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
+  await expect(row(page, 'candidate for CL.1')).toHaveCount(0);
+});
+
 test('choosing a candidate selects its node, says what it means, and opens its guideline', async ({ page }) => {
   await opened(page);
   await page.getByTestId('problem-counts').click();

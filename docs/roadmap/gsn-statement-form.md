@@ -62,5 +62,5 @@ Decided on 5 December 2026: **(c)**.
 
 - [x] **SS-1.** The SCCG issue (ST3), filed on 24 December 2026 as
       [SCCG #65](https://github.com/lasrod/safety-case-core-guidelines/issues/65); the inventory's row (ST2).
-- [ ] **SS-2.** The pre-check in `af-sccg`, when SCCG publishes it, as V15 to
-      V19 were built.
+- [x] **SS-2.** The pre-check in `af-sccg`: SCCG 0.16.0 publishes two of CL.1,
+      one for a claim and one for a challenge, built as V39 (#1179).

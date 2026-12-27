@@ -150,7 +150,7 @@ Built:
 
 ## af-sccg
 
-The Safety Case Core Guidelines catalogue, SCCG 0.15.0 (contract 5.1.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
+The Safety Case Core Guidelines catalogue, SCCG 0.16.0 (contract 6.0.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
 
 Built:
 
@@ -160,6 +160,7 @@ Built:
 - the data packages whole, their fields and meanings, the availability states and the profiles' `when_absent`, each checked, and what evidence cites (`cited`) for a review packet (milestone 4, step 3, PK2)
 - contract 4.0.0 (#1397, L1): the `partial` state, `when_partial`, `value_types`, `item_types`, `review_result`, and each package's `field_types` and `max_items`, each checked, and the pre-checks it runs named (`prechecks::IMPLEMENTED`, all six of SCCG 0.12.0's since L3)
 
+- contract 6.0.0: the types a packet can name (`element_types`), those with no review role among them and each there once, and SCCG 0.16.0's two pre-checks of CL.1, `check-claim-requirement-phrasing` and `check-challenge-requirement-phrasing` (V39, #1179)
 - contract 5.0.0 (#1788) checks which supporting packages belong to a profile and supplies the profile's rationales for the review
 
 ## af-review

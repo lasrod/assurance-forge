@@ -13,8 +13,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
+use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, StatedType, View, stated_type};
 use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
+use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UNKNOWN};
 use af_sccg::prechecks::{Candidate, cited, prechecks};
 use af_sccg::{Catalogue, Role, role};
 use af_terms::{Glossary, Matcher};
@@ -86,7 +87,7 @@ pub struct Selected {
     /// agent's tree and element name it.
     pub identifier: String,
     pub element_role: String,
-    /// The `selectable_elements` name of its role.
+    /// The `element_types` name of its role.
     pub element_type: String,
     /// For a confidence claim drawn as a node, each assurance claim point
     /// that shows it (E11): the asserted relationship whose `metaClaim`
@@ -442,30 +443,31 @@ fn passes(profile: &Profile, instruction: Option<&str>) -> Vec<PacketPass> {
         .collect()
 }
 
-/// SCCG 0.12's `selectable_elements` name for an ACP's description: of the
+/// SCCG's `element_types` name for an ACP's description: of the
 /// justification role, as `GSN Justification` is, so not found by the role.
 const CONFIDENCE_ARGUMENT: &str = "GSN Confidence Argument";
 
-/// The `selectable_elements` name of `role` in GSN.
+/// The `element_types` name of `role` in GSN.
 fn element_type(case: Case<'_>, role: Role) -> Option<String> {
     case.catalogue
-        .selectable_elements
+        .element_types
         .iter()
-        .find(|element| element.notation == "GSN" && element.element_role == role.as_str())
+        .find(|element| element.is_gsn(role))
         .map(|element| element.element.clone())
 }
 
 /// The type of `node` as a package's list names it, always a string
-/// (contract 4.0.0's `element`): the `selectable_elements` name of its role;
+/// (contract 4.0.0's `element`): the `element_types` name of its role;
 /// for a node with none, of the kind it is drawn as (a goal a challenge line
 /// leaves a counter claim), which for an away element whose element the
 /// case does not hold is that element's (MX3); a module or contract
-/// reference, and a choice, by its GSN name, as SCCG's own conformance cases
-/// name a reference; `""` for a node whose kind the file does not say (R7),
-/// as `selectable_elements` names none for it.
-fn gsn_type(case: Case<'_>, node: &Node) -> String {
+/// reference, and a choice, by its GSN name (contract 6.0.0); a node
+/// drawn neutral by what the file states it is (V40): `Unknown` for nothing,
+/// `Other` for a type SCCG has no name for, which is the second value, the
+/// element's `source_type`.
+fn gsn_type(case: Case<'_>, node: &Node) -> (String, Option<String>) {
     if let Some(found) = role(case.view, node).and_then(|found| element_type(case, found)) {
-        return found;
+        return (found, None);
     }
     let drawn = match node.kind {
         // A goal a challenge line leaves is a counter claim, as `role`
@@ -485,12 +487,25 @@ fn gsn_type(case: Case<'_>, node: &Node) -> String {
         NodeKind::Context => Role::Context,
         NodeKind::Assumption => Role::Assumption,
         NodeKind::Justification => Role::Justification,
-        NodeKind::ModuleReference => return "GSN Module Reference".to_owned(),
-        NodeKind::ContractReference => return "GSN Contract Reference".to_owned(),
-        NodeKind::Choice => return "GSN Choice".to_owned(),
-        NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => return String::new(),
+        NodeKind::ModuleReference => return (MODULE_REFERENCE.to_owned(), None),
+        NodeKind::ContractReference => return (CONTRACT_REFERENCE.to_owned(), None),
+        NodeKind::Choice => return (CHOICE.to_owned(), None),
+        NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+            return match stated_type(case.document, &node.id) {
+                Some(StatedType::Context) => {
+                    let name = element_type(case, Role::Context);
+                    (name.unwrap_or_else(|| UNKNOWN.to_owned()), None)
+                }
+                Some(StatedType::Choice) => (CHOICE.to_owned(), None),
+                Some(StatedType::Other(stated)) => (OTHER.to_owned(), Some(stated)),
+                None => (UNKNOWN.to_owned(), None),
+            };
+        }
     };
-    element_type(case, drawn).unwrap_or_default()
+    (
+        element_type(case, drawn).unwrap_or_else(|| UNKNOWN.to_owned()),
+        None,
+    )
 }
 
 /// What a package's builder gives: its fields, or why it has none.
@@ -749,7 +764,7 @@ impl<'a> Builder<'a> {
     /// An element as a list of a package gives it. An away element (R19,
     /// R25) is typed as the element it repeats, whose text it shows, and
     /// marked `away` with that element and the module it names: SCCG's
-    /// element has no field for it (`selectable_elements` names no away
+    /// element has no field for it (`element_types` names no away
     /// element; SCCG issue #29), and a field under another name is not
     /// read by the review, so it is sent beside the three published ones.
     /// Both it and a module or contract reference carry `cites` (SCCG
@@ -759,15 +774,20 @@ impl<'a> Builder<'a> {
     /// A defeated node, or an away element of one, is marked `defeated`
     /// the same way (DF3, DF7, DF10): the diagram draws GSN's cross on it.
     fn element(&self, node: &Node) -> Value {
+        let typed = match &node.away {
+            Some(away) => self.node(&away.cites).unwrap_or(node),
+            None => node,
+        };
+        let (element_type, source_type) = gsn_type(self.case, typed);
         let mut element = match &node.away {
             None => json!({
                 "element_id": node.id,
-                "element_type": self.type_of(node),
+                "element_type": element_type,
                 "text": text(node),
             }),
             Some(away) => json!({
                 "element_id": node.id,
-                "element_type": self.type_of(self.node(&away.cites).unwrap_or(node)),
+                "element_type": element_type,
                 "text": text(node),
                 "cites": away.cites,
                 "away": {
@@ -777,6 +797,11 @@ impl<'a> Builder<'a> {
                 },
             }),
         };
+        if let Some(source_type) = source_type
+            && let Some(map) = element.as_object_mut()
+        {
+            map.insert("source_type".to_owned(), json!(source_type));
+        }
         if let Some(reference) = &node.reference
             && let Some(map) = element.as_object_mut()
         {
@@ -811,10 +836,6 @@ impl<'a> Builder<'a> {
             return CONFIDENCE_ARGUMENT.to_owned();
         }
         element_type(self.case, self.role).unwrap_or_default()
-    }
-
-    fn type_of(&self, node: &Node) -> Value {
-        Value::String(gsn_type(self.case, node))
     }
 
     fn selected(&self, definition: Option<&DataPackage>) -> Built {

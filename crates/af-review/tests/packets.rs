@@ -666,14 +666,17 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
         results("G7"),
         [
             o("check-explicit-strategy", Candidate),
-            o("check-evidence-trace", Candidate)
+            o("check-evidence-trace", Candidate),
+            // SCCG 0.16.0's CL.1 pre-check.
+            o("check-claim-requirement-phrasing", Clear)
         ]
     );
     assert_eq!(
         results("G1"),
         [
             o("check-explicit-strategy", Clear),
-            o("check-evidence-trace", Clear)
+            o("check-evidence-trace", Clear),
+            o("check-claim-requirement-phrasing", Clear)
         ]
     );
     // Evidence gets the evidence checks: a whole report with nothing
@@ -1654,10 +1657,10 @@ fn pk2_an_away_element_is_typed_as_what_it_repeats_and_marked_away_with_its_modu
         json!({ "cites": "BG2", "module": "api_braking", "module_name": "BrakingInterface" })
     );
     // A node that is no away element, whose kind the file does not say
-    // (R7): no mark, and the type `selectable_elements` names for it, none,
-    // as a string (contract 4.0.0; #1397, L2b).
+    // (R7): no mark, and the type `Unknown` (contract 6.0.0, V40).
     let neutral = item(children, "declared_otherwise");
-    assert_eq!(neutral["element_type"], "");
+    assert_eq!(neutral["element_type"], "Unknown");
+    assert!(neutral.get("source_type").is_none(), "{neutral}");
     assert!(neutral.get("away").is_none(), "{neutral}");
     // An away solution among a claim's evidence, an away context and
     // assumption among its context; each typed as what it repeats.
@@ -2103,10 +2106,14 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
     // SU.1 was the application's in these before SCCG published it (#1024).
     assert_eq!(marked("A1", None, "0.11.0"), State::Current);
     assert_eq!(marked("C1", None, "0.11.0"), State::Current);
-    // Made against this catalogue, or 0.12.0, which differs from it in no
-    // pass: current; against one not known: stale.
-    assert_eq!(marked("G1", Some("structure"), "0.12.2"), State::Current);
-    assert_eq!(marked("G1", Some("structure"), "0.12.0"), State::Current);
+    // SCCG 0.16.0 added AR.2 to the claim's structure pass, and nothing to
+    // the others.
+    assert_eq!(marked("G1", Some("structure"), "0.12.2"), stale);
+    assert_eq!(marked("G1", Some("structure"), "0.15.0"), stale);
+    assert_eq!(marked("G1", Some("structure"), "0.16.0"), State::Current);
+    assert_eq!(marked("G1", Some("sufficiency"), "0.15.0"), State::Current);
+    assert_eq!(marked("G1", Some("wording"), "0.12.0"), State::Current);
+    // Against a version not known: stale.
     assert_eq!(marked("Sn1", None, "0.12.1"), State::Current);
     assert_eq!(marked("G1", Some("wording"), "0.10.0"), stale);
     assert_eq!(marked("G1", Some("wording"), "0.13.0"), stale);
@@ -3175,7 +3182,7 @@ fn l2b_a_citation_of_another_file_is_typed_as_of_unknown_kind() {
     assert_eq!(a1.kind, af_gsn::view::NodeKind::Neutral, "setup");
     let g1 = held.built("G1");
     let children = field(&g1, "CHILDREN", "child_elements");
-    assert_eq!(item(children, "A1")["element_type"], "");
+    assert_eq!(item(children, "A1")["element_type"], "Unknown");
 }
 
 /// `terms.sacm.xmi`, with a term of its glossary more, `value` defined as

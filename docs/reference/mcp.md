@@ -2629,7 +2629,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 421 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 423 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (51)
 
@@ -2976,7 +2976,7 @@ The 421 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GSN-032 | Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText. |
 | AF-GSN-033 | The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3); or it is a line to or from such an instance, by its relationship, whose description does. Replace each with its value: setText. No repair is offered. |
 
-### SCCG pre-checks (6)
+### SCCG pre-checks (8)
 
 | Code | Meaning |
 |---|---|
@@ -2986,6 +2986,8 @@ The 421 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
 | check-evidence-state-fixed | The evidence cites content that may change, with no fixed version or date: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
 | check-evidence-restated | The evidence's text restates its work product's content instead of naming and locating it: it holds at least two of three signals, two or more distinct requirement-style identifiers (ABC-12), a file path, and four or more numbers. A candidate finding under EV.10, for a reviewer to judge. |
+| check-claim-requirement-phrasing | The claim's text holds a word of obligation in English: shall, must, is required to or needs to. A quotation inside the text is not read, unless the text is nothing else or its marks do not pair. A candidate finding under CL.1, for a reviewer to judge: a claim may state a fact with one of them, and a claim without them may still be no proposition. |
+| check-challenge-requirement-phrasing | The counter goal's text holds a word of obligation in English: shall, must, is required to or needs to. A quotation inside the text is not read, unless the text is nothing else or its marks do not pair. A candidate finding under CL.1, for a reviewer to judge: a challenge may state a fact with one of them, and one without them may still be no proposition. |
 
 ### AF-REG (4)
 

@@ -1199,3 +1199,46 @@ fn an_xsi_type_on_a_proxy_is_information() {
         "{on_proxy:?}"
     );
 }
+
+/// V40: a packet types what the view draws neutral as the file states it: a
+/// Context and a Choice kept whole by their names, and an AwayAssumption
+/// that cites nothing, which SCCG has no name for, by its own.
+#[test]
+fn v40_a_packet_types_the_elements_a_metamodel_file_keeps_whole() {
+    let mut core = opened_from("sacm/gsn-metamodel-attributes.xmi");
+    let packet = match core.packet("G1", None) {
+        af_api::contract::PacketResult::Packet { packet, .. } => *packet,
+        refused @ af_api::contract::PacketResult::Refused { .. } => panic!("{refused:?}"),
+    };
+    let json: serde_json::Value =
+        serde_json::from_str(&packet.json).unwrap_or_else(|error| panic!("{error}"));
+    // Each element, wherever a package lists it.
+    let mut seen: std::collections::BTreeMap<&str, Vec<(&str, Option<&serde_json::Value>)>> =
+        std::collections::BTreeMap::new();
+    let mut stack = vec![&json["data_packages"]];
+    while let Some(at) = stack.pop() {
+        if let (Some(id), Some(kind)) = (at["element_id"].as_str(), at["element_type"].as_str()) {
+            seen.entry(id)
+                .or_default()
+                .push((kind, at.get("source_type")));
+        }
+        match at {
+            serde_json::Value::Array(items) => stack.extend(items),
+            serde_json::Value::Object(fields) => stack.extend(fields.values()),
+            _ => {}
+        }
+    }
+    let stated = serde_json::json!("{http://scsc.acwg.gsn/2.0}AwayAssumption");
+    for (id, expected) in [
+        ("Ch1", ("GSN Choice", None)),
+        ("C1", ("GSN Context", None)),
+        ("AC1", ("GSN Context", None)),
+        ("AA1", ("Other", Some(&stated))),
+    ] {
+        let found = seen.get(id).unwrap_or_else(|| panic!("no {id}"));
+        assert!(
+            found.iter().all(|each| *each == expected),
+            "{id}: {found:?}"
+        );
+    }
+}

@@ -20,6 +20,17 @@ pub enum Role {
 }
 
 impl Role {
+    /// Every role.
+    pub const ALL: [Self; 7] = [
+        Self::Claim,
+        Self::Strategy,
+        Self::Evidence,
+        Self::Context,
+        Self::Assumption,
+        Self::Justification,
+        Self::Challenge,
+    ];
+
     /// As the catalogue writes it (`element_role`).
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -140,9 +151,9 @@ fn role_by(node: &Node, challenges: impl Fn(&str) -> bool) -> Option<Role> {
 /// GSN element of that role (SCCG: no choice is needed).
 pub fn profile_of(catalogue: &Catalogue, role: Role) -> Option<&Profile> {
     let elements: Vec<&str> = catalogue
-        .selectable_elements
+        .element_types
         .iter()
-        .filter(|element| element.notation == "GSN" && element.element_role == role.as_str())
+        .filter(|element| element.is_gsn(role))
         .map(|element| element.element.as_str())
         .collect();
     catalogue.review_profiles.iter().find(|profile| {

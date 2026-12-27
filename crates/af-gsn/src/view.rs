@@ -2997,6 +2997,59 @@ fn recorded_type(element: SacmElement<'_>) -> Recorded {
     }
 }
 
+/// What a file says a node drawn neutral is ([`stated_type`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StatedType {
+    /// A GSN Metamodel file's Context or AwayContext, kept whole (GM3).
+    Context,
+    /// Its Choice.
+    Choice,
+    /// A type that is none of GSN's elements as they are drawn: another
+    /// notation's, or a GSN class R1 does not draw: a class as
+    /// `{namespace}Name`, a tag's value without the spaces around it.
+    Other(String),
+}
+
+/// The type the file states for the element `id`, which the view draws
+/// neutral (V40): the GSN class it is kept whole as, the class it was read
+/// as, a subclass of its SACM class, or its `sacm.import.extensionType`.
+/// `None` when it states none, two that differ, or one R1 draws, which it
+/// has then refused.
+pub fn stated_type(document: &Document, id: &str) -> Option<StatedType> {
+    use crate::metamodel::Foreign;
+    if let Some(class) = document
+        .preserved_element(id)
+        .as_ref()
+        .and_then(crate::metamodel::foreign)
+    {
+        return Some(match class {
+            Foreign::Context | Foreign::AwayContext => StatedType::Context,
+            Foreign::Choice => StatedType::Choice,
+        });
+    }
+    let element = document.get(id)?;
+    let declared = element
+        .subclass()
+        .map(|class| format!("{{{}}}{}", class.namespace(), class.name()));
+    let tagged = element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(EXTENSION_TYPE_KEY))
+        .filter_map(|tag| first_content(tag.content()))
+        .map(|value| value.trim().to_owned());
+    let mut found: Vec<String> = declared
+        .into_iter()
+        .chain(tagged)
+        .filter(|value| !value.is_empty())
+        .collect();
+    found.dedup();
+    match found.as_slice() {
+        [one] if !matches!(extension_type(one), Some(Some(_))) => {
+            Some(StatedType::Other(one.clone()))
+        }
+        _ => None,
+    }
+}
+
 /// A GSN class's local name as R1 draws it: `None` for one this step does
 /// not draw, such as an Away Goal or a Module reference.
 fn gsn_kind(local: &str) -> Option<ElementKind> {

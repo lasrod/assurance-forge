@@ -1,6 +1,6 @@
 //! SCCG's deterministic pre-checks (milestone 3, step 5, G4; SG6, SG7; V15
-//! to V19 and V36 of the mapping record), as SCCG 0.12.0 reads them: the six
-//! of [`IMPLEMENTED`]. A pre-check a later catalogue has and this does not
+//! to V19, V36 and V39 of the mapping record), as SCCG reads them: those of
+//! [`IMPLEMENTED`]. A pre-check a later catalogue has and this does not
 //! run is reported `not_run`, never clear. Each result is a candidate, not a
 //! finding: the catalogue's `interpretation` goes with it. Each check answers
 //! its `fires_when`, on the data the mapping record gives a carrier for, and
@@ -23,16 +23,20 @@ pub const CITATION_PRECISION: &str = "check-evidence-citation-precision";
 pub const CONTROL_ATTRIBUTES: &str = "check-evidence-control-attributes";
 pub const STATE_FIXED: &str = "check-evidence-state-fixed";
 pub const RESTATED: &str = "check-evidence-restated";
+pub const CLAIM_REQUIREMENT: &str = "check-claim-requirement-phrasing";
+pub const CHALLENGE_REQUIREMENT: &str = "check-challenge-requirement-phrasing";
 
 /// The pre-checks [`prechecks`] runs. One of the catalogue's that is not
 /// here has not run, and a packet says so (`not_run`), never `clear`.
-pub const IMPLEMENTED: [&str; 6] = [
+pub const IMPLEMENTED: [&str; 8] = [
     EXPLICIT_STRATEGY,
     EVIDENCE_TRACE,
     CITATION_PRECISION,
     CONTROL_ATTRIBUTES,
     STATE_FIXED,
     RESTATED,
+    CLAIM_REQUIREMENT,
+    CHALLENGE_REQUIREMENT,
 ];
 
 /// The fields EV.7 names, in its order.
@@ -59,8 +63,8 @@ pub struct Moving {
 }
 
 /// The candidates of `document`, whose view is `view`, for each node in the
-/// view's order: a claim's (AR.2, EV.1), then a piece of evidence's (EV.4,
-/// EV.7, EV.8, EV.10).
+/// view's order: a claim's (AR.2, EV.1, CL.1), a challenge's (CL.1), then a
+/// piece of evidence's (EV.4, EV.7, EV.8, EV.10).
 pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec<Candidate> {
     let related = |check: &str| {
         catalogue
@@ -88,6 +92,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
     let control = markers("EV.7", "control_attribute_marker");
     let mutable = markers("EV.8", "mutable_source_marker");
     let fixing = markers("EV.8", "fixing_marker");
+    let requirement = markers("CL.1", "requirement_phrasing");
     let restated = Restated::of(catalogue);
 
     let mut found = Vec::new();
@@ -116,6 +121,14 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 // be supported by contract (MX18), is no candidate.
                 if !node.needs_support() && !reaching.contains(node.id.as_str()) {
                     candidate(EVIDENCE_TRACE, &node.id, Vec::new(), None);
+                }
+                if states_requirement(document, node, &requirement) {
+                    candidate(CLAIM_REQUIREMENT, &node.id, Vec::new(), None);
+                }
+            }
+            Some(Role::Challenge) => {
+                if states_requirement(document, node, &requirement) {
+                    candidate(CHALLENGE_REQUIREMENT, &node.id, Vec::new(), None);
                 }
             }
             Some(Role::Evidence) => {
@@ -161,6 +174,91 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
         }
     }
     found
+}
+
+/// CL.1 (V39): whether the text of `node`, in any of its languages, holds
+/// one of the `requirement_phrasing` terms.
+fn states_requirement(document: &Document, node: &Node, terms: &[String]) -> bool {
+    written(document, &node.id)
+        .iter()
+        .any(|text| requirement_phrasing(text, terms))
+}
+
+/// The text a selected element's package sends, as written, one for each
+/// language: its statement, or its name when it has none (V20).
+fn written(document: &Document, id: &str) -> Vec<String> {
+    let Some(element) = document.get(id) else {
+        return Vec::new();
+    };
+    let statements: Vec<String> = element
+        .descriptions()
+        .next()
+        .and_then(|description| description.content())
+        .map(|content| {
+            content
+                .values()
+                .iter()
+                .filter_map(|value| af_terms::text::value_text(document, value))
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    if statements.is_empty() {
+        element
+            .name()
+            .and_then(|name| af_terms::text::value_text(document, name))
+            .map(str::to_owned)
+            .into_iter()
+            .collect()
+    } else {
+        statements
+    }
+}
+
+/// SCCG 0.16.0's rule for CL.1's `requirement_phrasing` terms (lower
+/// case): whole words or phrases, whatever the case and the spaces
+/// between; text in quotation marks is not read, but where nothing else
+/// holds a letter or a number, or the marks do not pair, all of it is.
+fn requirement_phrasing(text: &str, terms: &[String]) -> bool {
+    let read = outside_quotes(text)
+        .filter(|outside| outside.chars().any(char::is_alphanumeric))
+        .unwrap_or_else(|| text.to_owned());
+    // An underscore is a part of a word here, as a letter is.
+    let read = read
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let in_word = |c: char| c.is_alphanumeric() || c == '_';
+    terms.iter().filter(|term| !term.is_empty()).any(|term| {
+        read.match_indices(term.as_str()).any(|(at, _)| {
+            !read[..at].chars().next_back().is_some_and(in_word)
+                && !read[at + term.len()..].chars().next().is_some_and(in_word)
+        })
+    })
+}
+
+/// `text` with each quotation (`"…"`, `“…”`, `「…」`) made one `|`, so no
+/// phrase is joined across it; `None` when a mark has no pair, pairs with
+/// another kind, or is inside another quotation.
+fn outside_quotes(text: &str) -> Option<String> {
+    let mut outside = String::with_capacity(text.len());
+    let mut closes: Option<char> = None;
+    for c in text.chars() {
+        match (closes, c) {
+            (Some(end), _) if c == end => {
+                closes = None;
+                outside.push('|');
+            }
+            (None, '"') => closes = Some('"'),
+            (None, '“') => closes = Some('”'),
+            (None, '「') => closes = Some('」'),
+            (_, '"' | '“' | '”' | '「' | '」') => return None,
+            (Some(_), _) => {}
+            (None, _) => outside.push(c),
+        }
+    }
+    closes.is_none().then_some(outside)
 }
 
 /// AR.2 (V15): the nodes from which a `SupportedBy` line reaches a sub-claim,
@@ -331,7 +429,6 @@ impl EvidenceItem {
 
     fn read(document: &Document, node: &Node) -> Self {
         let mut texts: Vec<String> = Vec::new();
-        let mut written: Vec<String> = Vec::new();
         let mut locations: Vec<String> = Vec::new();
         let mut resources: Vec<Vec<String>> = Vec::new();
         let (mut version, mut date) = (false, false);
@@ -346,7 +443,6 @@ impl EvidenceItem {
             if let Some(name) = named.filter(|name| *name != node.identifier) {
                 texts.push(name.to_owned());
             }
-            let skip = texts.len();
             if let Some(content) = element
                 .descriptions()
                 .next()
@@ -360,12 +456,6 @@ impl EvidenceItem {
                         .map(str::to_owned),
                 );
             }
-            let statements = &texts[skip..];
-            written = if statements.is_empty() {
-                named.map(str::to_owned).into_iter().collect()
-            } else {
-                statements.to_vec()
-            };
             let hrefs = element.hrefs(ReferenceEnd::ReferencedArtifactElement);
             let cited = element.references(ReferenceEnd::ReferencedArtifactElement);
             locations.extend(hrefs.iter().map(|href| href.as_str().to_owned()));
@@ -411,7 +501,7 @@ impl EvidenceItem {
         }
         Self {
             text: texts.join("\n").to_lowercase(),
-            written,
+            written: written(document, &node.id),
             locations,
             resources,
             version,
@@ -1218,8 +1308,33 @@ fn contains_word(text: &str, term: &str) -> bool {
 mod tests {
     use super::{
         Parts, Reference, TOKEN_EDGES, contains_word, extension, identifiers, location_says,
-        numbers, path_spans, points_within, references, text_paths,
+        numbers, path_spans, points_within, references, requirement_phrasing, text_paths,
     };
+
+    /// What SCCG's own cases for CL.1 leave out of the rule's words.
+    #[test]
+    fn requirement_phrasing_is_whole_words_outside_quotations() {
+        let terms = ["shall", "must", "is required to", "needs to"].map(str::to_owned);
+        for (text, expected) in [
+            ("The pump is\n  Required   to stop.", true),
+            ("The pump is required.", false),
+            ("The shallow must_have mustard marshall.", false),
+            ("(MUST) stop", true),
+            // Not joined across a quotation.
+            ("The pump is \"always\" required to stop.", false),
+            ("It obeys \"a\" and \"it shall stop\".", false),
+            // Nothing but punctuation outside: the quotation is read.
+            ("\"It shall stop\" - \"now\".", true),
+            // An apostrophe quotes nothing.
+            ("The rule 'it shall stop' holds.", true),
+            // One mark left over: all of it is read.
+            ("It obeys \"it shall stop\" and \" more.", true),
+            ("It obeys “it shall 「stop」”.", true),
+            ("", false),
+        ] {
+            assert_eq!(requirement_phrasing(text, &terms), expected, "{text}");
+        }
+    }
 
     /// The file paths of each text, as `path_spans` finds them: whole
     /// tokens, a full-width bracket or ideographic punctuation ending one.
