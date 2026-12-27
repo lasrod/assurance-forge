@@ -346,9 +346,9 @@ export function createWasmCalls(
     rebaseNext: async () => checked(() => parse<Rebasing>(core.rebaseNext())),
     fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
       answered<ReviewResult>(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)),
-    editFinding: async (id, guidelines, problem, repair, at) =>
-      answered<ReviewResult>(core.editFinding(id, guidelines, problem, repair ?? undefined, at)),
-    resolveFinding: async (id, by, note, at) => answered<ReviewResult>(core.resolveFinding(id, by ?? undefined, note ?? undefined, at)),
+    editFinding: async (id, shown, guidelines, problem, repair, at) =>
+      answered<ReviewResult>(core.editFinding(id, JSON.stringify(shown), guidelines, problem, repair ?? undefined, at)),
+    resolveFinding: async (id, shown, by, note, at) => answered<ReviewResult>(core.resolveFinding(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at)),
     reopenFinding: async (id) => answered<ReviewResult>(core.reopenFinding(id)),
     confirmFinding: async (id) => answered<ReviewResult>(core.confirmFinding(id)),
     removeFinding: async (id) => answered<ReviewResult>(core.removeFinding(id)),
@@ -360,9 +360,9 @@ export function createWasmCalls(
     askChallenge: async (scope, nodes, by, at) => answered<ReviewResult>(core.askChallenge(scope, nodes, by ?? undefined, at)),
     fileChallenge: async (node, guidelines, problem, repair, doubt, reviewer, at) =>
       answered<ReviewResult>(core.fileChallenge(node, guidelines, problem, repair ?? undefined, doubt, reviewer ?? undefined, at)),
-    resolveChallenge: async (id, ending, by, note, at) => answered<ReviewResult>(core.resolveChallenge(id, ending, by ?? undefined, note ?? undefined, at)),
-    recordChallenge: async (id, by, note, at, revision) => answered<RecordResult>(core.recordChallenge(id, by ?? undefined, note ?? undefined, at, revision)),
-    recordRefutation: async (id, by, note, at, revision) => answered<RecordResult>(core.recordRefutation(id, by ?? undefined, note ?? undefined, at, revision)),
+    resolveChallenge: async (id, shown, ending, by, note, at) => answered<ReviewResult>(core.resolveChallenge(id, JSON.stringify(shown), ending, by ?? undefined, note ?? undefined, at)),
+    recordChallenge: async (id, shown, by, note, at, revision) => answered<RecordResult>(core.recordChallenge(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at, revision)),
+    recordRefutation: async (id, shown, by, note, at, revision) => answered<RecordResult>(core.recordRefutation(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at, revision)),
     withdrawReviewRequest: async (id, at) => answered<ReviewResult>(core.withdrawReviewRequest(id, at)),
     dismissReviewRequest: async (id, at) => answered<ReviewResult>(core.dismissReviewRequest(id, at)),
     startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),

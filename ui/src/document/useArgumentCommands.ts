@@ -3,7 +3,7 @@
 // and defeats, with the choices the menus ask for first.
 import { UNTAGGED_UNCHANGED } from '../languages/languages';
 import { useCallback } from 'react';
-import type { AcpChoices, PatternUseAsk, AcpKind, AddChoice, DefeatChoice, Declaration, Core, EditResult, ElementKind, LineEnds, NodeKind, MultiplicityChoices, AwayChoices, MultiplicityKind } from '../core/Core';
+import type { AcpChoices, PatternUseAsk, AcpKind, AddChoice, DefeatChoice, Declaration, Core, EditResult, ElementKind, FindingShown, LineEnds, NodeKind, MultiplicityChoices, AwayChoices, MultiplicityKind } from '../core/Core';
 import type { TextOutcome } from '../properties/textDraft';
 import { REVIEW_NOT_ANSWERED, type DocumentState, type EditShown, type Said } from './documentState';
 import type { Edits } from './edits';
@@ -313,8 +313,8 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pi
   );
   /**
    * Records the challenge `id` in the case (CR7 of the challenge round): a
-   * counter goal on its node `at`, one undo step, from the case of `revision`,
-   * by `by` with an optional note. Shown as an edit is, the status naming
+   * counter goal on its node, one undo step, from the case of `revision`, as
+   * the finding was `asShown`, by `by` with an optional note. Shown as an edit is, the status naming
    * the counter goal. Answers the refusal, its code and arguments, or null.
    * With `refuted`, it is refuted with `note`, its reason, and recorded so
    * (CR8): the counter goal, a second stating the note that challenges its
@@ -323,7 +323,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pi
   const recordChallenge = useCallback(
     async (
       id: string,
-      at: string | null,
+      asShown: FindingShown,
       by: string | null,
       note: string | null,
       revision: number,
@@ -336,7 +336,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pi
       const outcome = await edit(
         async (on, following) => {
           const asked = await following(revision);
-          const result = refuted ? await on.recordRefutation(id, by, note, Date.now(), asked) : await on.recordChallenge(id, by, note, Date.now(), asked);
+          const result = refuted ? await on.recordRefutation(id, asShown, by, note, Date.now(), asked) : await on.recordChallenge(id, asShown, by, note, Date.now(), asked);
           if (result.result === 'refused') {
             // Said where it was asked, in the Review tab: nothing changed.
             refused = { code: result.code, arguments: result.arguments };
@@ -348,7 +348,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pi
         },
         // The view keeps the challenged node in place, as Add Counter Goal does.
         'challenge',
-        at,
+        asShown.node,
         null,
         onShown,
         said,

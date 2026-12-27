@@ -170,8 +170,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     rebaseNext: () => invoke<Rebasing | null>('rebase_next'),
     fileFinding: (node, guidelines, problem, repair, reviewer, at) =>
       invoke<ReviewResult>('file_finding', { node, guidelines, problem, repair, reviewer, at }),
-    editFinding: (id, guidelines, problem, repair, at) => invoke<ReviewResult>('edit_finding', { id, guidelines, problem, repair, at }),
-    resolveFinding: (id, by, note, at) => invoke<ReviewResult>('resolve_finding', { id, by, note, at }),
+    editFinding: (id, shown, guidelines, problem, repair, at) => invoke<ReviewResult>('edit_finding', { id, shown, guidelines, problem, repair, at }),
+    resolveFinding: (id, shown, by, note, at) => invoke<ReviewResult>('resolve_finding', { id, shown, by, note, at }),
     reopenFinding: (id) => invoke<ReviewResult>('reopen_finding', { id }),
     confirmFinding: (id) => invoke<ReviewResult>('confirm_finding', { id }),
     removeFinding: (id) => invoke<ReviewResult>('remove_finding', { id }),
@@ -183,9 +183,9 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     askChallenge: (scope, nodes, by, at) => invoke<ReviewResult>('ask_challenge', { scope, nodes, by, at }),
     fileChallenge: (node, guidelines, problem, repair, doubt, reviewer, at) =>
       invoke<ReviewResult>('file_challenge', { node, guidelines, problem, repair, doubt, reviewer, at }),
-    resolveChallenge: (id, ending, by, note, at) => invoke<ReviewResult>('resolve_challenge', { id, ending, by, note, at }),
-    recordChallenge: (id, by, note, at, revision) => invoke<RecordResult>('record_challenge', { id, by, note, at, revision }),
-    recordRefutation: (id, by, note, at, revision) => invoke<RecordResult>('record_refutation', { id, by, note, at, revision }),
+    resolveChallenge: (id, shown, ending, by, note, at) => invoke<ReviewResult>('resolve_challenge', { id, shown, ending, by, note, at }),
+    recordChallenge: (id, shown, by, note, at, revision) => invoke<RecordResult>('record_challenge', { id, shown, by, note, at, revision }),
+    recordRefutation: (id, shown, by, note, at, revision) => invoke<RecordResult>('record_refutation', { id, shown, by, note, at, revision }),
     withdrawReviewRequest: (id, at) => invoke<ReviewResult>('withdraw_review_request', { id, at }),
     dismissReviewRequest: (id, at) => invoke<ReviewResult>('dismiss_review_request', { id, at }),
     startProposal: (answers, by, at) => invoke<EditResult>('start_proposal', { answers, by, at }),

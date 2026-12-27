@@ -103,7 +103,7 @@ pub(crate) fn reserve_named(open: &mut Open) {
 
 /// Each finding recorded in the case (CR7, CR8) whose counter goal's id a
 /// node that is not that counter goal has in the case shown, recorded no
-/// longer, and recorded again once none has, as the session's history says
+/// longer, and recorded again once none has, as the session says
 /// what made each node (`Review::retake`, #1092). First, every id
 /// the review names is reserved, in the case and in a proposal open beside
 /// it, so that no element the application numbers is given one (#1094):
@@ -112,14 +112,11 @@ pub(crate) fn reserve_named(open: &mut Open) {
 pub(crate) fn retake(open: &mut Open) {
     reserve_named(open);
     let session = &open.session;
-    let origin = |id: &str| match session.made_by(id) {
-        Some(record) => af_review::Origin::Made {
-            revision: record.revision,
-            restored: matches!(record.command, af_session::Command::Restore),
-        },
-        None => af_review::Origin::Base,
+    let origin = |id: &str| match session.maker(id) {
+        Some((revision, restored)) => af_review::Origin::Made { revision, restored },
+        None => af_review::Origin::File,
     };
-    if open.review.retake(&open.view, session.base(), origin) {
+    if open.review.retake(&open.view, origin) {
         open.problems = None;
         open.sessions.as_filed(&open.review);
     }

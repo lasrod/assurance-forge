@@ -2672,7 +2672,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-050 | The user has no change file open beside this case, so nothing says what changed. Ask them to open one in Assurance Forge, with Review, Open Change File, and call again. Do not guess what changed. |
 | AF-MCP-051 | Only the Assurance Forge the user has open answers this tool, and none is reached, or this session holds a review of a file that is not saved yet: opening a file with open\_case does not help. Save or finish the review of the file first, if there is one. Then ask the user to open the case in Assurance Forge, or, in a web browser, to give you a pairing code for pair, and call again. |
 
-### AF-REVIEW (75)
+### AF-REVIEW (76)
 
 | Code | Meaning |
 |---|---|
@@ -2694,6 +2694,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-073 | The same guideline was given twice: assess each guideline once. The guideline follows. |
 | AF-REVIEW-074 | No guideline was given to assess. |
 | AF-REVIEW-075 | The proposal was accepted and its change is in the case, or is not known to have been undone: it is not opened again. Its id follows. |
+| AF-REVIEW-076 | The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows. |
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |

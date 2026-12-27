@@ -1228,7 +1228,7 @@ impl Review {
                 .finding(&answers)
                 .is_some_and(|finding| finding.status == crate::Status::Open)
         {
-            self.resolve_answered(&answers, by, Some(note), at)?;
+            self.resolve_answered(&answers, id, by, Some(note), at)?;
         }
         Ok(text)
     }
@@ -1455,7 +1455,7 @@ impl Review {
                 && waits
                 && !resolved.contains(&answers)
             {
-                self.resolve_answered(&answers, by, Some(note), at)?;
+                self.resolve_answered(&answers, id, by, Some(note), at)?;
                 resolved.push(answers);
             }
         }
@@ -1743,7 +1743,7 @@ impl Review {
             return Err(Refusal::new(PROPOSAL_IN_CASE, vec![id.to_owned()]));
         }
         let accepted = match proposal.status {
-            ProposalStatus::Accepted { at, revision, .. } => revision.map(|made| (made, at)),
+            ProposalStatus::Accepted { revision, .. } => revision,
             _ => None,
         };
         // Those that wait are made again first: a rebase starts anew.
@@ -1752,9 +1752,7 @@ impl Review {
             .proposals
             .iter()
             .filter(|each| match (&each.status, accepted) {
-                (ProposalStatus::Accepted { revision, .. }, Some((made, _))) => {
-                    *revision == Some(made)
-                }
+                (ProposalStatus::Accepted { revision, .. }, Some(made)) => *revision == Some(made),
                 _ => each.id == id,
             })
             .map(|each| each.id.clone())
@@ -1779,13 +1777,12 @@ impl Review {
             } else if proposal.against.is_some() {
                 proposal.held = None;
             }
-            let answers = proposal.answers.clone();
-            if let (Some(answers), Some((_, accepted_at))) = (answers, accepted)
-                && self.finding(&answers).is_some_and(|finding| {
-                    // A challenge is resolved as fixed ([`Review::resolve_answered`]).
-                    matches!(finding.status, crate::Status::Resolved { at, outcome: None | Some(crate::Outcome::Fixed), .. }
-                        if at.to_bits() == accepted_at.to_bits())
-                })
+            // Only what this accept resolved: another resolution since, also
+            // of the same time, is the person's own (#1800).
+            if let Some(answers) = proposal.answers.clone()
+                && self.resolved_with.get(&answers) == Some(each)
+                && (self.finding(&answers))
+                    .is_some_and(|finding| matches!(finding.status, crate::Status::Resolved { .. }))
             {
                 self.reopen(&answers)?;
             }
@@ -1834,7 +1831,7 @@ impl Review {
                 proposal.held = None;
             }
         }
-        Ok((ids, accepted.map(|(made, _)| made)))
+        Ok((ids, accepted))
     }
 
     /// Runs the current proposal `id`, opened again, once more on `case`,
@@ -1890,6 +1887,28 @@ impl Review {
         let again = self.made_again_on(id, given, case, language, Some(&current));
         self.carry_ids(Some(root), &again, case);
         Ok(())
+    }
+
+    /// [`Review::numbered_again`] of proposal `id` if one current is built on
+    /// it, which would name the ids it had: whether it or one built on it has
+    /// other commands since.
+    fn numbered_as_reserved(&mut self, id: &str, case: &Document, language: &str) -> bool {
+        let named = self.proposals.iter().any(|proposal| {
+            proposal.after.as_deref() == Some(id)
+                && self.proposal_state(proposal, case) == ProposalState::Current
+        });
+        if !named {
+            return false;
+        }
+        let steps = |review: &Self| -> Vec<Vec<Step>> {
+            (review.proposals.iter())
+                .map(|proposal| proposal.steps.clone())
+                .collect()
+        };
+        let before = steps(self);
+        // It has the proposal it was asked of: not refused.
+        let _ = self.numbered_again(id, case, language);
+        steps(self) != before
     }
 
     /// Sets why proposal `id` is proposed (AU8) to `why`, or to none when
@@ -2885,6 +2904,9 @@ fn not_made(id: &str, replayed: &Replayed) -> Refusal {
 /// they now run.
 enum Outcome {
     Kept,
+    /// Made against the case as it is, as after an Undo: kept, but an id it
+    /// makes may be reserved since, and it then gives another (#1817).
+    Same,
     Held(Held),
     Made {
         steps: Vec<Step>,
@@ -2997,9 +3019,22 @@ impl Review {
     pub fn rebase(&mut self, case: &Document, language: &str) -> Vec<Rebased> {
         let pending = std::mem::take(&mut self.rebasing).moved;
         let before = self.revision;
+        // Kept on the case as it is, as after an Undo: as in slices.
+        let same: Vec<String> = (self.proposals.iter())
+            .filter(|proposal| {
+                proposal.status == ProposalStatus::Open
+                    && self.open.as_deref() != Some(proposal.id.as_str())
+                    && proposal.against.as_deref() == Some(case)
+            })
+            .map(|proposal| proposal.id.clone())
+            .collect();
         let rebased = self.rebase_with(case, language, HashMap::new(), None);
         self.carry_ids(None, &rebased, case);
-        if pending && self.revision == before {
+        let mut numbered = false;
+        for id in same {
+            numbered |= self.numbered_as_reserved(&id, case, language);
+        }
+        if (pending || numbered) && self.revision == before {
             self.revision += 1;
         }
         rebased
@@ -3065,7 +3100,7 @@ impl Review {
             return Outcome::Kept;
         };
         if *was == *case {
-            return Outcome::Kept;
+            return Outcome::Same;
         }
         let on = on.get_or_insert_with(|| On::new(case, language, HashMap::new()));
         let built_on = match proposal.after.as_deref() {
@@ -3171,7 +3206,7 @@ impl Review {
     ) -> (bool, Option<Rebased>) {
         let proposal = &mut self.proposals[index];
         match outcome {
-            Outcome::Kept => (false, None),
+            Outcome::Kept | Outcome::Same => (false, None),
             Outcome::Held(held) => {
                 if proposal.held.as_ref() == Some(&held) {
                     return (false, None);
@@ -3261,7 +3296,7 @@ impl Review {
         {
             self.make_waiting(&next, case, language);
         }
-        self.take_in_made();
+        self.take_in_made(case, language);
         self.waiting()
     }
 
@@ -3305,7 +3340,7 @@ impl Review {
         while let Some(next) = self.rebasing.waiting.first().cloned() {
             self.make_waiting(&next, case, language);
         }
-        self.take_in_made();
+        self.take_in_made(case, language);
     }
 
     /// Makes proposal `id` again on `case` now if it waits, before what is
@@ -3324,7 +3359,7 @@ impl Review {
         for next in family {
             self.make_waiting(&next, case, language);
         }
-        self.take_in_made();
+        self.take_in_made(case, language);
     }
 
     /// How many proposals wait to be made again on the case as it is.
@@ -3466,7 +3501,11 @@ impl Review {
     /// Takes in what was made again of each proposal built on the same as
     /// no proposal still waiting (AU4); once none waits, the review's
     /// revision goes up if one changed, and the case made on is let go.
-    fn take_in_made(&mut self) {
+    ///
+    /// One kept on the case it was made against is numbered again where an id
+    /// it makes is another's meanwhile, and those built on it with it: they
+    /// would name the ids they had (#1817).
+    fn take_in_made(&mut self, case: &Document, language: &str) {
         let roots: Vec<String> = self
             .rebasing
             .waiting
@@ -3480,7 +3519,11 @@ impl Review {
         self.rebasing.made = still;
         let shared = self.rebasing.on.as_ref().map(|on| Arc::clone(&on.shared));
         let mut again = Vec::new();
+        let mut same = Vec::new();
         for (id, outcome) in ready {
+            if matches!(outcome, Outcome::Same) {
+                same.push(id.clone());
+            }
             // Decided or removed since it was made again: nothing to take in.
             let Some(index) = self
                 .proposals
@@ -3495,6 +3538,9 @@ impl Review {
         }
         if let Some(case) = shared {
             self.carry_ids(None, &again, &case);
+        }
+        for id in same {
+            self.rebasing.moved |= self.numbered_as_reserved(&id, case, language);
         }
         if self.rebasing.waiting.is_empty() && self.rebasing.made.is_empty() {
             if std::mem::take(&mut self.rebasing.moved) {

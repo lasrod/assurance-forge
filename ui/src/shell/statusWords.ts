@@ -506,6 +506,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
     case 'markTaken':
       return { text: t('markTakenStatus', { node: state.node, pass: state.pass }) };
+    case 'challengeMarkTaken':
+      return { text: t('challengeMarkTakenStatus', { node: state.node }) };
     case 'linkedRead':
       return { text: t('linkedReadDone', { name: state.document }) };
     case 'linkedNotRead':

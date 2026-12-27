@@ -3,7 +3,7 @@
 // back, reviews and saves. Nothing here says what an answer should be: the
 // core's own tests do. The two runtimes' answers are compared.
 
-import type { Core, EditResult, ElementKind, LineEnds, OpenedFile } from '../src/core/Core';
+import type { Core, EditResult, ElementKind, FindingShown, LineEnds, OpenedFile } from '../src/core/Core';
 
 /** A time told to the core, which has no clock: the same on both. */
 const AT = 1_764_000_000_000;
@@ -93,7 +93,7 @@ export async function saved(core: Core, runtime: Runtime): Promise<void> {
   await core.save(name, revision - 1, null);
   await core.save(name, revision, review?.revision ?? null);
   await core.history();
-  await core.resolveFinding('F1', 'Ana', 'Split.', AT);
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Ana', 'Split.', AT);
   await core.saveReview(name, revision, (await core.review())?.revision ?? 0, AT);
   await core.history();
   await core.setText('G1', 'name', 'Not saved', 'en');
@@ -262,6 +262,15 @@ async function edits(core: Core): Promise<void> {
   await core.setSharedLeaves(false);
 }
 
+/** The finding `id` as a form shows it. */
+async function shownOf(core: Core, id: string): Promise<FindingShown> {
+  const finding = (await core.review())?.findings.find((each) => each.id === id);
+  if (!finding) throw new Error(`no ${id}`);
+  const { node, guidelines, problem, repair, doubt, status } = finding;
+  const resolved = status.status === 'resolved' ? { by: status.by, note: status.note, outcome: status.outcome ?? null } : null;
+  return { node: node.id, guidelines, problem, repair, doubt: doubt ?? null, resolved };
+}
+
 /** A review of a sample: findings, marks, requests, challenges and proposals, to an accept and its undo. */
 async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.open(await runtime.sample('prechecks.sacm.xmi'), 'prechecks.sacm.xmi');
@@ -269,8 +278,14 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.fileFinding('G3', ['CL.1'], 'Two claims.', 'Split it.', 'Ana', AT);
   await core.fileFinding('G3', ['No.1'], 'Of a guideline there is not.', null, null, AT);
   await core.fileFinding('G4', ['CL.5'], 'Unbounded.', null, null, AT + 1);
-  await core.editFinding('F1', ['CL.2'], 'Two claims in one.', null, AT + 2);
-  await core.resolveFinding('F1', 'Bo', 'Split.', AT + 3);
+  await core.editFinding('F1', await shownOf(core, 'F1'), ['CL.2'], 'Two claims in one.', null, AT + 2);
+  const shown = await shownOf(core, 'F1');
+  // Of what it does not say: refused (#1800).
+  await core.resolveFinding('F1', { ...shown, problem: 'Two claims.' }, 'Bo', 'Split.', AT + 3);
+  await core.resolveFinding('F1', shown, 'Bo', 'Split.', AT + 3);
+  // Resolved since it was shown: refused, and again as it is now.
+  await core.resolveFinding('F1', shown, 'Bo', 'Split again.', AT + 3);
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split again.', AT + 3);
   await core.reopenFinding('F1');
   await core.confirmFinding('F1');
   await core.removeFinding('F2');
@@ -285,9 +300,10 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.dismissReviewRequest('R2', AT + 9);
   await core.fileChallenge('G4', ['CL.5'], 'It may not hold in rain.', null, 'rebutting', 'Bo', AT + 10);
   const challenge = (await core.review())?.findings.at(-1)?.id ?? '';
-  await core.recordChallenge(challenge, 'Bo', 'So.', AT + 11, (await core.history()).revision);
-  await core.recordRefutation(challenge, 'Ana', null, AT + 12, (await core.history()).revision);
-  await core.resolveChallenge(challenge, 'refuted', 'Ana', 'It does.', AT + 13);
+  const doubted = await shownOf(core, challenge);
+  await core.recordChallenge(challenge, doubted, 'Bo', 'So.', AT + 11, (await core.history()).revision);
+  await core.recordRefutation(challenge, doubted, 'Ana', null, AT + 12, (await core.history()).revision);
+  await core.resolveChallenge(challenge, doubted, 'refuted', 'Ana', 'It does.', AT + 13);
   await core.review();
 
   // What a proposal changes is not the case's until it is accepted.
