@@ -297,6 +297,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal (the first argument) cites a file (the second) that had no name from the folder the case was saved to. It is stale, and is not made again: ask the user to reject it, and propose the change again, citing the file as the case names it now.",
     ),
     (
+        "AF-REVIEW-078",
+        "The finding was filed on its element as another kind of element, reviewed by another profile, so it is not said to still apply: it is given another guideline, or resolved. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

@@ -252,7 +252,7 @@ export function useFindings({
     // Said once done (#1054), as focus goes on to another row; a mark it took is the more urgent news.
     remove: async (id) => {
       const result = await doc.changeReview((on) => on.removeFinding(id));
-      if (result.result === 'refused') return { removed: false, refusal: reviewRefusal(result.code, result.arguments, t) };
+      if (result.result === 'refused') return { removed: false, refusal: refusal(result.code, result.arguments) };
       if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
       else doc.say({ kind: 'findingRemoved', id });
       return { removed: true, refusal: null };

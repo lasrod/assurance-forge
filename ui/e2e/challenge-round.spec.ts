@@ -278,6 +278,17 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await expect(page.getByTestId('review-finding-counter-goal')).toBeVisible();
   await expect(page.getByTestId('review-finding-open-again')).toHaveCount(0);
 
+  // Not removed while its counter goal stands, and it says what to do first (#1853).
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
+  await page.getByTestId('review-remove-confirm').click();
+  // By the name it is drawn with, not its SACM id.
+  expect(counter).not.toBe('CG1');
+  await expect(panel(page).getByRole('alert')).toHaveText(`${wet} is recorded as Goal CG1. Remove Goal CG1 first.`);
+  await page.screenshot({ path: `${SHOTS}/1853-remove-refused.png` });
+  expect((await findings(page)).some((finding) => finding.id === wet)).toBe(true);
+  await page.getByTestId('review-detail').getByRole('button', { name: 'Cancel', exact: true }).click();
+
   // Undo takes the counter goal back: the challenge is open again.
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === counter)).toBe(false);

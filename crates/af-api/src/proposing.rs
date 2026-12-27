@@ -331,8 +331,8 @@ impl Core {
         });
         let mut forget = None;
         let result = self.reviewed(|review, case| {
-            let (_, accepted) = review
-                .reopen_proposal(id, case.document, &language, &|made| undone.contains(&made))?;
+            let (_, accepted) =
+                review.reopen_proposal(id, case, &language, &|made| undone.contains(&made))?;
             forget = accepted;
             Ok(None)
         });

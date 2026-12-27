@@ -1294,6 +1294,15 @@ fn issue_1753_a_recorded_challenge_is_not_opened_again_while_its_counter_goal_st
             ))
         );
         assert_eq!(finding(&core, &id).status, before);
+        // Nor removed: no finding would explain it (#1853).
+        assert_eq!(
+            done(core.remove_finding(&id)),
+            Err((
+                "AF-REVIEW-051".to_owned(),
+                vec![id.clone(), counter_goal.clone()]
+            ))
+        );
+        assert_eq!(finding(&core, &id).status, before);
         // Its counter goal taken back, there is nothing left behind.
         assert!(matches!(core.undo(), EditResult::Applied { .. }));
         assert!(done(core.reopen_finding(&id)).is_ok());
@@ -1412,6 +1421,7 @@ fn issue_1753_a_counter_goal_brought_back_is_its_challenges_still() {
                     other => panic!("{refuted}, {back:?}: {other:?}"),
                 };
                 assert_eq!(done(core.reopen_finding(&id)), Err(recorded.clone()));
+                assert_eq!(done(core.remove_finding(&id)), Err(recorded.clone()));
                 recorded
             };
             assert_eq!(refused(&mut core), stands(&counter_goal), "{back:?}");
@@ -1425,6 +1435,9 @@ fn issue_1753_a_counter_goal_brought_back_is_its_challenges_still() {
             assert!(done(core.reopen_finding(&id)).is_ok());
             let again = record(&mut core);
             assert!(matches!(again, RecordResult::Recorded { .. }), "{again:?}");
+            // Its counter goal taken back, it can be removed.
+            applied(core.undo());
+            assert!(done(core.remove_finding(&id)).is_ok());
         }
     }
 }

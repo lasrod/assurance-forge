@@ -10,6 +10,9 @@ describe('review refusals (FI3)', () => {
     expect(reviewRefusal('AF-REVIEW-005', ['EV.4', 'claim_review'], en)).toBe('EV.4 is not a guideline of this node’s profile.');
     expect(reviewRefusal('AF-REVIEW-006', ['structure', 'wording'], en)).toBe('A finding cites the guidelines of one check.');
     expect(reviewRefusal('AF-REVIEW-008', [], en)).toBe('Say what is wrong.');
+    expect(reviewRefusal('AF-REVIEW-078', ['F1'], en)).toBe(
+      'F1 was filed when this element was of another kind. Resolve it and file it again, or edit it to cite another guideline.',
+    );
     // A finding cites one guideline (D1 of the SCCG 0.12 plan).
     expect(reviewRefusal('AF-REVIEW-060', ['CL.1', 'CL.2'], en)).toBe('A finding cites one guideline.');
     // Built on one rejected, removed or stale (AU4, #976): not 'Nothing is open to review'.
