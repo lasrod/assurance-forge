@@ -417,6 +417,8 @@ test('a double click on Discard deletes the one copy shown, and not the next (#1
     await expect(again.getByTestId('recovery-intro')).toBeVisible();
     await again.waitForTimeout(300);
     await expect(again.getByTestId('recovery-intro')).toBeVisible();
+    // The focus stays on the answer that loses nothing, for the key pressed next.
+    await expect(again.getByTestId('recovery-restore')).toBeFocused();
     expect((await setAside(again)).map((each) => each.copy)).toEqual([work]);
   }
   // Pressed once it has been seen, it does what it says.

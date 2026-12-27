@@ -15,21 +15,34 @@ export const SETTLES = 700;
 /** Whether something has been discarded in one of these questions since the page was loaded. */
 let discarded = false;
 
+/** What a question's Discard is given. */
+export interface DiscardOnce {
+  onMouseDown: (event: MouseEvent) => void;
+  onClick: (event: MouseEvent) => void;
+}
+
 /**
  * What a question's Discard does when it is pressed. `question` is what is
  * asked now, another value for each question and each row fewer; null for
- * none, when a press, as on a dialog on its way out, discards nothing.
+ * none, when a press, as on a dialog on its way out, discards nothing. A
+ * press not taken leaves the focus where it is, on the safe answer: moved to
+ * Discard, the key pressed next would discard.
  */
-export function useDiscardOnce(question: unknown): (discard: () => void) => (event: MouseEvent) => void {
+export function useDiscardOnce(question: unknown): (discard: () => void) => DiscardOnce {
   const drawn = useRef(-Infinity);
   useLayoutEffect(() => {
     if (question !== null && discarded) drawn.current = performance.now();
   }, [question]);
-  return (discard) => (event) => {
-    if (question === null) return;
-    // A press by the keyboard has no count.
-    if (event.detail > 1 || (event.detail === 1 && performance.now() - drawn.current < SETTLES)) return;
-    discarded = true;
-    discard();
-  };
+  // A press by the keyboard has no count.
+  const early = (event: MouseEvent) => event.detail > 1 || (event.detail === 1 && performance.now() - drawn.current < SETTLES);
+  return (discard) => ({
+    onMouseDown: (event) => {
+      if (early(event)) event.preventDefault();
+    },
+    onClick: (event) => {
+      if (question === null || early(event)) return;
+      discarded = true;
+      discard();
+    },
+  });
 }

@@ -120,7 +120,8 @@ are only in the recovery copy is an unsaved review.
   said with each answer. One press discards one thing: the question, or the
   row, that comes after a Discard takes no other for 0.7 seconds, nor any the
   second press of a double click (`ui/src/shell/discardOnce.ts`); the keyboard
-  waits for nothing, as each starts on the answer that loses nothing.
+  waits for nothing, as each starts on the answer that loses nothing, and a
+  press not taken leaves the focus there.
   While one is offered nothing is kept over it and a close leaves it, as
   R5 says, and asked for again (a page loaded again) the same one is
   answered; one the core cannot read is set aside as unreadable, under the

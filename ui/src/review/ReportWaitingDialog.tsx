@@ -97,7 +97,7 @@ export function ReportWaitingDialog({
             )}
           </span>
           <div className="datum-action-row">
-            <Button variant="danger" data-testid="report-waiting-discard" onClick={once(discard)}>
+            <Button variant="danger" data-testid="report-waiting-discard" {...once(discard)}>
               {t(several ? 'reportsWaitingDiscard' : 'discard')}
             </Button>
             {/* An alertdialog starts on the answer that loses nothing (DATUM's component contract): its first action that is not danger. */}
