@@ -158,7 +158,8 @@ const NOT_WRITABLE: &str = "AF-SAVE-005";
 /// file, af-mcp's own refusals of a report it cannot write; over the link,
 /// the browser's (AF-MCP-035) and the desktop's where File ▸ Save would ask
 /// (AF-MCP-033, AF-MCP-034) or a file changed on disk (AF-SAVE-004,
-/// AF-REPORT-016) or not read to tell (AF-SAVE-015, AF-REPORT-017).
+/// AF-REPORT-016) or not read to tell (AF-SAVE-015, AF-REPORT-017), or a
+/// report whose file the case links to (AF-REPORT-018).
 const SAVE_REFUSALS: &[&str] = &[
     codes::NOT_ALLOWED,
     codes::REPORT_CHANGED,
@@ -180,6 +181,7 @@ const SAVE_REFUSALS: &[&str] = &[
     "AF-REPORT-010",
     "AF-REPORT-016",
     "AF-REPORT-017",
+    "AF-REPORT-018",
 ];
 
 /// What `cited_file` is refused with, beside its grant (#1025): the

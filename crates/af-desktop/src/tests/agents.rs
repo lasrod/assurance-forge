@@ -201,6 +201,44 @@ fn an_import_with_a_reference_not_read_as_a_path_stays_in_its_folder() {
     );
     assert!(!path.exists());
     let _ = std::fs::remove_dir_all(&directory);
+
+    // Nor is a file the import cites by a `file:` URL written over (SF5),
+    // though such a reference names the same from any folder.
+    let (directory, _) = scratch("import-over-cited");
+    let cited = directory.join("theirs.sacm");
+    assert!(std::fs::write(&cited, "theirs").is_ok());
+    let url = cited.display().to_string().replace('\\', "/");
+    let url = format!("file:///{}", url.trim_start_matches('/'));
+    let text = std::fs::read_to_string(testdata("sacm/gsn-metamodel-import.xmi"))
+        .unwrap_or_default()
+        .replace(
+            r#"source="G1" target="A1">"#,
+            &format!(r#"source="G1"><target href="{url}#G9"/>"#),
+        );
+    assert!(std::fs::write(directory.join("argument.xmi"), text).is_ok());
+    let mut desktop = opened(&directory.join("argument.xmi"));
+    let made = self::made(&desktop);
+    let refused = desktop.import_to(&cited, &made, &mut Unwatched);
+    assert_eq!(import_refusal(&refused), Some("AF-SAVE-010"), "{refused:?}");
+    assert_eq!(std::fs::read(&cited).ok(), Some(b"theirs".to_vec()));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1823: where the system resolves neither of two paths, they are held
+/// against each other as given.
+#[test]
+fn two_paths_the_system_does_not_resolve_are_told_apart_as_given() {
+    use crate::saving::{place, resolved};
+    let gone = std::env::temp_dir().join("af-not-there");
+    let file = gone.join("x.sacm");
+    assert_eq!(resolved(&file), None, "setup");
+    assert_eq!(
+        place(&gone.join("a").join("..").join("x.sacm")),
+        place(&file)
+    );
+    assert_ne!(place(&gone.join("y.sacm")), place(&file));
+    #[cfg(windows)]
+    assert_eq!(place(&gone.join("X.SACM")), place(&file));
 }
 
 /// A case with no file whose review was saved to a report: the review

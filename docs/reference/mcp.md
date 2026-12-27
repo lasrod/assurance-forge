@@ -1108,11 +1108,12 @@ None.
 - AF-REPORT-010: The report written did not read back the same, so nothing was written.
 - AF-REPORT-016: The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….
 - AF-REPORT-017: The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….
+- AF-REPORT-018: The file for the review's report is the case, or a case file it links to, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved. Ask the user to choose another name with Save Review As…. An export the user makes is refused so too.
 - AF-SAVE-002: The case could not be written as SACM, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-003: What would be written does not read back as the case, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-004: The case's file changed on disk since it was opened or saved, so it was not written over. Ask the user how to go on: they may save it under another name or replace it with Save As….
 - AF-SAVE-005: The system refused to write the file.
-- AF-SAVE-006: The case changed while it was being saved, so it was not saved: save again.
+- AF-SAVE-006: The case changed while it was being saved, so it was not saved: save again. An export is refused so too once the case it was made of has changed.
 - AF-SAVE-013: The case is a GSN Metamodel file, open read-only: it is never saved over.
 - AF-SAVE-015: The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As….
 
@@ -1154,11 +1155,12 @@ None.
 - AF-REPORT-010: The report written did not read back the same, so nothing was written.
 - AF-REPORT-016: The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….
 - AF-REPORT-017: The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….
+- AF-REPORT-018: The file for the review's report is the case, or a case file it links to, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved. Ask the user to choose another name with Save Review As…. An export the user makes is refused so too.
 - AF-SAVE-002: The case could not be written as SACM, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-003: What would be written does not read back as the case, so nothing was written. This is a fault in Assurance Forge: tell the user.
 - AF-SAVE-004: The case's file changed on disk since it was opened or saved, so it was not written over. Ask the user how to go on: they may save it under another name or replace it with Save As….
 - AF-SAVE-005: The system refused to write the file.
-- AF-SAVE-006: The case changed while it was being saved, so it was not saved: save again.
+- AF-SAVE-006: The case changed while it was being saved, so it was not saved: save again. An export is refused so too once the case it was made of has changed.
 - AF-SAVE-013: The case is a GSN Metamodel file, open read-only: it is never saved over.
 - AF-SAVE-015: The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As….
 
@@ -2770,7 +2772,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REPORT-015 | The desktop saved the case on the user's accept (Save when I accept a proposal) but not its review: another file is where its report goes beside the case. The user saves the review with File ▸ Save, which asks where. |
 | AF-REPORT-016 | The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As…. |
 | AF-REPORT-017 | The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As…. |
-| AF-REPORT-018 | The user chose the case, or a file it cites, as the file for the review's report or an export: it was not written over. The user chooses another name. |
+| AF-REPORT-018 | The file for the review's report is the case, or a case file it links to, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved. Ask the user to choose another name with Save Review As…. An export the user makes is refused so too. |
 
 ### AF-SAVE (13)
 
@@ -2781,7 +2783,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-SAVE-003 | What would be written does not read back as the case, so nothing was written. This is a fault in Assurance Forge: tell the user. |
 | AF-SAVE-004 | The case's file changed on disk since it was opened or saved, so it was not written over. Ask the user how to go on: they may save it under another name or replace it with Save As…. |
 | AF-SAVE-005 | The system refused to write the file. |
-| AF-SAVE-006 | The case changed while it was being saved, so it was not saved: save again. |
+| AF-SAVE-006 | The case changed while it was being saved, so it was not saved: save again. An export is refused so too once the case it was made of has changed. |
 | AF-SAVE-008 | The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, or cannot be read, so the reference cannot be rewritten to name it from the new folder. Nothing was written. |
 | AF-SAVE-009 | The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive, or a reference Assurance Forge does not read as a path). Nothing was written. |
 | AF-SAVE-010 | The case was not saved: the file chosen is one the case cites, and a linked file is never written. |

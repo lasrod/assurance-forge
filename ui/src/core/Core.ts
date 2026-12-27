@@ -1252,21 +1252,25 @@ export interface Core {
    * (RR9). Null in the browser, which cannot see beside a file.
    */
   readonly reviewBeside: { exists(): Promise<boolean>; open(at: number): Promise<ReviewOpened | null> } | null;
-  /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made, as `<case>.review.md`. */
-  saveReviewMarkdown(caseName: string, text: string): Promise<SaveResult>;
+  /**
+   * File ▸ Export Review as Markdown… (RR10): `text`, which the page made of
+   * the case at `revision`, as `<case>.review.md`. The desktop refuses it, as
+   * the two below, once the case is not at that revision (AF-SAVE-006).
+   */
+  saveReviewMarkdown(caseName: string, revision: number, text: string): Promise<SaveResult>;
   /**
    * Export Findings… (CR9 of the challenge round): `text`, which the page
    * made of what the Review tab lists, as `<case>.findings.md` or `.csv`,
    * saved where the user chooses in the desktop and downloaded in the browser.
    */
-  saveFindings(caseName: string, text: string, format: 'md' | 'csv'): Promise<SaveResult>;
+  saveFindings(caseName: string, revision: number, text: string, format: 'md' | 'csv'): Promise<SaveResult>;
   /**
    * Export as CSV… of the Claims and evidence tab (CA-5, #1330): `text`,
    * which the page made of the register as the tab shows it, as
    * `<case>.claims-and-evidence.csv`, saved where the user chooses in the
    * desktop and downloaded in the browser.
    */
-  saveClaimsEvidence(caseName: string, text: string): Promise<SaveResult>;
+  saveClaimsEvidence(caseName: string, revision: number, text: string): Promise<SaveResult>;
   /**
    * File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
    * file the core makes for `request`, saved where the user chooses in the

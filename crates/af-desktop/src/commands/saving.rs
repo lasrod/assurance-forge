@@ -286,6 +286,7 @@ pub(crate) async fn save_findings(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     text: String,
+    revision: u32,
     format: String,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
@@ -299,7 +300,7 @@ pub(crate) async fn save_findings(
     let Some(path) = choose_path(&app, &window, start, &name, (kind, &[extension])) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(&state)?.export_to(&path, text.as_bytes()))
+    Ok(lock(&state)?.export_to(&path, revision, text.as_bytes()))
 }
 
 /// Export as CSV… of the Claims and evidence tab (CA-5 of
@@ -311,6 +312,7 @@ pub(crate) async fn save_claims_evidence(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     text: String,
+    revision: u32,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
     let start = lock(&state)?.claims_evidence_beside();
@@ -323,7 +325,7 @@ pub(crate) async fn save_claims_evidence(
     ) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(&state)?.export_to(&path, text.as_bytes()))
+    Ok(lock(&state)?.export_to(&path, revision, text.as_bytes()))
 }
 
 /// File ▸ Export Review as Markdown…: `text`, which the page made, to a
@@ -334,13 +336,14 @@ pub(crate) async fn save_review_markdown(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     text: String,
+    revision: u32,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
     let start = lock(&state)?.beside("md");
     let Some(path) = choose_path(&app, &window, start, "review.md", ("Markdown", &["md"])) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(&state)?.export_to(&path, text.as_bytes()))
+    Ok(lock(&state)?.export_to(&path, revision, text.as_bytes()))
 }
 
 /// What the export dialog offers to split the diagram shown at (X2).
@@ -386,7 +389,7 @@ fn export_with(
 ) -> Result<SaveResult, String> {
     // Drawn while the core is held; its faces embedded after, so the page's
     // calls and the agent's are not kept waiting while they are compressed.
-    let (drawn, fonts, beside) = {
+    let (drawn, revision, fonts, beside) = {
         let mut desktop = lock(state)?;
         let drawn = draw(&mut desktop.core);
         let fonts = FaceName::ALL.map(|face| {
@@ -400,7 +403,7 @@ fn export_with(
             .file
             .as_ref()
             .and_then(|file| file.path.parent().map(Path::to_owned));
-        (drawn, fonts, folder)
+        (drawn, desktop.core.revision(), fonts, folder)
     };
     let export = match drawn {
         Ok(export) => export,
@@ -422,7 +425,7 @@ fn export_with(
     let Some(path) = choose_path(app, window, start, name, filter) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(state)?.export_to(&path, &bytes))
+    Ok(lock(state)?.export_to(&path, revision, &bytes))
 }
 
 /// File ▸ Save As… of the document at `revision`: to a file the user names

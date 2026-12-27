@@ -341,9 +341,9 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       exists: () => invoke<boolean>('review_beside'),
       open: (at) => invoke<ReviewOpened | null>('open_review_beside', { at }),
     },
-    saveReviewMarkdown: (_caseName, text) => invoke<SaveResult>('save_review_markdown', { text }),
-    saveFindings: (_caseName, text, format) => invoke<SaveResult>('save_findings', { text, format }),
-    saveClaimsEvidence: (_caseName, text) => invoke<SaveResult>('save_claims_evidence', { text }),
+    saveReviewMarkdown: (_caseName, revision, text) => invoke<SaveResult>('save_review_markdown', { text, revision }),
+    saveFindings: (_caseName, revision, text, format) => invoke<SaveResult>('save_findings', { text, revision, format }),
+    saveClaimsEvidence: (_caseName, revision, text) => invoke<SaveResult>('save_claims_evidence', { text, revision }),
     exportSvg: (request) => invoke<SaveResult>('export_svg', { request }),
     exportPage: (request) => invoke<SaveResult>('export_page', { request }),
     // The shell holds the window's close while changes are not saved

@@ -2876,10 +2876,10 @@ const en = {
   'AF-SAVE-003InPattern': 'What would be written does not read back as the pattern, so nothing was written. This is a fault in Assurance Forge.',
   'AF-SAVE-004': 'Changed on disk since opened or saved, the file was not overwritten. Use File ▸ Save As… for another name, or to replace it.',
   'AF-SAVE-005': 'The file could not be written. It may be read-only or in use.',
-  'AF-SAVE-006': 'The case changed while it was being saved. Save again.',
-  'AF-SAVE-006InPattern': 'The pattern changed while it was being saved. Save again.',
+  'AF-SAVE-006': 'The case changed meanwhile. Try again.',
+  'AF-SAVE-006InPattern': 'The pattern changed meanwhile. Try again.',
   'AF-SAVE-008': 'No readable file is at {document} from this file’s folder, so its reference cannot be rewritten for the new folder. Nothing was written.',
-  'AF-SAVE-009': '{document} cannot be named by a relative path from the new folder: it may be on another drive. Nothing was written.',
+  'AF-SAVE-009': '{document} cannot be named from the new folder: it may be on another drive, or not readable as a path. Nothing was written.',
   'AF-SAVE-010': 'The file chosen is {document}, which this file cites. A linked file is never written.',
   'AF-SAVE-011': 'Saving to another folder rewrites the references to other files: close the proposal, then save.',
   'AF-SAVE-012': '{document} is also named by an interface or an expression, which a save cannot rewrite, so this file cannot move folders. Nothing was written.',
@@ -2910,7 +2910,7 @@ const en = {
   'AF-REPORT-015InPattern': 'Another file beside the pattern has its report’s name. File ▸ Save asks where to save it.',
   'AF-REPORT-016': 'Changed on disk since opened or saved, its report was not overwritten. Use Review ▸ Save Review As… for another name, or to replace it.',
   'AF-REPORT-017': 'Its report cannot be checked for changes, and was not overwritten. Another program may have it open. Review ▸ Save Review As… may replace it.',
-  'AF-REPORT-018': 'The file chosen is this file or one it cites, and was not overwritten. Choose another name.',
+  'AF-REPORT-018': 'That is the open file, or a case file it links to, and was not overwritten. Choose another name.',
   'AF-SAVE-007': 'The save could not be made: the application did not answer. This is a fault in Assurance Forge.',
   recoveryTitle: 'Restore the changes to {name}?',
   recoveryIntro: 'Unsaved changes, kept at {time}.',
@@ -3011,9 +3011,9 @@ export function isMessageKey(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(en, key) && !key.endsWith('One') && !key.endsWith('InPattern');
 }
 
-/** Whether `code`, why an export was refused, is worded: every AF-EXPORT code that has words, and AF-SAVE-005. */
+/** Whether `code`, why an export was refused, is worded: every AF-EXPORT code that has words, and those of the file. */
 export function isExportRefusal(code: string): code is MessageKey {
-  return (/^AF-EXPORT-\d{3}$/.test(code) || code === 'AF-SAVE-005' || code === 'AF-REPORT-018') && isMessageKey(code);
+  return (/^AF-EXPORT-\d{3}$/.test(code) || ['AF-SAVE-005', 'AF-SAVE-006', 'AF-REPORT-018'].includes(code)) && isMessageKey(code);
 }
 
 const ja: Record<MessageKey | PatternKey, string> = {
@@ -5781,10 +5781,10 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-SAVE-003InPattern': '書き出す内容を読み戻すとパターンと一致しないため、何も書き込みませんでした。Assurance Forge の不具合です。',
   'AF-SAVE-004': '開いた後または保存した後にディスク上で変更されたため、上書きしていません。別の名前にするか置き換えるには「ファイル ▸ 名前を付けて保存…」を使ってください。',
   'AF-SAVE-005': 'ファイルに書き込めませんでした。読み取り専用か、使用中の可能性があります。',
-  'AF-SAVE-006': '保存中にケースが変更されました。もう一度保存してください。',
-  'AF-SAVE-006InPattern': '保存中にパターンが変更されました。もう一度保存してください。',
+  'AF-SAVE-006': 'その間にケースが変更されました。もう一度やり直してください。',
+  'AF-SAVE-006InPattern': 'その間にパターンが変更されました。もう一度やり直してください。',
   'AF-SAVE-008': 'このファイルのフォルダーから見た {document} に読めるファイルがないため、新しいフォルダーからの参照に書き換えられません。何も書き込んでいません。',
-  'AF-SAVE-009': '{document} は、新しいフォルダーからの相対パスで指せません (別のドライブにある可能性があります)。何も書き込んでいません。',
+  'AF-SAVE-009': '{document} は、新しいフォルダーから指せません (別のドライブにあるか、パスとして読み取れない可能性があります)。何も書き込んでいません。',
   'AF-SAVE-010': '選んだファイルは、このファイルが引用する {document} です。リンクしたファイルには書き込みません。',
   'AF-SAVE-011': '別のフォルダーへの保存では、他のファイルへの参照を書き換えるため、提案を閉じてから保存してください。',
   'AF-SAVE-012': '{document} は、保存で書き換えられない箇所 (インターフェースまたは式) でも指されているため、このファイルを別のフォルダーに保存できません。何も書き込んでいません。',
@@ -5815,7 +5815,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-REPORT-015InPattern': 'パターンの隣に、レポートと同じ名前の別のファイルがあります。ファイル ▸ 保存 で保存先を選べます。',
   'AF-REPORT-016': 'レポートが開いた後または保存した後にディスク上で変更されたため、上書きしていません。別の名前にするか置き換えるには「レビュー ▸ レビューに名前を付けて保存…」を使ってください。',
   'AF-REPORT-017': 'レポートを読めず、変更の有無を確かめられないため、上書きしていません。別のプログラムが開いている可能性があります。「レビュー ▸ レビューに名前を付けて保存…」で置き換えられる場合があります。',
-  'AF-REPORT-018': '選んだファイルは、このファイルか、このファイルが引用するファイルのため、上書きしていません。別の名前を選んでください。',
+  'AF-REPORT-018': 'それは、開いているファイルか、そのファイルがリンクするケースファイルのため、上書きしていません。別の名前を選んでください。',
   'AF-SAVE-007': 'アプリケーションが応答しなかったため、保存できませんでした。Assurance Forge の不具合です。',
   recoveryTitle: '{name} への変更を復元しますか？',
   recoveryIntro: '{time} に残した、保存されていない変更です。',

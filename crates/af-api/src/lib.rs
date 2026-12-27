@@ -90,8 +90,8 @@ use contract::EditResult;
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
 pub use linked::{
-    href_documents, is_absolute as linked_is_absolute, is_relative as linked_is_relative,
-    linked_path, uri_of,
+    from_any_folder as linked_from_any_folder, href_documents, is_relative as linked_is_relative,
+    linked_path, local_path, uri_of,
 };
 // The bench's generator, which the tests of P3 make cases with, names this
 // crate as the examples do.

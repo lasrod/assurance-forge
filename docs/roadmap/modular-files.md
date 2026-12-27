@@ -138,12 +138,13 @@ cross-file references but opens no file.
       read as a path (AF-SAVE-009), or is also
       named by a proxy or an expression, which no edit rewrites
       (AF-SAVE-012), refuses the save, naming it, with nothing written, and
-      a file the case cites is never written over (AF-SAVE-010, SF5). While a
+      a file the case cites is never written over (AF-SAVE-010, SF5), one
+      cited by an absolute path or a `file:` URL neither. While a
       proposal is open such a save waits (AF-SAVE-011). The browser
       rewrites nothing: before its first save of an opening it names the
       files cited by a relative path, and the user confirms. The case's own
       file is never read as a linked file (AF-LINKED-008, #970). A query is
-      kept, and two readings of one file that differ and come to one name
+      kept, a reference that is only a query stays, and two readings of one file that differ and come to one name
       are both let go, to be read again (#1823). Tests in
       `crates/af-gsn/tests/linked.rs`, `crates/af-api/tests/linked_files.rs`,
       `crates/af-desktop/tests/linked_files.rs` and

@@ -124,6 +124,32 @@ pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
     })
 }
 
+/// Where `path` is, to tell whether two paths name one file: [`resolved`], or
+/// as it is given where the system does not resolve it, as on a volume it has
+/// no name for (a RAM disk), absolute and with its `..` taken (#1823).
+pub(crate) fn place(path: &Path) -> PathBuf {
+    use std::path::Component;
+    resolved(path).unwrap_or_else(|| {
+        let mut place = PathBuf::new();
+        for component in std::path::absolute(path)
+            .unwrap_or_else(|_| path.to_owned())
+            .components()
+        {
+            if component == Component::ParentDir {
+                place.pop();
+            } else {
+                place.push(component);
+            }
+        }
+        if cfg!(windows) {
+            // Whose names differ by more than their letters' case.
+            place.to_string_lossy().to_lowercase().into()
+        } else {
+            place
+        }
+    })
+}
+
 /// The names on the way from the folder `folder` to the file `file`, both
 /// resolved, `..` to go up (module files plan SF8). `None` when they share
 /// no root (another drive) or a name is not text.
@@ -218,18 +244,13 @@ impl Desktop {
             (Some(old), Some(new)) => !same_file(old, new),
             _ => true,
         };
-        let target = resolved(path);
+        let target = place(path);
         for part in af_api::href_documents(made) {
-            // Absolute, or with a scheme, an `href` names the same file
-            // from any folder.
-            if af_api::linked_is_absolute(&part) {
-                continue;
-            }
-            if moved {
+            // An `href` that names the same file from any folder stays.
+            if moved && !af_api::linked_from_any_folder(&part) {
                 return Ok(refused(IMPORT_LINKED_ELSEWHERE, Some(part)));
             }
-            let cited = af_api::linked_path(old.unwrap_or(Path::new("")), &part);
-            if target.is_some() && cited.and_then(|at| resolved(&at)) == target {
+            if self.place_of(&part).as_ref() == Some(&target) {
                 return Ok(refused(af_api::SAVE_OVER_LINKED, Some(part)));
             }
         }
@@ -301,9 +322,9 @@ impl Desktop {
     /// save dialog, as for [`Desktop::save_to`]: when not, a report that
     /// holds something other than when it was opened or last saved is not
     /// written over (AF-REPORT-016, #1746), nor one that cannot be read to
-    /// tell (AF-REPORT-017). One chosen that is the case, or a file it cites,
-    /// is never written over (AF-REPORT-018, #1823); one not chosen holds what
-    /// the report did. The report saved to is the one
+    /// tell (AF-REPORT-017). Chosen or not, the case's own file and one it
+    /// links to are never written over (AF-REPORT-018, #1823). The report
+    /// saved to is the one
     /// Save Review writes from then on. With the case unchanged too, its
     /// copy goes (R3, RR8).
     pub fn save_review_to(
@@ -318,7 +339,7 @@ impl Desktop {
         if history.revision != revision || self.core.review_revision() != Some(review_revision) {
             return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
         }
-        if chosen && self.is_case_or_cited(path) {
+        if self.is_case_or_linked(path) {
             return save_refused(REPORT_OVER_CASE);
         }
         let case = self
@@ -378,9 +399,15 @@ impl Desktop {
     /// Writes `bytes`, made of the case or its review for others to read (the
     /// review as Markdown, the findings, claims and evidence, the diagram), to
     /// `path`, which the user chose in the save dialog, whole or not at all.
-    /// Refused for the case, or a file it cites (AF-REPORT-018, #1823).
-    pub fn export_to(&self, path: &Path, bytes: &[u8]) -> SaveResult {
-        if self.is_case_or_cited(path) {
+    /// `revision` is the case's when `bytes` were made: with another case
+    /// open since, or this one changed, `path` could not be held against the
+    /// files of the case exported, and nothing is written (AF-SAVE-006).
+    /// Refused for the case, or a file it links to (AF-REPORT-018, #1823).
+    pub fn export_to(&self, path: &Path, revision: u32, bytes: &[u8]) -> SaveResult {
+        if revision != self.core.revision() {
+            return save_refused(CHANGED_MEANWHILE);
+        }
+        if self.is_case_or_linked(path) {
             return save_refused(REPORT_OVER_CASE);
         }
         if write_whole(path, bytes).is_err() {
@@ -394,19 +421,32 @@ impl Desktop {
         }
     }
 
-    /// Whether `path` is, by its resolved path, the file of the case open or
-    /// one the case cites by an `href` (SF5).
-    fn is_case_or_cited(&self, path: &Path) -> bool {
-        let (Some(target), Some(file)) = (resolved(path), &self.file) else {
-            return false;
-        };
-        if resolved(&file.path).as_ref() == Some(&target) {
-            return true;
+    /// Whether `path` is the file of the case open, or one named by an `href`
+    /// of the case (SF5), of a state Undo or Redo returns to, or of a
+    /// proposal ([`af_api::Core::kept_documents`]). The latter are written
+    /// out to be looked through, so not again for the review's own report,
+    /// which holds the report and nothing else.
+    fn is_case_or_linked(&self, path: &Path) -> bool {
+        let target = place(path);
+        let linked = |part: &String| self.place_of(part).as_ref() == Some(&target);
+        self.file
+            .as_ref()
+            .is_some_and(|file| place(&file.path) == target)
+            || self.core.cited_documents().iter().any(linked)
+            || (self.review_path() != Some(path) && self.core.kept_documents().iter().any(linked))
+    }
+
+    /// The [`place`] of the file on this computer that `part`, an `href`'s
+    /// document part of the case, names from the case's folder, whether or
+    /// not it is one that is read; `None` for a web address, and without a
+    /// folder for one that needs it.
+    fn place_of(&self, part: &str) -> Option<PathBuf> {
+        let folder = self.file.as_ref().and_then(|file| file.path.parent());
+        if folder.is_none() && !af_api::linked_from_any_folder(part) {
+            return None;
         }
-        let folder = file.path.parent().map_or(Path::new("."), folder_named);
-        self.core.cited_documents().iter().any(|part| {
-            af_api::linked_path(folder, part).and_then(|at| resolved(&at)) == Some(target.clone())
-        })
+        let folder = folder.map_or(Path::new(""), folder_named);
+        af_api::local_path(folder, part).map(|at| place(&at))
     }
 
     /// An agent's `save` (SG6 of the agent save plan), allowed by the user:
@@ -930,7 +970,8 @@ impl Desktop {
     /// case's folder, is named otherwise from the new one. Refused, with
     /// the document part, when its file is not there now or cannot be read
     /// (AF-SAVE-008),
-    /// cannot be named from the new folder (AF-SAVE-009: another drive), or
+    /// cannot be named from the new folder (AF-SAVE-009: another drive, or a
+    /// reference not read as a path), or
     /// is the file chosen (AF-SAVE-010: a linked file is never written,
     /// SF5). One that only what is kept beside the case names, as what Undo
     /// returns to (#1765), refuses nothing: it is left out of what is told.
@@ -940,6 +981,15 @@ impl Desktop {
         chosen: bool,
         xmi: &str,
     ) -> Result<Option<Named>, (&'static str, String)> {
+        let parts = af_api::href_documents(xmi);
+        // SF5: the file chosen is never one the case cites, unless it is
+        // the case's own file, which a reference may name (#970).
+        let target = chosen.then(|| place(path));
+        let own = self.file.as_ref().map(|file| place(&file.path));
+        let over = |part: &str| target.is_some() && target != own && self.place_of(part) == target;
+        if let Some(part) = parts.iter().find(|part| over(part)) {
+            return Err((af_api::SAVE_OVER_LINKED, part.clone()));
+        }
         let Some(old) = self.file.as_ref().and_then(|file| file.path.parent()) else {
             return Ok(None);
         };
@@ -949,18 +999,6 @@ impl Desktop {
         // A name alone is in the folder the program is in.
         let (old, new) = (folder_named(old), folder_named(new));
         let moved = !same_file(old, new);
-        let parts = af_api::href_documents(xmi);
-        // SF5: the file chosen is never one the case cites, unless it is
-        // the case's own file, which a reference may name (#970).
-        let target = resolved(path).filter(|_| chosen);
-        let own = self.file.as_ref().and_then(|file| resolved(&file.path));
-        let over = |part: &str| {
-            let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
-            target.is_some() && cited == target && cited != own
-        };
-        if let Some(part) = parts.iter().find(|part| over(part)) {
-            return Err((af_api::SAVE_OVER_LINKED, part.clone()));
-        }
         // One that only what is kept beside the case names has no name once
         // the case is written over it: what names it is forgotten (#1765).
         let kept = |part: &String| !parts.contains(part) && !over(part);
@@ -1067,11 +1105,11 @@ fn is_readable(path: &Path) -> bool {
 }
 
 /// `parts`, the documents a case in the folder `old` cites, as they are named
-/// from `folder`: each relative one, whether named otherwise from there or
-/// not, its query kept as written. Refused as `relinks` says, for one that is
-/// neither absolute nor read as a path (#1823), and when the system could not say what
-/// `folder` is (`None`), so that no reference is left naming another file
-/// unsaid (SF8, #1748).
+/// from `folder`: each that does not name the same from any folder, whether
+/// named otherwise from there or not, its query kept as written. Refused as
+/// `relinks` says, for one not read as a path (#1823), and when the system
+/// could not say what `folder` is (`None`), so that no reference is left
+/// naming another file unsaid (SF8, #1748).
 fn named_from(
     old: &Path,
     folder: Option<&Path>,
@@ -1079,17 +1117,19 @@ fn named_from(
 ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
     let mut named = Vec::new();
     for part in parts {
-        if af_api::linked_is_absolute(part) {
+        if af_api::linked_from_any_folder(part) {
             // Kept as it is.
             continue;
         }
         let not_named = || (af_api::SAVE_LINKED_NOT_NAMED, part.clone());
         let at = af_api::linked_path(old, part).ok_or_else(not_named)?;
-        if absent(&at) {
+        let file = std::fs::canonicalize(&at).ok();
+        // The system may not resolve a file it reads, as on a RAM disk.
+        if absent(&at) || (file.is_none() && !is_readable(&at)) {
             return Err((af_api::SAVE_LINKED_NOT_THERE, part.clone()));
         }
         let mut to = folder
-            .zip(std::fs::canonicalize(&at).ok())
+            .zip(file)
             .and_then(|(folder, file)| relative_from(folder, &file))
             .and_then(|segments| af_api::uri_of(&segments))
             .ok_or_else(not_named)?;

@@ -110,6 +110,7 @@ describe('the messages of a pattern file (#838)', () => {
     // pattern's is set with its other topics (W77).
     'AF-EDIT-139',
     'mdSccg',
+  'AF-REPORT-018', // a case file it links to
   ];
   it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {
     const en = MESSAGES.en as Readonly<Record<string, string>>;
@@ -129,6 +130,6 @@ describe('the messages of a pattern file (#838)', () => {
     }
     expect(translate('en', 'agentsOn', {}, true)).toBe('Let my agents reach this pattern');
     expect(translate('en', 'besideTitle', {}, true)).toBe('Open the review beside this pattern?');
-    expect(translate('ja', 'AF-SAVE-006', {}, true)).toBe('保存中にパターンが変更されました。もう一度保存してください。');
+    expect(translate('ja', 'AF-SAVE-006', {}, true)).toBe('その間にパターンが変更されました。もう一度やり直してください。');
   });
 });

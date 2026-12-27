@@ -560,7 +560,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REPORT-018",
-        "The user chose the case, or a file it cites, as the file for the review's report or an export: it was not written over. The user chooses another name.",
+        "The file for the review's report is the case, or a case file it links to, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved. Ask the user to choose another name with Save Review As…. An export the user makes is refused so too.",
     ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
@@ -580,7 +580,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ("AF-SAVE-005", "The system refused to write the file."),
     (
         "AF-SAVE-006",
-        "The case changed while it was being saved, so it was not saved: save again.",
+        "The case changed while it was being saved, so it was not saved: save again. An export is refused so too once the case it was made of has changed.",
     ),
     // A save to another folder (modular-files plan SF8), in the desktop.
     (

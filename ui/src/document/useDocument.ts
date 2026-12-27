@@ -1334,7 +1334,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const evidenceCommands = useEvidenceCommands(edits);
   const glossaryCommands = useGlossaryCommands(edits);
   const moduleCommands = useModuleCommands(edits);
-  const exportCommands = useExportCommands({ ...edits, fileName });
+  const exportCommands = useExportCommands({ ...edits, fileName, revisionApplied });
 
   /**
    * The review's revision a save asked now is of: the core's, once the

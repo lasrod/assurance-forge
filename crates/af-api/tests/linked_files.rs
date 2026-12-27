@@ -583,6 +583,19 @@ fn sf8_a_file_only_an_expression_names_is_told_of() {
     assert!(core.history().can_undo);
 }
 
+/// #1823: what a case keeps of another tool is written again as libSACM
+/// writes it, whatever spaces and character references the file had: no
+/// `href` of it is missed.
+#[test]
+fn an_href_kept_of_another_tool_is_found() {
+    let core = opened_with(
+        "<argumentPackage ",
+        "<xmi:Extension extender=\"other\"><note href = 'evid&#x65;nce.sacm#N1'/></xmi:Extension>",
+    );
+    let cited = core.cited_documents();
+    assert!(cited.contains(&"evidence.sacm".to_owned()), "{cited:?}");
+}
+
 /// A file told to have the name it has is no rewrite, of a proxy neither.
 #[test]
 fn sf8_a_proxys_file_that_keeps_its_name_refuses_nothing() {

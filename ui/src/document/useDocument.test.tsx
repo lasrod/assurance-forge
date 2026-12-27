@@ -47,6 +47,8 @@ let listing: Promise<void> | null = null;
 const find = vi.fn(async () => copy);
 const save = vi.fn(answer);
 const saveAs = vi.fn(answer);
+/** What the page writes of the case, for others to read. */
+const exported = vi.fn(answer);
 const undeveloped = vi.fn(async (_id: string, _undeveloped: boolean, asked: number) => {
   if (working) await working;
   if (asked !== revision) return { result: 'refused', code: 'AF-EDIT-009' };
@@ -118,6 +120,9 @@ const core = {
   readIn: async () => true,
   save,
   saveAs,
+  saveReviewMarkdown: exported,
+  saveFindings: exported,
+  saveClaimsEvidence: exported,
   handedOver: null,
   // One listed, and no longer there.
   recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
@@ -202,6 +207,20 @@ describe('an edit whose diagram waits for its fonts (#1744)', () => {
     void doc.settledHistory().then(asked);
     await settle();
     expect(asked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modified: true }));
+  });
+
+  it('is in the revision that what is exported is of (#1823)', async () => {
+    await edit();
+    await act(async () => {
+      await doc.saveReviewMarkdown('review');
+      await doc.saveFindings('findings', 'csv');
+      await doc.saveClaimsEvidence('claims');
+    });
+    expect(exported.mock.calls).toEqual([
+      ['case.sacm', 2, 'review'],
+      ['case.sacm', 2, 'findings', 'csv'],
+      ['case.sacm', 2, 'claims'],
+    ]);
   });
 
   it('is saved before it is drawn, and stays saved once it is', async () => {
