@@ -98,6 +98,8 @@ pub(crate) fn goals_of<'v, 'm>(
     modules: impl IntoIterator<Item = &'m str>,
 ) -> HashMap<&'m str, Vec<&'v str>> {
     let mut interfaced = None;
+    // Each module's rule once, however many references name it.
+    let modules: HashSet<&'m str> = modules.into_iter().collect();
     let rules: HashMap<&str, Rule> = modules
         .into_iter()
         .map(|module| {
@@ -197,20 +199,11 @@ fn names(node: &Node) -> Option<&str> {
         .map(|reference| reference.names.as_str())
 }
 
-/// What of `view` supports what through another module: the citations and
-/// references, each a line of support between modules, the node supported
-/// first. An away element is supported by the element it cites, except that
-/// a contract module's top away goal (`tops`) supports it; a reference is
-/// supported by the goals it stands for, but not a module reference that
-/// refers back to the argument it is in, which AF-GSN-019 reports.
-pub(crate) fn support<'v>(
-    document: &Document,
-    view: &'v View,
-    tops: &HashMap<&str, &str>,
-    references: &References<'_>,
-) -> Vec<(&'v str, &'v str)> {
-    let followed: Vec<(&str, &str)> = view
-        .nodes
+/// The references of `view` that are followed to the goals they stand for,
+/// each with the module it names: not a module reference that refers back to
+/// the argument it is in, which AF-GSN-019 reports.
+fn followed<'v>(view: &'v View, references: &References<'_>) -> Vec<(&'v str, &'v str)> {
+    view.nodes
         .iter()
         .filter(|node| node.away.is_none())
         .filter_map(|node| Some((node, names(node)?)))
@@ -218,7 +211,21 @@ pub(crate) fn support<'v>(
             node.kind != NodeKind::ModuleReference || !references.back(&node.id, named)
         })
         .map(|(node, named)| (node.id.as_str(), named))
-        .collect();
+        .collect()
+}
+
+/// What of `view` supports what through another module: the citations and
+/// references, each a line of support between modules, the node supported
+/// first. An away element is supported by the element it cites, except that
+/// a contract module's top away goal (`tops`) supports it; a reference is
+/// supported by the goals it stands for ([`followed`]).
+pub(crate) fn support<'v>(
+    document: &Document,
+    view: &'v View,
+    tops: &HashMap<&str, &str>,
+    references: &References<'_>,
+) -> Vec<(&'v str, &'v str)> {
+    let followed = followed(view, references);
     let goals = goals_of(document, view, followed.iter().map(|(_, named)| *named));
     let mut across: Vec<(&str, &str)> = view
         .nodes
@@ -325,18 +332,15 @@ impl<'v> Circles<'v> {
             .chain(holders(document, home))
             .collect();
         let mut interfaced = None;
-        self.view
-            .nodes
-            .iter()
-            .filter(|node| {
-                names(node).is_some_and(|named| {
-                    modules.contains(named)
-                        && !interfaced
-                            .get_or_insert_with(|| crate::interfaces::Interfaced::of(document))
-                            .covers(document, named)
-                })
+        followed(self.view, &References::of(document))
+            .into_iter()
+            .filter(|(_, named)| {
+                modules.contains(named)
+                    && !interfaced
+                        .get_or_insert_with(|| crate::interfaces::Interfaced::of(document))
+                        .covers(document, named)
             })
-            .map(|node| node.id.as_str())
+            .map(|(reference, _)| reference)
             .collect()
     }
 

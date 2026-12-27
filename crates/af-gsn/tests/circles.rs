@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AddError, Line, Refusal, Target, acp_choices, add_away, add_module_reference, away_choices,
-    connect_child, connect_children, connect_node_as, connect_targets, link_acp, move_node,
-    move_targets, remove_line,
+    AddError, Line, ReferenceChoice, Refusal, Target, acp_choices, add_away, add_module_reference,
+    away_choices, connect_child, connect_children, connect_node_as, connect_targets, link_acp,
+    move_node, move_targets, remove_line,
 };
 use af_gsn::view::{EdgeKind, View, view};
 use af_gsn::wellformed::{Rule, check};
@@ -72,9 +72,14 @@ impl<'d> Tried<'d> {
                 .push(format!("{}: {what}: refused, {error:?}", self.name));
             return;
         }
-        // A circle there before may grow: only a rule that had none is asked.
+        // One there before may lose nodes; a circle anywhere else, or of
+        // more nodes, came with the offer.
         for (rule, nodes) in circles(&document) {
-            if !self.before.iter().any(|(had, _)| *had == rule) {
+            if !self
+                .before
+                .iter()
+                .any(|(had, there)| *had == rule && nodes.iter().all(|node| there.contains(node)))
+            {
                 self.wrong
                     .push(format!("{}: {what}: {rule} {nodes:?}", self.name));
             }
@@ -174,8 +179,12 @@ fn additions(tried: &mut Tried<'_>, shown: &View, id: &str) {
             let choice = choices.kinds.iter().find(|choice| choice.kind == kind);
             let choice = choice.unwrap_or_else(|| panic!("{kind:?} is not listed"));
             let goal = kind == ElementKind::Goal;
-            let support = choice.refusal.is_none() && !module.context_only.contains(cites);
-            for context in joins(support, goal && choice.context_refusal.is_none()) {
+            let own = module.one_join.get(cites);
+            let own = |of: fn(&ReferenceChoice) -> Option<Refusal>| own.and_then(of).is_none();
+            for context in joins(
+                choice.refusal.is_none() && own(|joins| joins.refusal),
+                goal && choice.context_refusal.is_none() && own(|joins| joins.context_refusal),
+            ) {
                 tried.offer(
                     format!("away {cites} under {id}, context {context}"),
                     |document| add_away(document, shown, id, kind, cites, context),
@@ -237,6 +246,7 @@ fn every_line_of_the_contract_samples_can_be_taken_off_and_connected_again() {
     // and they support the goals they cite, which it may support in turn
     // (GSN v3 §2:9.4.3): no circle.
     let mut again = 0;
+    let mut not = Vec::new();
     for name in [
         "architecture.sacm.xmi",
         "contract-checks.sacm.xmi",
@@ -260,25 +270,55 @@ fn every_line_of_the_contract_samples_can_be_taken_off_and_connected_again() {
                 from: &edge.from,
                 to: &edge.to,
             };
-            // One the editor does not take off, or whose element goes with
-            // it, is not asked of here.
-            if remove_line(&mut document, &shown, line).is_err() {
+            let what = format!("{name}: {} to {}", edge.from, edge.to);
+            if let Some(refusal) = refusal(remove_line(&mut document, &shown, line)) {
+                not.push(format!("{what}: kept, {}", refusal.code()));
                 continue;
             }
             let apart = view(&document, "en");
-            let what = format!("{name}: {} to {}", edge.from, edge.to);
-            match connect_node_as(&mut document, &apart, &edge.to, &edge.from, Some(context)) {
-                Ok(_) => again += 1,
-                Err(AddError::Refused(refusal)) => assert!(
-                    !matches!(refusal, Refusal::UnderItself | Refusal::ConfidenceOfItself)
-                        || !before.is_empty(),
-                    "{what}: {refusal:?}"
-                ),
-                Err(error) => panic!("{what}: {error:?}"),
+            let connected =
+                connect_node_as(&mut document, &apart, &edge.to, &edge.from, Some(context));
+            if let Some(refusal) = refusal(connected) {
+                not.push(format!("{what}: {}", refusal.code()));
+                continue;
             }
+            again += 1;
+            let joined = view(&document, "en");
+            assert!(
+                joined.edges.iter().any(|made| {
+                    (&made.from, &made.to, made.kind) == (&edge.from, &edge.to, edge.kind)
+                }),
+                "{what}"
+            );
+            assert_eq!(circles(&document), before, "{what}");
         }
     }
-    assert!(again > 10, "{again} connected again");
+    // AF-EDIT-036: a Strategy's own line; 037: a Solution or a Context its
+    // one line makes; 066: under an away element of a contract; 077: a goal
+    // a contract supports.
+    assert_eq!(
+        not,
+        [
+            "architecture.sacm.xmi: SG1 to EC1: kept, AF-EDIT-037",
+            "architecture.sacm.xmi: BG1 to BC1: kept, AF-EDIT-037",
+            "architecture.sacm.xmi: CC1 to CSn1: kept, AF-EDIT-037",
+            "contract-checks.sacm.xmi: BG1 to BSn1: kept, AF-EDIT-037",
+            "contract-checks.sacm.xmi: away_provided to away_unpublished: AF-EDIT-066",
+            "contract-table.sacm.xmi: s_G1 to s_Sn1: kept, AF-EDIT-037",
+            "contract-table.sacm.xmi: v_G1 to v_S1: kept, AF-EDIT-036",
+            "contract-table.sacm.xmi: v_G1 to v_C1: kept, AF-EDIT-037",
+            "contract-table.sacm.xmi: b_G1 to b_Sn1: kept, AF-EDIT-037",
+            "contract-table.sacm.xmi: b_G1 to b_C1: kept, AF-EDIT-037",
+            "contract-table.sacm.xmi: away_b_G1 to away_b_Sn1: AF-EDIT-066",
+            "contract.sacm.xmi: G1 to S1: kept, AF-EDIT-036",
+            "contract.sacm.xmi: BG1 to BSn1: kept, AF-EDIT-037",
+            "contract.sacm.xmi: BG1 to BC1: kept, AF-EDIT-037",
+            "modular-contract-checks.sacm.xmi: G1 to G2: AF-EDIT-077",
+            "modular-contract.sacm.xmi: G1 to S1: kept, AF-EDIT-036",
+            "modular-contract.sacm.xmi: BG1 to BSn1: kept, AF-EDIT-037",
+        ]
+    );
+    assert_eq!(again, 36);
     let mut document = sample("contract.sacm.xmi");
     let shown = view(&document, "en");
     let edge = shown.edges.iter().find(|edge| edge.to == "ref_contract");
@@ -418,24 +458,87 @@ fn a_context_line_between_modules_closes_no_circle_of_support() {
     sound("a module that rests on the parent", &original);
 }
 
+/// `package` has an interface that publishes `goal`.
+fn publishing(package: &str, goal: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api" implements="{package}"><name content="api"/>{}</argumentElement>"#,
+        away("published", goal)
+    )
+}
+
+/// Why each join of an away goal under `parent` citing `cites` is refused,
+/// as the menu lists it, or `None` where it is not listed.
+fn offered(document: &Document, parent: &str, cites: &str) -> Option<[Option<Refusal>; 2]> {
+    let shown = view(document, "en");
+    let choices = away_choices(document, &shown, parent);
+    let module = choices
+        .modules
+        .iter()
+        .find(|module| module.elements.iter().any(|id| id == cites))?;
+    Some(
+        module
+            .one_join
+            .get(cites)
+            .map_or([None, None], |joins| [joins.refusal, joins.context_refusal]),
+    )
+}
+
+/// The menu and the command answer an away goal under `parent` citing `ga`
+/// as `expected`, in support and as context; one added is joined so, and
+/// closes no circle.
+fn answered(original: &Document, parent: &str, expected: [Option<Refusal>; 2]) {
+    assert_eq!(offered(original, parent, "ga"), Some(expected), "{parent}");
+    let shown = view(original, "en");
+    for (context, expected) in [false, true].into_iter().zip(expected) {
+        let mut document = original.clone();
+        let made = add_away(
+            &mut document,
+            &shown,
+            parent,
+            ElementKind::Goal,
+            "ga",
+            context,
+        );
+        let added = made.as_ref().map(|added| added.element.clone()).ok();
+        assert_eq!(refusal(made), expected, "{parent}, context {context}");
+        let Some(added) = added else {
+            assert_eq!(document, *original);
+            continue;
+        };
+        let kind = if context {
+            EdgeKind::InContextOf
+        } else {
+            EdgeKind::SupportedBy
+        };
+        assert!(
+            view(&document, "en")
+                .edges
+                .iter()
+                .any(|edge| edge.from == parent && edge.to == added && edge.kind == kind)
+        );
+        assert_eq!(circles(&document), circles(original));
+    }
+}
+
 #[test]
 fn a_goal_may_be_cited_as_context_where_support_would_close_a_circle() {
-    // `ga` rests on B's `gb` by an away goal, and nothing refers to B:
-    // `gb` may have `ga` as context.
+    // `ga` rests on a reference to B, which stands for `gb`, the goal B's
+    // interface publishes, and so for no away goal added: `sub`, which
+    // supports `gb`, may have `ga` as context.
     let original = two(
         &[
-            goal("top"),
             goal("ga"),
-            away("to_b", "gb"),
-            line("Inference", "i", "to_b", "ga", ""),
-            line("Inference", "i2", "ga", "top", ""),
+            reference("r", "b"),
+            line("Evidence", "e", "r", "ga", ""),
         ],
         &[
             goal("gb"),
             goal("sub"),
             line("Inference", "j", "sub", "gb", ""),
+            publishing("b", "gb"),
         ],
     );
+    answered(&original, "sub", [Some(Refusal::UnderItself), None]);
     sound("cited as context", &original);
     // And where a reference stands for B's top goals, one joined as context
     // is one of them (V16): both joins close the circle.
@@ -534,4 +637,119 @@ fn an_addition_that_closes_a_circle_through_a_claim_point_is_refused() {
         assert_eq!(document, original);
     }
     sound("a claim point", &original);
+}
+
+#[test]
+fn a_goal_may_be_cited_in_support_where_context_would_close_a_circle() {
+    // The reference stands for `h`, the top goal of B; not for `k`, which
+    // challenges it, nor for `p` under `k`. In support of `p`, the away goal
+    // is no top goal of B; as its context it is one (V16).
+    let original = two(
+        &[
+            goal("ga"),
+            reference("r", "b"),
+            line("Evidence", "e", "r", "ga", ""),
+        ],
+        &[
+            goal("h"),
+            goal("k"),
+            goal("p"),
+            line("Inference", "c", "k", "h", r#" isCounter="true""#),
+            line("Inference", "j", "p", "k", ""),
+        ],
+    );
+    answered(&original, "p", [None, Some(Refusal::UnderItself)]);
+    sound("cited in support", &original);
+}
+
+#[test]
+fn a_reference_that_refers_back_closes_no_circle() {
+    // A and B refer to each other, which AF-GSN-019 reports: neither
+    // reference is followed, by the check or by an edit.
+    let original = two(
+        &[
+            goal("ga"),
+            reference("r", "b"),
+            line("Evidence", "e", "r", "ga", ""),
+        ],
+        &[
+            goal("gb"),
+            reference("back", "a"),
+            line("Evidence", "f", "back", "gb", ""),
+        ],
+    );
+    answered(&original, "gb", [None, None]);
+}
+
+#[test]
+fn a_contracts_top_away_goal_connected_turns_its_support() {
+    // `v`, a top goal of the contract, supports the `y` it cites; under `u`,
+    // `y` supports it. `y` rests on `x`, through a reference to A, and `x`
+    // on `u`: that would be a circle.
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>{}</argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/>{}</argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract" participantPackage="a b"><name content="Contract"/>{}</argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        goal("x"),
+        [
+            goal("y"),
+            reference("r", "a"),
+            line("Evidence", "e", "r", "y", "")
+        ]
+        .concat(),
+        [away("u", "x"), away("v", "y")].concat(),
+    );
+    let original = xmi::read(text.as_bytes(), &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document();
+    let shown = view(&original, "en");
+    assert_eq!(circles(&original), BTreeSet::new(), "setup");
+    let targets = connect_targets(&original, &shown, "v").expect("asked");
+    let under = targets.nodes.iter().find(|place| place.node == "u");
+    assert_eq!(
+        under.expect("listed").refusal,
+        Some(Refusal::UnderItself),
+        "the menu"
+    );
+    let mut document = original.clone();
+    assert_eq!(
+        refusal(connect_node_as(
+            &mut document,
+            &shown,
+            "v",
+            "u",
+            Some(false)
+        )),
+        Some(Refusal::UnderItself)
+    );
+    assert_eq!(document, original);
+    // The other way round no circle closes: `x` rests on nothing else.
+    connect_node_as(&mut document, &shown, "u", "v", Some(false)).expect("connected");
+    assert_eq!(circles(&document), BTreeSet::new());
+}
+
+#[test]
+fn a_circle_there_before_hides_no_other() {
+    let circle = |a: &str, b: &str| {
+        [
+            goal(a),
+            goal(b),
+            line("Inference", &format!("{a}{b}"), a, b, ""),
+            line("Inference", &format!("{b}{a}"), b, a, ""),
+        ]
+    };
+    let original = two(&circle("g1", "g2"), &[]);
+    let more = two(&circle("g1", "g2"), &circle("g3", "g4"));
+    let mut tried = Tried::of("one circle".to_owned(), &original);
+    tried.offer("nothing".to_owned(), |_| Ok(()));
+    assert_eq!(tried.wrong, Vec::<String>::new());
+    tried.offer("another".to_owned(), |document| {
+        *document = more;
+        Ok(())
+    });
+    assert_eq!(tried.wrong.len(), 1, "{:?}", tried.wrong);
 }

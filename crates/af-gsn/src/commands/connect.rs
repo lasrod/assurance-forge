@@ -461,9 +461,10 @@ fn under_connected<'v>(
     if let Some(away) = node.and_then(|node| node.away.as_ref()) {
         under.drawn.extend(under_cited(view, &away.cites));
         // The top away goal of a contract module supports what it cites;
-        // under another, it is supported by it.
+        // under another, it is supported by it, and by all that supports it.
         if node.is_some_and(|node| node.contract.is_some()) {
             let cited = Circles::of(document, view).below([away.cites.as_str()]);
+            under.support.extend(cited.support);
             under.held.extend(cited.confidence);
         }
     }

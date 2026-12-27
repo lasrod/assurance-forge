@@ -58,7 +58,7 @@ const choices = {
     {
       id: 'b',
       identifier: 'Braking',
-      elements: [{ id: 'bg', kind: 'goal', identifier: 'BG1', name: null, statement: 'Braking is safe', nameLanguage: null, statementLanguage: null, contextOnly: false }],
+      elements: [{ id: 'bg', kind: 'goal', identifier: 'BG1', name: null, statement: 'Braking is safe', nameLanguage: null, statementLanguage: null, refusal: null, contextRefusal: null }],
       interface: false,
       referenceRefusal: null,
       referenceContextRefusal: null,

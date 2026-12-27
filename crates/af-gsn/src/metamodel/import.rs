@@ -1068,7 +1068,7 @@ fn drawn(node: &view::Node, kind: Option<NodeKind>) -> Drawn<'_> {
 /// draws and the other does not, compared by its ends, kind, ball and
 /// defeat, whatever relationship draws it; and each relationship with an
 /// assurance claim point one of them draws and the other does not, compared
-/// by its line's ends and its claim.
+/// by the relationship, its line's ends and its claim.
 fn compare(
     before: &View,
     after: &View,
@@ -1164,39 +1164,22 @@ fn compare(
         note(&from);
         note(&to);
     }
-    let point =
-        |acp: &view::Acp| -> [String; 3] { [acp.from.clone(), acp.to.clone(), acp.claim.clone()] };
-    let mut points: HashMap<[String; 3], Vec<&str>> = HashMap::new();
-    for acp in &after.acps {
-        points
-            .entry(point(acp))
-            .or_default()
-            .push(&acp.relationship);
-    }
-    let drawn_still: HashSet<&str> = after
-        .edges
-        .iter()
-        .map(|edge| edge.relationship.as_str())
-        .collect();
+    // Exactly: a line made again, or folded, holds no metaClaim, so a
+    // relationship with one keeps its id, and a claim on another is moved.
+    let point = |acp: &view::Acp| {
+        [&acp.relationship, &acp.from, &acp.to, &acp.claim].map(|part| part.clone())
+    };
+    let mut points: Vec<_> = after.acps.iter().map(point).collect();
     for acp in &before.acps {
-        // Its own relationship's; one made again has another id, and then
-        // any of those at its ends with the claim is.
-        let made = points.entry(point(acp)).or_default();
-        let own = made.iter().position(|id| *id == acp.relationship);
-        let again = made
-            .len()
-            .checked_sub(1)
-            .filter(|_| !drawn_still.contains(acp.relationship.as_str()));
-        match own.or(again) {
+        match points.iter().position(|made| *made == point(acp)) {
             Some(at) => {
-                made.swap_remove(at);
+                points.swap_remove(at);
             }
             None => note(&acp.relationship),
         }
     }
-    let mut more: Vec<&str> = points.into_values().flatten().collect();
-    more.sort_unstable();
-    for relationship in more {
+    points.sort_unstable();
+    for [relationship, ..] in &points {
         note(relationship);
     }
     changed
@@ -1275,9 +1258,31 @@ mod tests {
         let mut after = two();
         after.acps[0].relationship = "i9".to_owned();
         assert_eq!(changed(&before, &after), ["i1", "i9"]);
-        // The first made again as another is no change: no id is drawn.
+        // Nor is it the claim of the first when the first is gone: made
+        // again, a relationship holds no claim.
         after.edges.remove(0);
         after.edges.push(after.edges[1].clone());
+        assert_eq!(changed(&before, &after), ["i1", "i9"]);
+    }
+
+    #[test]
+    fn each_assurance_claim_point_is_its_own_relationships_in_any_order() {
+        // `i1` and `i9` at the same ends with the same claim, then `i1`'s
+        // gone and one of `i2`'s come.
+        let mut before = view_of_lines();
+        let mut second = before.acps[0].clone();
+        second.relationship = "i9".to_owned();
+        before.acps.push(second);
+        let mut second = before.edges[0].clone();
+        second.relationship = "i9".to_owned();
+        before.edges.push(second);
+        let mut after = before.clone();
+        after.edges[0].relationship = "i2".to_owned();
+        after.acps[0].relationship = "i2".to_owned();
+        assert_eq!(changed(&before, &after), ["i1", "i2"]);
+        after.acps.reverse();
+        assert_eq!(changed(&before, &after), ["i1", "i2"]);
+        after.acps[1].relationship = "i1".to_owned();
         assert!(changed(&before, &after).is_empty());
     }
 }

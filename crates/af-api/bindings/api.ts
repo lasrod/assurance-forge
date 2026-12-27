@@ -1760,10 +1760,16 @@ statement: string | null,
  */
 nameLanguage: string | null, statementLanguage: string | null, 
 /**
- * A goal an away goal may repeat as context alone: in support it would
- * support itself through another module (`AF-EDIT-018`).
+ * Why an away goal may not repeat this goal in support, where it may as
+ * context: it would close a circle through another module
+ * (`AF-EDIT-018`) or a confidence argument (`AF-EDIT-122`). Null where
+ * it may.
  */
-contextOnly: boolean, };
+refusal: string | null, 
+/**
+ * The same as context, where it may in support.
+ */
+contextRefusal: string | null, };
 
 export type AwayModule = { 
 /**

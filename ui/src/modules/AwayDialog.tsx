@@ -13,7 +13,7 @@ import { caseText } from '../shared/caseText';
 import { Button, Dialog, Field, HelpTip, SegmentedControl, Select, Table, type SelectItem, type TableColumn } from '../design';
 import { DialogForm } from '../shared/DialogForm';
 import type { MessageKey } from '../i18n/messages';
-import type { ReferenceJoin } from '../panels/ReferenceDialog';
+import { allowedJoin, type ReferenceJoin } from '../panels/ReferenceDialog';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -179,12 +179,12 @@ export function awayJoin(choice: AwayChoice): { asContext: boolean; choosable: b
 }
 
 /**
- * Why `element` cannot be cited in the choice's own join, or null: the
- * node's reason, or that a goal which rests on the node through another
- * module would support itself (AF-GSN-025). A goal is then joined as context.
+ * Why an away element of the choice cannot cite `element` by each join, or
+ * null: the element's own reason (a circle through another module), then the
+ * node's, which may be of the elements together.
  */
-export function awayJoinRefusal(choice: AwayChoice, element: AwayCandidate | null): string | null {
-  return choice.refusal ?? (choice.kind === 'goal' && element?.contextOnly ? 'AF-EDIT-018' : null);
+export function awayRefusals(choice: AwayChoice, element: AwayCandidate | null): Record<ReferenceJoin, string | null> {
+  return { support: element?.refusal ?? choice.refusal, context: element?.contextRefusal ?? choice.contextRefusal };
 }
 
 const KIND_KEY: Record<ElementKind, MessageKey> = {
@@ -277,7 +277,7 @@ function AwayDialogBody({
   const chosen = rows.find((row) => row.element.id === elementId) ?? null;
   const [wantedContext, setWantedContext] = useState(join.asContext);
   const joinedAsContext = (element: AwayCandidate | null) =>
-    wantedContext || (ask?.kind === 'goal' && awayJoinRefusal(ask.choice, element) !== null);
+    ask?.kind === 'goal' ? allowedJoin(wantedContext ? 'context' : 'support', awayRefusals(ask.choice, element)) === 'context' : wantedContext;
   const action = useRef<HTMLButtonElement>(null);
   const published = interfaceHint(modules, moduleId, t);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -285,7 +285,7 @@ function AwayDialogBody({
   const everyModule = moduleId === ALL_MODULES;
   const columns = useMemo(() => columnsOf(t, everyModule), [t, everyModule]);
   const one = noun(t, kind, 1);
-  const supportRefusal = ask ? awayJoinRefusal(ask.choice, chosen?.element ?? null) : null;
+  const refusals = ask ? awayRefusals(ask.choice, chosen?.element ?? null) : { support: null, context: null };
   const shownModule = modules.find((module) => module.id === moduleId);
 
   /**
@@ -395,12 +395,12 @@ function AwayDialogBody({
                 {
                   value: 'support',
                   label: t('referenceInSupport'),
-                  unavailable: supportRefusal === null ? undefined : reasonPhrase(supportRefusal, ask.about, t),
+                  unavailable: refusals.support === null ? undefined : reasonPhrase(refusals.support, ask.about, t),
                 },
                 {
                   value: 'context',
                   label: t('referenceAsContext'),
-                  unavailable: ask.choice.contextRefusal === null ? undefined : reasonPhrase(ask.choice.contextRefusal, ask.about, t),
+                  unavailable: refusals.context === null ? undefined : reasonPhrase(refusals.context, ask.about, t),
                 },
               ]}
               value={joinedAsContext(chosen?.element ?? null) ? 'context' : 'support'}

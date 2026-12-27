@@ -53,6 +53,11 @@ describe('a module reference added (W68)', () => {
       { value: 'pkg_vehicle', label: 'Vehicle', unavailable: en('referenceHoldsParent') },
     ]);
   });
+  it('says why each module cannot be named, not what refuses them together', () => {
+    // B may be context alone; C holds the node. Together, support is a circle.
+    const options = referenceModuleOptions(choices('AF-EDIT-018', null, [['AF-EDIT-018', null], ['AF-EDIT-076', 'AF-EDIT-076']]), 'goal', en);
+    expect(options.map((option) => ('unavailable' in option ? option.unavailable : null))).toEqual([null, en('referenceHoldsParent')]);
+  });
   it("never lists a linked file's module, which a module reference cannot name (module files plan SF4)", () => {
     const linked = choices(null, null);
     linked.modules.push({ id: 'steering.sacm#pkg', identifier: 'Steering', elements: [], interface: true, referenceRefusal: 'AF-EDIT-076', referenceContextRefusal: 'AF-EDIT-076', holdsModules: false, file: 'steering.sacm' });

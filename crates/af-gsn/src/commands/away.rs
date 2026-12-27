@@ -81,10 +81,10 @@ pub struct AwayModule {
     /// An interface implements the package: `elements` lists only what an
     /// interface publishes, which the dialog says (MX6 c, MX16).
     pub interface: bool,
-    /// The goals of `elements` that an away goal under the node may cite as
-    /// context only: in support it would close a circle through another
-    /// module (AF-EDIT-018, #1757).
-    pub context_only: Vec<String>,
+    /// The goals of `elements` that an away goal under the node may cite by
+    /// one join alone, each with why not by the other: that would close a
+    /// circle through another module (AF-EDIT-018, AF-EDIT-122, #1757).
+    pub one_join: HashMap<String, super::ReferenceChoice>,
     /// Why a module reference under the node may not name it (W68,
     /// §1:4.3.7), in support and as context.
     pub reference: super::ReferenceChoice,
@@ -161,7 +161,13 @@ pub fn away_choices_linked(
     let offered = |kind: ElementKind, context: bool| {
         modules.iter().any(|module| {
             module.elements.iter().any(|id| {
-                if kind == ElementKind::Goal && !context && module.context_only.contains(id) {
+                if let Some(goal) = module.one_join.get(id)
+                    && if context {
+                        goal.context_refusal.is_some()
+                    } else {
+                        goal.refusal.is_some()
+                    }
+                {
                     return false;
                 }
                 let (nodes, id) = match linked.qualified(id) {
@@ -714,7 +720,9 @@ fn participant_modules(
                 .iter()
                 .filter(|node| {
                     // A goal is cited there in support alone (W72).
-                    above.join(node) == Some(false)
+                    above
+                        .joins(node)
+                        .is_some_and(|joins| joins.refusal.is_none())
                         && document
                             .get(&node.id)
                             .is_some_and(|element| repeatable(view, element, node))
@@ -734,7 +742,7 @@ fn participant_modules(
                     .unwrap_or_else(|| package.as_str().to_owned()),
                 package: package.as_str().to_owned(),
                 elements,
-                context_only: Vec::new(),
+                one_join: HashMap::new(),
                 interface: true,
                 reference: NOT_NAMED,
                 holds_modules: crate::view::holds_modules(document.get(package.as_str())?),
@@ -903,18 +911,20 @@ impl<'v> Above<'v> {
         }
     }
 
-    /// How the node `node` may be cited: `Some(false)` as its kind is
-    /// joined, `Some(true)` for a goal that may only be context, `None`
-    /// where it may not.
-    fn join(&self, node: &Node) -> Option<bool> {
+    /// Why the node `node` may not be cited joined as its kind is, and, for
+    /// a goal, as context; `None` where it may not be cited at all.
+    fn joins(&self, node: &Node) -> Option<super::ReferenceChoice> {
         let kind = node.kind.element_kind()?;
-        if self.refuses(kind, false, &node.id).is_none() {
-            Some(false)
-        } else if kind == ElementKind::Goal && self.refuses(kind, true, &node.id).is_none() {
-            Some(true)
+        let refusal = self.refuses(kind, false, &node.id);
+        let context_refusal = if kind == ElementKind::Goal {
+            self.refuses(kind, true, &node.id)
         } else {
-            None
-        }
+            refusal
+        };
+        (refusal.is_none() || context_refusal.is_none()).then_some(super::ReferenceChoice {
+            refusal,
+            context_refusal,
+        })
     }
 }
 
@@ -1079,7 +1089,7 @@ fn modules(
         // Its own interface, or one of a module that holds it (§1:4.6.5).
         let interface = interfaced.covers(document, package.id().as_str());
         let mut elements: Vec<String> = Vec::new();
-        let mut context_only: Vec<String> = Vec::new();
+        let mut one_join = HashMap::new();
         for node in view.nodes.iter().filter(|node| {
             document.get(&node.id).is_some_and(|element| {
                 argument_package(element).as_ref() == Some(package.id())
@@ -1087,12 +1097,12 @@ fn modules(
                     && (node.public || !interfaced.holds(document, &node.id))
             })
         }) {
-            let Some(context) = above.join(node) else {
+            let Some(joins) = above.joins(node) else {
                 continue;
             };
             elements.push(node.id.clone());
-            if context {
-                context_only.push(node.id.clone());
+            if joins.refusal.is_some() || joins.context_refusal.is_some() {
+                one_join.insert(node.id.clone(), joins);
             }
         }
         // Listed with nothing to cite too, so the dialog can say why it
@@ -1102,7 +1112,7 @@ fn modules(
             identifier: module_identifier(document, package.id().as_str())
                 .unwrap_or_else(|| package.id().as_str().to_owned()),
             elements,
-            context_only,
+            one_join,
             interface,
             reference: namer.naming(package.id().as_str()),
             holds_modules: crate::view::holds_modules(package),
@@ -1147,7 +1157,7 @@ fn linked_modules(linked: &Linked<'_>, above: &Above<'_>) -> Vec<AwayModule> {
                 identifier: module_identifier(document, package.id().as_str())
                     .unwrap_or_else(|| package.id().as_str().to_owned()),
                 elements,
-                context_only: Vec::new(),
+                one_join: HashMap::new(),
                 interface: interfaced.covers(document, package.id().as_str()),
                 reference: NOT_NAMED,
                 holds_modules: crate::view::holds_modules(package),

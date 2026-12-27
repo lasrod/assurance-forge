@@ -438,7 +438,13 @@ impl Core {
                             statement: node.statement.clone(),
                             name_language: node.name_language.clone(),
                             statement_language: node.statement_language.clone(),
-                            context_only: module.context_only.contains(id),
+                            refusal: code(module.one_join.get(id).and_then(|joins| joins.refusal)),
+                            context_refusal: code(
+                                module
+                                    .one_join
+                                    .get(id)
+                                    .and_then(|joins| joins.context_refusal),
+                            ),
                         })
                         .collect(),
                     id: module.package,

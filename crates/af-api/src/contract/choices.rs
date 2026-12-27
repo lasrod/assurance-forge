@@ -149,9 +149,13 @@ pub struct AwayCandidate {
     /// #1190). Null for one in no language.
     pub name_language: Option<String>,
     pub statement_language: Option<String>,
-    /// A goal an away goal may repeat as context alone: in support it would
-    /// support itself through another module (`AF-EDIT-018`).
-    pub context_only: bool,
+    /// Why an away goal may not repeat this goal in support, where it may as
+    /// context: it would close a circle through another module
+    /// (`AF-EDIT-018`) or a confidence argument (`AF-EDIT-122`). Null where
+    /// it may.
+    pub refusal: Option<String>,
+    /// The same as context, where it may in support.
+    pub context_refusal: Option<String>,
 }
 
 /// Another argument package of the file whose elements an away element may

@@ -27,11 +27,11 @@ export interface ReferenceAsk {
 
 export type ReferenceJoin = 'support' | 'context';
 
-/** The code that refuses a reference naming `module` by each join, or null: the node's, then the module's own (AF-GSN-025, AF-GSN-035). */
+/** The code that refuses a reference naming `module` by each join, or null: the module's own, then the node's, which may be of the modules together. */
 function joinRefusals(choices: AwayChoices, module: AwayModule): Record<ReferenceJoin, string | null> {
   return {
-    support: choices.reference.refusal ?? module.referenceRefusal,
-    context: choices.reference.contextRefusal ?? module.referenceContextRefusal,
+    support: module.referenceRefusal ?? choices.reference.refusal,
+    context: module.referenceContextRefusal ?? choices.reference.contextRefusal,
   };
 }
 
@@ -60,8 +60,13 @@ export function referenceJoin(
   const refusals = module
     ? joinRefusals(choices, module)
     : { support: choices.reference.refusal, context: choices.reference.contextRefusal };
+  return { join: allowedJoin(wanted, refusals), refusals };
+}
+
+/** The join the user asked for, else the other where only that one is allowed. */
+export function allowedJoin(wanted: ReferenceJoin, refusals: Record<ReferenceJoin, string | null>): ReferenceJoin {
   const other = wanted === 'support' ? 'context' : 'support';
-  return { join: refusals[wanted] !== null && refusals[other] === null ? other : wanted, refusals };
+  return refusals[wanted] !== null && refusals[other] === null ? other : wanted;
 }
 
 /** A circle, whose words say why more than those of the node's kind do. */
