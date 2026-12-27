@@ -135,7 +135,8 @@ cross-file references but opens no file.
       takes back the last edit, and what it returns to is rewritten with
       the case); one whose file is not there
       now or cannot be read (AF-SAVE-008), or is on another drive or not
-      read as a path (AF-SAVE-009), or is also
+      read as a path (AF-SAVE-009), or is reached through a link to another
+      computer, which is not followed (AF-SAVE-017), or is also
       named by a proxy or an expression, which no edit rewrites
       (AF-SAVE-012), refuses the save, naming it, with nothing written, and
       a file the case cites is never written over (AF-SAVE-010, SF5), one

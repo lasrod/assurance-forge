@@ -46,7 +46,7 @@ impl Place {
                 led = Some(words(&to));
                 None
             }
-            Resolved::Unresolved(_) => None,
+            Resolved::Unresolved(_) | Resolved::TooManyLinks => None,
             // Not there: where a file of that name would be made.
             Resolved::Missing(..) => path.parent().zip(path.file_name()).and_then(|(on, name)| {
                 match leads_to(on, folder, &look) {

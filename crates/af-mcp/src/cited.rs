@@ -118,7 +118,9 @@ pub(crate) fn read(
             }
             // A link on the way to another computer, or to a device: not
             // followed, and refused as a way out (MC16).
-            Resolved::Unreachable(_) => return Err(Refusal::new(codes::NOT_ALLOWED, named())),
+            Resolved::Unreachable(_) | Resolved::TooManyLinks => {
+                return Err(Refusal::new(codes::NOT_ALLOWED, named()));
+            }
         }
     }
     let Some(resolved) = resolved else {

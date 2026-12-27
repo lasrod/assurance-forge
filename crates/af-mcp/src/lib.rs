@@ -711,7 +711,9 @@ impl Server {
                     return Ok((candidate, resolved));
                 }
                 // Outside, or on the way to another computer: not followed.
-                paths::Resolved::Found(_) | paths::Resolved::Unreachable(_) => {}
+                paths::Resolved::Found(_)
+                | paths::Resolved::Unreachable(_)
+                | paths::Resolved::TooManyLinks => {}
                 // Nothing there: inside a folder allowed, it is a path
                 // that cannot be read, not one outside.
                 // Told by the nearest folder there on its way, links
@@ -771,9 +773,9 @@ impl Server {
                 }
                 // Outside, or on the way to another computer, not followed
                 // (MC16).
-                paths::Resolved::Found(_) | paths::Resolved::Unreachable(_) => {
-                    contract::LINKED_NOT_ALLOWED
-                }
+                paths::Resolved::Found(_)
+                | paths::Resolved::Unreachable(_)
+                | paths::Resolved::TooManyLinks => contract::LINKED_NOT_ALLOWED,
                 // Nothing there: missing only when where it would be is
                 // inside an allowed folder, by the nearest folder on its way
                 // that is there; anywhere else is not allowed.

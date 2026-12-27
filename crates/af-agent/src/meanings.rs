@@ -611,6 +611,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-SAVE-016",
         "The case was not saved: the file chosen is a link to one in another folder, where the relative references the case cites other files by would name other files. Nothing was written: choose the file itself.",
     ),
+    (
+        "AF-SAVE-017",
+        "The case was not saved to another folder: a file it cites by a relative reference is reached through a link to another computer, which Assurance Forge does not follow. Nothing was written. The user can replace the link with a copy of the file or folder, or save in the case's own folder.",
+    ),
     // GSN Metamodel files, opened read-only (GSN Metamodel files plan, GF-1).
     (
         "AF-OPEN-005",

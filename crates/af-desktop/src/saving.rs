@@ -995,9 +995,10 @@ impl Desktop {
     /// case's folder, is named otherwise from the new one. Refused, with
     /// the document part, when its file is not there now or cannot be read
     /// (AF-SAVE-008),
-    /// cannot be named from the new folder (AF-SAVE-009: another drive, a link
-    /// to another computer, which is not followed, or a reference not read as
-    /// a path), or
+    /// is reached through a link to another computer, which is not followed
+    /// (AF-SAVE-017),
+    /// cannot be named from the new folder (AF-SAVE-009: another drive, or a
+    /// reference not read as a path), or
     /// is the file chosen (AF-SAVE-010: a linked file is never written,
     /// SF5). One that only what is kept beside the case names, as what Undo
     /// returns to (#1765), refuses nothing: it is left out of what is told.
@@ -1171,11 +1172,12 @@ fn named_from(
         let at = af_api::linked_path(old, part).ok_or_else(not_named)?;
         let file = match leads_to(&at, old, look) {
             Resolved::Found(file) => file,
-            // The system reads it, and has no path to name it by; or it is on
-            // another computer, whose files are not asked for.
+            // The system reads it, and has no path to name it by.
             Resolved::Unresolved(at) if is_readable(&at) => return Err(not_named()),
-            Resolved::Unreachable(_) => return Err(not_named()),
-            Resolved::Missing(..) | Resolved::Unresolved(_) => {
+            Resolved::Unreachable(_) => {
+                return Err((af_api::SAVE_LINKED_NOT_FOLLOWED, part.clone()));
+            }
+            Resolved::Missing(..) | Resolved::Unresolved(_) | Resolved::TooManyLinks => {
                 return Err((af_api::SAVE_LINKED_NOT_THERE, part.clone()));
             }
         };

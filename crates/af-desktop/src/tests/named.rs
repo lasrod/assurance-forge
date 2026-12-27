@@ -188,7 +188,7 @@ mod away {
 }
 
 /// A link to another computer is not followed by any save: Save As… elsewhere
-/// is refused as for a file on another drive, and the rest goes on.
+/// is refused and says so, and the rest goes on.
 #[cfg(windows)]
 #[test]
 fn no_save_follows_a_link_to_another_computer() {
@@ -196,7 +196,7 @@ fn no_save_follows_a_link_to_another_computer() {
     let mut desktop = opened_away(&case(&root));
     let moved = root.join("dst").join("case.sacm");
     let elsewhere = save_as(&mut desktop, &moved);
-    assert_eq!(elsewhere, refused("AF-SAVE-009", Some(CITED)));
+    assert_eq!(elsewhere, refused("AF-SAVE-017", Some(CITED)));
     assert!(!moved.exists());
     assert!(away::asked() > 0, "Save As…");
 
@@ -231,6 +231,25 @@ fn no_save_follows_a_link_to_another_computer() {
     saved(&save_as(&mut desktop, &case(&root)));
     saved(&save_as(&mut desktop, &other));
     assert!(away::asked() > 0, "Save As… in the same folder");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A link that leads round is not one to another computer: its file cannot be
+/// read.
+#[test]
+fn a_link_that_leads_round_is_a_file_that_cannot_be_read() {
+    let Some(root) = scratch("round") else { return };
+    let modules = root.join("src").join("modules");
+    let removed = std::fs::remove_dir(&modules).or_else(|_| std::fs::remove_file(&modules));
+    assert!(removed.is_ok(), "setup");
+    let other = root.join("src").join("other");
+    assert!(std::fs::create_dir(&other).is_ok(), "setup");
+    assert!(link_folder(&other, &modules), "setup");
+    assert!(std::fs::remove_dir(&other).is_ok(), "setup");
+    assert!(link_folder(&modules, &other), "setup");
+    let mut desktop = opened(&case(&root));
+    let elsewhere = save_as(&mut desktop, &root.join("dst").join("case.sacm"));
+    assert_eq!(elsewhere, refused("AF-SAVE-008", Some(CITED)));
     let _ = std::fs::remove_dir_all(&root);
 }
 

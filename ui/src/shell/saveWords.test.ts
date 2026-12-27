@@ -76,6 +76,13 @@ describe('a review report’s refusal in words', () => {
   it('says a file or a report not read to tell whether it changed, and the way out (#1746)', () => {
     expect(saveReason('AF-SAVE-015', null, t)).toContain('Save As…');
     expect(saveReason('AF-SAVE-016', 'part.sacm', t)).toContain('part.sacm');
+    // A link to another computer has words of its own, with what to do (#1823).
+    for (const language of ['en', 'ja'] as const) {
+      const said = saveReason('AF-SAVE-017', 'modules/part.sacm', words(language));
+      expect(said).toContain('modules/part.sacm');
+      expect(said).toContain(language === 'en' ? 'a link to another computer' : '別のコンピューターへのリンク');
+      expect(said).toContain(language === 'en' ? 'Replace the link with a copy' : 'コピーに置き換え');
+    }
     expect(isReportCode('AF-REPORT-017') && t('AF-REPORT-017')).toContain('Save Review As…');
   });
 

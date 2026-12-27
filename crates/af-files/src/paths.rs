@@ -35,9 +35,10 @@ pub enum Resolved {
     /// resolve, as on a volume it has no name for (a RAM disk).
     Unresolved(PathBuf),
     /// To another computer or a device, or through a link to one, not
-    /// followed: the path it leads to. Or through more than [`LINKS_MAX`]
-    /// links.
+    /// followed: the path it leads to.
     Unreachable(PathBuf),
+    /// Through more than [`LINKS_MAX`] links: given up.
+    TooManyLinks,
 }
 
 /// What [`resolve`] asks the system: a stand-in answers in a test, so that
@@ -142,8 +143,11 @@ pub fn resolve_on(disk: &impl Disk, candidate: &Path, allowed: &[PathBuf]) -> Re
             for rest in &ahead {
                 led.push(rest);
             }
-            if links > LINKS_MAX || !link_reachable(&target, allowed) {
+            if !link_reachable(&target, allowed) {
                 return Resolved::Unreachable(led);
+            }
+            if links > LINKS_MAX {
+                return Resolved::TooManyLinks;
             }
             path = match std::path::absolute(&led) {
                 Ok(led) => led,
@@ -165,7 +169,10 @@ pub fn resolve_on(disk: &impl Disk, candidate: &Path, allowed: &[PathBuf]) -> Re
 pub fn canonical(path: &Path, allowed: &[PathBuf]) -> Option<PathBuf> {
     match resolve(path, allowed) {
         Resolved::Found(found) => Some(found),
-        Resolved::Missing(..) | Resolved::Unresolved(_) | Resolved::Unreachable(_) => None,
+        Resolved::Missing(..)
+        | Resolved::Unresolved(_)
+        | Resolved::Unreachable(_)
+        | Resolved::TooManyLinks => None,
     }
 }
 
@@ -202,7 +209,7 @@ pub fn beside(path: &Path, allowed: &[PathBuf]) -> Beside {
     };
     let folder = match path.parent().map(|parent| resolve(parent, allowed)) {
         Some(Resolved::Found(folder)) => folder,
-        Some(Resolved::Unreachable(_)) => return Beside::Outside,
+        Some(Resolved::Unreachable(_) | Resolved::TooManyLinks) => return Beside::Outside,
         Some(Resolved::Missing(..) | Resolved::Unresolved(_)) | None => return Beside::Missing,
     };
     if !inside(&folder, allowed) {

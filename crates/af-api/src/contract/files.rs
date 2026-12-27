@@ -281,6 +281,7 @@ pub enum SaveResult {
     /// being saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
     /// the case cites by a relative `href` is not there to be named from the
     /// new folder (`AF-SAVE-008`), cannot be named from it (`AF-SAVE-009`),
+    /// is reached through a link to another computer (`AF-SAVE-017`),
     /// is the file chosen (`AF-SAVE-010`), a proposal is open
     /// (`AF-SAVE-011`), the file chosen is a link to one in another folder
     /// (`AF-SAVE-016`), or a proxy or an expression, which no edit

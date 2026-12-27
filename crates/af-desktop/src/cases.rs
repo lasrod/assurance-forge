@@ -69,7 +69,9 @@ impl Desktop {
             Resolved::Missing(_, ErrorKind::NotFound) => Err(contract::LINKED_MISSING),
             // Another reason than that nothing is there; or a link to another
             // computer, which is not followed.
-            Resolved::Missing(..) | Resolved::Unreachable(_) => Err(contract::LINKED_UNREADABLE),
+            Resolved::Missing(..) | Resolved::Unreachable(_) | Resolved::TooManyLinks => {
+                Err(contract::LINKED_UNREADABLE)
+            }
         };
         // The case's own file is never read beside it as another (#970).
         let own = self.file.as_ref().and_then(|file| resolved(&file.path));
