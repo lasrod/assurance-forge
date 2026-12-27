@@ -28,7 +28,10 @@ use super::module::{module_named, module_names};
 use super::named::{Named, named, unnamed};
 use super::{AddError, Refusal, TextSet, argument_package, package_of};
 use crate::interfaces::{Interfaced, emptied_interfaces, interface_citations, package_interfaces};
-use crate::view::{EdgeKind, Node, NodeKind, View};
+use crate::view::{
+    EdgeKind, Node, NodeKind, View, goals_in, is_contract_module, marked_public, referenced_goals,
+};
+use crate::wellformed::within;
 
 /// The modules the element `id` may be public in, by the SACM ids of their
 /// argument packages: its own, then each module of modules around it, from
@@ -476,6 +479,13 @@ pub struct Narrowing {
     /// The away elements that then cite what it does not publish, in the
     /// order the view draws them.
     pub affected: Vec<String>,
+    /// The module references that then stand for other goals than they did
+    /// (V16), in the order the view draws them (#1771): each names the
+    /// module, or one held in it with no interface of its own, which stood
+    /// for its top goals and stands for those an interface publishes; or one
+    /// that holds the module, with no interface of its own but in a module
+    /// that has one, which stands for the goal made public too.
+    pub references: Vec<String>,
 }
 
 impl PublicPlan {
@@ -492,6 +502,7 @@ impl PublicPlan {
             .map(|(package, _)| Narrowing {
                 package: package.as_str().to_owned(),
                 affected: Vec::new(),
+                references: Vec::new(),
             })
             .collect();
         if narrowings.is_empty() {
@@ -518,7 +529,68 @@ impl PublicPlan {
                 narrowing.affected.push(node.id.clone());
             }
         }
+        let mut changes: HashMap<&str, Option<usize>> = HashMap::new();
+        for node in &view.nodes {
+            let Some(named) = node.reference.as_ref().map(|names| names.names.as_str()) else {
+                continue;
+            };
+            let at = *changes
+                .entry(named)
+                .or_insert_with(|| self.changes_goals(document, view, &narrowings, named));
+            if let Some(at) = at {
+                narrowings[at].references.push(node.id.clone());
+            }
+        }
         narrowings
+    }
+
+    /// V16: which of `narrowings`, the innermost that holds it or else the
+    /// innermost it holds, changes the goals that a module reference naming
+    /// `module` stands for, or `None` when they stay as they are.
+    fn changes_goals(
+        &self,
+        document: &Document,
+        view: &View,
+        narrowings: &[Narrowing],
+        module: &str,
+    ) -> Option<usize> {
+        // What a contract reference stands for no interface says.
+        if document.get(module).is_none_or(is_contract_module) {
+            return None;
+        }
+        let around = narrowings.iter().position(|narrowing| {
+            narrowing.package == module || within(document, module, &narrowing.package)
+        });
+        // A module that holds the one narrowed: covered by an interface
+        // around it, it stands for what is public in it, at any depth. Not
+        // covered, for its top goals, which no interface in it changes.
+        let at = around.or_else(|| {
+            let holds = |narrowing: &Narrowing| within(document, &narrowing.package, module);
+            Interfaced::of(document)
+                .covers(document, module)
+                .then(|| narrowings.iter().position(holds))
+                .flatten()
+        })?;
+        let itself = narrowings[at].package == module;
+        if !itself && !package_interfaces(document, module).is_empty() {
+            return None;
+        }
+        let place = self.modules.iter().position(|(each, _)| *each == *module);
+        let after: Vec<&str> = goals_in(document, view, module)
+            .into_iter()
+            .filter(|goal| {
+                if itself {
+                    marked_public(document, goal, module)
+                        || self.publications.iter().any(|each| {
+                            each.id == *goal.id && place.is_some_and(|place| each.from <= place)
+                        })
+                } else {
+                    goal.public || self.publications.iter().any(|each| each.id == *goal.id)
+                }
+            })
+            .map(|goal| goal.id.as_str())
+            .collect();
+        (referenced_goals(document, view, module) != after).then_some(at)
     }
 
     /// The interfaces it removes, those the editor made that it leaves

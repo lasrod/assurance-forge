@@ -73,6 +73,7 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
       cited?: string,
       onMade?: (revision: number) => void,
       into?: { module: string; promotion: Promotion },
+      references?: string,
     ) =>
       edit(
         async (on, following) => {
@@ -84,7 +85,7 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
         id,
         about,
         onShown,
-        { kind: 'publicSet', isPublic, identifier, module, cited, promotion: into?.promotion },
+        { kind: 'publicSet', isPublic, identifier, module, cited, references, promotion: into?.promotion },
       ),
     [edit],
   );

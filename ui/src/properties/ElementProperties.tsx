@@ -21,7 +21,7 @@ import { distinctAddresses } from '../shared/AddressText';
 import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
-import { promotionOf, promotionSaid, promotionText, publicAfter } from '../modules/moduleSharing';
+import { promotionOf, promotionSaid, promotionText, publicAfter, withReferences } from '../modules/moduleSharing';
 import type { Promotion } from '../document/documentState';
 import { definitionOf } from '../panels/terms';
 import { codeList, codePieces } from '../shared/codeList';
@@ -93,7 +93,7 @@ export type OnContract = (id: string, contract: boolean, revision: number, ident
  * elements, or all of them again (MX16); `cited`, the away elements that
  * narrowing reports, named; `atControl`, as `OnUndeveloped`'s.
  */
-export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean, into?: PublicInto) => Promise<MarkOutcome>;
+export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean, into?: PublicInto, references?: string) => Promise<MarkOutcome>;
 
 /** The module, of a node's `publicIn`, its mark is set in, and what that changes (W107). */
 export interface PublicInto {
@@ -124,6 +124,8 @@ export interface Said {
   made: number;
   text: MessageKey;
   values: Record<string, string>;
+  /** After `text`: the module references it gives other goals, named (V16, #1771). */
+  references?: string;
   /** In place of `text`: its public mark set in one module of several (W107). */
   promotion?: { identifier: string; isPublic: boolean; promotion: Promotion };
 }
@@ -1933,6 +1935,7 @@ function ElementSection({
     const pending = isPublic !== details.public;
     const module = (to !== pending ? publicOffer.narrowing?.module : publicOffer.widening) ?? undefined;
     const cited = to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.affected, t) : '';
+    const references = (to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.references, t) : '') || undefined;
     const changed =
       module === undefined
         ? null
@@ -1940,8 +1943,9 @@ function ElementSection({
             at: 'public' as const,
             text: (to ? (cited ? 'madePublicNarrowedCited' : 'madePublicNarrowed') : 'clearedPublicShared') as MessageKey,
             values: { identifier, module, names: cited },
+            references,
           };
-    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null), changed);
+    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null, undefined, references), changed);
   };
   /** Its mark set in the module at `at` of its `publicIn`, and so in those between or around (W107). */
   const setPublicIn = (at: number, to: boolean) => {
@@ -1974,7 +1978,7 @@ function ElementSection({
       action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
       onDismiss={() => setSaid(null)}
     >
-      {said?.at === at && (said.promotion ? promotionText(said.promotion.identifier, said.promotion.isPublic, said.promotion.promotion, t) : t(said.text, said.values))}
+      {said?.at === at && (said.promotion ? promotionText(said.promotion.identifier, said.promotion.isPublic, said.promotion.promotion, t) : withReferences(t(said.text, said.values), said.references, t))}
     </Consequence>
   );
 

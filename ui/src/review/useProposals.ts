@@ -190,6 +190,15 @@ export function useProposals({
         }
         const read = (id: string) => on.element(id).catch(() => null);
         const before = await Promise.all(nodes.map(read));
+        // What each module reference a first interface may change stands for
+        // now (V16): marks made together may leave it as it was.
+        const goalsOf = async (id: string) => (await read(id))?.reference?.goals.join(' ') ?? null;
+        const stoodFor = new Map<string, string | null>();
+        for (const was of before) {
+          for (const narrowing of [was?.publicNarrowing, ...(was?.publicIn ?? []).flatMap((module) => module.narrowing)]) {
+            for (const { id } of narrowing?.references ?? []) if (!stoodFor.has(id)) stoodFor.set(id, await goalsOf(id));
+          }
+        }
         if (!(await here())) return { result: 'unchanged' };
         const result = await accept(on);
         if (result.result === 'refused') refused = { kind: 'editRefused', code: result.code, about: null };
@@ -211,10 +220,16 @@ export function useProposals({
             reported.set(citer.id, away !== null && (cited === null || !cited.public));
           }
         }
+        const standsAnew = new Set<string>();
+        for (const [id, goals] of stoodFor) {
+          const now = await goalsOf(id);
+          if (now !== null && now !== goals) standsAnew.add(id);
+        }
         if (!(await here())) return result;
         said.modules = sharingChanged(
           nodes.map((_, index) => ({ before: before[index], after: after[index] })),
           (citer) => reported.get(citer.id) ?? false,
+          (reference) => standsAnew.has(reference.id),
           t,
         );
         at = nodes.find((_, index) => before[index]?.public !== after[index]?.public || before[index]?.publicIn.some((module, at) => module.public !== after[index]?.publicIn[at]?.public)) ?? null;

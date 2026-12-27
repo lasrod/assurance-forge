@@ -15,8 +15,8 @@
 use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue, DeleteElement,
-    SetReferences,
+    self, AddReference, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue,
+    DeleteElement,
 };
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd};
 
@@ -318,14 +318,49 @@ fn holder_refusal(document: &Document, plan: &Plan, kind: AcpKind) -> Option<Ref
     }
 }
 
+/// W34, W57: the name of the module made for the ACP `identifier`: `name`,
+/// or [`Refusal::ModuleNameTaken`] when another module has it. One whose
+/// last word is an ACP's number ("Confidence ACP1") is the interface's own,
+/// which no one chose: a module kept from an ACP since removed or renamed,
+/// or a proposal accepted before this one, may have it. It then ends in
+/// `identifier`, or in that and `-2`, `-3` …, as W108 names one: the first
+/// that is free (#1771).
+fn module_name_for(document: &Document, name: &str, identifier: &str) -> Result<String, Refusal> {
+    let checked = |name: &str| super::module::checked_name(document, None, name).map(str::to_owned);
+    let refusal = match checked(name) {
+        Err(refusal @ Refusal::ModuleNameTaken) => refusal,
+        decided => return decided,
+    };
+    let numbered = |word: &str| {
+        word.strip_prefix(ACP_PREFIX).is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
+        })
+    };
+    let Some((words, _)) = name
+        .trim()
+        .rsplit_once(' ')
+        .filter(|(_, last)| numbered(last))
+    else {
+        return Err(refusal);
+    };
+    let own = format!("{words} {identifier}");
+    std::iter::once(own.clone())
+        .chain((2..).map(|n: u32| format!("{own}-{n}")))
+        .find_map(|name| checked(&name).ok())
+        .ok_or(refusal)
+}
+
 /// W34: adds an ACP of `kind` to `line`, as one batch. The confidence
 /// `Claim` is the element answered. A confidence argument's package is named
-/// `package_name`, which the interface words; a description and a local
-/// goal make none.
+/// `package_name`, which the interface words, or, when another module has
+/// that name and it ends in an ACP's number, the next free one
+/// ([`module_name_for`]); a description and a local goal make none.
 ///
 /// # Errors
 ///
-/// What [`acp_choices`] refuses, as [`AddError::Refused`]; [`AddError::Edit`]
+/// What [`acp_choices`] refuses, and for a confidence argument
+/// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for its
+/// module's name (W57), as [`AddError::Refused`]; [`AddError::Edit`]
 /// when libSACM refused an operation, which is a fault in these rules. The
 /// document is then unchanged.
 pub fn add_acp(
@@ -340,10 +375,13 @@ pub fn add_acp(
         return Err(AddError::Refused(refusal));
     }
     let identifier = Identifiers::of(document, view).next_prefixed(ACP_PREFIX);
-    let named: Vec<ElementId> = document
-        .get(plan.relationship.as_str())
-        .map(|relationship| relationship.meta_claims().to_vec())
-        .unwrap_or_default();
+    // W57: the name of a module made here is checked as any other's.
+    let package_name = match kind {
+        AcpKind::Argument => {
+            module_name_for(document, package_name, &identifier).map_err(AddError::Refused)?
+        }
+        AcpKind::Description | AcpKind::LocalGoal => String::new(),
+    };
     // A confidence argument's package goes beside the line's, under what
     // holds it, or at the top of the file.
     let holder = document
@@ -355,7 +393,7 @@ pub fn add_acp(
         let package = match kind {
             AcpKind::Description | AcpKind::LocalGoal => plan.package.clone(),
             AcpKind::Argument => {
-                let name = LangString::new(package_name);
+                let name = LangString::new(&package_name);
                 let created = tx.apply(match holder.clone() {
                     Some(parent) => CreateArgumentPackage::new(parent, name),
                     None => CreateArgumentPackage::root(name),
@@ -379,12 +417,12 @@ pub fn add_acp(
                 LangString::new(mark),
             ))?;
         }
-        let mut claims = named.clone();
-        claims.push(claim.clone());
-        tx.apply(SetReferences::new(
+        // Added, not set: the others it names stay, one of another file too,
+        // which is no id of this one (#1771).
+        tx.apply(AddReference::new(
             plan.relationship.clone(),
             ReferenceEnd::MetaClaim,
-            claims,
+            claim.clone(),
         ))?;
         made = Some(claim.as_str().to_owned());
         Ok(())
@@ -425,15 +463,10 @@ pub fn link_acp(
     if let Some(refusal) = goal.refusal {
         return Err(AddError::Refused(refusal));
     }
-    let mut claims: Vec<ElementId> = document
-        .get(plan.relationship.as_str())
-        .map(|relationship| relationship.meta_claims().to_vec())
-        .unwrap_or_default();
     let named = document
         .get(claim)
         .map(|element| element.id().clone())
         .ok_or(AddError::Refused(Refusal::NotATopGoal))?;
-    claims.push(named);
     // Each tag that marks it as made for an ACP: a file may hold two.
     let marks: Vec<ElementId> = document
         .get(claim)
@@ -448,10 +481,10 @@ pub fn link_acp(
         })
         .unwrap_or_default();
     edit::batch(document, |tx| -> Result<(), BatchError> {
-        tx.apply(SetReferences::new(
+        tx.apply(AddReference::new(
             plan.relationship.clone(),
             ReferenceEnd::MetaClaim,
-            claims,
+            named.clone(),
         ))?;
         for mark in &marks {
             tx.apply(DeleteElement::new(mark.clone()))?;

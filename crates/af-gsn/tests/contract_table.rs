@@ -3,7 +3,7 @@
 //! the mapping record reads it from SACM.
 
 use af_gsn::contract_table::{Cited, ContractTable, contract_table};
-use af_gsn::view::{NodeKind, view};
+use af_gsn::view::{EdgeKind, NodeKind, view};
 use af_gsn::wellformed;
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -388,5 +388,70 @@ fn an_away_goal_no_away_goal_addresses_requires_support_and_evidence_gives_it() 
             ("[B]b_Sn2".to_owned(), vec!["[A]a_G1".to_owned()]),
             ("[B]b_Sn1".to_owned(), vec!["[A]a_G3".to_owned()]),
         ]
+    );
+}
+
+#[test]
+fn an_ordinary_solution_of_the_contract_module_gives_no_evidence() {
+    // SACM 2.3 §11.5 lets a binding hold only citations: such a Solution is
+    // no participant's, step 2 does not list it, and the goal above it is
+    // not addressed (#1771).
+    let text = OWN_GOALS.replace(
+        r#"xmi:id="sol" isCitation="true" citedElement="api_b_Sn1" />"#,
+        r#"xmi:id="sol"><name content="Sn9" /></argumentElement>"#,
+    );
+    assert_ne!(text, OWN_GOALS, "setup");
+    let document = read(text.as_bytes(), Mode::Tolerant);
+    // It is drawn as a Solution of the contract module's own, under the goal.
+    let whole = view(&document, "en");
+    let sol = whole
+        .nodes
+        .iter()
+        .find(|node| node.id == "sol")
+        .expect("drawn");
+    assert_eq!(sol.kind, NodeKind::Solution);
+    assert!(sol.away.is_none());
+    assert_eq!(sol.contract.as_deref(), Some("contract"));
+    assert!(whole.edges.iter().any(|edge| {
+        edge.kind == EdgeKind::SupportedBy && edge.from == "evidenced" && edge.to == "sol"
+    }));
+    let table = table(&document, "contract");
+    assert_eq!(
+        matched(&table),
+        vec![("[A]a_G2".to_owned(), None), ("[A]a_G3".to_owned(), None)]
+    );
+    // The participant's own solution is still listed, and it alone.
+    let held: Vec<String> = table
+        .consistent
+        .iter()
+        .map(|row| at(&row.element))
+        .collect();
+    assert_eq!(held, vec!["[B]b_Sn2".to_owned()]);
+}
+
+#[test]
+fn an_away_solution_whose_module_is_not_known_leaves_the_goal_not_addressed() {
+    // Step 2 has no row for it, so step 1 does not count it either, or the
+    // goal would be in neither table (#1771).
+    let document = read(OWN_GOALS.as_bytes(), Mode::Tolerant);
+    let mut whole = view(&document, "en");
+    let sol = whole
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == "sol")
+        .expect("drawn");
+    let away = sol.away.as_mut().expect("an away solution");
+    away.package = "other.sacm.xmi#pkg_b".to_owned();
+    away.cites = "other.sacm.xmi#b_Sn1".to_owned();
+    let table = contract_table(&document, &whole, "contract").expect("a contract table");
+    let held: Vec<String> = table
+        .consistent
+        .iter()
+        .map(|row| at(&row.element))
+        .collect();
+    assert_eq!(held, vec!["[B]b_Sn2".to_owned()]);
+    assert_eq!(
+        matched(&table),
+        vec![("[A]a_G2".to_owned(), None), ("[A]a_G3".to_owned(), None)]
     );
 }
