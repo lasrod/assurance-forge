@@ -500,6 +500,11 @@ describe('lineByNodes (#1770)', () => {
   });
 
   it('ends where two lines point at each other', () => {
-    expect(lineByNodes([edge('r1', 'g1', 'r2', true), edge('r2', 'g2', 'r1', true)], 'r1', node, ', ')).toBe('G1 – (G2 – )');
+    expect(lineByNodes([edge('r1', 'g1', 'r2', true), edge('r2', 'g2', 'r1', true)], 'r1', node, ', ')).toBe('G1 – (G2 – (r1))');
+  });
+
+  it('names a line nested too deep by its id, however long the chain', () => {
+    const chain = Array.from({ length: 20_000 }, (_, at) => edge(`r${at}`, `g${at}`, `r${at + 1}`, true));
+    expect(lineByNodes(chain, 'r0', node, ', ')).toBe('G0 – (G1 – (G2 – (G3 – (r4))))');
   });
 });

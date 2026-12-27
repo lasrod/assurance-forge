@@ -1084,7 +1084,7 @@ fn issue_1770_a_branch_is_instantiated_with_what_its_lines_hold() {
     let shown = view(&document, "en");
     let balls = two_commands(2, 3);
     let used = instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
-    let document = round_trip(&document);
+    let mut document = round_trip(&document);
     let built: Vec<_> = document
         .elements()
         .filter(|element| {
@@ -1094,12 +1094,47 @@ fn issue_1770_a_branch_is_instantiated_with_what_its_lines_hold() {
         })
         .collect();
     assert_eq!(built.len(), 2);
+    let first = |text: Option<&sacm::model::MultiLangString>| {
+        text.and_then(|text| text.values().first()?.content().map(str::to_owned))
+            .unwrap_or_default()
+    };
+    let mut ids: Vec<String> = Vec::new();
     for line in built {
-        assert_eq!(line.notes().count(), 1);
-        let tags: Vec<_> = line
+        assert_eq!(line.kind(), sacm::model::ElementKind::AssertedContext);
+        let notes: Vec<_> = line.notes().map(|note| first(note.content())).collect();
+        assert_eq!(notes, ["Agreed."]);
+        let mut tags: Vec<_> = line
             .tagged_values()
-            .filter_map(|tag| tag.content()?.values().first()?.content())
+            .map(|tag| (first(tag.key()), first(tag.content())))
             .collect();
-        assert_eq!(tags, ["Context 2", "asserted"]);
+        tags.sort();
+        assert_eq!(
+            tags,
+            pairs(&[
+                ("assuranceForge.gsn.declaration", "asserted"),
+                ("sacm.import.name", "Context 2")
+            ])
+        );
+        ids.push(line.id().as_str().to_owned());
+    }
+    for id in ids {
+        let shown = view(&document, "en");
+        let edge = shown
+            .edges
+            .iter()
+            .find(|edge| edge.relationship == id)
+            .expect("drawn");
+        let line = af_gsn::commands::Challenged::Line {
+            relationship: &id,
+            from: &edge.from,
+            to: &edge.to,
+        };
+        af_gsn::commands::set_defeated(&mut document, &shown, line, false).expect("cleared");
+        assert_eq!(
+            document
+                .get(&id)
+                .and_then(|line| line.assertion_declaration()),
+            Some(AssertionDeclaration::Asserted)
+        );
     }
 }

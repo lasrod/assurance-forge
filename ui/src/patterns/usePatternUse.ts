@@ -220,7 +220,7 @@ export function usePatternUse({
     const asked = { goal: editPatternGoal };
     patternAsked.current = asked;
     // The file as it is now: a file of a folder may have changed since it was listed.
-    void library.text(entry).then((text) => {
+    void library.text(entry).catch(() => null).then((text) => {
       if (text !== null) {
         void readPattern(entry.file.name, text, asked);
         return;

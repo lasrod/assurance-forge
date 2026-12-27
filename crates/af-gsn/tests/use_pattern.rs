@@ -2330,7 +2330,21 @@ fn issue_1770_a_line_above_a_ball_takes_no_column_from_its_list() {
     );
     let shown = view(&document, "en");
     let left = af_gsn::parameters::check(&document, &shown);
+    let line = document
+        .elements()
+        .find(|element| {
+            element.kind() == SacmKind::AssertedInference
+                && element.descriptions().next().is_some()
+                && pattern_package_id(&document, element.id().as_str()).is_none()
+        })
+        .map(|line| line.id().as_str().to_owned())
+        .expect("the line built");
     assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(
+        left[0].rule,
+        af_gsn::parameters::PatternRule::TokenInInstance
+    );
+    assert_eq!(left[0].elements, [line]);
     assert_eq!(left[0].argument, Some(("tokens", "{command}".to_owned())));
 }
 
@@ -2512,6 +2526,120 @@ fn issue_1770_a_token_of_a_list_left_unsaid_above_it_is_refused() {
     let mut undeclared = with_held("I1", &text);
     edit::apply(&mut undeclared, DeleteElement::new("term_command")).expect("setup");
     line_refused(&undeclared, "I1");
+}
+
+/// #1770: a token only lines use, one inside a ball and one above it, is
+/// asked per instance as one a node uses is, in whatever order the file has
+/// the lines; the line above keeps it, and it is said.
+#[test]
+fn issue_1770_a_token_only_lines_use_is_asked_for_each_instance() {
+    let term = r#"<terminologyElement xmi:type="sacm:Term" xmi:id="term_day" value="{day}" isAbstract="true"><name content="{day}" /></terminologyElement>"#;
+    let inner = described("d_X2", "Read on {day}.");
+    let above = described("d_I1", "Reviewed on {day}.");
+    let line = r#"    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1">
+      <name content="I1" />
+    </argumentElement>
+"#;
+    for last in [false, true] {
+        let pattern = variant(|text| {
+            let text = text.replace("\r\n", "\n");
+            assert!(text.contains(line), "setup");
+            let text = if last {
+                let end = "  </argumentPackage>";
+                text.replace(line, "").replace(end, &format!("{line}{end}"))
+            } else {
+                text
+            };
+            text.replace(
+                "  </terminologyPackage>",
+                &format!("{term}</terminologyPackage>"),
+            )
+            .replace(
+                r#"<name content="X2" />"#,
+                &format!(r#"<name content="X2" />{inner}"#),
+            )
+            .replace(
+                r#"<name content="I1" />"#,
+                &format!(r#"<name content="I1" />{above}"#),
+            )
+        });
+        let row = |command: &str, day: &str| {
+            vec![
+                ("{command}".to_owned(), command.to_owned()),
+                ("{day}".to_owned(), day.to_owned()),
+            ]
+        };
+        let balls = [
+            assumption(false),
+            BallAnswer::Many {
+                element: "G2".to_owned(),
+                within: Vec::new(),
+                instances: vec![row("open_case", "Monday"), row("save_case", "Friday")],
+            },
+        ];
+        let (mut document, goal) = case();
+        let given = values();
+        used(
+            &mut document,
+            &request(&pattern, Some(&goal), &given, &balls),
+        )
+        .expect("built");
+        let mut texts = line_texts(&document);
+        texts.sort();
+        assert_eq!(
+            texts,
+            ["Read on Friday.", "Read on Monday.", "Reviewed on {day}."]
+        );
+        let left = af_gsn::parameters::check(&document, &view(&document, "en"));
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(left[0].argument, Some(("tokens", "{day}".to_owned())));
+    }
+}
+
+/// #1770: one premise that is an instance whatever is answered is enough
+/// for the token left to be said; one that may be left out is not.
+#[test]
+fn issue_1770_a_premise_always_built_says_the_token_left() {
+    let text = described("d_I1", "As {command} is one of {list}.");
+    let premise = |more: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G9"{more}</argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1""#
+        )
+    };
+    let pattern = |more: &str| {
+        variant(|file| {
+            file.replace(
+                r#"source="G2" target="G1" reasoning="S1""#,
+                r#"source="G2 G9" target="G1" reasoning="S1""#,
+            )
+            .replace(
+                r#"<name content="I1" />"#,
+                &format!(r#"<name content="I1" />{text}"#),
+            )
+            .replace(
+                r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1""#,
+                &premise(more),
+            )
+        })
+    };
+    assert!(pattern_form(&pattern(r#">"#), "en").is_ok());
+    let optional = pattern(
+        r#" isAbstract="true"><taggedValue xmi:id="tv_G9"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>"#,
+    );
+    assert!(pattern_form(&optional, "en").is_ok(), "G2 is always built");
+    // Only the premise that may be left out is an instance.
+    let written = xmi::write(&optional, &WriteOptions::default()).expect("written");
+    let g2 = written.find(r#"xmi:id="G2""#).expect("setup");
+    let end = g2 + written[g2..].find('>').expect("setup");
+    let concrete = format!(
+        "{}{}{}",
+        &written[..g2],
+        written[g2..end].replace(r#" isAbstract="true""#, ""),
+        &written[end..]
+    );
+    assert_ne!(concrete, written, "setup");
+    line_refused(&strict(concrete.as_bytes()), "I1");
 }
 
 /// #1770: two patterns that differ only in their tree, in what the
