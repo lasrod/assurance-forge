@@ -609,7 +609,7 @@ fn rb4_a_nodes_further_descriptions_are_made_in_order_and_language() {
 fn rb4_a_further_description_no_edit_writes_takes_no_place() {
     // Review of #1376: G1's statement is in English; its second
     // description is in German alone, a third language here (Japanese is
-    // the second: the package's name and D3 hold it); its third in English
+    // the second: G1's name and D3 hold it); its third in English
     // and Japanese. D2 cannot be made, so it is reported where no command
     // makes it and takes no place: D3 is added, then its Japanese set at
     // place 1, never at 2.
@@ -617,6 +617,7 @@ fn rb4_a_further_description_no_edit_writes_takes_no_place() {
         r#"  <argumentPackage xmi:id="pkg_1">
     <name lang="ja" content="一" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="ja" content="目標" />
       <description xmi:id="d_G1"><content><value lang="en" content="S" /></content></description>
       <description xmi:id="d_G1b"><content><value lang="de" content="Nur Deutsch" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
@@ -665,6 +666,7 @@ fn rb4_a_further_description_no_edit_writes_takes_no_place() {
         r#"  <argumentPackage xmi:id="pkg_1">
     <name lang="ja" content="一" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="ja" content="目標" />
       <description xmi:id="d_G1"><content><value lang="de" content="Nur Deutsch" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
     </argumentElement>

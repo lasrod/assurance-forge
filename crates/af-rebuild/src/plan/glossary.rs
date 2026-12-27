@@ -81,6 +81,7 @@ impl Planner<'_> {
             Command::AddCategory {
                 package: texts::glossary_of(category),
                 new_package_name: GLOSSARY_PACKAGE.to_owned(),
+                new_package_language: None,
                 name: name.clone(),
                 language: None,
             },
@@ -105,12 +106,14 @@ impl Planner<'_> {
                 token: text,
                 definition: String::new(),
                 new_package_name: GLOSSARY_PACKAGE.to_owned(),
+                new_package_language: None,
             }
         } else {
             // As the interface adds one: its text first, its name after.
             Command::AddTerm {
                 package: texts::glossary_of(term),
                 new_package_name: GLOSSARY_PACKAGE.to_owned(),
+                new_package_language: None,
                 name: String::new(),
                 text,
                 definition: String::new(),

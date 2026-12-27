@@ -1721,3 +1721,116 @@ fn issue_1776_a_proposal_gives_a_new_statement_in_every_language() {
     assert_eq!(made.statement_texts, texts(&both, Some(1)));
     assert_eq!(made.statement.as_deref(), Some(both[1].1));
 }
+
+/// What the open case holds as the name of its one element of kind `kind`:
+/// the tag, as it is written.
+fn name_tag(core: &mut Core, kind: &str) -> String {
+    let text = written(core);
+    let at = text
+        .find(kind)
+        .unwrap_or_else(|| panic!("no {kind}: {text}"));
+    let from = at + text[at..].find("<name").unwrap_or_default();
+    text[from..=from + text[from..].find('>').unwrap_or_default()].to_owned()
+}
+
+/// #1772, decided by the maintainer on 26 December 2026: a name the
+/// application gives by itself is in the interface's language, whose words
+/// it is, and is tagged so.
+#[test]
+fn issue_1772_a_package_named_by_the_interface_is_in_its_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    applied(core.add_term(None, "用語集", "ODD", "", "en", &[]));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="ja" content="用語集" />"#
+    );
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    applied(core.add_category(None, "用語集", "Risk", Some("en")));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="ja" content="用語集" />"#
+    );
+    let with_evidence = ENGLISH_CASE.replace(
+        "  </argumentPackage>",
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"/></argumentPackage>"#,
+    );
+    let mut core = opened(with_evidence.as_bytes(), JA);
+    applied(core.set_evidence_location("Sn1", None, "証拠", "a.pdf"));
+    assert_eq!(
+        name_tag(&mut core, "<artifactPackage"),
+        r#"<name lang="ja" content="証拠" />"#
+    );
+    let mut core = opened(with_evidence.as_bytes(), JA);
+    let version = af_api::contract::ArtifactField::Version;
+    applied(core.set_evidence_artifact("Sn1", None, "証拠", version, "2", None));
+    assert_eq!(
+        name_tag(&mut core, "<artifactPackage"),
+        r#"<name lang="ja" content="証拠" />"#
+    );
+    // A pattern's glossary, made for its first parameter (W79).
+    let mut core = Core::without_fonts(Style::default(), JA);
+    let made = core.new_pattern("Shell pattern", "主論証", "shell", "0.1");
+    assert!(matches!(made, OpenResult::Opened { .. }), "setup");
+    applied(core.declare_parameter("{item}", "", "用語集"));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="ja" content="用語集" />"#
+    );
+    // A new case's own name; a module's is its identifier, in no language.
+    let mut core = Core::without_fonts(Style::default(), JA);
+    let made = core.new_case("新しいアシュアランスケース", "主論証");
+    assert!(matches!(made, OpenResult::Opened { .. }), "setup");
+    assert_eq!(
+        name_tag(&mut core, "AssuranceCasePackage"),
+        r#"<name lang="ja" content="新しいアシュアランスケース" />"#
+    );
+    assert_eq!(
+        name_tag(&mut core, "<argumentPackage"),
+        r#"<name content="主論証" />"#
+    );
+    // In an English interface, English.
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    applied(core.add_term(None, "Glossary", "ODD", "", "en", &[]));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="en" content="Glossary" />"#
+    );
+}
+
+/// #1772, decided by the maintainer on 27 December 2026 (LG4): the name of a
+/// package does not count when the case's second language is worked out, so an
+/// English case with a glossary made in the Japanese interface is still an
+/// English one. The file can be read in Japanese all the same.
+#[test]
+fn issue_1772_a_packages_name_makes_no_second_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    applied(core.add_term(None, "用語集", "ODD", "", "en", &[]));
+    let made = written(&mut core);
+    let read = |text: &str| {
+        let output = sacm::xmi::read(text.as_bytes(), &sacm::xmi::ReadOptions::default());
+        output.expect("setup: read").document().clone()
+    };
+    let document = read(&made);
+    assert_eq!(af_terms::text::languages(&document), ["en", "ja"]);
+    assert_eq!(af_terms::text::own_languages(&document), ["en"]);
+    let two = af_terms::text::EditLanguages::of(&document, "en");
+    assert_eq!((two.second, two.others), (None, Vec::new()));
+    assert_eq!(
+        af_terms::text::EditLanguages::start(&document, JA, false),
+        "en"
+    );
+    // Nor among several: one German statement and one Japanese, and three
+    // packages named in Japanese.
+    let several = made
+        .replace(
+            r#"<value lang="en" content="The system is safe" />"#,
+            r#"<value lang="en" content="The system is safe" /><value lang="de" content="Sicher" /><value lang="ja" content="安全" />"#,
+        )
+        .replace(r#"<name lang="en" content="Case" />"#, r#"<name lang="ja" content="事例" />"#)
+        .replace(r#"<name lang="en" content="P" />"#, r#"<name lang="ja" content="論証" />"#);
+    assert_ne!(several, made, "setup");
+    let document = read(&several);
+    assert_eq!(af_terms::text::own_languages(&document), ["en", "de", "ja"]);
+    let held = af_terms::text::held_second(&document, JA);
+    assert_eq!(held, Some(("ja".to_owned(), 1)));
+}

@@ -1098,6 +1098,7 @@ impl Changer<'_> {
                 evidence: piece.id.clone(),
                 resource: Some(location.resource.clone()),
                 new_package_name: "Evidence".to_owned(),
+                new_package_language: None,
                 text: text.to_owned(),
                 language: language.clone(),
             };
@@ -1125,6 +1126,7 @@ impl Changer<'_> {
                     evidence: piece.id.clone(),
                     artifact: Some(artifact.artifact.clone()),
                     new_package_name: "Evidence".to_owned(),
+                    new_package_language: None,
                     field,
                     text: text.to_owned(),
                     language: None,

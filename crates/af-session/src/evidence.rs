@@ -89,6 +89,7 @@ impl Session {
             evidence: evidence.to_owned(),
             resource: place.resource.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
+            new_package_language: place.new_package_language.map(str::to_owned),
             text: text.to_owned(),
             language: language.to_owned(),
         };
@@ -131,6 +132,7 @@ impl Session {
             evidence: evidence.to_owned(),
             artifact: place.artifact.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
+            new_package_language: place.new_package_language.map(str::to_owned),
             field,
             text: text.to_owned(),
             language: language.map(str::to_owned),
