@@ -1,7 +1,7 @@
 {
-  "commit": "348a652a32eeedcce463257964ec76615a4f8ee2",
+  "commit": "9095abbae0add63ce2dfa5b2f18a34b689781ed0",
   "commits": {
-    "348a652a32eeedcce463257964ec76615a4f8ee2": {
+    "9095abbae0add63ce2dfa5b2f18a34b689781ed0": {
       "GOVERNANCE.md#roles": "roles",
       "GOVERNANCE.md#what-comes-from-outside": "what-comes-from-outside",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
