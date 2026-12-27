@@ -2110,3 +2110,15 @@ fn contract_five_refuses_reviewer_state_but_preserves_a_legacy_blocker() {
     let round: Value = serde_json::from_slice(&written(&again, case.document())).expect("report");
     assert_eq!(saved["assessments"], round["assessments"]);
 }
+
+/// #1834: a mark names its packet by a digest, kept as it is; anything else
+/// is refused.
+#[test]
+fn a_mark_names_its_packet_by_a_digest_or_is_refused() {
+    let digest = "a".repeat(64);
+    let named = changed(|value| value["marks"][0]["packet"] = digest.as_str().into());
+    let read = read_back(&named, &parse());
+    assert_eq!(read.marks()[0].packet.as_deref(), Some(digest.as_str()));
+    let other = changed(|value| value["marks"][0]["packet"] = "the first".into());
+    assert_eq!(refusal(&other).0, MALFORMED);
+}

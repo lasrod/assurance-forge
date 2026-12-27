@@ -3733,7 +3733,12 @@ state: FindingState,
  */
 profile: string | null, };
 
-export type ReviewSnapshot = { node: string, sccgVersion: string, packages: Array<SuppliedPackage>, notPerformed: string | null, };
+export type ReviewSnapshot = { node: string, sccgVersion: string, packages: Array<SuppliedPackage>, notPerformed: string | null, 
+/**
+ * The passes judged from it that count now, in the profile's order;
+ * null for that of a profile with none (#1834).
+ */
+passes: Array<string | null>, };
 
 export type SuppliedPackage = { id: string, state: string, omitted: { [key in string]: number }, };
 
@@ -3751,7 +3756,12 @@ profile: string,
 /**
  * In the profile's order.
  */
-passes: Array<PassCoverage>, };
+passes: Array<PassCoverage>, 
+/**
+ * Its passes were judged from different packets (#1834): said, and
+ * nothing is stale by it.
+ */
+differentData: boolean, };
 
 export type PassCoverage = { 
 /**

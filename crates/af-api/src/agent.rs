@@ -2436,6 +2436,7 @@ impl Core {
                 pass: mark.pass.clone(),
                 state: state(open.review.mark_state(case, mark)).to_owned(),
                 client: mark.client.clone(),
+                packet: mark.packet.clone(),
                 challenge: false,
             })
             .chain(
@@ -2449,6 +2450,7 @@ impl Core {
                         pass: None,
                         state: state(open.review.challenge_mark_state(case, mark)).to_owned(),
                         client: mark.client.clone(),
+                        packet: None,
                         challenge: true,
                     }),
             )
@@ -2496,6 +2498,7 @@ impl Core {
                 }
                 .to_owned(),
                 client: each.client.clone(),
+                packet: each.packet.clone(),
             })
             .collect()
     }
@@ -3615,7 +3618,7 @@ impl Core {
                     context.at,
                 )
                 .map(|_| None)
-                .inspect(|_| review.record_packet(packet.snapshot()))
+                .inspect(|_| review.record_packet_of_mark(packet.snapshot(), pass.as_deref()))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let mark = self.open.as_ref().and_then(|open| {
@@ -3667,7 +3670,7 @@ impl Core {
                     context.at,
                 )
                 .map(|()| None)
-                .inspect(|_| review.record_packet(packet.snapshot()))
+                .inspect(|_| review.record_packet_of_assessments(packet.snapshot(), &guidelines))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let made: Vec<(String, String, u64)> = self

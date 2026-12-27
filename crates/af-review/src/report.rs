@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
+use crate::availability::is_digest;
 use crate::decision::{Decision, Suggestion};
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestKind, RequestStatus, Scope};
@@ -129,6 +130,9 @@ struct AssessmentOut {
     filed_against: AgainstOut,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// The digest of the packet it was judged from (#1834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packet: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -337,6 +341,9 @@ struct MarkOut {
     /// The MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// The digest of the packet it was judged from (#1834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packet: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -629,6 +636,17 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             MALFORMED,
             vec![format!("{} noLongerApplies", finding.id)],
         ));
+    }
+    // A packet is named by its digest.
+    let packets = (file.marks.iter().map(|mark| (&mark.node, &mark.packet))).chain(
+        file.assessments
+            .iter()
+            .map(|each| (&each.node, &each.packet)),
+    );
+    for (node, packet) in packets {
+        if packet.as_deref().is_some_and(|packet| !is_digest(packet)) {
+            return Err(Refusal::new(MALFORMED, vec![format!("{node} packet")]));
+        }
     }
     // An assessment names a package and a reason for `cannot_judge`, and
     // only then, neither blank.
@@ -1338,6 +1356,7 @@ fn challenged_in(mark: ChallengedOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+        packet: None,
     }
 }
 
@@ -1350,6 +1369,7 @@ fn mark_out(mark: &Mark) -> MarkOut {
         sccg_version: mark.sccg_version.clone(),
         filed_against: against_out(&mark.filed_against),
         client: mark.client.clone(),
+        packet: mark.packet.clone(),
     }
 }
 
@@ -1362,6 +1382,7 @@ fn mark_in(mark: MarkOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+        packet: mark.packet,
     }
 }
 
@@ -1384,6 +1405,7 @@ fn assessment_out(assessment: &Assessment) -> AssessmentOut {
         sccg_version: assessment.sccg_version.clone(),
         filed_against: against_out(&assessment.filed_against),
         client: assessment.client.clone(),
+        packet: assessment.packet.clone(),
     }
 }
 
@@ -1403,6 +1425,7 @@ fn assessment_in(assessment: AssessmentOut) -> Assessment {
         sccg_version: assessment.sccg_version,
         filed_against: against_in(assessment.filed_against),
         client: assessment.client,
+        packet: assessment.packet,
     }
 }
 

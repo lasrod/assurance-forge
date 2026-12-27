@@ -559,3 +559,41 @@ fn d3_a_pass_assessed_with_no_mark_is_set_back_whole() {
     assert!(review.remove_mark("G1", Some(&pass)).is_err());
     assert_eq!(review.assessments().len(), 1);
 }
+
+/// #1834: a mark made after an assessment judged its guideline again, from
+/// the mark's packet; one that could not be judged stays of its own.
+#[test]
+fn a_later_mark_judges_a_guideline_again_but_for_one_not_judged() {
+    let held = Held::new(parse(CASE));
+    let (pass, ids) = pass_of("claim_review", 0);
+    let snapshot = |letter: &str| af_review::availability::Snapshot {
+        node: "G1".to_owned(),
+        profile: "claim_review".to_owned(),
+        sccg_version: catalogue().sccg_version.clone(),
+        digest: letter.repeat(64),
+        package_availability: Default::default(),
+        not_performed: None,
+    };
+    let packets = |asked: Assess| {
+        let mut review = Review::new();
+        let guidelines = [asked.guideline.clone()];
+        review
+            .assess_by(held.case(), "G1", &[asked], None, Some("Claude"), 5.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        review.record_packet_of_assessments(snapshot("a"), &guidelines);
+        review
+            .mark_nothing_found_by(held.case(), "G1", Some(&pass), None, Some("Claude"), 6.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        review.record_packet_of_mark(snapshot("b"), Some(&pass));
+        let passes = review.coverage(held.case(), "G1").unwrap_or_default();
+        (
+            passes[0].packets.iter().cloned().collect::<Vec<_>>(),
+            af_review::on_different_data(&passes),
+        )
+    };
+    assert_eq!(packets(no_finding(&ids[0])), (vec!["b".repeat(64)], false));
+    assert_eq!(
+        packets(cannot_judge(&ids[0])),
+        (vec!["a".repeat(64), "b".repeat(64)], true)
+    );
+}

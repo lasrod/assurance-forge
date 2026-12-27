@@ -17,7 +17,7 @@
 //! assessment is stale when its node changes, as a mark is, and a stale one
 //! assesses nothing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use af_gsn::view::Node;
 use af_sccg::{role, roles};
@@ -115,6 +115,11 @@ pub struct Assessment {
     /// for a person's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// The digest of the packet it was judged from (#1834), one of the
+    /// review's snapshots; `None` for a person's, and for one filed before
+    /// it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<String>,
 }
 
 /// One guideline to assess, as asked: the code by SCCG's word, checked by
@@ -163,6 +168,21 @@ pub struct PassCoverage {
     pub pass: Option<String>,
     /// In the pass's order.
     pub guidelines: Vec<Covered>,
+    /// The digests of the packets its guidelines were judged from, each once
+    /// (#1834): of the mark and the assessments that count, not of an open
+    /// finding, which stays from review to review.
+    pub packets: BTreeSet<String>,
+}
+
+/// Whether the passes of a node were judged from different packets (#1834):
+/// SCCG asks for one set for all passes of a review. Nothing is stale by it:
+/// that is the node's own change (PK7).
+pub fn on_different_data(passes: &[PassCoverage]) -> bool {
+    let packets: BTreeSet<&str> = passes
+        .iter()
+        .flat_map(|pass| pass.packets.iter().map(String::as_str))
+        .collect();
+    packets.len() > 1
 }
 
 impl PassCoverage {
@@ -388,6 +408,7 @@ impl Review {
                 sccg_version: case.catalogue.sccg_version.clone(),
                 filed_against: filed_against.clone(),
                 client: client_of(client),
+                packet: None,
             });
         }
         Ok(made)
@@ -578,7 +599,7 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
         passes
             .into_iter()
             .map(|(pass, ids)| {
-                let marked = filed.marks.iter().any(|mark| {
+                let mark = filed.marks.iter().copied().find(|mark| {
                     mark.pass.as_deref() == pass
                         && pass_state_now(case, now, pass, &mark.sccg_version, &mark.filed_against)
                             == State::Current
@@ -589,8 +610,13 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
                         .iter()
                         .map(|id| Covered {
                             guideline: id.clone(),
-                            assessed: stands(&open, &current, id, marked),
+                            assessed: stands(&open, &current, id, mark.is_some()),
                         })
+                        .collect(),
+                    packets: ids
+                        .iter()
+                        .filter_map(|id| judged_from(&open, &current, id, mark))
+                        .map(str::to_owned)
                         .collect(),
                 }
             })
@@ -611,6 +637,28 @@ fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) ->
         return Some(own.code.into());
     }
     marked.then_some(Assessed::NoFinding)
+}
+
+/// The packet guideline `id` was judged from, if one is recorded, as
+/// [`stands`] has it. A mark made after its assessment judged it again, but
+/// for one that could not be judged: the mark says nothing of that.
+fn judged_from<'a>(
+    open: &[&Finding],
+    current: &[&'a Assessment],
+    id: &str,
+    mark: Option<&'a Mark>,
+) -> Option<&'a str> {
+    if (open.iter()).any(|finding| finding.guidelines.iter().any(|cited| cited == id)) {
+        return None;
+    }
+    let own = current.iter().find(|each| each.guideline == id);
+    match (own, mark) {
+        (Some(own), Some(mark)) if own.code != Code::CannotJudge && mark.at >= own.at => {
+            mark.packet.as_deref()
+        }
+        (Some(own), _) => own.packet.as_deref(),
+        (None, mark) => mark?.packet.as_deref(),
+    }
 }
 
 /// [`Review::assessment_state`] of a node read already.

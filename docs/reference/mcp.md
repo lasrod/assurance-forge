@@ -1336,6 +1336,7 @@ A guideline of a node assessed (D3 of the SCCG 0.12 plan). A guideline an open f
 - `code` (string, always): `no_finding`, `not_applicable` or `cannot_judge`.
 - `guideline` (string, always): The guideline's id.
 - `node` ([`NodeRef`](#noderef-type), always)
+- `packet` (string, may be absent): The packet it was judged from: the `digest` of one of the review's `snapshots`. Two on the marks and assessments of a node say that its passes were judged on different data. Absent for a person's, and where it was not recorded.
 - `pass` (string, may be absent): The pass the guideline is in; null where the profile has none.
 - `state` (string, always): `current`, `stale` or `orphaned` (FI4), as a mark's: a stale one assesses nothing.
 
@@ -1561,6 +1562,7 @@ A pass marked as having found nothing (PK7), or a node challenged with nothing f
 - `challenge` (boolean, may be absent): True for a challenge that found nothing (CR6), which has no pass.
 - `client` (string, may be absent): The MCP client that filed it, if an agent did (MF8); null for a person's.
 - `node` ([`NodeRef`](#noderef-type), always)
+- `packet` (string, may be absent): The packet it was judged from: the `digest` of one of the review's `snapshots`. Two on the marks and assessments of a node say that its passes were judged on different data. Absent for a person's, and where it was not recorded.
 - `pass` (string, may be absent): The pass that found nothing; null where the profile has none, and for a challenge.
 - `state` (string, always): `current`, `stale` or `orphaned` (FI4), as a finding's.
 

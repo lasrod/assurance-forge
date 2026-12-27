@@ -15,7 +15,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from '../shell/barFocus';
-import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, PassCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
+import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, NodeCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
 import { Button, Checkbox, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, RadioGroup, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from '../design';
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS, FINDING_CHANGED, type FindingRefusal } from './FindingDialog';
@@ -992,6 +992,7 @@ export function ReviewPanel({
               each.check === 'being' ? t('reviewBeingCheckedTag') : null,
               notJudged > 0 ? t('reviewRowNotJudged', { count: notJudged }) : null,
               changedSince(each) ? t('reviewStaleTag') : null,
+              review?.coverage?.some((one) => one.node === each.node && one.differentData) ? t('reviewDifferentData') : null,
             ]),
           };
         })
@@ -1543,7 +1544,7 @@ export function ReviewPanel({
                 described={proposalDescribed(proposal, described)}
               />
             ) : checkedNode ? (
-              <CheckedDetail snapshots={review?.snapshots?.filter((snapshot) => snapshot.node === checkedNode.node)} marks={checkedNode.marks} findings={checkedNode.findings} assessments={checkedNode.assessments} passes={review?.coverage?.find((each) => each.node === checkedNode.node)?.passes ?? []} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
+              <CheckedDetail snapshots={review?.snapshots?.filter((snapshot) => snapshot.node === checkedNode.node)} marks={checkedNode.marks} findings={checkedNode.findings} assessments={checkedNode.assessments} covered={review?.coverage?.find((each) => each.node === checkedNode.node)} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
             ) : (
               <p className="datum-meta">{t('reviewChoose')}</p>
             )}
@@ -2306,7 +2307,7 @@ function CheckedDetail({
   marks,
   findings,
   assessments,
-  passes,
+  covered,
   cited,
   language,
   t,
@@ -2319,8 +2320,8 @@ function CheckedDetail({
   findings: readonly ReviewFinding[];
   /** Its guidelines assessed one by one that count (D3). */
   assessments: readonly ReviewAssessment[];
-  /** Its passes as the core has them, for how many guidelines each has. */
-  passes: readonly PassCoverage[];
+  /** Its passes as the core has them: how many guidelines each has, and whether they were judged on different data (#1834). */
+  covered: NodeCoverage | undefined;
   /** The ids of the findings that count by being cited again (MF18). */
   cited: ReadonlySet<string>;
   language: Language;
@@ -2328,6 +2329,7 @@ function CheckedDetail({
   words: ReviewWords;
   onShow: (node: string) => void;
 }) {
+  const passes = covered?.passes ?? [];
   const marked = marks.filter((mark) => !markReplaced(mark, assessments));
   const first = marks[0] ?? findings[0] ?? assessments[0];
   const who = (each: { by: string | null; client: string | null }) => (each.client ? t('reviewAgentTag', { client: agentName(each.client, t) }) : (each.by ?? t('reviewReviewerNone')));
@@ -2362,9 +2364,17 @@ function CheckedDetail({
       <h3 tabIndex={-1}>
         <ReferenceLink onClick={() => onShow(first.node.id)}>{elementName(first.node, language)}</ReferenceLink>
       </h3>
+      {covered?.differentData && (
+        <p className="datum-meta" data-testid="review-different-data">
+          {t('reviewDifferentData')}
+          <HelpTip label={t('reviewDifferentDataAbout')} text={t('reviewDifferentDataTip')} data-testid="review-different-data-tip" />
+        </p>
+      )}
       {snapshots?.map((snapshot, index) => (
         <details key={index} data-testid="review-availability">
-          <summary>{t('mdPackageAvailability')} · SCCG {snapshot.sccgVersion}</summary>
+          <summary>
+            {[t('mdPackageAvailability'), `SCCG ${snapshot.sccgVersion}`, ...(covered && snapshot.passes.length > 0 ? [snapshot.passes.map((pass) => words.passName(covered.profile, pass)).join(t('listSeparator'))] : [])].join(' · ')}
+          </summary>
           {snapshot.notPerformed && <p>{t('mdNotPerformed')} · {snapshot.notPerformed}</p>}
           <ul>
             {snapshot.packages.map((item) => (

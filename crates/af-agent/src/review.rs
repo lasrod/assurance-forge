@@ -86,6 +86,12 @@ pub struct Mark {
     /// The MCP client that filed it, if an agent did (MF8); null for a
     /// person's.
     pub client: Option<String>,
+    /// The packet it was judged from: the `digest` of one of the review's
+    /// `snapshots`. Two on the marks and assessments of a node say that its
+    /// passes were judged on different data. Absent for a person's, and
+    /// where it was not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<String>,
     /// True for a challenge that found nothing (CR6), which has no pass.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub challenge: bool,
@@ -114,6 +120,12 @@ pub struct Assessment {
     /// The MCP client that recorded it, if an agent did (MF8); null for a
     /// person's.
     pub client: Option<String>,
+    /// The packet it was judged from: the `digest` of one of the review's
+    /// `snapshots`. Two on the marks and assessments of a node say that its
+    /// passes were judged on different data. Absent for a person's, and
+    /// where it was not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<String>,
 }
 
 /// What stopped a `cannot_judge`.

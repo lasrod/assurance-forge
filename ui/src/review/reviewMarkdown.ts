@@ -220,6 +220,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   for (const snapshot of review.snapshots ?? []) {
     lines.push(`## ${t('mdPackageAvailability')} · ${plain(snapshot.node)} · SCCG ${plain(snapshot.sccgVersion)}`, '');
+    const profile = review.coverage?.find((one) => one.node === snapshot.node)?.profile ?? null;
+    if (snapshot.passes.length > 0) lines.push(t('mdJudgedOn', { passes: snapshot.passes.map((pass) => input.passName(profile, pass)).join(t('listSeparator')) }), '');
     if (snapshot.notPerformed) lines.push(`${t('mdNotPerformed')} · ${plain(snapshot.notPerformed)}`, '');
     for (const item of snapshot.packages) {
       const omitted = Object.entries(item.omitted).map(([field, count]) => `${plain(field)} × ${count}`);
@@ -244,6 +246,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (findings.length === 0 && marks.length === 0 && assessed.length === 0 && proposals.length === 0) continue;
     const node = findings[0]?.node ?? marks[0]?.node ?? assessed[0]?.node ?? { id, identifier: null, kind: null };
     lines.push(`## ${named(node, input.nodeText)}`, '');
+    if (review.coverage?.some((one) => one.node === id && one.differentData)) lines.push(`- **${t('reviewDifferentData')}**`);
     for (const each of findings) lines.push(...finding(each));
     lines.push(...assessedLines(assessed, marks));
     for (const each of marks) lines.push(mark(each));

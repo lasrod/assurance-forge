@@ -76,7 +76,11 @@ the case's texts as they read them, and you sum up in it.
    no guidelines or data packages: the reviewers read those, each for its
    own pass. A profile with no passes has one pass, with no id. Keep the
    `review_pass_merge` for the end. Use one packet set across all passes.
-   If the supplied packages change, start a new review for the node.
+   If the supplied packages change, start a new review for the node: after its
+   last pass, call `review`, and where its current marks and assessments of
+   the node name more than one `packet`, review again each pass whose
+   `packet` is not the one the last pass was judged from. Do so once; if the
+   packages change again, tell the user.
 3. For each pass, start a **pass-reviewer** agent
    (`assurance-forge:pass-reviewer`) and wait for its report before you
    start the next. Start one at a time: never several in one message and

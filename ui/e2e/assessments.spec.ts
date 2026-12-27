@@ -21,7 +21,7 @@ async function sample(page: Page, language: 'en' | 'ja', width: number) {
 }
 
 /** G3 selected, with CL.1 and CL.5 of its wording pass not judged and CL.2 nothing found, by an agent. */
-async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280) {
+async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280, change: (report: any) => void = () => {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
   await sample(page, 'en', 1280);
   await wording(page).getByTestId('element-review-pass-mark').click();
   await expect(wording(page).getByTestId('element-review-pass-unmark')).toBeVisible();
@@ -46,6 +46,7 @@ async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280) {
     assessed('CL.2', 'no_finding'),
     assessed('CL.5', 'cannot_judge', { package: 'DIRECT_CONTEXT', reason: 'The scope is unclear.' }),
   ];
+  change(report);
   await sample(page, language, width);
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(report)) });
   await expect(wording(page).getByTestId('pass-not-judged')).toBeVisible();
@@ -118,6 +119,35 @@ test('the Overview and the Checked filter count it, and lead to it', async ({ pa
   await part.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/overview-en.png` });
 });
+
+for (const [language, said, passes] of [['en', 'passes judged on different data', ['Wording', 'Structure']], ['ja', 'パスごとに異なるデータで判定', null]] as const) {
+  test(`passes judged on different data are said so, each packet with its passes (${language})`, async ({ page }) => {
+    await opened(page, language, 1280, (report) => {
+      const [first] = report.snapshots;
+      report.snapshots.push({ ...first, digest: 'b'.repeat(64) });
+      for (const each of report.assessments) each.packet = first.digest;
+      const mark = { ...report.assessments[1], pass: 'structure', packet: 'b'.repeat(64) };
+      delete mark.guideline;
+      delete mark.code;
+      report.marks = [mark];
+    });
+    await page.getByRole('tab', { name: /^(Review|レビュー)( \(\d+\))?$/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^(Review|レビュー)( \(\d+\))?$/ })).filter({ visible: true }).first().click();
+    const panel = page.getByTestId('review-panel');
+    await panel.getByRole('radio', { name: /^(Checked|確認済み|チェック済み) / }).click();
+    const row = panel.getByRole('option', { name: /G3/ });
+    await expect(row).toContainText(said);
+    // Nothing is stale by it.
+    await expect(row).not.toContainText(/element changed since|その後に要素が変更/);
+    await row.click();
+    await expect(page.getByTestId('review-different-data')).toContainText(said);
+    const packets = page.getByTestId('review-availability').locator('summary');
+    await expect(packets).toHaveCount(2);
+    for (const [index, name] of (passes ?? []).entries()) await expect(packets.nth(index)).toContainText(new RegExp(`SCCG [\\d.]+ · ${name}$`));
+    await page.screenshot({ path: `${SHOTS}/different-data-${language}.png` });
+    await page.getByTestId('review-different-data-tip').click();
+    await page.screenshot({ path: `${SHOTS}/different-data-tip-${language}.png` });
+  });
+}
 
 test('in Japanese it is read without scrolling sideways', async ({ page }) => {
   await opened(page, 'ja');

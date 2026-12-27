@@ -51,13 +51,15 @@ describe('reviewMarkdown', () => {
       caseName: 'brake.sacm.xmi',
       review: { ...review, snapshots: [{
         node: 'g1', sccgVersion: '0.15.0', notPerformed: null,
-        packages: [{ id: 'PROJECT_GLOSSARY', state: 'partial', omitted: { terms: 2 } }],
-      }] },
+        packages: [{ id: 'PROJECT_GLOSSARY', state: 'partial', omitted: { terms: 2 } }], passes: ['wording', 'support'],
+      }], coverage: [{ node: 'g1', profile: 'claim_review', differentData: true, passes: [] }] },
       order: ['g1'], nodeText: () => null, guidelineTitle: () => null,
       passName: () => 'all', termName: () => null, time: String, t: t as never,
     });
     expect(text).toContain('mdPackageAvailability · g1 · SCCG 0.15.0');
     expect(text).toContain('partial (terms × 2)');
+    expect(text).toContain('mdJudgedOn(passes=');
+    expect(text).toContain('## G1\n\n- **reviewDifferentData**');
   });
 
   it('lists findings by node in the argument order, escapes the reviewer’s text, and puts orphaned ones last', () => {

@@ -96,14 +96,18 @@ pub fn packet_digest(data: &serde_json::Value) -> String {
         .collect()
 }
 
+/// Whether `text` is written as [`packet_digest`] writes one.
+pub(crate) fn is_digest(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 impl Snapshot {
     /// Whether a report holding it is read.
     pub(crate) fn is_valid(&self, catalogue: &af_sccg::Catalogue) -> bool {
         if self.node.trim().is_empty()
             || self.profile.trim().is_empty()
             || self.package_availability.is_empty()
-            || self.digest.len() != 64
-            || !self.digest.bytes().all(|b| b.is_ascii_hexdigit())
+            || !is_digest(&self.digest)
             || self.package_availability.values().any(|p| {
                 (p.state == Availability::Partial) == p.omitted.is_empty()
                     || p.omitted.values().any(|&n| n == 0)
@@ -177,5 +181,27 @@ impl Review {
             self.snapshots.push(snapshot);
             self.revision += 1;
         }
+    }
+
+    /// [`Review::record_packet`] of a pass just marked as having found
+    /// nothing: the mark keeps which packet it was judged from (#1834).
+    pub fn record_packet_of_mark(&mut self, snapshot: Snapshot, pass: Option<&str>) {
+        for mark in &mut self.marks {
+            if mark.node == snapshot.node && mark.pass.as_deref() == pass {
+                mark.packet = Some(snapshot.digest.clone());
+            }
+        }
+        self.record_packet(snapshot);
+    }
+
+    /// [`Review::record_packet`] of guidelines just assessed, as
+    /// [`Review::record_packet_of_mark`].
+    pub fn record_packet_of_assessments(&mut self, snapshot: Snapshot, guidelines: &[String]) {
+        for each in &mut self.assessments {
+            if each.node == snapshot.node && guidelines.contains(&each.guideline) {
+                each.packet = Some(snapshot.digest.clone());
+            }
+        }
+        self.record_packet(snapshot);
     }
 }
