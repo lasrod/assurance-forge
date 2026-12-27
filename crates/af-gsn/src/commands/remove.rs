@@ -234,10 +234,13 @@ struct Spread<'v> {
 
 impl<'v> Spread<'v> {
     fn of(document: &Document, view: &'v View, id: &'v str) -> Self {
+        // A choice's inference holds a place as a Strategy's does (W20), so
+        // the last alternative leaves the choice and its bound, as removing
+        // its line does (W51; #1757).
         let strategies: HashSet<&str> = view
             .nodes
             .iter()
-            .filter(|node| node.kind == NodeKind::Strategy)
+            .filter(|node| matches!(node.kind, NodeKind::Strategy | NodeKind::Choice))
             .map(|node| node.id.as_str())
             .collect();
 

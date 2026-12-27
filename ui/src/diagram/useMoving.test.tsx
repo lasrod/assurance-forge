@@ -15,7 +15,8 @@ import { useMoving } from './useMoving';
 
 let answer: (targets: MoveTargets) => void;
 const move = vi.fn();
-const doc = { moveTargets: vi.fn(() => new Promise<MoveTargets>((resolve) => (answer = resolve))), move, moveRefused: vi.fn() } as unknown as CaseDocument;
+const connect = vi.fn();
+const doc = { connectTargets: vi.fn(() => new Promise<MoveTargets>((resolve) => (answer = resolve))), connect, moveTargets: vi.fn(() => new Promise<MoveTargets>((resolve) => (answer = resolve))), move, moveRefused: vi.fn() } as unknown as CaseDocument;
 const targets = (revision: number) => ({ id: 'g2', revision, top: { refusal: null }, nodes: [{ id: 'g1', refusal: null }], lines: [] }) as unknown as MoveTargets;
 const outline = [{ id: 'g1', identifier: 'G1' }, { id: 'g2', identifier: 'G2' }] as CaseDocument['outline'];
 const menuRequest = { current: 0 };
@@ -23,7 +24,7 @@ let root: Root;
 let hook: ReturnType<typeof useMoving>;
 
 function Page({ revision }: { revision: number }) {
-  const diagram = { revision, diagram: { nodes: [{ id: 'g1', kind: 'goal' }, { id: 'g2', kind: 'goal' }], edges: [] } } as unknown as CaseDocument['diagram'];
+  const diagram = { revision, diagram: { nodes: [{ id: 'g1', kind: 'goal', away: null }, { id: 'g2', kind: 'goal', away: null }, { id: 'ag1', kind: 'goal', away: { cites: 'x' } }], edges: [] } } as unknown as CaseDocument['diagram'];
   hook = useMoving({ diagram, outline, menuAt: null, setSelected: () => undefined, followEdit: () => undefined, drawnAt: () => null, menuRequest, t: (key, values) => translate('en', key, values), doc });
   return null;
 }
@@ -55,5 +56,23 @@ describe('a move being chosen', () => {
     expect(move).toHaveBeenCalledOnce();
     expect(move.mock.calls[0]?.[1]).toBe('g1');
     expect(hook.moving).toBeNull();
+  });
+
+  it('asks which line an away goal joined to nothing takes, dragged or not, and moves nothing (#1757)', async () => {
+    const either = { id: 'ag1', revision: 1, nodes: [{ id: 'g1', refusal: null, support: true, context: true }], lines: [] } as unknown as MoveTargets;
+    for (const byDrag of [false, true]) {
+      await act(async () => void hook.startMove('ag1', byDrag));
+      await act(async () => answer(either));
+      expect(hook.moving?.connect).toBe('first');
+      await act(async () => (byDrag ? hook.endDrag({ on: 'node', id: 'g1' }) : hook.moveTo('g1')));
+      expect(connect).not.toHaveBeenCalled();
+      expect(hook.joinAsk?.to).toBe('g1');
+      await act(async () => hook.finishConnect(hook.joinAsk!.current, 'g1', true));
+      expect(connect).toHaveBeenCalledOnce();
+      expect(connect.mock.calls[0]?.[5]).toBe(true);
+      expect(hook.moving).toBeNull();
+      connect.mockClear();
+    }
+    expect(move).not.toHaveBeenCalled();
   });
 });

@@ -33,7 +33,7 @@ use sacm::edit::{
 };
 use sacm::model::{Document, ElementId, LangString, ReferenceEnd};
 
-use super::away::{AwayPlanner, away_join, under_cited};
+use super::away::{AwayPlanner, away_join};
 use super::move_node::{Strategies, Under, above_drawn};
 use super::named::{Names, deleted_by, unnamed};
 use super::{
@@ -124,7 +124,7 @@ pub fn connect_targets(
     let index = Nodes::of(view);
     let lines = Lines::of(view);
     let connectors = Connector::either(document, &index, &lines, id)?;
-    let under = under_connected(view, &index, id);
+    let under = Under::through(document, view, id);
     let citing = citing_parents(view, &index, id);
     let strategies = Strategies::of(document, view);
     let names = Names::new(document);
@@ -190,7 +190,7 @@ pub fn connect_node_as(
 ) -> Result<Connected, AddError> {
     let index = Nodes::of(view);
     let lines = Lines::of(view);
-    let under = under_connected(view, &index, id);
+    let under = Under::through(document, view, id);
     let circular = Circular {
         drawn: under.drawn.contains(to),
         held: under.held.contains(to),
@@ -255,12 +255,14 @@ pub fn connect_children(
     // What the parent is under, by the lines a connection may not close a
     // circle through: a child among them is under itself there (#954).
     let drawn = above_drawn(view, parent);
-    let held = super::acp::holding(view, parent);
+    let held = super::acp::holding(document, view, parent);
     let unjoined = unjoined_away(document, view, &lines, &home);
     // What the away elements under the parent cite, found once (H4).
     let cited = cited_under(view, &index, parent);
     let mut away: Option<AwayPlanner<'_>> = None;
-    let mut cited_above: Option<HashSet<&str>> = None;
+    // What it is under through other modules too, by citations and
+    // references (W60, #1757).
+    let across = super::away::above(document, view, parent);
     let nodes = view
         .nodes
         .iter()
@@ -290,14 +292,11 @@ pub fn connect_children(
                     // what the element it repeats stands above (W60), as a
                     // new one would be.
                     drawn: drawn.contains(child)
+                        || across.contains(child)
                         || index
                             .get(child)
                             .and_then(|node| node.away.as_ref())
-                            .is_some_and(|away| {
-                                cited_above
-                                    .get_or_insert_with(|| super::away::above(view, parent))
-                                    .contains(away.cites.as_str())
-                            }),
+                            .is_some_and(|away| across.contains(away.cites.as_str())),
                     held: held.contains(child),
                     // A child under the parent already is refused so too.
                     cited: index
@@ -435,18 +434,6 @@ pub fn connect_child(
         as_context: (kind == super::ElementKind::Goal).then_some(joined_as_context),
         mutation,
     })
-}
-
-/// [`Under::of`] for a connection of the node `id`: an away element is also
-/// under every node the element it repeats stands above, where W60 refuses
-/// an away element repeating it (AF-EDIT-018): one joined to nothing,
-/// connected, would argue in a circle as a new one would (#1324).
-fn under_connected<'v>(view: &'v View, index: &Nodes<'v>, id: &'v str) -> Under<'v> {
-    let mut under = Under::of(view, id);
-    if let Some(away) = index.get(id).and_then(|node| node.away.as_ref()) {
-        under.drawn.extend(under_cited(view, &away.cites));
-    }
-    under
 }
 
 /// The argument package of the parent `parent`, under which something may

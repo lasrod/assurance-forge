@@ -104,6 +104,15 @@ pub fn add_module_reference(
     if !referable(document, &plan.package, module) {
         return Err(AddError::Refused(Refusal::ReferenceNotElsewhere));
     }
+    // W60's circle, by a reference: a goal it would stand for is the parent,
+    // or stands above it through an away element (#1771).
+    let above = super::away::above(document, view, parent);
+    if crate::view::referenced_goals(document, view, module)
+        .iter()
+        .any(|goal| above.contains(goal))
+    {
+        return Err(AddError::Refused(Refusal::UnderItself));
+    }
     let package = plan.package.clone();
     let mut made: Option<String> = None;
     // W11.

@@ -92,7 +92,7 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
         return counter.map(|counter| super::challenge::counter_targets(document, view, &counter));
     }
     let mover = Mover::of(document, view, id)?;
-    let under = mover.under(view);
+    let under = Under::through(document, view, id);
     let strategies = Strategies::of(document, view);
     let index = Nodes::of(view);
     let names = Names::new(document);
@@ -176,7 +176,7 @@ pub fn move_node(
         };
     }
     let mover = Mover::of(document, view, id).map_err(AddError::Refused)?;
-    let under = mover.under(view);
+    let under = Under::through(document, view, id);
     let strategies = Strategies::of(document, view);
     let develops = mover
         .onto(document, &Nodes::of(view), &under, &strategies, target)
@@ -307,6 +307,12 @@ impl Mover {
         }
         let Some(edge) = first else {
             let role = match node.kind {
+                // An away goal (§1:4.3.8) or a module reference (Table
+                // 1:4-1) under nothing may be used in support or as context.
+                // A move keeps the line a node has and does not ask which:
+                // a connection does (W47, #1757).
+                NodeKind::Goal if node.away.is_some() => return Err(Refusal::JoinUnsaid),
+                NodeKind::ModuleReference => return Err(Refusal::JoinUnsaid),
                 NodeKind::Goal | NodeKind::Solution => Role::Support,
                 NodeKind::Context | NodeKind::Assumption | NodeKind::Justification => Role::Context,
                 // A Strategy at the top level is the reasoning of no
@@ -316,11 +322,7 @@ impl Mover {
                 NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
                     return Err(Refusal::KindUnknown);
                 }
-                // A reference under nothing may be used in support or as
-                // context (Table 1:4-1): which is not known.
-                NodeKind::ModuleReference | NodeKind::ContractReference => {
-                    return Err(Refusal::JoinNotMoved);
-                }
+                NodeKind::ContractReference => return Err(Refusal::JoinNotMoved),
             };
             return Ok(Mover {
                 id: element.id().clone(),
@@ -408,13 +410,6 @@ impl Mover {
             link,
             package,
         })
-    }
-
-    /// The node and every node drawn under it: where it cannot go (W22).
-    /// What challenges a node counts as under it, as a removal counts it.
-    /// Nor where its argument holds the place through an ACP (#954).
-    fn under<'a>(&'a self, view: &'a View) -> Under<'a> {
-        Under::of(view, self.id.as_str())
     }
 
     /// W22: whether the node may go to `target`, and whether that develops
@@ -747,11 +742,34 @@ pub(crate) struct Under<'a> {
 }
 
 impl<'a> Under<'a> {
-    pub(crate) fn of(view: &'a View, id: &'a str) -> Self {
+    fn of(document: &Document, view: &'a View, id: &'a str) -> Self {
         Under {
             drawn: below(view, id).nodes,
-            held: super::acp::within(view, id),
+            held: super::acp::within(document, view, id),
         }
+    }
+
+    /// [`Under::of`], with every node the branch of `id` stands above through
+    /// another module: by an away element, at the node or further down, which
+    /// what it cites and what is under that supports, and by a module or
+    /// contract reference, which the goals it stands for do. There an away
+    /// element is refused (W60, AF-EDIT-018), and so is a node whose line
+    /// would close the same circle, moved or connected (W22, W48, #1757).
+    pub(crate) fn through(document: &Document, view: &'a View, id: &'a str) -> Self {
+        let mut under = Self::of(document, view, id);
+        // An away element is under nothing by its own lines: what it cites is.
+        let cites = view
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .and_then(|node| node.away.as_ref())
+            .map(|away| away.cites.as_str());
+        under.drawn.extend(super::away::under_cited(
+            document,
+            view,
+            std::iter::once(id).chain(cites),
+        ));
+        under
     }
 }
 

@@ -110,7 +110,8 @@ pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoic
 /// (AF-EDIT-034), which would make that argument its own confidence
 /// argument. The top goal of the argument the line is in is that, and so is
 /// the top goal of an argument holding a line whose confidence argument
-/// holds this line, through any chain of ACPs (#949).
+/// holds this line, through any chain of ACPs (#949) or another module
+/// (#1757).
 ///
 /// A top goal is a Goal the view draws that no `SupportedBy`, `InContextOf`
 /// or neutral line reaches, that challenges nothing, and that is not a
@@ -142,7 +143,7 @@ fn acp_goals(
         .filter(|edge| edge.kind == EdgeKind::Challenge)
         .map(|edge| edge.from.as_str())
         .collect();
-    let above = above(view, line.from);
+    let above = above(document, view, line.from);
     view.nodes
         .iter()
         .filter(|node| {
@@ -180,9 +181,11 @@ fn acp_goals(
 /// goal reaches up through each ACP naming it to the upper end of the line
 /// that ACP sits on (#949): that line's argument holds the confidence
 /// argument too, so naming one of its goals would make it its own, through a
-/// chain of ACPs as directly.
-fn above<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Up)
+/// chain of ACPs as directly. So does the argument of an away element that
+/// cites one of them, or of a reference that stands for one (V16), as
+/// AF-GSN-025 follows them (#1757).
+fn above<'v>(document: &Document, view: &'v View, id: &'v str) -> HashSet<&'v str> {
+    reach(document, view, id, Toward::Up)
 }
 
 /// The node `id` and every node whose argument it holds, as [`above`]
@@ -192,15 +195,16 @@ fn above<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
 /// what is below that, through any chain of ACPs. A line from a node of it
 /// to `id` would make each such line part of its own confidence argument
 /// where an ACP is on the way, as [`above`] refuses a link (AF-EDIT-034).
-pub(crate) fn within<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Down)
+pub(crate) fn within<'v>(document: &Document, view: &'v View, id: &'v str) -> HashSet<&'v str> {
+    reach(document, view, id, Toward::Down)
 }
 
 /// The nodes whose argument holds the node `id`, [`within`] each of them,
 /// found once for all of them (W96, #1324): `id` and every node reached
-/// from it upward by lines other than challenges and by ACPs.
-pub(crate) fn holding<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Up)
+/// from it upward by lines other than challenges, by ACPs and through other
+/// modules.
+pub(crate) fn holding<'v>(document: &Document, view: &'v View, id: &'v str) -> HashSet<&'v str> {
+    reach(document, view, id, Toward::Up)
 }
 
 /// Which way [`reach`] follows lines and ACPs.
@@ -215,10 +219,11 @@ enum Toward {
 }
 
 /// The node `id` and every node reached from it by lines other than
-/// challenges and by ACPs, `toward` up or down. Each step is looked up, not
+/// challenges, by ACPs and by the citations and references that support it
+/// from another module, `toward` up or down. Each step is looked up, not
 /// searched for: a search of every line for each node grew with the square
 /// of the case (H4).
-fn reach<'v>(view: &'v View, id: &'v str, toward: Toward) -> HashSet<&'v str> {
+fn reach<'v>(document: &Document, view: &'v View, id: &'v str, toward: Toward) -> HashSet<&'v str> {
     let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
     let lines = view
         .edges
@@ -229,7 +234,8 @@ fn reach<'v>(view: &'v View, id: &'v str, toward: Toward) -> HashSet<&'v str> {
         .acps
         .iter()
         .map(|acp| (acp.from.as_str(), acp.claim.as_str()));
-    for (upper, lower) in lines.chain(acps) {
+    let across = crate::wellformed::support_across_modules(document, view);
+    for (upper, lower) in lines.chain(acps).chain(across) {
         let (at, to) = match toward {
             Toward::Up => (lower, upper),
             Toward::Down => (upper, lower),

@@ -130,10 +130,12 @@ pub fn away_choices_linked(
     // (CA6); elsewhere, what other modules hold (MX6), in this file and in
     // the linked files read (SF4).
     let modules: Vec<AwayModule> = match contract_of(document, view, parent) {
-        Some(contract) => participant_modules(document, view, &contract, &above(view, parent)),
+        Some(contract) => {
+            participant_modules(document, view, &contract, &above(document, view, parent))
+        }
         None => match place(document, view, parent, ElementKind::Context, Join::Context) {
             Ok(plan) => {
-                let above = above(view, parent);
+                let above = above(document, view, parent);
                 let mut found = modules(document, view, &plan.package, &above);
                 found.extend(linked_modules(linked, &above));
                 found
@@ -353,7 +355,7 @@ fn add_away_with(
         Cited::Id(ElementId::from(cites))
     };
     // W60: a repetition of what the parent supports would argue in a circle.
-    if above(view, parent).contains(cites) {
+    if above(document, view, parent).contains(cites) {
         return Err(AddError::Refused(Refusal::UnderItself));
     }
     let package = plan.package.clone();
@@ -819,8 +821,11 @@ fn repeatable_kind(element: SacmElement<'_>, node: &Node) -> bool {
 /// where each contract reference naming it stands, as EV.1 follows one
 /// (V16); `node` may be the contract module itself, for a top away goal
 /// added on its canvas (W72).
-pub(super) fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
-    let standing = Standing::of(view);
+///
+/// A goal a module reference stands for (V16) stands where the reference
+/// stands, as AF-GSN-025 follows one (#1771).
+pub(super) fn above<'v>(document: &Document, view: &'v View, node: &'v str) -> HashSet<&'v str> {
+    let standing = Standing::of(document, view);
     let mut seen: HashSet<&str> = HashSet::new();
     let mut stack = vec![node];
     // A contract module, for its top away goal, stands where each contract
@@ -837,12 +842,18 @@ pub(super) fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
     seen
 }
 
-/// The nodes under which an away element repeating `cites` would argue in
-/// a circle (W60): every node whose [`above`] holds `cites`, found at once
-/// by following [`above`]'s steps down from it (#1324), for a connection
-/// of an away element, which reuses one joined to nothing.
-pub(super) fn under_cited<'v>(view: &'v View, cites: &'v str) -> HashSet<&'v str> {
-    let standing = Standing::of(view);
+/// The nodes under which what `from` names would argue in a circle: every
+/// node whose [`above`] holds one of them, found at once by following
+/// [`above`]'s steps down from them (#1324). For an element cited, where an
+/// away element repeating it may not go (W60); for a node, where it may not,
+/// for a citation or a reference in its branch leads through another module
+/// to there (W22, W48; #1757).
+pub(super) fn under_cited<'v>(
+    document: &Document,
+    view: &'v View,
+    from: impl IntoIterator<Item = &'v str>,
+) -> HashSet<&'v str> {
+    let standing = Standing::of(document, view);
     let mut down: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut next = Vec::new();
     for node in &view.nodes {
@@ -852,7 +863,7 @@ pub(super) fn under_cited<'v>(view: &'v View, cites: &'v str) -> HashSet<&'v str
         }
     }
     let mut seen: HashSet<&str> = HashSet::new();
-    let mut stack = vec![cites];
+    let mut stack: Vec<&str> = from.into_iter().collect();
     while let Some(id) = stack.pop() {
         if seen.insert(id) {
             stack.extend(down.get(id).into_iter().flatten().copied());
@@ -862,7 +873,8 @@ pub(super) fn under_cited<'v>(view: &'v View, cites: &'v str) -> HashSet<&'v str
 }
 
 /// What [`above`] follows up from a node: the lines it is drawn under, a
-/// contract module's top goals under the references naming it, and the
+/// contract module's top goals under the references naming it, the goals a
+/// module reference stands for under it, and the
 /// repetitions an away element makes of what it cites.
 struct Standing<'v> {
     parents: HashMap<&'v str, Vec<&'v str>>,
@@ -872,7 +884,7 @@ struct Standing<'v> {
 }
 
 impl<'v> Standing<'v> {
-    fn of(view: &'v View) -> Self {
+    fn of(document: &Document, view: &'v View) -> Self {
         let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
         for edge in view.edges.iter().filter(|edge| {
             !edge.to_relationship
@@ -915,6 +927,22 @@ impl<'v> Standing<'v> {
             if let Some(references) = top.contract.as_deref().and_then(|k| naming.get(k)) {
                 parents
                     .entry(top.id.as_str())
+                    .or_default()
+                    .extend(references.iter().copied());
+            }
+        }
+        // A module reference is a parent of each goal it stands for (V16),
+        // read once for each module named.
+        for (named, references) in &naming {
+            if document
+                .get(*named)
+                .is_none_or(crate::view::is_contract_module)
+            {
+                continue;
+            }
+            for goal in crate::view::referenced_goals(document, view, named) {
+                parents
+                    .entry(goal)
                     .or_default()
                     .extend(references.iter().copied());
             }
@@ -1074,7 +1102,7 @@ impl<'v> AwayPlanner<'v> {
             }
         }
         AwayPlanner {
-            above: above(view, parent),
+            above: above(document, view, parent),
             challengers: view
                 .edges
                 .iter()
