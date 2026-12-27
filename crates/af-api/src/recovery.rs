@@ -12,10 +12,11 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// The version this core writes. It reads any up to it, as what a copy holds
 /// says what is in it; one of a later version is set aside, not read wrongly
 /// (R7).
-/// 19 may hold guidelines assessed one by one (#1397), 18 agents' suggestions
+/// 20 may hold the language of the name a proposal gives a package it makes
+/// (#1772), 19 guidelines assessed one by one (#1397), 18 agents' suggestions
 /// of decisions (#1489) and 17 the decisions, each of which a build before it
 /// would drop without a word.
-const VERSION: u32 = 19;
+const VERSION: u32 = 20;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,6 +101,12 @@ const HEX: &[u8; 16] = b"0123456789abcdef";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_1772_a_build_that_drops_a_package_names_language_does_not_read_a_copy() {
+        // The last version of a build without `newPackageLanguage` is 19.
+        const { assert!(VERSION > 19) }
+    }
 
     #[test]
     fn the_digest_is_sha256_in_hex() {

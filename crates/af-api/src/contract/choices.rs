@@ -293,6 +293,9 @@ pub struct Removal {
     /// identifier of what each is to (its target, or for a challenge of a
     /// line the node that line leaves), each once.
     pub described: Vec<String>,
+    /// The module references that would stand for a goal more: one
+    /// made for an ACP that goes, which stays (V16, #1827).
+    pub references: Vec<RemovalCiter>,
     /// With `AF-EDIT-015`, the line it is refused for when that is what the
     /// line holds (#940); null otherwise.
     pub held: Option<HeldLine>,
@@ -331,6 +334,10 @@ pub struct AcpRemoval {
     /// ACP: in a package of its own, or a goal of the line's package made for
     /// the ACP (A10); null for any other Claim in the line's package.
     pub argument: Option<ConfidenceArgument>,
+    /// The module references that would stand for a goal more were the ACP
+    /// removed and its goal kept: one made for the ACP, and no longer an
+    /// ACP's own (V16, #1827).
+    pub references: Vec<RemovalCiter>,
     /// Why it cannot be removed (`AF-EDIT-031`), or null when it can. The
     /// frontend words it.
     pub refusal: Option<String>,
@@ -346,6 +353,9 @@ pub struct LineRemoval {
     /// as `ACP2[Confidence]`. A description goes with its ACP; a confidence
     /// argument in a package of its own stays.
     pub acps: Vec<String>,
+    /// The module references that would stand for a goal more: one
+    /// made for an ACP that goes with the line, which stays (V16, #1827).
+    pub references: Vec<RemovalCiter>,
     /// Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
     /// to `AF-EDIT-039`), or null when it can. The frontend words it.
     pub refusal: Option<String>,
@@ -536,6 +546,9 @@ pub struct AcpGoal {
     /// Why the line's ACP cannot name it (`AF-EDIT-033`, `AF-EDIT-034`, or
     /// what refuses the line), or null when it can.
     pub refusal: Option<String>,
+    /// The module references that would stand for a goal more once it is
+    /// linked: it is then no longer an ACP's own (W36, V16, #1827).
+    pub references: Vec<RemovalCiter>,
 }
 
 /// The ACPs a line's menu may offer, at `revision`.
@@ -653,6 +666,11 @@ pub struct ModuleTarget {
     /// With `AF-EDIT-143`: the identifier of a module reference that would
     /// stand for other goals, which the reason names; null otherwise.
     pub reference: Option<String>,
+    /// The away elements the move would leave citing what is not public,
+    /// which AF-GSN-016 then reports, in the order the diagram draws them:
+    /// the user is asked before the move is made (W105, #1771). Empty when
+    /// it cannot be made.
+    pub unpublished: Vec<RemovalCiter>,
 }
 
 /// Which modules the node `id` may be moved into, at `revision` (W105,

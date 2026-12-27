@@ -181,7 +181,8 @@ impl WasmCore {
     }
 
     /// af-mcp's session `session` ended (#1761): what it asked and the user
-    /// has not answered is withdrawn; the page reads the agents again
+    /// has not answered is withdrawn, and what was allowed it alone ends
+    /// (#1815); the page reads the agents again
     /// (`agentsState`).
     #[wasm_bindgen(js_name = agentSessionEnded)]
     pub fn agent_session_ended(&mut self, session: &str) {

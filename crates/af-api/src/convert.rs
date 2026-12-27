@@ -1993,6 +1993,7 @@ pub(crate) fn contract_table(
         name_language: cited.name_language,
         statement_language: cited.statement_language,
         module: module(cited.module),
+        declared: module(cited.declared),
     };
     ContractTable {
         revision,

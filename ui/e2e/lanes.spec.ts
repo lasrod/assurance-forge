@@ -224,7 +224,7 @@ test('Escape over a text applied that no answer shows yet puts back the text app
   await expect(source).toHaveValue('B source');
 });
 
-test('a single line refused over a text applied that no answer shows yet shows the text applied, and leaving the field then sends nothing', async ({ page }) => {
+test('a single line refused over a text applied that no answer shows yet stays, Escape puts back the text applied, and leaving the field then sends nothing', async ({ page }) => {
   await glossaryOpened(page);
   const text = page.getByTestId('glossary-text');
   await text.fill('ODD2');
@@ -233,8 +233,10 @@ test('a single line refused over a text applied that no answer shows yet shows t
   // Written as another term is: refused, while the glossary still shows ODD.
   await text.fill('hazard');
   await text.press('Enter');
-  await expect(text).not.toHaveValue('hazard');
-  // Read as the refusal comes: the glossary of revision 2, when it comes, shows it too.
+  await expect(text).toHaveAttribute('aria-invalid', 'true');
+  expect(await text.inputValue()).toBe('hazard');
+  await text.press('Escape');
+  // Read at once: the glossary of revision 2, when it comes, shows it too.
   expect(await text.inputValue()).toBe('ODD2');
   await text.blur();
   await glossaryAt(page, 2);

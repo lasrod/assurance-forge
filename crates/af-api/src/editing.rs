@@ -274,13 +274,15 @@ impl Core {
     /// evidence; a context, an assumption or a justification as context.
     /// `as_context` is read for an away goal alone. `revision` is the one the add menu was
     /// made for: another is refused (AF-EDIT-009). The away element is the
-    /// element answered.
+    /// element answered. In a contract module, `module` is the one whose
+    /// interface it cites through, as the user chose it (W72, #1771).
     pub fn add_away(
         &mut self,
         parent: &str,
         kind: ElementKind,
         cites: &str,
         as_context: bool,
+        module: Option<&str>,
         revision: u32,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
@@ -297,7 +299,7 @@ impl Core {
         let linked = open.linked.linked();
         match open
             .session
-            .add_away_linked(&open.view, &linked, parent, kind, cites, as_context)
+            .add_away_linked(&open.view, &linked, parent, kind, cites, as_context, module)
         {
             Ok((added, record)) => self.changed(&record, Some(added.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),

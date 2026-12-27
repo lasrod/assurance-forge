@@ -2,8 +2,10 @@
 //! K5): a contract module read as a table, each part as "The contract table" of
 //! the mapping record reads it from SACM.
 
+use af_gsn::ElementKind;
+use af_gsn::commands::{add_away_linked, add_contract_module};
 use af_gsn::contract_table::{Cited, ContractTable, contract_table};
-use af_gsn::view::{EdgeKind, NodeKind, view};
+use af_gsn::view::{EdgeKind, Linked, NodeKind, view};
 use af_gsn::wellformed;
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -323,6 +325,37 @@ fn a_goal_of_a_module_a_participant_holds_is_declared_by_the_participant() {
     );
 }
 
+#[test]
+fn a_goal_two_participants_publish_is_the_one_s_it_is_cited_through() {
+    // C6: BG1 is published by Braking's interface and, promoted, by the
+    // system's, which holds Braking. The table names the one the user chose
+    // (W72, #1771).
+    let mut document = sample("nested-modules.sacm.xmi");
+    let contract = add_contract_module(&mut document, "Brakes", &["pkg_system", "pkg_braking"])
+        .expect("made")
+        .element;
+    for chosen in ["pkg_system", "pkg_braking"] {
+        let mut made = document.clone();
+        let shown = view(&made, "en");
+        add_away_linked(
+            &mut made,
+            &shown,
+            &Linked::default(),
+            &contract,
+            ElementKind::Goal,
+            "BG1",
+            false,
+            Some(chosen),
+        )
+        .expect("added");
+        let table = table(&made, &contract);
+        assert_eq!(table.matched[0].required.element, "BG1");
+        assert_eq!(table.matched[0].required.module.id, chosen);
+        // Braking declares it, whichever it is cited through.
+        assert_eq!(table.matched[0].required.declared.id, "pkg_braking");
+    }
+}
+
 /// A contract module that holds goals of its own (CA4, CA5): an away goal
 /// under one, with nothing under it; an away goal the contract gives
 /// evidence alone, directly and through a goal of its own.
@@ -454,4 +487,24 @@ fn an_away_solution_whose_module_is_not_known_leaves_the_goal_not_addressed() {
         matched(&table),
         vec![("[A]a_G2".to_owned(), None), ("[A]a_G3".to_owned(), None)]
     );
+}
+
+#[test]
+fn a_goal_that_supports_one_whose_module_is_not_known_is_in_the_table() {
+    // Codex 8: `top` cites what this file does not hold, so it has no row;
+    // `lower`, which supports it and is supported by nothing, has one.
+    let document = read(NESTED_PARTICIPANT.as_bytes(), Mode::Tolerant);
+    let mut whole = view(&document, "en");
+    let top = whole
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == "top")
+        .expect("drawn");
+    let away = top.away.as_mut().expect("an away goal");
+    away.package = "other.sacm.xmi#pkg_a".to_owned();
+    away.cites = "other.sacm.xmi#a_G1".to_owned();
+    let table = contract_table(&document, &whole, "contract").expect("a contract table");
+    assert_eq!(table.matched.len(), 1);
+    assert_eq!(table.matched[0].required.away, "lower");
+    assert_eq!(table.matched[0].addressed, None);
 }

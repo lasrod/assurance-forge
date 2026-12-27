@@ -3594,6 +3594,59 @@ fn a_proposal_giving_a_module_its_first_interface_names_the_away_elements_it_nar
     assert!(narrowed(&mut core, "BG2").is_empty());
 }
 
+#[test]
+fn a_proposed_move_names_the_away_elements_it_leaves_citing_what_is_not_public() {
+    // #1771: the application asks the user before such a move; an agent is
+    // told in its answer.
+    let mut core = opened_sample("modular-public.sacm.xmi");
+    let state = state(&mut core);
+    let moved = |core: &mut Core, element: &str, module: &str| match propose(
+        core,
+        serde_json::json!([{ "command": "moveToModule", "element": element, "module": module }]),
+        true,
+        &state,
+    ) {
+        Ok(Answer::Proposed(proposed)) => proposed.unpublished,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(moved(&mut core, "SG1", "pkg_braking"), ["away_steering"]);
+    // BG2 was not published where it is: nothing new is left so.
+    assert!(moved(&mut core, "BG2", "pkg_steering").is_empty());
+}
+
+#[test]
+fn a_proposal_cites_the_contract_participant_it_names_and_keeps_it_when_accepted() {
+    // W72, #1771: BG1 is published by Braking's interface and, promoted, by
+    // the system's; made again when it is accepted, it cites the one named.
+    for (module, citation) in [("pkg_system", "api_system_BG1"), ("pkg_braking", "api_BG1")] {
+        let mut core = opened_sample("nested-modules.sacm.xmi");
+        let now = state(&mut core);
+        let commands = serde_json::json!([
+            { "command": "addContractModule", "name": "Brakes",
+              "participants": ["pkg_system", "pkg_braking"], "as": "k" },
+            { "command": "addAway", "parent": "$k", "kind": "Goal", "cites": "BG1",
+              "asContext": false, "module": module },
+        ]);
+        let answer = propose(&mut core, commands, false, &now);
+        let Ok(Answer::Proposed(made)) = answer else {
+            panic!("{module}: {answer:?}");
+        };
+        let id = made.proposal.clone().expect("filed");
+        let result = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+        assert!(matches!(result, EditResult::Applied { .. }), "{result:?}");
+        let af_api::contract::WriteResult::Written { xmi: saved, .. } = core.write() else {
+            panic!("written");
+        };
+        let away = made.created[1].first().expect("made");
+        let at = saved.find(&format!("xmi:id=\"{away}\"")).expect("held");
+        let tag = &saved[at..at + saved[at..].find('>').expect("a tag")];
+        assert!(
+            tag.contains(&format!("citedElement=\"{citation}\"")),
+            "{module}: {tag}"
+        );
+    }
+}
+
 // ===== Module and contract references (modular plan MX17, M8) =====
 
 #[test]

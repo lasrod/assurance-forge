@@ -10,7 +10,7 @@
 // as the second download of the case's Save (SG5 of the agent save plan),
 // kept until the review is saved beyond doubt.
 
-import type { EditResult, FoundRecovery, KeepResult, RecoveryCopy, Recovery } from './Core';
+import type { EditResult, FoundRecovery, KeepResult, KeptReview, RecoveryCopy, Recovery } from './Core';
 
 /** What the core is asked: af-wasm's methods, answering the contract's JSON. */
 export interface RecoveryCore {
@@ -19,16 +19,23 @@ export interface RecoveryCore {
   restore(copy: Uint8Array): string;
 }
 
+/** A session's copy in the store: its text, and its key where it is kept beside another's of its name (null: under the name). */
+export interface OwnCopy {
+  copy: string;
+  key: IDBValidKey | null;
+}
+
 /** Where the copies are kept: IndexedDB in the page, a map in the tests. */
 export interface RecoveryStore {
   get(name: string): Promise<string | undefined>;
   /**
-   * Writes `copy` as the copy of `name`, in one step with what it finds
-   * there: one that is not `own`, the session's, is set aside at `at` as an
-   * earlier session's, whole. Answers its key, or null where there was none
-   * (#1783).
+   * Writes `copy` as the session's copy of `name` at the time `at`, in one
+   * step with what it finds there: over `own`, the session's before, where
+   * that is as it was, else under the name where nothing is, else beside
+   * the one there, another's, which is left as it is and which `earlier`
+   * then lists `copy` with (#1828). Answers its key, null under the name.
    */
-  put(name: string, copy: string, own: string | null, at: number): Promise<IDBValidKey | null>;
+  put(name: string, copy: string, own: OwnCopy | null, at: number): Promise<IDBValidKey | null>;
   /** Deletes the copy of `name` where it is `only`: another tab may have written another (#1783). */
   delete(name: string, only: string): Promise<void>;
   /**
@@ -39,16 +46,15 @@ export interface RecoveryStore {
    */
   setAside(name: string, copy: string, at: number, earlier: boolean): Promise<IDBValidKey | null>;
   /**
-   * The copies of `name` set aside as an earlier session's, the newest
+   * The copies of `name` set aside as an earlier session's or kept beside another, the newest
    * first; `unmarked`, by a version before 0.8.0, which did not say whether
    * a copy is one or could not be read.
    */
   earlier(name: string): Promise<{ key: IDBValidKey; copy: string; unmarked: boolean }[]>;
-  /** Keeps the copy set aside as `key`, which `earlier` lists no more: one that cannot be read. */
-  passOver(key: IDBValidKey): Promise<void>;
-  deleteAside(key: IDBValidKey): Promise<void>;
-  /** Puts the copy set aside as `key` back as the copy of `name`, in one step; rejects, both left, where one is there. */
-  putBack(name: string, copy: string, key: IDBValidKey, own: string | null): Promise<void>;
+  /** Keeps the copy set aside as `key`, which `earlier` lists no more, where it is `only` still, one that cannot be read: the tab that wrote it may have gone on (#1828). */
+  passOver(key: IDBValidKey, only: string): Promise<void>;
+  /** Deletes the one set aside as `key` where it is `only` still: the tab that wrote it may have gone on (#1828). */
+  deleteAside(key: IDBValidKey, only: string): Promise<void>;
   /** Opens the store once, writing nothing: rejects where this browser keeps nothing (a private window, blocked site data). */
   probe(): Promise<void>;
   /**
@@ -107,9 +113,9 @@ export interface WebRecovery extends Recovery {
   /**
    * The case or its review is saved as `name`: its copy goes (R3), unless
    * the core still keeps one, the review's changes not being saved (RR8),
-   * which is written now. A copy the core refuses is no copy: the save
-   * stands, and the old one goes. A core that fails making it leaves the
-   * old one, as a crash does (#1154). `reviewAnswered`: the case alone,
+   * which is written now. One the core refuses, or that cannot be written,
+   * leaves the old one, which alone holds the review then (#1795), as does a
+   * core that fails making it (#1154). `reviewAnswered`: the case alone,
    * saved from the closing question, where the review was saved or given
    * up: no copy keeps it.
    */
@@ -127,25 +133,24 @@ export interface WebRecovery extends Recovery {
    */
   handOver(name: string, report: string, savedAt: number, caseDigest: string | null | Promise<string | null>): Promise<boolean>;
   /**
-   * The newest report kept for the file `name` just opened, when its bytes
-   * have the digest `caseDigest` of the case it was kept for; null when none
-   * is, and one kept for another file of that name stays kept. It is not
-   * this session's until it is brought back: until then no save removes it,
-   * nor those after it, offered at a later opening, and all of them are kept
+   * The reports kept for the file `name` just opened, those whose case has
+   * the digest `caseDigest` of its bytes first, the newest first; one kept
+   * for another file of that name stays kept. None is this session's until
+   * it is brought back: until then no save removes it, and all are kept
    * for the files the case is saved as too (#1821). Rejects where the store
    * cannot be read: they are looked for again as the case is saved. For the
-   * case open when it is called: null once another is, though the digest or
+   * case open when it is called: none once another is, though the digest or
    * the store answers later.
    */
-  waiting(name: string, caseDigest: string | null | Promise<string | null>): Promise<HandedReport | null>;
+  waiting(name: string, caseDigest: string | null | Promise<string | null>): Promise<KeptReview[]>;
   /**
    * The report just handed over stays: the review is marked saved by it, or
    * another file opened while it was kept. The one this session kept before
    * goes: the later one, which the store has whole, is of the same review.
    */
   reviewStands(): Promise<void>;
-  /** The report offered for the case open, else the one its Save kept; null when it is gone, or another file opened meanwhile. Rejects where the store cannot be read. */
-  report(): Promise<HandedReport | null>;
+  /** The report `id`, one offered for the case open; null when it is gone, or another file opened meanwhile. Rejects where the store cannot be read. */
+  report(id: string): Promise<HandedReport | null>;
   /**
    * Whether the case's Save can keep the review here: not for a new case,
    * which keeps nothing (NC3), nor while this browser keeps nothing (the
@@ -156,16 +161,16 @@ export interface WebRecovery extends Recovery {
   caseSaved(name: string, caseDigest: string | null | Promise<string | null>): Promise<void>;
   /** The review is saved by Save Review: the report this session kept for it goes. */
   confirmed(): Promise<void>;
-  /** The report offered is discarded. Rejects where it could not be, and is offered at the next opening. */
-  discarded(): Promise<void>;
+  /** The report offered as `id` is discarded. Rejects where it could not be, and is offered at the next opening. */
+  discarded(id: string): Promise<void>;
   /** The report just handed over is not the review's (it changed meanwhile, and its save was refused): it goes, and the one kept before it stays. */
   withdrawn(): Promise<void>;
   /**
-   * The review was brought back from the report kept: a copy of it is
+   * The review was brought back from the report kept as `id`: a copy of it is
    * written now, and then the report goes; while no copy could be written
    * it stays, to be offered again.
    */
-  broughtBack(): Promise<void>;
+  broughtBack(id: string): Promise<void>;
   /**
    * The report `text` was opened by Open Review…, and so was downloaded: it
    * is kept no longer, for any tab. Another this session kept is no longer
@@ -201,12 +206,12 @@ const READ_AGAIN = 100;
 
 /**
  * One opening of a file, and the only copy that is its own (#1783): the text
- * it last wrote, restored or put back under the file's name. Any other text
- * there is another session's: never deleted, and set aside by what writes.
+ * it last wrote or restored, where it is kept. Any other text there is
+ * another session's: neither deleted nor written over (#1828).
  * It is of the opening, not of the name, as another file may have that name.
  */
 interface Session {
-  own: { name: string; copy: string } | null;
+  own: ({ name: string } & OwnCopy) | null;
   /** It has asked for a write, which may make one its own. */
   writes: boolean;
 }
@@ -215,11 +220,15 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // The copy found for the file just opened, while it is to be decided on.
   // `aside`, where it is when it is one set aside by an earlier session.
   let found: { name: string; copy: string; aside?: { key: IDBValidKey; said: FoundRecovery } } | null = null;
+  // The copy told last as one that cannot be read, where it is set aside,
+  // until another is asked for: Discard deletes it (#1783).
+  let refused: { key: IDBValidKey; copy: string } | null = null;
   // The copy of the file open could not be read (#1747) or set aside: said,
   // and none set aside is offered over it.
   let unread = false;
-  // A copy was set aside for this session's, which the next keep says.
-  let asideUnsaid = false;
+  // Another's copy of the file is beside this session's (#1828): `unsaid`,
+  // the next keep says so, `said` once while the file is open.
+  let other: 'none' | 'unsaid' | 'said' = 'none';
   // The copies set aside that are not offered again while this file is open:
   // each one that cannot be read or was set aside in it, or all once one is
   // restored, or they could not be listed.
@@ -247,8 +256,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let handing: { kept: Ours; was: Ours | null } | null = null;
   // The session's own that could not be deleted: tried again, and not offered.
   const undeleted = new Map<string, KeptHanded>();
-  // The reports found for the file open and not answered, the first the one
-  // offered: another session's, whoever's that is.
+  // The reports found for the file open and not answered: another session's,
+  // whoever's each is.
   let waits: { opening: Session; of: string; reports: KeptHanded[] } | null = null;
   // The look for them asked last: an earlier one that answers later is not listened to.
   let lookedFor: object | null = null;
@@ -256,6 +265,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // again as its case is saved, to be kept for the file saved too.
   let unlisted: { opening: Session; name: string; caseDigest: string | null } | null = null;
   const waitingNow = () => (waits !== null && waits.opening === session ? waits : null);
+  const offeredAs = (id: string) => waitingNow()?.reports.find((each) => each.id === id) ?? null;
   const answered = (is: (each: KeptHanded) => boolean) => {
     if (waits !== null) waits.reports = waits.reports.filter((each) => !is(each));
   };
@@ -301,6 +311,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   const passOver = (key: IDBValidKey) => {
     if (passed !== 'all') passed.add(key);
   };
+  const deleteOwn = ({ name, copy, key }: { name: string } & OwnCopy) => (key === null ? store.delete(name, copy) : store.deleteAside(key, copy));
   /** Removes the session's own copy, as it is once the writes before are done, and nothing else. Answers whether there was one. */
   const removing = (): Promise<boolean> => {
     const mine = session;
@@ -308,15 +319,24 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     if (mine.own === null && !mine.writes) return Promise.resolve(false);
     return queue(async () => {
       if (mine.own === null) return false;
-      await store.delete(mine.own.name, mine.own.copy);
+      await deleteOwn(mine.own);
       mine.own = null;
       return true;
     });
   };
   const remove = () => removing().catch(() => undefined);
+  /** Whether a copy of `name` that would be offered is there beside the one at `key`; not said where the store does not answer. */
+  const another = async (name: string, key: IDBValidKey): Promise<boolean> => {
+    try {
+      return (await store.get(name)) !== undefined || (await store.earlier(name)).some((each) => each.key !== key);
+    } catch {
+      return false;
+    }
+  };
   /**
-   * Writes the session's copy of `name`, and sets aside another's there. Not
-   * once the file is given up. Answers whether it was written.
+   * Writes the session's copy of `name`, beside another's there (decided by
+   * the maintainer on 27 December 2026, #1828). Not once the file is given
+   * up. Answers whether it was written.
    */
   const put = (name: string, copy: string): Promise<boolean> => {
     const mine = session;
@@ -324,15 +344,16 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     return noting(
       queue(async () => {
         if (mine !== session) return false;
-        const key = await store.put(name, copy, mine.own?.name === name ? mine.own.copy : null, now());
+        const key = await store.put(name, copy, mine.own?.name === name ? mine.own : null, now());
         // Given up meanwhile, it is that opening's to remove.
-        mine.own = { name, copy };
+        mine.own = { name, copy, key };
         if (mine !== session) return false;
+        unread = false;
         if (key !== null) {
           passOver(key);
-          asideUnsaid = true;
+          // Beside another's when it was made; that one may have gone since.
+          if (other === 'none' && (await another(name, key)) && mine === session) other = 'unsaid';
         }
-        unread = false;
         return true;
       }),
     );
@@ -374,11 +395,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   /** Looks for the copy of the file `name` just opened. */
   const find = async (name: string): Promise<FoundRecovery | null> => {
     found = null;
+    refused = null;
     // The file is the session's once the look is done: a copy found by a
     // look still on its way is not given up unseen.
     current = null;
     unread = false;
-    asideUnsaid = false;
+    other = 'none';
     passed = new Set();
     const mine: Session = { own: null, writes: false };
     session = mine;
@@ -425,6 +447,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       if (mine !== session) return key === null ? null : said;
       if (key !== null) {
         passOver(key);
+        refused = { key, copy };
         return said;
       }
       // Another is there by then, another tab's: that one is looked at.
@@ -456,7 +479,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         // The copy holds what the file holds: nothing to keep it for.
         found = null;
         try {
-          await queue(() => (aside ? store.deleteAside(aside.key) : store.delete(name, copy)));
+          await queue(() => (aside ? store.deleteAside(aside.key, copy) : store.delete(name, copy)));
         } catch {
           // There still, and not offered again in this opening (#1783).
           if (aside) passOver(aside.key);
@@ -468,25 +491,28 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         found = null;
         passed = 'all';
         const mine = session;
-        if (!aside) mine.own = { name, copy };
-        else {
-          // One that cannot be put back stays aside, offered again then, and
-          // the one there is another's.
-          mine.writes = true;
-          await queue(async () => {
-            await store.putBack(name, copy, aside.key, mine.own?.copy ?? null);
-            mine.own = { name, copy };
-          }).catch(() => undefined);
-        }
+        mine.writes = true;
+        await queue(async () => {
+          // What the session kept before it was offered is in Undo now.
+          const before = mine.own;
+          mine.own = { name, copy, key: aside?.key ?? null };
+          if (before) await deleteOwn(before);
+        }).catch(() => undefined);
       }
       return result;
     },
     discard: async () => {
+      if (refused) {
+        const { key, copy } = refused;
+        refused = null;
+        await queue(() => store.deleteAside(key, copy));
+        return;
+      }
       if (!found) return;
       const { name, copy, aside } = found;
       found = null;
       try {
-        await queue(() => (aside ? store.deleteAside(aside.key) : store.delete(name, copy)));
+        await queue(() => (aside ? store.deleteAside(aside.key, copy) : store.delete(name, copy)));
       } catch (error) {
         // There still: said, and offered again when the file is next opened (#1783).
         if (aside) passOver(aside.key);
@@ -495,6 +521,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     },
     next: async () => {
       if (found) return found.aside?.said ?? null;
+      refused = null;
       if (placeless || current === null || unread || passed === 'all') return null;
       const name = current;
       const mine = session;
@@ -523,10 +550,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
           // Said now, and kept (R7): not at the next open, unless a later
           // version may read it.
           not.add(next.key);
-          if (said.code !== UNKNOWN) await queue(() => store.passOver(next.key)).catch(() => undefined);
+          if (said.code !== UNKNOWN) await queue(() => store.passOver(next.key, next.copy)).catch(() => undefined);
           if (mine !== session) return null;
           // One a version before 0.8.0 set aside was said then (#1783).
-          if (!next.unmarked) return said;
+          if (next.unmarked) continue;
+          refused = { key: next.key, copy: next.copy };
+          return said;
         }
         return null;
       });
@@ -544,9 +573,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         }
         const { copy } = answer;
         if (!(await put(name, copy))) return { result: 'skipped' };
-        const setAside = asideUnsaid;
-        asideUnsaid = false;
-        return { result: setAside ? 'setAside' : 'kept' };
+        if (other !== 'unsaid') return { result: 'kept' };
+        other = 'said';
+        return { result: 'setAside' };
       } catch {
         return { result: 'refused', code: NOT_WRITTEN };
       }
@@ -554,8 +583,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     giveUp: async () => {
       placeless = false;
       found = null;
+      refused = null;
       unread = false;
-      asideUnsaid = false;
+      other = 'none';
       current = null;
       ours = null;
       waits = null;
@@ -574,6 +604,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         // the copy kept before stays, as a crash leaves it, and the call
         // fails though the case was marked saved (#1154).
         const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+        // Refused, there is no new one: the one before may alone hold the review.
+        if (answer.result === 'refused') return;
         if (answer.result === 'keep') kept = answer.copy;
       }
       current = name;
@@ -582,8 +614,10 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
           await put(name, kept);
           return;
         } catch {
-          // Not written: the copy from before the save holds an older
-          // case, and goes, as for a refusal (I3).
+          // Not written: the copy from before the save is the only place that
+          // holds the review, and stays: it is said to be of another case
+          // than the file holds if it is offered (R5, #1795).
+          return;
         }
       }
       await remove();
@@ -614,13 +648,13 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       await dropReport(was);
     },
     waiting: async (name, caseDigest) => {
-      if (placeless) return null;
+      if (placeless) return [];
       // A look that a later open or close overtook finds nothing for the file open now.
       const opening = session;
       const look = (lookedFor = {});
       const overtaken = () => opening !== session || look !== lookedFor;
       const digest = await caseDigest;
-      if (overtaken()) return null;
+      if (overtaken()) return [];
       unlisted = null;
       let reports: KeptHanded[];
       try {
@@ -630,21 +664,20 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         if (!overtaken()) unlisted = { opening, name, caseDigest: digest };
         await probed;
         if (!overtaken() && works) throw error;
-        return null;
+        return [];
       }
-      if (overtaken()) return null;
+      if (overtaken()) return [];
       reports = reports.filter((each) => !goes(each));
       waits = { opening, of: name, reports };
-      return reports[0] ? given(reports[0]) : null;
+      return reports.map(({ id, savedAt }) => ({ id, savedAt }));
     },
-    report: async () => {
+    report: async (id) => {
       const opening = session;
-      const now = () => waitingNow()?.reports[0] ?? mine();
-      const kept = now();
+      const kept = offeredAs(id);
       if (kept === null || !(await twice(() => store.reportKept(kept)))) return null;
       // Another file is open by then, though it may be offered there too, or
       // that one is answered: it is not opened into it.
-      return opening === session && now()?.id === kept.id ? given(kept) : null;
+      return opening === session && offeredAs(id) === kept ? given(kept) : null;
     },
     caseSaved: async (name, caseDigest) => {
       const opening = session;
@@ -687,11 +720,11 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       ours = null;
       await dropReport(kept);
     },
-    discarded: async () => {
-      const offered = waitingNow()?.reports[0];
-      if (offered === undefined) return;
+    discarded: async (id) => {
+      const offered = offeredAs(id);
+      if (offered === null) return;
       await queue(() => store.deleteReport(offered));
-      answered((each) => each.id === offered.id);
+      answered((each) => each.id === id);
     },
     withdrawn: async () => {
       if (handing === null) return;
@@ -702,9 +735,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       // There still: nothing is said to be kept until the store writes again.
       if (undeleted.has(kept.id)) failing = true;
     },
-    broughtBack: async () => {
+    broughtBack: async (id) => {
       const waited = waitingNow();
-      const offered = waited?.reports[0];
+      const offered = offeredAs(id);
       if (!waited || !offered || found || placeless) return;
       // It is in the review now, and the session's: while no copy of it is
       // kept it stays, until a save or a Save Review has it.
@@ -923,11 +956,16 @@ export const indexedDbRecovery: RecoveryStore = {
   get: (name) => stores('readonly', async (copies) => (await request(copies.get(name) as IDBRequest<Kept | undefined>))?.copy),
   put: (name, copy, own, at) =>
     stores('readwrite', async (copies, aside) => {
+      const beside: SetAside = { name, copy, setAsideAt: at, earlier: true };
+      const key = own?.key ?? null;
+      if (key !== null && (await request(aside.get(key) as IDBRequest<SetAside | undefined>))?.copy === own?.copy) {
+        await request(aside.put(beside, key));
+        return key;
+      }
       const there = (await request(copies.get(name) as IDBRequest<Kept | undefined>))?.copy;
-      const others = there !== undefined && there !== own;
-      const key = others ? await request(aside.add({ name, copy: there, setAsideAt: at, earlier: true } satisfies SetAside)) : null;
+      if (there !== undefined && !(own?.key === null && there === own.copy)) return request(aside.add(beside));
       await request(copies.put({ name, copy } satisfies Kept));
-      return key;
+      return null;
     }),
   delete: (name, only) =>
     stores('readwrite', async (copies) => {
@@ -950,22 +988,14 @@ export const indexedDbRecovery: RecoveryStore = {
       });
       return found.sort((a, b) => b.at - a.at).map(({ key, copy, unmarked }) => ({ key, copy, unmarked }));
     }),
-  passOver: (key) =>
+  passOver: (key, only) =>
     stores('readwrite', async (_copies, aside) => {
       const kept = await request(aside.get(key) as IDBRequest<SetAside | undefined>);
-      if (kept) await request(aside.put({ ...kept, earlier: false } satisfies SetAside, key));
+      if (kept?.copy === only) await request(aside.put({ ...kept, earlier: false } satisfies SetAside, key));
     }),
-  deleteAside: (key) =>
+  deleteAside: (key, only) =>
     stores('readwrite', async (_copies, aside) => {
-      await request(aside.delete(key));
-    }),
-  putBack: (name, copy, key, own) =>
-    stores('readwrite', async (copies, aside) => {
-      const there = (await request(copies.get(name) as IDBRequest<Kept | undefined>))?.copy;
-      // Another's is there: nothing is changed.
-      if (there !== undefined && there !== own) throw new Error('another-copy');
-      await request(copies.put({ name, copy } satisfies Kept));
-      await request(aside.delete(key));
+      if ((await request(aside.get(key) as IDBRequest<SetAside | undefined>))?.copy === only) await request(aside.delete(key));
     }),
   probe: async () => {
     // Both opened, and each that opened closed, whichever failed.

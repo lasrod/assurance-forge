@@ -11,18 +11,11 @@ use std::collections::{HashMap, HashSet};
 
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
-use crate::view::{EdgeKind, Node, NodeKind, View};
+use crate::interfaces::holders;
+use crate::view::{
+    ACP_ARGUMENT, ACP_GOAL, ACP_KEY, AcpsOwn, EdgeKind, Node, NodeKind, View, tagged_value,
+};
 use crate::wellformed::contract_tops;
-
-/// The packages that hold the element `id`, the nearest first.
-fn holders<'d>(document: &'d Document, id: &str) -> impl Iterator<Item = &'d str> {
-    let mut holder = document.get(id).and_then(|element| element.parent());
-    std::iter::from_fn(move || {
-        let container = holder?;
-        holder = container.parent();
-        Some(container.id().as_str())
-    })
-}
 
 /// The argument packages the module references held in each package, at any
 /// depth, name. A module reference is read as R27 reads one, however a line
@@ -83,7 +76,7 @@ enum Rule {
     /// It has an interface of its own: what that one publishes.
     Published(HashSet<String>),
     /// None of its own, but held in a module that has one: what an
-    /// interface publishes.
+    /// interface of a module around it publishes.
     Public,
     /// Its top goals.
     Tops,
@@ -97,7 +90,115 @@ pub(crate) fn goals_of<'v, 'm>(
     view: &'v View,
     modules: impl IntoIterator<Item = &'m str>,
 ) -> HashMap<&'m str, Vec<&'v str>> {
-    let mut interfaced = None;
+    goals_with(document, view, modules, &HashSet::new())
+}
+
+/// Of the goals the ACPs `going` name, each as its relationship and its
+/// Claim, those that a module reference of `view` would come to stand for
+/// were they no longer an ACP's own ([`AcpsOwn`]), those ACPs gone (W35,
+/// W37) or their marks (W36), with the references in the view's order. Each
+/// names a module with no interface that holds the goal (V16, #1827).
+pub(crate) fn gaining<'v>(
+    document: &Document,
+    view: &'v View,
+    going: &HashSet<(&str, &str)>,
+) -> HashMap<&'v str, Vec<&'v str>> {
+    let claims: HashSet<&str> = going.iter().map(|(_, claim)| *claim).collect();
+    let marked = made_for_acps(document, &claims);
+    if marked.is_empty() {
+        return HashMap::new();
+    }
+    let modules = || view.nodes.iter().filter_map(names);
+    let before = goals_of(document, view, modules());
+    let after = goals_with(document, view, modules(), going);
+    gained(view, &before, &after, &marked)
+}
+
+/// [`gaining`] for an edit that changes more than the ACPs: the references
+/// of `after`, the view of `made`, the document once edited, that then stand
+/// for one of the goals `claims` and did not in `document`.
+pub(crate) fn gaining_in(
+    (document, view): (&Document, &View),
+    (made, after): (&Document, &View),
+    claims: &HashSet<&str>,
+) -> Vec<String> {
+    let marked = made_for_acps(document, claims);
+    if marked.is_empty() {
+        return Vec::new();
+    }
+    let modules = || after.nodes.iter().filter_map(names);
+    let found: HashSet<&str> = gained(
+        after,
+        &goals_of(document, view, modules()),
+        &goals_of(made, after, modules()),
+        &marked,
+    )
+    .into_values()
+    .flatten()
+    .collect();
+    after
+        .nodes
+        .iter()
+        .filter(|node| found.contains(node.id.as_str()))
+        .map(|node| node.id.clone())
+        .collect()
+}
+
+/// Those of `claims` that W34 made for an ACP, by the tag it gives them.
+fn made_for_acps<'c>(document: &Document, claims: &HashSet<&'c str>) -> HashSet<&'c str> {
+    claims
+        .iter()
+        .copied()
+        .filter(|claim| {
+            document.get(claim).is_some_and(|goal| {
+                matches!(tagged_value(goal, ACP_KEY), Some(ACP_GOAL | ACP_ARGUMENT))
+            })
+        })
+        .collect()
+}
+
+/// Each of `claims` that `after` has for a module and `before` has not, with
+/// the references of `view` that name the module, in its order.
+fn gained<'v>(
+    view: &'v View,
+    before: &HashMap<&str, Vec<&str>>,
+    after: &HashMap<&str, Vec<&'v str>>,
+    claims: &HashSet<&str>,
+) -> HashMap<&'v str, Vec<&'v str>> {
+    // Once per module, however many references name it.
+    let new: HashMap<&str, Vec<&'v str>> = after
+        .iter()
+        .map(|(module, goals)| {
+            let had: HashSet<&str> = before.get(module).into_iter().flatten().copied().collect();
+            let goals = goals
+                .iter()
+                .copied()
+                .filter(|goal| claims.contains(goal) && !had.contains(goal))
+                .collect();
+            (*module, goals)
+        })
+        .collect();
+    let mut found: HashMap<&str, Vec<&str>> = HashMap::new();
+    for node in &view.nodes {
+        for goal in names(node)
+            .and_then(|module| new.get(module))
+            .into_iter()
+            .flatten()
+        {
+            found.entry(goal).or_default().push(node.id.as_str());
+        }
+    }
+    found
+}
+
+/// [`goals_of`], were the ACPs `released` to own no goal.
+fn goals_with<'v, 'm>(
+    document: &Document,
+    view: &'v View,
+    modules: impl IntoIterator<Item = &'m str>,
+    released: &HashSet<(&str, &str)>,
+) -> HashMap<&'m str, Vec<&'v str>> {
+    let mut interfaced: Option<crate::interfaces::Interfaced> = None;
     // Each module's rule once, however many references name it.
     let modules: HashSet<&'m str> = modules.into_iter().collect();
     let rules: HashMap<&str, Rule> = modules
@@ -165,6 +266,10 @@ pub(crate) fn goals_of<'v, 'm>(
             _ => {}
         }
     }
+    let acps = rules
+        .values()
+        .any(|rule| matches!(rule, Rule::Tops))
+        .then(|| AcpsOwn::of(view, released));
     for node in &view.nodes {
         if node.kind != NodeKind::Goal || counter.contains(node.id.as_str()) {
             continue;
@@ -175,13 +280,27 @@ pub(crate) fn goals_of<'v, 'm>(
             if node.contract.as_deref().is_some_and(|own| own != module) {
                 continue;
             }
+            // Of a contract module itself, its away goals: a goal of its
+            // own, which a file may hold (CA4), is no support it gives.
+            if node.contract.is_some() && node.away.is_none() {
+                continue;
+            }
             let stood_for = match &rules[module] {
                 Rule::Published(published) => {
                     published.contains(&node.id)
                         || crate::view::marked_public(document, node, module)
                 }
-                Rule::Public => node.public,
-                Rule::Tops => !supported.contains(&(module, node.id.as_str())),
+                Rule::Public => interfaced.as_ref().is_some_and(|interfaced| {
+                    interfaced.publishes_around(document, &node.id, module)
+                }),
+                Rule::Tops => {
+                    !supported.contains(&(module, node.id.as_str()))
+                        && !acps.as_ref().is_some_and(|acps| {
+                            acps.excludes(document, node, node.module.as_deref(), module, |line| {
+                                crate::view::argument_package_of(document, line)
+                            })
+                        })
+                }
             };
             if stood_for && let Some(found) = goals.get_mut(module) {
                 found.push(node.id.as_str());

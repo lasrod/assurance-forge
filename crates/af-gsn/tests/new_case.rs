@@ -116,3 +116,18 @@ fn the_user_builds_under_the_new_goal() {
     let written = xmi::write(&made.document, &WriteOptions::default()).expect("written");
     assert_eq!(strict(written.as_bytes()).document(), &made.document);
 }
+
+/// The name is written as given (#1772): a character a file cannot hold is
+/// refused where it stands beside the name too.
+#[test]
+fn issue_1772_a_new_cases_name_is_written_as_given() {
+    let made = new_case(" Case ", "Main").unwrap_or_else(|error| panic!("{error}"));
+    let root = made.document.roots().next();
+    let name = root.and_then(|root| root.name());
+    assert_eq!(
+        name.map(|name| (name.content(), name.lang())),
+        Some((Some(" Case "), Some("en")))
+    );
+    let vertical_tab = char::from(11);
+    assert!(new_case(&format!("{vertical_tab}Case"), "Main").is_err());
+}

@@ -356,10 +356,10 @@ describe('the core in its worker', () => {
     const first = send(272, 'handedOverWaiting', ['case.sacm']);
     expect(await send(273, 'open', [new Uint8Array([2]), 'case.sacm'])).toMatchObject({ ok: true });
     await send(274, 'recoveryFound', ['case.sacm']);
-    expect(await send(275, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ ok: true, value: 600 });
+    expect(await send(275, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ ok: true, value: [{ id: 'b', savedAt: 600 }] });
     give();
-    expect(await first).toMatchObject({ ok: true, value: null });
-    await send(276, 'handedOverDiscard');
+    expect(await first).toMatchObject({ ok: true, value: [] });
+    await send(276, 'handedOverDiscard', ['b']);
     expect([...store.reports.keys()]).toEqual(['a']);
   });
 
@@ -370,14 +370,14 @@ describe('the core in its worker', () => {
     await seed('b', 2, 600);
     expect(await send(280, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
     await send(281, 'recoveryFound', ['case.sacm']);
-    expect(await send(287, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: 500 });
+    expect(await send(287, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: [{ savedAt: 500 }] });
     const give = slowDigest();
     const made = (await send(282, 'write', ['case.sacm', 1])) as { value: { opening: number } };
     const saving = send(283, 'saved', ['case.sacm', 1, made.value.opening]);
     await settle();
     expect(await send(284, 'open', [new Uint8Array([2]), 'case.sacm'])).toMatchObject({ ok: true });
     await send(285, 'recoveryFound', ['case.sacm']);
-    expect(await send(286, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: 600 });
+    expect(await send(286, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: [{ savedAt: 600 }] });
     give();
     expect(await saving).toMatchObject({ ok: true });
     // The first file's own is kept for what was saved of it.
@@ -389,18 +389,18 @@ describe('the core in its worker', () => {
     await seed('case.sacm|', 1, 500);
     expect(await send(260, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
     expect(await send(261, 'recoveryFound', ['case.sacm'])).toMatchObject({ ok: true });
-    expect(await send(262, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ ok: true, value: 500 });
+    expect(await send(262, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ ok: true, value: [{ savedAt: 500 }] });
     store.fails = true;
-    expect(await send(263, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-019"') });
+    expect(await send(263, 'handedOverOpen', ['case.sacm|', 1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-019"') });
     store.fails = false;
     store.reports.clear();
-    expect(await send(264, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
+    expect(await send(264, 'handedOverOpen', ['case.sacm|', 1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
   });
 
   it('says the review kept is no longer kept when Open it finds none, not that a file could not be read', async () => {
     store.reports.clear();
     expect(await send(220, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
-    expect(await send(221, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
+    expect(await send(221, 'handedOverOpen', ['case.sacm|', 1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
   });
 
   it('takes a trap or an overflowed stack as poisoning, and af-wasm’s own refusals not', () => {

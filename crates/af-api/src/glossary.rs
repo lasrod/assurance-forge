@@ -183,6 +183,7 @@ impl Core {
         let place = af_terms::edit::Place {
             package,
             new_package_name,
+            new_package_language: Some(&self.language),
         };
         let definition = (!definition.trim().is_empty()).then_some(af_terms::edit::Definition {
             text: definition,
@@ -375,6 +376,7 @@ impl Core {
         let place = af_terms::edit::Place {
             package,
             new_package_name,
+            new_package_language: Some(&self.language),
         };
         match open.session.add_category(place, name, language.as_deref()) {
             Ok((made, record)) => self.changed(&record, Some(made.element)),

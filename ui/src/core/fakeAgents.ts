@@ -139,7 +139,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const client = (name: string) => {
     let found = state.clients.find((each) => each.name === name);
     if (!found) {
-      found = { name, title: null, reads: false, files: false, library: false, requests: [] };
+      found = { name, title: null, reads: false, files: false, saves: false, citedFiles: false, library: false, requests: [] };
       state.clients.push(found);
     }
     found.title = titles.get(name) ?? null;
@@ -272,6 +272,8 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
           // As the grants take it: only a reading allowed shares the library.
           if (library) asked.library = true;
         } else if (ask.need === 'file') asked.files = true;
+        else if (ask.need === 'save') asked.saves = true;
+        else if (ask.need === 'citedFiles') asked.citedFiles = true;
       }
       if (answer === 'always' && ask.need === 'file' && !state.always.includes(ask.client)) state.always.push(ask.client);
       return copy();

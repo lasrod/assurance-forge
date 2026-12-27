@@ -612,7 +612,9 @@ checked in the running application, and adds its mapping rows and codes.
       Goal's instance is supported by one inference from the chosen
       alternatives' instances, with no reasoning, as W85 leaves a choice
       removed. The count is exactly m for a label "m of n", one at least
-      for any other label, a parameter among them, or none; a wrong count
+      for any other label, a parameter among them, or none, of those built:
+      since 27 December 2026 one chosen and then left out by its own ball
+      does not count (#1770); a wrong count
       is refused (`AF-EDIT-115`), an answer naming an alternative twice
       or one not there `AF-EDIT-101`. A choice under a solid ball is
       answered per outer instance (`within`), and a choice or ball inside

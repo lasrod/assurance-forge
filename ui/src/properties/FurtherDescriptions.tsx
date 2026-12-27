@@ -17,6 +17,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { EditLanguages, ElementDetails, LangText, NodeKind } from '../core/Core';
 import { FieldAction, HelpTip } from '../design';
+import { OPENS, textNamed } from './keptDraft';
 import { TextInLanguages, typesOutside } from './LanguageFields';
 import { languagesUnknown, primary } from '../languages/languages';
 import { switched, useLanguageView } from '../languages/languageView';
@@ -192,6 +193,7 @@ export function FurtherDescriptions({
               texts={unshown(texts)}
               languages={languages}
               t={t}
+              what={null}
               onCommit={() => Promise.resolve('unchanged')}
               hint=""
               help={at === 0 ? help : undefined}
@@ -335,7 +337,7 @@ export function FurtherDescriptions({
                 languages={languages}
                 t={t}
                 of={revision}
-                holds={`${details.id} description ${own}`}
+                what={textNamed('description', keyOf(at))}
                 waiting={behind}
                 onCommit={(text, language, onMade) => setTo(at, text, language, onMade)}
                 hint={hint}
@@ -359,7 +361,7 @@ export function FurtherDescriptions({
               languages={languages}
               t={t}
               of={revision}
-              holds={`${details.id} description ${newKey}`}
+              what={textNamed('description', null)}
               waiting={behind}
               onCommit={(text, language, onMade) => {
                 const sent = adding.current;
@@ -456,6 +458,7 @@ export function FurtherDescriptions({
             setPending(true);
             setFocusAfter({ count, testId: firstField(place) });
           }}
+          {...{ [OPENS]: textNamed('description', null) ?? undefined }}
           data-testid={ADD_DESCRIPTION}
         >
           {t('descriptionAdd')}

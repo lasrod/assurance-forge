@@ -227,7 +227,7 @@ async function edits(core: Core): Promise<void> {
     await core.showArchitecture(null);
     await core.diagram();
     await core.showPackage(null);
-    await did(core.addAway(top, 'goal', second, false, revision));
+    await did(core.addAway(top, 'goal', second, false, null, revision));
     await did(core.addModuleReference(top, module, false, revision));
     await did(core.removeModule(module, revision));
   }

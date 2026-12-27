@@ -39,7 +39,7 @@ in progress, or one of which a part waits.
 |---|---|---|---|
 | D1 to D9 | [The diagram and the workspace](../roadmap/milestone-1-diagram.md); D9's menus replaced by MB1 to MB9 | 22 November 2026 | built |
 | P1 to P8 | [The problem list](../roadmap/milestone-1-problems.md) | the page | built |
-| S1 to S10 | [Saving](../roadmap/milestone-2-save.md) | the page | built |
+| S1 to S11 | [Saving](../roadmap/milestone-2-save.md) | the page | built |
 | R1 to R8 | [The recovery copy](../roadmap/milestone-2-recovery.md) | the page | built |
 | M1 to M15 | [Moving an element](../roadmap/milestone-2-move.md) | the page | built |
 | U1 to U7 | [The undeveloped mark, and a repair](../roadmap/milestone-2-mark-and-repair.md) | the page | built |

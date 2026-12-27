@@ -90,7 +90,10 @@ pub fn problems(document: &Document, nodes: &[Node<'_>]) -> Vec<Finding> {
             .filter(|package| package.pattern.as_deref() == scope)
             .flat_map(|package| &package.terms)
             .collect();
-        if terms.is_empty() {
+        // An empty glossary of the case's own defines no acronym (#1804); an
+        // interface or a binding of one is none.
+        let kept = scope.is_none() && glossary.packages.iter().any(|package| package.addable);
+        if terms.is_empty() && !kept {
             continue;
         }
         found.extend(scoped(
