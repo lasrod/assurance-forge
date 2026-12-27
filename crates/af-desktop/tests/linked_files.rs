@@ -102,6 +102,7 @@ fn sf8_saved_to_another_folder_each_reference_names_the_same_file() {
                 ElementKind::Goal,
                 "linked-steering.sacm.xmi#SG2",
                 false,
+                None,
                 revision
             ),
             EditResult::Applied { .. }
@@ -328,6 +329,7 @@ fn sf8_a_link_added_after_a_save_elsewhere_is_undone_to_the_links_saved() {
             ElementKind::Goal,
             &format!("{STEERING}#SG2"),
             false,
+            None,
             at,
         )
     });
@@ -393,6 +395,7 @@ fn sf8_a_proposal_follows_the_case_through_a_save_elsewhere_and_an_undo() {
             ElementKind::Goal,
             "linked-steering.sacm.xmi#SG2",
             false,
+            None,
             revision
         ),
         EditResult::Applied { .. }
@@ -442,7 +445,7 @@ fn sf8_a_proposal_accepted_after_a_save_elsewhere_cites_the_file_from_there() {
     ));
     edited(&mut desktop, |core, at| {
         let cites = "linked-steering.sacm.xmi#SG2";
-        core.add_away("G1", ElementKind::Goal, cites, false, at)
+        core.add_away("G1", ElementKind::Goal, cites, false, None, at)
     });
     assert!(matches!(
         desktop.core_mut().close_proposal(2.0),
@@ -943,6 +946,7 @@ fn sf5_a_file_that_undo_or_a_proposal_cites_is_not_written_over() {
             ElementKind::Goal,
             "linked-steering.sacm.xmi#SG2",
             false,
+            None,
             at,
         )
     });
@@ -1297,7 +1301,7 @@ fn proposed_citation(folder: &std::path::Path) -> Desktop {
     assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
     edited(&mut desktop, |core, at| {
         let cites = "linked-steering.sacm.xmi#SG2";
-        core.add_away("G1", ElementKind::Goal, cites, false, at)
+        core.add_away("G1", ElementKind::Goal, cites, false, None, at)
     });
     let closed = desktop.core_mut().close_proposal(2.0);
     assert!(matches!(closed, EditResult::Shown { .. }), "{closed:?}");

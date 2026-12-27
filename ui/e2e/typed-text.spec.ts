@@ -29,7 +29,8 @@ async function pick(page: Page, id: string) {
 async function selected(page: Page, sample: string, id: string, language: 'en' | 'ja' = 'en', more = '') {
   await resize(page, 1280);
   await page.goto(`/?sample=${sample}&lang=${language}${more}`);
-  await expect.poll(() => revision(page)).toBe(1);
+  // Longer than the default: with `slowOpen` this open is slowed down too.
+  await expect.poll(() => revision(page), { timeout: wait(20_000) }).toBe(1);
   await pick(page, id);
 }
 

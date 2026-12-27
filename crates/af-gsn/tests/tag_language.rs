@@ -58,6 +58,7 @@ fn case() -> Document {
     <terminologyElement xmi:type="sacm:Term" xmi:id="term_brake" value="Bremse"><name content="Bremse"/></terminologyElement>
   </terminologyPackage>
   <artifactPackage xmi:id="ap"><name lang="de" content="Nachweise"/>
+    <description xmi:id="d_ap"><content><value lang="de" content="Die Nachweise"/></content></description>
     <artifactElement xmi:type="sacm:Resource" xmi:id="res"><name content="Bericht"/><location xmi:id="loc"><value content="berichte/bremsen.pdf"/></location></artifactElement>
   </artifactPackage>
   <assuranceCasePackage xmi:id="copy" isAbstract="true"><name content="Kopie"/>
@@ -288,7 +289,7 @@ fn a_third_language_is_refused() {
 /// TP14): the copy in Japanese does not make German a third.
 #[test]
 fn issue_1222_a_patterns_copy_holds_no_language_of_the_cases() {
-    let copy = r#"<assuranceCasePackage xmi:id="copy" isAbstract="true"><name lang="ja" content="型"/></assuranceCasePackage>"#;
+    let copy = r#"<assuranceCasePackage xmi:id="copy" isAbstract="true"><name lang="ja" content="型"/><description xmi:id="d_copy"><content><value lang="ja" content="意図"/></content></description></assuranceCasePackage>"#;
     let text = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">

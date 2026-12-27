@@ -289,6 +289,7 @@ fn sf4_the_away_dialog_offers_a_linked_files_module_and_cites_it_by_href_as_one_
         ElementKind::Goal,
         "linked-steering.sacm.xmi#SG2",
         false,
+        None,
         revision,
     )
     else {
@@ -939,6 +940,7 @@ fn sf8_a_recovery_copy_keeps_a_cited_file_with_no_name() {
         ElementKind::Goal,
         &format!("{STEERING}#SG2"),
         false,
+        None,
         revision,
     ));
     assert!(matches!(

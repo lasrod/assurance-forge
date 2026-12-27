@@ -252,7 +252,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     // Read from the case's folder by the shell, once the user chose to (SF2).
     readLinkedFile: (document) => invoke<LinkResult>('read_linked_file', { document }),
     awayChoices: (parent) => invoke<AwayChoices | null>('away_choices', { parent }),
-    addAway: (parent, kind, cites, asContext, revision) => invoke<EditResult>('add_away', { parent, kind, cites, asContext, revision }),
+    addAway: (parent, kind, cites, asContext, module, revision) => invoke<EditResult>('add_away', { parent, kind, cites, asContext, module, revision }),
     addModuleReference: (parent, module, asContext, revision) =>
       invoke<EditResult>('add_module_reference', { parent, module, asContext, revision }),
     removal: (id) => invoke<Removal | null>('removal', { id }),

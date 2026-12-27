@@ -41,7 +41,7 @@ afterEach(() => {
   host.remove();
 });
 
-const client = (name: string, library: boolean) => ({ name, title: null, reads: true, files: false, library, requests: [] });
+const client = (name: string, library: boolean) => ({ name, title: null, reads: true, files: false, saves: false, citedFiles: false, library, requests: [] });
 
 function shown(clients: Agents['clients'], language: Language = 'en', challenges?: AgentChallenges, pairing: Agents['pairing'] = null, failed: string | null = null) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -195,6 +195,17 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
   });
 });
 
+describe('what a client may do (DL10)', () => {
+  it('says saving and the cited files where they are allowed, and only there', () => {
+    const may = { ...client('claude-code', false), files: true, saves: true, citedFiles: true };
+    shown([may, client('codex', false)]);
+    expect(of('claude-code').textContent).toBe('claude-code may read the case · may file · may save · may read the cited files');
+    expect(of('codex').textContent).toBe('codex may read the case · may not file');
+    shown([may], 'ja');
+    expect(of('claude-code').textContent).toContain('ケースを読み取り可 · 記録可 · 保存可 · 引用されたファイルを読み取り可');
+  });
+});
+
 describe('the pattern library shared with a client (#900)', () => {
   it('says so, and stops it for that client alone', () => {
     shown([client('claude-code', true), client('codex', false)]);
@@ -285,6 +296,13 @@ describe('Always for this client, withdrawn in the dialog (#1280)', () => {
       ['Ask before filing', 'Ask before filing: Claude Code'],
       ['Ask before filing', 'Ask before filing: kept'],
     ]);
+  });
+
+  it('says of one always allowed that may not read only that, and never that it may not file (#1815)', () => {
+    withdrawing(agentsWith([{ ...filing('claude-code', false), reads: false }, { ...filing('codex', false), reads: false }], ['claude-code']));
+    expect(of('claude-code').textContent).toBe('claude-code may not read the case');
+    expect(listed()).toEqual(['claude-code']);
+    expect(of('codex').textContent).toBe('codex may not read the case · may not file');
   });
 
   it('is not shown while no client is always allowed', () => {

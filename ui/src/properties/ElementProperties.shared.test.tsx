@@ -63,14 +63,14 @@ describe('Shared with (#1380)', () => {
 
 describe('the Evidence section’s field keys (#1380)', () => {
   it('keys "new" only the Resource the first set made, not one cited after it', () => {
-    const before = new Set<string>();
+    const created = new Set(['R_new']);
     // The set made R_new: it keeps the empty field's key.
-    const made = firstMade(['R_new'], before);
+    const made = firstMade(['RES_shared', 'R_new'], created);
     expect(made).toBe('R_new');
     // RES_shared, cited after with the Solution still selected, keeps its own: no two fields share one.
     const keys = ['RES_shared', 'R_new'].map((held) => fieldKey(held, made));
     expect(keys).toEqual(['RES_shared', 'new']);
     expect(fieldKey(null, null)).toBe('new');
-    expect(firstMade([null], before)).toBeNull();
+    expect(firstMade([null, 'RES_shared'], created)).toBeNull();
   });
 });

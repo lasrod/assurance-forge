@@ -366,7 +366,8 @@ pub enum FoundRecovery {
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), SACM a strict read refuses
     /// (`AF-RECOVER-003`), larger than is read (`AF-RECOVER-005`, SD14), or
-    /// not a file that can be read at all (`AF-RECOVER-008`), each set aside;
+    /// not a file that can be read at all (`AF-RECOVER-008`), each set aside,
+    /// where Discard deletes one of the first three (#1783);
     /// not read now, held open by another program or its access refused for
     /// a moment (`AF-RECOVER-007`), left in place to be offered again (I5);
     /// `AF-RECOVER-001` when nothing is open.
@@ -380,11 +381,10 @@ pub enum FoundRecovery {
 pub enum KeepResult {
     /// The copy is written.
     Kept,
-    /// The copy is written, after the copy an earlier session left beside
-    /// the file, that file's own unsaved work, was set aside whole as
-    /// `recovery.earlier-<time>.json` (#1062), which the status says
-    /// (#1088). In the browser, after the copy it could not read when the
-    /// file was opened was read and set aside in its storage (#1747).
+    /// The copy is written, aside from another copy of the file: a window
+    /// open on it too, or an earlier session, has unsaved work there, which
+    /// is left as it is (#1062, #1828), which the status says, once while
+    /// the file is open (#1088).
     SetAside,
     /// There are no changes that are not saved: the copy is removed, or there
     /// was none.
@@ -398,8 +398,6 @@ pub enum KeepResult {
     /// for, or a copy found on open is still to be decided (R5).
     Skipped,
     /// No copy could be written (`AF-RECOVER-004`, R8), or the core made
-    /// none; or the copy found on open could not be read and is still held
-    /// open (`AF-RECOVER-009`, I5), so this session's copy is not written
-    /// over it until it can be set aside whole.
+    /// none.
     Refused { code: String },
 }

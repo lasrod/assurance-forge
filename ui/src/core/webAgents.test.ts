@@ -312,12 +312,18 @@ describe('the web link', () => {
     expect(asked.filter((each) => each.method === 'sessionEnded')).toEqual([]);
   });
 
-  it('withdraws what a session asked once the af-mcp on the port refuses the page, but for having a page (#1761)', async () => {
+  it('takes a session to have ended once what is on the port refuses the page, but for having a page, or is no af-mcp (#1761, #1815)', async () => {
     const { link, sockets, asked, tick } = setUp();
     const ended = () => asked.filter((each) => each.method === 'sessionEnded').map((each) => each.args[0]);
     const refusals = {
       one: (made: ReturnType<typeof fakeSocket>) => made.say({ refused: { code: 'AF-MCP-020' } }),
       two: (made: ReturnType<typeof fakeSocket>) => made.say({ challenge: { mcp: 'bb', proof: 'of another code' } }),
+      // Another program has the port, which af-mcp keeps while it runs (#1815).
+      three: (made: ReturnType<typeof fakeSocket>) => made.say({ hello: 'you' }),
+      four: (made: ReturnType<typeof fakeSocket>) => made.say({ welcome: { session: 'four' } }),
+      // Not one greeting: read as none.
+      five: (made: ReturnType<typeof fakeSocket>) => made.say({ refused: null, welcome: { session: 'other' } }),
+      six: (made: ReturnType<typeof fakeSocket>) => made.say({ challenge: {}, refused: { code: 'AF-MCP-022' } }),
     };
     await link.set(true, []);
     const before: string[] = [];
@@ -340,6 +346,48 @@ describe('the web link', () => {
       sockets.at(-1)!.drop();
       tick();
     }
+  });
+
+  it('takes a session to have ended once what is on the port leaves twice with no word, not once (#1815)', async () => {
+    const { link, sockets, asked, tick } = setUp();
+    const ended = () => asked.filter((each) => each.method === 'sessionEnded').map((each) => each.args[0]);
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE, 'one')).toBe(true);
+    sockets[0].drop();
+    for (const known of [[], ['one']]) {
+      tick();
+      sockets.at(-1)!.open();
+      sockets.at(-1)!.drop();
+      await settle();
+      expect(ended()).toEqual(known);
+    }
+    expect((await link.state()).pairing?.state).toBe('differs');
+  });
+
+  it('takes a session to have ended once what is on the port says nothing three times in a row, not before (#1815)', async () => {
+    const { link, sockets, asked, tick, pass } = setUp();
+    const ended = () => asked.filter((each) => each.method === 'sessionEnded').map((each) => each.args[0]);
+    const silent = async () => {
+      tick();
+      sockets.at(-1)!.open();
+      pass(PAIRED_WITHIN);
+      expect(sockets.at(-1)!.closed()).toBe(true);
+      await settle();
+    };
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE, 'one')).toBe(true);
+    sockets[0].drop();
+    // An af-mcp held up, as the computer wakes, and there after all.
+    await silent();
+    await silent();
+    tick();
+    expect(await pair(sockets.at(-1)!, CODE, 'one')).toBe(true);
+    sockets.at(-1)!.drop();
+    await silent();
+    await silent();
+    expect(ended()).toEqual([]);
+    await silent();
+    expect(ended()).toEqual(['one']);
   });
 
   it('says that the browser refused the page also after nothing answered for a while (WL10, #1465)', async () => {

@@ -705,7 +705,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-016",
-        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic; in its own file, for a module of a linked file) or the citing argument cites something the module publishes.",
+        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator; or a module inside it publishes the element and it does not promote it, so it is seen inside that module and not outside. The argument module is the identifier of the module that does not publish it; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic, with module for a module around the element's own; in its own file, for a module of a linked file) or the citing argument cites something the module publishes.",
     ),
     // Module and contract references (modular plan M8, MX17).
     (
@@ -939,7 +939,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-015",
-        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. A repair is refused too when no context line already there can keep the name of the support line it takes away: each has another name, or joins other elements as well. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described); element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it.",
+        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. A removal is refused too when a relationship it would delete is one the diagram does not draw, or also has a source, or its strategy, in another file: that would go unseen. A repair is refused too when no context line already there can keep the name of the support line it takes away: each has another name, or joins other elements as well. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described); element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it.",
     ),
     (
         "AF-EDIT-121",
@@ -982,7 +982,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // (LG7 of the languages plan, #837).
     (
         "AF-EDIT-127",
-        "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's edit_languages; the language other than English its own texts hold, not those inside a pattern's copy, else the one the user chose in Assurance Forge for this session, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
+        "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's edit_languages; the language other than English its own texts hold, not those inside a pattern's copy nor the names of packages, else the one the user chose in Assurance Forge for this session, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
     ),
     // The case's texts with no language tagged (W92, #1195).
     (
@@ -1177,7 +1177,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-073",
-        "The element's module has an interface, and no interface of it publishes the element, so no away element cites it (GSN v3 2:9.6.7): make it public first (setPublic), in its own module.",
+        "The element's module, or a module around it that the citing argument is not in, has an interface that does not publish the element, so no away element cites it (GSN v3 2:9.6.7): make it public there first (setPublic, with module for a module around its own).",
     ),
     // A module reference added, and what is refused near one (W68, W69;
     // modular plan M8), as propose's refusal names it.
@@ -1231,7 +1231,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-085",
-        "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface. Make it public in its module (setPublic), if that module takes part.",
+        "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface, or not in that of the `module` named. Make it public in its module (setPublic), if that module takes part; or leave `module` out, or name another that publishes it.",
     ),
     // A module holding modules (MX21 a): a package holds either an
     // argument or modules, as propose's refusal names it.
@@ -1304,7 +1304,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-115",
-        "A choice in usePattern's `choices` keeps a number of alternatives its label does not allow: exactly m for a label \"m of n\" (the pattern tool's `bound`), one at least for any other label or none.",
+        "A choice in usePattern's `choices` keeps a number of alternatives its label does not allow: exactly m for a label \"m of n\" (the pattern tool's `bound`), one at least for any other label or none. An alternative chosen but not built, its own ball answered as left out or with no instance, does not count.",
     ),
     (
         "AF-EDIT-102",

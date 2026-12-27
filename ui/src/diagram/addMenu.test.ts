@@ -197,9 +197,9 @@ describe('the line menu’s ACP items', () => {
 
   it('links only to the goals the core offers: not one whose argument holds the line', () => {
     const goals: AcpGoal[] = [
-      { claim: 'G1', label: 'G1', refusal: 'AF-EDIT-034' },
-      { claim: 'ACP4', label: 'ACP4', refusal: null },
-      { claim: 'ACP2', label: 'ACP2[Confidence]', refusal: null },
+      { claim: 'G1', label: 'G1', refusal: 'AF-EDIT-034', references: [] },
+      { claim: 'ACP4', label: 'ACP4', refusal: null, references: [] },
+      { claim: 'ACP2', label: 'ACP2[Confidence]', refusal: null, references: [] },
     ];
     expect(acpGoalItems(goals)).toEqual([
       { claim: 'ACP4', label: 'ACP4' },

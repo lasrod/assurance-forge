@@ -98,8 +98,8 @@ pub struct Overview {
     pub languages: Vec<String>,
     /// The languages `propose` writes a text in (LG4, LG7): English, then
     /// the case's second language when it has one: the language other than
-    /// English its own texts hold, not those inside a pattern's copy, by
-    /// primary subtag (`ja` and `ja-JP` one); of several, the one the user
+    /// English its own texts hold, not those inside a pattern's copy nor
+    /// the names of packages, by primary subtag (`ja` and `ja-JP` one); of several, the one the user
     /// chose, else the one read, when they hold it, else the one most
     /// texts are held in, the first used on a tie; when they hold none,
     /// the one the user chose in Assurance Forge for this session, else
@@ -216,7 +216,8 @@ pub struct TableElement {
     /// The element's GSN kind, such as `goal` or `solution`, as the away
     /// element draws it.
     pub kind: String,
-    /// The module that declares it.
+    /// The participant module it is cited through, or else the one that
+    /// holds it.
     pub module: Names,
 }
 

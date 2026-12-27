@@ -8,6 +8,8 @@ const client = (name: string, ats: number[]) => ({
   title: null as string | null,
   reads: true,
   files: false,
+  saves: false,
+  citedFiles: false,
   library: false,
   requests: ats.map((at) => ({ tool: 'review', at, code: null })),
 });

@@ -575,7 +575,8 @@ impl JsonSchema for ProposedCommand {
 /// is named (W42, W111, W93, W100; LG6), though a new Artifact's name needs one
 /// (AF-EVID-010), and an Artifact's other fields take none;
 /// a connection says its line only where the node takes either (W47, W96;
-/// #1324); and a new term needs neither a full name nor a definition.
+/// #1324); a new term needs neither a full name nor a definition; and the name of a
+/// package made is English when its language is not said (#1772).
 const LEFT_OUT: &[(&str, &str)] = &[
     ("usePattern", "pattern"),
     ("usePattern", "copy"),
@@ -597,12 +598,20 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("connectChild", "asContext"),
     // The node's own module when none is named (W107, #1361).
     ("setPublic", "module"),
+    // The first participant that publishes it when none is named (W72, #1771).
+    ("addAway", "module"),
     // A term's text is all it needs: a full name is an abbreviation's, and
     // a definition may be given later (#1586).
     ("addTerm", "name"),
     ("addTerm", "definition"),
     ("addTerm", "language"),
     ("addTerm", "categories"),
+    // English when it is not said (#1772).
+    ("declareParameter", "newPackageLanguage"),
+    ("addTerm", "newPackageLanguage"),
+    ("addCategory", "newPackageLanguage"),
+    ("setEvidenceLocation", "newPackageLanguage"),
+    ("setEvidenceArtifact", "newPackageLanguage"),
 ];
 
 /// `propose`: a group of the editor's commands, filed as a proposal for the
