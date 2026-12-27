@@ -467,6 +467,7 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
     let place = Place {
         resource: None,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     let record = match session.set_evidence_location(&now, "Sn7", place, "reviews/a.md", "en") {
         Ok(Some(record)) => record,
@@ -482,6 +483,7 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
             evidence: "Sn7".to_owned(),
             resource: None,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             text: "reviews/a.md".to_owned(),
             language: "en".to_owned(),
         }
@@ -499,6 +501,7 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
     let cited = Place {
         resource: Some("RES_report"),
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     let same = session.set_evidence_location(
         &now,
@@ -570,6 +573,7 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
     let place = ArtifactPlace {
         artifact: None,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     // Sn7 cites nothing: a new Artifact, and the reference citing it.
     let record = match session.set_evidence_artifact(
@@ -592,6 +596,7 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
             evidence: "Sn7".to_owned(),
             artifact: None,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             field: ArtifactField::Version,
             text: "v1".to_owned(),
             // A version is in no language: none is recorded.
@@ -718,6 +723,7 @@ fn issue_1362_an_artifact_name_is_one_command_in_its_language_that_undo_restores
     let place = ArtifactPlace {
         artifact: None,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     // Sn7 cites nothing: a new Artifact holding the name alone.
     let record = match session.set_evidence_artifact(
@@ -737,6 +743,7 @@ fn issue_1362_an_artifact_name_is_one_command_in_its_language_that_undo_restores
             evidence: "Sn7".to_owned(),
             artifact,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             field,
             text: "Rig log".to_owned(),
             language: Some(language.to_owned()),
@@ -1293,7 +1300,7 @@ fn a_parameter_is_declared_by_a_command_undo_restores_and_a_case_refuses() {
     let original = read_sample("pattern-file.sacm.xmi", false);
     let mut session = Session::new(original.clone(), 1);
     let (declared, record) =
-        match session.declare_parameter("{threat}", "A threat to a command.", "Glossary") {
+        match session.declare_parameter("{threat}", "A threat to a command.", "Glossary", None) {
             Ok(made) => made,
             Err(error) => panic!("{error:?}"),
         };
@@ -1332,7 +1339,7 @@ fn a_parameter_is_declared_by_a_command_undo_restores_and_a_case_refuses() {
     let case = sample();
     let mut session = Session::new(case.clone(), 1);
     assert!(matches!(
-        session.declare_parameter("{threat}", "", "Glossary"),
+        session.declare_parameter("{threat}", "", "Glossary", None),
         Err(AddError::Refused(Refusal::ParameterPatternOnly))
     ));
     assert!(matches!(

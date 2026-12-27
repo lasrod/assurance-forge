@@ -155,6 +155,16 @@ pub struct Place<'a> {
     /// The name of the package made when the file has none (L1), in the
     /// interface language: the frontend's word for a glossary.
     pub new_package_name: &'a str,
+    /// The language of `new_package_name`, the interface's (#1772): English
+    /// for none.
+    pub new_package_language: Option<&'a str>,
+}
+
+impl Place<'_> {
+    /// The name of the package made when the file has none.
+    fn package_name(&self) -> LangString {
+        text::new_name(self.new_package_name, self.new_package_language)
+    }
 }
 
 /// What a new term says it is: `text`, in `language`.
@@ -195,12 +205,12 @@ pub fn add_term(
     }
     let package = package_for(document, place.package)?;
     let categories = category_ids(document, &[], categories)?;
-    let name = new_name(name);
+    let name = text::new_name(name, None);
     let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, new_name(place.new_package_name))?,
+            None => make_package(tx, place.package_name())?,
         };
         let created = tx.apply(CreateTerm::new(package, name.clone(), text))?;
         let term = created.created_ids()[0].clone();
@@ -356,7 +366,7 @@ pub fn add_category(
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, new_name(place.new_package_name))?,
+            None => make_package(tx, place.package_name())?,
         };
         let created = tx.apply(CreateCategory::new(package, named.clone()))?;
         made = Some(created.created_ids()[0].as_str().to_owned());
@@ -621,17 +631,6 @@ fn make_package(tx: &mut edit::Batch<'_>, name: LangString) -> Result<ElementId,
         None => CreateTerminologyPackage::root(name),
     })?;
     Ok(created.created_ids()[0].clone())
-}
-
-/// A new element's name: `text`, tagged as W16 tags a name first written;
-/// none when it is empty.
-fn new_name(text: &str) -> LangString {
-    let text = text.trim();
-    if text.is_empty() {
-        LangString::default()
-    } else {
-        LangString::new(text).with_lang(DEFAULT_LANGUAGE)
-    }
 }
 
 /// Whether a term other than `except`, of its scope (the case's own, or one

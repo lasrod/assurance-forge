@@ -54,6 +54,7 @@ fn set(
     let place = Place {
         resource,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     set_location(document, &drawn, evidence, place, text, language)
 }

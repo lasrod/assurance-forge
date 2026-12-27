@@ -276,7 +276,7 @@ impl Core {
     /// Opens a new case (W51): an `AssuranceCasePackage` named `case_name`
     /// holding an `ArgumentPackage` named `package_name`, with one
     /// top-level Goal, G1, that says nothing yet. The names are the
-    /// interface's words. The document is written by the checked write (S1)
+    /// interface's words, the case's tagged with its language (#1772). The document is written by the checked write (S1)
     /// and opened from those bytes as a file is, so what is open is what a
     /// save of it writes, and it opens saved: nothing is lost until it is
     /// changed. Where it is saved is the shell's: it has no file yet.
@@ -284,7 +284,11 @@ impl Core {
     /// its argument `cause` is the code of why: the edit's (AF-EDIT-045 for
     /// a name a file cannot hold) or the write's (AF-SAVE-002, 003).
     pub fn new_case(&mut self, case_name: &str, package_name: &str) -> OpenResult {
-        self.open_made(commands::new_case(case_name, package_name))
+        self.open_made(commands::new_case_in(
+            case_name,
+            package_name,
+            &self.language,
+        ))
     }
 
     /// Opens a new pattern (W64; pattern templates plan, TP2, TP3): a new

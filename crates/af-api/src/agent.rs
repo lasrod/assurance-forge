@@ -1559,6 +1559,8 @@ impl Core {
             let written_on = left.as_ref().unwrap_or(case);
             let mut two = af_terms::text::EditLanguages::of(written_on, &writing);
             let mut tagged_second = false;
+            // The kinds of package a step made, as the case had none.
+            let mut packages = Vec::new();
             for (index, step) in steps.iter_mut().enumerate() {
                 // The language a case that holds none but English has its
                 // texts tagged with is its second from there on (W92). Another
@@ -1581,8 +1583,21 @@ impl Core {
                     // A tag that finds nothing to tag gives the case no language.
                     tagged_second = af_gsn::commands::untagged(written_on, Some(tagged)).tagged > 0;
                 }
+                // A package's name is in one of the two as well (#1772), where
+                // the command makes the package: no step before it did.
+                let made = step.command.package_made(written_on);
+                let makes = made.is_some_and(|kind| !packages.contains(&kind));
+                packages.extend(made);
+                let asked = step.command.package_language_mut().filter(|_| makes);
+                let named = asked.and_then(|asked| match two.written_in(asked) {
+                    Some(written) => {
+                        *asked = written.to_owned();
+                        None
+                    }
+                    None => Some(asked.clone()),
+                });
                 // A name may keep the language it has (LG6).
-                match step.command.edit_language(written_on, &two) {
+                match named.map_or_else(|| step.command.edit_language(written_on, &two), Err) {
                     Ok(None) => {}
                     Ok(Some(written)) => {
                         if let Some(asked) = step.command.written_language_mut() {
