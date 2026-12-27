@@ -1118,7 +1118,7 @@
       "milestone": 3,
       "tests": [
         "crates/af-sccg/tests/catalogue.rs::sg3_each_kind_of_node_has_its_role_and_profile",
-        "ui/e2e/element-guidelines.spec.ts::a claim: its role and profile on one line, and no list of its 35 guidelines"
+        "ui/e2e/element-guidelines.spec.ts::a claim: its role and profile on one line, and no list of its 36 guidelines"
       ],
       "docs": []
     },

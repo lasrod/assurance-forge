@@ -22,6 +22,8 @@ const en: Words = {
   'check-evidence-state-fixed': 'Cites content that may change, with no fixed version or date.',
   'check-evidence-state-fixed-branch': 'Cites a location on the branch “{branch}”, which moves.',
   'check-evidence-restated': 'Restates its work product, with identifiers, a file path or numbers, instead of naming and locating it.',
+  'check-claim-requirement-phrasing': 'States what is required, with “shall”, “must”, “is required to” or “needs to”, instead of what holds.',
+  'check-challenge-requirement-phrasing': 'States what is required, with “shall”, “must”, “is required to” or “needs to”, instead of what could fail.',
 };
 
 const ja: Words = {
@@ -32,6 +34,8 @@ const ja: Words = {
   'check-evidence-state-fixed': '版も日付も固定せずに、変わりうる内容を引用しています。',
   'check-evidence-state-fixed-branch': 'ブランチ「{branch}」上の場所を引用しており、その内容は固定されていません。',
   'check-evidence-restated': '作業成果物を名指しして場所を示す代わりに、識別子・ファイルのパス・数値でその内容を書き写しています。',
+  'check-claim-requirement-phrasing': '成り立つことではなく、“shall”・“must”・“is required to”・“needs to” を使って要求を述べています。',
+  'check-challenge-requirement-phrasing': '起こりうる不成立ではなく、“shall”・“must”・“is required to”・“needs to” を使って要求を述べています。',
 };
 
 /** The candidate in words, without its node or its guideline; a code with no such words, as the Problems panel words it. */

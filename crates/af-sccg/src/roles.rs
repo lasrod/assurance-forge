@@ -140,9 +140,9 @@ fn role_by(node: &Node, challenges: impl Fn(&str) -> bool) -> Option<Role> {
 /// GSN element of that role (SCCG: no choice is needed).
 pub fn profile_of(catalogue: &Catalogue, role: Role) -> Option<&Profile> {
     let elements: Vec<&str> = catalogue
-        .selectable_elements
+        .element_types
         .iter()
-        .filter(|element| element.notation == "GSN" && element.element_role == role.as_str())
+        .filter(|element| element.is_gsn(role))
         .map(|element| element.element.as_str())
         .collect();
     catalogue.review_profiles.iter().find(|profile| {

@@ -833,6 +833,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "check-evidence-restated",
         "The evidence's text restates its work product's content instead of naming and locating it: it holds at least two of three signals, two or more distinct requirement-style identifiers (ABC-12), a file path, and four or more numbers. A candidate finding under EV.10, for a reviewer to judge.",
     ),
+    (
+        "check-claim-requirement-phrasing",
+        "The claim's text holds a word of obligation in English, outside quotation marks: shall, must, is required to or needs to. A candidate finding under CL.1, for a reviewer to judge: a claim may state a fact with one of them, and a claim without them may still be no proposition.",
+    ),
+    (
+        "check-challenge-requirement-phrasing",
+        "The counter goal's text holds a word of obligation in English, outside quotation marks: shall, must, is required to or needs to. A candidate finding under CL.1, for a reviewer to judge: a challenge may state a fact with one of them, and one without them may still be no proposition.",
+    ),
     // The evidence register.
     (
         "AF-REG-001",

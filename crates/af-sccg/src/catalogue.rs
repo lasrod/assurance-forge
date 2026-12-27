@@ -10,12 +10,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The catalogue built in: SCCG 0.15.0, the submodule at its release (SG1).
+/// The catalogue built in: SCCG 0.16.0, the submodule at its release (SG1).
 const BUILT_IN: &str =
     include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
 
-/// The major version of the contract this reads (`schema_version` 5.x.y).
-pub const CONTRACT_MAJOR: u32 = 5;
+/// The major version of the contract this reads (`schema_version` 6.x.y).
+pub const CONTRACT_MAJOR: u32 = 6;
 
 /// The states of a data package the contract defines, which a review
 /// packet uses by these ids.
@@ -31,6 +31,15 @@ pub const AVAILABILITY_STATES: [&str; 5] = [
 /// may also be a list, as `list of string`.
 pub const VALUE_TYPES: [&str; 3] = ["string", "boolean", "positive integer"];
 
+/// The names a packet gives an element that has no review role (contract
+/// 6.0.0): GSN's choice and references, and an element whose type the
+/// source does not give, or gives and SCCG has no name for.
+pub const CHOICE: &str = "GSN Choice";
+pub const MODULE_REFERENCE: &str = "GSN Module Reference";
+pub const CONTRACT_REFERENCE: &str = "GSN Contract Reference";
+pub const UNKNOWN: &str = "Unknown";
+pub const OTHER: &str = "Other";
+
 /// The assessment codes `review_result` must define.
 pub const ASSESSMENT_CODES: [&str; 4] = ["finding", "no_finding", "not_applicable", "cannot_judge"];
 
@@ -44,7 +53,8 @@ pub struct Catalogue {
     pub guidelines: Vec<Guideline>,
     pub review_profiles: Vec<Profile>,
     pub retired_guidelines: Vec<Retired>,
-    pub selectable_elements: Vec<Selectable>,
+    /// Every type a packet can name; one with a role can be reviewed.
+    pub element_types: Vec<ElementType>,
     pub data_packages: Vec<DataPackage>,
     /// What each state of a data package means (`available`, `empty`,
     /// `not_implemented`, `withheld`, `partial`).
@@ -221,7 +231,7 @@ pub struct Profile {
     pub id: String,
     pub display_name: String,
     pub description: String,
-    /// The selectable elements it applies to, by name.
+    /// The element types it applies to, by name.
     pub applies_to: Vec<String>,
     pub guideline_ids: Vec<String>,
     pub required_data: Vec<String>,
@@ -277,13 +287,24 @@ pub struct Retired {
     pub note: String,
 }
 
-/// An element of a notation, and its role.
+/// A type a packet can give an element: of a notation, but for `Unknown`
+/// and `Other`, and with a role when the element can be reviewed.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub struct Selectable {
+pub struct ElementType {
     pub element: String,
-    pub notation: String,
-    pub element_role: String,
+    #[serde(default)]
+    pub notation: Option<String>,
+    #[serde(default)]
+    pub element_role: Option<String>,
     pub basis: String,
+}
+
+impl ElementType {
+    /// Whether it is a GSN element of `role`.
+    pub fn is_gsn(&self, role: crate::roles::Role) -> bool {
+        self.notation.as_deref() == Some("GSN")
+            && self.element_role.as_deref() == Some(role.as_str())
+    }
 }
 
 /// A data package: what a reviewer is given, under these field names.
@@ -352,8 +373,8 @@ pub enum CatalogueError {
     Unreadable(String),
     /// A contract of another major version, or one not given as x.y.z.
     Contract(String),
-    /// Two guidelines, profiles, data packages or passes of one profile
-    /// with the same id.
+    /// Two guidelines, profiles, data packages, element types or passes of
+    /// one profile with the same id.
     Duplicate { kind: &'static str, id: String },
     /// A profile without exactly one required `selected_element` package,
     /// or with one that names no element role.
@@ -375,6 +396,9 @@ pub enum CatalogueError {
     /// A profile's `when_absent` for a package it does not require, or
     /// naming a guideline not in the profile.
     WhenAbsent { profile: String, package: String },
+    /// A type a packet names an element with no role by, missing from the
+    /// element types, or given a role.
+    ElementType(String),
     /// An availability state the contract defines missing from the registry.
     AvailabilityState(String),
     /// A guideline both retired and published.
@@ -489,6 +513,22 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
             .iter()
             .map(|package| package.id.as_str()),
     )?;
+    unique(
+        "element type",
+        catalogue
+            .element_types
+            .iter()
+            .map(|known| known.element.as_str()),
+    )?;
+    for name in [CHOICE, MODULE_REFERENCE, CONTRACT_REFERENCE, UNKNOWN, OTHER] {
+        if !catalogue
+            .element_types
+            .iter()
+            .any(|known| known.element == name && known.element_role.is_none())
+        {
+            return Err(CatalogueError::ElementType(name.to_owned()));
+        }
+    }
     let published: HashSet<&str> = catalogue
         .guidelines
         .iter()

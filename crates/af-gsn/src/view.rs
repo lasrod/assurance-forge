@@ -2997,6 +2997,32 @@ fn recorded_type(element: SacmElement<'_>) -> Recorded {
     }
 }
 
+/// The type of another notation the file records for the element `id`
+/// (V40): the class it was read as, a subclass of its SACM class, or its
+/// `sacm.import.extensionType`, as the file writes it. `None` when it records
+/// none, two that differ, or one of GSN's, which R1 reads or refuses.
+pub fn recorded_other_type(document: &Document, id: &str) -> Option<String> {
+    let element = document.get(id)?;
+    let declared = element
+        .subclass()
+        .map(|class| format!("{{{}}}{}", class.namespace(), class.name()));
+    let tagged = element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(EXTENSION_TYPE_KEY))
+        .filter_map(|tag| first_content(tag.content()))
+        .map(|value| value.trim().to_owned());
+    let mut found: Vec<String> = declared
+        .into_iter()
+        .chain(tagged)
+        .filter(|value| !value.is_empty())
+        .collect();
+    found.dedup();
+    match found.as_slice() {
+        [one] if extension_type(one).is_none() => Some(one.clone()),
+        _ => None,
+    }
+}
+
 /// A GSN class's local name as R1 draws it: `None` for one this step does
 /// not draw, such as an Away Goal or a Module reference.
 fn gsn_kind(local: &str) -> Option<ElementKind> {
