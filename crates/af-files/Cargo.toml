@@ -1,6 +1,6 @@
 [package]
 name = "af-files"
-description = "Writing a file whole or not at all, reading one never through a link, and finding where a path leads, for the shells that have a file system: the desktop and af-mcp."
+description = "Writing a file whole or not at all, reading one never through a link, and finding where a file really is, for the shells that have a file system: the desktop and af-mcp."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
