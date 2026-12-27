@@ -12,9 +12,9 @@ const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const RUNS = String.raw`"C:\Program Files\Assurance Forge\af-mcp.exe"`;
 const DESKTOP = String.raw`C:\Users\you\AppData\Roaming\Claude\claude_desktop_config.json`;
 const OLD = String.raw`C:\old\assurance-forge-mcp.exe --project D:\cases`;
-const desktop = { tool: 'claudeDesktop', settings: DESKTOP, copy: `${DESKTOP}.before-assurance-forge-1`, runs: RUNS, entry: null, more: [] } as const;
-const code = { tool: 'claudeCode', settings: String.raw`C:\Users\you\.claude.json`, copy: null, runs: RUNS, entry: null, more: [] } as const;
-const codex = { tool: 'codex', settings: String.raw`C:\Users\you\.codex\config.toml`, copy: null, runs: RUNS, entry: null, more: [] } as const;
+const desktop = { tool: 'claudeDesktop', settings: DESKTOP, copy: `${DESKTOP}.before-assurance-forge-1`, runs: RUNS, entry: 'none', more: [] } as const;
+const code = { tool: 'claudeCode', settings: String.raw`C:\Users\you\.claude.json`, copy: null, runs: RUNS, entry: 'none', more: [] } as const;
+const codex = { tool: 'codex', settings: String.raw`C:\Users\you\.codex\config.toml`, copy: null, runs: RUNS, entry: 'none', more: [] } as const;
 
 async function opened(page: Page, tools?: AgentTool[], lang = 'en') {
   if (tools) await page.addInitScript((tools) => void (window.__assuranceForgeAgentTools = tools), tools);
@@ -48,7 +48,7 @@ test('a tool is connected once the user has seen what changes, and disconnected 
   await confirm.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(row.getByTestId('agent-tool-state')).toHaveText('Connected');
   await expect(row.getByTestId('agent-tool-came')).toHaveText('Restart Claude Desktop to use it.');
-  expect(await asked(page)).toEqual(['connect claudeDesktop -']);
+  expect(await asked(page)).toEqual(['connect claudeDesktop none']);
   // On the name, never on Disconnect, where a second press would undo it.
   await expect(row.locator('strong')).toBeFocused();
 
