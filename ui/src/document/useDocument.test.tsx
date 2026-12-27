@@ -812,6 +812,26 @@ it('of several reviews kept, a Discard answers one, and says so or that it faile
   expect(doc.state).toEqual({ kind: 'reportNotDiscarded' });
 });
 
+it('Not now closes the question of the reviews kept and touches none, and all are asked about at the next opening (#1821)', async () => {
+  const kept = [3, 2, 1].map((n) => ({ id: `r${n}`, savedAt: n }));
+  copy = null;
+  discardKept.mockClear();
+  openKept.mockClear();
+  for (let opening = 0; opening < 2; opening += 1) {
+    waiting.mockResolvedValueOnce(kept);
+    await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+    await settle();
+    expect(doc.reportsWaiting).toEqual(kept);
+    const said = doc.state;
+    await act(async () => doc.leaveWaitingReports());
+    await settle();
+    expect(doc.reportsWaiting).toEqual([]);
+    expect(doc.state).toEqual(said);
+  }
+  expect(discardKept).not.toHaveBeenCalled();
+  expect(openKept).not.toHaveBeenCalled();
+});
+
 it('a recovery copy that cannot be written with a save is said once the page asks for the next (#1795)', async () => {
   const wait = () => act(async () => new Promise((resolve) => setTimeout(resolve, RECOVERY_DELAY + 100)));
   reviewAt = 1;

@@ -368,11 +368,20 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   const [, newer] = await downloads(again, () => fileMenu(again, 'Save'), 2, () => expect(status(again)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
   await expect.poll(() => reports(again)).toEqual([SAMPLE]);
 
-  // Escape answers Open it.
+  // Not now, and Escape, leave it kept, asked about at the next opening.
   again = await crashed(again);
+  for (const answer of ['Not now', 'Escape']) {
+    await openCase(again, newer.text);
+    await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+    await expect(asked().getByTestId('report-waiting-open')).toBeFocused();
+    if (answer === 'Escape') await again.keyboard.press('Escape');
+    else await asked().getByRole('button', { name: answer }).click();
+    await expect(asked()).toHaveCount(0);
+    await expect(unsavedReview(again)).toHaveCount(0);
+    expect(await reports(again)).toEqual([SAMPLE]);
+  }
   await openCase(again, newer.text);
-  await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
-  await again.keyboard.press('Escape');
+  await asked().getByTestId('report-waiting-open').click();
   await expect(asked()).toHaveCount(0);
   await expect(unsavedReview(again)).toHaveText('Review not saved');
   await expect.poll(() => reports(again)).toEqual([]);
@@ -479,6 +488,20 @@ test('the reports several tabs keep for one case are listed in one question, to 
   // The newest is chosen, and the answer that loses nothing has the focus.
   await expect(list().first()).toBeChecked();
   await expect(asked().getByTestId('report-waiting-open')).toBeFocused();
+  // Not now, then Escape: all are kept, and listed as before at the next opening of the page or of the case.
+  await asked().getByRole('button', { name: 'Not now' }).click();
+  await expect(asked()).toHaveCount(0);
+  expect(await reports(again)).toEqual([SAMPLE, SAMPLE, SAMPLE]);
+  again = await crashed(again);
+  await openCase(again, text);
+  await expect(list()).toHaveCount(3);
+  await again.keyboard.press('Escape');
+  await expect(asked()).toHaveCount(0);
+  expect(await reports(again)).toEqual([SAMPLE, SAMPLE, SAMPLE]);
+  await openCase(again, text);
+  await expect(list()).toHaveCount(3);
+  expect(await asked().getByTestId('report-waiting-list').locator('label').allTextContents()).toEqual(times);
+  await expect(list().first()).toBeChecked();
   // By the keyboard: to the list, down to the second, and Discard of it.
   await list().first().focus();
   await again.keyboard.press('ArrowDown');
@@ -576,6 +599,41 @@ for (const [answer, after] of [
     await expect.poll(async () => (await statusHeard(again)).some((text) => after.test(text))).toBe(true);
   });
 }
+
+// Not now comes where the recovery question's Discard was: the second press
+// of a double click there does not close the question before it is read.
+test('a double click on the recovery copy’s Discard leaves the report’s question open (#1821)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  const again = await crashed(page);
+  await openCase(again, saved.text);
+  const asked = again.getByRole('alertdialog');
+  const discard = (await asked.getByTestId('recovery-discard').boundingBox())!;
+  // Near its top edge: Not now, which comes a little higher, is there too.
+  await again.mouse.move(discard.x + discard.width / 2, discard.y + 4);
+  await again.mouse.down();
+  await again.mouse.up();
+  await again.waitForTimeout(250);
+  const later = (await asked.getByTestId('report-waiting-later').boundingBox())!;
+  expect(discard.y + 4).toBeGreaterThan(later.y);
+  expect(discard.y + 4).toBeLessThan(later.y + later.height);
+  await again.mouse.down();
+  await again.mouse.up();
+  await again.waitForTimeout(300);
+  await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+  await expect(asked.getByTestId('report-waiting-open')).toBeFocused();
+  // Pressed once it has been seen, it does what it says.
+  await again.waitForTimeout(700);
+  await asked.getByTestId('report-waiting-later').click();
+  await expect(asked).toHaveCount(0);
+  await expect.poll(() => reports(again)).toEqual([SAMPLE]);
+});
 
 // The recovery copy's question and then the report's, answered one after
 // the other from an open on the welcome page, by the keyboard: focus ends on

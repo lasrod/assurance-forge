@@ -4182,6 +4182,7 @@ export function App({
             failed={doc.reportDiscardsFailed}
             onOpen={(id) => doc.openWaitingReport(id, followEdit)}
             onDiscard={doc.discardWaitingReport}
+            onLater={doc.leaveWaitingReports}
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />

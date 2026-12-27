@@ -1686,6 +1686,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [openReview],
   );
+  /** Answers neither: the reviews stay kept as they are, and are asked about when the case is next opened (#1821). */
+  const leaveWaitingReports = useCallback(() => setReportsWaiting([]), []);
   // The reviews asked about, as they are on screen now.
   const reportsAsked = useRef(reportsWaiting);
   reportsAsked.current = reportsWaiting;
@@ -2117,6 +2119,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     reportDiscardsFailed,
     openWaitingReport,
     discardWaitingReport,
+    leaveWaitingReports,
   };
 }
 
