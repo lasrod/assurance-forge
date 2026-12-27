@@ -1456,6 +1456,20 @@
     padding-inline-start: var(--datum-space-16);
   }
 
+  /* What scrolls inside a dialog holds the hidden words in it too: without
+     this they count as the dialog's body's, which then scrolls into nothing
+     (#1848). */
+  .af-agents-clients,
+  .af-packet,
+  .af-use-pattern-answers,
+  .af-use-pattern-master-list,
+  .af-export-split-list,
+  .af-export-split-files,
+  .af-away-table,
+  .af-import-refusals {
+    position: relative;
+  }
+
   .af-packet {
     display: grid;
     gap: var(--datum-space-12);

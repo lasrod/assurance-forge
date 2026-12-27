@@ -710,6 +710,16 @@ test('A short outer list stays stacked, a section per line', async ({ page }, in
   await expect.poll(() => counts(page)).toEqual({ nodes: 15, edges: 14 });
 });
 
+test('Many answers scroll in their own area, and the dialog’s body, title and buttons stay (#1848)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 680 });
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  await dialog(page).getByTestId('use-pattern-list-G3').fill(Array.from({ length: 12 }, (_, at) => `hazard ${at + 1}`).join('\n'));
+  const scrolls = (part: string) => dialog(page).locator(part).evaluate((element) => element.scrollHeight - element.clientHeight);
+  await expect.poll(() => scrolls('.af-use-pattern-answers')).toBeGreaterThan(0);
+  await expect.poll(() => scrolls('.datum-dialog-body')).toBeLessThanOrEqual(0);
+});
+
 test('Of two identical lines, each keeps its own answers when the first is removed (#1770)', async ({ page }) => {
   const goal = await newCase(page);
   await usePattern(page, goal, HAZARDS);
