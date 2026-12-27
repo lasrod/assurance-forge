@@ -302,6 +302,48 @@ fn w39_w25_what_refers_to_the_relationships_or_is_held_by_them_refuses() {
     refused(&described, Refusal::Entangled);
 }
 
+/// An end that names an element of another file is what the relationship
+/// says too, and the fold would write its ends without it.
+#[test]
+fn w39_w25_a_relationship_that_names_an_element_of_another_file_is_refused() {
+    let line = |id: &str, target: &str, ends: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" target="{target}"><name content="{id}"/>{ends}</argumentElement>"#
+        )
+    };
+    let here = |id: &str| format!(r#"<source xmi:idref="{id}"/>"#);
+    let abroad = |end: &str| format!(r#"<{end} href="other.xmi#g9"/>"#);
+    let above = |ends: &str| line("above", "g", &(here("s") + ends));
+    let below = |ends: &str| line("below", "s", ends);
+    let mut made = Vec::new();
+    for (what, relationships) in [
+        ("only source", [above(""), below(&abroad("source"))]),
+        (
+            "a source",
+            [above(""), below(&(here("g2") + &abroad("source")))],
+        ),
+        (
+            "a metaClaim",
+            [above(""), below(&(here("g2") + &abroad("metaClaim")))],
+        ),
+        (
+            "a source above",
+            [above(&abroad("source")), below(&here("g2"))],
+        ),
+        (
+            "a metaClaim above",
+            [above(&abroad("metaClaim")), below(&here("g2"))],
+        ),
+    ] {
+        let document = with(&relationships);
+        let fold = strategy_fold(&document, &view(&document, "en"), "s");
+        if fold.err() != Some(Refusal::Entangled) {
+            made.push(what);
+        }
+    }
+    assert_eq!(made, Vec::<&str>::new());
+}
+
 #[test]
 fn af_gsn_007_offers_the_fold_on_each_of_its_problems() {
     let document = with(&[inference("up", "s", "g"), inference("down", "g2", "s")]);

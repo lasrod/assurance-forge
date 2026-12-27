@@ -1858,7 +1858,10 @@ fn unclaimed(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     if element.assertion_declaration() == Some(AssertionDeclaration::Defeated) {
         return Err(Refusal::Defeated);
     }
-    if !document.referrers(id.as_str()).is_empty() || !element.meta_claims().is_empty() {
+    if !document.referrers(id.as_str()).is_empty()
+        || !element.meta_claims().is_empty()
+        || !element.hrefs(ReferenceEnd::MetaClaim).is_empty()
+    {
         return Err(Refusal::Entangled);
     }
     Ok(())
@@ -1900,12 +1903,23 @@ pub(crate) fn narrowable(document: &Document, id: &ElementId) -> Result<(), Refu
 /// moving with its sources, only when nothing makes a claim about it and
 /// it holds nothing but its name: a description of "A supports B" is not
 /// carried to "A supports C" unseen, nor is what another tool wrote on it
-/// (#1530). Its declaration goes with it (W25).
+/// (#1530), nor an element of another file it names, which no diagram
+/// draws. Its declaration goes with it (W25).
 pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     unclaimed(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     if element.children().next().is_some() || element.has_preserved_content() {
         declaration::note(element, true);
+        return Err(Refusal::Entangled);
+    }
+    if [
+        ReferenceEnd::Source,
+        ReferenceEnd::Target,
+        ReferenceEnd::Reasoning,
+    ]
+    .into_iter()
+    .any(|end| !element.hrefs(end).is_empty())
+    {
         return Err(Refusal::Entangled);
     }
     Ok(())
