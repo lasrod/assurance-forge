@@ -669,7 +669,7 @@ it('the reviews kept that the browser does not answer of are said, and none is a
   await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
   await settle();
   expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-REPORT-019'] });
-  expect(doc.reportWaiting).toBe(false);
+  expect(doc.reportWaiting).toBeNull();
 });
 
 it('no recovery copy is looked for once the file is closed as it opens (#1783)', async () => {

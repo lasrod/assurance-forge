@@ -57,21 +57,23 @@ export interface RecoveryStore {
    * the same bytes are the same case; then those kept by the name `name`
    * alone; the newest first of each.
    */
-  reports(name: string, caseDigest: string | null): Promise<HandedReport[]>;
-  /** Whether the report whose text is `report` is kept. */
-  reportKept(report: string): Promise<boolean>;
+  reports(name: string, caseDigest: string | null): Promise<KeptHanded[]>;
+  /** Whether `kept` is kept, its text as it was. */
+  reportKept(kept: KeptHanded): Promise<boolean>;
   /**
    * Keeps `report` for the case `name` of its `caseDigest`, in a place of its
-   * own: no other kept for that case is touched (#1821). Its text, which
-   * holds when it was saved, is what it is known by from then on.
+   * own: no other kept for that case is touched, one of the same text
+   * neither (#1821). Answers its id.
    */
-  putReport(name: string, report: HandedReport): Promise<void>;
-  /** Deletes the report whose text is `report`, wherever it is by then. */
-  deleteReport(report: string): Promise<void>;
-  /** Keeps the report whose text is `report` for the case at `to`, no longer for the one before. Whether it was there. */
-  moveReport(report: string, to: ReportPlace): Promise<boolean>;
-  /** Keeps it for the file of digest `caseDigest` too. */
-  alsoFor(report: string, caseDigest: string): Promise<void>;
+  putReport(name: string, report: HandedReport): Promise<string>;
+  /** Deletes `kept`, unless another's text is in its place by then. */
+  deleteReport(kept: KeptHanded): Promise<void>;
+  /** Deletes every report whose text is `report`. */
+  deleteReportsOf(report: string): Promise<void>;
+  /** Keeps `kept` for the case at `to`, no longer for the one before. Answers its id by then, null when it is not there. */
+  moveReport(kept: KeptHanded, to: ReportPlace): Promise<string | null>;
+  /** Keeps each of `those` for the file of digest `caseDigest` too, in one step. */
+  alsoFor(those: readonly KeptHanded[], caseDigest: string): Promise<void>;
 }
 
 /**
@@ -85,6 +87,11 @@ export interface HandedReport {
   report: string;
   savedAt: number;
   caseDigest: string | null;
+}
+
+/** A report in the store: `id` says which record it is, whatever its text (#1821). */
+export interface KeptHanded extends HandedReport {
+  id: string;
 }
 
 /** Where a report is kept: under its case's name and its file's digest. */
@@ -115,9 +122,10 @@ export interface WebRecovery extends Recovery {
    * 2026), for the case whose file has the digest `caseDigest` (null: any
    * file of that name). Not for a new case, which keeps nothing (NC3).
    * Whether it is kept: only then may the review be marked saved (I1), and
-   * `reviewStands` or `withdrawn` says whether it was.
+   * `reviewStands` or `withdrawn` says whether it was. It is of the case
+   * open when it is called, whatever opens while the digest is awaited.
    */
-  handOver(name: string, report: string, savedAt: number, caseDigest: string | null): Promise<boolean>;
+  handOver(name: string, report: string, savedAt: number, caseDigest: string | null | Promise<string | null>): Promise<boolean>;
   /**
    * The newest report kept for the file `name` just opened, when its bytes
    * have the digest `caseDigest` of the case it was kept for; null when none
@@ -125,12 +133,18 @@ export interface WebRecovery extends Recovery {
    * this session's until it is brought back: until then no save removes it,
    * nor those after it, offered at a later opening, and all of them are kept
    * for the files the case is saved as too (#1821). Rejects where the store
-   * cannot be read.
+   * cannot be read: they are looked for again as the case is saved. For the
+   * case open when it is called: null once another is, though the digest or
+   * the store answers later.
    */
-  waiting(name: string, caseDigest: string | null): Promise<HandedReport | null>;
-  /** The review is marked saved by the report just handed over: the one this session kept before it goes. */
+  waiting(name: string, caseDigest: string | null | Promise<string | null>): Promise<HandedReport | null>;
+  /**
+   * The report just handed over stays: the review is marked saved by it, or
+   * another file opened while it was kept. The one this session kept before
+   * goes: the later one, which the store has whole, is of the same review.
+   */
   reviewStands(): Promise<void>;
-  /** The report offered for the case open, else the one its Save kept; null when it is gone. Rejects where the store cannot be read. */
+  /** The report offered for the case open, else the one its Save kept; null when it is gone, or another file opened meanwhile. Rejects where the store cannot be read. */
   report(): Promise<HandedReport | null>;
   /**
    * Whether the case's Save can keep the review here: not for a new case,
@@ -139,7 +153,7 @@ export interface WebRecovery extends Recovery {
    */
   keepsReports(): boolean;
   /** The case open is saved as `name`, as the file of digest `caseDigest`: its report follows it, and those offered and not answered are kept for that file too. */
-  caseSaved(name: string, caseDigest: string | null): Promise<void>;
+  caseSaved(name: string, caseDigest: string | null | Promise<string | null>): Promise<void>;
   /** The review is saved by Save Review: the report this session kept for it goes. */
   confirmed(): Promise<void>;
   /** The report offered is discarded. Rejects where it could not be, and is offered at the next opening. */
@@ -174,6 +188,9 @@ const UNKNOWN = 'AF-RECOVER-002';
 
 /** AF-RECOVER-010: the store did not answer whether it holds a copy of the file opened, or one set aside (#1747); the interface's word. */
 const NOT_KNOWN = 'AF-RECOVER-010';
+
+/** How many of the later files of a case a report not answered is kept for: the last ones saved (#1821). */
+const LATER_FILES = 50;
 
 /** How long after a read of the copies that failed they are read again, in milliseconds. */
 const READ_AGAIN = 100;
@@ -215,8 +232,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // A new case is open (NC3): no copy is looked for or kept.
   let placeless = false;
   // The report kept that is this session's: handed over by a Save in it, or
-  // brought back. Known by its text; `of`, the case open it is for.
-  interface Ours extends HandedReport {
+  // brought back. `of`, the case open it is for.
+  interface Ours extends KeptHanded {
     name: string;
     of: string;
   }
@@ -225,14 +242,20 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // session's before it, kept beside it until then (#1821).
   let handing: { kept: Ours; was: Ours | null } | null = null;
   // The session's own that could not be deleted: tried again, and not offered.
-  const undeleted = new Set<string>();
+  const undeleted = new Map<string, KeptHanded>();
   // The reports found for the file open and not answered, the first the one
   // offered: another session's, whoever's that is.
-  let waits: { opening: Session; of: string; reports: HandedReport[] } | null = null;
+  let waits: { opening: Session; of: string; reports: KeptHanded[] } | null = null;
+  // The look for them asked last: an earlier one that answers later is not listened to.
+  let lookedFor: object | null = null;
+  // The file opened whose reports could not be read: they are looked for
+  // again as its case is saved, to be kept for the file saved too.
+  let unlisted: { opening: Session; name: string; caseDigest: string | null } | null = null;
   const waitingNow = () => (waits !== null && waits.opening === session ? waits : null);
-  const answered = (report: string) => {
-    if (waits !== null) waits.reports = waits.reports.filter((each) => each.report !== report);
+  const answered = (is: (each: KeptHanded) => boolean) => {
+    if (waits !== null) waits.reports = waits.reports.filter((each) => !is(each));
   };
+  const given = ({ report, savedAt, caseDigest }: HandedReport): HandedReport => ({ report, savedAt, caseDigest });
   // The session's report for the case open, if it has one.
   const mine = () => (ours !== null && ours.of === current ? ours : null);
   // The store's last answer: null until it has opened once (probed at
@@ -245,6 +268,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     try {
       const done = await work;
       failing = false;
+      works = true;
       return done;
     } catch (error) {
       failing = true;
@@ -402,11 +426,11 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   };
   /** Removes the report `kept`, the session's own, and any it could not before. */
   const dropReport = async (kept: Ours | null) => {
-    if (kept !== null) undeleted.add(kept.report);
-    for (const report of [...undeleted]) {
+    if (kept !== null) undeleted.set(kept.id, kept);
+    for (const [id, each] of [...undeleted]) {
       try {
-        await queue(() => store.deleteReport(report));
-        undeleted.delete(report);
+        await queue(() => store.deleteReport(each));
+        undeleted.delete(id);
       } catch {
         // There still, and tried again with the next.
       }
@@ -562,12 +586,14 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       if (placeless) return false;
       const opening = session;
       const was = mine();
+      const digest = await caseDigest;
+      let id: string;
       try {
-        await noting(queue(() => store.putReport(name, { report, savedAt, caseDigest })));
+        id = await noting(queue(() => store.putReport(name, { report, savedAt, caseDigest: digest })));
       } catch {
         return false;
       }
-      const kept = { name, caseDigest, of: name, report, savedAt };
+      const kept: Ours = { id, name, caseDigest: digest, of: name, report, savedAt };
       handing = { kept, was };
       // Another file open by then has none of its own by this.
       if (opening === session) ours = kept;
@@ -577,48 +603,74 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       if (handing === null) return;
       const { was } = handing;
       handing = null;
-      // It is the case's report now: the one this session kept before is older.
+      // It is the case's report now: the one this session kept before is
+      // older, and the review that one holds is in this one as it went on.
       await dropReport(was);
     },
     waiting: async (name, caseDigest) => {
       if (placeless) return null;
       // A look that a later open or close overtook finds nothing for the file open now.
       const opening = session;
-      let reports: HandedReport[];
+      const look = (lookedFor = {});
+      const overtaken = () => opening !== session || look !== lookedFor;
+      const digest = await caseDigest;
+      if (overtaken()) return null;
+      unlisted = null;
+      let reports: KeptHanded[];
       try {
-        reports = await twice(() => store.reports(name, caseDigest));
+        reports = await twice(() => store.reports(name, digest));
       } catch (error) {
         // Not known to be none; not said of a store that has never answered.
+        if (!overtaken()) unlisted = { opening, name, caseDigest: digest };
         await probed;
-        if (opening === session && works) throw error;
+        if (!overtaken() && works) throw error;
         return null;
       }
-      if (opening !== session) return null;
-      reports = reports.filter((each) => !undeleted.has(each.report));
+      if (overtaken()) return null;
+      reports = reports.filter((each) => !undeleted.has(each.id));
       waits = { opening, of: name, reports };
-      return reports[0] ?? null;
+      return reports[0] ? given(reports[0]) : null;
     },
     report: async () => {
-      const kept = waitingNow()?.reports[0] ?? mine();
-      if (kept === null || !(await twice(() => store.reportKept(kept.report)))) return null;
-      return { report: kept.report, savedAt: kept.savedAt, caseDigest: kept.caseDigest };
+      const now = () => waitingNow()?.reports[0] ?? mine();
+      const kept = now();
+      if (kept === null || !(await twice(() => store.reportKept(kept)))) return null;
+      // Another file is open by then, or that one is answered: it is not opened into it.
+      return now()?.id === kept.id ? given(kept) : null;
     },
     caseSaved: async (name, caseDigest) => {
+      const opening = session;
       const was = mine();
-      const others = waitingNow()?.reports ?? [];
-      if (was !== null && (was.name !== name || was.caseDigest !== caseDigest)) {
+      const digest = await caseDigest;
+      let others = waits !== null && waits.opening === opening ? waits.reports : [];
+      if (unlisted !== null && unlisted.opening === opening) {
+        // Not read as the file opened: read now, but this session's own.
+        const not = unlisted;
+        try {
+          const those = await queue(() => store.reports(not.name, not.caseDigest));
+          others = those.filter((each) => each.id !== was?.id && !undeleted.has(each.id));
+          if (unlisted === not) {
+            unlisted = null;
+            if (opening === session) waits = { opening, of: not.name, reports: others };
+          }
+        } catch {
+          // Tried again at the next save.
+        }
+      }
+      if (was !== null && (was.name !== name || was.caseDigest !== digest)) {
         // Kept for the file saved now, and no longer for the one before.
         try {
-          await noting(queue(() => store.moveReport(was.report, { name, caseDigest })));
-          if (ours === was) ours = { ...was, name, caseDigest, of: name };
+          const id = await noting(queue(() => store.moveReport(was, { name, caseDigest: digest })));
+          if (ours === was) ours = { ...was, id: id ?? was.id, name, caseDigest: digest, of: name };
         } catch {
           // It stays where it is.
         }
       }
-      if (caseDigest === null) return;
+      if (digest === null || others.length === 0) return;
       // Those not answered are for the file before still, which may be opened
       // again: another tab's may be among them.
-      for (const { report } of others) await noting(queue(() => store.alsoFor(report, caseDigest))).catch(() => undefined);
+      const those = others;
+      await noting(queue(() => store.alsoFor(those, digest))).catch(() => undefined);
     },
     confirmed: async () => {
       const kept = mine();
@@ -628,8 +680,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     discarded: async () => {
       const offered = waitingNow()?.reports[0];
       if (offered === undefined) return;
-      await queue(() => store.deleteReport(offered.report));
-      answered(offered.report);
+      await queue(() => store.deleteReport(offered));
+      answered((each) => each.id === offered.id);
     },
     withdrawn: async () => {
       if (handing === null) return;
@@ -638,7 +690,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       if (ours === kept) ours = was;
       await dropReport(kept);
       // There still: nothing is said to be kept until the store writes again.
-      if (undeleted.has(kept.report)) failing = true;
+      if (undeleted.has(kept.id)) failing = true;
     },
     broughtBack: async () => {
       const waited = waitingNow();
@@ -660,19 +712,19 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       } catch {
         return;
       }
-      answered(kept.report);
+      answered((each) => each.id === kept.id);
       if (ours === kept) ours = null;
       await dropReport(kept);
     },
     keepsReports: () => !placeless && failing === false,
     reportOpened: async (text) => {
       try {
-        await queue(() => store.deleteReport(text));
+        await queue(() => store.deleteReportsOf(text));
       } catch {
         // There still, and offered again.
         return;
       }
-      answered(text);
+      answered((each) => each.report === text);
       if (ours?.report === text) ours = null;
     },
     unplaced: () => {
@@ -787,14 +839,19 @@ const reportStore = <T>(mode: IDBTransactionMode, work: (reports: IDBObjectStore
   within(reportsDb(), [REPORTS], mode, (reports) => work(reports));
 
 /**
- * The key a report is kept by: its case's name and file digest, or the name
- * alone, and from the second kept there on, its number (#1821).
+ * The key a report is kept by: its case's name as it was handed over, and an
+ * id of its own (#1821). Never one of a version before, which was the name
+ * alone or with the file's digest: a tab still on such a version writes over
+ * what is there, and neither finds nor removes one kept by this key.
  */
-const reportKey = (name: string, caseDigest: string | null, number: number): IDBValidKey => [
-  name,
-  ...(caseDigest === null ? [] : [caseDigest]),
-  ...(number === 0 ? [] : [number]),
-];
+function reportKey(name: string): string[] {
+  const id = crypto.getRandomValues(new Uint32Array(4));
+  return [name, '', [...id].map((each) => each.toString(16).padStart(8, '0')).join('')];
+}
+
+/** A key of a report as its `id`, and back. */
+const idOf = (key: IDBValidKey): string => JSON.stringify(key);
+const keyOf = (id: string): IDBValidKey => JSON.parse(id) as IDBValidKey;
 
 interface Kept {
   name: string;
@@ -814,23 +871,31 @@ interface KeptReport extends HandedReport {
   also?: string[];
 }
 
-/** Keeps `report` under the first key that is free for its case. */
-async function addReport(reports: IDBObjectStore, report: Omit<KeptReport, 'key'>): Promise<void> {
-  for (let number = 0; ; number += 1) {
-    const key = reportKey(report.name, report.caseDigest, number);
-    if ((await request(reports.get(key) as IDBRequest<KeptReport | undefined>)) !== undefined) continue;
-    await request(reports.put({ ...report, key } satisfies KeptReport));
-    return;
-  }
+/** Whether `each` is a whole record of a report. */
+function isReport(each: Partial<Record<keyof KeptReport, unknown>> | null): boolean {
+  return (
+    Array.isArray(each?.key) &&
+    typeof each.name === 'string' &&
+    typeof each.report === 'string' &&
+    typeof each.savedAt === 'number' &&
+    (each.caseDigest === null || typeof each.caseDigest === 'string') &&
+    (each.also === undefined || (Array.isArray(each.also) && each.also.every((digest) => typeof digest === 'string')))
+  );
 }
 
-/** The records kept that `is` holds of; one that is no record of a report hides none of the others. */
+/** The records kept that `is` holds of; one that is no whole record of a report hides none of the others, and is left. */
 async function reportsThat(reports: IDBObjectStore, is: (each: KeptReport) => boolean): Promise<KeptReport[]> {
   const those: KeptReport[] = [];
   await eachOf<KeptReport | null>(reports, (_key, each) => {
-    if (typeof each?.report === 'string' && is(each)) those.push(each);
+    if (each !== null && isReport(each) && is(each)) those.push(each);
   });
   return those;
+}
+
+/** The record of `kept`, unless it is gone or another's text is in its place, as a version before writes it. */
+async function recordOf(reports: IDBObjectStore, kept: KeptHanded): Promise<KeptReport | null> {
+  const there = await request(reports.get(keyOf(kept.id)) as IDBRequest<KeptReport | undefined>);
+  return there?.report === kept.report ? there : null;
 }
 
 /** The copies in this browser's IndexedDB, in a database of their own. */
@@ -895,28 +960,41 @@ export const indexedDbRecovery: RecoveryStore = {
       const those = await reportsThat(reports, (each) => ofFile(each) || (each.caseDigest === null && each.name === name));
       return those
         .sort((a, b) => Number(ofFile(b)) - Number(ofFile(a)) || b.savedAt - a.savedAt)
-        .map((each) => ({ report: each.report, savedAt: each.savedAt, caseDigest: each.caseDigest }));
+        .map(({ key, report, savedAt, caseDigest: digest }) => ({ id: idOf(key), report, savedAt, caseDigest: digest }));
     }),
-  reportKept: (report) => reportStore('readonly', async (reports) => (await reportsThat(reports, (each) => each.report === report)).length > 0),
+  reportKept: (kept) => reportStore('readonly', async (reports) => (await recordOf(reports, kept)) !== null),
   putReport: (name, { report, savedAt, caseDigest }) =>
-    reportStore('readwrite', (reports) => addReport(reports, { name, report, savedAt, caseDigest })),
-  deleteReport: (report) =>
+    reportStore('readwrite', async (reports) => {
+      const key = reportKey(name);
+      await request(reports.put({ key, name, report, savedAt, caseDigest } satisfies KeptReport));
+      return idOf(key);
+    }),
+  deleteReport: (kept) =>
+    reportStore('readwrite', async (reports) => {
+      if (await recordOf(reports, kept)) await request(reports.delete(keyOf(kept.id)));
+    }),
+  deleteReportsOf: (report) =>
     reportStore('readwrite', async (reports) => {
       for (const each of await reportsThat(reports, (kept) => kept.report === report)) await request(reports.delete(each.key));
     }),
-  moveReport: (report, to) =>
+  moveReport: (kept, to) =>
     reportStore('readwrite', async (reports) => {
-      const [kept] = await reportsThat(reports, (each) => each.report === report);
-      if (!kept) return false;
-      await request(reports.delete(kept.key));
-      await addReport(reports, { ...kept, ...to });
-      return true;
+      const there = await recordOf(reports, kept);
+      if (!there) return null;
+      // Its key stays, so another tab that was offered it finds it still;
+      // but one of a version before is taken out of that version's reach.
+      const old = (there.key as unknown[]).length < 3;
+      const key = old ? reportKey(to.name) : there.key;
+      if (old) await request(reports.delete(there.key));
+      await request(reports.put({ ...there, ...to, key } satisfies KeptReport));
+      return idOf(key);
     }),
-  alsoFor: (report, caseDigest) =>
+  alsoFor: (those, caseDigest) =>
     reportStore('readwrite', async (reports) => {
-      for (const each of await reportsThat(reports, (kept) => kept.report === report)) {
-        if (each.caseDigest === caseDigest || each.also?.includes(caseDigest)) continue;
-        await request(reports.put({ ...each, also: [...(each.also ?? []), caseDigest] } satisfies KeptReport));
+      for (const kept of those) {
+        const there = await recordOf(reports, kept);
+        if (!there || there.caseDigest === caseDigest || there.also?.includes(caseDigest)) continue;
+        await request(reports.put({ ...there, also: [...(there.also ?? []), caseDigest].slice(-LATER_FILES) } satisfies KeptReport));
       }
     }),
 };
