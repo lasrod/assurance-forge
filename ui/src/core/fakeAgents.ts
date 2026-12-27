@@ -85,9 +85,9 @@ function fakeTools(): AgentTool[] {
   const desktop = String.raw`${home}\AppData\Roaming\Claude\claude_desktop_config.json`;
   const codex = String.raw`${home}\.codex\config.toml`;
   return [
-    { tool: 'claudeDesktop', state: 'notConnected', settings: desktop, copy: `${desktop}.before-assurance-forge-1`, runs, entry: null, more: [] },
-    { tool: 'claudeCode', state: 'notConnected', settings: String.raw`${home}\.claude.json`, copy: null, runs, entry: null, more: [] },
-    { tool: 'codex', state: 'notConnected', settings: codex, copy: `${codex}.before-assurance-forge-1`, runs, entry: null, more: [] },
+    { tool: 'claudeDesktop', state: 'notConnected', settings: desktop, copy: `${desktop}.before-assurance-forge-1`, runs, entry: 'none', more: [] },
+    { tool: 'claudeCode', state: 'notConnected', settings: String.raw`${home}\.claude.json`, copy: null, runs, entry: 'none', more: [] },
+    { tool: 'codex', state: 'notConnected', settings: codex, copy: `${codex}.before-assurance-forge-1`, runs, entry: 'none', more: [] },
   ];
 }
 
@@ -113,7 +113,7 @@ function changeTool(what: string, tool: AgentTool['tool'], change: (found: Agent
 /** `found` with no entry of ours: Claude Code's file is only read, and no entry of its goes at the next. */
 const gone = ({ tool, settings, runs }: AgentTool): AgentTool => {
   const copy = settings && tool !== 'claudeCode' ? `${settings}.before-assurance-forge-2` : null;
-  return { tool, settings, copy, runs, entry: null, more: [], state: 'notConnected' };
+  return { tool, settings, copy, runs, entry: 'none', more: [], state: 'notConnected' };
 };
 
 /** The stand-in, answering a scripted agent's calls on `core`, the core's worker, when it is given. */
@@ -235,7 +235,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       },
       connect: async (tool, seen) =>
         changeTool(`connect ${tool} ${seen ?? '-'}`, tool, (found) =>
-          found.state === 'package' ? { ...found, also: null, entry: null } : { tool, settings: found.settings, copy: null, runs: found.runs, entry: 'ours', more: [], state: 'connected', args: [] },
+          found.state === 'package' ? { ...found, also: null, entry: 'none' } : { tool, settings: found.settings, copy: null, runs: found.runs, entry: 'ours', more: [], state: 'connected', args: [] },
         ),
       disconnect: async (tool, seen) => changeTool(`disconnect ${tool} ${seen ?? '-'}`, tool, gone),
     },

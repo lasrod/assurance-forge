@@ -66,13 +66,14 @@ async function acted(tool: AgentTool, came: AgentToolDone | { refused: AgentTool
   return { asked, question, said: document.querySelector('[data-testid="agent-tool-came"]')!.textContent! };
 }
 
-const UNKNOWN = { en: 'it is not known whether the change was made', ja: '変更されたかどうかは不明です' };
+const UNKNOWN = { en: 'could not be read afterwards', ja: 'の設定を読み取れなかったため' };
+const RUNNING = { en: 'may still be running', ja: 'まだ実行中の可能性' };
 const OTHER = { en: 'It was left as it is.', ja: 'そのサーバーは変更していません。' };
 const LOST = { en: 'the new one could not be added', ja: '新しいサーバーを追加できませんでした' };
 const GONE = { en: 'settings no longer hold the change', ja: '設定に変更が残っていません' };
 const COPIED = { en: ` ${MADE}.`, ja: ` ${MADE} ` };
 
-const CODES = { 'agent-tool-unread': UNKNOWN, 'agent-tool-other': OTHER, 'agent-tool-not-kept': GONE, 'agent-tool-lost': LOST };
+const CODES = { 'agent-tool-unread': UNKNOWN, 'agent-tool-running': RUNNING, 'agent-tool-other': OTHER, 'agent-tool-not-kept': GONE, 'agent-tool-lost': LOST };
 const LANGUAGES = ['en', 'ja'] as const;
 const cases = LANGUAGES.flatMap((language) => Object.entries(CODES).map(([code, words]) => ({ language, code, words })));
 const alone = (said: string, words: (typeof CODES)[keyof typeof CODES], language: Language) => {
@@ -87,6 +88,8 @@ it.each(cases)('replacing, $code says that alone, and the copy that was made, in
   expect(question).toContain(FORESEEN);
   expect(said).toContain(COPIED[language]);
   expect(said).not.toContain(FORESEEN);
+  // Kept on purpose, not one that could not be deleted.
+  expect(said).not.toContain({ en: 'could not be deleted', ja: '削除できませんでした' }[language]);
   alone(said, words, language);
 });
 
@@ -126,6 +129,15 @@ it.each(LANGUAGES)('a copy that could not be deleted is told of, in %s', async (
     expect(left.said).toContain(MADE);
     expect(left.said).toContain({ en: 'could not be deleted', ja: '削除できませんでした' }[language]);
   }
+});
+
+// #1764: written in part, it is no copy of what was there.
+it.each(LANGUAGES)('a part of a copy that could not be deleted is not called a copy of what was there, in %s', async (language) => {
+  const { said } = await acted(OLDER, { refused: { code: 'agent-tool-part', copy: MADE } }, language);
+  expect(said).toContain(MADE);
+  expect(said).toContain({ en: 'A part of the copy could not be deleted', ja: '不完全なコピー' }[language]);
+  expect(said).toContain({ en: 'It may hold keys.', ja: 'キーが含まれている可能性' }[language]);
+  expect(said).not.toContain({ en: 'A copy with what was there', ja: '元の内容' }[language]);
 });
 
 it('no copy is promised where none is made', async () => {

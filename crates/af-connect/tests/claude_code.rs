@@ -148,7 +148,8 @@ fn connects_replaces_and_disconnects() {
     let user = User::new("connect", &json!({"projects": {"x": 1}}));
     let old = Path::new("/first place/af-mcp");
     let new = Path::new("/second place/af-mcp");
-    let done = connect(Tool::ClaudeCode, &user.places, old, None)
+    let seen = look(Tool::ClaudeCode, &user.places, old);
+    let done = connect(Tool::ClaudeCode, &user.places, old, seen.entry.as_deref())
         .unwrap_or_else(|e| panic!("connect: {e:?}"));
     assert_eq!(done.now.state, State::Connected { args: vec![] });
     // Nothing went: nothing is kept.

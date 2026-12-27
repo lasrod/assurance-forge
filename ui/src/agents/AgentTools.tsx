@@ -170,13 +170,16 @@ const FAILED: Record<string, MessageKey> = {
   'agent-tool-not-kept': 'agentToolFailedNotKept',
   'agent-tool-other': 'agentToolFailedOther',
   'agent-tool-unread': 'agentToolFailedUnread',
+  'agent-tool-running': 'agentToolFailedRunning',
 };
-/** Those that left a copy of what was there, and say where it is. */
+/** Those that left a copy of what was there, or a part of one, and say where it is. */
 const FAILED_KEPT: Record<string, MessageKey> = {
   'agent-tool-lost': 'agentToolFailedLost',
   'agent-tool-not-kept': 'agentToolFailedNotKeptCopy',
   'agent-tool-other': 'agentToolFailedOtherCopy',
   'agent-tool-unread': 'agentToolFailedUnreadCopy',
+  'agent-tool-running': 'agentToolFailedRunningCopy',
+  'agent-tool-part': 'agentToolFailedPart',
 };
 
 /** Why the shell did not do it, as it says: an AgentToolRefusal, or the text of a command that failed otherwise. */

@@ -324,9 +324,9 @@ export type AgentTool = {
   copy: string | null;
   /** The command it would start once connected, with the arguments an af-mcp was given before. */
   runs: string;
-  /** A word for the entry there now, another once any of it changes or connecting would do another thing with it; null where there is none. */
+  /** A word for the settings file and the entry in it, or that it has none: another once either changes or connecting would do another thing with it; null where no settings were read. */
   entry: string | null;
-  /** What else the entry holds, by name alone (`env`), an address (`url`) of which the host is shown among it: it goes with the entry. */
+  /** What else the entry holds than what is shown of it, by name alone (`env`): it goes with the entry. Of one with an address that is all but the host. */
   more: readonly string[];
 } & (
   | { state: 'absent' | 'notConnected' | 'unreadable' | 'noProgram' }
@@ -340,7 +340,7 @@ export interface AgentToolDone {
   copy: string | null;
 }
 
-/** What a change of an AI tool is refused with: its code, and the copy it left of what was there, or could not delete. */
+/** What a change of an AI tool is refused with: its code, and the copy it left of what was there, or could not delete, or the part of one it could not delete. */
 export interface AgentToolRefusal {
   code: string;
   copy: string | null;
