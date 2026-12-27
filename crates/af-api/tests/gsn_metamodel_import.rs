@@ -357,6 +357,27 @@ fn content_of_a_context_the_import_does_not_carry_is_refused() {
 }
 
 #[test]
+fn a_second_name_the_import_would_not_carry_is_refused() {
+    // A Context, a choice and an away context are each kept whole, so what
+    // SACM allows once (its name) may stand there twice.
+    for id in ["C1", "Ch1", "AC1"] {
+        let core = opened_bytes(&variant(
+            &format!(r#"<name content="{id}"/>"#),
+            &format!(r#"<name content="{id}"/><name content="Another"/>"#),
+        ));
+        assert_eq!(
+            refusals(core.import_gsn_metamodel()),
+            [(
+                "AF-IMPORT-003".to_owned(),
+                id.to_owned(),
+                Some("name".to_owned())
+            )],
+            "{id}"
+        );
+    }
+}
+
+#[test]
 fn an_away_context_that_cites_nothing_is_refused() {
     let core = opened_bytes(&variant(r#" isCitation="true" citedElement="C2""#, ""));
     let found = refusals(core.import_gsn_metamodel());

@@ -4,7 +4,9 @@
 //! diagnostic, and the problem is gone.
 
 use af_agent::{Answer, Request};
-use af_api::contract::{EditResult, ElementKind, OpenResult, ProblemRepair, WriteResult};
+use af_api::contract::{
+    ArgumentValue, EditResult, ElementKind, OpenResult, ProblemRepair, WriteResult,
+};
 use af_api::{AgentContext, Core};
 use af_layout::Style;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -752,4 +754,31 @@ fn issue_1366_make_again_asks_w62_of_the_case_while_another_proposal_is_open() {
         }
         other => panic!("made again on the proposal open: {other:?}"),
     }
+}
+
+/// What a linked file's interface does not publish is said with the file: a
+/// module of the open case may have the same name (AF-GSN-016, SF4).
+#[test]
+fn af_gsn_016_names_the_linked_file_its_module_is_in() {
+    let mut core = linked_case_read();
+    let named: Vec<Vec<(String, ArgumentValue)>> = core
+        .problems()
+        .expect("open")
+        .problems
+        .into_iter()
+        .filter(|problem| problem.code == "AF-GSN-016")
+        .map(|problem| {
+            problem
+                .arguments
+                .into_iter()
+                .map(|argument| (argument.name, argument.value))
+                .collect()
+        })
+        .collect();
+    let text = |value: &str| ArgumentValue::Text(value.to_owned());
+    let expected = vec![
+        ("module".to_owned(), text("Steering")),
+        ("file".to_owned(), text("linked-steering.sacm.xmi")),
+    ];
+    assert_eq!(named, vec![expected; 4]);
 }

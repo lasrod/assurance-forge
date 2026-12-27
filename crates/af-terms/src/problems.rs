@@ -290,13 +290,14 @@ pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// The numbers of the case's documents, as the names of its artifacts and
-/// resources give them ("Fault injection test report FIT-07"), each as a
+/// resources, not those of a pattern's copy in it (TP14), give them ("Fault injection test report FIT-07"), each as a
 /// statement's run reads it. A word no document is named with, "SHA-256",
 /// is an acronym to be defined.
 fn document_numbers(document: &Document) -> HashSet<&str> {
     document
         .elements()
         .filter(|element| matches!(element.kind(), SacmKind::Artifact | SacmKind::Resource))
+        .filter(|element| crate::scope::pattern_package_of(document, *element).is_none())
         .filter_map(|element| element.name())
         .filter_map(|name| text::value_text(document, name))
         .flat_map(|name| {

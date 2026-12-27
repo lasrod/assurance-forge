@@ -877,3 +877,78 @@ fn ca3_a_chain_of_strategies_brings_each_ones_argument_to_the_row() {
         .collect();
     assert_eq!(acps, [("ACP1", "I1", vec!["Sn4"])]);
 }
+
+/// However long a chain of challenges is, its counter evidence is of the
+/// claim it leads to (#1772).
+#[test]
+fn ca2_counter_evidence_far_down_a_chain_of_challenges_is_of_its_claim() {
+    let at = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1""#;
+    let mut chain = String::new();
+    for n in 1..=20 {
+        let target = if n == 1 {
+            "AE1".to_owned()
+        } else {
+            format!("KC{}", n - 1)
+        };
+        chain.push_str(&format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CC{n}"><name content="" /></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="KC{n}" source="CC{n}" target="{target}" isCounter="true"/>"#
+        ));
+    }
+    let document = changed(at, &format!("{chain}{at}"));
+    let drawn = view(&document, "en");
+    let rows = claims(&document, &drawn, "en");
+    let g2 = rows
+        .iter()
+        .find(|claim| claim.node.identifier == "G2")
+        .unwrap_or_else(|| panic!("G2's row"));
+    for n in 1..=20 {
+        assert!(
+            g2.evidence
+                .iter()
+                .any(|piece| piece.evidence.id == format!("CC{n}")),
+            "CC{n} is left out"
+        );
+    }
+    assert!(rows.iter().all(|claim| !claim.of_relationship));
+}
+
+/// A chain of thousands of challenges, in a file made so, does not hold up
+/// the register: each is gone through once (#1681, #1772). Gone through
+/// once for each piece, it takes minutes.
+#[test]
+fn ca2_a_chain_of_thousands_of_challenges_does_not_hold_up_the_register() {
+    const LINKS: usize = 8_000;
+    let document = sample();
+    let mut drawn = view(&document, "en");
+    let solution = drawn
+        .nodes
+        .iter()
+        .find(|node| node.kind == af_gsn::view::NodeKind::Solution && node.away.is_none())
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: a Solution"));
+    // Last first, so that no answer is at hand for the first asked.
+    for n in (1..=LINKS).rev() {
+        let mut node = solution.clone();
+        node.id = format!("CC{n}");
+        drawn.nodes.push(node);
+        drawn.edges.push(af_gsn::view::Edge {
+            from: format!("CC{n}"),
+            to: if n == 1 {
+                "AE1".to_owned()
+            } else {
+                format!("KC{}", n - 1)
+            },
+            to_relationship: true,
+            kind: af_gsn::view::EdgeKind::Challenge,
+            relationship: format!("KC{n}"),
+            multiplicity: None,
+            defeated: false,
+        });
+    }
+    let started = std::time::Instant::now();
+    let rows = claims(&document, &drawn, "en");
+    let took = started.elapsed();
+    let g2 = rows.iter().find(|claim| claim.node.identifier == "G2");
+    assert!(g2.is_some_and(|claim| claim.evidence.len() > LINKS));
+    assert!(took.as_secs() < 15, "it took {took:?}");
+}

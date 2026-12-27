@@ -694,6 +694,81 @@ fn a_cited_line_to_an_away_context_is_drawn_neutral_from_the_conclusion() {
     );
 }
 
+/// A cited line is drawn neutral (E9), so it carries no assurance claim
+/// point (E11, AF-VIEW-012) and reaches nothing (R11), left as read or not.
+#[test]
+fn a_cited_line_left_as_read_carries_no_claim_point_and_reaches_nothing() {
+    let added = |cited: &str| {
+        opened_changed(
+            "gsn-metamodel-attributes.xmi",
+            r#"    <argumentElement xsi:type="gsn_:AwayAssumption" xmi:id="AA1""#,
+            &format!(
+                "    <argumentElement xsi:type=\"sacm:ArtifactReference\" xmi:id=\"X1\"><name content=\"X1\"/></argumentElement>\n    <argumentElement xsi:type=\"gsn_:InContextOf\" xmi:id=\"x9\" assertionDeclaration=\"asserted\"{cited} source=\"Ch1\" target=\"X1\" metaClaim=\"G2\"><name content=\"x9\"/></argumentElement>\n    <argumentElement xsi:type=\"gsn_:AwayAssumption\" xmi:id=\"AA1\""
+            ),
+        )
+    };
+    let read = |core: &mut Core| {
+        let edges = edges_of(core, "x9");
+        let codes: Vec<String> = core
+            .relationship("x9")
+            .expect("x9 is drawn")
+            .codes
+            .into_iter()
+            .map(|code| code.code)
+            .collect();
+        let points: Vec<String> = core
+            .diagram()
+            .expect("the diagram")
+            .diagram
+            .edges
+            .iter()
+            .filter(|edge| !edge.acps.is_empty())
+            .map(|edge| edge.relationship.clone())
+            .collect();
+        let kind = core.element("X1").expect("X1 is drawn").kind;
+        (edges[0].2.clone(), codes, points, kind)
+    };
+    // Not cited, as E4 and E11 read a line of the argument.
+    let (kind, codes, points, reached) = read(&mut added(""));
+    assert_eq!(kind, "InContextOf");
+    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(points, ["x9"]);
+    assert_eq!(reached, NodeKind::Context);
+    // Cited.
+    let (kind, codes, points, reached) = read(&mut added(r#" isCitation="true""#));
+    assert_eq!(kind, "Neutral");
+    assert!(codes.contains(&"AF-VIEW-012".to_owned()), "{codes:?}");
+    assert!(points.is_empty(), "{points:?}");
+    assert_eq!(reached, NodeKind::Neutral);
+}
+
+/// R19: an away goal repeats the undeveloped mark of the goal it cites, and
+/// R29's of support by contract, where the cited goal's is a GSN attribute.
+#[test]
+fn an_away_goal_repeats_the_marks_its_goals_gsn_attributes_give() {
+    let marked = |attribute: &str| {
+        let core = opened_changed(
+            "gsn-metamodel-attributes.xmi",
+            r#"    <argumentElement xsi:type="gsn_:AwayAssumption" xmi:id="AA1""#,
+            &format!(
+                "    <argumentElement xsi:type=\"gsn_:AwayGoal\" xmi:id=\"AG1\" assertionDeclaration=\"asserted\" isCitation=\"true\" citedElement=\"G9\"><name content=\"AG1\"/></argumentElement>\n    <argumentElement xsi:type=\"sacm:ArgumentPackage\" xmi:id=\"m2\"><name content=\"Column\"/><argumentElement xsi:type=\"gsn_:Goal\" xmi:id=\"G9\" assertionDeclaration=\"asserted\"{attribute}><name content=\"G9\"/></argumentElement></argumentElement>\n    <argumentElement xsi:type=\"gsn_:AwayAssumption\" xmi:id=\"AA1\""
+            ),
+        );
+        let marks = |id: &str| {
+            let node = core
+                .element(id)
+                .unwrap_or_else(|| panic!("{id} is not drawn"));
+            assert_eq!(node.kind, NodeKind::Goal, "{id}: {:?}", node.codes);
+            (node.undeveloped, node.supported_by_contract)
+        };
+        assert_eq!(marks("AG1"), marks("G9"), "{attribute}");
+        marks("AG1")
+    };
+    assert_eq!(marked(""), (false, false));
+    assert_eq!(marked(r#" undeveloped="true""#), (true, false));
+    assert_eq!(marked(r#" toBeSupportedByContract="true""#), (false, true));
+}
+
 /// #1027 (1): a line left as read, in GSN's direction, with two sources has
 /// two conclusions. Its details tell both as targets, as SACM would name a
 /// conclusion, and the premise alone as its source: never the second

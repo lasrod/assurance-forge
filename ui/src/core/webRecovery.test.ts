@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createWebRecovery, type HandedReport, type RecoveryCore, type RecoveryStore } from './webRecovery';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createWebRecovery, indexedDbRecovery, type HandedReport, type RecoveryCore, type RecoveryStore } from './webRecovery';
 
 /** Where the map keeps a report: by its case's name and file digest, as the browser's store does. */
 const at = (name: string, caseDigest: string | null) => `${name}|${caseDigest ?? ''}`;
@@ -8,7 +8,7 @@ const at = (name: string, caseDigest: string | null) => `${name}|${caseDigest ??
 function memory() {
   const copies = new Map<string, string>();
   const reports = new Map<string, HandedReport>();
-  const aside: { name: string; copy: string; at: number; earlier: boolean }[] = [];
+  const aside: { name: string; copy: string; at: number; earlier?: boolean }[] = [];
   const store: RecoveryStore = {
     getReport: async (name, caseDigest) => reports.get(at(name, caseDigest)),
     putReport: async (name, report) => void reports.set(at(name, report.caseDigest), report),
@@ -20,9 +20,16 @@ function memory() {
       return undefined;
     },
     get: async (name) => copies.get(name),
-    put: async (name, copy) => void copies.set(name, copy),
-    delete: async (name) => void copies.delete(name),
+    put: async (name, copy, own, at) => {
+      const there = copies.get(name);
+      copies.set(name, copy);
+      if (there === undefined || there === own) return null;
+      aside.push({ name, copy: there, at, earlier: true });
+      return at;
+    },
+    delete: async (name, only) => void (copies.get(name) === only && copies.delete(name)),
     setAside: async (name, copy, at, earlier) => {
+      if (copies.get(name) !== copy) return null;
       aside.push({ name, copy, at, earlier });
       copies.delete(name);
       return at;
@@ -30,13 +37,13 @@ function memory() {
     // Its time names each here.
     earlier: async (name) =>
       aside
-        .filter((each) => each.name === name && each.earlier)
+        .filter((each) => each.name === name && each.earlier !== false)
         .sort((a, b) => b.at - a.at)
-        .map(({ at, copy }) => ({ key: at, copy })),
+        .map(({ at, copy, earlier }) => ({ key: at, copy, unmarked: earlier === undefined })),
     passOver: async (key) => void (aside.find((each) => each.at === key)!.earlier = false),
     deleteAside: async (key) => void aside.splice(aside.findIndex((each) => each.at === key), 1),
-    putBack: async (name, copy, key) => {
-      if (copies.has(name)) throw new Error('one is there');
+    putBack: async (name, copy, key, own) => {
+      if (copies.has(name) && copies.get(name) !== own) throw new Error('one is there');
       copies.set(name, copy);
       await store.deleteAside(key);
     },
@@ -495,10 +502,422 @@ describe('the browser recovery copies', () => {
     copies.set('a.sacm', 'from a later version');
     store.setAside = async () => Promise.reject(new Error('blocked'));
     const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
-    expect(await recovery.found('a.sacm')).toEqual({ result: 'unreadable', code: 'AF-RECOVER-002' });
+    // Not said to be set aside: it is where it was.
+    expect(await recovery.found('a.sacm')).toEqual({ result: 'unreadable', code: 'AF-RECOVER-010' });
     expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'skipped' });
     await recovery.giveUp();
     expect(copies.get('a.sacm')).toBe('from a later version');
+  });
+
+  it('keeps new changes once a copy that cannot be read is set aside after all, and says while it is not (#1783)', async () => {
+    const { copies, aside, store } = memory();
+    copies.set('a.sacm', 'broken');
+    const { put } = store;
+    store.setAside = async () => Promise.reject(new Error('blocked'));
+    store.put = async () => Promise.reject(new Error('blocked'));
+    const recovery = createWebRecovery(fakeCore({ revision: 2, modified: true }).core, store, () => 7);
+    await recovery.found('a.sacm');
+    expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'refused', code: 'AF-RECOVER-004' });
+    expect(copies.get('a.sacm')).toBe('broken');
+    store.put = put;
+    expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'setAside' });
+    expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 2');
+    expect(aside).toMatchObject([{ copy: 'broken' }]);
+  });
+
+  it('says a discard that failed, and does not offer the copy again until the file is next opened (#1783)', async () => {
+    const { aside, copies, store } = memory();
+    aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+    store.deleteAside = async () => Promise.reject(new Error('blocked'));
+    const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+    await recovery.found('a.sacm');
+    await recovery.next?.();
+    await expect(recovery.discard()).rejects.toThrow('blocked');
+    expect(await recovery.next?.()).toBeNull();
+    await recovery.found('a.sacm');
+    expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+    // The file's own, too.
+    copies.set('a.sacm', 'ok crashed');
+    store.delete = async () => Promise.reject(new Error('blocked'));
+    await recovery.found('a.sacm');
+    await expect(recovery.discard()).rejects.toThrow('blocked');
+  });
+
+  describe('a copy another tab writes meanwhile (#1783)', () => {
+    it('is not deleted as the one read before it is set aside', async () => {
+      const { copies, aside, store } = memory();
+      copies.set('a.sacm', 'broken');
+      const { setAside } = store;
+      store.setAside = async (...given) => {
+        store.setAside = setAside;
+        copies.set('a.sacm', 'ok another tab’s');
+        return setAside(...given);
+      };
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+      expect(await recovery.found('a.sacm')).toMatchObject({ result: 'found' });
+      expect(copies.get('a.sacm')).toBe('ok another tab’s');
+      expect(aside).toEqual([]);
+    });
+
+    it('is set aside, not written over, where the one there could not be read at first', async () => {
+      const { copies, aside, store } = memory();
+      copies.set('a.sacm', 'ok crashed');
+      const { get, put } = store;
+      let fails = 2;
+      store.get = async (name) => {
+        fails -= 1;
+        if (fails >= 0) throw new Error('unknown error');
+        return get(name);
+      };
+      store.put = async (...given) => {
+        copies.set('a.sacm', 'ok another tab’s');
+        return put(...given);
+      };
+      const recovery = createWebRecovery(fakeCore({ revision: 2, modified: true }).core, store, () => 7);
+      await recovery.found('a.sacm');
+      expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'setAside' });
+      expect(aside).toMatchObject([{ copy: 'ok another tab’s' }]);
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 2');
+    });
+
+    it('stays when the one offered is discarded', async () => {
+      const { copies, store } = memory();
+      copies.set('a.sacm', 'ok crashed');
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+      await recovery.found('a.sacm');
+      copies.set('a.sacm', 'ok another tab’s');
+      await recovery.discard();
+      expect(copies.get('a.sacm')).toBe('ok another tab’s');
+    });
+
+    it('is not taken for the session’s where a copy restored cannot be put back', async () => {
+      const { copies, aside, store } = memory();
+      aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+      const state = { revision: 1, modified: true };
+      const recovery = createWebRecovery(fakeCore(state).core, store, () => 7);
+      await recovery.found('a.sacm');
+      await recovery.next?.();
+      copies.set('a.sacm', 'ok another tab’s');
+      await recovery.restore();
+      // Neither removed by a save or a close, nor written over by a keep.
+      await recovery.saved('a.sacm', true);
+      expect(copies.get('a.sacm')).toBe('ok another tab’s');
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'setAside' });
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 1');
+      expect(aside.map((each) => each.copy)).toEqual(['ok older', 'ok another tab’s']);
+    });
+  });
+
+  describe('the place under the file’s name is the session’s only for what it wrote there itself (#1783)', () => {
+    const OTHER = 'ok another tab’s';
+    /** The store, a core as `state` has it, and the file `a.sacm` opened with `there` under its name. */
+    async function opened(state: Parameters<typeof fakeCore>[0], there?: string) {
+      const memo = memory();
+      if (there !== undefined) memo.copies.set('a.sacm', there);
+      const { core } = fakeCore(state);
+      const recovery = createWebRecovery(core, memo.store, () => 7);
+      await recovery.found('a.sacm');
+      return { ...memo, core, recovery };
+    }
+    /** Holds the next call of `method`, until released; `fails`: it fails then. */
+    function hold(store: RecoveryStore, method: 'setAside' | 'putBack' | 'put' | 'earlier', fails = false) {
+      const real = store[method] as (...given: unknown[]) => Promise<unknown>;
+      let release: () => void = () => undefined;
+      let begin: () => void = () => undefined;
+      const begun = new Promise<void>((resolve) => (begin = resolve));
+      const until = new Promise<void>((resolve) => (release = resolve));
+      Object.assign(store, {
+        [method]: async (...given: unknown[]) => {
+          Object.assign(store, { [method]: real });
+          begin();
+          await until;
+          if (fails) throw new Error('blocked');
+          return real(...given);
+        },
+      });
+      return { begun, release };
+    }
+
+    it('the keep that follows a Discard leaves another tab’s copy', async () => {
+      const { copies, recovery } = await opened({ revision: 1, modified: false }, 'ok crashed');
+      copies.set('a.sacm', OTHER);
+      await recovery.discard();
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'skipped' });
+      await recovery.saved('a.sacm');
+      await recovery.giveUp();
+      expect(copies.get('a.sacm')).toBe(OTHER);
+    });
+
+    it('a file closed unchanged leaves the copy another tab wrote since', async () => {
+      const { copies, recovery } = await opened({ revision: 1, modified: false });
+      copies.set('a.sacm', OTHER);
+      await recovery.giveUp();
+      expect(copies.get('a.sacm')).toBe(OTHER);
+    });
+
+    for (const [how, does] of [
+      ['a save', (recovery: ReturnType<typeof createWebRecovery>) => recovery.saved('a.sacm', true)],
+      ['a close', (recovery: ReturnType<typeof createWebRecovery>) => recovery.giveUp()],
+    ] as const) {
+      it(`${how} after a restore leaves another tab’s copy`, async () => {
+        const { copies, recovery } = await opened({ revision: 1, modified: false }, 'ok crashed');
+        copies.set('a.sacm', OTHER);
+        await recovery.restore();
+        await does(recovery);
+        expect(copies.get('a.sacm')).toBe(OTHER);
+      });
+
+      it(`${how} after changes were kept leaves the copy another tab wrote over them`, async () => {
+        const { copies, recovery } = await opened({ revision: 1, modified: true });
+        await recovery.keep('a.sacm', 1);
+        copies.set('a.sacm', OTHER);
+        await does(recovery);
+        expect(copies.get('a.sacm')).toBe(OTHER);
+      });
+
+      it(`${how} removes the session’s own copy, restored or kept, after a reload too`, async () => {
+        const { copies, core, store, recovery } = await opened({ revision: 1, modified: true });
+        await recovery.keep('a.sacm', 1);
+        // The page loaded again, the copy found and restored.
+        const again = createWebRecovery(core, store, () => 8);
+        expect(await again.found('a.sacm')).toMatchObject({ result: 'found' });
+        await again.restore();
+        await does(again);
+        expect(copies.size).toBe(0);
+        await again.found('a.sacm');
+        await again.keep('a.sacm', 1);
+        await again.keep('a.sacm', 1);
+        await does(again);
+        expect(copies.size).toBe(0);
+      });
+    }
+
+    it('nothing unsaved any more removes the session’s own copy', async () => {
+      const state = { revision: 1, modified: false };
+      const { copies, recovery } = await opened(state, 'ok crashed');
+      await recovery.restore();
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'removed' });
+      expect(copies.size).toBe(0);
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'skipped' });
+    });
+
+    it('a write sets another tab’s copy aside, whole, and says so', async () => {
+      const { copies, aside, recovery } = await opened({ revision: 1, modified: true });
+      await recovery.keep('a.sacm', 1);
+      expect(aside).toEqual([]);
+      copies.set('a.sacm', OTHER);
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'setAside' });
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 1');
+      expect(aside).toEqual([{ name: 'a.sacm', copy: OTHER, at: 7, earlier: true }]);
+      expect(await recovery.next?.()).toBeNull();
+    });
+
+    it('a close while changes are being written removes them', async () => {
+      const { copies, store, recovery } = await opened({ revision: 1, modified: true });
+      const { begun, release } = hold(store, 'put');
+      const keeping = recovery.keep('a.sacm', 1);
+      await begun;
+      const closing = recovery.giveUp();
+      release();
+      await Promise.all([keeping, closing]);
+      expect(copies.size).toBe(0);
+    });
+
+    it('a close while a copy that cannot be read is set aside leaves what is there by then', async () => {
+      const { copies, store, core } = await opened({ revision: 1, modified: false });
+      copies.set('a.sacm', 'broken');
+      const { begun, release } = hold(store, 'setAside');
+      const recovery = createWebRecovery(core, store);
+      const looking = recovery.found('a.sacm');
+      await begun;
+      copies.set('a.sacm', OTHER);
+      const closing = recovery.giveUp();
+      release();
+      await Promise.all([looking, closing]);
+      expect(copies.get('a.sacm')).toBe(OTHER);
+    });
+
+    for (const fails of [true, false]) {
+      it(`a close while a copy restored is put back ${fails ? 'leaves another tab’s, and that one aside' : 'removes it, as it is the session’s'}`, async () => {
+        const { copies, aside, store, recovery } = await opened({ revision: 1, modified: true });
+        aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+        await recovery.next?.();
+        const { begun, release } = hold(store, 'putBack');
+        const restoring = recovery.restore();
+        await begun;
+        if (fails) copies.set('a.sacm', OTHER);
+        const closing = recovery.giveUp();
+        release();
+        await Promise.all([restoring, closing]);
+        expect(copies.get('a.sacm')).toBe(fails ? OTHER : undefined);
+        expect(aside).toHaveLength(fails ? 1 : 0);
+      });
+    }
+
+    it('nothing is kept while an earlier copy is looked for, and none over the one offered', async () => {
+      const { copies, aside, store, recovery } = await opened({ revision: 1, modified: true });
+      aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+      const { begun, release } = hold(store, 'earlier');
+      const next = recovery.next?.();
+      await begun;
+      const keeping = recovery.keep('a.sacm', 1);
+      release();
+      expect(await next).toMatchObject({ result: 'found' });
+      expect(await keeping).toEqual({ result: 'skipped' });
+      expect(copies.size).toBe(0);
+      await recovery.restore();
+      expect(copies.get('a.sacm')).toBe('ok older');
+      expect(aside).toEqual([]);
+    });
+
+    it('one restored takes the place of what the session kept before it was offered', async () => {
+      const { copies, aside, recovery } = await opened({ revision: 1, modified: true });
+      await recovery.keep('a.sacm', 1);
+      aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+      await recovery.next?.();
+      await recovery.restore();
+      expect(copies.get('a.sacm')).toBe('ok older');
+      expect(aside).toEqual([]);
+    });
+  });
+
+  for (const [what, does] of [
+    ['a save', (recovery: ReturnType<typeof createWebRecovery>) => recovery.saved('a.sacm', true)],
+    ['a keep', (recovery: ReturnType<typeof createWebRecovery>) => recovery.keep('a.sacm', 2)],
+  ] as const) {
+    it(`${what} that waited for a look does nothing to another file opened by the same name (#1783)`, async () => {
+      const { copies, store } = memory();
+      const { get } = store;
+      let failed: () => void = () => undefined;
+      const once = new Promise<void>((resolve) => (failed = resolve));
+      store.get = async () => {
+        store.get = get;
+        failed();
+        throw new Error('unknown error');
+      };
+      const state = { revision: 2, modified: true };
+      const recovery = createWebRecovery(fakeCore(state).core, store, () => 7);
+      const looking = recovery.found('a.sacm');
+      await once;
+      const waiting = does(recovery);
+      await recovery.giveUp();
+      expect(await recovery.found('a.sacm')).toBeNull();
+      state.revision = 9;
+      expect(await recovery.keep('a.sacm', 9)).toEqual({ result: 'kept' });
+      state.revision = 2;
+      await Promise.all([looking, waiting]);
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 9');
+    });
+  }
+
+  it('a core that fails reading a copy leaves it where it is, and what waited for the look fails with it (#1783)', async () => {
+    const { copies, aside, store } = memory();
+    copies.set('a.sacm', 'ok crashed');
+    const { core } = fakeCore({ revision: 2, modified: true });
+    aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+    const { readRecovery } = core;
+    for (const answers of [() => { throw new Error('unreachable'); }, () => 'no JSON']) {
+      core.readRecovery = answers;
+      const recovery = createWebRecovery(core, store, () => 7);
+      const looking = recovery.found('a.sacm');
+      const keeping = recovery.keep('a.sacm', 2);
+      const saving = recovery.saved('a.sacm', true);
+      for (const each of await Promise.allSettled([looking, keeping, saving])) expect(each.status).toBe('rejected');
+      expect(await recovery.next?.()).toBeNull();
+      await recovery.giveUp();
+      expect(copies.get('a.sacm')).toBe('ok crashed');
+    }
+    // A keep asked after it sets the copy aside, to be offered at the next open.
+    const recovery = createWebRecovery(core, store, () => 7);
+    await recovery.found('a.sacm').catch(() => null);
+    expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'setAside' });
+    expect(aside).toMatchObject([{ copy: 'ok older' }, { copy: 'ok crashed', earlier: true }]);
+    core.readRecovery = readRecovery;
+  });
+
+  it('a copy the core cannot judge, the file being closed by then, is left as it is', async () => {
+    const { copies, aside, store } = memory();
+    const { core } = fakeCore({ revision: 1, modified: false });
+    core.readRecovery = () => JSON.stringify({ result: 'unreadable', code: 'AF-RECOVER-001' });
+    const recovery = createWebRecovery(core, store);
+    copies.set('a.sacm', 'ok crashed');
+    aside.push({ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+    expect(await recovery.found('a.sacm')).toBeNull();
+    expect(await recovery.next?.()).toBeNull();
+    expect(copies.get('a.sacm')).toBe('ok crashed');
+    expect(aside).toEqual([{ name: 'a.sacm', copy: 'ok older', at: 1, earlier: true }]);
+  });
+
+  it('a copy that restores nothing and cannot be deleted is not offered again in the same opening', async () => {
+    const { aside, store } = memory();
+    aside.push({ name: 'a.sacm', copy: 'ok same', at: 2, earlier: true }, { name: 'a.sacm', copy: 'ok older', at: 1, earlier: true });
+    store.deleteAside = async () => Promise.reject(new Error('blocked'));
+    const { core } = fakeCore({ revision: 1, modified: false });
+    const tried: string[] = [];
+    core.restore = (bytes) => {
+      tried.push(new TextDecoder().decode(bytes));
+      return JSON.stringify({ result: 'unchanged' });
+    };
+    const recovery = createWebRecovery(core, store);
+    await recovery.found('a.sacm');
+    while (tried.length < 5 && (await recovery.next?.())) await recovery.restore();
+    expect(tried).toEqual(['ok same', 'ok older']);
+  });
+
+  it('writes nothing over a copy still being looked for (#1783)', async () => {
+    const { copies, store } = memory();
+    copies.set('a.sacm', 'ok crashed');
+    const { get } = store;
+    let failed: () => void = () => undefined;
+    const once = new Promise<void>((resolve) => (failed = resolve));
+    store.get = async () => {
+      store.get = get;
+      failed();
+      throw new Error('unknown error');
+    };
+    const recovery = createWebRecovery(fakeCore({ revision: 2, modified: true }).core, store);
+    const looking = recovery.found('a.sacm');
+    await once;
+    const keeping = recovery.keep('a.sacm', 2);
+    expect(await looking).toMatchObject({ result: 'found' });
+    expect(await keeping).toEqual({ result: 'skipped' });
+    expect(copies.get('a.sacm')).toBe('ok crashed');
+  });
+
+  it('a save answered once another file is open writes nothing of it under the name before (#1783)', async () => {
+    const { copies, store } = memory();
+    const { get } = store;
+    let failed: () => void = () => undefined;
+    const once = new Promise<void>((resolve) => (failed = resolve));
+    store.get = async () => {
+      store.get = get;
+      failed();
+      throw new Error('unknown error');
+    };
+    const recovery = createWebRecovery(fakeCore({ revision: 2, modified: true }).core, store);
+    const looking = recovery.found('a.sacm');
+    await once;
+    const saving = recovery.saved('a.sacm');
+    await recovery.giveUp();
+    await recovery.found('b.sacm');
+    await looking;
+    await saving;
+    expect(copies.has('a.sacm')).toBe(false);
+    expect(await recovery.keep('b.sacm', 2)).toEqual({ result: 'kept' });
+    await recovery.giveUp();
+    expect(copies.has('b.sacm')).toBe(false);
+  });
+
+  it('offers a copy a version before 0.8.0 set aside, where it can be read, and says nothing of one that cannot (#1783)', async () => {
+    const { aside, store } = memory();
+    aside.push({ name: 'a.sacm', copy: 'ok older', at: 1 }, { name: 'a.sacm', copy: 'broken', at: 2 }, { name: 'a.sacm', copy: 'later', at: 3 });
+    const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+    await recovery.found('a.sacm');
+    expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+    await recovery.discard();
+    expect(await recovery.next?.()).toBeNull();
+    // The one a later version may read is looked at again then.
+    expect(aside).toEqual([{ name: 'a.sacm', copy: 'broken', at: 2, earlier: false }, { name: 'a.sacm', copy: 'later', at: 3 }]);
   });
 
   it('removes a copy that restores nothing', async () => {
@@ -550,6 +969,12 @@ describe('the browser recovery copies', () => {
           throw new Error('unknown error');
         }
         return get(name);
+      };
+      // A write reads what is there first, in its own transaction.
+      const put = kept.store.put;
+      kept.store.put = async (...given) => {
+        await kept.store.get(given[0]);
+        return put(...given);
       };
       return { ...kept, fail };
     }
@@ -777,5 +1202,173 @@ describe('the browser recovery copies', () => {
       state.modified = true;
       expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'refused', code: 'AF-RECOVER-004' });
     });
+  });
+});
+
+/** The part of IndexedDB the copies are kept with: stores in maps, each transaction undone where it is aborted. */
+function fakeIndexedDb() {
+  const stores: Record<string, Map<IDBValidKey, Record<string, unknown>>> = { copies: new Map(), 'set-aside': new Map() };
+  const used: string[] = [];
+  let next = 1;
+  /** Thrown by the next call of the method named. */
+  const fails = { method: '' };
+  const transaction = () => {
+    const before = Object.fromEntries(Object.entries(stores).map(([name, held]) => [name, new Map(held)]));
+    const events: Record<string, (() => void) | undefined> = {};
+    let waiting = 0;
+    let over = false;
+    const end = (event: string) => {
+      if (over) return;
+      over = true;
+      if (event === 'onabort') Object.assign(stores, before);
+      events[event]?.();
+    };
+    // Committed once nothing more is asked of it.
+    const idle = () => setTimeout(() => waiting === 0 && end('oncomplete'));
+    const answered = (made: { result?: unknown; onsuccess?: () => void }, result: () => unknown) => {
+      waiting += 1;
+      setTimeout(() => {
+        made.result = result();
+        made.onsuccess?.();
+        waiting -= 1;
+        idle();
+      });
+      return made;
+    };
+    const objectStore = (name: string) => {
+      const held = () => stores[name]!;
+      const call = (method: string, result: () => unknown) => {
+        used.push(method);
+        if (fails.method === method) {
+          fails.method = '';
+          throw new Error(`${method} failed`);
+        }
+        return answered({}, result);
+      };
+      const keyOf = (value: Record<string, unknown>, key?: IDBValidKey) => key ?? (name === 'copies' ? (value.name as string) : next++);
+      const write = (value: Record<string, unknown>, at: IDBValidKey) => {
+        held().set(at, value);
+        return at;
+      };
+      return {
+        get: (key: IDBValidKey) => call('get', () => held().get(key)),
+        getAll: () => call('getAll', () => [...held().values()]),
+        getAllKeys: () => call('getAllKeys', () => [...held().keys()]),
+        put: (value: Record<string, unknown>, key?: IDBValidKey) => call('put', () => write(value, keyOf(value, key))),
+        // Refused, and the transaction undone, where the key is taken.
+        add: (value: Record<string, unknown>) => {
+          const at = keyOf(value);
+          if (!held().has(at)) return call('add', () => write(value, at));
+          const made: { error?: unknown; onerror?: () => void } = { error: new Error('ConstraintError') };
+          waiting += 1;
+          setTimeout(() => {
+            made.onerror?.();
+            end('onabort');
+          });
+          return made;
+        },
+        delete: (key: IDBValidKey) => call('delete', () => void held().delete(key)),
+        openCursor: () => {
+          const entries = [...held()];
+          const made: { result?: unknown; onsuccess?: () => void } = {};
+          const step = (at: number): unknown => {
+            const entry = entries[at];
+            return entry ? { primaryKey: entry[0], value: entry[1], continue: () => void answered(made, () => step(at + 1)) } : null;
+          };
+          used.push('openCursor');
+          return answered(made, () => step(0));
+        },
+      };
+    };
+    return Object.assign(events, { objectStore, abort: () => end('onabort'), error: null });
+  };
+  const open = () => {
+    const made: { result?: unknown; onsuccess?: () => void } = {};
+    setTimeout(() => {
+      made.result = { transaction, close: () => undefined };
+      made.onsuccess?.();
+    });
+    return made;
+  };
+  return { stores, used, fails, indexedDB: { open } };
+}
+
+describe('the copies in the browser’s store (#1783)', () => {
+  let db: ReturnType<typeof fakeIndexedDb>;
+  beforeEach(() => {
+    db = fakeIndexedDb();
+    vi.stubGlobal('indexedDB', db.indexedDB);
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const setAsideNow = () => [...db.stores['set-aside']!];
+  it('are set aside or deleted only as they were read', async () => {
+    db.stores.copies!.set('a.sacm', { name: 'a.sacm', copy: 'newer' });
+    expect(await indexedDbRecovery.setAside('a.sacm', 'read before', 7, true)).toBeNull();
+    await indexedDbRecovery.delete('a.sacm', 'read before');
+    expect(await indexedDbRecovery.get('a.sacm')).toBe('newer');
+    expect(setAsideNow()).toEqual([]);
+    expect(await indexedDbRecovery.setAside('a.sacm', 'newer', 7, true)).toBe(1);
+    expect(setAsideNow()).toEqual([[1, { name: 'a.sacm', copy: 'newer', setAsideAt: 7, earlier: true }]]);
+    expect(await indexedDbRecovery.get('a.sacm')).toBeUndefined();
+    db.stores.copies!.set('a.sacm', { name: 'a.sacm', copy: 'newest' });
+    await indexedDbRecovery.delete('a.sacm', 'newest');
+    expect(await indexedDbRecovery.get('a.sacm')).toBeUndefined();
+  });
+
+  it('are written over only where they are the session’s, and set aside in the same step where not', async () => {
+    expect(await indexedDbRecovery.put('a.sacm', 'one', null, 7)).toBeNull();
+    expect(await indexedDbRecovery.put('a.sacm', 'two', 'one', 7)).toBeNull();
+    expect(setAsideNow()).toEqual([]);
+    const key = await indexedDbRecovery.put('a.sacm', 'three', 'one', 8);
+    expect(setAsideNow()).toEqual([[key, { name: 'a.sacm', copy: 'two', setAsideAt: 8, earlier: true }]]);
+    expect(await indexedDbRecovery.get('a.sacm')).toBe('three');
+    db.fails.method = 'put';
+    await expect(indexedDbRecovery.put('a.sacm', 'four', null, 9)).rejects.toThrow('put failed');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await indexedDbRecovery.get('a.sacm')).toBe('three');
+    expect(setAsideNow()).toHaveLength(1);
+  });
+
+  it('are put back only where nothing but the session’s is', async () => {
+    db.stores['set-aside']!.set(5, { name: 'a.sacm', copy: 'older', setAsideAt: 5, earlier: true });
+    db.stores.copies!.set('a.sacm', { name: 'a.sacm', copy: 'another’s' });
+    await expect(indexedDbRecovery.putBack('a.sacm', 'older', 5, null)).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await indexedDbRecovery.get('a.sacm')).toBe('another’s');
+    expect(setAsideNow()).toHaveLength(1);
+    await indexedDbRecovery.putBack('a.sacm', 'older', 5, 'another’s');
+    expect(await indexedDbRecovery.get('a.sacm')).toBe('older');
+    expect(setAsideNow()).toEqual([]);
+  });
+
+  it('are listed though a record among them is none, and a listing that fails is answered', async () => {
+    const held = db.stores['set-aside']! as Map<IDBValidKey, unknown>;
+    held.set(1, null);
+    held.set(2, { name: 'a.sacm', copy: 'good', setAsideAt: 2, earlier: true });
+    held.set(3, { name: 'a.sacm', setAsideAt: 3, earlier: true });
+    expect(await indexedDbRecovery.earlier('a.sacm')).toEqual([{ key: 2, copy: 'good', unmarked: false }]);
+    held.set(4, Object.defineProperty({ copy: 'x' }, 'name', { get: () => { throw new Error('malformed'); } }));
+    await expect(indexedDbRecovery.earlier('a.sacm')).rejects.toThrow('malformed');
+  });
+
+  it('are listed one after another, never all read at once, those of older versions too', async () => {
+    for (const [at, name, earlier] of [[1, 'a.sacm', true], [2, 'b.sacm', true], [3, 'a.sacm', undefined], [4, 'a.sacm', false]] as const) {
+      db.stores['set-aside']!.set(at, { name, copy: `copy ${at}`, setAsideAt: at, ...(earlier === undefined ? {} : { earlier }) });
+    }
+    expect(await indexedDbRecovery.earlier('a.sacm')).toEqual([
+      { key: 3, copy: 'copy 3', unmarked: true },
+      { key: 1, copy: 'copy 1', unmarked: false },
+    ]);
+    expect(db.used).not.toContain('getAll');
+  });
+
+  it('are left as they were where a step fails after another was made', async () => {
+    db.stores.copies!.set('a.sacm', { name: 'a.sacm', copy: 'broken' });
+    db.fails.method = 'delete';
+    await expect(indexedDbRecovery.setAside('a.sacm', 'broken', 7, true)).rejects.toThrow('delete failed');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await indexedDbRecovery.get('a.sacm')).toBe('broken');
+    expect(db.stores['set-aside']!.size).toBe(0);
   });
 });

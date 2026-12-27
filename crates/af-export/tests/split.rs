@@ -635,6 +635,77 @@ fn a_challenge_of_a_relationship_is_drawn_with_it_wherever_its_challenger_is() {
     }
 }
 
+/// A counter goal with an argument of its own that challenges lines of two
+/// fragments is drawn whole with the first, its argument under it, and where it
+/// is repeated its decorator names that fragment: never bare, as if it were
+/// undeveloped (#1773).
+#[test]
+fn a_challenger_repeated_in_another_fragment_says_where_its_argument_is() {
+    let sample = view_of("assurance-forge-example.sacm.xmi", "en");
+    let goal = sample
+        .nodes
+        .iter()
+        .find(|node| node.kind == af_gsn::view::NodeKind::Goal)
+        .expect("setup");
+    let node = |id: &str| af_gsn::view::Node {
+        id: id.to_owned(),
+        identifier: id.to_owned(),
+        away: None,
+        ..goal.clone()
+    };
+    let edge =
+        |relationship: &str, from: &str, to: &str, kind, to_relationship| af_gsn::view::Edge {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            to_relationship,
+            kind,
+            relationship: relationship.to_owned(),
+            multiplicity: None,
+            defeated: false,
+        };
+    use af_gsn::view::EdgeKind::{Challenge, SupportedBy};
+    // G1 over G2 and G3, each over a goal; Gc, over G6, challenges the line
+    // under G2 first and then the line under G3.
+    let view = View {
+        nodes: ["G1", "G2", "G3", "G4", "G5", "Gc", "G6"]
+            .map(node)
+            .to_vec(),
+        edges: vec![
+            edge("r1", "G1", "G2", SupportedBy, false),
+            edge("r2", "G1", "G3", SupportedBy, false),
+            edge("r3", "G2", "G4", SupportedBy, false),
+            edge("r4", "G3", "G5", SupportedBy, false),
+            edge("r5", "Gc", "G6", SupportedBy, false),
+            edge("c1", "Gc", "r3", Challenge, true),
+            edge("c2", "Gc", "r4", Challenge, true),
+        ],
+        ..sample.clone()
+    };
+    let laid = holds("synthetic", &view, &["G2", "G3"]);
+    let has = |n: usize, id: &str| laid[n].0.view.nodes.iter().any(|node| node.id == id);
+    assert!(has(1, "Gc") && has(1, "G6"), "whole with the first");
+    assert!(!laid[1].0.copies.contains(&"Gc".to_owned()));
+    assert!(laid[2].0.copies.contains(&"Gc".to_owned()) && !has(2, "G6"));
+    let marks = drawn_marks(&laid[2].1);
+    assert!(
+        marks.contains(&("Gc".to_owned(), false, name(1))),
+        "{marks:?}"
+    );
+
+    // Challenging the goals themselves: G3, drawn beside it as a copy, has its
+    // argument in another fragment.
+    let mut view = view;
+    view.edges.retain(|edge| edge.kind == SupportedBy);
+    view.edges.push(edge("c1", "Gc", "G4", Challenge, false));
+    view.edges.push(edge("c2", "Gc", "G3", Challenge, false));
+    let laid = holds("synthetic", &view, &["G2", "G3"]);
+    let marks = drawn_marks(&laid[1].1);
+    assert!(
+        marks.contains(&("G3".to_owned(), false, name(2))),
+        "{marks:?}"
+    );
+}
+
 #[test]
 fn where_a_loop_of_support_starts_the_tree_is_not_cut_at_though_supported() {
     // G1 and G2 support each other and nothing else does: the tree starts

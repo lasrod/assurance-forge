@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { DiagramData, DiagramNode, Edge, Row, TreeElement } from './data';
 import { AfDiagram, chosenTheme, define, fontsOf, isFontFile, outlinePlace, stacks, TAG } from './element';
@@ -292,7 +292,7 @@ describe('two viewers on one page (DX12)', () => {
     // Only a node shown is marked; the titles are not headings, so the page's outline stays its own.
     expect(two.querySelectorAll('.afv-highlight')).toHaveLength(1);
     expect(one.querySelectorAll('.afv-highlight')).toHaveLength(0);
-    expect(two.querySelectorAll('h1, h2')).toHaveLength(0);
+    expect(two.querySelectorAll('h1, h2, h3')).toHaveLength(0);
     // The parts a page styles.
     expect([...two.querySelectorAll('[part]')].map((element) => element.getAttribute('part'))).toEqual(['toolbar', 'diagram', 'details', 'outline']);
     // The reader's choice is told; the page's is not.
@@ -313,6 +313,173 @@ describe('two viewers on one page (DX12)', () => {
     expect(one.childElementCount + two.childElementCount).toBe(0);
     one.remove();
     two.remove();
+  });
+});
+
+describe('what the page changes leaves what the reader chose (#1773)', () => {
+  const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+  const box = (host: HTMLElement) => host.querySelector('.afv-stage svg')?.getAttribute('viewBox');
+  const selected = (host: HTMLElement) => host.querySelector('[aria-selected=true]')?.getAttribute('data-node') ?? null;
+  const mounted = (data: DiagramData, options: Parameters<typeof mount>[3] = {}) => {
+    const host = document.createElement('div');
+    document.body.replaceChildren(host);
+    return { host, viewer: mount(host, data, pageFor(document), { elementId: null, headings: false, ...options }) };
+  };
+
+  it('the view, the rows collapsed and the details closed stay as a new choice draws it again', async () => {
+    const { host, viewer } = mounted(diagram());
+    host.querySelector<HTMLElement>('[role=treeitem][data-node="2"]')!.click();
+    await frame();
+    // The reader collapses S1, over the node selected, pans away and closes the details.
+    host.querySelector<HTMLElement>('[data-node="1"] .afv-row-toggle')!.click();
+    host.querySelector<HTMLElement>('.afv-close')!.click();
+    host.querySelector<HTMLElement>('.afv-stage')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    const before = box(host);
+    viewer.update({ highlight: ['G1'] });
+    await frame();
+    expect(box(host)).toBe(before);
+    expect(selected(host)).toBe('2');
+    expect(host.querySelector('[role=treeitem][data-node="1"]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector<HTMLElement>('.afv-details')!.hidden).toBe(true);
+    // The keys are on a row that shows.
+    expect(host.querySelector('[role=treeitem][tabindex="0"]')?.getAttribute('data-node')).toBe('1');
+    viewer.destroy();
+  });
+
+  it('a node chosen as the page draws the view again still comes into view', async () => {
+    const { host, viewer } = mounted(diagram(), { onSelect: () => viewer.update({ highlight: ['G1'] }) });
+    const stage = host.querySelector<HTMLElement>('.afv-stage')!;
+    for (let i = 0; i < 30; i += 1) stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    const away = box(host);
+    host.querySelector<HTMLElement>('[role=treeitem][data-node="1"]')!.click();
+    await frame();
+    expect(selected(host)).toBe('1');
+    expect(box(host)).not.toBe(away);
+    // The keys stay in the Navigator, on the row chosen.
+    expect((document.activeElement as HTMLElement).dataset.node).toBe('1');
+    viewer.destroy();
+  });
+
+  it('a node hidden by a subset and shown again has its details open, and its rows as they were', () => {
+    const { host, viewer } = mounted(diagram());
+    host.querySelector<HTMLElement>('[role=treeitem][data-node="1"]')!.click();
+    host.querySelector<HTMLElement>('[data-node="1"] .afv-row-toggle')!.click();
+    const navigator = host.querySelector<HTMLElement>('.afv-navigator')!;
+    navigator.scrollTop = 40;
+    viewer.update({ show: ['G1'] });
+    expect(host.querySelector<HTMLElement>('.afv-details')!.hidden).toBe(true);
+    viewer.update({ show: null });
+    expect(selected(host)).toBe('1');
+    expect(host.querySelector<HTMLElement>('.afv-details')!.hidden).toBe(false);
+    expect(host.querySelector('[role=treeitem][data-node="1"]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector<HTMLElement>('.afv-navigator')!.scrollTop).toBe(40);
+    viewer.destroy();
+  });
+
+  it('a drawing still fitted is fitted after it', async () => {
+    const { host, viewer } = mounted(diagram());
+    const before = box(host);
+    viewer.update({ highlight: ['G1'] });
+    await frame();
+    expect(box(host)).toBe(before);
+    viewer.destroy();
+  });
+
+  it('a node selected with the view is selected in the new view', () => {
+    const module = (id: string, identifier: string) => ({ id, identifier, name: null });
+    const { drawing, nodes, outline, edges } = diagram();
+    const other = nodes.map((each) => ({ ...each, id: `m-${each.id}`, identifier: `M${each.identifier}` }));
+    const data = { ...diagram(), modules: [{ module: module('m1', 'M1'), title: 'M1', drawing, nodes: other, outline, edges }] } as unknown as DiagramData;
+    const { host, viewer } = mounted(data);
+    viewer.update({ view: 'M1', selected: 'MS1' });
+    expect(selected(host)).toBe('1');
+    expect(host.querySelector('.afv-details')?.textContent).toContain('MS1');
+    viewer.destroy();
+  });
+
+  it('keeps the page’s own state of its history as the address changes', () => {
+    const { host, viewer } = mounted(diagram(), { elementId: 'case' });
+    window.history.replaceState({ router: 7 }, '', window.location.pathname);
+    host.querySelector<HTMLElement>('[role=treeitem][data-node="1"]')!.click();
+    expect(window.location.hash).toBe('#case.S1');
+    expect(window.history.state).toEqual({ router: 7 });
+    viewer.destroy();
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  it('a node’s move is dropped for a newer selection’s, and once the viewer is gone', () => {
+    const waiting = new Map<number, FrameRequestCallback>();
+    let count = 0;
+    const own = Object.create(window, {
+      requestAnimationFrame: { value: (then: FrameRequestCallback) => (waiting.set((count += 1), then), count) },
+      cancelAnimationFrame: { value: (frame: number) => waiting.delete(frame) },
+      history: { value: window.history },
+      location: { value: window.location },
+      addEventListener: { value: window.addEventListener.bind(window) },
+      removeEventListener: { value: window.removeEventListener.bind(window) },
+    }) as Window;
+    const host = document.createElement('div');
+    document.body.replaceChildren(host);
+    const viewer = mount(host, diagram(), { ...pageFor(document), window: own }, { elementId: null });
+    viewer.update({ selected: 'G1' });
+    viewer.update({ selected: 'G2' });
+    expect(waiting.size).toBe(1);
+    viewer.destroy();
+    expect(waiting.size).toBe(0);
+  });
+
+  it('a term pressed again closes its definition, and no title of the kit is a heading', () => {
+    const data = diagram();
+    data.nodes[0] = { ...data.nodes[0], statement: 'The speed is safe', terms: [{ term: 0, start: 4, end: 9, area: [12, 12, 20, 10] }] } as DiagramNode;
+    const { host, viewer } = mounted({ ...data, glossary: [{ value: 'speed', definition: 'How fast' }] } as unknown as DiagramData);
+    const press = () => {
+      const target = host.querySelector('.afv-hit-term')!;
+      for (const type of ['pointerdown', 'pointerup']) target.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, button: 0, pointerId: 1, clientX: 5, clientY: 5 }));
+    };
+    const tip = host.querySelector<HTMLElement>('.afv-tip')!;
+    press();
+    expect(tip.hidden).toBe(false);
+    expect(selected(host)).toBe('0');
+    press();
+    expect(tip.hidden).toBe(true);
+    press();
+    expect(tip.hidden).toBe(false);
+    expect(host.querySelector('.afv-glossary-title')?.tagName).toBe('P');
+    expect(host.querySelectorAll('h1, h2, h3')).toHaveLength(0);
+    viewer.destroy();
+  });
+
+  it('an attribute changed leaves a node a link selected, and a node set before its view is selected in it', async () => {
+    const { drawing, nodes, outline, edges } = diagram();
+    const other = nodes.map((each) => ({ ...each, id: `m-${each.id}`, identifier: `M${each.identifier}` }));
+    const data = { ...diagram(), modules: [{ module: { id: 'm1', identifier: 'M1', name: null }, title: 'M1', drawing, nodes: other, outline, edges }] };
+    const fetched = globalThis.fetch;
+    globalThis.fetch = ((address: URL | string) => Promise.resolve(new Response(String(address).endsWith('.css') ? '' : JSON.stringify(data)))) as typeof fetch;
+    window.history.replaceState(null, '', `${window.location.pathname}#case.G2`);
+    const element = document.createElement(TAG) as AfDiagram;
+    try {
+      element.setAttribute('src', 'case.diagram.json');
+      document.body.replaceChildren(element);
+      const host = element.shadowRoot!.firstElementChild as HTMLElement;
+      await vi.waitFor(() => expect(selected(host)).toBe('2'));
+      element.setAttribute('highlight', 'G1');
+      await vi.waitFor(() => expect(host.querySelectorAll('.afv-highlight')).toHaveLength(1));
+      expect(selected(host)).toBe('2');
+      element.selected = 'MS1';
+      element.setAttribute('view', 'M1');
+      await vi.waitFor(() => expect(selected(host)).toBe('1'));
+      expect(host.querySelector('.afv-details')?.textContent).toContain('MS1');
+      // Asked for again after another view, though the attribute held it all along.
+      element.removeAttribute('view');
+      await vi.waitFor(() => expect(selected(host)).toBe(null));
+      element.selected = 'MS1';
+      element.setAttribute('view', 'M1');
+      await vi.waitFor(() => expect(selected(host)).toBe('1'));
+    } finally {
+      element.remove();
+      globalThis.fetch = fetched;
+      window.history.replaceState(null, '', window.location.pathname);
+    }
   });
 });
 

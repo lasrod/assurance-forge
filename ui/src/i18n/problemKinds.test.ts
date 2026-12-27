@@ -14,8 +14,8 @@ const PROBLEM_CODE = /"(AF-(?:GSN|REG|LANG|GLOS|VIEW)-\d+|AF-REVIEW-1\d\d|SACM-[
 const meanings = readFileSync(new URL('../../../crates/af-agent/src/meanings.rs', import.meta.url), 'utf8');
 const MEANT = [...new Set([...meanings.matchAll(PROBLEM_CODE)].map((match) => match[1]))];
 
-/** A form of a code's words, not a code: its variants (one element or many, a line, a branch). */
-const VARIANT = /-(self|many|line|challenge|none|end|id|branch|agent)$/;
+/** A form of a code's words, not a code: its variants (one element or many, a line, a branch, a linked file). */
+const VARIANT = /-(self|many|line|challenge|none|end|id|branch|agent|file)$/;
 const WORDED = Object.keys(PROBLEM_WORDS.en).filter((key) => !VARIANT.test(key));
 
 const catalogue: { prechecks: { id: string; display_name: string; related_guideline_ids: string[] }[] } = JSON.parse(

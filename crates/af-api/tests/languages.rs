@@ -1713,4 +1713,11 @@ fn issue_1776_a_proposal_gives_a_new_statement_in_every_language() {
         .expect("the goal");
     assert_eq!(made.statement_texts, texts(&both, Some(0)));
     assert_eq!(made.statement.as_deref(), Some(both[0].1));
+    // In the other language, the text shown is that language's (#1779).
+    core.read_in(JA);
+    let made = core
+        .element(&proposal.changes[0].created[0])
+        .expect("the goal");
+    assert_eq!(made.statement_texts, texts(&both, Some(1)));
+    assert_eq!(made.statement.as_deref(), Some(both[1].1));
 }

@@ -1287,6 +1287,11 @@ fn not_published(
     document: &Document,
     away: &crate::view::Away,
 ) -> bool {
+    // One of a linked file is that file's to publish: the view, which has
+    // both files, says it (SF4).
+    if away.file.is_some() {
+        return away.unpublished.is_some();
+    }
     !public.get(away.cites.as_str()).copied().unwrap_or(false)
         && interfaced.holds(document, &away.cites)
 }
@@ -1320,14 +1325,17 @@ pub fn unpublished(document: &Document, view: &View) -> Vec<String> {
 /// The module identifier (MX5) of the module whose interfaces do not
 /// publish what an AF-GSN-016 finding's away element cites: the nearest
 /// argument package holding it that an interface implements, which may
-/// hold the cited element's own package (§1:4.6.5). The problem's
-/// `module`.
+/// hold the cited element's own package (§1:4.6.5), in the linked file for
+/// one read through to it. The problem's `module`.
 pub fn unpublished_module(document: &Document, view: &View, finding: &Finding) -> Option<String> {
     let away = finding
         .nodes
         .first()
         .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
         .and_then(|node| node.away.as_ref())?;
+    if away.file.is_some() {
+        return away.unpublished.clone();
+    }
     let module = crate::interfaces::Interfaced::of(document).module(document, &away.cites)?;
     crate::view::module_identifier(document, &module)
 }
