@@ -127,8 +127,11 @@ pub(crate) fn retake(open: &mut Open) {
 /// file. Whether the linked files changed by it.
 fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) -> bool {
     let changed = open.linked.rename(documents);
-    open.review
-        .rename_linked(documents, |case| linked::follows(case, documents));
+    open.review.rename_linked(
+        documents,
+        |case| linked::follows(case, documents),
+        |part| !linked::from_any_folder(part),
+    );
     open.review.set_linked(open.linked.digests());
     changed
 }
@@ -243,6 +246,17 @@ impl Core {
     pub fn relink_blocked(&self, documents: &[contract::Relinked]) -> Option<String> {
         let open = self.open.as_ref()?;
         relink_blocked(open.session.document(), &relinked_of(documents))
+    }
+
+    /// The document part of each file the case open names by an `href`, in
+    /// the order first written, each once: of every end, proxy and
+    /// expression, as [`crate::href_documents`] reads them of what a save
+    /// writes.
+    pub fn cited_documents(&self) -> Vec<String> {
+        self.open
+            .as_ref()
+            .map(|open| linked::parts_in(open.case().document()))
+            .unwrap_or_default()
     }
 
     /// The document part of each file named by what is kept beside the case

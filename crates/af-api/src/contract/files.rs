@@ -281,6 +281,7 @@ pub enum SaveResult {
     /// being saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
     /// the case cites by a relative `href` is not there to be named from the
     /// new folder (`AF-SAVE-008`), cannot be named from it (`AF-SAVE-009`),
+    /// is reached through a link to another computer (`AF-SAVE-017`),
     /// is the file chosen (`AF-SAVE-010`), a proposal is open
     /// (`AF-SAVE-011`), the file chosen is a link to one in another folder
     /// (`AF-SAVE-016`), or a proxy or an expression, which no edit
@@ -371,7 +372,10 @@ pub enum FoundRecovery {
     /// a moment (`AF-RECOVER-007`), left in place to be offered again (I5);
     /// not known to be all, as where they are could not be listed
     /// (`AF-RECOVER-010`); of another window or tab at work, whose it is
-    /// (`AF-RECOVER-011`, #1828); `AF-RECOVER-001` when nothing is open.
+    /// (`AF-RECOVER-011`, #1828); `AF-RECOVER-001` when nothing is open. On the
+    /// desktop also what is beside the file behind a link to another computer,
+    /// which is not followed, and so not used: its copies (`AF-RECOVER-013`),
+    /// or its review's report (`AF-REPORT-020`), each said once.
     Unreadable { code: String },
 }
 
@@ -398,7 +402,9 @@ pub enum KeepResult {
     /// Nothing was done: the document is no longer at the revision asked
     /// for, or a copy found on open is still to be decided (R5).
     Skipped,
-    /// No copy could be written (`AF-RECOVER-004`, R8), or the core made
+    /// No copy could be written (`AF-RECOVER-004`, R8), or its folder beside
+    /// the file is behind a link to another computer, which is not followed
+    /// (`AF-RECOVER-013`, the desktop's alone), or the core made
     /// none.
     Refused { code: String },
 }

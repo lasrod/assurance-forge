@@ -20,6 +20,15 @@ describe('the status line', () => {
     expect(words.text).not.toContain('AF-REVIEW-001');
   });
 
+  it('says why the file chosen for a report or an export is not written over, wherever it was chosen (#1823)', () => {
+    for (const kind of ['reviewSaveRefused', 'findingsExportRefused', 'cseExportRefused', 'svgExportRefused']) {
+      const words = statusWords({ kind, code: 'AF-REPORT-018' } as DocumentState, t, 'en');
+      expect(words.text, kind).toContain('That is the open file, or a case file it links to');
+      const changed = statusWords({ kind, code: 'AF-SAVE-006' } as DocumentState, t, 'en');
+      expect(changed.text, kind).toContain('The case changed meanwhile. Try again.');
+    }
+  });
+
   it('says which proposal was not rejected with the one it is built on, and why (#1799)', () => {
     const rejected: DocumentState = { kind: 'proposalRejected', ids: ['P1', 'P3'], refused: [{ id: 'P2', code: 'AF-REVIEW-015' }] };
     const words = statusWords(rejected, t, 'en');

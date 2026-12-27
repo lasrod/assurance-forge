@@ -221,6 +221,14 @@ are only in the recovery copy is an unsaved review.
   the same way, never said to be set aside (#1748). This session's copy is kept
   beside it (I3), so the session is not left unprotected; until #1828 it was
   not, which AF-RECOVER-009 said.
+  The folder of the copies, or a copy, may be a link: one on this computer is
+  followed, and is not removed with the folder's last copy; one to another
+  computer is not followed. The copies behind it are not used, which is said
+  once as the file opens (AF-RECOVER-013), and where it is the folder, none is
+  kept, which is said as any copy not kept is (R8). The lock is beside the copy
+  where that is found, so a copy behind such a link has none, and nothing is
+  made, taken or removed there. A copy or a report is found again before each
+  further try to write it, and is left where that leads elsewhere by then.
   A Save As… to another file lets go of it: it stays beside its own file
   for that file's next open, and the new file's copy is kept as any is. The
   copies belong to the file they are beside: after a Save As… to another

@@ -352,7 +352,7 @@ fn issue_1828_a_copy_about_to_be_written_is_another_windows() {
     let copy = folder.join("recovery.json");
     let bytes = std::fs::read(&copy).unwrap_or_default();
     assert!(std::fs::remove_file(&copy).is_ok());
-    let lock = crate::copy_lock::ask(&copy);
+    let lock = crate::copy_lock::ask(&af_files::paths::System, &copy);
     assert!(matches!(lock, crate::copy_lock::Asked::Ours(_)));
     let mut desktop = opened(&file);
     let writes = desktop.hold(&copy) == crate::copies::Whose::Theirs;

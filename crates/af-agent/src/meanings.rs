@@ -293,6 +293,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows.",
     ),
     (
+        "AF-REVIEW-077",
+        "The proposal (the first argument) cites a file (the second) that had no name from the folder the case was saved to. It is stale, and is not made again: ask the user to reject it, and propose the change again, citing the file as the case names it now.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),
@@ -566,6 +570,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-017",
         "The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….",
     ),
+    (
+        "AF-REPORT-018",
+        "The file for the review's report is the case, or a case file it links to, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved. Ask the user to choose another name with Save Review As…. An export the user makes is refused so too.",
+    ),
+    (
+        "AF-REPORT-020",
+        "The review's report beside the case is behind a link to another computer, which Assurance Forge does not follow, so nothing was read or written there and the review is still not saved. The files the answer names were written; save_state says what is still not saved. Ask the user to choose where to save the review with Save Review As….",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),
@@ -584,16 +596,16 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ("AF-SAVE-005", "The system refused to write the file."),
     (
         "AF-SAVE-006",
-        "The case changed while it was being saved, so it was not saved: save again.",
+        "The case changed while it was being saved, so it was not saved: save again. An export is refused so too once the case it was made of has changed.",
     ),
     // A save to another folder (modular-files plan SF8), in the desktop.
     (
         "AF-SAVE-008",
-        "The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, so the reference cannot be rewritten to name it from the new folder. Nothing was written.",
+        "The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, or cannot be read, so the reference cannot be rewritten to name it from the new folder. Nothing was written.",
     ),
     (
         "AF-SAVE-009",
-        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive). Nothing was written.",
+        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive, or a reference Assurance Forge does not read as a path). Nothing was written.",
     ),
     (
         "AF-SAVE-010",
@@ -610,6 +622,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-SAVE-016",
         "The case was not saved: the file chosen is a link to one in another folder, where the relative references the case cites other files by would name other files. Nothing was written: choose the file itself.",
+    ),
+    (
+        "AF-SAVE-017",
+        "The case was not saved to another folder: a file it cites by a relative reference is reached through a link to another computer, which Assurance Forge does not follow. Nothing was written. The user can replace the link with a copy of the file or folder, or save in the case's own folder.",
     ),
     // GSN Metamodel files, opened read-only (GSN Metamodel files plan, GF-1).
     (

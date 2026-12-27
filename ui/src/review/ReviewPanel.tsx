@@ -2201,8 +2201,8 @@ function ProposalDetail({
       )}
       {stale && (
         <p className="af-finding-stale" data-testid="review-proposal-stale">
-          {/* A linked file read otherwise is said alone: the case did not change (SF6). */}
-          {proposal.held?.code !== 'AF-REVIEW-044' && t('proposalStaleText')}
+          {/* A linked file read otherwise, or with no name from here, is said alone: the case did not change (SF6, SF8). */}
+          {staleTag(proposal) === 'proposalStaleTag' && t('proposalStaleText')}
           {proposalHeldWords(proposal, t, words.termName) && (
             <>
               {' '}

@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use af_api::contract::OpenResult;
 use serde::{Deserialize, Serialize};
 
+use crate::named::words;
+
 /// How many files the list keeps.
 pub const LIMIT: usize = 10;
 
@@ -67,10 +69,11 @@ impl RecentFiles {
     pub fn record_counts(&mut self, path: &Path, nodes: u32, edges: u32, now: u64) {
         let path = known_path(path);
         let id = path.display().to_string();
-        // A file is listed once, whichever spelling of its path it was opened
-        // by now or was kept under before.
-        self.files
-            .retain(|file| file.id != id && known_path(Path::new(&file.id)) != path);
+        // A file is listed once, whichever spelling of its path it is opened
+        // by: an id is a path resolved when the file was opened. The system is
+        // asked nothing of the others, which may be anywhere.
+        let this = words(&path);
+        self.files.retain(|file| words(Path::new(&file.id)) != this);
         self.files.insert(
             0,
             RecentFile {
@@ -122,7 +125,7 @@ pub(crate) fn known_path(path: &Path) -> PathBuf {
 
 /// Windows resolves a path to its verbatim form (`\\?\C:\…`), which no one
 /// types and the list shows: a drive or network path is given back without it.
-fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+pub(crate) fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
     let Some(text) = path.to_str() else {
         return path;
     };
@@ -211,6 +214,36 @@ mod tests {
         let id = &recent.files()[0].id;
         assert!(!id.starts_with(r"\\?\"), "{id}");
         assert!(id.ends_with("Case.xmi"), "{id}");
+        if let Some(parent) = directory.parent() {
+            let _ = std::fs::remove_dir_all(parent);
+        }
+    }
+
+    /// The others on the list are not looked for: one whose path has come to
+    /// lead to the file opened, by a link put there since, stays listed.
+    #[test]
+    fn the_others_on_the_list_are_not_looked_for() {
+        let store = store("others");
+        let Some(directory) = store.parent() else {
+            return;
+        };
+        let there = directory.join("there");
+        let gone = directory.join("gone");
+        for folder in [&there, &gone] {
+            assert!(std::fs::create_dir_all(folder).is_ok(), "setup");
+            assert!(std::fs::write(folder.join("Case.xmi"), b"").is_ok());
+        }
+        let mut recent = RecentFiles::default();
+        recent.record(&gone.join("Case.xmi"), &opened(8), 1);
+        assert!(std::fs::remove_dir_all(&gone).is_ok(), "setup");
+        if !crate::tests::named::link_folder(&there, &gone) {
+            return;
+        }
+        recent.record(&there.join("Case.xmi"), &opened(8), 2);
+        assert_eq!(recent.files().len(), 2, "{:?}", recent.files());
+        recent.record(&there.join("Case.xmi"), &opened(8), 3);
+        assert_eq!(recent.files().len(), 2, "{:?}", recent.files());
+        let _ = std::fs::remove_dir(&gone).or_else(|_| std::fs::remove_file(&gone));
         if let Some(parent) = directory.parent() {
             let _ = std::fs::remove_dir_all(parent);
         }

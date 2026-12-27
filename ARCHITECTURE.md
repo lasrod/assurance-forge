@@ -123,7 +123,7 @@ a shell too: the agent's, with no interface.
 | [`af-wasm`](docs/architecture/crates.md#af-wasm) | The browser shell: `af-api` as WebAssembly |
 | [`af-export-wasm`](docs/architecture/crates.md#af-export-wasm) | The browser's export, loaded when first used |
 | [`af-mcp`](docs/architecture/crates.md#af-mcp) | The MCP server the user's agent launches |
-| [`af-files`](docs/architecture/crates.md#af-files) | A file written whole or not at all |
+| [`af-files`](docs/architecture/crates.md#af-files) | A file written whole or not at all, and where a path leads |
 | [`af-connect`](docs/architecture/crates.md#af-connect) | The user's AI tools set up to start af-mcp |
 | [`af-window`](docs/architecture/crates.md#af-window) | The window both desktop programs open, and what it may reach |
 | [`af-connect-app`](docs/architecture/crates.md#af-connect-app) | Assurance Forge Connect: the AI tools set up for a user of the web application |

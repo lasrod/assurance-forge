@@ -57,7 +57,7 @@ others (#1123).
 
 - **Cause:** the rule was written where the first need was, and each new path
   had to remember it.
-- **Changed:** every path goes through `crates/af-mcp/src/paths.rs`. The tests in
+- **Changed:** every path goes through `crates/af-files/src/paths.rs`. The tests in
   `crates/af-mcp/tests/paths.rs` and `cited_file.rs` try links on opening,
   saving and reading a cited file.
 
@@ -92,3 +92,28 @@ application.
 address that looked like one of the project's pages (#1741). It now opens those
 of its own list. What a script in the page could still do is in
 [the threat model](threat-model.md#b3-the-system-webview-and-the-native-boundary), NB5.
+
+### 27 December 2026: before release 0.9.0
+
+Read side by side: the lookups on another computer (GHSA-8pc4-5vmj-c8c6), the
+agents' permissions and sessions (#1737, #1761, #1815), the command that Connect
+shows (#1819), the downloads without a checksum (#1726) and the release that did
+not wait for its checks (#1758).
+
+**One rule, kept in some places and not in others**, again. af-mcp checked each
+link before it followed it, and the desktop did not. When the desktop was given
+the same walk, the recovery copies, the report, the pattern library, the recent
+files and af-mcp's own two listings were each found to look at the disk without it,
+one after another.
+
+- **Cause:** the check was a function that each place had to call, and a call to
+  the file system beside it looked like any other. A test with a stand-in for
+  the disk does not see such a call either.
+- **Changed:** every direct call to the file system in `af-files`, `af-mcp` and
+  `af-desktop` was gone through, by its author and by a reviewer told to prove the
+  list wrong, who found two more. Listing a folder is now one of the questions
+  the stand-in sees. Nothing in CI fails when a new direct call is written.
+
+**A check that lets through what it does not know**, again: two ways of writing a
+path were taken for one on this computer. A path is now taken apart into the forms
+known, and any other is refused.

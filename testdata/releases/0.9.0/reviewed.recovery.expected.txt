@@ -1,0 +1,48 @@
+en G1 Goal G1 Some("G1") Some("The braking function is acceptably safe.") in Some("pkg_prechecks") []
+en S1 Strategy S1 Some("S1") Some("Argument over each hazard.") in Some("pkg_prechecks") []
+en G2 Goal G2 Some("G2") Some("Loss of braking is mitigated.") in Some("pkg_prechecks") []
+en G4 Goal G4 Some("G4") Some("Stated by an agent.") in Some("pkg_prechecks") []
+en G3 Goal G3 Some("G3") Some("Unintended braking is mitigated.") in Some("pkg_prechecks") []
+en G5 Goal G5 Some("G5") Some("The driver is warned.") in Some("pkg_prechecks") ["undeveloped"]
+en Sn1 Solution Sn1 Some("Sn1") Some("See validation report VR-04, section 6.3, table 12.") in Some("pkg_prechecks") []
+en Sn2 Solution Sn2 Some("Sn2") Some("See validation report.") in Some("pkg_prechecks") []
+en Sn3 Solution Sn3 Some("Sn3") Some("See braking verification page in Confluence.") in Some("pkg_prechecks") []
+en Sn4 Solution Sn4 Some("Sn4") Some("Archived snapshot of Confluence page CP-118, version 17, captured 2026-03-11.") in Some("pkg_prechecks") []
+en Sn5 Solution Sn5 Some("Sn5") Some("Engineering judgement") in Some("pkg_prechecks") []
+en Sn6 Solution Sn6 Some("Sn6") Some("Brake test summary TSR-11, rev D, test id BT-7.") in Some("pkg_prechecks") []
+en claim_1 Goal G6 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_prechecks") []
+en G1 -> S1 SupportedBy by I1 None
+en S1 -> G2 SupportedBy by I1 None
+en S1 -> G3 SupportedBy by I1 None
+en S1 -> G5 SupportedBy by I1 None
+en G2 -> G4 SupportedBy by I2 None
+en G4 -> Sn1 SupportedBy by AE1 None
+en G4 -> Sn2 SupportedBy by AE1 None
+en G4 -> Sn3 SupportedBy by AE1 None
+en G4 -> Sn4 SupportedBy by AE1 None
+en G4 -> Sn5 SupportedBy by AE1 None
+en G4 -> Sn6 SupportedBy by AE1 None
+ja G1 Goal G1 Some("G1") Some("The braking function is acceptably safe.") in Some("pkg_prechecks") []
+ja S1 Strategy S1 Some("S1") Some("Argument over each hazard.") in Some("pkg_prechecks") []
+ja G2 Goal G2 Some("G2") Some("Loss of braking is mitigated.") in Some("pkg_prechecks") []
+ja G4 Goal G4 Some("G4") Some("Stated by an agent.") in Some("pkg_prechecks") []
+ja G3 Goal G3 Some("G3") Some("Unintended braking is mitigated.") in Some("pkg_prechecks") []
+ja G5 Goal G5 Some("G5") Some("The driver is warned.") in Some("pkg_prechecks") ["undeveloped"]
+ja Sn1 Solution Sn1 Some("Sn1") Some("See validation report VR-04, section 6.3, table 12.") in Some("pkg_prechecks") []
+ja Sn2 Solution Sn2 Some("Sn2") Some("See validation report.") in Some("pkg_prechecks") []
+ja Sn3 Solution Sn3 Some("Sn3") Some("See braking verification page in Confluence.") in Some("pkg_prechecks") []
+ja Sn4 Solution Sn4 Some("Sn4") Some("Archived snapshot of Confluence page CP-118, version 17, captured 2026-03-11.") in Some("pkg_prechecks") []
+ja Sn5 Solution Sn5 Some("Sn5") Some("Engineering judgement") in Some("pkg_prechecks") []
+ja Sn6 Solution Sn6 Some("Sn6") Some("ブレーキ試験サマリー") in Some("pkg_prechecks") []
+ja claim_1 Goal G6 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_prechecks") []
+ja G1 -> S1 SupportedBy by I1 None
+ja S1 -> G2 SupportedBy by I1 None
+ja S1 -> G3 SupportedBy by I1 None
+ja S1 -> G5 SupportedBy by I1 None
+ja G2 -> G4 SupportedBy by I2 None
+ja G4 -> Sn1 SupportedBy by AE1 None
+ja G4 -> Sn2 SupportedBy by AE1 None
+ja G4 -> Sn3 SupportedBy by AE1 None
+ja G4 -> Sn4 SupportedBy by AE1 None
+ja G4 -> Sn5 SupportedBy by AE1 None
+ja G4 -> Sn6 SupportedBy by AE1 None

@@ -92,6 +92,7 @@ own rule.
 | AF-SAVE-014 | Save on accept (RR12 in `ARCHITECTURE.md`) found no file to save the case to, where File ▸ Save would ask (S6): a new case or a dropped file; a recovery copy restored over a file changed (R6) is AF-SAVE-004. The desktop's code; the accept stays made |
 | AF-SAVE-015 | The file is there and could not be read, so it is not known whether it changed on disk (S5): not written over. Save As… replaces it. The desktop's code (#1746) |
 | AF-SAVE-016 | The file chosen is a link to one in another folder, and the case has relative references, which would name other files there (S4). The desktop's code (#1795) |
+| AF-SAVE-017 | A file the case cites is reached through a link to another computer, which is not followed: not saved to another folder ([module files plan](modular-files.md) SF8, #1823). The desktop's code |
 
 ## The pieces
 

@@ -10,6 +10,10 @@
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
 
+#[cfg(windows)]
+#[path = "../../af-files/tests/common/real_links.rs"]
+mod real_links;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -385,11 +389,16 @@ fn a_link_that_stays_inside_is_followed() {
 /// and no host has an address there, so a look would wait for its
 /// connection to time out. Each link is to a host of its own: the system
 /// remembers for a while a host that did not answer, and a second look at
-/// it would fail at once, followed or not.
+/// it would fail at once, followed or not. In CI alone (`real_links`);
+/// `src/tests/away.rs` tries it everywhere.
 #[cfg(windows)]
 #[test]
 fn a_link_to_another_computers_share_is_refused_before_it_is_followed() {
     use std::os::windows::fs::{symlink_dir, symlink_file};
+    if !real_links::made_here("a_link_to_another_computers_share_is_refused_before_it_is_followed")
+    {
+        return;
+    }
     let scratch = Scratch::new("share-link");
     let share = |host: u8| PathBuf::from(format!(r"\\192.0.2.{host}\share"));
     let evidence = scratch.allowed.join("evidence");

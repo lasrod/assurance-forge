@@ -1068,6 +1068,7 @@ fn a_copy_that_cannot_be_read_is_set_aside_and_said_once() {
     let folder = directory.join("case.sacm.xmi.af");
     assert!(
         recovery::keep_new(
+            &af_files::paths::System,
             &file,
             b"{\"format\":\"assurance-forge-recovery\",\"version\":9}",
             0,
@@ -1721,8 +1722,8 @@ fn issue_1783_a_copy_not_read_goes_only_when_it_is_discarded() {
         format!("{{\"format\":\"assurance-forge-recovery\",\"version\":{version}}}").into_bytes()
     };
     set_aside_after(&file, 1, 100);
-    assert!(recovery::keep_new(&file, &later(98), 0, |_| true).is_ok());
-    assert!(recovery::keep_new(&file, &later(99), 200, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(98), 0, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(99), 200, |_| true).is_ok());
     let unread = |desktop: &mut Desktop, first: bool| {
         let said = if first {
             desktop.recovery_found()
@@ -1763,13 +1764,13 @@ fn issue_1783_a_copy_not_read_goes_only_when_it_is_discarded() {
     assert!(holds(&later(98)));
 
     // The file's own, discarded at once; one larger than is read, too.
-    assert!(recovery::keep_new(&file, &later(97), 0, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(97), 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     unread(&mut desktop, true);
     assert!(desktop.discard_recovery().is_ok());
     assert!(!holds(&later(97)) && holds(&later(98)));
     desktop.close();
-    assert!(recovery::keep_new(&file, b"{}", 0, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"{}", 0, |_| true).is_ok());
     let large = std::fs::OpenOptions::new()
         .write(true)
         .open(folder.join("recovery.json"))
@@ -1790,7 +1791,7 @@ fn issue_1783_a_copy_not_read_and_kept_stays_when_the_next_is_discarded() {
     let (directory, file) = scratch("recovery-unread-kept");
     let folder = directory.join("case.sacm.xmi.af");
     set_aside_after(&file, 1, 100);
-    assert!(recovery::keep_new(&file, b"no copy", 0, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     assert!(matches!(
         desktop.recovery_found(),
@@ -1813,7 +1814,7 @@ fn issue_1783_a_copy_not_read_and_kept_stays_when_the_next_is_discarded() {
 fn issue_1783_new_work_is_not_kept_where_a_copy_not_read_is_left() {
     let (directory, file) = scratch("recovery-unread-not-reused");
     let folder = directory.join("case.sacm.xmi.af");
-    assert!(recovery::keep_new(&file, b"no copy", 0, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     assert!(desktop.recovery_found().is_some());
     let name = all_in(&folder).into_keys().next().unwrap_or_default();
@@ -1844,7 +1845,7 @@ fn issue_1783_new_work_is_not_kept_where_a_copy_not_read_is_left() {
 fn issue_1783_a_copy_not_read_whose_discard_fails_says_so() {
     let (directory, file) = scratch("recovery-unread-discard-fails");
     let folder = directory.join("case.sacm.xmi.af");
-    assert!(recovery::keep_new(&file, b"no copy", 0, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     assert!(desktop.recovery_found().is_some());
     let name = all_in(&folder).into_keys().next().unwrap_or_default();

@@ -1,8 +1,9 @@
 //! The recovery copy beside the open file: found, offered, kept and let go.
 
 use crate::copy_lock::{self, Asked};
-use crate::saving::digest;
-use crate::{Desktop, file_name, recent, recovery};
+use crate::named::Look;
+use crate::saving::{REPORT_ELSEWHERE, digest};
+use crate::{Desktop, file_name, named, recent, recovery};
 use af_api::contract::{EditResult, FoundRecovery, KeepResult, RecoveryCopy};
 use af_files::{Capped, There};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,11 @@ pub(crate) const RECOVER_CHANGED: &str = "AF-RECOVER-012";
 /// refuses: the page asks for the next keep by itself (#1767).
 #[cfg(any(windows, not(test)))]
 pub(crate) const KEEP_WAITS: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// AF-RECOVER-013: the recovery copies beside the file are behind a link to
+/// another computer, which is not followed: those there are not used, and where
+/// it is their folder, none is kept.
+pub(crate) const COPIES_ELSEWHERE: &str = "AF-RECOVER-013";
 
 /// A copy that could not be deleted (#1795).
 pub(crate) struct Unremoved {
@@ -60,26 +66,20 @@ pub(crate) enum Removal {
 /// Deletes the copy at `copy`, with its folder if that is empty then, but
 /// only while it holds what `content` tells: anything else there is another
 /// session's work (#1062), and stays.
-fn delete(copy: &Path, content: u64) -> std::io::Result<Removal> {
-    match recovery::read_earlier(copy) {
+fn delete(look: Look, copy: &Path, content: u64) -> std::io::Result<Removal> {
+    match recovery::read_earlier(look, copy) {
         recovery::Reading::Read(Capped::Bytes(bytes)) if digest(&bytes) == content => {
-            recovery::remove_copy(copy).map(|()| Removal::Gone)
+            recovery::remove_copy(look, copy).map(|()| Removal::Gone)
         }
         recovery::Reading::Read(_) => Ok(Removal::Anothers),
         recovery::Reading::Gone => {
             recovery::remove_folder(copy);
             Ok(Removal::Gone)
         }
-        recovery::Reading::NotRead | recovery::Reading::Unreadable => {
-            Err(std::io::ErrorKind::PermissionDenied.into())
-        }
+        recovery::Reading::NotRead
+        | recovery::Reading::Unreadable
+        | recovery::Reading::Elsewhere => Err(std::io::ErrorKind::PermissionDenied.into()),
     }
-}
-
-/// Whether anything is at `copy`: a window may hold the lock of a copy it
-/// only asks about.
-fn is_there(copy: Option<&Path>) -> bool {
-    copy.is_some_and(|copy| std::fs::symlink_metadata(copy).is_ok())
 }
 
 /// Whose a copy is, by its lock (#1828).
@@ -104,7 +104,7 @@ impl Desktop {
             // Lost, as a network drive does it while the computer sleeps.
             self.locks.swap_remove(at).let_go();
         }
-        match copy_lock::ask(copy) {
+        match copy_lock::ask(self.look, copy) {
             Asked::Ours(lock) => {
                 self.locks.push(lock);
                 Whose::Ours
@@ -139,7 +139,7 @@ impl Desktop {
         if recovery::is_looked_for(copy) && self.hold(copy) == Whose::Theirs {
             return Ok(Removal::Anothers);
         }
-        delete(copy, content)
+        delete(self.look, copy, content)
     }
 
     /// Removes this session's copy of the file at `path`, if it has one
@@ -243,6 +243,8 @@ impl Desktop {
         self.unlisted = false;
         self.at_work = false;
         self.other_said = false;
+        self.elsewhere_unsaid.clear();
+        self.copies_said_elsewhere = false;
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return;
         };
@@ -250,11 +252,11 @@ impl Desktop {
         // was discarded in this run and could not be deleted (#1795).
         self.remove_again();
         // A lock whose copy is gone goes as it is let go of.
-        for copy in recovery::locks_alone(&path) {
-            drop(copy_lock::ask(&copy));
+        for copy in recovery::locks_alone(self.look, &path) {
+            drop(copy_lock::ask(self.look, &copy));
         }
         // Those there and not known are said once those known are answered.
-        let (earlier, all) = recovery::earlier_copies(&path);
+        let (earlier, all) = recovery::earlier_copies(self.look, &path);
         self.unlisted = !all;
         self.earlier = earlier;
         self.earlier
@@ -270,16 +272,17 @@ impl Desktop {
                 #[cfg(test)]
                 crate::saving::between::before_a_try(&copy);
                 if whose == Whose::Theirs {
-                    self.at_work = is_there(Some(&copy));
+                    self.at_work = recovery::is_there(self.look, &copy);
                     return recovery::Reading::Gone;
                 }
-                let there = recovery::find(&path);
+                let there = recovery::find(self.look, &path);
                 if whose == Whose::Ours || there == recovery::Reading::Gone {
                     return there;
                 }
             }
-            recovery::find(&path)
+            recovery::find(self.look, &path)
         });
+        self.say_elsewhere(&path, there == recovery::Reading::Elsewhere);
         // Nor the file's own, given up or discarded: this session's, written
         // over by its keep. One that cannot be read is not known to be that
         // still, and is held as any is (#1116).
@@ -293,7 +296,8 @@ impl Desktop {
             return;
         }
         let (said, bytes) = match there {
-            recovery::Reading::Gone => return,
+            // Said with the report's, once asked for the next.
+            recovery::Reading::Gone | recovery::Reading::Elsewhere => return,
             // There, held by another program for a moment: said, and held as
             // found, so that nothing this session does writes over it or
             // removes it; read when the file is next opened (#1116).
@@ -329,8 +333,8 @@ impl Desktop {
                 // A copy that could not be set aside stays where it is, and
                 // that is said: held as one not read, so that nothing is
                 // written over it (#1748).
-                self.unread =
-                    recovery::set_aside(&path, recent::now()).map(|aside| (aside, content));
+                self.unread = recovery::set_aside(self.look, &path, recent::now())
+                    .map(|aside| (aside, content));
                 if self.unread.is_none() {
                     self.found_unread = true;
                     self.found_said = Some(FoundRecovery::Unreadable {
@@ -341,6 +345,28 @@ impl Desktop {
             }
         }
         self.found_said = Some(said);
+    }
+
+    /// Has it said, once, that the recovery copies or the review's report
+    /// beside the file at `path`, just opened, are behind a link to another
+    /// computer, which is not followed: neither is used there. `copies`:
+    /// the file's own copy is.
+    fn say_elsewhere(&mut self, path: &Path, copies: bool) {
+        if copies || recovery::is_elsewhere(self.look, path) {
+            self.copies_elsewhere();
+        }
+        if self.beside("json").is_some_and(|report| {
+            matches!(self.report_at(&report, false), named::Beside::Elsewhere)
+        }) {
+            self.elsewhere_unsaid.push(REPORT_ELSEWHERE);
+        }
+    }
+
+    fn copies_elsewhere(&mut self) {
+        if !self.copies_said_elsewhere {
+            self.copies_said_elsewhere = true;
+            self.elsewhere_unsaid.push(COPIES_ELSEWHERE);
+        }
     }
 
     /// The open file is given up by the user's choice (Close, opening
@@ -362,6 +388,8 @@ impl Desktop {
         self.unlisted = false;
         self.at_work = false;
         self.other_said = false;
+        self.elsewhere_unsaid.clear();
+        self.copies_said_elsewhere = false;
         self.save_as_only = false;
         self.release();
     }
@@ -410,7 +438,10 @@ impl Desktop {
         // is gone was deleted, by hand or by a program that tidies up perhaps
         // with its lock: what was read of it may be the last of that work, and
         // restoring one another window discarded loses nothing.
-        let refused = match copy.as_deref().map(recovery::read_earlier) {
+        let refused = match copy
+            .as_deref()
+            .map(|copy| recovery::read_earlier(self.look, copy))
+        {
             _ if whose == Some(Whose::Theirs) => Some(RECOVER_CHANGED),
             Some(recovery::Reading::Read(Capped::Bytes(now))) => {
                 (Some(now) != self.found).then_some(RECOVER_CHANGED)
@@ -496,7 +527,9 @@ impl Desktop {
         match self.unread.take() {
             Some((copy, Some(content))) => return self.removed(&copy, content),
             // Known by its name alone, which is new for each set aside.
-            Some((copy, None)) => return recovery::remove_copy(&copy).map(|()| Removal::Gone),
+            Some((copy, None)) => {
+                return recovery::remove_copy(self.look, &copy).map(|()| Removal::Gone);
+            }
             None => {}
         }
         let copy = self.found_copy();
@@ -548,20 +581,30 @@ impl Desktop {
                 None
             };
         }
+        // First, each once: what is beside the file and not used. After a copy
+        // is offered and restored, the next is not asked for.
+        if let Some(code) = self.say_unused() {
+            return Some(code);
+        }
         if !self.beside_earlier() {
             return None;
         }
-        let path = self.file.as_ref()?.path.clone();
         while !self.earlier.is_empty() {
             let aside = self.earlier.remove(0);
             if self.hold(&aside) == Whose::Theirs {
-                self.at_work |= is_there(Some(&aside));
+                // A window may hold the lock of a copy it only asks about.
+                self.at_work |= recovery::is_there(self.look, &aside);
                 continue;
             }
             let mut content = None;
-            let said = match recovery::read_earlier(&aside) {
+            let said = match recovery::read_earlier(self.look, &aside) {
                 // Gone since the file opened: nothing to offer.
                 recovery::Reading::Gone => continue,
+                // A link there leads to another computer: left, and said.
+                recovery::Reading::Elsewhere => {
+                    self.copies_elsewhere();
+                    continue;
+                }
                 // There, but not read just now: said, and left where it is,
                 // offered again when the file is next opened (#1106).
                 recovery::Reading::NotRead => {
@@ -590,13 +633,17 @@ impl Desktop {
             };
             // One that cannot be moved stays where it is, which is said, and
             // said again when the file is next opened (#1748).
-            let moved = recovery::set_aside_unreadable(&path, &aside, recent::now());
+            let moved = recovery::set_aside_unreadable(self.look, &aside, recent::now());
             let Some(moved) = moved else {
                 return Some(FoundRecovery::Unreadable {
                     code: af_api::RECOVER_NOT_READ.to_owned(),
                 });
             };
             self.unread = Some((moved, content));
+            return Some(said);
+        }
+        // An earlier copy's link, found on the way.
+        if let Some(said) = self.say_unused() {
             return Some(said);
         }
         // Once no more are offered, each once.
@@ -609,6 +656,14 @@ impl Desktop {
         };
         Some(FoundRecovery::Unreadable {
             code: code.to_owned(),
+        })
+    }
+
+    /// The next of what is beside the file, behind a link to another computer
+    /// and so not used, that is still to be said.
+    fn say_unused(&mut self) -> Option<FoundRecovery> {
+        (!self.elsewhere_unsaid.is_empty()).then(|| FoundRecovery::Unreadable {
+            code: self.elsewhere_unsaid.remove(0).to_owned(),
         })
     }
 
@@ -667,6 +722,11 @@ impl Desktop {
             .recovery_copy(&file_name(&path), recent::now() as f64)
         {
             RecoveryCopy::Keep { copy, .. } => {
+                if recovery::is_elsewhere(self.look, &path) {
+                    return KeepResult::Refused {
+                        code: COPIES_ELSEWHERE.to_owned(),
+                    };
+                }
                 let Ok(at) = self.write_own(&path, copy.as_bytes()) else {
                     return KeepResult::Refused {
                         code: RECOVER_NOT_WRITTEN.to_owned(),
@@ -727,7 +787,7 @@ impl Desktop {
             // Its lock lost and another's by now, it is that window's.
             if self.hold(&copy) != Whose::Theirs
                 && matches!(
-                    recovery::read_earlier(&copy),
+                    recovery::read_earlier(self.look, &copy),
                     recovery::Reading::Read(Capped::Bytes(there)) if digest(&there) == content
                 )
             {
@@ -736,14 +796,14 @@ impl Desktop {
                 let mut within = KEEP_WAITS;
                 #[cfg(test)]
                 let mut within = crate::saving::between::keep_waits();
-                af_files::write_whole_again(&copy, bytes, &mut within, || {
+                recovery::write_over(self.look, &copy, bytes, &mut within, || {
                     #[cfg(test)]
                     crate::saving::between::before_a_try(&copy);
                     // Asked again before each further try, as above.
                     if lock.is_some_and(|lock| !lock.holds()) {
                         return There::Changed;
                     }
-                    match recovery::read_earlier(&copy) {
+                    match recovery::read_earlier(self.look, &copy) {
                         recovery::Reading::Read(Capped::Bytes(there))
                             if digest(&there) == content =>
                         {
@@ -757,7 +817,7 @@ impl Desktop {
                 return Ok(copy);
             }
         }
-        recovery::keep_new(path, bytes, recent::now(), |copy| {
+        recovery::keep_new(self.look, path, bytes, recent::now(), |copy| {
             self.hold(copy) != Whose::Theirs
         })
     }
@@ -780,8 +840,8 @@ impl Desktop {
         named.as_ref() != Some(own)
             && named
                 .into_iter()
-                .filter(|copy| std::fs::symlink_metadata(copy).is_ok())
-                .chain(recovery::earlier_copies(path).0)
+                .filter(|copy| recovery::is_there(self.look, copy))
+                .chain(recovery::earlier_copies(self.look, path).0)
                 .any(|copy| copy != *own && !its(&copy))
     }
 
