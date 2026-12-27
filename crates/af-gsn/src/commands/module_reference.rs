@@ -2,8 +2,8 @@
 //! M8 of the modular plan, `docs/roadmap/modular-extension.md`, MX17).
 //!
 //! [`reference_choice`] answers, for a node, whether a module reference can
-//! go under it in support and as context, and [`referable`] which modules it
-//! may name; [`add_module_reference`] adds one, as one `sacm::edit::batch`.
+//! go under it in support and as context, and [`Namer`] which modules it
+//! may name, joined either way; [`add_module_reference`] adds one, as one `sacm::edit::batch`.
 //! What is added is an `ArtifactReference` of the parent's argument package
 //! whose `referencedArtifactElement` is the one `ArgumentPackage` chosen,
 //! with no text or identifier of its own, joined to the parent by
@@ -11,6 +11,8 @@
 //! of R27. A contract reference is not added: the contracts plan makes
 //! contract modules (K2, W71) and leaves contract references to the files
 //! that hold them. Neither goes into a contract module (AF-EDIT-081, CA7).
+
+use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
     self, BatchError, CreateArtifactReference, CreateAssertedContext, CreateAssertedEvidence,
@@ -21,6 +23,7 @@ use sacm::model::{Document, ElementId, LangString, ReferenceEnd};
 use super::contract_module::is_case_module;
 use super::{AddError, Added, Parent, Plan, Refusal, Target, plan};
 use crate::ElementKind;
+use crate::across::{Circles, Reached, References, goals_of};
 use crate::view::View;
 use crate::wellformed::refers_back;
 
@@ -41,22 +44,123 @@ pub struct ReferenceChoice {
 /// when no module of the case may be named from there (none in a pattern's
 /// copy, R35).
 pub fn reference_choice(document: &Document, view: &View, parent: &str) -> ReferenceChoice {
-    let elsewhere = place(document, view, parent, ElementKind::Context)
-        .ok()
-        .is_some_and(|plan| {
-            document.elements().any(|module| {
-                is_case_module(document, module)
-                    && referable(document, &plan.package, module.id().as_str())
+    let named: Vec<ReferenceChoice> = place(document, view, parent, ElementKind::Context)
+        .map(|plan| {
+            Namer::of(
+                document,
+                view,
+                &Circles::of(document, view),
+                parent,
+                &plan.package,
+            )
+            .named
+            .into_values()
+            .collect()
+        })
+        .unwrap_or_default();
+    choice_of(document, view, parent, &named)
+}
+
+/// [`reference_choice`], where `named` is what [`Namer`] answers of each
+/// module of the case.
+pub(super) fn choice_of(
+    document: &Document,
+    view: &View,
+    parent: &str,
+    named: &[ReferenceChoice],
+) -> ReferenceChoice {
+    let joined = |kind: ElementKind, of: fn(&ReferenceChoice) -> Option<Refusal>| {
+        place(document, view, parent, kind).err().or_else(|| {
+            let refusals: Vec<Refusal> = named.iter().filter_map(of).collect();
+            // One may be named. Where none may, a circle that one of them
+            // would close is the nearer reason (#1757).
+            (refusals.len() == named.len()).then(|| {
+                refusals
+                    .into_iter()
+                    .filter(|refusal| *refusal != Refusal::ReferenceNotElsewhere)
+                    .min_by_key(|refusal| refusal.code())
+                    .unwrap_or(Refusal::ReferenceNotElsewhere)
             })
-        });
-    let joined = |kind: ElementKind| {
-        place(document, view, parent, kind)
-            .err()
-            .or_else(|| (!elsewhere).then_some(Refusal::ReferenceNotElsewhere))
+        })
     };
     ReferenceChoice {
-        refusal: joined(ElementKind::Solution),
-        context_refusal: joined(ElementKind::Context),
+        refusal: joined(ElementKind::Solution, |choice| choice.refusal),
+        context_refusal: joined(ElementKind::Context, |choice| choice.context_refusal),
+    }
+}
+
+/// Which modules of the case a module reference under one node may name, by
+/// each join (W68), asked of all of them at once: each argument package but
+/// those of a pattern's copy (R35).
+pub(super) struct Namer {
+    named: HashMap<String, ReferenceChoice>,
+}
+
+impl Namer {
+    /// `package` is the argument package of the node `parent`.
+    pub(super) fn of(
+        document: &Document,
+        view: &View,
+        circles: &Circles<'_>,
+        parent: &str,
+        package: &ElementId,
+    ) -> Self {
+        let references = References::of(document);
+        let modules: Vec<&str> = document
+            .elements()
+            .filter(|module| is_case_module(document, *module))
+            .map(|module| module.id().as_str())
+            .collect();
+        let above = circles.above([parent]);
+        let mut goals = goals_of(
+            document,
+            view,
+            modules
+                .iter()
+                .copied()
+                .filter(|module| !references.back(package.as_str(), module)),
+        );
+        let named = modules
+            .into_iter()
+            .map(|module| {
+                let choice = match goals.remove(module) {
+                    Some(goals) => naming(&above, &goals),
+                    None => ReferenceChoice {
+                        refusal: Some(Refusal::ReferenceNotElsewhere),
+                        context_refusal: Some(Refusal::ReferenceNotElsewhere),
+                    },
+                };
+                (module.to_owned(), choice)
+            })
+            .collect();
+        Namer { named }
+    }
+
+    /// Why a reference may not name the argument package `module`, joined
+    /// in support and as context.
+    pub(super) fn naming(&self, module: &str) -> ReferenceChoice {
+        self.named.get(module).copied().unwrap_or(ReferenceChoice {
+            refusal: Some(Refusal::NotAModule),
+            context_refusal: Some(Refusal::NotAModule),
+        })
+    }
+}
+
+/// Whether a reference that stands for `goals` (V16) closes a circle under a
+/// node that what is in `above` leads to: of support, joined so, when one of
+/// them rests on the node (AF-GSN-025), an unjoined away goal citing it
+/// among them; or, joined either way, when the node is in the confidence
+/// argument of a line one of them rests on (AF-GSN-035).
+fn naming(above: &Reached<'_>, goals: &[&str]) -> ReferenceChoice {
+    let one_in = |reached: &HashSet<&str>| goals.iter().any(|goal| reached.contains(goal));
+    let confidence = one_in(&above.confidence).then_some(Refusal::ConfidenceOfItself);
+    ReferenceChoice {
+        refusal: if one_in(&above.support) {
+            Some(Refusal::UnderItself)
+        } else {
+            confidence
+        },
+        context_refusal: confidence,
     }
 }
 
@@ -103,6 +207,17 @@ pub fn add_module_reference(
         .clone();
     if !referable(document, &plan.package, module) {
         return Err(AddError::Refused(Refusal::ReferenceNotElsewhere));
+    }
+    // W60's circle, by a reference (#1757, #1771).
+    let above = Circles::of(document, view).above([parent]);
+    let goals = goals_of(document, view, [module]);
+    let choice = naming(&above, &goals[module]);
+    if let Some(refusal) = if as_context {
+        choice.context_refusal
+    } else {
+        choice.refusal
+    } {
+        return Err(AddError::Refused(refusal));
     }
     let package = plan.package.clone();
     let mut made: Option<String> = None;

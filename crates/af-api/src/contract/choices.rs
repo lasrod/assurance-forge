@@ -149,6 +149,13 @@ pub struct AwayCandidate {
     /// #1190). Null for one in no language.
     pub name_language: Option<String>,
     pub statement_language: Option<String>,
+    /// Why an away goal may not repeat this goal in support, where it may as
+    /// context: it would close a circle through another module
+    /// (`AF-EDIT-018`) or a confidence argument (`AF-EDIT-122`). Null where
+    /// it may.
+    pub refusal: Option<String>,
+    /// The same as context, where it may in support.
+    pub context_refusal: Option<String>,
 }
 
 /// Another argument package of the file whose elements an away element may
@@ -167,10 +174,15 @@ pub struct AwayModule {
     /// An interface implements it, so `elements` lists only what an
     /// interface publishes (MX6 c, MX16): the dialog says so.
     pub interface: bool,
-    /// A module reference under the node may name it (W68): it is not the
-    /// parent's module, does not hold it, and its module references do not
-    /// lead back to either (`AF-EDIT-076`).
-    pub referable: bool,
+    /// Why a module reference under the node may not name it in support
+    /// (W68), or null: `AF-EDIT-076`, it is the parent's module or holds
+    /// it, or its module references lead back to either; `AF-EDIT-018`, it
+    /// would support the node through itself (AF-GSN-025); `AF-EDIT-122`,
+    /// the node is in the confidence argument of what it stands for
+    /// (AF-GSN-035).
+    pub reference_refusal: Option<String>,
+    /// The same for a module reference joined as context.
+    pub reference_context_refusal: Option<String>,
     /// It holds modules (MX21 a): a module of modules, whose elements are
     /// its contained modules', each listed by itself. The away dialog
     /// leaves out one with nothing to cite; a module reference may name it.

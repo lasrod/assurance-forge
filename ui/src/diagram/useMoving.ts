@@ -193,6 +193,8 @@ export function useMoving({
         if (joinAsked(current.connecting?.nodes.find((target) => target.id === to))) {
           const box = drawnAt(to);
           const at = box ? { x: box.x, y: box.y + box.height + 4 } : (menuAt ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+          // After a drop, which ends the drag, it is still being chosen.
+          setMoving({ ...current, dragged: false });
           setJoinAsk({ current, to, at, source });
           return;
         }
@@ -242,18 +244,36 @@ export function useMoving({
     [moving, diagram, outline, moveRefused, moveChallengeWith, followEdit, t],
   );
   /**
+   * Whether the node `id` is an away goal or a module reference joined to
+   * nothing: it takes either line, which a move does not ask (AF-EDIT-049)
+   * and a connection does (W47, #1757).
+   */
+  const lineUnsaid = useCallback(
+    (id: string) => {
+      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
+      return !!node && ((node.kind === 'goal' && node.away !== null) || node.kind === 'moduleReference') && connectable(id) === 'first';
+    },
+    [diagram, connectable],
+  );
+  /**
    * Starts choosing where the node `id` goes, from the menu or by a drag;
    * the status says why when it cannot be moved. Answers whether it can.
+   * One whose line is unsaid is given its first by a connection, which asks
+   * for support or context where both may be.
    */
   const startMove = useCallback(
     async (id: string, byDrag: boolean): Promise<boolean> => {
       // A menu still being asked for does not open into the move.
       menuRequest.current += 1;
-      choosing.current += 1;
+      const request = ++choosing.current;
       dragged.current = byDrag ? id : null;
       dragMove.current = null;
       earlyDrop.current = null;
-      const targets = await moveTargets(id);
+      const connecting = lineUnsaid(id) ? await connectTargets(id) : null;
+      const targets = lineUnsaid(id) ? connecting : await moveTargets(id);
+      // Another move, drag or connection begun since wins over this answer:
+      // what is selected, dragged or dropped is that one's.
+      if (request !== choosing.current) return true;
       const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
       if (!targets || !node) {
         // Not movable: the drag is over, and a Goal's menu opens again.
@@ -261,7 +281,7 @@ export function useMoving({
         return false;
       }
       const row = outline.find((candidate) => candidate.id === id);
-      const move = { targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: byDrag };
+      const move: Moving = { targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: byDrag, ...(connecting ? { connect: 'first', connecting } : {}) };
       // Dropped, or given up, before the core answered: a drop on a node is
       // made now, as it would have been.
       if (byDrag && dragged.current !== id) {
@@ -277,7 +297,7 @@ export function useMoving({
       setMoving(move);
       return true;
     },
-    [moveTargets, diagram, outline, setSelected, moveTo, moveToLine, menuRequest],
+    [moveTargets, connectTargets, lineUnsaid, diagram, outline, setSelected, moveTo, moveToLine, menuRequest],
   );
   /**
    * Starts choosing another parent for the node `id`, or its first, or from
@@ -357,7 +377,8 @@ export function useMoving({
    */
   const endDrag = useCallback(
     (end: DragEnd) => {
-      const current = dragMove.current ?? moving;
+      // The drag's own, never a move the menu began before it.
+      const current = dragMove.current;
       const id = dragged.current;
       dragged.current = null;
       dragMove.current = null;
@@ -373,7 +394,7 @@ export function useMoving({
       else if (end.on === 'line') moveToLine(end.edge, current);
       else moveTo(end.id, current);
     },
-    [moving, moveTo, moveToLine, moveRefused, shownRevision],
+    [moveTo, moveToLine, moveRefused, shownRevision],
   );
   return {
     moving,

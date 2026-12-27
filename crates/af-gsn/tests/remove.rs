@@ -437,7 +437,7 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         ),
     ]
     .concat();
-    let cases: [(&str, Document, Refusal); 6] = [
+    let cases: [(&str, Document, Refusal); 7] = [
         (
             "the issue's: assumed, with a description",
             two_premises(r#" assertionDeclaration="assumed""#, described, ""),
@@ -467,6 +467,11 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         (
             "a metaClaim the diagram does not draw as an ACP",
             two_premises(r#" metaClaim="m""#, "", &element("Claim", "m", "")),
+            Refusal::Entangled,
+        ),
+        (
+            "a metaClaim in another file",
+            two_premises("", r#"<metaClaim href="other.xmi#g9"/>"#, ""),
             Refusal::Entangled,
         ),
     ];
@@ -592,4 +597,22 @@ fn w20_a_described_inference_holds_a_place_and_says_so() {
     let mut changed = document.clone();
     remove(&mut changed, &shown, "g2").unwrap_or_else(|error| panic!("{error:?}"));
     assert!(!changed.contains("g2") && changed.contains("i"));
+}
+
+#[test]
+fn w19_a_relationship_with_a_meta_claim_in_another_file_does_not_go_unseen() {
+    // The view draws no ACP for it, so the removal could not list it.
+    let document = case(&format!(
+        r#"{}{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="g2" target="g1"><name content="i"/><metaClaim href="other.xmi#g9"/></argumentElement>"#,
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+    ));
+    let shown = view(&document, "en");
+    assert_eq!(removal(&document, &shown, "g2"), Err(Refusal::Entangled));
+    let mut changed = document.clone();
+    assert!(matches!(
+        remove(&mut changed, &shown, "g2"),
+        Err(AddError::Refused(Refusal::Entangled))
+    ));
+    assert!(changed == document);
 }

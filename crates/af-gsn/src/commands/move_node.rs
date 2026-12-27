@@ -26,6 +26,7 @@ use super::{
     AddError, Nodes, Refusal, Target, argument_package, changeable, deletable, held_place,
     narrowable, package_of, placeholder, retargetable,
 };
+use crate::across::Circles;
 use crate::view::{EdgeKind, NodeKind, View, can_hold_placeholder};
 
 /// Whether one node can take the moved one.
@@ -92,7 +93,7 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
         return counter.map(|counter| super::challenge::counter_targets(document, view, &counter));
     }
     let mover = Mover::of(document, view, id)?;
-    let under = mover.under(view);
+    let under = Under::of(document, view, id);
     let strategies = Strategies::of(document, view);
     let index = Nodes::of(view);
     let names = Names::new(document);
@@ -176,7 +177,7 @@ pub fn move_node(
         };
     }
     let mover = Mover::of(document, view, id).map_err(AddError::Refused)?;
-    let under = mover.under(view);
+    let under = Under::of(document, view, id);
     let strategies = Strategies::of(document, view);
     let develops = mover
         .onto(document, &Nodes::of(view), &under, &strategies, target)
@@ -307,6 +308,12 @@ impl Mover {
         }
         let Some(edge) = first else {
             let role = match node.kind {
+                // An away goal (§1:4.3.8) or a module reference (Table
+                // 1:4-1) under nothing may be used in support or as context.
+                // A move keeps the line a node has and does not ask which:
+                // a connection does (W47, #1757).
+                NodeKind::Goal if node.away.is_some() => return Err(Refusal::JoinUnsaid),
+                NodeKind::ModuleReference => return Err(Refusal::JoinUnsaid),
                 NodeKind::Goal | NodeKind::Solution => Role::Support,
                 NodeKind::Context | NodeKind::Assumption | NodeKind::Justification => Role::Context,
                 // A Strategy at the top level is the reasoning of no
@@ -316,11 +323,7 @@ impl Mover {
                 NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
                     return Err(Refusal::KindUnknown);
                 }
-                // A reference under nothing may be used in support or as
-                // context (Table 1:4-1): which is not known.
-                NodeKind::ModuleReference | NodeKind::ContractReference => {
-                    return Err(Refusal::JoinNotMoved);
-                }
+                NodeKind::ContractReference => return Err(Refusal::JoinNotMoved),
             };
             return Ok(Mover {
                 id: element.id().clone(),
@@ -408,13 +411,6 @@ impl Mover {
             link,
             package,
         })
-    }
-
-    /// The node and every node drawn under it: where it cannot go (W22).
-    /// What challenges a node counts as under it, as a removal counts it.
-    /// Nor where its argument holds the place through an ACP (#954).
-    fn under<'a>(&'a self, view: &'a View) -> Under<'a> {
-        Under::of(view, self.id.as_str())
     }
 
     /// W22: whether the node may go to `target`, and whether that develops
@@ -510,9 +506,12 @@ impl Mover {
         if argument_package(element).as_ref() != Some(&self.package) {
             return Err(Refusal::OtherPackage);
         }
-        // #954: a place GSN would take, which closes a circle through an
-        // ACP; asked last, so a place no node of the kind could take gives
+        // #1757, #954: a place GSN would take, which closes a circle of
+        // support through another module, or one through an ACP; asked last, so a place no node of the kind could take gives
         // that reason.
+        if self.role != Role::Context && under.support.contains(to) {
+            return Err(Refusal::UnderItself);
+        }
         if under.held.contains(to) {
             return Err(Refusal::ConfidenceOfItself);
         }
@@ -735,22 +734,26 @@ pub(crate) struct Below<'a> {
 }
 
 /// Where a node cannot go for what is under it (W22, W48): `drawn`, the
-/// node and the nodes drawn under it ([`below`], AF-EDIT-018); and `held`,
-/// the nodes its argument holds, the confidence argument of each line in it
-/// among them, through any chain of ACPs (#954, AF-EDIT-122). A line from
-/// one of `held` that is not `drawn` to the node would close a circle
-/// through an ACP: the line that ACP is on would be part of its own
-/// confidence argument, as AF-EDIT-034 refuses a link (W36).
+/// node and the nodes drawn under it ([`below`], AF-EDIT-018); `support`,
+/// the nodes that support it, through other modules too, where a line of
+/// support would close the circle AF-GSN-025 reports (#1757, AF-EDIT-018);
+/// and `held`, the nodes its argument holds by the confidence argument of a
+/// line in it, through any chain of ACPs and other modules (#954,
+/// AF-EDIT-122), where any line would make the line that ACP is on part of
+/// its own confidence argument, as AF-EDIT-034 refuses a link (W36).
 pub(crate) struct Under<'a> {
     pub drawn: HashSet<&'a str>,
+    pub support: HashSet<&'a str>,
     pub held: HashSet<&'a str>,
 }
 
 impl<'a> Under<'a> {
-    pub(crate) fn of(view: &'a View, id: &'a str) -> Self {
+    pub(crate) fn of(document: &Document, view: &'a View, id: &'a str) -> Self {
+        let through = Circles::of(document, view).below([id]);
         Under {
             drawn: below(view, id).nodes,
-            held: super::acp::within(view, id),
+            support: through.support,
+            held: through.confidence,
         }
     }
 }

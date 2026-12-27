@@ -1977,3 +1977,62 @@ fn w34_a_name_made_of_the_number_gives_way_to_the_next_free_one() {
         assert_eq!(module_name(&document, &second.element), next);
     }
 }
+
+/// Module A: `ga`, supported by what `support` holds, of A. Module B: `gb`,
+/// supported by `s` on the line `i`, and `more`.
+fn two_modules(support: &str, more: &str) -> Document {
+    read(format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case"/>
+<argumentPackage xmi:id="a"><name content="A"/><argumentElement xmi:type="sacm:Claim" xmi:id="ga"><name content="GA"/></argumentElement>{support}</argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"><name content="GB"/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="s"><name content="S"/></argumentElement>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="s" target="gb"{more}><name content="i"/></argumentElement></argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    )
+    .as_bytes())
+}
+
+#[test]
+fn w36_an_acp_of_a_goal_that_rests_on_the_line_through_another_module_is_refused() {
+    // `ga` rests on `gb`: by a module reference to B, whose top goal it is
+    // (V16), or by an away goal citing it. Made the confidence argument of
+    // the line under `gb`, it would be part of its own.
+    for (kind, support) in [
+        (
+            "a module reference",
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="m" referencedArtifactElement="b"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e" source="m" target="ga"><name content="e"/></argumentElement>"#,
+        ),
+        (
+            "an away goal",
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="m" isCitation="true" citedElement="gb" assertionDeclaration="asCited"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedInference" xmi:id="e" source="m" target="ga"><name content="e"/></argumentElement>"#,
+        ),
+    ] {
+        let mut document = two_modules(support, "");
+        let shown = view(&document, "en");
+        let at = line("i", "gb", "s");
+        let offered = acp_choices(&document, &shown, at)
+            .goals
+            .into_iter()
+            .find(|goal| goal.claim == "ga")
+            .and_then(|goal| goal.refusal);
+        assert_eq!(offered, Some(Refusal::AcpOfItself), "{kind}");
+        let before = document.clone();
+        match link_acp(&mut document, &shown, at, "ga") {
+            Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::AcpOfItself, "{kind}"),
+            other => panic!("{kind}: {other:?}"),
+        }
+        assert_eq!(document, before, "{kind}");
+        // One a file holds is reported.
+        let held = two_modules(support, r#" metaClaim="ga""#);
+        assert_eq!(
+            circular(&held),
+            [(ids(&["ga", "gb", "s"]), Some("i".to_owned()))],
+            "{kind}"
+        );
+    }
+    // Resting on nothing of B, it is no part of the line's argument.
+    let mut document = two_modules("", "");
+    let shown = view(&document, "en");
+    link_acp(&mut document, &shown, line("i", "gb", "s"), "ga").expect("linked");
+    assert!(circular(&document).is_empty());
+}

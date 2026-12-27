@@ -12,7 +12,7 @@
 //! package, such as a confidence argument kept when its ACP was removed
 //! (W36; A8, A9). Then only the relationship's `metaClaim` changes.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue,
@@ -22,6 +22,7 @@ use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, Refe
 
 use super::{AddError, Added, Identifiers, Line, Refusal, argument_package, new_node, package_of};
 use crate::ElementKind;
+use crate::across::Circles;
 use crate::view::{ACP_DESCRIPTION, ACP_GOAL, ACP_KEY, EdgeKind, NodeKind, View, acp_label};
 
 /// The prefix of a confidence Claim's identifier (A4).
@@ -110,7 +111,8 @@ pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoic
 /// (AF-EDIT-034), which would make that argument its own confidence
 /// argument. The top goal of the argument the line is in is that, and so is
 /// the top goal of an argument holding a line whose confidence argument
-/// holds this line, through any chain of ACPs (#949).
+/// holds this line, through any chain of ACPs (#949) or another module
+/// (#1757).
 ///
 /// A top goal is a Goal the view draws that no `SupportedBy`, `InContextOf`
 /// or neutral line reaches, that challenges nothing, and that is not a
@@ -142,7 +144,10 @@ fn acp_goals(
         .filter(|edge| edge.kind == EdgeKind::Challenge)
         .map(|edge| edge.from.as_str())
         .collect();
-    let above = above(view, line.from);
+    // The argument the line is in, and each that holds it: by a line other
+    // than a challenge, by an ACP to the upper end of its line (#949), and
+    // through another module, as AF-GSN-035 follows them (#1757).
+    let above = Circles::of(document, view).above([line.from]).any;
     view.nodes
         .iter()
         .filter(|node| {
@@ -173,79 +178,6 @@ fn acp_goals(
             })
         })
         .collect()
-}
-
-/// The node `id` and every node above it by `SupportedBy`, `InContextOf` or
-/// neutral lines: the argument it is part of. A confidence argument's top
-/// goal reaches up through each ACP naming it to the upper end of the line
-/// that ACP sits on (#949): that line's argument holds the confidence
-/// argument too, so naming one of its goals would make it its own, through a
-/// chain of ACPs as directly.
-fn above<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Up)
-}
-
-/// The node `id` and every node whose argument it holds, as [`above`]
-/// reads it the other way (#954): every node below it by `SupportedBy`,
-/// `InContextOf` or neutral lines, and the confidence argument of each line
-/// that hangs from one of them, the Claim of each ACP E11 draws on it and
-/// what is below that, through any chain of ACPs. A line from a node of it
-/// to `id` would make each such line part of its own confidence argument
-/// where an ACP is on the way, as [`above`] refuses a link (AF-EDIT-034).
-pub(crate) fn within<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Down)
-}
-
-/// The nodes whose argument holds the node `id`, [`within`] each of them,
-/// found once for all of them (W96, #1324): `id` and every node reached
-/// from it upward by lines other than challenges and by ACPs.
-pub(crate) fn holding<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Up)
-}
-
-/// Which way [`reach`] follows lines and ACPs.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Toward {
-    /// From a line's lower end to its upper end, and from an ACP's Claim to
-    /// the upper end of its line.
-    Up,
-    /// From a line's upper end to its lower end, and from the upper end of
-    /// an ACP's line to its Claim.
-    Down,
-}
-
-/// The node `id` and every node reached from it by lines other than
-/// challenges and by ACPs, `toward` up or down. Each step is looked up, not
-/// searched for: a search of every line for each node grew with the square
-/// of the case (H4).
-fn reach<'v>(view: &'v View, id: &'v str, toward: Toward) -> HashSet<&'v str> {
-    let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
-    let lines = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind != EdgeKind::Challenge)
-        .map(|edge| (edge.from.as_str(), edge.to.as_str()));
-    let acps = view
-        .acps
-        .iter()
-        .map(|acp| (acp.from.as_str(), acp.claim.as_str()));
-    for (upper, lower) in lines.chain(acps) {
-        let (at, to) = match toward {
-            Toward::Up => (lower, upper),
-            Toward::Down => (upper, lower),
-        };
-        next.entry(at).or_default().push(to);
-    }
-    let mut found: HashSet<&str> = HashSet::from([id]);
-    let mut todo = vec![id];
-    while let Some(at) = todo.pop() {
-        for &to in next.get(at).into_iter().flatten() {
-            if found.insert(to) {
-                todo.push(to);
-            }
-        }
-    }
-    found
 }
 
 /// W33: why a node cannot take an ACP. A Solution or a Context can in GSN v3

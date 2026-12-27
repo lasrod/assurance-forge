@@ -411,6 +411,16 @@ fn w37_w19_a_meta_claim_the_diagram_does_not_draw_refuses() {
         "setup: no ACP is drawn"
     );
     refused(&document, line("i", "g", "sub"), Refusal::Entangled);
+    // Nor does it draw one for a claim in another file.
+    let document = case(
+        &[
+            element("Claim", "g", ""),
+            element("Claim", "sub", ""),
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="sub" target="g"><name content="i"/><metaClaim href="other.xmi#g9"/></argumentElement>"#.to_owned(),
+        ]
+        .concat(),
+    );
+    refused(&document, line("i", "g", "sub"), Refusal::Entangled);
 }
 
 #[test]

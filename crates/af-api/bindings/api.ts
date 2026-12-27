@@ -1769,7 +1769,18 @@ statement: string | null,
  * The `lang` of each, which the dialog's text takes (WCAG 3.1.2,
  * #1190). Null for one in no language.
  */
-nameLanguage: string | null, statementLanguage: string | null, };
+nameLanguage: string | null, statementLanguage: string | null, 
+/**
+ * Why an away goal may not repeat this goal in support, where it may as
+ * context: it would close a circle through another module
+ * (`AF-EDIT-018`) or a confidence argument (`AF-EDIT-122`). Null where
+ * it may.
+ */
+refusal: string | null, 
+/**
+ * The same as context, where it may in support.
+ */
+contextRefusal: string | null, };
 
 export type AwayModule = { 
 /**
@@ -1791,11 +1802,18 @@ elements: Array<AwayCandidate>,
  */
 interface: boolean, 
 /**
- * A module reference under the node may name it (W68): it is not the
- * parent's module, does not hold it, and its module references do not
- * lead back to either (`AF-EDIT-076`).
+ * Why a module reference under the node may not name it in support
+ * (W68), or null: `AF-EDIT-076`, it is the parent's module or holds
+ * it, or its module references lead back to either; `AF-EDIT-018`, it
+ * would support the node through itself (AF-GSN-025); `AF-EDIT-122`,
+ * the node is in the confidence argument of what it stands for
+ * (AF-GSN-035).
  */
-referable: boolean, 
+referenceRefusal: string | null, 
+/**
+ * The same for a module reference joined as context.
+ */
+referenceContextRefusal: string | null, 
 /**
  * It holds modules (MX21 a): a module of modules, whose elements are
  * its contained modules', each listed by itself. The away dialog

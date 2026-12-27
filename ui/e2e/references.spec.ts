@@ -171,6 +171,40 @@ test('under a strategy a module reference is added as context only', async ({ pa
   expect([line?.from, line?.kind]).toEqual(['S1', 'inContextOf']);
 });
 
+test('a module that rests on the goal is joined as context alone (#1757)', async ({ page }) => {
+  // B's goal rests on GA by an away goal: B in support of GA would close a
+  // circle (AF-GSN-025). C is free.
+  const element = (kind: string, id: string, more = '') => `<argumentElement xmi:type="sacm:${kind}" xmi:id="${id}"${more}><name content="${id}"/></argumentElement>`;
+  const xmi = `<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case"/>
+<argumentPackage xmi:id="a"><name content="A"/>${element('Claim', 'GA')}</argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/>${element('Claim', 'GB')}${element('Claim', 'away', ' isCitation="true" citedElement="GA" assertionDeclaration="asCited"')}${element('AssertedInference', 'i', ' source="away" target="GB"')}</argumentPackage>
+<argumentPackage xmi:id="c"><name content="C"/>${element('Claim', 'GC')}</argumentPackage>
+</sacm:AssuranceCasePackage>`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?theme=light&lang=en');
+  await page.getByTestId('open-file').setInputFiles({ name: 'rests.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xmi) });
+  await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
+  await wholeCase(page, { ifModules: true });
+  const menu = await menuOf(page, 'GA');
+  await (await subItem(menu, 'Add', 'Module Reference…')).click();
+  await expect(moduleField(page)).toContainText('B');
+  const join = dialog(page).getByTestId('reference-join');
+  await expect(join.getByRole('radio', { name: 'As context' })).toBeChecked();
+  await expect(join.getByRole('radio', { name: /In support/ })).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath('references-context-only.png') });
+  // C may be either: support, chosen first, comes back.
+  await moduleField(page).click();
+  await listbox(page).getByRole('option', { name: 'C', exact: true }).click();
+  await expect(join.getByRole('radio', { name: 'In support' })).toBeChecked();
+  await moduleField(page).click();
+  await listbox(page).getByRole('option', { name: 'B', exact: true }).click();
+  await dialog(page).getByTestId('reference-confirm').click();
+  await expect(status(page)).toHaveText('Module Reference B added.');
+  const state = await hook(page);
+  expect(state.diagram!.diagram.edges.find((edge) => edge.to === state.selected)?.kind).toBe('inContextOf');
+});
+
 test('Joined is spaced from the Module select as fields are in the other dialogs (#1272)', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   const menu = await menuOf(page, 'G2');

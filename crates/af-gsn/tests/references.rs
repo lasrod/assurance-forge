@@ -11,7 +11,7 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::TextSet;
 use af_gsn::commands::{
-    AddError, Challenged, Refusal, Target, TextField, add_module_reference, away_choices,
+    AddError, Challenged, Refusal, Target, TextField, add_away, add_module_reference, away_choices,
     challenge, connect_node, module_removal, move_node, reference_choice, set_text,
 };
 use af_gsn::view::{Code, EdgeKind, NodeKind, View, view};
@@ -791,7 +791,7 @@ fn w68_the_add_menu_says_where_a_module_reference_goes() {
     let referable: Vec<(&str, bool)> = choices
         .modules
         .iter()
-        .map(|module| (module.package.as_str(), module.referable))
+        .map(|module| (module.package.as_str(), module.reference.refusal.is_none()))
         .collect();
     assert_eq!(referable, vec![("b", true), ("c", true)]);
 
@@ -973,4 +973,55 @@ fn w59_a_module_a_reference_names_is_not_removed() {
         module_removal(&document, "c"),
         Err(Refusal::ModuleReferredTo)
     );
+}
+
+#[test]
+fn issue_1771_a_circle_through_a_module_reference_is_refused() {
+    // `top` of `a` is supported by `ref_b`, a reference to `b`, which stands
+    // for `bg`, its top goal (V16). An away goal citing `top` under `bg`
+    // would close a circle, which AF-GSN-025 reports.
+    let body = [
+        element("Claim", "top", "", ""),
+        element("Claim", "spare", "", ""),
+        reference("ref_b", "b"),
+        element(
+            "AssertedEvidence",
+            "e",
+            r#" source="ref_b" target="top""#,
+            "",
+        ),
+    ]
+    .concat();
+    let original = case(&body);
+    let shown = view(&original, "en");
+    let away = |document: &mut Document, cites: &str| {
+        add_away(document, &shown, "bg", ElementKind::Goal, cites, false).map(|_| ())
+    };
+    let mut document = original.clone();
+    match away(&mut document, "top") {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::UnderItself),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(document, original);
+    // One citing `spare`, which rests on nothing, is no circle.
+    away(&mut document, "spare").expect("added");
+    let circle = |document: &Document| {
+        rules(document)
+            .iter()
+            .any(|(rule, _)| *rule == Rule::CycleAcrossModules)
+    };
+    assert!(!circle(&document));
+    // From the other side: `spare`, on which `bg` now rests, given a
+    // reference to `b`; and `ref_b` moved under it.
+    let shown = view(&document, "en");
+    let before = document.clone();
+    match add_module_reference(&mut document, &shown, "spare", "b", false) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::UnderItself),
+        other => panic!("{other:?}"),
+    }
+    match move_node(&mut document, &shown, "ref_b", Target::Node("spare")) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::UnderItself),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(document, before);
 }

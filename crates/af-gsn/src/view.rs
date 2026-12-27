@@ -2002,41 +2002,9 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 /// contract module's (decided by the user on 6 December 2026, with the
 /// contracts plan's K2).
 pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v str> {
-    let contract = document.get(module).is_some_and(is_contract_module);
-    let own_interfaces = crate::interfaces::package_interfaces(document, module);
-    let goals = goals_in(document, view, module);
-    if !contract && !own_interfaces.is_empty() {
-        let published: HashSet<String> = own_interfaces
-            .iter()
-            .flat_map(|interface| crate::interfaces::publishes(document, interface.as_str()))
-            .collect();
-        return goals
-            .into_iter()
-            .filter(|node| published.contains(&node.id) || marked_public(document, node, module))
-            .map(|node| node.id.as_str())
-            .collect();
-    }
-    if !contract && crate::interfaces::Interfaced::of(document).covers(document, module) {
-        return goals
-            .into_iter()
-            .filter(|node| node.public)
-            .map(|node| node.id.as_str())
-            .collect();
-    }
-    let supported: HashSet<&str> = view
-        .edges
-        .iter()
-        .filter(|edge| {
-            edge.kind == EdgeKind::SupportedBy
-                && crate::wellformed::within(document, &edge.from, module)
-        })
-        .map(|edge| edge.to.as_str())
-        .collect();
-    goals
-        .into_iter()
-        .filter(|node| !supported.contains(node.id.as_str()))
-        .map(|node| node.id.as_str())
-        .collect()
+    crate::across::goals_of(document, view, [module])
+        .remove(module)
+        .unwrap_or_default()
 }
 
 /// GF-1: whether a GSN Metamodel file marks the goal `node` of `module`
