@@ -365,7 +365,9 @@ pub(crate) fn finding(
         id: finding.id.clone(),
         node: ProblemElement {
             id: finding.node.clone(),
-            identifier: node.map(af_gsn::view::Node::shown_identifier),
+            identifier: node
+                .map(af_gsn::view::Node::shown_identifier)
+                .or_else(|| af_review::proposal::id_had(&finding.node)),
             kind: node.and_then(|node| drawn_kind(view, node)),
         },
         guidelines: finding.guidelines.clone(),
@@ -493,7 +495,9 @@ pub(crate) fn mark(
     crate::contract::ReviewMark {
         node: crate::contract::ProblemElement {
             id: mark.node.clone(),
-            identifier: node.map(af_gsn::view::Node::shown_identifier),
+            identifier: node
+                .map(af_gsn::view::Node::shown_identifier)
+                .or_else(|| af_review::proposal::id_had(&mark.node)),
             kind: node.and_then(|node| drawn_kind(view, node)),
         },
         pass: mark.pass.clone(),
@@ -557,7 +561,9 @@ fn assessment(
     crate::contract::ReviewAssessment {
         node: crate::contract::ProblemElement {
             id: assessment.node.clone(),
-            identifier: node.map(|(node, _)| node.shown_identifier()),
+            identifier: node
+                .map(|(node, _)| node.shown_identifier())
+                .or_else(|| af_review::proposal::id_had(&assessment.node)),
             kind: node.and_then(|(_, kind)| kind),
         },
         pass: assessment.pass.clone(),

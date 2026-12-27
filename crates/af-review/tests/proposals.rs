@@ -206,7 +206,7 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
     );
     assert_eq!(code(review.reject(&other, None, None, 3.0)), PROPOSAL_OPEN);
     assert_eq!(code(review.remake(&other, doc, "en", 3.0)), PROPOSAL_OPEN);
-    assert_eq!(code(review.remove_proposal(&other)), PROPOSAL_OPEN);
+    assert_eq!(code(review.remove_proposal(&other, doc)), PROPOSAL_OPEN);
 
     // Closed, each is made again.
     assert_eq!(review.close(doc, doc, 3.0), Ok(false));
@@ -464,8 +464,11 @@ fn pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept() {
         code(review.remake(&rejected, &doc, "en", 5.0)),
         PROPOSAL_DECIDED
     );
-    assert!(review.remove_proposal(&rejected).is_ok());
-    assert_eq!(code(review.remove_proposal(&rejected)), PROPOSAL_UNKNOWN);
+    assert!(review.remove_proposal(&rejected, &doc).is_ok());
+    assert_eq!(
+        code(review.remove_proposal(&rejected, &doc)),
+        PROPOSAL_UNKNOWN
+    );
 
     let accepted = propose(&mut review, &case, "Detected sooner.");
     assert!(
@@ -473,7 +476,10 @@ fn pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept() {
             .accept(&accepted, &mut case, "en", None, None, 6.0)
             .is_ok()
     );
-    assert_eq!(code(review.remove_proposal(&accepted)), PROPOSAL_DECIDED);
+    assert_eq!(
+        code(review.remove_proposal(&accepted, case.document())),
+        PROPOSAL_DECIDED
+    );
     assert_eq!(
         code(review.reject(&accepted, None, None, 6.0)),
         PROPOSAL_DECIDED
@@ -484,7 +490,7 @@ fn pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept() {
         .start(case.document(), None, None, 7.0)
         .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert!(review.remove_proposal(&open).is_ok());
+    assert!(review.remove_proposal(&open, case.document()).is_ok());
     assert_eq!(review.open_proposal(), None);
 }
 
@@ -914,7 +920,7 @@ fn au4_removed_those_built_on_it_are_built_on_none_and_the_review_reads_back() {
         ))
     };
     review
-        .remove_proposal("P1")
+        .remove_proposal("P1", &case)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
         state(&review, "P2"),
@@ -1044,7 +1050,7 @@ fn au4_removed_mid_rebase_those_built_on_it_stay_stale() {
     }
     assert!(review.waits("P2") && review.waits("P3"), "setup");
     review
-        .remove_proposal("P1")
+        .remove_proposal("P1", &case)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     review.settle_all(&changed, "en");
     for (id, on) in [("P2", "P1"), ("P3", "P2")] {

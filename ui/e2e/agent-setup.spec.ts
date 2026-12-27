@@ -329,10 +329,14 @@ test('the browser’s dialog is three steps, the code’s place kept while agent
     window.WebSocket = class {
       onopen: (() => void) | null = null;
       onclose: (() => void) | null = null;
+      onmessage: ((event: { data: string }) => void) | null = null;
       constructor() {
         queueMicrotask(() => ('answered' in window ? this.onopen?.() : this.onclose?.()));
       }
-      send() {}
+      // An af-mcp given another code: only what it says answers the page, not its taking the connection (#1737).
+      send() {
+        queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ challenge: { mcp: '0', proof: '0' } }) }));
+      }
       close() {}
     } as unknown as typeof WebSocket;
   });

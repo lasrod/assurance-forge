@@ -150,6 +150,21 @@ fn away_elements_and_references_read_through_contained_modules() {
 }
 
 #[test]
+fn v16_a_reference_to_a_module_of_modules_stands_for_what_its_own_interface_publishes() {
+    // The system's interface promotes the braking goal alone (W107, GSN v3
+    // §1:4.6.5). The vehicle goal is published by the interface of the
+    // module inside, which is not the system's (V16: "the goals its
+    // interface publishes").
+    let document = sample(NESTED);
+    let whole = view(&document, "en");
+    assert!(node(&whole, "G1").public, "setup: published further in");
+    let stands_for = |module: &str| view::referenced_goals(&document, &whole, module);
+    assert_eq!(stands_for("pkg_system"), ["BG1"]);
+    assert_eq!(stands_for("pkg_vehicle"), ["G1"]);
+    assert_eq!(stands_for("pkg_braking"), ["BG1"]);
+}
+
+#[test]
 fn a_module_is_added_inside_a_module_of_modules_and_reads_back() {
     let mut document = sample(NESTED);
     let added = add_module_inside(&mut document, "pkg_system", " Steering ").expect("added");

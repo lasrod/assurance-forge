@@ -376,6 +376,15 @@ impl Core {
         // Made with the languages its texts are written in (LG7, #1322).
         let language = self.fallback();
         if let Some(open) = self.open.as_mut() {
+            // What the review names is not what this command made with its
+            // id (#1782): first, as what it named is to be reserved still.
+            if open.proposed.is_none() {
+                let session = &open.session;
+                let gone = (open.review).given_anew(record.revision, session.document(), &|id| {
+                    session.gave_anew(id)
+                });
+                open.sessions.named_anew(&gone);
+            }
             // Before the open proposals are made again on the case: a review
             // a recovery copy restored names ids the case may not reserve
             // yet (#1094).
