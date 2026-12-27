@@ -234,10 +234,13 @@ struct Spread<'v> {
 
 impl<'v> Spread<'v> {
     fn of(document: &Document, view: &'v View, id: &'v str) -> Self {
+        // A choice's inference holds a place as a Strategy's does (W20), so
+        // the last alternative leaves the choice and its bound, as removing
+        // its line does (W51; #1757).
         let strategies: HashSet<&str> = view
             .nodes
             .iter()
-            .filter(|node| node.kind == NodeKind::Strategy)
+            .filter(|node| matches!(node.kind, NodeKind::Strategy | NodeKind::Choice))
             .map(|node| node.id.as_str())
             .collect();
 
@@ -415,11 +418,15 @@ impl Plan {
             }
         }
         // W19: a relationship that goes takes its metaClaim links; one the
-        // diagram does not draw as an ACP would go unseen: refused.
+        // diagram does not draw as an ACP, as one that names a claim in
+        // another file, would go unseen: refused.
         for id in &relationships.deleted {
             let Some(relationship) = document.get(id.as_str()) else {
                 continue;
             };
+            if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
+                return Err(Refusal::Entangled);
+            }
             for claim in relationship.meta_claims() {
                 let drawn = view
                     .acps
@@ -597,7 +604,7 @@ impl Plan {
 ///
 /// [`Refusal::PremiseLineChallenged`] when a challenge that stays targets
 /// it (AF-EDIT-120), as W37 refuses a challenged line (AF-EDIT-038); [`Refusal::Entangled`] when anything else that
-/// stays refers to it, it has a `metaClaim`, or it is declared other than
+/// stays refers to it, it has a `metaClaim`, in this file or another, or it is declared other than
 /// asserted, abstract or cited (AF-EDIT-015).
 fn keeps_its_meaning(
     document: &Document,
@@ -615,7 +622,10 @@ fn keeps_its_meaning(
     {
         return Err(Refusal::PremiseLineChallenged);
     }
-    if !referrers.is_empty() || !relationship.meta_claims().is_empty() {
+    if !referrers.is_empty()
+        || !relationship.meta_claims().is_empty()
+        || !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty()
+    {
         return Err(Refusal::Entangled);
     }
     if !plain(relationship) {

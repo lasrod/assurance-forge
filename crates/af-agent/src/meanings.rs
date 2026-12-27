@@ -747,7 +747,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A line part of its own confidence argument (#954).
     (
         "AF-GSN-035",
-        "The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle.",
+        "The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, through the confidence argument of a line there in turn (a chain of ACPs), or through another module (an away element, or a module or contract reference). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle.",
     ),
     // An away element joined to nothing (#1324).
     (
@@ -947,12 +947,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-018",
-        "An element cannot go under itself or under what is below it; for an away element, the element it would cite is above the place, directly or through an away element citing it, so the argument would go in a circle.",
+        "The argument would go in a circle: an element cannot go under itself or what is below it, nor in support under what supports it through another module, by an away element (supported by what it cites) or a module or contract reference (by the goals it stands for). For a new away element or module reference, what it cites or stands for is above the place, or rests on it through another module. Where only support closes the circle, the same element is taken as context.",
     ),
     ("AF-EDIT-019", "The element is there already."),
     (
         "AF-EDIT-122",
-        "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. Remove the ACP first, if the line's confidence argument is to change.",
+        "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. The same for an away element or a module reference added there, by what it cites or stands for. Remove the ACP first, if the line's confidence argument is to change.",
     ),
     (
         "AF-EDIT-123",
@@ -984,7 +984,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A connection that does not say its line (W47, W96; #1324).
     (
         "AF-EDIT-049",
-        "The element is joined to nothing and takes either line, support or context (an away goal, or a module reference), the parent allows both, and the command does not say which: give asContext, true for context and false for support. Where the parent allows only one, that one is drawn without it. A goal of another module connected with connectChild, cited by a new away goal, needs it too where the parent allows both.",
+        "The element is joined to nothing and takes either line, support or context (an away goal, or a module reference), the parent allows both, and the command does not say which: give asContext, true for context and false for support. Where the parent allows only one, that one is drawn without it. A goal of another module connected with connectChild, cited by a new away goal, needs it too where the parent allows both. A move does not take asContext: give such an element its first parent with connectNode.",
     ),
     (
         "AF-EDIT-020",

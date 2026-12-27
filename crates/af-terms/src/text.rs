@@ -255,8 +255,13 @@ pub enum WhenHeld {
 /// What re-tagging a value of a text gives ([`retagged`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Retagged {
-    /// The values with the text re-tagged.
+    /// The values with the text re-tagged, each in its place.
     Values(Vec<LangString>),
+    /// The values with the text re-tagged in the place of the one it
+    /// replaced, and the place the text had before, which holds none of
+    /// them: what writes them by position needs it, to move no id onto
+    /// another language's text (#1757).
+    Replaced(Vec<LangString>, usize),
     /// It is in that language already: nothing changes.
     Unchanged,
     /// No value in the language moved from reads as something.
@@ -322,19 +327,23 @@ pub fn retagged(
             let moved = values.remove(at);
             let target = if target > at { target - 1 } else { target };
             values[target] = moved;
-            Retagged::Values(values)
+            Retagged::Replaced(values, at)
         }
     }
 }
 
 /// #1307: `values` with the text in `from` ([`held_index`]) deleted, the
-/// others kept, in their places. `None` when no value in `from` reads as
-/// something. The values left may be none.
-pub fn removed(document: &Document, values: &[LangString], from: &str) -> Option<Vec<LangString>> {
+/// others kept, in their places, with the place the deleted one had. `None`
+/// when no value in `from` reads as something. The values left may be none.
+pub fn removed(
+    document: &Document,
+    values: &[LangString],
+    from: &str,
+) -> Option<(Vec<LangString>, usize)> {
     let at = held_index(document, values, from)?;
     let mut values = values.to_vec();
     values.remove(at);
-    Some(values)
+    Some((values, at))
 }
 
 /// W16 as LG6 changes it: `name` with its content replaced by `text`. With
@@ -1009,7 +1018,7 @@ mod tests {
         when: WhenHeld,
     ) -> Option<Vec<(Option<String>, String)>> {
         match retagged(&Document::default(), &values(held), from, to, when) {
-            Retagged::Values(values) => Some(pairs(&values)),
+            Retagged::Values(values) | Retagged::Replaced(values, _) => Some(pairs(&values)),
             _ => None,
         }
     }
@@ -1165,7 +1174,7 @@ mod tests {
             (Some("fr"), "Sûr"),
             (None, "Safe enough"),
         ]);
-        let left = |from: &str| removed(&document, &held, from).map(|values| pairs(&values));
+        let left = |from: &str| removed(&document, &held, from).map(|(values, _)| pairs(&values));
         assert_eq!(
             left("fr"),
             Some(of(&[(Some("en"), "Safe"), (None, "Safe enough")]))
@@ -1713,7 +1722,7 @@ mod tests {
             of(&[(Some("en"), ""), (Some("en-GB"), "New"), (Some("ja"), "X")])
         );
         let moved = |when| match retagged(&document, &held, "ja", "en", when) {
-            Retagged::Values(values) => Ok(pairs(&values)),
+            Retagged::Values(values) | Retagged::Replaced(values, _) => Ok(pairs(&values)),
             other => Err(other),
         };
         assert_eq!(moved(WhenHeld::Refuse), Err(Retagged::TargetHeld));
