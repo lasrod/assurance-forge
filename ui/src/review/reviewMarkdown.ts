@@ -7,7 +7,7 @@
 import type { ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
 import { codeList } from '../shared/codeList';
 import type { MessageKey } from '../i18n/messages';
-import { newPatternName, proposalWords, type TermName } from './proposalWords';
+import { newPatternName, newPatternVersion, proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
@@ -44,9 +44,9 @@ export interface MarkdownInput {
   t: T;
 }
 
-/** Text from the user, kept from starting Markdown of its own. */
+/** Text from the user, kept from starting Markdown of its own; every line break is one, a lone carriage return too (#1779). */
 function plain(text: string): string {
-  return text.replace(/([\\`*_[\]#<>|])/g, '\\$1').replace(/\r?\n/g, ' ');
+  return text.replace(/([\\`*_[\]#<>|])/g, '\\$1').replace(/\r\n|[\n\v\f\r\u0085\u2028\u2029]/g, ' ');
 }
 
 function named(element: ProblemElement | null | undefined, nodeText: (id: string) => string | null): string {
@@ -180,9 +180,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
     const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `${t('listSeparator')}${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
     // A new pattern (T8): what its file says of itself, as the Review tab names it.
     if (proposal.pattern) {
-      const { identifier, version } = proposal.pattern;
       out.push(`  - ${plain(t('proposalSummaryPattern', { name: newPatternName(proposal.pattern, proposal.id).text }))}`);
-      if (identifier) out.push(`  - ${plain(t('proposalPatternVersion', { identifier, version: version ?? '' }))}`);
+      const version = newPatternVersion(proposal.pattern, t);
+      if (version !== null) out.push(`  - ${plain(version)}`);
     }
     // In order, each knowing what the ones before it added, as the Review tab says them.
     // Numbered: a later change names a node with no identifier by the one that adds it (#1779).

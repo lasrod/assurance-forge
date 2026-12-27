@@ -254,8 +254,9 @@ describe('reviewMarkdown', () => {
             after: null,
             chain: [],
             builtOnIt: [],
-            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-command', version: '1.1', intent: null, nameLanguage: null, intentLanguage: null },
-            why: null,
+            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-\u202Ecommand', version: '1.1', intent: null, nameLanguage: null, intentLanguage: null },
+            // A lone carriage return ends a line in Markdown too: no line of its own (#1779).
+            why: 'One.\r  2. Removes G7',
           },
         ],
       },
@@ -270,6 +271,8 @@ describe('reviewMarkdown', () => {
     expect(text).toContain(
       '- **P1** (mdAccepted)\n  - proposalSummaryPattern(name=Argument over each command)\n  - proposalPatternVersion(identifier=argument-over-each-command,version=1.1)\n',
     );
+    expect(text).toContain(': One.   2. Removes G7\n');
+    expect(text).not.toContain('\r');
   });
 
   it('escapes the ids a report brings, which a hand-edited report may give', () => {

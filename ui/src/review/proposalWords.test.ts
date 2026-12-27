@@ -129,7 +129,7 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(emptied('en'), enPattern, noTerms)).toBe('Removes the English text of G1’s choice from the pattern');
     expect(changeWords(emptied(null), enPattern, noTerms)).toBe('Removes the text in no language of G1’s choice from the pattern');
     expect(changeWords(emptied('en'), ja, noTerms)).toContain('他のすべての言語のテキスト');
-    expect(changeWords(emptied('en'), jaPattern, noTerms)).toContain('英語のテキストを削除');
+    expect(changeWords(emptied('en'), jaPattern, noTerms)).toBe('パターンからG1’s choiceの英語のテキストを削除する');
     // Any other node loses that text alone.
     expect(changeWords(change('setText', [node('G2')], { field: 'statement', texts: [''], textLanguages: ['en'] }), en, noTerms)).toBe('Removes the English text of G2');
   });
@@ -463,7 +463,7 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       'Changes whether the node added in line 1 is undeveloped',
       'Changes whether the node added in line 2 is undeveloped',
     ]);
-    expect(said(proposalLines(made, ja, noTerms))[3]?.words).toContain('2 行目で追加するノード');
+    expect(said(proposalLines(made, ja, noTerms))[3]?.words).toContain('この一覧の 2 行目で追加するノード');
     // Where each change is a line, the third; with no numbers, none is said.
     expect(proposalWords(made, en, noTerms, true)[4]).toBe('Changes whether the node added in line 3 is undeveloped');
     expect(proposalWords(made, en, noTerms)[4]).toBe('Changes whether a node this proposal adds is undeveloped');
@@ -476,8 +476,15 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     const statement = change('setText', at, { field: 'statement', texts: ['制動は必須である。'], textLanguages: ['ja'] });
     const fields = (...changes: ProposalChange[]) => proposalLines(proposal('P1', [add, ...changes]), en, noTerms)[0]?.quotes.map(({ text, field }) => [text, field]);
     expect(fields(statement, name)).toEqual([
-      ['Braking', 'name'],
-      ['制動は必須である。', 'statement'],
+      ['Braking', 'Name'],
+      ['制動は必須である。', 'Statement'],
+    ]);
+    // Its statements in two languages, each with its own.
+    const second = change('setText', at, { field: 'statement', texts: ['Braking is a must.'], textLanguages: ['en'] });
+    expect(fields(name, statement, second)).toEqual([
+      ['Braking', 'Name'],
+      ['制動は必須である。', 'Statement, Japanese'],
+      ['Braking is a must.', 'Statement, English'],
     ]);
     expect(fields(name)).toEqual([['Braking', undefined]]);
     expect(fields(statement)).toEqual([['制動は必須である。', undefined]]);
@@ -487,6 +494,8 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     const quoted = (text: string) => proposalLines(proposal('P1', [change('setText', [node('G1')], { field: 'statement', texts: [text], textLanguages: ['en'] })]), en, noTerms)[0]?.quotes[0]?.text;
     // Zero-width spaces, a soft hyphen, a Hangul filler, blank Braille.
     for (const unseen of ['\u200B\u200B', '\u00AD', '\u3164', '\u2800 \u2800']) expect(quoted(unseen)).toBe('\uFFFD');
+    // A node by such an identifier is not a gap in the words.
+    expect(changeWords(change('remove', [node('G1', '\u200B')]), en, noTerms)).toBe('Removes \uFFFD and what is under it');
     // Among what is drawn they stay: a joiner is part of how a word is written.
     expect(quoted('co\u00ADoperate')).toBe('co\u00ADoperate');
   });
@@ -505,8 +514,8 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     );
     expect(lines.map((line) => line.quotes)).toEqual([
       [
-        { text: 'Bremsen', language: 'de', field: 'name' },
-        { text: 'Untagged', language: null, field: 'statement' },
+        { text: 'Bremsen', language: 'de', field: 'Name' },
+        { text: 'Untagged', language: null, field: 'Statement' },
       ],
       [{ text: '安全である', language: 'ja' }],
       [],

@@ -104,7 +104,7 @@ type Added = Map<string, number | null>;
 /** A node by its identifier as the view draws it, or as what the proposal added, by the line that adds it where it has no identifier (#1779), or as lost. */
 function plainNode(t: T, added: ReadonlyMap<string, number | null>, named: ReadonlyMap<string, string> = new Map()): NodeWords {
   return (element) => {
-    if (element?.identifier) return clean(element.identifier);
+    if (element?.identifier) return said(element.identifier);
     const line = element && added.get(element.id);
     if (element && line !== undefined) {
       const identifier = named.get(element.id);
@@ -395,6 +395,11 @@ export function newPatternName(pattern: NonNullable<ReviewProposal['pattern']>, 
   return { text: said(pattern.identifier ?? id), language: undefined };
 }
 
+/** A new pattern's identifier and version, made safe as its name is (#1779); null where its file has no identifier. */
+export function newPatternVersion(pattern: NonNullable<ReviewProposal['pattern']>, t: T): string | null {
+  return pattern.identifier ? t('proposalPatternVersion', { identifier: said(pattern.identifier), version: said(pattern.version ?? '') }) : null;
+}
+
 /** A pattern named in a change's words: its name quoted, and its version, if any. */
 function patternNamed(name: string, version: string, t: T): string {
   const quoted = t('proposalQuoted', { text: name });
@@ -438,9 +443,9 @@ export interface ProposalLine {
   quotes: ProposalQuote[];
 }
 
-/** A text a line quotes; `field` says which of a new node's texts it is, where its line quotes its name and its statement (#1779). */
+/** A text a line quotes; `field` says in words which of a new node's texts it is, where its line quotes its name and its statement (#1779). */
 export interface ProposalQuote extends Quoted {
-  field?: 'name' | 'statement';
+  field?: string;
 }
 
 /** Stands for a node in a sentence until it is cut into parts: no translation holds it. */
@@ -542,7 +547,7 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
       const links: Array<{ node: string; label: string }> = [];
       const node: NodeWords = (element) => {
         if (element?.identifier) {
-          links.push({ node: element.id, label: clean(element.identifier) });
+          links.push({ node: element.id, label: said(element.identifier) });
           return `${MARK}${links.length - 1}${MARK}`;
         }
         return plainNode(t, added, named)(element);
@@ -559,8 +564,13 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
         if (texts.identifier) words = `${words} (${said(texts.identifier)})`;
         const name = texts.name?.text ? [texts.name] : [];
         const both = name.length > 0 && texts.statements.length > 0;
-        const quoteAs = (field: 'name' | 'statement') => ({ text, language }: Quoted) => ({ text: said(text), language, ...(both && { field }) });
-        quotes = [...name.map(quoteAs('name')), ...texts.statements.map(quoteAs('statement'))];
+        const quoteAs = (field: string) => ({ text, language }: Quoted) => ({ text: said(text), language, ...(both && { field }) });
+        // Its statements in several languages, each with its own.
+        const statement = ({ language }: Quoted) =>
+          texts.statements.length > 1 && language
+            ? t('proposalTextOf', { field: t('awayStatement'), language: languageName(clean(language), t('interfaceLanguageTag')) })
+            : t('awayStatement');
+        quotes = [...name.map(quoteAs(t('awayName'))), ...texts.statements.map((each) => quoteAs(statement(each))(each))];
       }
       lines.push({ parts: cut(words, links, quoted), quotes });
     }
