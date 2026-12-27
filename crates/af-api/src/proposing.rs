@@ -401,7 +401,8 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let removed = open.review.remove_proposal(id);
+        let (case, review) = open.case_and_review(false);
+        let removed = review.remove_proposal(id, case);
         open.problems = None;
         match (removed, shown) {
             // Closed and dropped as changing nothing, or removed: shown.
