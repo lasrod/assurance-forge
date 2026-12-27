@@ -58,6 +58,91 @@ pub fn create_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     put_with(path, |file| file.write_all(bytes), name_new)
 }
 
+/// Gives the file or folder at `from` the name `to`, and never over what is
+/// there: two programs that move to one name at once lose neither (#1828).
+///
+/// # Errors
+///
+/// `AlreadyExists` where anything is at `to`; else what the system refused,
+/// and what is at `from` has its name still.
+pub fn move_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    let there = std::fs::symlink_metadata(from)?;
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
+    }
+    if !there.is_file() {
+        // No system moves a folder over a file, nor over one that holds any.
+        return std::fs::rename(from, to);
+    }
+    match std::fs::hard_link(from, to) {
+        // One name again, whichever can be taken away.
+        Ok(()) => std::fs::remove_file(from).inspect_err(|_| {
+            let _ = std::fs::remove_file(to);
+        }),
+        Err(error) if one_name_only(&error) => name_over_made(from, to),
+        Err(error) => Err(error),
+    }
+}
+
+/// Opens the file at `path` to read alone, only where it is a regular file
+/// that holds nothing, and never through a link: a lock file, which nothing
+/// is written to, told from a file of the user's that has its name (#1828).
+///
+/// # Errors
+///
+/// What the system refused; `InvalidInput` for anything else there.
+pub fn open_empty(path: &Path) -> std::io::Result<std::fs::File> {
+    let empty = |found: &std::fs::Metadata| found.is_file() && found.len() == 0;
+    // Looked at before it is opened, as opening a device may do something,
+    // and again as it was opened.
+    if !empty(&std::fs::symlink_metadata(path)?) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let file = open_itself(path)?;
+    if !empty(&file.metadata()?) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
+}
+
+/// Opens what is at `path` to read it, a link itself or not at all.
+fn open_itself(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    return open_unwaiting(&mut options, path, libc::O_NOFOLLOW);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, FILE_FLAG_OPEN_REPARSE_POINT);
+    #[cfg(not(unix))]
+    options.open(path)
+}
+
+/// Whether `file` is the one under the name `path` now, and not one that was
+/// removed or replaced there since it was opened (#1828). Both are held open
+/// while they are compared, and the second is let go of at once.
+///
+/// # Errors
+///
+/// What the system refused; `NotFound` where nothing is at `path`.
+pub fn is_at(file: &std::fs::File, path: &Path) -> std::io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let (held, there) = (file.metadata()?, std::fs::symlink_metadata(path)?);
+        Ok((held.dev(), held.ino()) == (there.dev(), there.ino()))
+    }
+    #[cfg(windows)]
+    {
+        let there = same_file::Handle::from_file(open_itself(path)?)?;
+        Ok(same_file::Handle::from_file(file.try_clone()?)? == there)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (file, path);
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
 /// Gives the file `temporary` the name `path`, which nothing may have: by a
 /// second name for it, which no system gives over another file. A file system
 /// without those (FAT, exFAT) has an empty file made there first, which only
@@ -297,14 +382,7 @@ pub enum Here {
 /// What the system refused, and `InvalidInput` for a folder or anything
 /// else not a regular file or a link.
 pub fn read_here(path: &Path, cap: u64) -> std::io::Result<Here> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    let opened = open_unwaiting(&mut options, path, libc::O_NOFOLLOW);
-    #[cfg(windows)]
-    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, FILE_FLAG_OPEN_REPARSE_POINT);
-    #[cfg(not(unix))]
-    let opened = options.open(path);
+    let opened = open_itself(path);
     // On Windows the handle read from is the one below, which may be
     // another opening of the same file.
     #[cfg_attr(windows, allow(unused_mut))]
@@ -632,6 +710,73 @@ mod tests {
         #[cfg(windows)]
         let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
         tried(linked, "a link")
+    }
+
+    #[test]
+    fn a_move_never_takes_the_place_of_another() {
+        let folder = scratch("move-new");
+        let (from, to) = (folder.join("from"), folder.join("to"));
+        assert!(std::fs::write(&from, b"one").is_ok());
+        assert!(std::fs::write(&to, b"two").is_ok());
+        let kind = |moved: std::io::Result<()>| moved.err().map(|error| error.kind());
+        let there = Some(std::io::ErrorKind::AlreadyExists);
+        assert_eq!(kind(super::move_new(&from, &to)), there);
+        assert_eq!(std::fs::read(&to).ok().as_deref(), Some(&b"two"[..]));
+        // Many at once to one name: one of them is there, and no other lost.
+        for round in 0..40 {
+            let to = folder.join(format!("to-{round}"));
+            let all: Vec<_> = (0..4)
+                .map(|n| folder.join(format!("from-{round}-{n}")))
+                .collect();
+            for from in &all {
+                assert!(std::fs::write(from, b"work").is_ok());
+            }
+            std::thread::scope(|threads| {
+                for from in &all {
+                    threads.spawn(|| super::move_new(from, &to));
+                }
+            });
+            assert!(to.is_file());
+            assert_eq!(all.iter().filter(|from| from.is_file()).count(), 3);
+        }
+        // A folder moves too, and over nothing.
+        let inner = folder.join("folder");
+        assert!(std::fs::create_dir(&inner).is_ok());
+        assert_eq!(kind(super::move_new(&inner, &to)), there);
+        assert!(super::move_new(&inner, &folder.join("moved")).is_ok());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_file_is_known_by_its_name_until_another_has_it() {
+        let folder = scratch("is-at");
+        let path = folder.join("lock");
+        assert!(std::fs::write(&path, b"").is_ok());
+        let Ok(file) = super::open_empty(&path) else {
+            panic!("setup");
+        };
+        assert_eq!(super::is_at(&file, &path).ok(), Some(true));
+        assert!(std::fs::remove_file(&path).is_ok());
+        assert!(super::is_at(&file, &path).is_err());
+        assert!(std::fs::write(&path, b"").is_ok());
+        assert_eq!(super::is_at(&file, &path).ok(), Some(false));
+        // One that holds anything is none, nor is a folder.
+        assert!(std::fs::write(&path, b"text").is_ok());
+        assert!(super::open_empty(&path).is_err());
+        assert!(super::open_empty(&folder).is_err());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_empty_file_behind_a_link_is_not_opened() {
+        let folder = scratch("open-empty-link");
+        let (file, link) = (folder.join("file"), folder.join("link"));
+        assert!(std::fs::write(&file, b"").is_ok());
+        assert!(std::os::unix::fs::symlink(&file, &link).is_ok());
+        assert!(super::open_empty(&link).is_err());
+        assert!(super::open_itself(&link).is_err());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

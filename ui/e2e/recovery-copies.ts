@@ -77,12 +77,21 @@ function kept(page: Page, database: string, store: string): Promise<string[]> {
  * machine; a process that ended does not.
  */
 export async function crash(page: Page): Promise<void> {
+  // Its own, among those of the other pages: of the same client as one it asks for here.
+  const own = await page.evaluate(() =>
+    navigator.locks.request('whose-page', async () => {
+      const held = (await navigator.locks.query()).held ?? [];
+      const me = held.find((each) => each.name === 'whose-page')?.clientId;
+      return held.find((each) => each.clientId === me && each.name?.startsWith('assurance-forge-recovery-tab:'))?.name;
+    }),
+  );
+  expect(own, 'the page is at work and holds its lock').toBeDefined();
   const watcher = await page.context().newPage();
   await watcher.route('**/locks-held', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
   await watcher.goto('/locks-held');
-  const held = () => watcher.evaluate(async () => (await navigator.locks.query()).held?.length ?? 0);
-  const before = await held();
+  const isHeld = (name: string) => watcher.evaluate(async (lock) => (await navigator.locks.query()).held?.some((each) => each.name === lock), name);
+  expect(await isHeld(own!)).toBe(true);
   await page.close({ runBeforeUnload: false });
-  if (before > 0) await expect.poll(held, { timeout: 20_000 }).toBeLessThan(before);
+  await expect.poll(() => isHeld(own!), { timeout: 20_000 }).toBe(false);
   await watcher.close();
 }

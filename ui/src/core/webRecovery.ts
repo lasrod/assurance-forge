@@ -20,10 +20,22 @@ export interface RecoveryCore {
   restore(copy: Uint8Array): string;
 }
 
-/** A copy as it was read: its text, and the tab that keeps it (null: not said, as versions before 0.9.0 leave it). */
+/**
+ * A copy as it was read: its text, and the tab that keeps it (null: not said,
+ * as versions before 0.9.0 leave it); `unsure` where that tab could not tell
+ * whether its lock was held as it wrote it: that the lock is not held then
+ * does not say that the tab is gone (#1828).
+ */
 export interface Held {
   copy: string;
   by: string | null;
+  unsure?: boolean;
+}
+
+/** The tab that writes a copy, and whether its lock is known to be held. */
+export interface Keeper {
+  id: string;
+  held: boolean;
 }
 
 /** A session's copy in the store: its text, and its key where it is kept beside another's of its name (null: under the name). */
@@ -42,13 +54,16 @@ export interface RecoveryStore {
    * the one there, another's, which is left as it is and which `earlier`
    * then lists `copy` with (#1828). Answers its key, null under the name.
    */
-  put(name: string, copy: string, own: OwnCopy | null, at: number, by: string | null): Promise<IDBValidKey | null>;
+  put(name: string, copy: string, own: OwnCopy | null, at: number, by: Keeper): Promise<IDBValidKey | null>;
   /**
    * Makes the copy of `name`, or the one set aside as `key`, the tab `by`'s,
    * in one step and only where it is `only` still, so that no two tabs take
-   * one (#1828). Answers whether it is.
+   * one (#1828): `another` where it is another by then, `gone` where none is
+   * there.
    */
-  take(name: string, key: IDBValidKey | null, only: Held, by: string): Promise<boolean>;
+  take(name: string, key: IDBValidKey | null, only: Held, by: string | null): Promise<'taken' | 'another' | 'gone'>;
+  /** Whether the copy of `name`, or the one set aside as `key`, is `only` still. */
+  still(name: string, key: IDBValidKey | null, only: Held): Promise<boolean>;
   /** Deletes the copy of `name` where it is `only`: another tab may have written another (#1783). */
   delete(name: string, only: Held): Promise<void>;
   /**
@@ -217,8 +232,8 @@ const LATER_FILES = 50;
 /** How long after a read of the copies that failed they are read again, in milliseconds. */
 const READ_AGAIN = 100;
 
-/** How long the lock of a copy's tab is waited for to be let go of, in milliseconds: a page that ended just now, or was loaded again, may hold it for a moment (#1828). */
-const LETS_GO_WITHIN = 3000;
+/** AF-RECOVER-011: another tab at work keeps a copy of changes to the file, which is that tab's (#1828). */
+const AT_WORK = 'AF-RECOVER-011';
 
 /**
  * One opening of a file, and the only copy that is its own (#1783): the text
@@ -233,34 +248,27 @@ interface Session {
 }
 
 export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs: Tabs, now: () => number = Date.now): WebRecovery {
-  // This tab's id, where the browser has locks: on every copy it writes.
-  const me = tabs.id().catch(() => null);
-  // The tabs that were waited for and are at work: not waited for again.
-  const waited = new Set<string | null>();
+  const me = async (): Promise<Keeper> => ({ id: tabs.id, held: await tabs.held().catch(() => false) });
   /**
-   * The tabs at work of those that keep `copies`, this one not among them:
-   * none where the browser has no locks, as nothing is known then.
+   * Whose the copy `held` is: `ours` to take over or delete, this tab's or
+   * one a crash left; `theirs`, of a tab at work; or `unclear`, as where the
+   * browser has no locks: offered, and neither taken over nor deleted unasked.
    */
-  const atWork = async (copies: readonly Held[]): Promise<ReadonlySet<string | null>> => {
-    const mine = await me;
-    const others = copies.filter((each) => each.by !== null && each.by !== mine);
-    const ask = async () => {
-      const open = await tabs.open().catch(() => null);
-      return new Set(others.map((each) => each.by).filter((by) => by !== null && open?.has(by)));
-    };
-    if (others.length === 0) return new Set();
-    for (const since = Date.now(); ; await new Promise((resolve) => setTimeout(resolve, READ_AGAIN))) {
-      const working = await ask();
-      if (Date.now() - since > LETS_GO_WITHIN) for (const each of working) waited.add(each);
-      if ([...working].every((each) => waited.has(each))) return working;
-    }
-  };
-  /** This tab's id, where the copy `held` is known to be of no other tab at work: null, and it is no copy to take over or remove unasked. */
-  const free = async (held: Held): Promise<string | null> => {
-    const mine = await me;
-    if (mine === null || held.by === null || held.by === mine) return mine;
+  const whose = async (held: Held): Promise<'ours' | 'theirs' | 'unclear'> => {
+    if (held.by === tabs.id) return 'ours';
     const open = await tabs.open().catch(() => null);
-    return open === null || open.has(held.by) ? null : mine;
+    if (held.by !== null && open?.has(held.by)) return 'theirs';
+    return open !== null && !held.unsure && (await me()).held ? 'ours' : 'unclear';
+  };
+  /**
+   * What is known of the copy of `name` kept as `key`, read as `held`: not
+   * offered where it is of a tab at work, nor where that tab wrote another,
+   * or removed it, between the read and its end (`changed`: read it again).
+   */
+  const offers = async (name: string, key: IDBValidKey | null, held: Held): Promise<'offered' | 'atWork' | 'changed'> => {
+    if (held.by === null || held.by === tabs.id) return 'offered';
+    if ((await whose(held)) === 'theirs') return 'atWork';
+    return (await store.still(name, key, held)) ? 'offered' : 'changed';
   };
   // The copy found for the file just opened, while it is to be decided on.
   // `aside`, where it is when it is one set aside by an earlier session.
@@ -271,6 +279,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
   // The copy of the file open could not be read (#1747) or set aside, and
   // that is said. Those beside it are offered all the same (#1828).
   let unread = false;
+  // A tab at work keeps a copy of the file: said once, after those offered.
+  let atWork = false;
   // Another's copy of the file is beside this session's (#1828): `unsaid`,
   // the next keep says so, `said` once while the file is open.
   let other: 'none' | 'unsaid' | 'said' = 'none';
@@ -357,7 +367,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
     if (passed !== 'all') passed.add(key);
   };
   const deleteOwn = async ({ name, copy, key }: { name: string } & OwnCopy) => {
-    const held = { copy, by: await me };
+    const held = { copy, by: tabs.id };
     await (key === null ? store.delete(name, held) : store.deleteAside(key, held));
   };
   /** Removes the session's own copy, as it is once the writes before are done, and nothing else. Answers whether there was one. */
@@ -392,7 +402,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
     return noting(
       queue(async () => {
         if (mine !== session) return false;
-        const key = await store.put(name, copy, mine.own?.name === name ? mine.own : null, now(), await me);
+        const key = await store.put(name, copy, mine.own?.name === name ? mine.own : null, now(), await me());
         // Given up meanwhile, it is that opening's to remove.
         mine.own = { name, copy, key };
         if (mine !== session) return false;
@@ -449,6 +459,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
     current = null;
     unread = false;
     other = 'none';
+    atWork = false;
     passed = new Set();
     const mine: Session = { own: null, writes: false };
     session = mine;
@@ -456,6 +467,13 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
       let held: Held | undefined;
       try {
         held = await twice(() => store.get(name));
+        const offer = held && (await offers(name, null, held));
+        if (offer === 'changed') continue;
+        // One of a tab at work is let be (#1828).
+        if (offer === 'atWork') {
+          held = undefined;
+          if (mine === session) atWork = true;
+        }
       } catch {
         // Not known to be gone: its place is held (#1747).
         await probed;
@@ -464,8 +482,6 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
         unread = true;
         return works ? { result: 'unreadable', code: NOT_KNOWN } : null;
       }
-      // One of a tab at work is let be, and not said (#1828).
-      if (held !== undefined && (await atWork([held])).has(held.by)) held = undefined;
       if (mine !== session) return null;
       current = name;
       if (held === undefined) return null;
@@ -524,37 +540,51 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
     },
     restore: async (): Promise<EditResult> => {
       if (!found) return { result: 'refused', code: 'AF-RECOVER-001' };
-      const { name, held, aside } = found;
-      const result = JSON.parse(core.restore(encode(held.copy))) as EditResult;
-      if (result.result === 'unchanged') {
-        // The copy holds what the file holds: nothing to keep it for, unless
-        // it is not known whether another tab is at work on it.
+      const copy = found;
+      const { name, aside } = copy;
+      const mine = session;
+      mine.writes = true;
+      const key = aside?.key ?? null;
+      // Taken first, so that of two tabs asked about one copy one restores
+      // it. A store that fails here, or no locks to tell by, leaves it: the
+      // next is kept beside it, which says so where it cannot be (#1828).
+      const taken = await queue(async () => {
+        const is = await whose(copy.held);
+        return is === 'ours' ? store.take(name, key, copy.held, tabs.id) : is === 'theirs' ? 'another' : 'left';
+      }).catch(() => 'left' as const);
+      if (mine !== session || found !== copy) return { result: 'refused', code: 'AF-RECOVER-001' };
+      if (taken === 'another') {
         found = null;
-        try {
-          if ((await free(held)) !== null) await queue(() => (aside ? store.deleteAside(aside.key, held) : store.delete(name, held)));
-        } catch {
-          // There still, and not offered again in this opening (#1783).
-          if (aside) passOver(aside.key);
-        }
-      } else if (result.result !== 'refused') {
+        if (aside) passOver(aside.key);
+        return { result: 'refused', code: 'AF-RECOVER-001' };
+      }
+      const before = copy.held;
+      if (taken === 'taken') copy.held = { copy: before.copy, by: tabs.id };
+      const result = JSON.parse(core.restore(encode(before.copy))) as EditResult;
+      if (result.result === 'refused') {
+        // Not this session's: found still, for another tab too.
+        if (taken === 'taken' && (await queue(() => store.take(name, key, copy.held, before.by)).catch(() => 'left')) === 'taken') copy.held = before;
+      } else if (result.result === 'unchanged') {
+        // The copy holds what the file holds: nothing to keep it for, unless
+        // it is not known whether another tab is at work on it. Not offered
+        // again in this opening, there still or not (#1783, #1828).
+        found = null;
+        if (aside) passOver(aside.key);
+        if (taken === 'taken') await queue(() => (key === null ? store.delete(name, copy.held) : store.deleteAside(key, copy.held))).catch(() => undefined);
+      } else {
         // The copy is the session's now, its findings too ('reviewed'): the
-        // next one is written over it. Where another tab took it by then, or
-        // the browser has no locks to tell by, it stays, and the next is
-        // kept beside it (#1828). No other is offered over it until the file
-        // is opened again, as on the desktop.
+        // next one is written over it. No other is offered over it until the
+        // file is opened again, as on the desktop.
         found = null;
         passed = 'all';
-        const mine = session;
-        mine.writes = true;
-        await queue(async () => {
-          // What the session kept before it was offered is in Undo now.
-          const by = await free(held);
-          const key = aside?.key ?? null;
-          if (by === null || !(await store.take(name, key, held, by))) return;
-          const before = mine.own;
-          mine.own = { name, copy: held.copy, key };
-          if (before) await deleteOwn(before);
-        }).catch(() => undefined);
+        if (taken === 'taken') {
+          await queue(async () => {
+            // What the session kept before it was offered is in Undo now.
+            const earlier = mine.own;
+            mine.own = { name, copy: before.copy, key };
+            if (earlier) await deleteOwn(earlier);
+          }).catch(() => undefined);
+        }
       }
       return result;
     },
@@ -579,7 +609,14 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
     next: async () => {
       if (found) return found.aside?.said ?? null;
       refused = null;
-      if (placeless || current === null || passed === 'all') return null;
+      // Once no more are offered.
+      const none = (): FoundRecovery | null => {
+        if (!atWork) return null;
+        atWork = false;
+        return { result: 'unreadable', code: AT_WORK };
+      };
+      if (placeless || current === null) return null;
+      if (passed === 'all') return none();
       const name = current;
       const mine = session;
       return search(async () => {
@@ -593,16 +630,20 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
           passed = 'all';
           return works && !unread ? { result: 'unreadable', code: NOT_KNOWN } : null;
         }
-        const working = await atWork(copies);
-        if (mine !== session || found) return null;
         const not = passed as Set<IDBValidKey>;
         for (const next of copies) {
-          if (not.has(next.key) || working.has(next.by)) continue;
+          if (not.has(next.key)) continue;
+          // One of a tab that wrote again and ended meanwhile is offered as
+          // it is when the file is next opened; so is one not known of.
+          const offer = await offers(name, next.key, next).catch(() => 'changed' as const);
+          if (mine !== session || found) return null;
+          if (offer === 'atWork') atWork = true;
+          if (offer !== 'offered') continue;
           const said = JSON.parse(core.readRecovery(encode(next.copy))) as FoundRecovery;
           // Closed by then.
           if (said.result === 'unreadable' && said.code === NOTHING_OPEN) return null;
           if (said.result === 'found') {
-            found = { name, held: { copy: next.copy, by: next.by }, aside: { key: next.key, said } };
+            found = { name, held: next, aside: { key: next.key, said } };
             return said;
           }
           // Said now, and kept (R7): not at the next open, unless a later
@@ -612,10 +653,10 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
           if (mine !== session) return null;
           // One a version before 0.8.0 set aside was said then (#1783).
           if (next.unmarked) continue;
-          refused = { key: next.key, held: { copy: next.copy, by: next.by } };
+          refused = { key: next.key, held: next };
           return said;
         }
-        return null;
+        return none();
       });
     },
     keep: async (name, revision): Promise<KeepResult> => {
@@ -963,15 +1004,17 @@ const keyOf = (id: string): IDBValidKey => JSON.parse(id) as IDBValidKey;
 interface Kept {
   name: string;
   copy: string;
-  /** The tab that keeps it, by its lock; absent where there are no locks, and in those of builds before 0.9.0, which take no notice of it. */
+  /** The tab that keeps it, by its lock; absent in those of builds before 0.9.0, which take no notice of it. */
   by?: string;
+  /** That tab could not tell whether its lock was held. */
+  unsure?: true;
 }
 
 /** The record `each` as it was read, and whether another is there by then. */
-const heldBy = (each: Kept): Held => ({ copy: each.copy, by: each.by ?? null });
+const heldBy = (each: Kept): Held => ({ copy: each.copy, by: each.by ?? null, ...(each.unsure ? { unsure: true } : {}) });
 const isStill = (each: Kept | undefined, only: Held): each is Kept => each !== undefined && each.copy === only.copy && (each.by ?? null) === only.by;
 /** `by` as a record has it. */
-const keptBy = (by: string | null) => (by === null ? {} : { by });
+const keptBy = (by: Keeper) => ({ by: by.id, ...(by.held ? {} : { unsure: true as const }) });
 
 /** A copy set aside: one that cannot be read, or an `earlier` session's or a later version's (absent in those of builds before). */
 interface SetAside extends Kept {
@@ -1027,7 +1070,7 @@ export const indexedDbRecovery: RecoveryStore = {
     stores('readwrite', async (copies, aside) => {
       const beside: SetAside = { name, copy, setAsideAt: at, earlier: true, ...keptBy(by) };
       const key = own?.key ?? null;
-      const before = own && { copy: own.copy, by };
+      const before = own && { copy: own.copy, by: by.id };
       if (key !== null && before && isStill(await request(aside.get(key) as IDBRequest<SetAside | undefined>), before)) {
         await request(aside.put(beside, key));
         return key;
@@ -1040,11 +1083,16 @@ export const indexedDbRecovery: RecoveryStore = {
   take: (name, key, only, by) =>
     stores('readwrite', async (copies, aside) => {
       const there = (await request(key === null ? copies.get(name) : aside.get(key))) as Kept | undefined;
-      if (!isStill(there, only)) return false;
-      const taken: Kept = { ...there, by };
+      if (there === undefined) return 'gone';
+      if (!isStill(there, only)) return 'another';
+      const taken: Kept = { ...there, by: by ?? undefined };
+      delete taken.unsure;
+      if (by === null) delete taken.by;
       await request(key === null ? copies.put(taken) : aside.put(taken, key));
-      return true;
+      return 'taken';
     }),
+  still: (name, key, only) =>
+    stores('readonly', async (copies, aside) => isStill((await request(key === null ? copies.get(name) : aside.get(key))) as Kept | undefined, only)),
   delete: (name, only) =>
     stores('readwrite', async (copies) => {
       if (isStill(await request(copies.get(name) as IDBRequest<Kept | undefined>), only)) await request(copies.delete(name));
@@ -1064,7 +1112,7 @@ export const indexedDbRecovery: RecoveryStore = {
         if (typeof each?.copy !== 'string') return;
         if (each.name === name && each.earlier !== false) found.push({ at: each.setAsideAt, key, ...heldBy(each), unmarked: each.earlier === undefined });
       });
-      return found.sort((a, b) => b.at - a.at).map(({ key, copy, by, unmarked }) => ({ key, copy, by, unmarked }));
+      return found.sort((a, b) => b.at - a.at).map(({ key, copy, by, unsure, unmarked }) => ({ key, copy, by, ...(unsure ? { unsure } : {}), unmarked }));
     }),
   passOver: (key, only) =>
     stores('readwrite', async (_copies, aside) => {

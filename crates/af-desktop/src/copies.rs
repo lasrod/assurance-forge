@@ -13,6 +13,14 @@ pub(crate) const NOTHING_FOUND: &str = "AF-RECOVER-001";
 /// AF-RECOVER-004: the system refused to write the recovery copy.
 pub(crate) const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
 
+/// AF-RECOVER-010: the folder could not be listed, so that copies may be there
+/// that are not known (#1828); the browser says it of its store.
+pub(crate) const RECOVER_NOT_LISTED: &str = "AF-RECOVER-010";
+
+/// AF-RECOVER-011: another window at work keeps a copy of changes to the file,
+/// which is that window's (#1828).
+pub(crate) const RECOVER_AT_WORK: &str = "AF-RECOVER-011";
+
 /// A copy that could not be deleted (#1795).
 pub(crate) struct Unremoved {
     copy: PathBuf,
@@ -48,9 +56,15 @@ fn delete(copy: &Path, content: u64) -> std::io::Result<()> {
     }
 }
 
+/// Whether anything is at `copy`: a window may hold the lock of a copy it
+/// only asks about.
+fn is_there(copy: Option<&Path>) -> bool {
+    copy.is_some_and(|copy| std::fs::symlink_metadata(copy).is_ok())
+}
+
 /// Whose a copy is, by its lock (#1828).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Whose {
+pub(crate) enum Whose {
     /// This session's to write over, take over or delete: its own, or no window's.
     Ours,
     /// Another window's, which is at work on it.
@@ -62,7 +76,7 @@ enum Whose {
 impl Desktop {
     /// Whose the copy at `copy` is, its lock being this session's from now on
     /// where no other window has it, until [`Desktop::release`].
-    fn hold(&mut self, copy: &Path) -> Whose {
+    pub(crate) fn hold(&mut self, copy: &Path) -> Whose {
         if let Some(at) = self.locks.iter().position(|lock| lock.is_of(copy)) {
             if self.locks[at].holds() {
                 return Whose::Ours;
@@ -98,10 +112,11 @@ impl Desktop {
 
     /// [`delete`], but for a copy another window is at work on by now, which
     /// stays: it took over what a crash or a failed removal left.
-    fn delete_ours(&mut self, copy: &Path, content: u64) -> std::io::Result<()> {
+    pub(crate) fn delete_ours(&mut self, copy: &Path, content: u64) -> std::io::Result<()> {
         // One set aside as unreadable is under a name no window looks for.
-        let there = recovery::is_looked_for(copy) && std::fs::symlink_metadata(copy).is_ok();
-        if there && self.hold(copy) == Whose::Theirs {
+        // Asked though none is there: a window that has the lock may be about
+        // to write one.
+        if recovery::is_looked_for(copy) && self.hold(copy) == Whose::Theirs {
             return Ok(());
         }
         delete(copy, content)
@@ -191,7 +206,7 @@ impl Desktop {
     /// the core reads is offered, one it does not is set aside (R7), and one
     /// held by another program for a moment is said and held as found, never
     /// written over or removed in this session (#1116). One of a window at
-    /// work is let be, and not said (#1828).
+    /// work is let be, and that said after those offered (#1828).
     pub(crate) fn look_for_recovery(&mut self) {
         self.look();
         self.release();
@@ -205,6 +220,8 @@ impl Desktop {
         self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
+        self.unlisted = false;
+        self.at_work = false;
         self.other_said = false;
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return;
@@ -214,15 +231,20 @@ impl Desktop {
         self.remove_again();
         // A lock whose copy is gone goes as it is let go of.
         for copy in recovery::locks_alone(&path) {
-            self.hold(&copy);
+            drop(copy_lock::ask(&copy));
         }
-        self.earlier = recovery::earlier_copies(&path);
+        // Those there and not known are said once those known are answered.
+        let (earlier, all) = recovery::earlier_copies(&path);
+        self.unlisted = !all;
+        self.earlier = earlier;
         self.earlier
             .retain(|aside| !self.unremoved.iter().any(|left| left.copy == *aside));
         self.earlier_of = Some(path.clone());
-        let theirs = recovery::copy_path(&path).is_some_and(|copy| {
-            std::fs::symlink_metadata(&copy).is_ok() && self.hold(&copy) == Whose::Theirs
-        });
+        // Asked before it is looked for: a window that has the lock may write
+        // its copy between the two.
+        let theirs =
+            recovery::copy_path(&path).is_some_and(|copy| self.hold(&copy) == Whose::Theirs);
+        self.at_work = theirs && is_there(recovery::copy_path(&path).as_deref());
         let there = if theirs {
             recovery::Reading::Gone
         } else {
@@ -307,6 +329,8 @@ impl Desktop {
         self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
+        self.unlisted = false;
+        self.at_work = false;
         self.other_said = false;
         self.save_as_only = false;
         self.release();
@@ -349,6 +373,13 @@ impl Desktop {
         // Asked again now, as the question may have been open for long.
         let copy = self.found.as_ref().and_then(|_| self.found_copy());
         let whose = copy.as_deref().map(|copy| self.hold(copy));
+        if whose == Some(Whose::Theirs) {
+            // Another window took it, this one's lock being lost: it is at
+            // work on it, and what was read here is an older one.
+            self.found = None;
+            self.found_at = None;
+            self.found_said = None;
+        }
         let Some(bytes) = self.found.as_ref() else {
             return EditResult::Refused {
                 code: NOTHING_FOUND.to_owned(),
@@ -444,7 +475,8 @@ impl Desktop {
     /// left to be offered when the file is next opened; only one gone since
     /// the file opened is passed unsaid (#1106).
     ///
-    /// One of a window at work is passed too (#1828). The file's own held
+    /// One of a window at work is passed too, and said last, once, as is a
+    /// folder that could not be listed (#1828). The file's own held
     /// unread keeps none of the others from being offered.
     pub fn recovery_next(&mut self) -> Option<FoundRecovery> {
         let said = self.next_beside();
@@ -467,7 +499,8 @@ impl Desktop {
         let path = self.file.as_ref()?.path.clone();
         while !self.earlier.is_empty() {
             let aside = self.earlier.remove(0);
-            if std::fs::symlink_metadata(&aside).is_ok() && self.hold(&aside) == Whose::Theirs {
+            if self.hold(&aside) == Whose::Theirs {
+                self.at_work |= is_there(Some(&aside));
                 continue;
             }
             let mut content = None;
@@ -511,7 +544,17 @@ impl Desktop {
             self.unread = Some((moved, content));
             return Some(said);
         }
-        None
+        // Once no more are offered, each once.
+        let code = if std::mem::take(&mut self.unlisted) {
+            RECOVER_NOT_LISTED
+        } else if std::mem::take(&mut self.at_work) {
+            RECOVER_AT_WORK
+        } else {
+            return None;
+        };
+        Some(FoundRecovery::Unreadable {
+            code: code.to_owned(),
+        })
     }
 
     /// Keeps a recovery copy of the document at `revision`, or removes it
@@ -626,10 +669,8 @@ impl Desktop {
             .map(|(copy, content)| (copy.clone(), content))
             .collect();
         for (copy, content) in own {
-            let there = std::fs::symlink_metadata(&copy).is_ok();
             // Its lock lost and another's by now, it is that window's.
-            if there
-                && self.hold(&copy) != Whose::Theirs
+            if self.hold(&copy) != Whose::Theirs
                 && matches!(
                     recovery::read_earlier(&copy),
                     recovery::Reading::Read(Capped::Bytes(there)) if digest(&there) == content
@@ -663,7 +704,7 @@ impl Desktop {
             && named
                 .into_iter()
                 .filter(|copy| std::fs::symlink_metadata(copy).is_ok())
-                .chain(recovery::earlier_copies(path))
+                .chain(recovery::earlier_copies(path).0)
                 .any(|copy| copy != *own && !its(&copy))
     }
 

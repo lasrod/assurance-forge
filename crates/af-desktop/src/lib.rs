@@ -254,6 +254,11 @@ pub struct Desktop {
     /// The file `earlier` and `found_at` are beside: a save to another
     /// file neither offers them as its own nor takes one as its copy.
     earlier_of: Option<PathBuf>,
+    /// The folder of the copies could not be listed as the file opened, which
+    /// is said once.
+    unlisted: bool,
+    /// A window at work keeps a copy of the file's changes, which is said once.
+    at_work: bool,
     /// That another's copy of the same file is there beside this session's
     /// (#1828) has been said, once while the file is open.
     other_said: bool,
@@ -358,6 +363,8 @@ impl Desktop {
             unread: None,
             earlier: Vec::new(),
             earlier_of: None,
+            unlisted: false,
+            at_work: false,
             other_said: false,
             own_copy: None,
             superseded: None,

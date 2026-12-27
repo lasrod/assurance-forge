@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWebRecovery as made, indexedDbRecovery, type HandedReport, type Held, type RecoveryCore, type RecoveryStore } from './webRecovery';
+import { createWebRecovery as made, indexedDbRecovery, type HandedReport, type Held, type Keeper, type RecoveryCore, type RecoveryStore } from './webRecovery';
 import { holdTab, tabsOf, type Tabs } from './tabLock';
 
 /**
@@ -28,7 +28,7 @@ let tabsMade = 0;
 /** A tab of its own, known to no other: to them it is one that crashed. */
 const crashing = (): Tabs => {
   const id = `tab ${(tabsMade += 1)}`;
-  return { id: async () => id, open: async () => new Set() };
+  return { id, held: async () => true, open: async () => new Set() };
 };
 
 /** The tabs of one browser, and those whose locks are held. */
@@ -36,7 +36,7 @@ function browser() {
   const open = new Set<string>();
   const tab = (id: string): Tabs => {
     open.add(id);
-    return { id: async () => id, open: async () => open };
+    return { id, held: async () => true, open: async () => open };
   };
   return { open, tab };
 }
@@ -52,6 +52,13 @@ function memory() {
   // The tab that keeps each, by its name or its time.
   const keepers = new Map<string | number, string | null>();
   const by = (key: string | number) => keepers.get(key) ?? null;
+  // Those whose tab could not tell whether it held its lock.
+  const unsures = new Set<string | number>();
+  const wrote = (key: string | number, tab: Keeper) => {
+    keepers.set(key, tab.id);
+    unsures[tab.held ? 'delete' : 'add'](key);
+  };
+  const as = (key: string | number, copy: string): Held => ({ copy, by: by(key), ...(unsures.has(key) ? { unsure: true } : {}) });
   const still = (key: string | number, copy: string | undefined, only: Held) => copy === only.copy && by(key) === only.by;
   const store: RecoveryStore = {
     reports: async (name, caseDigest) => {
@@ -76,28 +83,31 @@ function memory() {
       return store.putReport(to.name, { ...kept, caseDigest: to.caseDigest });
     },
     alsoFor: async () => undefined,
-    get: async (name) => (copies.has(name) ? { copy: copies.get(name)!, by: by(name) } : undefined),
+    get: async (name) => (copies.has(name) ? as(name, copies.get(name)!) : undefined),
     put: async (name, copy, own, at, tab) => {
-      const before = own && { copy: own.copy, by: tab };
+      const before = own && { copy: own.copy, by: tab.id };
       const mine = before && aside.find((each) => each.at === own?.key && still(each.at, each.copy, before));
       if (mine) return Object.assign(mine, { copy }).at;
       const there = copies.get(name);
       if (there === undefined || (own?.key === null && before && still(name, there, before))) {
         copies.set(name, copy);
-        keepers.set(name, tab);
+        wrote(name, tab);
         return null;
       }
       aside.push({ name, copy, at, earlier: true });
-      keepers.set(at, tab);
+      wrote(at, tab);
       return at;
     },
     take: async (name, key, only, tab) => {
       const at = (key as number | null) ?? name;
       const copy = key === null ? copies.get(name) : aside.find((each) => each.at === key)?.copy;
-      if (!still(at, copy, only)) return false;
+      if (copy === undefined) return 'gone';
+      if (!still(at, copy, only)) return 'another';
       keepers.set(at, tab);
-      return true;
+      unsures.delete(at);
+      return 'taken';
     },
+    still: async (name, key, only) => still((key as number | null) ?? name, key === null ? copies.get(name) : aside.find((each) => each.at === key)?.copy, only),
     delete: async (name, only) => void (still(name, copies.get(name), only) && copies.delete(name)),
     setAside: async (name, only, at, earlier) => {
       const { copy } = only;
@@ -111,7 +121,7 @@ function memory() {
       aside
         .filter((each) => each.name === name && each.earlier !== false)
         .sort((a, b) => b.at - a.at)
-        .map(({ at, copy, earlier }) => ({ key: at, copy, by: by(at), unmarked: earlier === undefined })),
+        .map(({ at, copy, earlier }) => ({ key: at, ...as(at, copy), unmarked: earlier === undefined })),
     passOver: async (key, only) => {
       const kept = aside.find((each) => each.at === key && each.copy === only);
       if (kept) kept.earlier = false;
@@ -122,7 +132,7 @@ function memory() {
     },
     probe: async () => undefined,
   };
-  return { copies, reports, aside, keepers, store };
+  return { copies, reports, aside, keepers, unsures, store };
 }
 
 /** A core whose document is at `revision`, modified or not, that reads copies starting `ok`; `refuses` a copy with a code, or `throws`. */
@@ -853,9 +863,7 @@ describe('the browser recovery copies', () => {
 
   describe('the copy of a tab at work (#1828)', () => {
     const none = { result: 'refused', code: 'AF-RECOVER-001' };
-    // A lock held is waited for: each wait is over at once here.
-    beforeEach(() => void vi.useFakeTimers().setTimerTickMode('nextTimerAsync'));
-    afterEach(() => void vi.useRealTimers());
+    const atWork = { result: 'unreadable', code: 'AF-RECOVER-011' };
 
     it('is neither offered, restored, discarded nor removed in another, and is offered once that one is gone', async () => {
       for (const how of ['save', 'keep', 'giveUp'] as const) {
@@ -868,6 +876,8 @@ describe('the browser recovery copies', () => {
         const state = { revision: 2, modified: true };
         const second = createWebRecovery(fakeCore(state).core, store, () => 7, tab('second'));
         expect(await second.found('a.sacm')).toBeNull();
+        // Said once that another tab is at work.
+        expect(await second.next?.()).toEqual(atWork);
         expect(await second.next?.()).toBeNull();
         expect(await second.restore()).toEqual(none);
         await second.discard();
@@ -875,7 +885,7 @@ describe('the browser recovery copies', () => {
         // Nor is the second's in a third.
         const third = createWebRecovery(fakeCore(state).core, store, () => 8, tab('third'));
         expect(await third.found('a.sacm')).toBeNull();
-        expect(await third.next?.()).toBeNull();
+        expect(await third.next?.()).toEqual(atWork);
         state.modified = false;
         if (how === 'save') await second.saved('a.sacm');
         else if (how === 'keep') await second.keep('a.sacm', 2);
@@ -891,18 +901,119 @@ describe('the browser recovery copies', () => {
       }
     });
 
-    it('is asked for again after a moment: a page loaded again may meet its own lock', async () => {
+    it('is not waited for: the case is there, and kept, as soon as without it', async () => {
       const { copies, keepers, store } = memory();
       const { open, tab } = browser();
       copies.set('a.sacm', 'ok before');
-      keepers.set('a.sacm', 'before');
-      open.add('before');
-      setTimeout(() => open.delete('before'), 1200);
-      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store, () => 5, tab('again'));
-      expect(await recovery.found('a.sacm')).toMatchObject({ result: 'found' });
+      keepers.set('a.sacm', 'first');
+      open.add('first');
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: true }).core, store, () => 5, tab('second'));
+      vi.useFakeTimers();
+      try {
+        // No timer runs here: any wait would never end.
+        expect(await recovery.found('a.sacm')).toBeNull();
+        expect(await recovery.next?.()).toEqual(atWork);
+        expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'setAside' });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
-    it('left by a crash and offered in two tabs is taken by one: the other restores it, and keeps its own beside', async () => {
+    it('that ends its page between the read of a copy and the look at its lock is asked for again', async () => {
+      for (const how of ['wrote', 'removed'] as const) {
+        const { copies, keepers, store } = memory();
+        const { open, tab } = browser();
+        copies.set('a.sacm', 'ok older');
+        keepers.set('a.sacm', 'first');
+        open.add('first');
+        const second = tab('second');
+        const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store, () => 5, {
+          ...second,
+          open: async () => {
+            // Its last write or its close, and its end, after the copy was read.
+            if (open.delete('first')) {
+              if (how === 'wrote') copies.set('a.sacm', 'ok newer');
+              else copies.delete('a.sacm');
+            }
+            return second.open();
+          },
+        });
+        const found = await recovery.found('a.sacm');
+        if (how === 'removed') {
+          expect(found).toBeNull();
+          continue;
+        }
+        expect(found).toMatchObject({ result: 'found' });
+        await recovery.discard();
+        expect(copies.size, 'the one offered is the one there').toBe(0);
+      }
+    });
+
+    it('that could not tell whether it held its lock is neither taken over nor deleted unasked (#1828)', async () => {
+      const { copies, aside, unsures, store } = memory();
+      const { open, tab } = browser();
+      const state = { revision: 1, modified: true };
+      const first = createWebRecovery(fakeCore(state).core, store, () => 5, { ...tab('first'), held: async () => false });
+      await first.found('a.sacm');
+      await first.keep('a.sacm', 1);
+      expect([...unsures]).toEqual(['a.sacm']);
+      // Its lock is not seen by the other, whose own is held and seen.
+      open.delete('first');
+      const second = createWebRecovery(fakeCore({ revision: 2, modified: true }).core, store, () => 7, tab('second'));
+      expect(await second.found('a.sacm')).toMatchObject({ result: 'found' });
+      expect(await second.restore()).toMatchObject({ result: 'applied' });
+      expect(await second.keep('a.sacm', 2)).toEqual({ result: 'setAside' });
+      state.revision = 3;
+      expect(await first.keep('a.sacm', 3)).toEqual({ result: 'kept' });
+      await second.giveUp();
+      expect([...copies.values()]).toEqual(['ok copy of a.sacm at 3']);
+      expect(aside).toEqual([]);
+    });
+
+    it('is restored once though the store fails as it is taken, and stays then', async () => {
+      const { copies, aside, store } = memory();
+      copies.set('a.sacm', 'ok crashed');
+      store.take = () => Promise.reject(new Error('quota'));
+      const { core, restored } = fakeCore({ revision: 1, modified: true });
+      const recovery = createWebRecovery(core, store, () => 7);
+      await recovery.found('a.sacm');
+      expect(await recovery.restore()).toMatchObject({ result: 'applied' });
+      expect(restored).toEqual(['ok crashed']);
+      expect(await recovery.restore()).toEqual(none);
+      expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'setAside' });
+      await recovery.giveUp();
+      expect(copies.get('a.sacm')).toBe('ok crashed');
+      expect(aside).toEqual([]);
+    });
+
+    it('is another’s still where the core restores nothing of it', async () => {
+      const { copies, keepers, store } = memory();
+      copies.set('a.sacm', 'ok crashed');
+      keepers.set('a.sacm', 'gone');
+      const { core } = fakeCore({ revision: 1, modified: false });
+      core.restore = () => JSON.stringify({ result: 'refused', code: 'AF-RECOVER-003' });
+      const recovery = createWebRecovery(core, store, () => 7, browser().tab('second'));
+      await recovery.found('a.sacm');
+      expect(await recovery.restore()).toEqual({ result: 'refused', code: 'AF-RECOVER-003' });
+      expect(keepers.get('a.sacm')).toBe('gone');
+      await recovery.discard();
+      expect(copies.size).toBe(0);
+    });
+
+    it('beside the file’s that holds what the file does is offered once, there still or not', async () => {
+      const { aside, store } = memory();
+      aside.push({ name: 'a.sacm', copy: 'ok same', at: 1, earlier: true });
+      const { core } = fakeCore({ revision: 1, modified: false });
+      core.restore = () => JSON.stringify({ result: 'unchanged' });
+      const recovery = createWebRecovery(core, store, () => 7, { id: 'second', held: async () => false, open: async () => null });
+      await recovery.found('a.sacm');
+      expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+      await recovery.restore();
+      expect(await recovery.next?.()).toBeNull();
+      expect(aside).toHaveLength(1);
+    });
+
+    it('left by a crash and offered in two tabs is taken by one: the other is refused it, and keeps its own beside', async () => {
       for (const beside of [false, true]) {
         const { copies, aside, keepers, store } = memory();
         const { tab } = browser();
@@ -917,7 +1028,7 @@ describe('the browser recovery copies', () => {
           if (beside) await each.next?.();
         }
         expect(await first!.restore()).toMatchObject({ result: 'applied' });
-        expect(await second!.restore()).toMatchObject({ result: 'applied' });
+        expect(await second!.restore()).toEqual(none);
         expect(keepers.get(at)).toBe('tab 0');
         await second!.keep('a.sacm', 2);
         await first!.keep('a.sacm', 1);
@@ -932,9 +1043,10 @@ describe('the browser recovery copies', () => {
 
     it('where that cannot be told is offered, and stays when it is restored, until it is discarded', async () => {
       const unknown: Tabs[] = [
-        { id: async () => null, open: async () => null },
-        { id: async () => 'third', open: async () => null },
-        { id: async () => 'third', open: () => Promise.reject(new Error('no locks')) },
+        { id: 'third', held: async () => false, open: async () => null },
+        { id: 'third', held: async () => true, open: async () => null },
+        { id: 'third', held: async () => false, open: async () => new Set() },
+        { id: 'third', held: () => Promise.reject(new Error('no locks')), open: () => Promise.reject(new Error('no locks')) },
       ];
       for (const tabs of unknown) {
         const { copies, aside, keepers, store } = memory();
@@ -965,7 +1077,7 @@ describe('the browser recovery copies', () => {
         keepers.set('a.sacm', 'first');
         const { core } = fakeCore({ revision: 1, modified: false });
         core.restore = () => JSON.stringify({ result: 'unchanged' });
-        const recovery = createWebRecovery(core, store, () => 7, { id: async () => 'second', open: async () => (known ? new Set() : null) });
+        const recovery = createWebRecovery(core, store, () => 7, { id: 'second', held: async () => known, open: async () => (known ? new Set() : null) });
         await recovery.found('a.sacm');
         await recovery.restore();
         expect(copies.has('a.sacm')).toBe(!known);
@@ -1008,11 +1120,58 @@ describe('the browser recovery copies', () => {
       vi.stubGlobal('navigator', { locks });
       const [first, second] = [holdTab(), holdTab()];
       expect(first.id).not.toBe(second.id);
-      expect(await tabsOf(first.id).id()).toBe(first.id);
+      expect(await tabsOf(first.id).held()).toBe(true);
       expect(await tabsOf(second.id).open()).toEqual(new Set([first.id, second.id]));
       first.letGo();
       await new Promise((resolve) => setTimeout(resolve, 5));
       expect(await tabsOf(second.id).open()).toEqual(new Set([second.id]));
+    });
+
+    it('are at work no more as their page is left, and again where it is brought back', async () => {
+      const held: { name: string }[] = [];
+      const locks = {
+        request: async (name: string, work: () => Promise<unknown>) => {
+          const one = { name };
+          held.push(one);
+          await work();
+          held.splice(held.indexOf(one), 1);
+        },
+        query: async () => ({ held: [...held], pending: [] }),
+      };
+      const page = new EventTarget();
+      vi.stubGlobal('navigator', { locks });
+      vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+      vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
+      const tab = holdTab();
+      const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+      expect(held).toHaveLength(1);
+      page.dispatchEvent(new Event('pagehide'));
+      await settled();
+      expect(held).toHaveLength(0);
+      const shown = (persisted: boolean) => page.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+      shown(false);
+      expect(held).toHaveLength(0);
+      shown(true);
+      expect(held).toHaveLength(1);
+      expect(await tabsOf(tab.id).held()).toBe(true);
+      tab.letGo();
+      await settled();
+      shown(true);
+      expect(held).toHaveLength(0);
+    });
+
+    it('that could not say at first whether its own lock is held is asked again', async () => {
+      let held: { name: string }[] | null = null;
+      const asked: string[] = [];
+      const locks = {
+        request: async (name: string) => void asked.push(name),
+        query: async () => (held ? { held } : Promise.reject(new Error('not now'))),
+      };
+      vi.stubGlobal('navigator', { locks });
+      const tabs = tabsOf(holdTab().id);
+      expect(await tabs.held()).toBe(false);
+      held = asked.map((name) => ({ name }));
+      expect(await tabs.held()).toBe(true);
     });
 
     it('are not known where the browser has no locks, refuses them or does not answer, and a copy is kept there', async () => {
@@ -1021,7 +1180,7 @@ describe('the browser recovery copies', () => {
       for (const locks of [undefined, { request: refuses, query: refuses }, { request: silent, query: silent }, { request: refuses, query: async () => ({ held: [] }) }]) {
         vi.stubGlobal('navigator', { locks });
         const tabs = tabsOf(holdTab().id);
-        expect(await tabs.id()).toBeNull();
+        expect(await tabs.held()).toBe(false);
         const { copies, store } = memory();
         const recovery = createWebRecovery(fakeCore({ revision: 1, modified: true }).core, store, () => 5, tabs);
         expect(await recovery.found('a.sacm')).toBeNull();
@@ -1782,6 +1941,7 @@ describe('the copies in the browser’s store (#1783)', () => {
 
   /** As one is read that no tab is known to keep. */
   const held = (copy: string, by: string | null = null): Held => ({ copy, by });
+  const tab = (id: string, held = true): Keeper => ({ id, held });
   const setAsideNow = () => [...db.stores['set-aside']!];
   it('are set aside or deleted only as they were read', async () => {
     db.stores.copies!.set('a.sacm', { name: 'a.sacm', copy: 'newer' });
@@ -1798,23 +1958,23 @@ describe('the copies in the browser’s store (#1783)', () => {
   });
 
   it('are written over only where they are the session’s, and another’s is kept beside (#1828)', async () => {
-    expect(await indexedDbRecovery.put('a.sacm', 'one', null, 7, null)).toBeNull();
-    expect(await indexedDbRecovery.put('a.sacm', 'two', { copy: 'one', key: null }, 7, null)).toBeNull();
+    expect(await indexedDbRecovery.put('a.sacm', 'one', null, 7, tab('me'))).toBeNull();
+    expect(await indexedDbRecovery.put('a.sacm', 'two', { copy: 'one', key: null }, 7, tab('me'))).toBeNull();
     expect(setAsideNow()).toEqual([]);
-    const key = (await indexedDbRecovery.put('a.sacm', 'three', { copy: 'one', key: null }, 8, null))!;
-    expect(setAsideNow()).toEqual([[key, { name: 'a.sacm', copy: 'three', setAsideAt: 8, earlier: true }]]);
-    expect(await indexedDbRecovery.put('a.sacm', 'four', { copy: 'three', key }, 9, null)).toBe(key);
-    expect(setAsideNow()).toEqual([[key, { name: 'a.sacm', copy: 'four', setAsideAt: 9, earlier: true }]]);
-    expect(await indexedDbRecovery.get('a.sacm')).toEqual(held('two'));
+    const key = (await indexedDbRecovery.put('a.sacm', 'three', { copy: 'one', key: null }, 8, tab('me')))!;
+    expect(setAsideNow()).toEqual([[key, { name: 'a.sacm', copy: 'three', setAsideAt: 8, earlier: true, by: 'me' }]]);
+    expect(await indexedDbRecovery.put('a.sacm', 'four', { copy: 'three', key }, 9, tab('me'))).toBe(key);
+    expect(setAsideNow()).toEqual([[key, { name: 'a.sacm', copy: 'four', setAsideAt: 9, earlier: true, by: 'me' }]]);
+    expect(await indexedDbRecovery.get('a.sacm')).toEqual(held('two', 'me'));
     // Another tab restored it and went on in its place: one more.
-    expect(await indexedDbRecovery.put('a.sacm', 'five', { copy: 'three', key }, 10, null)).not.toBe(key);
+    expect(await indexedDbRecovery.put('a.sacm', 'five', { copy: 'three', key }, 10, tab('me'))).not.toBe(key);
     expect(setAsideNow().map(([, each]) => each.copy)).toEqual(['four', 'five']);
     // Marked as not to be offered, and deleted, only while it holds what it did.
     await indexedDbRecovery.passOver(key, 'three');
     expect((await indexedDbRecovery.earlier('a.sacm')).map((each) => each.copy)).toContain('four');
-    await indexedDbRecovery.deleteAside(key, held('three'));
+    await indexedDbRecovery.deleteAside(key, held('three', 'me'));
     expect(setAsideNow()).toHaveLength(2);
-    await indexedDbRecovery.deleteAside(key, held('four'));
+    await indexedDbRecovery.deleteAside(key, held('four', 'me'));
     expect(setAsideNow()).toHaveLength(1);
   });
 
@@ -1867,22 +2027,29 @@ describe('the copies in the browser’s store (#1783)', () => {
   });
 
   it('are taken by one tab alone, and known as the session’s by its tab as by their text (#1828)', async () => {
-    expect(await indexedDbRecovery.put('a.sacm', 'one', null, 7, 'first')).toBeNull();
+    expect(await indexedDbRecovery.put('a.sacm', 'one', null, 7, tab('first'))).toBeNull();
     expect(await indexedDbRecovery.get('a.sacm')).toEqual(held('one', 'first'));
-    const key = (await indexedDbRecovery.put('a.sacm', 'one', null, 8, 'second'))!;
+    const key = (await indexedDbRecovery.put('a.sacm', 'one', null, 8, tab('second')))!;
     // The same text, and yet not the other's to write over or remove.
-    expect(await indexedDbRecovery.put('a.sacm', 'two', { copy: 'one', key: null }, 9, 'second')).not.toBeNull();
+    expect(await indexedDbRecovery.put('a.sacm', 'two', { copy: 'one', key: null }, 9, tab('second'))).not.toBeNull();
     await indexedDbRecovery.delete('a.sacm', held('one', 'second'));
     await indexedDbRecovery.deleteAside(key, held('one', 'first'));
     expect(await indexedDbRecovery.setAside('a.sacm', held('one', 'second'), 9, true)).toBeNull();
     expect(await indexedDbRecovery.get('a.sacm')).toEqual(held('one', 'first'));
     for (const [at, only] of [[null, held('one', 'first')], [key, held('one', 'second')]] as const) {
-      expect(await indexedDbRecovery.take('a.sacm', at, only, 'third')).toBe(true);
-      expect(await indexedDbRecovery.take('a.sacm', at, only, 'fourth')).toBe(false);
+      expect(await indexedDbRecovery.still('a.sacm', at, only)).toBe(true);
+      expect(await indexedDbRecovery.take('a.sacm', at, only, 'third')).toBe('taken');
+      expect(await indexedDbRecovery.still('a.sacm', at, only)).toBe(false);
+      expect(await indexedDbRecovery.take('a.sacm', at, only, 'fourth')).toBe('another');
     }
     expect(await indexedDbRecovery.get('a.sacm')).toEqual(held('one', 'third'));
     expect(await indexedDbRecovery.earlier('a.sacm')).toContainEqual({ key, copy: 'one', by: 'third', unmarked: false });
-    expect(await indexedDbRecovery.take('b.sacm', null, held('one'), 'third')).toBe(false);
+    expect(await indexedDbRecovery.take('b.sacm', null, held('one'), 'third')).toBe('gone');
+    // Of a tab that could not tell of its lock, until another takes it.
+    await indexedDbRecovery.put('b.sacm', 'two', null, 9, tab('first', false));
+    expect(await indexedDbRecovery.get('b.sacm')).toEqual({ ...held('two', 'first'), unsure: true });
+    expect(await indexedDbRecovery.take('b.sacm', null, held('two', 'first'), null)).toBe('taken');
+    expect(await indexedDbRecovery.get('b.sacm')).toEqual(held('two'));
   });
 
   it('are left as they were where a step fails after another was made', async () => {

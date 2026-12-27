@@ -79,35 +79,51 @@ are only in the recovery copy is an unsaved review.
   **A window at work is told from one that crashed by a lock** (#1828,
   decided by the maintainer on 27 December 2026), which the system lets go of
   however the window ends. A copy whose lock another window holds is that
-  window's: neither offered, restored, discarded nor written over, and not
-  said as the file opens. One whose lock is free, or that has none, as a
+  window's: neither offered, restored, discarded nor written over. That there
+  is one is said once as the file opens, after the copies offered:
+  AF-RECOVER-011, "Another window has changes to this file that are not
+  saved." One whose lock is free, or that has none, as a
   version before leaves it, is from a crash: it is offered, and Restore makes
   it this window's.
   On the desktop the lock is a file beside the copy, `<copy>.lock`, held
   open with the system's file lock (`af-desktop/src/copy_lock.rs`): taken
   before a copy is written and while one is offered, and removed, still held,
   when the copy is let go of. As another window may have opened the file
-  before it was removed, a lock counts only once it is proven: a length given
-  to the locked file is seen on the one under the name, and a second try for
-  it is refused. That is asked again at each keep, as a network drive may let
+  before it was removed, a lock counts only once it is proven: the locked file
+  is the one under the name, by the system's identity of a file, and a second
+  try for it is refused. A lock file is empty, and nothing is ever written to
+  one: what is under its name that holds anything, is a link or is no file is
+  not a lock, and is left as it is. That is asked again at each keep, as a network drive may let
   go of a lock while the computer sleeps: a lock lost is taken again, or,
   where another window has the copy by then, the next is kept beside it. A
   lock without its copy goes when the file is next opened. The case opened by
   two paths to one folder has one lock; by a link to the file itself, it has a
-  folder of copies beside the link, as before.
+  folder of copies beside the link, as before. While a window has changes not
+  saved, Windows does not let the folder the case is in be renamed or moved,
+  as the lock file in it is open.
   In the browser each page holds one lock (Web Locks, `ui/src/core/tabLock.ts`)
   under an id of its own for as long as its core runs, and each copy says
   which tab keeps it (`by`, which earlier versions neither read nor write). A
-  lock still held is waited for up to three seconds, as a page that ended just
-  now may hold it that long. Two tabs may be asked about one copy: the first
-  to restore it takes it, in one step of the store, and the other's next copy
-  is kept beside it.
+  page lets go of its lock as it is left (`pagehide`), so that a page loaded
+  again is offered its own copy; no open, keep or save waits for a lock. It
+  was gone within 0.05 s in Chromium, 0.35 s in Firefox and 0.6 s in WebKit
+  (27 December 2026), before the page loaded again had opened the case (0.7,
+  1.3 and 2.4 s). A copy is read again once its tab's lock is seen free, as that tab may
+  have written or removed it meanwhile. Two tabs may be asked about one copy:
+  the first to restore it takes it, in one step of the store, and the other's
+  Restore is refused (AF-RECOVER-001), as what it was shown is by then
+  another's; on the desktop a window that lost its lock while it asked is
+  refused in the same way.
   **Where it cannot be told** (a drive without locks, a folder that cannot be
-  written, a page served without https), a copy is kept, written over and
+  written, a page served without https; on Unix a shared folder where another
+  user's lock file cannot be opened, or a network drive that gives no lock on
+  a file opened to read), a copy is kept, written over and
   removed as without locks, and one found is offered. Restore leaves it where
   it is, as another window may be at work on it, and this window's own is kept
   beside it: it is offered again at each opening until it is discarded. A
-  Discard there does delete it. A window on another computer whose files are
+  Discard there does delete it. A tab that cannot tell whether its own lock is
+  held says so in its copy (`unsure`), and no other tab takes that for a
+  crash's. A window on another computer whose files are
   brought here by a cloud service holds no lock here: its copy is offered as
   a crash's is.
   A copy it cannot delete is said (#1795): a
@@ -123,7 +139,8 @@ are only in the recovery copy is an unsaved review.
   decided by the user on 12 December 2026: both). The first keep made beside
   another's copy that is there still (I3, #1828) answers `KeepResult::SetAside`, once while the
   file is open, and the status line says "Another copy of unsaved changes is
-  kept beside this file. It is offered when the file is next opened." (a
+  kept beside this file. It is offered when the file is opened and no other
+  window is using it." (a
   save's own keep leaves it to the page's next; a save to another file drops
   it, as the copy is offered when its file is opened); the page says it even
   when another

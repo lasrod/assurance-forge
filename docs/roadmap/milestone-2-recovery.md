@@ -77,7 +77,7 @@ working folder (drafts, review state).
 
 | Code | Meaning |
 |---|---|
-| AF-RECOVER-001 | Nothing is open to restore into |
+| AF-RECOVER-001 | Nothing is open to restore into; or no copy is offered, as where another window or tab took the one that was (#1828) |
 | AF-RECOVER-002 | The copy is not a recovery copy this version reads (R7) |
 | AF-RECOVER-003 | The copy's SACM is refused by a strict read (R7). A copy that holds the review alone, no SACM, made of a GSN Metamodel file open read-only (GF-1), is not: found for an editable file of the same name, its review is offered and restored, the document left as it is (#1027) |
 | AF-RECOVER-004 | The copy could not be written (R8) |
@@ -86,7 +86,8 @@ working folder (drafts, review state).
 | AF-RECOVER-007 | A copy is there but could not be read now, and nothing proves it lasting: held by another program (Windows' sharing or lock violation, a busy file) or its access denied (also what a file being deleted gives). Said, and left where it is, offered again when the file is next opened. The file's own copy is held as found meanwhile: nothing that session writes over it or removes it. Desktop only (#1106, #1116); the browser's is AF-RECOVER-010 |
 | AF-RECOVER-008 | A copy is there but no later read will read it either (a folder under its name, data that is not what it says): set aside as unreadable and said, as R7 has it. Desktop only (#1106) |
 | AF-RECOVER-009 | Not given since 27 December 2026, when a window came to keep its copy beside one it could not read (#1828). It said that no copy was kept, as the file's own was held open (#1116) |
-| AF-RECOVER-010 | The browser's storage did not answer, twice, whether it holds a copy of the file opened. Said, unless that storage has never answered, and the copy's place held as AF-RECOVER-007 holds it: each keep reads it again, writes nothing while it cannot (AF-RECOVER-004), and is made beside one it finds, which is offered at the next open. Said too, once while the file is open, when the copies set aside could not be listed. The interface's word; browser only (#1747) |
+| AF-RECOVER-010 | The browser's storage did not answer, twice, whether it holds a copy of the file opened. Said, unless that storage has never answered, and the copy's place held as AF-RECOVER-007 holds it: each keep reads it again, writes nothing while it cannot (AF-RECOVER-004), and is made beside one it finds, which is offered at the next open. Said too, once while the file is open, when the copies set aside could not be listed. The interface's word there (#1747). On the desktop, that the folder of the copies could not be listed, so that some may be there that are not offered: said once, after those offered (#1828) |
+| AF-RECOVER-011 | Another window, or another tab of the browser, is at work on the file and keeps a copy of changes not saved. Said once as the file opens, after the copies offered; that copy is neither offered, restored, discarded nor written over (I3 of the agent save plan, #1828) |
 
 ## The pieces
 

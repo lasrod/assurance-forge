@@ -14,6 +14,13 @@ fn offered(desktop: &mut Desktop) -> Option<FoundRecovery> {
     desktop.recovery_found().or_else(|| desktop.recovery_next())
 }
 
+/// That another window has changes not saved, which is said once.
+fn at_work() -> Option<FoundRecovery> {
+    Some(FoundRecovery::Unreadable {
+        code: "AF-RECOVER-011".to_owned(),
+    })
+}
+
 #[test]
 fn issue_1828_the_copy_of_a_window_still_open_is_neither_offered_nor_removed() {
     for how in ["undo", "save", "close"] {
@@ -25,7 +32,8 @@ fn issue_1828_the_copy_of_a_window_still_open_is_neither_offered_nor_removed() {
         let of_first = all_in(&folder);
 
         let mut second = opened(&file);
-        assert_eq!(offered(&mut second), None, "{how}");
+        assert_eq!(offered(&mut second), at_work(), "{how}");
+        assert_eq!(second.recovery_next(), None, "said once");
         assert_eq!(
             second.restore_recovery(),
             EditResult::Refused {
@@ -77,7 +85,7 @@ fn issue_1828_a_copy_offered_in_one_window_is_not_offered_in_another() {
     let mut first = opened(&file);
     assert!(offered(&mut first).is_some());
     let mut second = opened(&file);
-    assert_eq!(offered(&mut second), None);
+    assert_eq!(offered(&mut second), at_work());
     first.close();
     second.close();
     let mut third = opened(&file);
@@ -203,7 +211,11 @@ fn issue_1828_a_lock_lost_is_taken_again_or_the_copy_left() {
             assert_eq!(said, KeepResult::Kept);
             assert_eq!(all_in(&folder).len(), 1);
         }
-        assert_eq!(offered(&mut opened(&file)), None, "each has its window");
+        assert_eq!(
+            offered(&mut opened(&file)),
+            at_work(),
+            "each has its window"
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 }
@@ -215,7 +227,7 @@ fn issue_1828_a_lock_left_alone_goes_with_its_folder() {
     let folder = directory.join("case.sacm.xmi.af");
     assert!(std::fs::create_dir(&folder).is_ok());
     for name in ["recovery.json.lock", "recovery.earlier-7.json.lock"] {
-        assert!(std::fs::write(folder.join(name), b"left").is_ok());
+        assert!(std::fs::write(folder.join(name), b"").is_ok());
     }
     let mut desktop = opened(&file);
     assert_eq!(offered(&mut desktop), None);
@@ -245,7 +257,7 @@ fn issue_1828_a_window_that_has_the_file_by_another_path_is_seen() {
     assert_eq!(keep(&mut first), KeepResult::Kept);
     let of_first = all_in(&folder);
     let mut second = opened(&link.join("case.sacm.xmi"));
-    assert_eq!(offered(&mut second), None);
+    assert_eq!(offered(&mut second), at_work());
     change(&mut second);
     assert_eq!(keep(&mut second), KeepResult::SetAside);
     second.close();
@@ -279,9 +291,154 @@ fn issue_1828_a_copy_in_a_read_only_folder_is_offered() {
         desktop.restore_recovery(),
         EditResult::Applied { .. }
     ));
+    // Writable by then, it is not taken for this session's: neither written
+    // over nor removed.
+    allow(0o755);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+    assert_eq!(all_in(&folder).len(), 2);
     desktop.close();
     assert_eq!(all_in(&folder), found);
-    allow(0o755);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Codex, 1: a file of the user's under a lock's name, the case itself by a
+/// second name here, is the user's: nothing done with the case changes it.
+#[test]
+fn issue_1828_a_file_under_a_locks_name_is_never_changed() {
+    for alone in [false, true] {
+        let (directory, file) = scratch("live-hard-link");
+        let folder = directory.join("case.sacm.xmi.af");
+        let other = directory.join("other.txt");
+        assert!(std::fs::write(&other, b"the user's").is_ok());
+        assert!(std::fs::create_dir_all(&folder).is_ok());
+        let case = std::fs::read(&file).unwrap_or_default();
+        // One beside a copy to be kept, one an orphan as the file opens.
+        let locks = ["recovery.json.lock", "recovery.earlier-7.json.lock"];
+        for (name, users) in locks.iter().zip([&file, &other]) {
+            assert!(std::fs::hard_link(users, folder.join(name)).is_ok());
+        }
+        let unchanged = |when: &str| {
+            let read = |path: &Path| std::fs::read(path).unwrap_or_default();
+            assert_eq!(read(&file), case, "{when}");
+            assert_eq!(read(&other), b"the user's", "{when}");
+            assert_eq!(read(&folder.join(locks[0])), case, "{when}");
+            assert_eq!(read(&folder.join(locks[1])), b"the user's", "{when}");
+        };
+        let mut desktop = opened(&file);
+        assert_eq!(offered(&mut desktop), None);
+        unchanged("opened");
+        if !alone {
+            for _ in 0..2 {
+                change(&mut desktop);
+                assert_eq!(keep(&mut desktop), KeepResult::Kept);
+                unchanged("kept");
+            }
+        }
+        desktop.close();
+        unchanged("closed");
+        assert!(all_in(&folder).is_empty());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
+
+/// Codex, 3: a window that has the lock, and has not written its copy yet as
+/// another looks for one, is at work: what it writes then is not offered.
+#[test]
+fn issue_1828_a_copy_about_to_be_written_is_another_windows() {
+    let (directory, file) = scratch("live-about-to");
+    let folder = directory.join("case.sacm.xmi.af");
+    crate::tests::copies::crash_after_a_change(&file);
+    let copy = folder.join("recovery.json");
+    let bytes = std::fs::read(&copy).unwrap_or_default();
+    assert!(std::fs::remove_file(&copy).is_ok());
+    let lock = crate::copy_lock::ask(&copy);
+    assert!(matches!(lock, crate::copy_lock::Asked::Ours(_)));
+    let mut desktop = opened(&file);
+    let writes = desktop.hold(&copy) == crate::copies::Whose::Theirs;
+    assert!(writes, "asked though no copy is there");
+    // Nor is one removed that is written as a copy not deleted is tried again.
+    let content = crate::saving::digest(&bytes);
+    assert!(std::fs::write(&copy, &bytes).is_ok());
+    assert!(desktop.delete_ours(&copy, content).is_ok());
+    assert!(copy.is_file());
+    drop(lock);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Codex, 8: a copy offered here that another window has taken since is not
+/// restored here, and the next is offered.
+#[test]
+fn issue_1828_a_copy_taken_by_another_since_it_was_offered_is_not_restored() {
+    let (directory, file) = scratch("live-taken-since");
+    let folder = directory.join("case.sacm.xmi.af");
+    let mut windows = [opened(&file), opened(&file)];
+    for (window, changes) in windows.iter_mut().zip([1, 2]) {
+        for _ in 0..changes {
+            change(window);
+        }
+        keep(window);
+    }
+    drop(windows);
+    let mut first = opened(&file);
+    assert!(first.recovery_found().is_some());
+    let before = held(&mut first);
+    // Its lock lost, as a network drive's is while the computer sleeps.
+    first.locks.clear();
+    let mut second = opened(&file);
+    assert!(second.recovery_found().is_some());
+    assert!(matches!(
+        second.restore_recovery(),
+        EditResult::Applied { .. }
+    ));
+    let there = all_in(&folder);
+    assert_eq!(
+        first.restore_recovery(),
+        EditResult::Refused {
+            code: "AF-RECOVER-001".to_owned()
+        }
+    );
+    assert_eq!(held(&mut first), before);
+    assert_eq!(all_in(&folder), there);
+    assert!(matches!(
+        first.recovery_next(),
+        Some(FoundRecovery::Found { .. })
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Codex, 11: a folder that cannot be listed may hold copies: said, once.
+#[cfg(windows)]
+#[test]
+fn issue_1828_a_folder_not_listed_is_said() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let (directory, file) = scratch("live-not-listed");
+    let folder = directory.join("case.sacm.xmi.af");
+    crate::tests::copies::crash_after_a_change(&file);
+    let aside = folder.join("recovery.earlier-7.json");
+    assert!(std::fs::rename(folder.join("recovery.json"), &aside).is_ok());
+    let shut = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(&folder);
+    assert!(shut.is_ok(), "setup");
+    let mut desktop = opened(&file);
+    assert_eq!(
+        offered(&mut desktop),
+        Some(FoundRecovery::Unreadable {
+            code: "AF-RECOVER-010".to_owned()
+        })
+    );
+    assert_eq!(desktop.recovery_next(), None);
+    drop(shut);
+    desktop.close();
+    let mut desktop = opened(&file);
+    assert!(matches!(
+        offered(&mut desktop),
+        Some(FoundRecovery::Found { .. })
+    ));
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -338,7 +495,7 @@ fn issue_1828_a_window_of_another_process_keeps_its_copy_until_it_ends() {
     // Ended as a crash ends it: nothing of it runs again.
     let _ = other.kill();
     let _ = other.wait();
-    assert_eq!(asked, None, "it is at work");
+    assert_eq!(asked, at_work());
     assert_eq!(kept, theirs);
     let mut desktop = opened(&file);
     assert!(matches!(

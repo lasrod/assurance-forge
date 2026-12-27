@@ -251,15 +251,18 @@ async function openedFailing(page: Page, reads: number) {
   await expect.poll(async () => (await hook(page))?.revision).toBeGreaterThanOrEqual(1);
 }
 
+const AT_WORK = 'Another window has changes to this file that are not saved.';
+
 test('the copy of a tab still open is not offered in another, nor removed by it, and is offered once that tab is gone (#1828)', async ({ page, context }) => {
   await opened(page);
   await change(page);
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
   const second = await context.newPage();
   await opened(second);
+  await expect(status(second)).toHaveText(AT_WORK);
   await change(second);
   // Kept beside the first's, which was not asked about.
-  await expect(status(second)).toHaveText('Another copy of unsaved changes to this file is kept in this browser. It is offered when the file is next opened.');
+  await expect(status(second)).toHaveText('Another copy of unsaved changes is kept in this browser. It is offered when the file is opened and no other tab is using it.');
   await expect(dialog(second)).toBeHidden();
   expect(await setAside(second)).toHaveLength(1);
   await (await fileMenu(second)).getByRole('menuitem', { name: 'Close' }).click();
@@ -274,9 +277,8 @@ test('the copy of a tab still open is not offered in another, nor removed by it,
   await expect(modified(second)).toBeVisible();
   const third = await context.newPage();
   await opened(third);
-  await expect(canvas(third)).toBeVisible();
-  // Longer than a tab asks again whether another is at work.
-  await third.waitForTimeout(600);
+  // Said once the copies have been looked through: none of them is offered.
+  await expect(status(third)).toHaveText(AT_WORK);
   await expect(dialog(third)).toBeHidden();
 });
 
@@ -287,10 +289,12 @@ test('a copy offered in two tabs is taken by one, and the other keeps its own (#
     await opened(tab);
     await expect(dialog(tab)).toBeVisible();
   }
-  for (const tab of [first, second]) {
-    await tab.getByTestId('recovery-restore').click();
-    await expect(modified(tab)).toBeVisible();
-  }
+  await first.getByTestId('recovery-restore').click();
+  await expect(modified(first)).toBeVisible();
+  await second.getByTestId('recovery-restore').click();
+  await expect(second.getByRole('alert').or(status(second)).filter({ hasText: 'There is no copy to restore.' }).first()).toBeVisible();
+  await expect(modified(second)).toBeHidden();
+  await change(second);
   await expect.poll(async () => (await setAside(second)).length).toBe(1);
   expect(await copies(second)).toEqual([SAMPLE]);
 });
@@ -321,7 +325,7 @@ test('a copy that cannot be read is said and kept, and offered after what is cha
   await expect(dialog(again)).toBeHidden();
   expect(await copies(again)).toEqual([SAMPLE]);
   await change(again);
-  await expect(status(again)).toHaveText('Another copy of unsaved changes to this file is kept in this browser. It is offered when the file is next opened.');
+  await expect(status(again)).toHaveText('Another copy of unsaved changes is kept in this browser. It is offered when the file is opened and no other tab is using it.');
   await crash(again);
 
   const last = await context.newPage();

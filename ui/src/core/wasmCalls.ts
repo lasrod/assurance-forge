@@ -76,7 +76,7 @@ import type {
 import { reviewName } from './reviewFile';
 import { inOrder } from './inOrder';
 import { JsonText } from './workerLink';
-import { tabsOf } from './tabLock';
+import { newId, tabsOf } from './tabLock';
 import { createWebRecovery, indexedDbRecovery } from './webRecovery';
 
 /** What the page serves itself, or serves with its own work after the worker's: wasmCore.ts. */
@@ -233,7 +233,7 @@ export function createWasmCalls(
   slowChecks = 0,
   slowOpen = 0,
   tell: (phase: string, open: number) => void = () => undefined,
-  tab = '',
+  tab = newId(),
 ): WasmCalls {
   // An answer the worker only passes on crosses to the page as the core's
   // JSON text, and the page parses it (wasmCore.ts): a string is copied at

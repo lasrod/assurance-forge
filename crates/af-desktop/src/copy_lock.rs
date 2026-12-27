@@ -5,16 +5,21 @@
 //! another window's, and is let be. Where that cannot be told, on a file
 //! system without locks or in a folder that cannot be written, a copy is
 //! kept as without one, and one found is offered and not taken over.
+//!
+//! A lock file is empty, and nothing is ever written to one: what is found
+//! under its name may be the user's, a second name of the case among them. It
+//! is locked only where it is a regular file that holds nothing, opened to
+//! read alone. What is left: an empty file of the user's under that name is
+//! taken for one a crash left, and that name of it removed; and a lock file
+//! replaced by hand between the last look at it and its removal, two steps
+//! next to each other, is removed as this window's. No window replaces one:
+//! it is removed only while it is held.
 
 use std::fs::{File, OpenOptions, TryLockError};
-use std::hash::{BuildHasher as _, Hasher as _};
 use std::path::{Path, PathBuf};
 
 /// How often a lock file replaced as it is opened is opened again.
 const TRIES: usize = 8;
-
-/// The longest a lock file is made, in bytes: its length is its holder's mark.
-const MARKS: u64 = 60_000;
 
 /// What asking for a copy's lock came to.
 pub(crate) enum Asked {
@@ -34,18 +39,16 @@ pub(crate) struct CopyLock {
     path: PathBuf,
     /// `None` once it is let go of.
     file: Option<File>,
-    /// The length this window gave the file last.
-    mark: u64,
 }
 
 /// What a check of a lock says.
-#[derive(PartialEq)]
+#[derive(Debug, PartialEq)]
 enum Proof {
     /// The file under the name is the one locked, and the lock keeps others out.
     Holds,
     /// Another file is under the name, or none.
     Replaced,
-    /// The lock keeps nobody out.
+    /// The lock keeps nobody out, or that cannot be told.
     NoLock,
 }
 
@@ -56,25 +59,16 @@ pub(crate) fn lock_path(copy: &Path) -> PathBuf {
     PathBuf::from(path)
 }
 
-/// Opens the lock file at `path`, made if it is not there: whether it was
-/// made now, with it. Never through a link, nor what is no file.
+/// Opens the lock file at `path`, made if nothing is there: whether it was
+/// made now, with it.
 fn open(path: &Path) -> std::io::Result<(File, bool)> {
     let made = OpenOptions::new().write(true).create_new(true).open(path);
     match made {
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            if !std::fs::symlink_metadata(path)?.is_file() {
-                return Err(std::io::ErrorKind::InvalidInput.into());
-            }
-            Ok((OpenOptions::new().write(true).open(path)?, false))
+            Ok((af_files::open_empty(path)?, false))
         }
         made => Ok((made?, true)),
     }
-}
-
-/// A length for a lock file that another window is not known to choose.
-fn new_mark() -> u64 {
-    let seed = std::collections::hash_map::RandomState::new();
-    1 + seed.build_hasher().finish() % MARKS
 }
 
 /// Asks for the lock of the copy at `copy`, without waiting for it.
@@ -92,27 +86,30 @@ pub(crate) fn ask(copy: &Path) -> Asked {
             copy: copy.to_owned(),
             path: path.clone(),
             file: Some(file),
-            mark: 0,
         };
-        let proof = match locked {
+        let proof = match &locked {
             Err(TryLockError::WouldBlock) => {
                 lock.let_go();
                 return Asked::Theirs;
             }
-            Err(TryLockError::Error(_)) => Ok(Proof::NoLock),
-            Ok(()) => lock.prove(),
+            Err(TryLockError::Error(_)) => Proof::NoLock,
+            Ok(()) => lock.proof(),
         };
         match proof {
-            Ok(Proof::Holds) => return Asked::Ours(lock),
+            Proof::Holds => return Asked::Ours(lock),
             // Another window removed it, its own, as this one opened it: the
             // lock is of a file nobody finds any more.
-            Ok(Proof::Replaced) => lock.let_go(),
-            Ok(Proof::NoLock) | Err(_) => {
-                lock.let_go();
-                // Nothing is left where it is of no use; one that was there is not this window's to remove.
-                if made {
+            Proof::Replaced => lock.let_go(),
+            Proof::NoLock => {
+                // Nothing is left where it is of no use: this window's own,
+                // which no other can hold where there are no locks. Any other
+                // is left for the next opening.
+                let none = matches!(&locked, Err(TryLockError::Error(error))
+                    if error.kind() == std::io::ErrorKind::Unsupported);
+                if made && (locked.is_ok() || none) && lock.is_named() {
                     let _ = std::fs::remove_file(&path);
                 }
+                lock.let_go();
                 return Asked::Unclear;
             }
         }
@@ -130,37 +127,27 @@ impl CopyLock {
         self.file = None;
     }
 
+    /// Whether the file locked is the one under its name.
+    fn is_named(&self) -> bool {
+        let named = self.file.as_ref();
+        named.is_some_and(|file| af_files::is_at(file, &self.path).unwrap_or(false))
+    }
+
     /// Whether the file locked is the one under its name, as two windows
-    /// could each hold a lock where one had removed the file the other opened:
-    /// a length given to the one is seen on the other, twice, as another
-    /// window's file could have the first by chance. And whether the lock
-    /// keeps out another who asks: some file systems grant every one.
-    fn prove(&mut self) -> std::io::Result<Proof> {
+    /// could each hold a lock where one had removed the file the other opened;
+    /// and whether the lock keeps out another who asks: some file systems
+    /// grant every one.
+    fn proof(&self) -> Proof {
         let Some(file) = &self.file else {
-            return Ok(Proof::NoLock);
+            return Proof::NoLock;
         };
-        for _ in 0..2 {
-            let before = self.mark;
-            self.mark = std::iter::repeat_with(new_mark)
-                .find(|mark| *mark != before)
-                .unwrap_or(1);
-            file.set_len(self.mark)?;
-            if !self.marked() {
-                return Ok(Proof::Replaced);
-            }
+        match af_files::is_at(file, &self.path) {
+            Ok(true) => {}
+            Ok(false) => return Proof::Replaced,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Proof::Replaced,
+            Err(_) => return Proof::NoLock,
         }
-        Ok(self.keeps_out())
-    }
-
-    /// Whether the file under the name has this window's mark.
-    fn marked(&self) -> bool {
-        std::fs::symlink_metadata(&self.path)
-            .is_ok_and(|there| there.is_file() && there.len() == self.mark)
-    }
-
-    fn keeps_out(&self) -> Proof {
-        let again = OpenOptions::new().write(true).open(&self.path);
-        match again.map(|again| again.try_lock()) {
+        match af_files::open_empty(&self.path).map(|again| again.try_lock()) {
             Ok(Err(TryLockError::WouldBlock)) => Proof::Holds,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Proof::Replaced,
             _ => Proof::NoLock,
@@ -170,7 +157,7 @@ impl CopyLock {
     /// Whether it is held still: a network drive lets go of it as the
     /// computer sleeps, and the file may have been removed by hand.
     pub(crate) fn holds(&self) -> bool {
-        self.file.is_some() && self.marked() && self.keeps_out() == Proof::Holds
+        self.proof() == Proof::Holds
     }
 }
 
@@ -178,7 +165,7 @@ impl Drop for CopyLock {
     fn drop(&mut self) {
         // Removed while it is held, so that whoever finds it gone, or opens a
         // new one, finds it no window's.
-        if self.file.is_some() && self.holds() {
+        if self.holds() && self.is_named() {
             let _ = std::fs::remove_file(&self.path);
             self.let_go();
             crate::recovery::remove_folder(&self.copy);
@@ -219,7 +206,7 @@ mod tests {
         assert!(!folder.exists());
         // One a crash left is free, and goes with the next that held it.
         assert!(std::fs::create_dir_all(&folder).is_ok());
-        assert!(std::fs::write(lock_path(&copy), b"left").is_ok());
+        assert!(std::fs::write(lock_path(&copy), b"").is_ok());
         let lock = ours(&copy);
         assert!(std::fs::write(&copy, b"copy").is_ok());
         drop(lock);
@@ -236,15 +223,14 @@ mod tests {
         let path = lock_path(&copy);
         let (file, made) = open(&path).unwrap_or_else(|error| panic!("setup: {error}"));
         assert!(made && file.try_lock().is_ok());
-        let mut late = CopyLock {
+        let late = CopyLock {
             copy: copy.clone(),
             path: path.clone(),
             file: Some(file),
-            mark: 0,
         };
         assert!(std::fs::remove_file(&path).is_ok());
         let first = ours(&copy);
-        assert!(matches!(late.prove(), Ok(Proof::Replaced)));
+        assert!(late.proof() == Proof::Replaced);
         assert!(!late.holds());
         drop(late);
         assert!(first.holds(), "the one that is gone took nothing with it");
@@ -278,6 +264,24 @@ mod tests {
         });
         assert!(taken.into_inner() > 0);
         assert!(!lock_path(&copy).exists());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// What has a lock's name and holds anything is not a lock: it is the
+    /// user's, a second name of the case among them, and stays as it is.
+    #[test]
+    fn a_file_that_holds_anything_is_no_lock_and_is_left_as_it_is() {
+        let folder = scratch("theirs");
+        let copy = folder.join("recovery.json");
+        let users = folder.join("case.sacm.xmi");
+        assert!(std::fs::write(&users, b"the case").is_ok());
+        assert!(std::fs::hard_link(&users, lock_path(&copy)).is_ok());
+        let kept = std::fs::File::open(&users);
+        assert!(matches!(ask(&copy), Asked::Unclear));
+        drop(kept);
+        for path in [users, lock_path(&copy)] {
+            assert_eq!(std::fs::read(path).ok().as_deref(), Some(&b"the case"[..]));
+        }
         let _ = std::fs::remove_dir_all(&folder);
     }
 
