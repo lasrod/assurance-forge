@@ -3,7 +3,7 @@
 Should the station reopen platform 2 to passengers after replacing the gate
 controller? The board meets on 6 March, following a four-week trial.
 
-Open [platform-gates.sacm.xmi](../../testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi)
+Open [platform-gates.sacm.xmi](https://github.com/lasrod/assurance-forge/blob/main/testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi)
 in Assurance Forge. Start at **G1** in the Argument Navigator. Read **C1**
 and **A1** first, then follow **S1** through the four operating situations.
 In the Evidence tab, compare the records cited by the timing tests and

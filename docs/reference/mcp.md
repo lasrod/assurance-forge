@@ -1330,7 +1330,7 @@ One guideline assessed.
 
 A guideline of a node assessed (D3 of the SCCG 0.12 plan). A guideline an open finding cites is assessed `finding` by it, and one of a pass marked as having found nothing, not assessed otherwise, `no_finding` by the mark: neither is listed here.
 
-- `cannot_judge` ([`CannotJudge`](#cannotjudge-type), may be absent): For `cannot_judge`: the data package that stopped it, its state, and why, if the reviewer said.
+- `cannot_judge` ([`CannotJudge`](#cannotjudge-type), may be absent): For `cannot_judge`: the supporting package and reason. Older assessments may have only the package and state.
 - `client` (string, may be absent): The MCP client that recorded it, if an agent did (MF8); null for a person's.
 - `code` (string, always): `no_finding`, `not_applicable` or `cannot_judge`.
 - `guideline` (string, always): The guideline's id.

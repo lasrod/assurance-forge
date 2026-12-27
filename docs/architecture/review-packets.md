@@ -34,10 +34,14 @@ positive omission counts for partial data. The Checked view and the Markdown exp
 show the supplied data separately from individual assessments.
 
 Each filing checks the packet reference against the profile packages rebuilt
-for that session, leaving out its own new findings. A changed packet requires
-a fresh reference and starts a separate snapshot, even if the same packages
-are still available. Pass questions and the extra user intent outside the
-profile are excluded from the digest. Older reports without snapshots stay
+from the case. A changed packet requires a fresh reference and starts a
+separate snapshot, even if the same packages are still available. Pass
+questions, the extra user intent outside the profile and `CHANGE_HISTORY` are
+excluded from the digest. The history changes while a node is reviewed, by the
+agent's own proposal, its word that a finding no longer applies, another
+session's finding or the user's typing in an open proposal, and none of these
+refuses a filing. The snapshot records the state of the history the session
+was sent. Older reports without snapshots stay
 that way.
 
 | Code | When |

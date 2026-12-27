@@ -126,6 +126,9 @@ impl Current {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions {
     filed: HashMap<String, Filings>,
+    /// The state of the history in the packet each session last read of a
+    /// node (#1788), by the session and the node: what a review records.
+    history: HashMap<(String, String), af_review::availability::Supplied>,
     /// What agents were told of the review (AU7).
     told: Told,
     /// The review request the user cancelled, with its nodes, until they
@@ -217,6 +220,20 @@ impl Sessions {
             });
         }
     }
+}
+
+/// The state the packet `packet` gives its history, if it has one.
+fn history_sent(packet: &Value) -> Option<af_review::availability::Supplied> {
+    let history = packet["data_packages"]
+        .as_array()?
+        .iter()
+        .find(|package| package["id"] == "CHANGE_HISTORY")?;
+    let omitted = history.get("omitted").cloned();
+    serde_json::from_value(serde_json::json!({
+        "state": history["state"],
+        "omitted": omitted.unwrap_or_else(|| serde_json::json!({})),
+    }))
+    .ok()
 }
 
 /// A packet reference: what a finding or mark filed from a packet gives
@@ -1233,7 +1250,16 @@ impl Core {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
-                self.agent_packet(of, &asked, &current)
+                let answer = self.agent_packet(of, &asked, &current)?;
+                // The passes alone hold no data: nothing was supplied.
+                if let (Answer::Packet(packet), Some(open)) = (&answer, self.open.as_mut())
+                    && let Some(sent) = history_sent(&packet.packet)
+                {
+                    open.sessions
+                        .history
+                        .insert((context.session.to_owned(), asked.node), sent);
+                }
+                Ok(answer)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
@@ -3234,8 +3260,12 @@ impl Core {
             review: &open.review,
             current: &current.findings,
         };
-        let packet = af_review::packet(case, sources, &reference.node, None)
+        let mut packet = af_review::packet(case, sources, &reference.node, None)
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        let sent = (session.to_owned(), reference.node.clone());
+        if let Some(sent) = open.sessions.history.get(&sent) {
+            packet.history_as_sent(sent.clone());
+        }
         if reference.sccg_version != packet.sccg_version {
             return Err(refused(
                 af_review::ANOTHER_VERSION,

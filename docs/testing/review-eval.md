@@ -22,7 +22,7 @@ decided on 19 December 2026 ([below](#the-deciding-run)).
 
 ## SCCG contract 5 comparison (#1788)
 
-Open [North Quay platform 2](../../testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi)
+Open [North Quay platform 2](https://github.com/lasrod/assurance-forge/blob/main/testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi)
 in Assurance Forge to read the whole argument. After an independent review,
 use the [walkthrough and defect guide](platform-gates.md) to compare findings.
 This is a qualitative comparison. The ten frozen, scored cases stay unchanged.

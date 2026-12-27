@@ -100,21 +100,6 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
         panic!("{filed:?}");
     };
     let finding = filed.finding.unwrap_or_default();
-    // Another session sees the new finding in the review history. Its
-    // packet set changed, even though the case itself did not change.
-    let stale = ask(
-        &mut core,
-        "s2",
-        Request::Assess(AssessRequest {
-            packet: reference.clone(),
-            assessments: vec![assessed(&ids[1], "no_finding")],
-            reviewer: None,
-        }),
-    );
-    assert!(
-        matches!(&stale, Err((code,_)) if code == "AF-MCP-006"),
-        "{stale:?}"
-    );
     // The finding's guideline is not assessed otherwise while it is open.
     assert_eq!(
         ask(
@@ -223,7 +208,7 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
             &mut core,
             "s1",
             Request::Assess(AssessRequest {
-                packet: reference,
+                packet: reference.clone(),
                 assessments: vec![assessed(&ids[1], "finding")],
                 reviewer: None,
             }),
@@ -232,6 +217,18 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
         Err(("AF-REVIEW-068".to_owned(), vec!["finding".to_owned()]))
     );
     assert_eq!(core.review().map(|review| review.revision), before);
+    // Another session's packet of the same case is as good as it was: the
+    // finding changed its history, not the case it judges.
+    let other = ask(
+        &mut core,
+        "s2",
+        Request::Assess(AssessRequest {
+            packet: reference,
+            assessments: vec![assessed(&ids[1], "no_finding")],
+            reviewer: None,
+        }),
+    );
+    assert!(matches!(&other, Ok(Answer::Filed(_))), "{other:?}");
 }
 
 /// V14 (#1397): an ACP's description is assessed as a node is. Its SACM id

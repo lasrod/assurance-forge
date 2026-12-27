@@ -35,7 +35,7 @@ const GLOSSARY: &str = "PROJECT_GLOSSARY";
 /// names it (#1040), as a packet needs it: a node's open prior findings are
 /// what an agent cites or says no longer apply, and a pass with one open is
 /// not marked nothing found (AF-REVIEW-022).
-const HISTORY: &str = "CHANGE_HISTORY";
+pub(crate) const HISTORY: &str = "CHANGE_HISTORY";
 /// Filed from a packet: the finding's node is not the packet's (PK9).
 pub const NOT_THE_PACKETS_NODE: &str = "AF-REVIEW-024";
 /// Filed from a packet: a guideline is not in the pass named (PK9).

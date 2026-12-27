@@ -324,3 +324,89 @@ fn the_page_is_told_an_agent_said_a_finding_no_longer_applies() {
         )]
     );
 }
+
+/// Assesses `guideline` on G3 from the packet `packet`, in the session
+/// `second`.
+fn assess(core: &mut Core, packet: &str, guideline: &str) -> Result<Filed, (String, Vec<String>)> {
+    ask(
+        core,
+        "second",
+        Request::Assess(af_agent::AssessRequest {
+            packet: packet.to_owned(),
+            assessments: vec![af_agent::AssessGuideline {
+                guideline: guideline.to_owned(),
+                code: "no_finding".to_owned(),
+                package: None,
+                reason: None,
+            }],
+            reviewer: None,
+        }),
+    )
+}
+
+/// A packet is still good after the review went on (#1788): the agent's
+/// word that a finding no longer applies, and its own proposal, change the
+/// history and not the case. What is recorded is the history it was sent.
+#[test]
+fn a_packet_is_good_after_the_agent_said_no_longer_applies_and_proposed() {
+    let mut core = opened();
+    let (pass, ids) = first_pass();
+    let reference = packet(&mut core, "second", "G3");
+    // Filed by another session after this one read its packet, which said
+    // the history was empty.
+    let prior = file(&mut core, "first", "Vague.");
+    ask(
+        &mut core,
+        "second",
+        Request::NoLongerApplies(NoLongerAppliesRequest {
+            packet: reference.clone(),
+            pass: Some(pass),
+            finding: prior,
+            reason: "Reworded since.".to_owned(),
+            reviewer: None,
+        }),
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assess(&mut core, &reference, &ids[1]).unwrap_or_else(|refused| panic!("{refused:?}"));
+    let state = serde_json::from_str::<serde_json::Value>(&reference)
+        .ok()
+        .and_then(|read| read["state"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let command = serde_json::json!({
+        "command": "setText", "element": "G3", "field": "Statement",
+        "text": "The brake stops the car within 40 m.", "language": "en"
+    });
+    let proposed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(
+                command.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context("second"),
+    );
+    assert!(matches!(proposed, Ok(Answer::Proposed(_))), "{proposed:?}");
+    assess(&mut core, &reference, &ids[2]).unwrap_or_else(|refused| panic!("{refused:?}"));
+
+    let history = |core: &Core| -> Vec<String> {
+        core.review()
+            .and_then(|review| review.snapshots)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|snapshot| &snapshot.packages)
+            .filter(|package| package.id == "CHANGE_HISTORY")
+            .map(|package| package.state.clone())
+            .collect()
+    };
+    assert_eq!(history(&core), ["empty"]);
+    // A packet read now holds the history, and its review records that.
+    let again = packet(&mut core, "second", "G3");
+    assess(&mut core, &again, &ids[1]).unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(history(&core), ["empty", "available"]);
+}

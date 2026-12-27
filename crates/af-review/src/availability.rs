@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use crate::{Availability, Packet, Review};
+use crate::{Availability, Packet, Review, packet::HISTORY};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +30,15 @@ pub struct Snapshot {
 }
 
 impl Packet {
+    /// The state its history was sent in: the review goes on after a packet
+    /// is read, so the history built again is not what the reviewer read.
+    pub fn history_as_sent(&mut self, sent: Supplied) {
+        if let Some(history) = self.data_packages.iter_mut().find(|p| p.id == HISTORY) {
+            history.state = sent.state;
+            history.omitted = sent.omitted;
+        }
+    }
+
     /// Use the same canonical JSON as the MCP packet, irrespective of pass.
     pub fn snapshot(&self) -> Snapshot {
         let data = serde_json::json!(self.data_packages);
@@ -59,15 +68,18 @@ impl Packet {
     }
 }
 
-/// A change in supplied data, even without a change in availability, starts
-/// a new review. An optional user intent is outside the profile.
+/// A change in the case's data as supplied, even without a change in
+/// availability, starts a new review. The review's own history is left out:
+/// filing, proposing and deciding go on while a node is reviewed, and none of
+/// it makes the packet read untrue of the case. An optional user intent is
+/// outside the profile.
 pub fn packet_digest(data: &serde_json::Value) -> String {
     let mut hash = Sha256::new();
     for package in data
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|p| p["id"] != "USER_REVIEW_INTENT")
+        .filter(|p| p["id"] != "USER_REVIEW_INTENT" && p["id"] != HISTORY)
     {
         hash.update(package.to_string());
     }
@@ -138,15 +150,10 @@ impl Review {
         &self.snapshots
     }
 
-    /// Called with a successful filing, never for a preview of a packet.
+    /// Called with a successful filing, never for a preview of a packet. Each
+    /// distinct one is kept once: sessions reviewing a node in turn add none.
     pub fn record_packet(&mut self, snapshot: Snapshot) {
-        if self
-            .snapshots
-            .iter()
-            .rev()
-            .find(|s| s.node == snapshot.node)
-            != Some(&snapshot)
-        {
+        if !self.snapshots.contains(&snapshot) {
             self.snapshots.push(snapshot);
             self.revision += 1;
         }
