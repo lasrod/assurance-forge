@@ -16,6 +16,7 @@ describe('review refusals (FI3)', () => {
     expect(reviewRefusal('AF-REVIEW-033', ['P3', 'P2'], en)).toBe('P3 is built on P2, which is rejected, removed or stale.');
     // Given without its ids, it leaves no blanks.
     expect(reviewRefusal('AF-REVIEW-031', ['P3', '2'], en)).toContain('Change 2 names a description by its number');
+    expect(reviewRefusal('AF-REVIEW-056', ['F1'], en)).toBe('F1 was withdrawn by the agent that filed it.');
     expect(reviewRefusal('AF-REVIEW-033', [], en)).toBe('The proposal is built on one that is rejected, removed or stale.');
   });
 

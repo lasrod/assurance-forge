@@ -1604,7 +1604,8 @@ impl Review {
             let answers = proposal.answers.clone();
             if let (Some(answers), Some((_, accepted_at))) = (answers, accepted)
                 && self.finding(&answers).is_some_and(|finding| {
-                    matches!(finding.status, crate::Status::Resolved { at, outcome: None, .. }
+                    // A challenge is resolved as fixed ([`Review::resolve_answered`]).
+                    matches!(finding.status, crate::Status::Resolved { at, outcome: None | Some(crate::Outcome::Fixed), .. }
                         if at.to_bits() == accepted_at.to_bits())
                 })
             {
