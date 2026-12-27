@@ -680,3 +680,40 @@ fn w19_a_source_in_another_file_does_not_go_unseen() {
         .unwrap_or_else(|| panic!("the inference stays"));
     assert_eq!(kept.hrefs(ReferenceEnd::Source).len(), 1);
 }
+
+#[test]
+fn w19_a_relationship_the_diagram_does_not_draw_does_not_go_unseen() {
+    // #1757: the removal deleted a relationship between artifacts (E10), or
+    // one with an end the diagram cannot place (E7), and listed neither.
+    let goals = [
+        element("Claim", "g1", ""),
+        element("ArtifactReference", "sn1", ""),
+        element("ArtifactReference", "sn2", ""),
+        element("AssertedEvidence", "e1", r#" source="sn1" target="g1""#),
+        element("AssertedEvidence", "e2", r#" source="sn2" target="g1""#),
+    ]
+    .concat();
+    for unseen in [
+        element(
+            "AssertedArtifactSupport",
+            "u",
+            r#" source="sn2" target="sn1""#,
+        ),
+        element("AssertedInference", "u", r#" source="sn1" target="e2""#),
+        element("AssertedInference", "u", r#" source="sn1""#),
+    ] {
+        let document = case(&format!("{goals}{unseen}"));
+        assert!(
+            view(&document, "en")
+                .edges
+                .iter()
+                .all(|edge| edge.relationship != "u"),
+            "setup: {unseen} is not drawn"
+        );
+        refused_as_entangled(&document, "sn1");
+        refused_as_entangled(&document, "g1");
+    }
+    // Without it, the same removals are made.
+    let document = case(&goals);
+    assert_eq!(listed(&document, "sn1"), ["sn1"]);
+}

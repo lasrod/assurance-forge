@@ -251,7 +251,7 @@ pub enum Refusal {
     NotANode,
     /// AF-EDIT-015: something the diagram does not draw refers to what a
     /// removal would delete, or it holds more than its text, or a line that
-    /// would go has an end in another file (#1830), so it is not removed
+    /// would go is not drawn (#1757) or has an end in another file (#1830), so it is not removed
     /// (W19).
     Entangled,
     /// AF-EDIT-016: the node is drawn under several nodes, so there is no

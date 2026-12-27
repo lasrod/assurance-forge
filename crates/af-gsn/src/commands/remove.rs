@@ -420,10 +420,21 @@ impl Plan {
         // W19: a relationship that goes takes its metaClaim links; one the
         // diagram does not draw as an ACP, as one that names a claim in
         // another file, would go unseen: refused.
+        let drawn_lines: HashSet<&str> = view
+            .edges
+            .iter()
+            .map(|edge| edge.relationship.as_str())
+            .collect();
         for id in &relationships.deleted {
             let Some(relationship) = document.get(id.as_str()) else {
                 continue;
             };
+            // A relationship no line is drawn for, one between artifacts
+            // (E10) or with an end that cannot be placed (E7), is not
+            // listed by the removal either (#1757).
+            if !drawn_lines.contains(id.as_str()) {
+                return Err(Refusal::Entangled);
+            }
             if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
                 return Err(Refusal::Entangled);
             }
