@@ -8,11 +8,17 @@
 //! follow it: on Windows that alone connects to the host and offers it the
 //! user's sign-in. Each share is on an address of 192.0.2.0/24, kept for
 //! documentation, which no host has, so a path followed there waits for
-//! its connection to time out, long past the 2 s allowed.
+//! its connection to time out, long past the 2 s allowed. Those links are
+//! made in CI alone (`real_links`); `src/tests/away.rs` tries the same everywhere,
+//! with a stand-in for the disk.
 //! A link that stays inside is followed as before.
 
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
+
+#[cfg(windows)]
+#[path = "../../af-files/tests/common/real_links.rs"]
+mod real_links;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -404,6 +410,9 @@ fn all_refused_at_once(ways: &[(&str, Option<String>)]) {
 #[test]
 fn open_case_refuses_a_link_to_another_computer_before_following_it() {
     use std::os::windows::fs::{symlink_dir, symlink_file};
+    if !real_links::made_here("open_case_refuses_a_link_to_another_computer_before_following_it") {
+        return;
+    }
     let scratch = Scratch::new("open");
     let mut paths = Vec::new();
     if tried(
@@ -490,6 +499,11 @@ fn open_case_refuses_a_link_to_another_computer_before_following_it() {
 #[test]
 fn the_report_read_refuses_a_link_to_another_computer_before_following_it() {
     use std::os::windows::fs::symlink_file;
+    if !real_links::made_here(
+        "the_report_read_refuses_a_link_to_another_computer_before_following_it",
+    ) {
+        return;
+    }
     let scratch = Scratch::new("report-read");
     let report = scratch.allowed.join("brake").join(REPORT);
     let open = json!({ "path": "brake/prechecks.sacm.xmi" });
@@ -526,6 +540,11 @@ fn the_report_read_refuses_a_link_to_another_computer_before_following_it() {
 #[cfg(windows)]
 fn a_save_refuses_a_folder_linked_to_another_computer(tool: &str, hosts: [u8; 2]) {
     use std::os::windows::fs::symlink_dir;
+    if !real_links::made_here(&format!(
+        "{tool}_refuses_a_folder_linked_to_another_computer_before_following_it"
+    )) {
+        return;
+    }
     let scratch = Scratch::new(tool);
     let brake = scratch.allowed.join("brake");
     let moved = scratch.allowed.join("moved");

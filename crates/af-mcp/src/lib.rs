@@ -131,6 +131,9 @@ pub struct Server {
     /// open and called on no more ([`af_link::Stays`], #1761): this
     /// process gone, it closes, and the application withdraws the question.
     asked: Option<af_link::Link>,
+    /// What paths are found on in a test; in the program, the system.
+    #[cfg(test)]
+    disk: &'static (dyn paths::Disk + Sync),
 }
 
 impl Server {
@@ -153,7 +156,20 @@ impl Server {
             web: web::Web::new(web::DEFAULT_PORT, &[], instance),
             link: None,
             asked: None,
+            #[cfg(test)]
+            disk: &paths::System,
         }
+    }
+
+    /// What paths are found on: the system's own files, in the program always.
+    #[cfg(not(test))]
+    fn disk(&self) -> &'static dyn paths::Disk {
+        &paths::System
+    }
+
+    #[cfg(test)]
+    fn disk(&self) -> &'static dyn paths::Disk {
+        self.disk
     }
 
     /// The server listening for the web page on `port` once paired, and
@@ -274,7 +290,7 @@ impl Server {
             let located = self.dispatch(name, arguments, call, client, at)?;
             let located: af_agent::CitedLocation = serde_json::from_value(located)
                 .map_err(|_| Refusal::new(codes::NO_CASE, Vec::new()))?;
-            return to_value(&cited::read(&self.allowed, located, &asked)?);
+            return to_value(&cited::read(self.disk(), &self.allowed, located, &asked)?);
         }
         // A pattern file in an allowed folder is af-mcp's to read, in any
         // mode (MF3; TP15): the application is allowed no folder.
@@ -706,7 +722,7 @@ impl Server {
         };
         let mut missing = false;
         for candidate in candidates {
-            match paths::resolve(&candidate, &self.allowed) {
+            match paths::resolve_on(self.disk(), &candidate, &self.allowed) {
                 paths::Resolved::Found(resolved) if self.allowed_holds(&resolved) => {
                     return Ok((candidate, resolved));
                 }
@@ -721,7 +737,7 @@ impl Server {
                 // outside is outside whether or not that file is there, so
                 // nothing is said of what lies outside (MF3).
                 paths::Resolved::Missing(nearest, ..) | paths::Resolved::Unresolved(nearest) => {
-                    missing |= paths::canonical(&nearest, &self.allowed)
+                    missing |= paths::canonical_on(self.disk(), &nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                 }
             }
@@ -751,11 +767,12 @@ impl Server {
             let Some(target) = af_api::linked_path(folder, &file.document) else {
                 continue;
             };
-            let code = match paths::resolve(&target, &self.allowed) {
+            let code = match paths::resolve_on(self.disk(), &target, &self.allowed) {
                 // The case's own file is never read beside it as another
                 // (#970).
                 paths::Resolved::Found(resolved)
-                    if paths::canonical(path, &self.allowed).is_some_and(|own| own == resolved) =>
+                    if paths::canonical_on(self.disk(), path, &self.allowed)
+                        .is_some_and(|own| own == resolved) =>
                 {
                     contract::LINKED_OWN_FILE
                 }
@@ -780,7 +797,7 @@ impl Server {
                 // inside an allowed folder, by the nearest folder on its way
                 // that is there; anywhere else is not allowed.
                 paths::Resolved::Missing(nearest, ..) | paths::Resolved::Unresolved(nearest) => {
-                    let inside = paths::canonical(&nearest, &self.allowed)
+                    let inside = paths::canonical_on(self.disk(), &nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                     if inside {
                         contract::LINKED_MISSING
@@ -812,7 +829,7 @@ impl Server {
     /// link; [`NOT_WRITABLE`], naming it as `save_review` does, for a
     /// folder no longer there.
     fn report_at(&self, report: &Path) -> Result<PathBuf, Refusal> {
-        match paths::beside(report, &self.allowed) {
+        match paths::beside_on(self.disk(), report, &self.allowed) {
             paths::Beside::At(at) => Ok(at),
             paths::Beside::Outside | paths::Beside::Link => {
                 Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]))
@@ -1889,6 +1906,9 @@ impl From<rmcp::model::Implementation> for Client {
     }
 }
 
+#[cfg(all(test, windows))]
+#[path = "../../af-files/tests/common/real_links.rs"]
+mod real_links;
 #[cfg(test)]
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
@@ -1897,6 +1917,8 @@ mod tests {
     use super::{Read, Server, ask_once, log, outcome_line, read_report, read_resolved};
     use crate::tried::tried;
     use af_api::contract::LinkedState;
+
+    mod away;
 
     #[test]
     fn a_linked_file_is_read_only_inside_an_allowed_folder() {
@@ -2044,10 +2066,16 @@ mod tests {
     /// link to another computer's share, or a junction to a link to one:
     /// refused before it is followed, within 2 s (MC16, #1123). 192.0.2.0/24
     /// is kept for documentation, so a folder followed there waits for its
-    /// connection to time out.
+    /// connection to time out. In CI alone (`real_links`); `tests/away.rs` tries it
+    /// everywhere.
     #[cfg(windows)]
     #[test]
     fn a_reports_folder_linked_to_another_computer_is_refused_before_it_is_followed() {
+        if !crate::real_links::made_here(
+            "a_reports_folder_linked_to_another_computer_is_refused_before_it_is_followed",
+        ) {
+            return;
+        }
         let root = std::env::temp_dir().join(format!("af-mcp-report-share-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let allowed = root.join("allowed");

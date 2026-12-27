@@ -532,9 +532,10 @@ fn with(path: PathBuf, names: &VecDeque<OsString>) -> PathBuf {
 
 /// `path` resolved as [`resolve`] resolves it, in place of
 /// [`std::fs::canonicalize`]: `None` for nothing there, or a way to another
-/// computer or a device, which is not followed.
-pub fn canonical(path: &Path, allowed: &[PathBuf]) -> Option<PathBuf> {
-    match resolve(path, allowed) {
+/// computer or a device, which is not followed. The system's part of it is
+/// done by `disk`.
+pub fn canonical_on(disk: &dyn Disk, path: &Path, allowed: &[PathBuf]) -> Option<PathBuf> {
+    match resolve_on(disk, path, allowed) {
         Resolved::Found(found) => Some(found),
         Resolved::Missing(..)
         | Resolved::Unresolved(_)
@@ -571,10 +572,15 @@ pub enum Beside {
 /// write, and the answer used for it, so a link or junction put on the way
 /// since leads nowhere else (MF3).
 pub fn beside(path: &Path, allowed: &[PathBuf]) -> Beside {
+    beside_on(&System, path, allowed)
+}
+
+/// [`beside`], the system's part of it done by `disk`.
+pub fn beside_on(disk: &dyn Disk, path: &Path, allowed: &[PathBuf]) -> Beside {
     let Some((folder, name)) = split(path) else {
         return Beside::Outside;
     };
-    let folder = match resolve(&folder, allowed) {
+    let folder = match resolve_on(disk, &folder, allowed) {
         Resolved::Found(folder) => folder,
         Resolved::Unreachable(_) | Resolved::TooManyLinks => return Beside::Outside,
         Resolved::Missing(..) | Resolved::Unresolved(_) => return Beside::Missing,
@@ -588,7 +594,7 @@ pub fn beside(path: &Path, allowed: &[PathBuf]) -> Beside {
     at.names.push(name);
     // Looked at itself, never followed: the folder holds no link.
     let asking = Asking {
-        disk: &System,
+        disk,
         allowed,
         whole: false,
     };

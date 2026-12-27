@@ -21,7 +21,7 @@ use af_agent::{
     DEFAULT_CITED_LINES, Refusal, codes,
 };
 
-use af_files::paths::{Resolved, reachable, resolve};
+use af_files::paths::{Disk, Resolved, canonical_on, reachable, resolve_on};
 
 /// The extensions of formats that are not text, refused by name before
 /// anything is read (AF-MCP-044): documents, office files, images, sound
@@ -64,7 +64,8 @@ const DATA: &[&str] = &[
     "mat", "npy", "npz", "pkl", "pickle", "onnx", "slx", "mf4", "mdf", "blf", "dwg",
 ];
 
-/// The file `located` names, read for `asked`'s page (#1025).
+/// The file `located` names, found on `disk` and read for `asked`'s page
+/// (#1025).
 ///
 /// # Errors
 ///
@@ -74,6 +75,7 @@ const DATA: &[&str] = &[
 /// file not in UTF-8 text; AF-MCP-011 for a `from_line` past the file's
 /// last line.
 pub(crate) fn read(
+    disk: &dyn Disk,
     allowed: &[PathBuf],
     located: CitedLocation,
     asked: &CitedFileRequest,
@@ -106,7 +108,7 @@ pub(crate) fn read(
     let mut resolved = None;
     let mut nearest = None;
     for candidate in &candidates {
-        match resolve(candidate, allowed) {
+        match resolve_on(disk, candidate, allowed) {
             Resolved::Found(found) => {
                 resolved = Some(found);
                 break;
@@ -129,7 +131,7 @@ pub(crate) fn read(
         // path anywhere else is not allowed, so nothing is said of what is
         // or is not outside (MF3).
         let inside = nearest
-            .and_then(|folder| af_files::paths::canonical(&folder, allowed))
+            .and_then(|folder| canonical_on(disk, &folder, allowed))
             .is_some_and(|folder| holds(&folder));
         let code = if inside {
             codes::CITED_MISSING
