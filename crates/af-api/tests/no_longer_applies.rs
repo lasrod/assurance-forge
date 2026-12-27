@@ -444,7 +444,7 @@ fn a_reference_with_a_history_no_packet_has_is_refused() {
     }
     assert_eq!(
         assess(&mut core, &without.to_string(), &ids[1]).err(),
-        Some(("AF-MCP-011".to_owned(), vec!["packet".to_owned()]))
+        Some(("AF-MCP-011".to_owned(), vec!["packet.history".to_owned()]))
     );
     assess(&mut core, &reference, &ids[1]).unwrap_or_else(|refused| panic!("{refused:?}"));
 }
@@ -545,4 +545,52 @@ fn a_finding_whose_guideline_moved_is_cited_in_the_pass_that_has_it_now() {
         ))
     );
     assert!(cite(&mut core, "sufficiency").is_ok());
+}
+
+/// #1849: an agent that wrote the reference anew and left a field out is
+/// told which, and what to give back. `state` is the one agents left out:
+/// without it a case changed since
+/// would not be noticed, so the reference is refused and not completed.
+#[test]
+fn issue_1849_a_reference_with_a_field_left_out_is_refused_naming_it() {
+    let mut core = opened();
+    let (_, ids) = first_pass();
+    let reference = packet(&mut core, "second", "G3");
+    let whole: serde_json::Value =
+        serde_json::from_str(&reference).unwrap_or_else(|error| panic!("{error}"));
+    let said = |arguments: &[String]| {
+        af_agent::refusal_meaning(&af_agent::Refusal::new("AF-MCP-011", arguments.to_vec()))
+            .unwrap_or_default()
+    };
+    for field in af_agent::meanings::PACKET_REF_FIELDS {
+        let mut without = whole.clone();
+        without.as_object_mut().map(|fields| fields.remove(field));
+        assert_ne!(without, whole, "setup: {field}");
+        let Err((code, arguments)) = assess(&mut core, &without.to_string(), &ids[0]) else {
+            panic!("{field}: taken");
+        };
+        assert_eq!(
+            (code.as_str(), arguments.as_slice()),
+            ("AF-MCP-011", &[format!("packet.{field}")][..])
+        );
+        let said = said(&arguments);
+        assert!(
+            said.contains(&format!("The reference has no {field}.")),
+            "{said}"
+        );
+        assert!(said.contains("packet_ref"), "{said}");
+    }
+    // Not the reference at all.
+    for other in ["packet_ref", "{}", "\"G3\""] {
+        let Err((code, arguments)) = assess(&mut core, other, &ids[0]) else {
+            panic!("{other}: taken");
+        };
+        assert_eq!(
+            (code.as_str(), arguments.as_slice()),
+            ("AF-MCP-011", &["packet".to_owned()][..])
+        );
+        assert!(said(&arguments).contains("packet_ref"));
+        assert!(!said(&arguments).contains("The reference has no"));
+    }
+    assess(&mut core, &reference, &ids[0]).unwrap_or_else(|refused| panic!("{refused:?}"));
 }

@@ -15,7 +15,7 @@
 
 use serde_json::Value;
 
-use crate::Refusal;
+use crate::{Refusal, codes};
 
 /// Each code an agent can meet, and what it means.
 pub const MEANINGS: &[(&str, &str)] = &[
@@ -1747,11 +1747,34 @@ pub fn meaning(code: &str) -> Option<&'static str> {
         .map(|(_, meaning)| *meaning)
 }
 
+/// The fields of a packet reference, each named as `packet.` and it when an
+/// agent leaves it out (#1849).
+pub const PACKET_REF_FIELDS: [&str; 5] = ["digest", "node", "sccg_version", "state", "history"];
+
+/// What `packet` takes, said when what was given is not it.
+const PACKET_REFERENCE: &str = " Where the tool takes packet, it is the text of packet_ref in the answer of review_packet, copied whole and unchanged: do not write it anew or leave a field out. If that is what you gave, or you no longer have it, ask review_packet again and give the new one.";
+
 /// What a refusal means: its code's meaning, then the meaning of each of
 /// its arguments that is itself a code, such as the core's reason after
-/// AF-MCP-003's path.
+/// AF-MCP-003's path. After a packet reference that is not as it was given,
+/// what it is (#1849): an agent that wrote it anew, a field left out, sent
+/// the same again and lost what it had found.
 pub fn refusal_meaning(refusal: &Refusal) -> Option<String> {
     let mut said = meaning(&refusal.code)?.to_owned();
+    if refusal.code == codes::ARGUMENT
+        && let Some(argument) = refusal.arguments.first()
+    {
+        // The fields alone: another name is one the agent made up.
+        let field = argument
+            .strip_prefix("packet.")
+            .filter(|field| PACKET_REF_FIELDS.contains(field));
+        if let Some(field) = field {
+            said.push_str(&format!(" The reference has no {field}."));
+        }
+        if field.is_some() || argument == "packet" {
+            said.push_str(PACKET_REFERENCE);
+        }
+    }
     for argument in &refusal.arguments {
         if let Some(inner) = meaning(argument) {
             said.push_str(&format!(" {argument}: {inner}"));
