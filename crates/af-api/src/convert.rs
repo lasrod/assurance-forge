@@ -611,10 +611,11 @@ pub(crate) fn coverage(
         .unwrap_or_default();
     let covered = review.coverages(case, &also);
     let snapshots = snapshots(review, &covered);
+    let data = review.packet_data();
     let nodes: Vec<crate::contract::NodeCoverage> = covered
         .into_iter()
         .map(|(node, profile, passes)| crate::contract::NodeCoverage {
-            different_data: review.on_different_data(&passes),
+            different_data: data.differ(&passes),
             node,
             profile,
             passes: passes

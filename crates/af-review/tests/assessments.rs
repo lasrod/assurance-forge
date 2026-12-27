@@ -602,7 +602,7 @@ fn a_guideline_is_judged_from_the_packet_of_the_filing_it_stands_by() {
     let judged = |review: &Review| {
         let passes = review.coverage(held.case(), "G1").unwrap_or_default();
         let packets: Vec<u32> = passes[0].packets.iter().copied().collect();
-        (packets, review.on_different_data(&passes))
+        (packets, review.packet_data().differ(&passes))
     };
     let mut review = Review::new();
     assess(&mut review, snapshot("a", "empty"));

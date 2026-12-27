@@ -3251,8 +3251,9 @@ impl Core {
                     view: &open.view,
                     catalogue,
                 };
+                let data = open.review.packet_data();
                 (open.review.coverages(case, &[]).iter())
-                    .filter(|(_, _, passes)| open.review.on_different_data(passes))
+                    .filter(|(_, _, passes)| data.differ(passes))
                     .map(|(node, _, _)| self.node_ref(node))
                     .collect()
             },

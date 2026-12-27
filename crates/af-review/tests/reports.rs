@@ -2123,6 +2123,7 @@ fn a_mark_names_a_recorded_packet_of_its_node_or_is_refused() {
             let mark = &mut value["marks"][0];
             mark["packet"] = 1.into();
             mark["client"] = "Claude Code".into();
+            mark["sccgVersion"] = "0.14.0".into();
             // Of another release, whose packages are not known here.
             let node = mark["node"].clone();
             value["snapshots"] = serde_json::json!([{
@@ -2140,7 +2141,13 @@ fn a_mark_names_a_recorded_packet_of_its_node_or_is_refused() {
         read_back(&written(&read, &case), &case).marks(),
         read.marks()
     );
-    let wrong: [fn(&mut Value); 4] = [
+    let wrong: [fn(&mut Value); 7] = [
+        |value| value["marks"][0]["sccgVersion"] = "0.13.0".into(),
+        |value| value["snapshots"][0]["notPerformed"] = "Selected element unavailable".into(),
+        |value| {
+            value["snapshots"][0]["number"] = u32::MAX.into();
+            value["marks"][0]["packet"] = u32::MAX.into();
+        },
         |value| value["marks"][0]["packet"] = 2.into(),
         |value| value["marks"][0]["client"] = Value::Null,
         |value| value["snapshots"][0]["node"] = "elsewhere".into(),

@@ -65,13 +65,14 @@ keeps the number of its packet (`packet`, #1834). A node whose results that coun
 come from packets with different digests is shown as judged on different data, in
 the Checked view and the Markdown export and as `different_data` in `review`, and
 each recorded packet is listed with the passes judged from it. Packets that
-differ in `CHANGE_HISTORY` alone are listed apart and are the same data. Nothing
+differ in `CHANGE_HISTORY` alone are the same data, listed apart only where its
+availability differs. Nothing
 goes stale by it. A guideline counts by the filing that says how it stands: its
 own assessment, or else the mark of its pass. A person's mark names no packet and
 makes no difference, and neither does an open finding, which stays from review to
 review. A challenge marked as having found nothing is no pass, and names no
 packet. A report whose mark or assessment names a packet it does not hold for that
-node is refused.
+node and SCCG version, or one no review was made from, is refused.
 
 | Code | When |
 |---|---|

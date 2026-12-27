@@ -467,6 +467,18 @@ fn passes_judged_from_different_packets_are_said_so_and_stay_current() {
     let later = read(&mut assessing);
     assess(&mut assessing, &later, 1);
     assert_eq!(stands(&assessing), split);
+    let current = assessing.review().and_then(|review| review.assessments);
+    let current = current.unwrap_or_default();
+    assert_eq!(current.len(), 2);
+    assert!(
+        (current.iter()).all(|each| matches!(each.state, af_api::contract::FindingState::Current))
+    );
+    let request = Request::Review(ReviewRequest::default());
+    let Ok(Answer::Review(listed)) = ask(&mut assessing, "s1", request) else {
+        panic!("review");
+    };
+    let packets: Vec<Option<u32>> = listed.assessments.iter().map(|each| each.packet).collect();
+    assert_eq!(packets, [Some(1), Some(2)]);
 
     // A person's mark is of no packet, and is no difference.
     mark(&mut core, &after, &one);

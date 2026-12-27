@@ -1,6 +1,6 @@
 //! What a review actually received, independent of the reviewer's judgments.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -183,7 +183,8 @@ impl Review {
     /// distinct one is kept once: sessions reviewing a node in turn add none.
     /// Its number, which what was filed keeps (#1834).
     pub fn record_packet(&mut self, mut snapshot: Snapshot) -> u32 {
-        let next = 1 + self.snapshots.iter().map(|s| s.number).max().unwrap_or(0);
+        let last = self.snapshots.iter().map(|held| held.number).max();
+        let next = last.unwrap_or(0).saturating_add(1);
         let held = self.snapshots.iter_mut().find(|held| {
             snapshot.number = held.number;
             **held == snapshot
@@ -225,20 +226,30 @@ impl Review {
         }
     }
 
+    /// The data of each packet recorded, by its number (#1834): read once
+    /// for all nodes.
+    pub fn packet_data(&self) -> PacketData<'_> {
+        PacketData(
+            (self.snapshots.iter())
+                .map(|held| (held.number, held.digest.as_str()))
+                .collect(),
+        )
+    }
+}
+
+/// The digest of each packet recorded, by its number.
+pub struct PacketData<'a>(HashMap<u32, &'a str>);
+
+impl PacketData<'_> {
     /// Whether the `passes` of a node were judged on different data (#1834):
     /// SCCG asks for one set for all passes of a review. Packets that differ
     /// in their history alone, which the digest leaves out, are the same
     /// data. Nothing is stale by it: that is the node's own change (PK7).
-    pub fn on_different_data(&self, passes: &[crate::PassCoverage]) -> bool {
-        let judged: BTreeSet<u32> = (passes.iter())
-            .flat_map(|pass| pass.packets.iter().copied())
-            .collect();
-        judged.len() > 1
-            && (self.snapshots.iter())
-                .filter(|held| judged.contains(&held.number))
-                .map(|held| held.digest.as_str())
-                .collect::<BTreeSet<_>>()
-                .len()
-                > 1
+    pub fn differ(&self, passes: &[crate::PassCoverage]) -> bool {
+        let mut data = (passes.iter())
+            .flat_map(|pass| &pass.packets)
+            .filter_map(|number| self.0.get(number));
+        let first = data.next();
+        data.any(|each| Some(each) != first)
     }
 }

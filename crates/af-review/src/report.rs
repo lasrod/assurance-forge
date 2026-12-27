@@ -636,21 +636,31 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             vec![format!("{} noLongerApplies", finding.id)],
         ));
     }
-    // A packet is named by the number of a snapshot of the same node, each
-    // number once, and by what an agent filed only (#1834).
+    // A packet is named by the number of a snapshot of the same node and
+    // SCCG version that a review was made from, each number once, and by what
+    // an agent filed only (#1834).
     let mut packets = HashMap::new();
     for snapshot in file.snapshots.iter().filter(|each| each.number > 0) {
-        if packets.insert(snapshot.number, &snapshot.node).is_some() {
+        if snapshot.number > crate::ID_MAX {
+            return Err(Refusal::new(
+                MALFORMED,
+                vec![format!("{} number", snapshot.node)],
+            ));
+        }
+        if packets.insert(snapshot.number, snapshot).is_some() {
             return Err(Refusal::new(ID_TWICE, vec![snapshot.number.to_string()]));
         }
     }
-    let judged = (file
-        .marks
-        .iter()
-        .map(|each| (&each.node, each.packet, &each.client)))
-    .chain((file.assessments.iter()).map(|each| (&each.node, each.packet, &each.client)));
-    for (node, packet, client) in judged {
-        if packet.is_some_and(|number| client.is_none() || packets.get(&number) != Some(&node)) {
+    let marks =
+        (file.marks.iter()).map(|each| (&each.node, each.packet, &each.client, &each.sccg_version));
+    let assessments = (file.assessments.iter())
+        .map(|each| (&each.node, each.packet, &each.client, &each.sccg_version));
+    for (node, packet, client, version) in marks.chain(assessments) {
+        let Some(number) = packet else { continue };
+        let known = packets.get(&number).is_some_and(|held| {
+            held.node == *node && held.sccg_version == *version && held.not_performed.is_none()
+        });
+        if client.is_none() || !known {
             return Err(Refusal::new(MALFORMED, vec![format!("{node} packet")]));
         }
     }

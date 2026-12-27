@@ -220,8 +220,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   const covering = new Map(review.coverage?.map((one) => [one.node, one]));
   // The elements with more than one packet recorded: one no pass counts from now is said to be so.
-  const recorded = (review.snapshots ?? []).map((one) => one.node);
-  const several = new Set(recorded.filter((node, index) => recorded.indexOf(node) !== index));
+  const recorded = new Set<string>();
+  const several = new Set<string>();
+  for (const { node } of review.snapshots ?? []) (recorded.has(node) ? several : recorded).add(node);
   for (const snapshot of review.snapshots ?? []) {
     lines.push(`## ${t('mdPackageAvailability')} · ${plain(snapshot.node)} · SCCG ${plain(snapshot.sccgVersion)}`, '');
     const profile = covering.get(snapshot.node)?.profile ?? null;

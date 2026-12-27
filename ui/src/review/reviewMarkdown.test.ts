@@ -54,8 +54,8 @@ describe('reviewMarkdown', () => {
       }, {
         node: 'g1', sccgVersion: '0.15.0', notPerformed: null,
         packages: [{ id: 'PROJECT_GLOSSARY', state: 'partial', omitted: { terms: 2 } }], passes: ['wording', 'support'],
-      }], coverage: [{ node: 'g1', profile: 'claim_review', differentData: true, passes: [] }, { node: 'acp', profile: 'claim_review', differentData: true, passes: [] }] },
-      order: ['g1'], nodeText: () => null, guidelineTitle: () => null,
+      }], coverage: [{ node: 'g1', profile: 'claim_review', differentData: true, passes: [] }, { node: 'acp', profile: 'claim_review', differentData: true, passes: [] }, { node: 'g2', profile: 'claim_review', differentData: false, passes: [] }] },
+      order: ['g1', 'g2'], nodeText: () => null, guidelineTitle: () => null,
       passName: (_, pass) => pass ?? 'all', termName: () => null, time: String, t: t as never,
     });
     expect(text).toContain('mdPackageAvailability · g1 · SCCG 0.15.0\n\nreviewNoPassNow');
@@ -63,6 +63,8 @@ describe('reviewMarkdown', () => {
     expect(text).toMatch(/mdJudgedOn\(passes=wording.*support\)/);
     expect(text).toContain('## G1\n\n- **reviewDifferentDataLine**');
     expect(text).toContain('- **reviewDifferentDataLine** — ACP1');
+    // Not of G2, whose passes had the same data.
+    expect(text.split('reviewDifferentDataLine')).toHaveLength(3);
   });
 
   it('lists findings by node in the argument order, escapes the reviewer’s text, and puts orphaned ones last', () => {

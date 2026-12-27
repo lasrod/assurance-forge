@@ -106,7 +106,8 @@ two findings. An open finding is its guideline's assessment, a prior one
 said no longer to apply too; record every other guideline of the pass:
 with `mark_nothing_found` when the node has no open finding in the pass
 and each guideline is `no_finding`, otherwise with one `assess` call
-naming each with its code.
+naming each with its code. Where `element` lists earlier assessments of the
+pass, use `assess` too: a mark leaves those as they are.
 For `cannot_judge`, name the supporting package and give a non-blank
 reason. Even an available package can leave a question unresolved. Forge
 records the state from the packet. The pass is complete when each of its
@@ -124,8 +125,10 @@ finding.
 - Where `review` lists nodes under `different_data`, tell the user that their
   passes were judged on different data, as the case changed meanwhile, and
   that each can be reviewed again. Do not review them again unasked.
-- Call `review` to list what was filed, and apply the node's
-  `review_pass_merge` when you sum up.
+- Call `review` to list what was filed, following `next`, and apply the node's
+  `review_pass_merge` when you sum up. A mark or an assessment whose `state` is
+  `stale` no longer counts, as the node itself changed: say which passes that
+  leaves unreviewed.
 - On a file (`status` says `file`), ask the user before `save_review`: it
   writes the review beside the case. In the application, the user saves it:
   ask them to only while `status`'s `save_state` says `review_unsaved` (or
