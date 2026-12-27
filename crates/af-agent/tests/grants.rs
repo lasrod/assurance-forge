@@ -588,6 +588,9 @@ fn a_session_that_ended_leaves_no_question_and_no_other_sessions_is_touched() {
     assert!(grants.session_ended("s1"));
     let waiting: Vec<&str> = grants.waiting().map(|ask| ask.id.as_str()).collect();
     assert_eq!(waiting, ["A2"]);
+    // The browser can guess wrong: a session that lives is told, and asks
+    // again (#1815).
+    assert_eq!(grants.outcome("A1", "claude", "s1"), Ok(Outcome::Refused));
     // Nothing of it is left to withdraw, and there is nothing to answer.
     assert!(!grants.session_ended("s1"));
     assert_eq!(code(grants.answer("A1", Answer::Once)).0, "AF-MCP-011");
@@ -715,13 +718,73 @@ fn the_outcomes_of_one_client_are_limited_and_the_one_that_ended_first_goes() {
         Ok(Outcome::Allowed)
     );
     assert!(grants.outcome("A8", "claude", "s5").is_err());
-    // Those the case ends are counted too, and another client's are not.
-    for n in 0..WAITING_PER_CLIENT + 5 {
-        let _ = grants.check("claude", &format!("later{n}"), Need::Read);
-    }
-    grants.case_changed();
-    assert_eq!(grants.asks().len(), ENDED_PER_CLIENT + 1);
     assert_eq!(grants.outcome("A1", "Codex", "c1"), Ok(Outcome::Allowed));
+}
+
+#[test]
+fn a_question_that_ends_any_way_counts_among_the_outcomes_kept() {
+    // #1815: the bound holds wherever one ends. Each way from as many ended
+    // as are kept, looked at before another way can put it right.
+    assert_eq!((ENDED_PER_CLIENT, SESSIONS_PER_QUESTION), (64, 64));
+    let ask = |grants: &mut Grants, session: &str| {
+        let _ = grants.check("claude", session, Need::Read);
+    };
+    let full = || {
+        let mut grants = Grants::new([]);
+        grants.set_findings_cap(1);
+        for n in 1..=64 {
+            ask(&mut grants, &format!("s{n}"));
+            assert!(grants.answer(&format!("A{n}"), Answer::Once).is_ok());
+        }
+        assert_eq!(grants.asks().len(), 64);
+        grants
+    };
+    // The oldest that waits makes room.
+    let mut grants = full();
+    for n in 0..WAITING_PER_CLIENT + 5 {
+        ask(&mut grants, &format!("later{n}"));
+    }
+    assert_eq!(grants.asks().len(), 64 + WAITING_PER_CLIENT);
+    grants.turned_off();
+    assert_eq!(grants.asks().len(), 64);
+    // The case changes.
+    let mut grants = full();
+    ask(&mut grants, "later");
+    grants.case_changed();
+    assert_eq!(grants.asks().len(), 64);
+    // The cap is raised over a client that waits on it.
+    let mut grants = full();
+    grants.filed_finding("claude");
+    let _ = grants.may_file_finding("claude", "later");
+    assert_eq!(grants.set_findings_cap(5).len(), 1);
+    assert_eq!(grants.asks().len(), 64);
+    // Its session ends.
+    let mut grants = full();
+    ask(&mut grants, "later");
+    assert!(grants.session_ended("later"));
+    assert_eq!(grants.asks().len(), 64);
+}
+
+#[test]
+fn an_outcome_that_went_with_its_session_takes_no_place() {
+    // #1815: else one a session can still ask about goes for it.
+    let mut grants = Grants::new([]);
+    let once = |grants: &mut Grants, session: &str| {
+        let id = code(grants.check("claude", session, Need::Read)).1[0].clone();
+        assert!(grants.answer(&id, Answer::Once).is_ok());
+    };
+    once(&mut grants, "first");
+    for n in 0..10 {
+        once(&mut grants, &format!("gone{n}"));
+        assert!(!grants.session_ended(&format!("gone{n}")));
+    }
+    for n in 1..ENDED_PER_CLIENT {
+        once(&mut grants, &format!("s{n}"));
+    }
+    assert_eq!(
+        grants.outcome("A1", "claude", "first"),
+        Ok(Outcome::Allowed)
+    );
 }
 
 #[test]
@@ -730,12 +793,22 @@ fn a_question_names_the_latest_sessions_that_asked_it() {
     let mut grants = Grants::new([]);
     grants.set_findings_cap(1);
     grants.filed_finding("claude");
-    for n in 0..=SESSIONS_PER_QUESTION {
+    for n in 0..SESSIONS_PER_QUESTION {
         let _ = grants.may_file_finding("claude", &format!("s{n}"));
     }
-    let sessions = &grants.asks()[0].sessions;
-    assert_eq!(sessions.len(), SESSIONS_PER_QUESTION);
-    assert_eq!((sessions[0].as_str(), grants.asks().len()), ("s1", 1));
+    // Asked again, the first is the latest.
+    for session in ["s0", "one more"] {
+        let _ = grants.may_file_finding("claude", session);
+    }
+    assert_eq!(grants.asks().len(), 1);
+    assert_eq!(grants.asks()[0].sessions.len(), SESSIONS_PER_QUESTION);
+    for session in ["s0", "s2", "one more"] {
+        assert_eq!(
+            grants.outcome("A1", "claude", session),
+            Ok(Outcome::Waiting)
+        );
+    }
+    assert!(grants.outcome("A1", "claude", "s1").is_err());
 }
 
 #[test]

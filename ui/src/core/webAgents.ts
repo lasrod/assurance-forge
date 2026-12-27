@@ -26,6 +26,12 @@ export const DIAL_EVERY = 2000;
 export const UNANSWERED_AFTER = 60_000;
 
 /**
+ * How long a program that took the connection has to pair (#1815), in milliseconds, before the page lets it go and
+ * dials again (WL4): af-mcp waits five seconds for each of the page's messages. From when it took it, as the browser may ask the user first.
+ */
+export const PAIRED_WITHIN = 10_000;
+
+/**
  * How many dials in a row find nothing listening before the af-mcp the page was paired with is taken to have ended
  * (#1761). It listens for as long as it runs, so one connection gone, as after the computer slept, is dialled again and
  * let in; two, as one dial can meet it with its few places for a handshake taken.
@@ -310,8 +316,19 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     // Each message in turn: the proofs take a moment, and calls are answered in the order sent.
     let queue = Promise.resolve();
     let opened = false;
-    // Whether anything was said on it: a program that takes the connection and says nothing has not answered (#1737).
+    // Whether it came to something: a program that takes the connection and says nothing, or stops half way, has not answered (#1737, #1815).
     let heard = false;
+    const came = () => {
+      if (heard) return;
+      heard = true;
+      answered();
+    };
+    // Lets go of one that does not pair in time.
+    let overdue: (() => void) | null = null;
+    const inTime = () => {
+      overdue?.();
+      overdue = null;
+    };
     // The session af-mcp's welcome named: every call is of it.
     let paired: string | null = null;
     // Whether what this connection came to is already told, or af-mcp spoke as this page does.
@@ -350,15 +367,16 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
           if (socket === ws) ws.send(JSON.stringify(STOPPED_REPLY));
           return;
         }
-        // Done on the core, whether or not af-mcp is still there to be told (#1815).
-        if (socket === ws) ws.send(JSON.stringify(replied.reply));
+        // Done on the core: told before the reply, which af-mcp may not be there for any more (#1815).
         if (replied.changed) changed();
         for (const what of replied.filed) filings.forEach((listener) => listener(what));
+        if (socket === ws) ws.send(JSON.stringify(replied.reply));
         return;
       }
       const greeting = greetingOf(text);
       if (!greeting) {
         // Another version's words, or another program's: this page cannot pair with it (#1465).
+        came();
         understood = true;
         say('differs');
         end();
@@ -367,6 +385,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       understood = true;
       wordless = 0;
       if ('refused' in greeting) {
+        came();
         // The af-mcp on the port has no code of this page's: none of this page's waits on it any more (#1761).
         if (String(greeting.refused.code) !== ANOTHER_PAGE) sessionEnded();
         say('refused', String(greeting.refused.code));
@@ -376,17 +395,24 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       if ('challenge' in greeting) {
         mcpNonce = String(greeting.challenge.mcp);
         // af-mcp proves it holds the code first: the page proves nothing to a program that does not (WL5).
-        if (!same(String(greeting.challenge.proof), await proof(code, 'af-mcp', page, mcpNonce))) {
+        const right = same(String(greeting.challenge.proof), await proof(code, 'af-mcp', page, mcpNonce));
+        // Gone meanwhile, it says nothing of the connection there is now (#1815).
+        if (socket !== ws) return;
+        if (!right) {
+          came();
           sessionEnded();
           say('refused', CODE_MISMATCH);
           end();
           return;
         }
-        ws.send(JSON.stringify({ proof: await proof(code, 'page', page, mcpNonce) }));
+        const ours = await proof(code, 'page', page, mcpNonce);
+        if (socket === ws) ws.send(JSON.stringify({ proof: ours }));
         return;
       }
       if ('welcome' in greeting && mcpNonce) {
         // The port is one af-mcp's for as long as it runs: another session on it is there because the last one ended.
+        came();
+        inTime();
         const now = String(greeting.welcome.session);
         if (session !== now) sessionEnded();
         session = now;
@@ -395,25 +421,27 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         say('connected');
         return;
       }
+      came();
       say('differs');
       end();
     };
     ws.onopen = () => {
       opened = true;
+      overdue = later(() => {
+        overdue = null;
+        end();
+      }, PAIRED_WITHIN);
       unheard = 0;
       taken += 1;
       ws.send(JSON.stringify({ pair: { page } }));
     };
     ws.onmessage = (event: MessageEvent) => {
-      if (socket === ws && !heard) {
-        heard = true;
-        answered();
-      }
       const text = typeof event.data === 'string' ? event.data : '';
       queue = queue.then(() => handle(text)).catch(() => end());
     };
     ws.onerror = () => undefined;
     ws.onclose = () => {
+      inTime();
       const wasOurs = socket === ws;
       if (wasOurs) socket = null;
       if (wasOurs && opened && !understood) {
@@ -506,7 +534,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     },
     codeCopied: () => {
       if (pairing?.state === 'unanswered') say('dialing');
-      if (pairing?.state === 'dialing') watch();
+      if (pairing?.state === 'dialing' || pairing?.state === 'refused') watch();
     },
     answer: async (id, answer, library) => {
       await worker.answer(id, answer, library);

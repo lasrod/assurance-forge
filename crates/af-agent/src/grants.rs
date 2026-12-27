@@ -59,7 +59,8 @@ pub const WAITING_PER_CLIENT: usize = 16;
 /// `outcome` and `review_changes` (#1815). One goes sooner when the last of
 /// its sessions is heard to end, as no other is told of it: these are most
 /// often of sessions that ended unheard. More than can end at once, so an
-/// answer just given is not lost before its agent asks.
+/// answer just given is kept; one can still go before its agent asks, once
+/// so many later ones of the same client's name have ended.
 pub const ENDED_PER_CLIENT: usize = 64;
 const _: () = assert!(ENDED_PER_CLIENT > WAITING_PER_CLIENT);
 
@@ -359,8 +360,10 @@ impl Grants {
 
     /// The session `session` ended (#1761): the questions it alone waited on
     /// are withdrawn, as no one is there for the answer, and how those that
-    /// ended did is dropped (#1815). One that other sessions asked too,
-    /// [`Need::MoreFindings`], stays for them. What the user granted or
+    /// ended before did is dropped (#1815). One withdrawn is still told to
+    /// it: the browser can only guess that a session ended (WL8), and an
+    /// agent that waits is then to ask again. One that other sessions asked
+    /// too, [`Need::MoreFindings`], stays for them. What the user granted or
     /// refused stays. Whether a question that waits changed.
     pub fn session_ended(&mut self, session: &str) -> bool {
         let mut changed = false;
@@ -369,7 +372,13 @@ impl Grants {
             if !ask.sessions.iter().any(|given| given == session) {
                 return true;
             }
-            changed |= ask.outcome == Outcome::Waiting;
+            if ask.outcome == Outcome::Waiting {
+                changed = true;
+                if ask.sessions.len() == 1 {
+                    ask.outcome = Outcome::Refused;
+                    return true;
+                }
+            }
             ask.sessions.retain(|given| given != session);
             if ask.sessions.is_empty()
                 && let Some(ended) = ended.get_mut(&ask.client)
@@ -379,6 +388,7 @@ impl Grants {
             !ask.sessions.is_empty()
         });
         self.ended.retain(|_, ended| !ended.is_empty());
+        self.forget_old();
         changed
     }
 
@@ -441,12 +451,12 @@ impl Grants {
                 && ask.outcome == Outcome::Waiting
                 && ask.client == client
         }) {
-            if !waiting.sessions.iter().any(|given| given == session) {
-                if waiting.sessions.len() == SESSIONS_PER_QUESTION {
-                    waiting.sessions.remove(0);
-                }
-                waiting.sessions.push(session.to_owned());
+            // Last, as the latest to ask.
+            waiting.sessions.retain(|given| given != session);
+            if waiting.sessions.len() == SESSIONS_PER_QUESTION {
+                waiting.sessions.remove(0);
             }
+            waiting.sessions.push(session.to_owned());
             return Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&waiting.id)));
         }
         self.make_room(client);
