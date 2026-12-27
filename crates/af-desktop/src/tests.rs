@@ -1,6 +1,7 @@
 //! The desktop without its window, on real files in a folder of the test's own.
 
 mod agents;
+mod beside;
 mod copies;
 mod limits;
 mod named;

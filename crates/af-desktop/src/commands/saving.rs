@@ -259,9 +259,7 @@ pub(crate) fn open_review_bytes(
 /// (RR9).
 #[tauri::command]
 pub(crate) fn review_beside(state: Shared<'_>) -> Result<bool, String> {
-    Ok(lock(&state)?
-        .beside("json")
-        .is_some_and(|path| path.is_file()))
+    Ok(lock(&state)?.has_report_beside())
 }
 
 /// Opens the report beside the open case, in place of the review (RR9).
@@ -270,11 +268,7 @@ pub(crate) fn open_review_beside(
     at: f64,
     state: Shared<'_>,
 ) -> Result<Option<ReviewOpened>, String> {
-    let mut desktop = lock(&state)?;
-    let Some(path) = desktop.beside("json") else {
-        return Ok(None);
-    };
-    desktop.open_review_from(&path, at).map(Some)
+    lock(&state)?.open_report_beside(at)
 }
 
 /// Export Findings… (CR9 of the challenge round): `text`, which the page

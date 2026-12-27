@@ -4,7 +4,7 @@
 use crate::library::PatternFolders;
 use crate::named::leads_to;
 use crate::recent::{self, RecentFile, RecentFiles};
-use crate::saving::{FileOnDisk, digest, resolved};
+use crate::saving::{FileOnDisk, digest, folder_named, resolved};
 use crate::{Desktop, file_name, read_case};
 use af_api::contract::{OpenResult, OpenedFile as Opened};
 use af_api::{OpenWatch, Unwatched};
@@ -64,7 +64,7 @@ impl Desktop {
         let Some(path) = af_api::linked_path(folder, document) else {
             return refused(contract::LINKED_NOT_RELATIVE);
         };
-        let file = match leads_to(&path, folder, self.look) {
+        let file = match leads_to(&path, folder_named(folder), self.look) {
             Resolved::Found(file) | Resolved::Unresolved(file) => Ok(file),
             Resolved::Missing(_, ErrorKind::NotFound) => Err(contract::LINKED_MISSING),
             // Another reason than that nothing is there; or a link to another

@@ -1,9 +1,10 @@
 //! Where the files are that the case open names by an `href`: a path the user
 //! did not choose, looked up only on this computer, or on the share the case
-//! is on (#1823).
+//! is on (#1823). And where what is kept beside a file is, the recovery copies
+//! and the review's report, which the user did not name either.
 
-use crate::saving::resolved;
-use af_files::paths::Resolved;
+use crate::saving::{folder_named, resolved};
+use af_files::paths::{Resolved, split};
 use std::path::{Path, PathBuf};
 
 /// Where a file is, to tell whether two paths name one file.
@@ -48,12 +49,12 @@ impl Place {
             }
             Resolved::Unresolved(_) | Resolved::TooManyLinks => None,
             // Not there: where a file of that name would be made.
-            Resolved::Missing(..) => path.parent().zip(path.file_name()).and_then(|(on, name)| {
-                match leads_to(on, folder, &look) {
+            Resolved::Missing(..) => {
+                split(&path).and_then(|(on, name)| match leads_to(&on, folder, &look) {
                     Resolved::Found(on) => Some(on.join(name)),
                     _ => None,
-                }
-            }),
+                })
+            }
         };
         Some(Self {
             found,
@@ -94,54 +95,48 @@ pub(crate) fn leads_to(
     folder: &Path,
     look: impl Fn(&Path, &[PathBuf]) -> Resolved,
 ) -> Resolved {
-    let mut folders = vec![folder.to_owned()];
-    // The user opened the case there, through a link perhaps.
-    folders.extend(std::fs::canonicalize(folder));
-    if folders.iter().any(|folder| near(path, folder)) {
-        look(path, &folders)
-    } else {
-        Resolved::Unreachable(path.to_owned())
+    // Unix may read a path that starts with two separators in a way of its
+    // own; Windows' are judged as they are read.
+    if !cfg!(windows) && path.to_string_lossy().starts_with("//") {
+        return Resolved::Unreachable(path.to_owned());
     }
+    let mut folders = Vec::new();
+    // None for a case with no folder.
+    if !folder.as_os_str().is_empty() {
+        folders.push(folder.to_owned());
+        // The user opened the case there, through a link or a mapped drive
+        // perhaps. Asked by `look` too, so that a stand-in is asked of it all.
+        if let Resolved::Found(resolved) = look(folder, &folders) {
+            folders.push(resolved);
+        }
+    }
+    look(path, &folders)
 }
 
-/// Whether `path` is on this computer, or on the share the case's folder
-/// `folder` is on, by the path alone: nothing is asked of the system. Only
-/// what is known is taken: on Windows a path that comes to a drive letter, or
-/// to `folder`'s own share; elsewhere a path from one root. Any other, a share,
-/// a device or what starts with two separators however mixed, is not.
-fn near(path: &Path, folder: &Path) -> bool {
-    use std::path::{Component, Prefix};
-    let start = |path: &Path| -> Option<(String, Option<String>)> {
-        let path = std::path::absolute(path).ok()?;
-        let Some(Component::Prefix(prefix)) = path.components().next() else {
-            return None;
-        };
-        let lower = |text: &std::ffi::OsStr| text.to_string_lossy().to_lowercase();
-        match prefix.kind() {
-            Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
-                Some((char::from(drive).to_string(), None))
-            }
-            Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) => {
-                Some((lower(host), Some(lower(share))))
-            }
-            Prefix::Verbatim(_) | Prefix::DeviceNS(_) => None,
+/// Where a file kept beside the file open is, by [`beside`].
+#[derive(Debug)]
+pub(crate) enum Beside {
+    /// Here, links followed; or, where nothing is there yet, by its own path.
+    At(PathBuf),
+    /// Behind a link to another computer, which is not followed.
+    Elsewhere,
+    /// The system does not say: nothing more is asked.
+    NotTold(std::io::Error),
+}
+
+/// Where `path`, kept in or below `folder`, the folder of the file open, is:
+/// found as what an `href` names is, since anyone may have put a link there.
+/// The file is read and written where this says, never by `path` itself.
+pub(crate) fn beside(path: &Path, folder: &Path, look: Look) -> Beside {
+    use std::io::ErrorKind;
+    match leads_to(path, folder_named(folder), look) {
+        Resolved::Found(at) | Resolved::Unresolved(at) => Beside::At(at),
+        Resolved::Missing(_, ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Beside::At(path.to_owned())
         }
-    };
-    let text = path.to_string_lossy();
-    let doubled = text
-        .bytes()
-        .take(2)
-        .filter(|b| matches!(b, b'/' | b'\\'))
-        .count()
-        == 2;
-    if !cfg!(windows) {
-        return !doubled;
-    }
-    match start(path) {
-        // `\\?\C:\x`, in the case's folder resolved, starts with two as well.
-        Some((_, None)) => !doubled || text.as_bytes().get(2) == Some(&b'?'),
-        Some(share) => start(folder) == Some(share),
-        None => false,
+        Resolved::Missing(_, error) => Beside::NotTold(error.into()),
+        Resolved::TooManyLinks => Beside::NotTold(ErrorKind::Other.into()),
+        Resolved::Unreachable(_) => Beside::Elsewhere,
     }
 }
 

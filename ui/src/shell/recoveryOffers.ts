@@ -22,6 +22,12 @@ export const RECOVER_NOT_KNOWN = 'AF-RECOVER-010';
 /** AF-REPORT-019: the browser did not answer of the reviews it keeps from Save (#1821). */
 export const REPORT_NOT_READ = 'AF-REPORT-019';
 
+/** The copies beside the file are behind a link to another computer, which the desktop does not follow: not used. */
+export const RECOVER_ELSEWHERE = 'AF-RECOVER-011';
+
+/** The review's report beside the file is (AF-REPORT-020): not offered. */
+export const REPORT_ELSEWHERE = 'AF-REPORT-020';
+
 /** What the question shows of a copy found; `earlier` for one set aside by an earlier session. */
 export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, earlier: boolean): OfferedRecovery {
   return {
@@ -45,7 +51,7 @@ export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, ea
  * now, which {@link unreadableSaid} says in words of its own.
  */
 export function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-68]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-(00[1-68]|011)$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /**
@@ -54,13 +60,15 @@ export function recoveryReason(code: string, t: T): string {
  * one's reason; then those not read just now (AF-RECOVER-007), how many,
  * kept to be offered again, wherever they came among the codes; or, in the
  * browser, that it did not answer of any more (AF-RECOVER-010); last, that
- * it did not of the reviews it keeps (AF-REPORT-019). Null for none.
+ * it did not of the reviews it keeps (AF-REPORT-019); on the desktop, what
+ * beside the file is behind a link to another computer and not used
+ * (AF-RECOVER-011, AF-REPORT-020). Null for none.
  */
 export function unreadableSaid(codes: readonly string[], t: T): string | null {
-  const copies = copiesSaid(codes.filter((code) => code !== REPORT_NOT_READ), t);
-  if (!codes.includes(REPORT_NOT_READ)) return copies;
-  const reviews = t('reviewNotKnown');
-  return copies === null ? reviews : t('recoveryUnreadableBoth', { setAside: copies, notRead: reviews });
+  const own: Partial<Record<string, MessageKey>> = { [RECOVER_ELSEWHERE]: 'recoveryElsewhere', [REPORT_NOT_READ]: 'reviewNotKnown', [REPORT_ELSEWHERE]: 'reviewElsewhere' };
+  const copies = copiesSaid(codes.filter((code) => !own[code]), t);
+  const others = Object.entries(own).flatMap(([code, key]) => (key && codes.includes(code) ? [t(key)] : []));
+  return [copies, ...others].reduce((said, next) => (said === null || next === null ? (said ?? next) : t('recoveryUnreadableBoth', { setAside: said, notRead: next })), null);
 }
 
 function copiesSaid(codes: readonly string[], t: T): string | null {

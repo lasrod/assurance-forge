@@ -43,7 +43,7 @@ fn scratch(test: &str) -> Option<PathBuf> {
 
 /// A link at `link` to the folder `target`: on Windows a junction, which
 /// needs no right.
-fn link_folder(target: &Path, link: &Path) -> bool {
+pub(crate) fn link_folder(target: &Path, link: &Path) -> bool {
     #[cfg(unix)]
     let linked = std::os::unix::fs::symlink(target, link).is_ok();
     #[cfg(windows)]
@@ -370,4 +370,69 @@ fn a_file_is_known_by_the_path_a_link_to_it_leads_to() {
     assert!(!through.is(&named("//host/share/other.sacm.xmi")));
     assert!(away::asked() > 0);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// An `href` whose path turns into another computer's only as it is read is
+/// told by its words, and nothing is asked of that computer: written in the
+/// case itself, or where a link leads.
+#[cfg(windows)]
+#[test]
+fn an_href_that_turns_into_another_computers_path_is_not_asked_of() {
+    use crate::named::{Place, leads_to};
+    use af_files::paths::{Disk, Resolved, System, resolve_on};
+    use std::cell::RefCell;
+
+    thread_local! {
+        static ASKED: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+    }
+    struct Heard;
+    fn heard(path: &Path) -> std::io::Result<()> {
+        ASKED.with_borrow_mut(|asked| asked.push(path.to_owned()));
+        if path.to_string_lossy().to_lowercase().contains("host") {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+    impl Disk for Heard {
+        fn is_link(&self, path: &Path) -> std::io::Result<bool> {
+            heard(path)?;
+            System.is_link(path)
+        }
+        fn read_link(&self, path: &Path) -> std::io::Result<PathBuf> {
+            heard(path)?;
+            System.read_link(path)
+        }
+        fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+            heard(path)?;
+            System.canonicalize(path)
+        }
+    }
+    fn look(path: &Path, folders: &[PathBuf]) -> Resolved {
+        resolve_on(&Heard, path, folders)
+    }
+
+    let (directory, _) = crate::tests::scratch("href-turns");
+    for document in [
+        r"\\?\C:\//host/share/x.sacm",
+        r"\\?\C:\%2F%2Fhost%2Fshare%2Fx.sacm",
+        "//%3F/C:/%2F%2Fhost/share/x.sacm",
+        "//?/C:/../UNC/host/share/x.txt",
+        "//%3F/C:/../UNC/host/share/x.txt",
+        "file:////?/C:/../UNC/host/share/x.txt",
+        "x/..//..//../../../../../../../..//host/share/x.txt",
+    ] {
+        let _ = Place::named(&directory, document, look);
+        if let Some(path) = af_api::local_path(&directory, document) {
+            let _ = leads_to(&path, &directory, look);
+        }
+        for asked in ASKED.take() {
+            let text = asked.to_string_lossy().to_lowercase();
+            let plain = text.strip_prefix(r"\\?\").unwrap_or(&text);
+            assert!(
+                plain.as_bytes().get(1) == Some(&b':') && !plain.contains("//"),
+                "{document}: asked of {text}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&directory);
 }

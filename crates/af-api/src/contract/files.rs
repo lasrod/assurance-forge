@@ -370,7 +370,10 @@ pub enum FoundRecovery {
     /// where Discard deletes one of the first three (#1783);
     /// not read now, held open by another program or its access refused for
     /// a moment (`AF-RECOVER-007`), left in place to be offered again (I5);
-    /// `AF-RECOVER-001` when nothing is open.
+    /// `AF-RECOVER-001` when nothing is open. On the desktop also what is
+    /// beside the file behind a link to another computer, which is not
+    /// followed, and so not used: its copies (`AF-RECOVER-011`), or its
+    /// review's report (`AF-REPORT-020`), each said once as the file opens.
     Unreadable { code: String },
 }
 
@@ -397,7 +400,9 @@ pub enum KeepResult {
     /// Nothing was done: the document is no longer at the revision asked
     /// for, or a copy found on open is still to be decided (R5).
     Skipped,
-    /// No copy could be written (`AF-RECOVER-004`, R8), or the core made
+    /// No copy could be written (`AF-RECOVER-004`, R8), or its folder beside
+    /// the file is behind a link to another computer, which is not followed
+    /// (`AF-RECOVER-011`, the desktop's alone), or the core made
     /// none.
     Refused { code: String },
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { keepSaid, nextOffer, unreadableSaid } from './recoveryOffers';
+import { asksToDiscard, keepSaid, nextOffer, unreadableSaid } from './recoveryOffers';
 import { statusWords } from './statusWords';
 
 const found = (writtenAt: number): FoundRecovery => ({
@@ -109,6 +109,34 @@ describe('what the status says of a storage that did not answer (#1747)', () => 
     expect(unreadableSaid(['AF-REPORT-019', 'AF-RECOVER-010'], (key, values) => translate('en', key, values))).toBe(
       `Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened. ${review}`,
     );
+  });
+
+  it('says what is beside the file and not used, each in words of its own, after the copies', () => {
+    const said = (codes: string[]) => unreadableSaid(codes, (key, values) => translate('en', key, values));
+    const copies = 'Recovery copies beside this file are behind a link to another computer, which is not followed. They are not used.';
+    const report = 'The review report beside this file is behind a link to another computer, which is not followed. It is not used.';
+    expect(said(['AF-RECOVER-011'])).toBe(copies);
+    expect(said(['AF-REPORT-020'])).toBe(report);
+    expect(said(['AF-REPORT-020', 'AF-RECOVER-011'])).toBe(`${copies} ${report}`);
+    expect(said(['AF-RECOVER-011', 'AF-RECOVER-005'])).toBe(
+      `A copy of changes to this file was found but cannot be read, and was set aside. It is larger than Assurance Forge reads. ${copies}`,
+    );
+    const ja = unreadableSaid(['AF-RECOVER-011', 'AF-REPORT-020'], (key, values) => translate('ja', key, values));
+    expect(ja).toContain('復旧用コピーは別のコンピューター');
+    expect(ja).toContain('レビューのレポートは別のコンピューター');
+    expect(ja).not.toContain('AF-');
+    // Nothing is there to keep or to discard.
+    expect(asksToDiscard('AF-RECOVER-011')).toBe(false);
+    expect(asksToDiscard('AF-REPORT-020')).toBe(false);
+  });
+
+  it('says why no copy is kept where its folder is such a link', () => {
+    for (const language of ['en', 'ja'] as const) {
+      const said = keepSaid({ result: 'refused', code: 'AF-RECOVER-011' }, false);
+      expect(said).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-011' });
+      const words = said && statusWords(said, (key, values) => translate(language, key, values), language);
+      expect(words?.text).toContain(translate(language, 'AF-RECOVER-011'));
+    }
   });
 
   it('says it with one set aside, when the others could not be listed (#1747)', () => {

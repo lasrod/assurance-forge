@@ -2,7 +2,7 @@
 //! temporary file renamed over its target, never over one changed on disk.
 
 use crate::commands::{claims_evidence_name, findings_name, review_name, save_refused};
-use crate::named::{Look, Place, leads_to};
+use crate::named::{Beside, Look, Place, leads_to};
 use crate::{Desktop, file_name, read_case, recent};
 use af_api::OpenWatch;
 use af_api::contract::{
@@ -68,6 +68,10 @@ pub(crate) const THROUGH_LINK: &str = "AF-SAVE-016";
 /// AF-SAVE-014: saving on accept (SG9 of the agent save plan) found no file
 /// to save the case to, where File ▸ Save would ask (S6, R6).
 pub(crate) const NO_FILE_ON_ACCEPT: &str = "AF-SAVE-014";
+
+/// AF-REPORT-020: the review's report beside the case is behind a link to
+/// another computer, which is not followed: it is not read, nor written.
+pub(crate) const REPORT_ELSEWHERE: &str = "AF-REPORT-020";
 
 /// AF-REPORT-015: saving on accept found another file where the review's
 /// report goes beside the case, where File ▸ Save would ask (SG5).
@@ -293,6 +297,34 @@ impl Desktop {
         })
     }
 
+    /// Where the report at `path` is read and written. One the user chose, now
+    /// (`chosen`) or as the review's own, is where they said; one beside the
+    /// case, which nobody named, is found as what an `href` names is: a link
+    /// there is followed on this computer, and never to another.
+    pub(crate) fn report_at(&self, path: &Path, chosen: bool) -> Beside {
+        if chosen || (self.review_chosen && self.review_path() == Some(path)) {
+            return Beside::At(path.to_owned());
+        }
+        crate::named::beside(path, path.parent().unwrap_or(Path::new("")), self.look)
+    }
+
+    /// Whether a report is beside the open case, to be offered (RR9): not one
+    /// behind a link to another computer.
+    pub fn has_report_beside(&self) -> bool {
+        self.beside("json").is_some_and(
+            |path| matches!(self.report_at(&path, false), Beside::At(at) if at.is_file()),
+        )
+    }
+
+    /// Whether the place of the report beside the case, `path`, is taken: also
+    /// where what is there is not known, or not looked at.
+    fn is_taken(&self, path: &Path) -> bool {
+        match self.report_at(path, false) {
+            Beside::At(at) => at.exists(),
+            Beside::Elsewhere | Beside::NotTold(_) => true,
+        }
+    }
+
     /// The findings exported from the open case beside it,
     /// `<case>.findings.<extension>` (CR9 of the challenge round); `None`
     /// for a case with no path.
@@ -320,7 +352,8 @@ impl Desktop {
     /// save dialog, as for [`Desktop::save_to`]: when not, a report that
     /// holds something other than when it was opened or last saved is not
     /// written over (AF-REPORT-016, #1746), nor one that cannot be read to
-    /// tell (AF-REPORT-017). Chosen or not, the case's own file and one it
+    /// tell (AF-REPORT-017), nor one beside the case that is behind a link to
+    /// another computer (AF-REPORT-020). Chosen or not, the case's own file and one it
     /// links to are never written over (AF-REPORT-018, #1823). The report
     /// saved to is the one
     /// Save Review writes from then on. With the case unchanged too, its
@@ -337,7 +370,13 @@ impl Desktop {
         if history.revision != revision || self.core.review_revision() != Some(review_revision) {
             return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
         }
-        if self.is_case_or_linked(path) {
+        // Read and written where this says from here on.
+        let at = match self.report_at(path, chosen) {
+            Beside::At(at) => at,
+            Beside::Elsewhere => return save_refused(REPORT_ELSEWHERE),
+            Beside::NotTold(_) => return save_refused(REPORT_NOT_READ),
+        };
+        if self.is_case_or_linked(&at, self.review_path() == Some(path)) {
             return save_refused(REPORT_OVER_CASE);
         }
         let case = self
@@ -361,15 +400,27 @@ impl Desktop {
         };
         let mut found = OnDisk::AsKnown;
         if !chosen {
-            let read = || af_files::read_capped(path, af_review::report::BYTES_MAX);
-            found = on_disk(path, self.review_file.as_ref(), read);
+            let read = || af_files::read_capped(&at, af_review::report::BYTES_MAX);
+            let known = self.review_file.as_ref();
+            // Known by the path it is written by; another one is looked at
+            // only where the user named it.
+            let known = known.filter(|file| file.path == path || self.review_chosen);
+            let known = known.map(|file| FileOnDisk {
+                path: if file.path == path {
+                    at.clone()
+                } else {
+                    file.path.clone()
+                },
+                content: file.content,
+            });
+            found = on_disk(&at, known.as_ref(), read);
             match found {
                 OnDisk::AsKnown | OnDisk::Gone => {}
                 OnDisk::Changed => return save_refused(REPORT_CHANGED_ON_DISK),
                 OnDisk::NotRead => return save_refused(REPORT_NOT_READ),
             }
         }
-        if let Err(error) = write_over(path, json.as_bytes(), found) {
+        if let Err(error) = write_over(&at, json.as_bytes(), found) {
             return save_refused(if made_since(&error, found) {
                 REPORT_CHANGED_ON_DISK
             } else {
@@ -379,6 +430,7 @@ impl Desktop {
         if !self.core.mark_review_saved(review_revision, saved_at) {
             return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
         }
+        self.review_chosen = chosen || (self.review_chosen && self.review_path() == Some(path));
         self.review_file = Some(FileOnDisk {
             path: path.to_owned(),
             content: digest(json.as_bytes()),
@@ -409,7 +461,7 @@ impl Desktop {
         if revision != self.core.revision() {
             return save_refused(CHANGED_MEANWHILE);
         }
-        if self.is_case_or_linked(path) {
+        if self.is_case_or_linked(path, false) {
             return save_refused(REPORT_OVER_CASE);
         }
         if write_whole(path, bytes).is_err() {
@@ -427,15 +479,15 @@ impl Desktop {
     /// of the case (SF5), of a state Undo or Redo returns to, or of a
     /// proposal ([`af_api::Core::kept_documents`]). The latter are written
     /// out to be looked through, so not again for the review's own report,
-    /// which holds the report and nothing else.
-    fn is_case_or_linked(&self, path: &Path) -> bool {
+    /// which holds the report and nothing else (`own_report`).
+    fn is_case_or_linked(&self, path: &Path, own_report: bool) -> bool {
         let target = Place::of(path);
         let linked = |part: &String| self.place_of(part).is_some_and(|at| at.is(&target));
         self.file
             .as_ref()
             .is_some_and(|file| Place::of(&file.path).is(&target))
             || self.core.cited_documents().iter().any(linked)
-            || (self.review_path() != Some(path) && self.core.kept_documents().iter().any(linked))
+            || (!own_report && self.core.kept_documents().iter().any(linked))
     }
 
     /// The [`Place`] of the file that `part`, an `href`'s document part of the
@@ -607,7 +659,7 @@ impl Desktop {
             // beside the new one, nothing is written, and the old report,
             // the old case's, is no longer the review's link (I2): Save
             // asks, or writes beside the new case, once it changes.
-            if !modified && !ours && beside.exists() {
+            if !modified && !ours && self.is_taken(&beside) {
                 return None;
             }
         } else {
@@ -618,7 +670,7 @@ impl Desktop {
                 return Some(ReviewTarget::Write(report.to_owned()));
             }
         }
-        Some(if ours || !beside.exists() {
+        Some(if ours || !self.is_taken(&beside) {
             ReviewTarget::Write(beside)
         } else {
             ReviewTarget::Ask(beside)
@@ -750,7 +802,39 @@ impl Desktop {
     /// [`af_review::report::BYTES_MAX`] is refused unread (AF-REPORT-012,
     /// SD14).
     pub fn open_review_from(&mut self, path: &Path, at: f64) -> Result<ReviewOpened, String> {
-        let read = af_files::read_capped(path, af_review::report::BYTES_MAX)
+        self.open_report(path, path, true, at)
+    }
+
+    /// Opens the report beside the case, which was offered (RR9), found again
+    /// as [`Desktop::report_at`] finds it; `None` for a case with no path.
+    ///
+    /// # Errors
+    ///
+    /// As [`Desktop::open_review_from`].
+    pub fn open_report_beside(&mut self, at: f64) -> Result<Option<ReviewOpened>, String> {
+        let Some(path) = self.beside("json") else {
+            return Ok(None);
+        };
+        match self.report_at(&path, false) {
+            Beside::At(found) => self.open_report(&path, &found, false, at).map(Some),
+            Beside::Elsewhere => Ok(Some(ReviewOpened::Refused {
+                code: REPORT_ELSEWHERE.to_owned(),
+                arguments: Vec::new(),
+            })),
+            Beside::NotTold(_) => Err("file-unreadable".to_owned()),
+        }
+    }
+
+    /// Opens the report at `path`, which is read at `from`; `chosen` is
+    /// whether the user named it.
+    fn open_report(
+        &mut self,
+        path: &Path,
+        from: &Path,
+        chosen: bool,
+        at: f64,
+    ) -> Result<ReviewOpened, String> {
+        let read = af_files::read_capped(from, af_review::report::BYTES_MAX)
             .map_err(|_| "file-unreadable".to_owned())?;
         let content = match &read {
             Capped::Bytes(bytes) => digest(bytes),
@@ -771,6 +855,7 @@ impl Desktop {
                 path: path.to_owned(),
                 content,
             });
+            self.review_chosen = chosen;
         }
         Ok(opened)
     }
@@ -1096,7 +1181,7 @@ fn anew(named: &af_api::contract::Relinked) -> bool {
 }
 
 /// `folder`, the parent of a path: `.` for the empty one of a name alone.
-fn folder_named(folder: &Path) -> &Path {
+pub(crate) fn folder_named(folder: &Path) -> &Path {
     if folder.as_os_str().is_empty() {
         Path::new(".")
     } else {

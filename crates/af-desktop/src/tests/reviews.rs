@@ -972,5 +972,7 @@ fn issue_1746_a_report_never_read_stays_and_one_gone_is_written() {
 /// The recovery copy of the file at `path`, removed.
 fn remove_copy_of(path: &std::path::Path) {
     let copy = recovery::copy_path(path);
-    assert!(copy.is_some_and(|copy| recovery::remove_copy(&copy).is_ok()));
+    assert!(
+        copy.is_some_and(|copy| recovery::remove_copy(af_files::paths::resolve, &copy).is_ok())
+    );
 }

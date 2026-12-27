@@ -46,6 +46,7 @@ numbers.
 | AF-REPORT-016 | The report changed on disk since it was opened or saved, or was never read, and the user did not choose it in a dialog: not written over, the review still not saved; a case saved with it is saved (the desktop's code; RR7, #1746) |
 | AF-REPORT-017 | The report is there and could not be read, so it is not known whether it changed: as AF-REPORT-016 (the desktop's code; RR7, #1746) |
 | AF-REPORT-018 | The report's file is the case, or a file it links to by an `href`, whether Assurance Forge reads it or not: not written over, the review still not saved; a case saved with it is saved. Export Review as Markdown…, the findings, claims and evidence and the diagram are refused so too, and with AF-SAVE-006 once the case they were made of is not the one open at that revision (the desktop's code; RR7, SF5, #1823) |
+| AF-REPORT-020 | The report beside the case is behind a link to another computer, which is not followed: it is not offered (RR9), which is said once as the case opens, nor read or written; the review is still not saved, and a case saved with it is saved. A path the user chooses in a dialog is used as it is (the desktop's code; RR7, RR9) |
 
 Left out on purpose: merging two reports, or a report into a review that
 has findings (one review per case at a time, replaced after asking);

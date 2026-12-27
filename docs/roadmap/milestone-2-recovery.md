@@ -85,6 +85,7 @@ working folder (drafts, review state).
 | AF-RECOVER-008 | A copy is there but no later read will read it either (a folder under its name, data that is not what it says): set aside as unreadable and said, as R7 has it. Desktop only (#1106) |
 | AF-RECOVER-009 | Not given since 27 December 2026, when a window came to keep its copy beside one it could not read (#1828). It said that no copy was kept, as the file's own was held open (#1116) |
 | AF-RECOVER-010 | The browser's storage did not answer, twice, whether it holds a copy of the file opened. Said, unless that storage has never answered, and the copy's place held as AF-RECOVER-007 holds it: each keep reads it again, writes nothing while it cannot (AF-RECOVER-004), and is made beside one it finds, which is offered at the next open. Said too, once while the file is open, when the copies set aside could not be listed. The interface's word; browser only (#1747) |
+| AF-RECOVER-011 | The copies beside the file, or their folder, are behind a link to another computer, which is not followed: those are not used, said once as the file opens, and where it is the folder none is kept (R8). The desktop's word |
 
 ## The pieces
 

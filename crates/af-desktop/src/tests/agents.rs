@@ -242,19 +242,50 @@ fn two_paths_the_system_does_not_resolve_are_told_apart_as_given() {
 }
 
 /// #1823: a reference to another computer is compared by its words and never
-/// looked up, however it is written. The lookup here is a stand-in that
-/// counts: nothing is asked of any computer.
+/// looked up, however it is written. The disk here is a stand-in that notes
+/// what it is asked: nothing is asked of any computer.
 #[test]
 fn a_reference_to_another_computer_is_never_looked_up() {
     use crate::named::Place;
-    let asked = std::cell::Cell::new(0);
+    use af_files::paths::{Disk, Resolved, resolve_on};
+    use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
+
+    #[derive(Default)]
+    struct Noted(RefCell<Vec<PathBuf>>);
+    impl Disk for Noted {
+        fn is_link(&self, path: &Path) -> std::io::Result<bool> {
+            self.0.borrow_mut().push(path.to_owned());
+            Ok(false)
+        }
+        fn read_link(&self, path: &Path) -> std::io::Result<PathBuf> {
+            self.0.borrow_mut().push(path.to_owned());
+            Err(std::io::ErrorKind::NotFound.into())
+        }
+        fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+            self.0.borrow_mut().push(path.to_owned());
+            Ok(path.to_owned())
+        }
+    }
+    // Whether the file named was looked up. Of one that was not, nothing was
+    // asked but where the case's own folder is.
     let named = |folder: &str, document: &str| {
-        asked.set(0);
-        let place = Place::named(Path::new(folder), document, |path, _| {
-            asked.set(asked.get() + 1);
-            af_files::paths::Resolved::Unresolved(path.to_owned())
+        let looked_up = Cell::new(false);
+        let place = Place::named(Path::new(folder), document, |path, folders| {
+            let disk = Noted::default();
+            let found = resolve_on(&disk, path, folders);
+            if path != Path::new(folder) {
+                let refused = matches!(found, Resolved::Unreachable(_));
+                assert!(
+                    !refused || disk.0.borrow().is_empty(),
+                    "{path:?} {disk:?}",
+                    disk = disk.0
+                );
+                looked_up.set(looked_up.get() || !refused);
+            }
+            found
         });
-        (place, asked.get())
+        (place, looked_up.get())
     };
     let folders: &[&str] = if cfg!(windows) {
         &[r"C:\cases", r"\\?\C:\cases", r"\\nas\safety\cases", ""]
@@ -295,24 +326,24 @@ fn a_reference_to_another_computer_is_never_looked_up() {
             "file://nas@SSL/safety/x.sacm",
             "//nas/other/x.sacm",
         ] {
-            assert_eq!(named(folder, document).1, 0, "{folder} {document}");
+            assert!(!named(folder, document).1, "{folder} {document}");
         }
     }
 
     // What names this computer, or the share the case is on, is looked up.
     for document in ["x.sacm", "../y/x%2Fy.sacm", "/x.sacm", "file:///x.sacm"] {
         for folder in folders.iter().filter(|folder| !folder.is_empty()) {
-            assert_eq!(named(folder, document).1, 1, "{folder} {document}");
+            assert!(named(folder, document).1, "{folder} {document}");
         }
     }
     #[cfg(windows)]
     {
         for folder in folders {
             for document in ["Z:/x.sacm", "file:///C:/x.sacm", r"c:\x.sacm"] {
-                assert_eq!(named(folder, document).1, 1, "{folder} {document}");
+                assert!(named(folder, document).1, "{folder} {document}");
             }
         }
-        assert_eq!(named(r"\\nas\safety\cases", "//NAS/Safety/x.sacm").1, 1);
+        assert!(named(r"\\nas\safety\cases", "//NAS/Safety/x.sacm").1);
         // By its words: the same file as the user chose, or another.
         let host = named(r"C:\cases", r"\\host\share\x.sacm").0;
         let host = host.expect("a file");

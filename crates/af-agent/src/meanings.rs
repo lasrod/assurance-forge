@@ -570,6 +570,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-018",
         "The file for the review's report is the case, or a case file it links to, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved. Ask the user to choose another name with Save Review As…. An export the user makes is refused so too.",
     ),
+    (
+        "AF-REPORT-020",
+        "The review's report beside the case is behind a link to another computer, which Assurance Forge does not follow, so nothing was read or written there and the review is still not saved. The files the answer names were written; save_state says what is still not saved. Ask the user to choose where to save the review with Save Review As….",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),

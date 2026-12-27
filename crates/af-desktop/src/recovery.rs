@@ -8,7 +8,15 @@
 //! the file is opened again (#1088). The folder is made with the first copy and removed when it is empty again,
 //! so ordinary use leaves nothing beside the file; a copy set aside stays
 //! in it.
+//!
+//! Neither the folder nor a copy in it is one the user named, so where each is
+//! is found before it is asked for ([`named::beside`]): a link there is
+//! followed on this computer and never to another, in no read, write, move or
+//! removal. A copy is known by its own path, not by where that leads.
+//!
+//! [`named::beside`]: crate::named::beside
 
+use crate::named::{self, Beside, Look};
 use std::path::{Path, PathBuf};
 
 /// The copy's name in the working folder.
@@ -30,6 +38,59 @@ pub fn copy_path(path: &Path) -> Option<PathBuf> {
     working_folder(path).map(|folder| folder.join(COPY))
 }
 
+/// Where `path`, the working folder or a copy in `folder`, is.
+fn whereabouts(look: Look, path: &Path, working: &Path) -> Beside {
+    named::beside(path, working.parent().unwrap_or(Path::new("")), look)
+}
+
+/// Where the copy at `copy` is read and written, a link in its place followed.
+fn read_at(look: Look, copy: &Path) -> Beside {
+    whereabouts(look, copy, copy.parent().unwrap_or(copy))
+}
+
+/// The copy at `copy` itself, a link where it is one, in its folder as that
+/// is found: what is moved and removed.
+fn itself(look: Look, copy: &Path) -> Beside {
+    let Some((working, name)) = copy.parent().zip(copy.file_name()) else {
+        return Beside::At(copy.to_owned());
+    };
+    match whereabouts(look, working, working) {
+        Beside::At(folder) => Beside::At(folder.join(name)),
+        other => other,
+    }
+}
+
+/// Where that is, or why it is not told: `Unsupported` for a link to another
+/// computer.
+fn found(at: Beside) -> std::io::Result<PathBuf> {
+    match at {
+        Beside::At(at) => Ok(at),
+        Beside::Elsewhere => Err(std::io::ErrorKind::Unsupported.into()),
+        Beside::NotTold(error) => Err(error),
+    }
+}
+
+/// Whether the working folder of the file at `path` is behind a link to another
+/// computer: no copy there is used, and none is kept.
+pub fn is_elsewhere(look: Look, path: &Path) -> bool {
+    working_folder(path)
+        .is_some_and(|folder| matches!(whereabouts(look, &folder, &folder), Beside::Elsewhere))
+}
+
+/// Whether anything is at `copy`, a link too.
+pub fn is_there(look: Look, copy: &Path) -> bool {
+    found(itself(look, copy)).is_ok_and(|copy| std::fs::symlink_metadata(copy).is_ok())
+}
+
+/// Writes `bytes` over the copy at `copy`, whole or not at all.
+///
+/// # Errors
+///
+/// What the system refused.
+pub fn write_over(look: Look, copy: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    af_files::replace_whole(&found(read_at(look, copy))?, bytes)
+}
+
 /// Writes a new copy of the file at `path`, whole or not at all, making the
 /// working folder if it is not there: as `recovery.json`, or, where another
 /// window's or an earlier session's is there, under the first free time from
@@ -39,14 +100,14 @@ pub fn copy_path(path: &Path) -> Option<PathBuf> {
 /// # Errors
 ///
 /// What the system refused: making the folder, or writing the copy.
-pub fn keep_new(path: &Path, bytes: &[u8], now: u64) -> std::io::Result<PathBuf> {
+pub fn keep_new(look: Look, path: &Path, bytes: &[u8], now: u64) -> std::io::Result<PathBuf> {
     let folder = working_folder(path).ok_or(std::io::ErrorKind::InvalidInput)?;
-    std::fs::create_dir_all(&folder)?;
+    let at = found(whereabouts(look, &folder, &folder))?;
+    std::fs::create_dir_all(&at)?;
     let timed = (now..now.saturating_add(64)).map(|time| format!("recovery.earlier-{time}.json"));
     for name in std::iter::once(COPY.to_owned()).chain(timed) {
-        let copy = folder.join(name);
-        match af_files::create_whole(&copy, bytes) {
-            Ok(()) => return Ok(copy),
+        match af_files::create_whole(&at.join(&name), bytes) {
+            Ok(()) => return Ok(folder.join(name)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
@@ -57,8 +118,8 @@ pub fn keep_new(path: &Path, bytes: &[u8], now: u64) -> std::io::Result<PathBuf>
 /// What is kept for the file at `path`, if there is a copy that can be
 /// read: refused unread, by its length, when it is larger than the core
 /// reads a copy (SD14).
-pub fn find(path: &Path) -> Reading {
-    copy_path(path).map_or(Reading::Gone, |copy| read(&copy))
+pub fn find(look: Look, path: &Path) -> Reading {
+    copy_path(path).map_or(Reading::Gone, |copy| read(look, &copy))
 }
 
 /// Removes the copy at `copy`, the one kept for a file ([`copy_path`]) or one
@@ -68,8 +129,8 @@ pub fn find(path: &Path) -> Reading {
 /// # Errors
 ///
 /// What the system refused: the copy may be there still (#1795).
-pub fn remove_copy(copy: &Path) -> std::io::Result<()> {
-    let removed = std::fs::remove_file(copy);
+pub fn remove_copy(look: Look, copy: &Path) -> std::io::Result<()> {
+    let removed = found(itself(look, copy)).and_then(std::fs::remove_file);
     remove_folder(copy);
     match removed {
         Err(error) if !crate::saving::gone(&error) => Err(error),
@@ -77,9 +138,12 @@ pub fn remove_copy(copy: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Removes the working folder the copy at `copy` is or was in, if it is empty.
+/// Removes the working folder the copy at `copy` is or was in, if it is empty;
+/// not a link there, which someone made.
 pub fn remove_folder(copy: &Path) {
-    if let Some(folder) = copy.parent() {
+    if let Some(folder) = copy.parent()
+        && std::fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir())
+    {
         // Fails, and leaves it, when anything else is in it.
         let _ = std::fs::remove_dir(folder);
     }
@@ -88,8 +152,8 @@ pub fn remove_folder(copy: &Path) {
 /// Sets the copy of the file at `path` aside, under a name no copy is
 /// looked for by, so it is neither offered again nor written over (R7).
 /// Answers where it now is.
-pub fn set_aside(path: &Path, now: u64) -> Option<PathBuf> {
-    set_aside_as(path, "unreadable", now)
+pub fn set_aside(look: Look, path: &Path, now: u64) -> Option<PathBuf> {
+    set_aside_as(look, path, "unreadable", now)
 }
 
 /// Gives the copy of the file at `path` the name of an earlier one
@@ -97,39 +161,42 @@ pub fn set_aside(path: &Path, now: u64) -> Option<PathBuf> {
 /// moved. What a version before #1828 did to one it found: only the tests do.
 #[cfg(test)]
 pub fn set_aside_earlier(path: &Path, now: u64) -> Option<PathBuf> {
-    set_aside_as(path, "earlier", now)
+    set_aside_as(af_files::paths::resolve, path, "earlier", now)
 }
 
-fn set_aside_as(path: &Path, why: &str, now: u64) -> Option<PathBuf> {
+fn set_aside_as(look: Look, path: &Path, why: &str, now: u64) -> Option<PathBuf> {
     let folder = working_folder(path)?;
-    move_aside(&folder.join(COPY), &folder, why, now)
+    move_aside(look, &folder.join(COPY), why, now)
 }
 
-/// Moves `from` to `recovery.<why>-<now>.json` in `folder`.
-fn move_aside(from: &Path, folder: &Path, why: &str, now: u64) -> Option<PathBuf> {
-    let aside = folder.join(format!("recovery.{why}-{now}.json"));
+/// Moves `from` to `recovery.<why>-<now>.json` in its folder.
+fn move_aside(look: Look, from: &Path, why: &str, now: u64) -> Option<PathBuf> {
+    let name = format!("recovery.{why}-{now}.json");
+    let named = from.with_file_name(&name);
+    let from = found(itself(look, from)).ok()?;
+    let aside = from.with_file_name(name);
     // Never over one set aside before at the same time (`now`, by
     // `recent::now`); the check and the move are not one step.
-    if aside.exists() {
+    if std::fs::symlink_metadata(&aside).is_ok() {
         return None;
     }
     std::fs::rename(from, &aside).ok()?;
-    Some(aside)
+    Some(named)
 }
 
 /// The copies beside the file at `path` under a time ([`keep_new`]), each
 /// another window's or an earlier session's unsaved work for it, newest first
 /// by the time in its name (#1088). A name not of that form is not one.
-pub fn earlier_copies(path: &Path) -> Vec<PathBuf> {
+pub fn earlier_copies(look: Look, path: &Path) -> Vec<PathBuf> {
     let Some(folder) = working_folder(path) else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(&folder) else {
+    let Ok(entries) = found(whereabouts(look, &folder, &folder)).and_then(std::fs::read_dir) else {
         return Vec::new();
     };
     let mut found: Vec<(u64, PathBuf)> = entries
         .filter_map(Result::ok)
-        .filter_map(|entry| Some((time_in(&entry.file_name())?, entry.path())))
+        .filter_map(|entry| Some((time_in(&entry.file_name())?, folder.join(entry.file_name()))))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     found.into_iter().map(|(_, path)| path).collect()
@@ -167,15 +234,22 @@ pub enum Reading {
     /// There, but proven never to be read (a folder under its name, data
     /// not to be read): set aside as one the core cannot read is (R7).
     Unreadable,
+    /// Behind a link to another computer: not followed, and not used.
+    Elsewhere,
 }
 
 /// What the copy at `copy` holds, if it can be read, and whether it is
 /// gone, not read just now, or not to be read when it cannot.
-fn read(copy: &Path) -> Reading {
-    match af_files::read_capped(copy, af_api::RECOVERY_BYTES_MAX) {
+fn read(look: Look, copy: &Path) -> Reading {
+    let copy = match read_at(look, copy) {
+        Beside::At(at) => at,
+        Beside::Elsewhere => return Reading::Elsewhere,
+        Beside::NotTold(_) => return Reading::NotRead,
+    };
+    match af_files::read_capped(&copy, af_api::RECOVERY_BYTES_MAX) {
         Ok(read) => Reading::Read(read),
         Err(error) if crate::saving::gone(&error) => Reading::Gone,
-        Err(error) if lasting(copy, &error) => Reading::Unreadable,
+        Err(error) if lasting(&copy, &error) => Reading::Unreadable,
         Err(_) => Reading::NotRead,
     }
 }
@@ -196,34 +270,34 @@ pub fn lasting(copy: &Path, error: &std::io::Error) -> bool {
 
 /// What the earlier copy at `aside` holds, if it can be read, and whether it
 /// is gone, not read just now, or not to be read when it cannot (#1106).
-pub fn read_earlier(aside: &Path) -> Reading {
-    read(aside)
+pub fn read_earlier(look: Look, aside: &Path) -> Reading {
+    read(look, aside)
 }
 
-/// Sets aside an earlier copy beside the file at `path` that the core
+/// Sets aside the earlier copy `aside`, which the core
 /// cannot read, as `set_aside` does the copy (R7): it is not offered again.
 /// Named for the first free time from `now`: the file's own may have been
 /// set aside as unreadable in the same millisecond.
-pub fn set_aside_unreadable(path: &Path, aside: &Path, now: u64) -> Option<PathBuf> {
-    let folder = working_folder(path)?;
-    (now..now.saturating_add(64)).find_map(|time| move_aside(aside, &folder, "unreadable", time))
+pub fn set_aside_unreadable(look: Look, aside: &Path, now: u64) -> Option<PathBuf> {
+    (now..now.saturating_add(64)).find_map(|time| move_aside(look, aside, "unreadable", time))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use af_files::paths::resolve;
 
     /// Keeps `bytes` as the copy of the file at `path`, over the one there.
     fn keep(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         if let Some(copy) = copy_path(path) {
             let _ = std::fs::remove_file(copy);
         }
-        keep_new(path, bytes, 0).map(drop)
+        keep_new(resolve, path, bytes, 0).map(drop)
     }
 
     /// The copy of the file at `path`, removed.
     fn remove(path: &Path) {
-        assert!(copy_path(path).is_some_and(|copy| remove_copy(&copy).is_ok()));
+        assert!(copy_path(path).is_some_and(|copy| remove_copy(resolve, &copy).is_ok()));
     }
 
     fn scratch(test: &str) -> PathBuf {
@@ -258,7 +332,7 @@ mod tests {
         assert!(keep(&file, b"first").is_ok());
         assert!(keep(&file, b"second").is_ok());
         assert_eq!(
-            find(&file),
+            find(resolve, &file),
             Reading::Read(af_files::Capped::Bytes(b"second".to_vec()))
         );
         // Nothing else is left in the folder by writing it whole.
@@ -267,7 +341,7 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(entries, 1);
         remove(&file);
-        assert_eq!(find(&file), Reading::Gone);
+        assert_eq!(find(resolve, &file), Reading::Gone);
         assert!(!directory.join("case.sacm.xmi.af").exists());
         // Removing what is not there is nothing.
         remove(&file);
@@ -285,7 +359,7 @@ mod tests {
             "recovery.earlier-8.json",
         ];
         for (n, name) in expected.iter().enumerate() {
-            let kept = keep_new(&file, &[n as u8], 7);
+            let kept = keep_new(resolve, &file, &[n as u8], 7);
             assert_eq!(kept.ok(), Some(folder.join(name)));
         }
         for (n, name) in expected.iter().enumerate() {
@@ -302,7 +376,7 @@ mod tests {
         let other = directory.join("case.sacm.xmi.af").join("draft.sacm");
         assert!(std::fs::write(&other, b"draft").is_ok());
         remove(&file);
-        assert_eq!(find(&file), Reading::Gone);
+        assert_eq!(find(resolve, &file), Reading::Gone);
         assert!(other.exists());
         let _ = std::fs::remove_dir_all(&directory);
     }
@@ -312,7 +386,7 @@ mod tests {
         let directory = scratch("aside");
         let file = directory.join("case.sacm.xmi");
         assert!(keep(&file, b"unreadable").is_ok());
-        let aside = set_aside(&file, 42);
+        let aside = set_aside(resolve, &file, 42);
         assert_eq!(
             aside,
             Some(
@@ -321,7 +395,7 @@ mod tests {
                     .join("recovery.unreadable-42.json")
             )
         );
-        assert_eq!(find(&file), Reading::Gone);
+        assert_eq!(find(resolve, &file), Reading::Gone);
         // Removing the copy leaves the one set aside, and so the folder.
         remove(&file);
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"unreadable")));
@@ -342,12 +416,12 @@ mod tests {
                     .join("recovery.earlier-7.json")
             )
         );
-        assert_eq!(find(&file), Reading::Gone);
+        assert_eq!(find(resolve, &file), Reading::Gone);
         // Another in the same second is not moved over it, and stays.
         assert!(keep(&file, b"second").is_ok());
         assert_eq!(set_aside_earlier(&file, 7), None);
         assert_eq!(
-            find(&file),
+            find(resolve, &file),
             Reading::Read(af_files::Capped::Bytes(b"second".to_vec()))
         );
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"theirs")));
@@ -358,7 +432,7 @@ mod tests {
     fn earlier_copies_are_listed_newest_first_and_nothing_else() {
         let directory = scratch("listed");
         let file = directory.join("case.sacm.xmi");
-        assert_eq!(earlier_copies(&file), Vec::<PathBuf>::new());
+        assert_eq!(earlier_copies(resolve, &file), Vec::<PathBuf>::new());
         let folder = directory.join("case.sacm.xmi.af");
         assert!(std::fs::create_dir_all(&folder).is_ok());
         for name in [
@@ -374,7 +448,7 @@ mod tests {
             assert!(std::fs::write(folder.join(name), b"x").is_ok());
         }
         assert_eq!(
-            earlier_copies(&file),
+            earlier_copies(resolve, &file),
             vec![
                 folder.join("recovery.earlier-100.json"),
                 folder.join("recovery.earlier-20.json"),
@@ -389,14 +463,14 @@ mod tests {
         let directory = scratch("unreadable-same-time");
         let file = directory.join("case.sacm.xmi");
         assert!(keep(&file, b"own").is_ok());
-        assert!(set_aside(&file, 9).is_some());
+        assert!(set_aside(resolve, &file, 9).is_some());
         assert!(keep(&file, b"earlier").is_ok());
         let Some(aside) = set_aside_earlier(&file, 1) else {
             panic!("not set aside");
         };
         let folder = directory.join("case.sacm.xmi.af");
         assert_eq!(
-            set_aside_unreadable(&file, &aside, 9),
+            set_aside_unreadable(resolve, &aside, 9),
             Some(folder.join("recovery.unreadable-10.json"))
         );
         assert!(!aside.exists());
