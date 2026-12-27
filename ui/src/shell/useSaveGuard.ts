@@ -27,6 +27,7 @@ export function useSaveGuard({
   linked,
   fileReadOnly,
   works,
+  refusedTexts,
   doc,
 }: Pick<CaseDocument, 'opened' | 'diagram' | 'history'> & {
   core: CaseDocument['core'];
@@ -36,6 +37,8 @@ export function useSaveGuard({
   fileReadOnly: MessageKey | null;
   /** What the views of the centre hold that is not saved. */
   works: readonly ViewWork[];
+  /** How many texts the core refused are kept in their fields alone, as of now: no save keeps them. */
+  refusedTexts: () => number;
   doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'underWay' | 'editsTaken' | 'sameFile'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
@@ -90,6 +93,13 @@ export function useSaveGuard({
   const worksNow = useRef(works);
   worksNow.current = works;
   const [unsavedView, setUnsavedView] = useState<{ work: ViewWork; then: () => void } | null>(null);
+  // A text the core refused is in its field alone (S11): asked about in
+  // place of the changes not saved, both in one question, which offers no
+  // save, as one would not keep the text.
+  const refusedNow = useRef(refusedTexts);
+  refusedNow.current = refusedTexts;
+  const [refused, setRefused] = useState<{ count: number; modified: boolean; closes: boolean; then: () => void } | null>(null);
+  useEffect(() => setRefused(null), [opened]);
   const { settledHistory, moment, underWay, editsTaken, sameFile } = doc;
   /** Counts what was asked for: one answered, or its file read, after another was asked for goes no further (#1775). */
   const guarded = useRef(0);
@@ -105,8 +115,9 @@ export function useSaveGuard({
   // Work a view began since it was asked about is asked about too. `read`,
   // where the file to open is read first, says whether there is one. `then`
   // is given whether nothing was asked for since, for what it reads itself.
+  // `closes`: the file is closed, and no other opened in its place.
   const guardSettled = useCallback(
-    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>) => {
+    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>, closes = false) => {
       guarded.current += 1;
       const mine = guarded.current;
       const wanted = () => mine === guarded.current;
@@ -145,8 +156,10 @@ export function useSaveGuard({
           };
           const unsavedThen = () => {
             if (!wanted()) return;
-            if (modified) setUnsaved(() => on);
-            else on();
+            const count = refusedNow.current();
+            setRefused(count > 0 ? { count, modified, closes, then: on } : null);
+            setUnsaved(count === 0 && modified ? () => on : null);
+            if (count === 0 && !modified) on();
           };
           if (reviewModified) setLosing(() => unsavedThen);
           else unsavedThen();
@@ -169,7 +182,7 @@ export function useSaveGuard({
     const onLeave = (event: BeforeUnloadEvent) => {
       const at = moment();
       leaveField();
-      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0) return;
+      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0 && refusedNow.current() === 0) return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -247,6 +260,8 @@ export function useSaveGuard({
     findingsNow,
     unsaved,
     setUnsaved,
+    refused,
+    setRefused,
     unsavedView,
     setUnsavedView,
     findingsHeld,

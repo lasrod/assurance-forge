@@ -308,7 +308,7 @@ export function GlossaryPanel({
     // Handled once: the owner forgets it, so a panel shown again later does
     // not open it again.
     onRevealed?.();
-    if (!glossary.packages.some((entry) => entry.terms.some((each) => each.id === reveal.term))) return;
+    if (!glossary.packages.some((entry) => entry.id === reveal.term || [...entry.terms, ...entry.categories].some((each) => each.id === reveal.term))) return;
     setPane('detail');
     setBring({ id: reveal.term, focus: reveal.focus });
   }, [reveal, glossary, onRevealed]);

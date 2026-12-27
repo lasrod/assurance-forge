@@ -1138,7 +1138,9 @@ function ChosenName({
       if (keptNow.current && sameName(keptNow.current.next, next)) setKept(null);
       return;
     }
-    setKept({ next, reason: answered.reason });
+    // Known at once: what asks before the file is left may ask before it is drawn so (#1775).
+    keptNow.current = { next, reason: answered.reason };
+    setKept(keptNow.current);
     if (answered.said === false) return;
     // Said at the field: DATUM's field keeps its draft, marked, and says the
     // reason, if it holds the draft as it hears it. It let it go when the
@@ -1175,6 +1177,7 @@ function ChosenName({
       const refused = keptNow.current;
       return draft || on.length > 0 || shown || refused ? { draft, sent: on, held: shown, kept: refused } : undefined;
     },
+    refused: (left) => (left ? left.kept : keptNow.current) !== null,
     apply: (left) => {
       // A name refused and kept is not sent again: it is held, marked, for the field drawn later in its place.
       if (left.kept && (!left.draft || sameName(left.draft, left.kept.next))) return { now: left };

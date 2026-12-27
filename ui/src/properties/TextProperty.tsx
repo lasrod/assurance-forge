@@ -449,6 +449,7 @@ export function TextProperty({
       if (readOnly || !(ahead || unsent(text) !== null)) return undefined;
       return { text, refused, reason, sent: sending.current, shows: shows.current, applied: applied.current, at: of, typed: own.current };
     },
+    refused: (left) => (left ?? newest.current).refused,
     apply: (left) => {
       if (left.refused) return { now: left };
       // Sent already: its answer may have come since the field went.

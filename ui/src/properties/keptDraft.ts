@@ -30,12 +30,34 @@ export function fileShown() {
   held.clear();
 }
 
-/** Which field `field` is, the same wherever its panel is drawn: whose, its test id, and which of those that share it. */
-function placeOf(field: HTMLElement | null | undefined): string | null {
+/** Which field a field is, the same wherever its panel is drawn: whose, its test id, and which of those that share it. */
+export interface FieldPlace {
+  whose: string;
+  id: string;
+  at: number;
+}
+
+function partsOf(field: HTMLElement | null | undefined): FieldPlace | null {
   const whose = field?.closest(`[${FIELDS_OF}]`);
   const id = field?.dataset.testid;
   if (!field || !whose || !id) return null;
-  return [whose.getAttribute(FIELDS_OF), id, [...whose.querySelectorAll(`[data-testid="${id}"]`)].indexOf(field)].join(' ');
+  return { whose: whose.getAttribute(FIELDS_OF)!, id, at: [...whose.querySelectorAll(`[data-testid="${id}"]`)].indexOf(field) };
+}
+
+const keyOf = (place: FieldPlace) => [place.whose, place.id, place.at].join(' ');
+
+function placeOf(field: HTMLElement | null | undefined): string | null {
+  const place = partsOf(field);
+  return place && keyOf(place);
+}
+
+/** The field of `place` on the page, or null. */
+export function fieldAt({ whose, id, at }: FieldPlace): HTMLElement | null {
+  for (const round of document.querySelectorAll(`[${FIELDS_OF}="${CSS.escape(whose)}"]`)) {
+    const field = round.querySelectorAll<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`)[at];
+    if (field) return field;
+  }
+  return null;
 }
 
 /** The drafts of the fields that went in the commit being made, each until a field takes it or the commit is over. */
@@ -48,11 +70,27 @@ export interface Remains<D> {
 }
 
 /** What is held for a field not on the page, by its place: the last of each. */
-const held = new Map<string, { of: string; draft: unknown }>();
+const held = new Map<string, { of: string; draft: unknown; parts: FieldPlace; refused: () => boolean }>();
+
+/** A text the core refused, which is in its field alone: `field`, on the page, or the one drawn later in `place`. */
+export interface RefusedText {
+  field: HTMLElement | null;
+  place: FieldPlace | null;
+}
+
+/** The fields on the page, each answering its text where that is refused. */
+const onPage = new Set<() => RefusedText | null>();
+
+/** The texts of the file shown that the core refused and that are kept in their fields: those on the page, then those of fields drawn later. */
+export function refusedTexts(): RefusedText[] {
+  const shown = [...onPage].map((each) => each()).filter((each) => each !== null);
+  return [...shown, ...[...held.values()].filter((each) => each.refused()).map(({ parts }) => ({ field: null, place: parts }))];
+}
 
 /** Holds what a draft of `place`, typed over the text `of`, leaves. */
-function hold(place: string, of: string, remains: Remains<unknown>) {
-  const entry = { of, draft: remains.now };
+function hold(parts: FieldPlace, of: string, remains: Remains<unknown>, refused: (draft: unknown) => boolean) {
+  const place = keyOf(parts);
+  const entry = { of, draft: remains.now, parts, refused: () => refused(entry.draft) };
   held.set(place, entry);
   void remains.then?.then((draft) => {
     if (held.get(place) !== entry) return;
@@ -68,6 +106,8 @@ export interface KeptDraft<D> {
   of: string;
   /** What was typed and not sent; undefined for nothing. Asked as the field goes. */
   draft: () => D | undefined;
+  /** Whether the core refused the text the field shows and keeps, or that of `draft`, held for one drawn later. */
+  refused: (draft?: D) => boolean;
   /** Applies it, no field having taken it. Answers what is left of it to show, for a field drawn later. */
   apply: (draft: D) => Remains<D> | void;
   /** Takes over the draft of the field this one was drawn in the place of, at once or later. */
@@ -99,16 +139,23 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
         take(kept.draft as D);
       }
     }
+    const refusedHere = () => {
+      const { field, refused } = latest.current;
+      return typedFor.current === files && refused() ? { field: field() ?? null, place: partsOf(field()) } : null;
+    };
+    onPage.add(refusedHere);
     return () => {
-      const { field, of, draft: asked, apply } = latest.current;
+      onPage.delete(refusedHere);
+      const { field, of, draft: asked, apply, refused } = latest.current;
       const draft = typedFor.current === files ? asked() : undefined;
       if (draft === undefined) return;
-      const each = { place: placeOf(field()), id: field()?.dataset.testid, of, file: files, draft, apply: () => apply(draft) };
+      const parts = partsOf(field());
+      const each = { place: parts && keyOf(parts), id: field()?.dataset.testid, of, file: files, draft, apply: () => apply(draft) };
       left.add(each);
       queueMicrotask(() => {
         if (!left.delete(each) || each.file !== files) return;
         const remains = each.apply();
-        if (remains && each.place !== null) hold(each.place, of, remains);
+        if (remains && parts !== null) hold(parts, of, remains, (draft) => refused(draft as D));
       });
     };
   }, []);

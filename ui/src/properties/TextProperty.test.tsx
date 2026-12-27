@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from '../shell/shortcuts';
 import type { TextAnswer, TextOutcome } from './textDraft';
 import { TextProperty, shown } from './TextProperty';
-import { FIELDS_OF, fileShown } from './keptDraft';
+import { FIELDS_OF, fieldAt, fileShown, refusedTexts } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -1044,6 +1044,35 @@ describe('a single line refused with a reason (#1300)', () => {
     field().focus();
     await leave(field());
     expect(commits).toEqual(['G2']);
+  });
+
+  it('it is told of while its field keeps it, on the page or not, and not once put back or in the next file (S11)', async () => {
+    const draw = (whose: string) =>
+      act(async () => root.render(<div key={whose} {...{ [FIELDS_OF]: whose }}><TextProperty label="ID" value={whose} onCommit={refusing} errorLabel="Error" hint="" data-testid="field" /></div>));
+    const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    await draw('G1');
+    field().focus();
+    await type(field(), 'G2');
+    expect(refusedTexts()).toEqual([]);
+    await press(field(), 'Enter');
+    const place = { whose: 'G1', id: 'field', at: 0 };
+    expect(refusedTexts()).toEqual([{ field: field(), place }]);
+    expect(fieldAt(place)).toBe(field());
+    // Another element is shown: it is kept for G1's.
+    await draw('G7');
+    expect(refusedTexts()).toEqual([{ field: null, place }]);
+    expect(fieldAt(place)).toBeNull();
+    await draw('G1');
+    expect(refusedTexts()).toEqual([{ field: field(), place }]);
+    field().focus();
+    await escape(field());
+    expect(refusedTexts()).toEqual([]);
+    answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }];
+    await type(field(), 'G3');
+    await press(field(), 'Enter');
+    expect(refusedTexts()).toHaveLength(1);
+    fileShown();
+    expect(refusedTexts()).toEqual([]);
   });
 
   it('a text changed is no longer marked, and is applied', async () => {

@@ -3,6 +3,7 @@
 import { flushSync } from 'react-dom';
 import type { LanguageSide } from '../languages/languageView';
 import { SECOND_FIELD } from './ElementProperties';
+import { FIELDS_OF, fieldAt, type RefusedText } from './keptDraft';
 
 /** A field of Element Properties that an action leaves ready to type in. */
 export type TypedField = 'name' | 'statement' | 'location';
@@ -41,6 +42,61 @@ function typeInto(field: TypedField, choose: (side: LanguageSide) => void) {
 export function typeIntoSoon(field: TypedField, choose: (side: LanguageSide) => void, frames = 10) {
   if (typedField(field) || (field === 'name' && heldName()) || frames <= 0) typeInto(field, choose);
   else requestAnimationFrame(() => typeIntoSoon(field, choose, frames - 1));
+}
+
+/** Frames a panel is given to draw the field, before what may hide it is changed. */
+const DRAWN_IN = 10;
+
+/**
+ * Focuses the field that keeps the refused `text`, once the question it was
+ * asked in has closed and what shows it is drawn (S11, #1775). Not there in
+ * the language shown, it is looked for in the other one (`other`), and a name
+ * that replaces one in another language is opened again. Given up after five
+ * seconds, or once a key or the pointer is pressed.
+ */
+export function returnToField(text: RefusedText, other: (() => void) | null) {
+  const until = performance.now() + 5000;
+  const { place } = text;
+  let waited = 0;
+  let stays = 0;
+  let replaced = false;
+  let turned = other === null;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    window.removeEventListener('keydown', stop, true);
+    window.removeEventListener('pointerdown', stop, true);
+  };
+  window.addEventListener('keydown', stop, true);
+  window.addEventListener('pointerdown', stop, true);
+  const look = () => {
+    if (stopped) return;
+    if (performance.now() > until) return stop();
+    requestAnimationFrame(look);
+    if (document.querySelector('[role="alertdialog"]')) return;
+    const field = text.field?.isConnected ? text.field : place && fieldAt(place);
+    if (field?.getAttribute('aria-invalid') === 'true') {
+      // In a section closed since, which is `hidden`.
+      const closed = field.closest('[hidden]');
+      if (closed?.id) document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(closed.id)}"][aria-expanded="false"]`)?.click();
+      // Focused until it stays so: the dialog gives the focus back as it goes.
+      if (document.activeElement !== field) field.focus();
+      else if ((stays += 1) > 2) stop();
+      return;
+    }
+    const round = place && `[${FIELDS_OF}="${CSS.escape(place.whose)}"]`;
+    if (!round || !document.querySelector(round) || (waited += 1) < DRAWN_IN) return;
+    waited = 0;
+    const replace = replaced ? null : document.querySelector<HTMLElement>(`${round} [data-testid="${CSS.escape(place.id)}-replace"]`);
+    if (replace) {
+      replaced = true;
+      replace.click();
+    } else if (!turned) {
+      turned = true;
+      other?.();
+    }
+  };
+  requestAnimationFrame(look);
 }
 
 /** Focuses the diagram's canvas: its host, which takes its focus (#1293). */

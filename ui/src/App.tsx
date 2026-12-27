@@ -47,14 +47,15 @@ import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource }
 import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
-import { sideOf, type LanguageSide } from './languages/languageView';
+import { sideOf, switched, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { useLanguageKey } from './languages/useLanguageKey';
 import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
-import { focusCanvas, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
+import { refusedTexts, type FieldPlace } from './properties/keptDraft';
+import { focusCanvas, returnToField, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './panels/problemWords';
 import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './panels/CsePanel';
@@ -70,7 +71,7 @@ import { useSiteUpdate } from './shell/useSiteUpdate';
 import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
-import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
+import { BesideReviewDialog, LosingDialog, RefusedTextDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
 import { reviewMarkdown } from './review/reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './review/findingsExport';
 import { reviewName } from './core/reviewFile';
@@ -2282,8 +2283,52 @@ export function App({
   // which stacked views are hidden. The page keeps it between visits.
   useEffect(() => saveLayout(layout), [layout]);
 
+  // Where each element whose texts were shown is, for Go back to one the
+  // core refused (S11): what was selected, and in which diagram.
+  const textsShown = useRef(new Map<string, { selected: string; package: string | null }>());
+  useEffect(() => textsShown.current.clear(), [opened]);
+  const inDiagram = (key: string) => diagram !== null && (boundsOf(diagram.diagram, key) !== null || findEdge(diagram.diagram, key) !== null);
+  useEffect(() => {
+    if (shownArchitecture || (details?.type !== 'element' && details?.type !== 'relationship')) return;
+    const [whose, key] = details.type === 'element' ? [details.element.id, details.element.id] : [details.relationship.id, edgeKey({ ...details.edge, relationship: details.relationship.id })];
+    if (inDiagram(key)) textsShown.current.set(whose, { selected: key, package: shownPackage });
+    // The diagram drawn as the details come.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [details]);
+  /** What shows the fields of `place`, or null where what they are of has gone. */
+  const showFieldsOf = ({ whose, id }: FieldPlace): (() => void) | null => {
+    if (id.startsWith('pattern-')) return doc.pattern ? () => showPanel('patternProperties') : null;
+    if (id.startsWith('glossary-')) {
+      if (!glossary?.packages.some((each) => each.id === whose || [...each.terms, ...each.categories].some((one) => one.id === whose))) return null;
+      return () => openTerm(whose, { focus: false });
+    }
+    const pkg = packages.find((each) => each.id === whose);
+    if (pkg)
+      return () => {
+        setSelected(null);
+        if (openRow?.id !== whose) void showPackage(pkg.theCase ? null : whose);
+        showPanel('elementProperties');
+      };
+    const at = textsShown.current.get(whose);
+    if (!at) return null;
+    const here = at.package === shownPackage && !shownArchitecture;
+    if (here && !inDiagram(at.selected)) return null;
+    return () => {
+      if (!here || selected !== at.selected) void showIn(at.selected, at.package);
+      showPanel('elementProperties');
+    };
+  };
+  /** The texts the core refused, each in its field, shown or of an element that is still there. */
+  const refusedKept = () => (diagram === null ? [] : refusedTexts().filter((each) => each.field !== null || (each.place !== null && showFieldsOf(each.place) !== null)));
+  const backToRefused = () => {
+    const text = refusedKept()[0];
+    if (!text) return;
+    if (text.place) showFieldsOf(text.place)?.();
+    const other = languageView.on === 'english' ? 'second' : 'english';
+    returnToField(text, editLanguages && switched(editLanguages) ? () => languageView.choose(other) : null);
+  };
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, doc });
+  const { guardSettled, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, refused, setRefused, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, refusedTexts: () => refusedKept().length, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -2312,7 +2357,7 @@ export function App({
           if (saved) setReloadAsk(true);
           else go();
         }, () => setReloadAsk(true));
-    });
+    }, undefined, true);
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
   const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard: guardSettled, linkedGate, doc });
 
@@ -2326,7 +2371,7 @@ export function App({
     let stop: (() => void) | null = null;
     let wanted = true;
     void closing
-      .listen(() => guardSettled(() => void closing.quit()))
+      .listen(() => guardSettled(() => void closing.quit(), undefined, true))
       .then((unlisten) => {
         if (wanted) stop = unlisten;
         else unlisten();
@@ -2548,7 +2593,7 @@ export function App({
     },
     [newPatternWith, t],
   );
-  const closeFile = () => guardSettled(() => void doc.closeFile());
+  const closeFile = () => guardSettled(() => void doc.closeFile(), undefined, true);
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
   // What had focus when F10 took it to the menu bar (#1453), for Escape to give it back.
@@ -3999,6 +4044,22 @@ export function App({
                     if (saved) then?.();
                   }),
               );
+            }}
+          />
+        )}
+        {hasFile && (
+          <RefusedTextDialog
+            name={fileName ?? ''}
+            asked={refused}
+            t={t}
+            onBack={() => {
+              setRefused(null);
+              backToRefused();
+            }}
+            onWithout={() => {
+              const then = refused?.then;
+              setRefused(null);
+              then?.();
             }}
           />
         )}
