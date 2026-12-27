@@ -51,7 +51,8 @@ excluded from the digest. The history changes while a node is reviewed, by the
 agent's own proposal, its word that a finding no longer applies, another
 session's finding or the user's typing in an open proposal, and none of these
 refuses a filing. The packet reference carries the state of the history sent
-with it, and the snapshot records that. The passes alone (`passes_only`) hold
+with it, and the snapshot records that; one whose history is not of a packet
+sent since the case or its review was opened is refused (AF-MCP-011). The passes alone (`passes_only`) hold
 no data, so they come without a reference and nothing is filed from them. A
 finding filed before SCCG moved its guideline to another pass is cited, and
 keeps its pass from being marked, in the pass that carries the guideline now. A

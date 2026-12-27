@@ -720,8 +720,14 @@ impl Review {
             ));
         }
         if let Some(open) = self.findings.iter().find(|finding| {
+            // One saved citing several guidelines, before SCCG 0.12, may now
+            // be of several passes: it is open in each.
+            let of_pass = profile.review_passes.iter().any(|each| {
+                Some(each.id.as_str()) == pass
+                    && (finding.guidelines.iter()).any(|id| each.guideline_ids.contains(id))
+            });
             finding.node == node
-                && self.pass_now(case, finding).as_deref() == pass
+                && (of_pass || self.pass_now(case, finding).as_deref() == pass)
                 && finding.is_open_in(case.view)
         }) {
             return Err(Refusal::new(PASS_HAS_FINDINGS, vec![open.id.clone()]));

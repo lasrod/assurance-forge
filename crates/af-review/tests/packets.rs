@@ -2706,6 +2706,19 @@ fn a_confidence_goal_is_not_given_the_evidence_of_what_it_qualifies() {
     assert_eq!(packet.profile.id, "claim_review", "setup");
     assert_eq!(state(&packet, "CONFIDENCE_OF"), Availability::Available);
     assert_eq!(state(&packet, "EVIDENCE_PATH"), Availability::Empty);
+    // Its own evidence it has, and that alone.
+    let own = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG"><name content="CG"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="CG"><name content="E2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1" metaClaim="CG"><name content="E1"/></argumentElement>"#,
+    );
+    let packet = own.built("CG");
+    let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+    assert_eq!(ids(evidence), ["Sn2"]);
+    assert!(item(evidence, "Sn2").get("support_origins").is_none());
 }
 
 /// A node of no known kind under a claim may be evidence, so the claim's
@@ -2731,6 +2744,9 @@ fn other_evidence_is_left_out_when_a_node_beside_it_is_of_no_known_kind() {
             node.kind = af_gsn::view::NodeKind::Neutral;
         }
     }
+    assert_eq!(others(&held), None);
+    // Nor when the line's other end is not in the view at all.
+    held.view.nodes.retain(|node| node.id != "Sx");
     assert_eq!(others(&held), None);
 }
 

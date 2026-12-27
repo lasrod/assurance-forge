@@ -1317,11 +1317,11 @@ impl<'a> Builder<'a> {
             })
             .map(|edge| edge.to.as_str())
             .collect();
-        if view
-            .nodes
-            .iter()
-            .any(|node| node.kind == NodeKind::Neutral && under.contains(node.id.as_str()))
-        {
+        let known = |id: &&str| {
+            self.node(id)
+                .is_some_and(|node| node.kind != NodeKind::Neutral)
+        };
+        if !under.iter().all(known) {
             return None;
         }
         Some(

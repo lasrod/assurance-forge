@@ -427,6 +427,7 @@ fn a_reference_with_a_history_no_packet_has_is_refused() {
         serde_json::from_str(&reference).unwrap_or_else(|error| panic!("{error}"));
     for history in [
         serde_json::json!({ "state": "partial" }),
+        serde_json::json!({ "state": "partial", "omitted": { "prior_findings": 100 } }),
         serde_json::json!({ "state": "partial", "omitted": { "no_such_field": 1 } }),
         serde_json::json!({ "state": "empty", "omitted": { "prior_findings": 1 } }),
     ] {
@@ -480,6 +481,31 @@ fn a_finding_whose_guideline_moved_is_cited_in_the_pass_that_has_it_now() {
     let mut core = opened();
     let read = core.open_review(report.to_string().as_bytes(), 3.0);
     assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+
+    // One saved citing two guidelines, now of two passes, is open in both.
+    let mut two = report.clone();
+    two["findings"][0]["guidelines"] = serde_json::json!(["LF.1", "LF.5"]);
+    let mut both = opened();
+    let read = both.open_review(two.to_string().as_bytes(), 3.0);
+    assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+    let sent = packet(&mut both, "second", "G3");
+    for pass in ["reasoning", "sufficiency"] {
+        let marked = ask(
+            &mut both,
+            "second",
+            Request::MarkNothingFound(af_agent::MarkRequest {
+                packet: sent.clone(),
+                pass: Some(pass.to_owned()),
+                reviewer: None,
+                challenge: None,
+            }),
+        );
+        assert_eq!(
+            marked.err().map(|(code, _)| code),
+            Some("AF-REVIEW-022".to_owned()),
+            "{pass}"
+        );
+    }
 
     let reference = packet(&mut core, "second", "G3");
     let mark = |core: &mut Core, pass: &str| {

@@ -1290,6 +1290,10 @@ fn issue_1782_an_agents_session_follows_what_it_filed() {
     let given = given.unwrap_or_default();
     assert_eq!(given.len(), 1, "setup");
     assert_ne!(given[0].node, named);
+    let finding = core
+        .review()
+        .map(|review| review.findings[0].node.id.clone());
+    assert_eq!(Some(given[0].node.clone()), finding);
     // The user does something in the review: what each session filed is
     // compared with it then.
     reviewed(core.file_finding("G1", &["CL.1".to_owned()], "Vague.", None, None, AT));

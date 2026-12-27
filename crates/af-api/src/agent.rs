@@ -126,6 +126,9 @@ impl Current {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions {
     filed: HashMap<String, Filings>,
+    /// The states of the history in the packets sent of each node (#1788),
+    /// each once: a reference comes back with one of them, or was altered.
+    histories: HashMap<String, Vec<af_review::availability::Supplied>>,
     /// What agents were told of the review (AU7).
     told: Told,
     /// The review request the user cancelled, with its nodes, until they
@@ -1384,7 +1387,16 @@ impl Core {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
-                self.agent_packet(of, &asked, &current)
+                let answer = self.agent_packet(of, &asked, &current)?;
+                if let (Answer::Packet(packet), Some(open)) = (&answer, self.open.as_mut())
+                    && let Some(sent) = history_sent(&packet.packet)
+                {
+                    let of_node = open.sessions.histories.entry(asked.node).or_default();
+                    if !of_node.contains(&sent) {
+                        of_node.push(sent);
+                    }
+                }
+                Ok(answer)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
@@ -3368,11 +3380,14 @@ impl Core {
         // A packet with a history was sent with its state.
         let has_history = packet.data_packages.iter().any(|p| p.id == HISTORY);
         match reference.history {
-            Some(sent) => packet.history_as_sent(sent),
-            None if has_history => {
-                return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()]));
+            Some(sent)
+                if (open.sessions.histories.get(&reference.node))
+                    .is_some_and(|each| each.contains(&sent)) =>
+            {
+                packet.history_as_sent(sent);
             }
-            None => {}
+            None if !has_history => {}
+            _ => return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()])),
         }
         if reference.sccg_version != packet.sccg_version {
             return Err(refused(
@@ -3381,11 +3396,6 @@ impl Core {
             ));
         }
         let snapshot = packet.snapshot();
-        // The history's state comes back with the reference: one it was not
-        // sent with would be recorded, and the review then not read again.
-        if !snapshot.is_valid(catalogue) {
-            return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()]));
-        }
         if snapshot.digest != reference.digest || snapshot.not_performed.is_some() {
             return Err(refused(
                 codes::STATE_CHANGED,

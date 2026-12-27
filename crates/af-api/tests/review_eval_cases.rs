@@ -159,6 +159,10 @@ fn platform_gates_exercises_the_contract_five_profiles() {
         claims["supported_claims"][0]["other_evidence_ids"],
         serde_json::json!([])
     );
+    assert_eq!(
+        claims["supported_claims"][1]["other_evidence_ids"],
+        serde_json::json!(["Sn2"])
+    );
     let trace = package(packet("Sn2"), "SUPPORTED_CLAIMS");
     assert_eq!(trace["supported_claims"][0]["element_id"], "G3");
     assert_eq!(
