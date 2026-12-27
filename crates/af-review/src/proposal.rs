@@ -371,6 +371,19 @@ pub enum ProposalState {
     Stale,
 }
 
+/// The file a command of `step` cites, by the name `to` gives it (SF8), and
+/// whether it had to be named anew.
+fn name_anew(step: &mut Step, to: &impl Fn(&str) -> Option<String>) -> bool {
+    if let af_session::Command::AddAway { cites, .. } = &mut step.command
+        && let Some((part, id)) = cites.split_once('#')
+        && let Some(to) = to(part)
+    {
+        *cites = format!("{to}#{id}");
+        return true;
+    }
+    false
+}
+
 impl Review {
     /// The proposals, in the order they were made.
     pub fn proposals(&self) -> &[Proposal] {
@@ -495,18 +508,98 @@ impl Review {
         self.linked_recorded = recorded;
     }
 
-    /// The proposals' linked files, and the elements of a linked file
-    /// their commands cite (`part#id`), under the document parts a save to
-    /// another folder rewrote them to (SF8): each names the same file.
-    pub fn rename_linked(&mut self, documents: &[(String, String)]) {
+    /// The document part of every linked file the proposals were made with
+    /// or their commands cite: what a save to another folder names anew with
+    /// the case's (SF8). A file may be given more than once.
+    pub fn linked_parts(&self) -> Vec<String> {
+        self.proposals
+            .iter()
+            .flat_map(|proposal| {
+                let handed = proposal.handed.iter().flat_map(|handed| &handed.steps);
+                let cited =
+                    proposal
+                        .steps
+                        .iter()
+                        .chain(handed)
+                        .filter_map(|step| match &step.command {
+                            af_session::Command::AddAway { cites, .. } => {
+                                cites.split_once('#').map(|(part, _)| part.to_owned())
+                            }
+                            _ => None,
+                        });
+                let read = proposal.linked.iter().map(|linked| linked.document.clone());
+                read.chain(cited)
+            })
+            .collect()
+    }
+
+    /// Each case a proposal was made against, once for those that share it.
+    pub fn cases(&self) -> impl Iterator<Item = &Document> {
+        let mut seen: Vec<*const Document> = Vec::new();
+        self.proposals
+            .iter()
+            .filter_map(|proposal| proposal.against.as_ref())
+            .filter(move |against| {
+                let at = Arc::as_ptr(against);
+                let new = !seen.contains(&at);
+                if new {
+                    seen.push(at);
+                }
+                new
+            })
+            .map(AsRef::as_ref)
+    }
+
+    /// The proposals' linked files, the elements of a linked file their
+    /// commands cite (`part#id`), and the cases they were made against,
+    /// under the document parts a save to another folder rewrote them to
+    /// (SF8): each names the same file, so a proposal is as current after it
+    /// as before. A case `follows` says is not true of holds a reference that
+    /// would name another file from there, as a state undo would return to: a
+    /// proposal made against it is stale until made again (PP2).
+    pub fn rename_linked(
+        &mut self,
+        documents: &[af_session::Relinked],
+        follows: impl Fn(&Document) -> bool,
+    ) {
         let to = |part: &str| {
             documents
                 .iter()
-                .find(|(from, _)| from == part)
-                .map(|(_, to)| to.clone())
+                .find(|each| each.from == part && each.from != each.to)
+                .map(|each| each.to.clone())
         };
+        // Proposals made against one case still share it.
+        let mut cases: Vec<(Arc<Document>, Option<Arc<Document>>)> = Vec::new();
+        for proposal in &mut self.proposals {
+            let Some(against) = &proposal.against else {
+                continue;
+            };
+            let known = cases.iter().find(|(was, _)| Arc::ptr_eq(was, against));
+            let now = known.map(|(_, now)| now.clone()).unwrap_or_else(|| {
+                let mut now = (**against).clone();
+                let now = follows(&now)
+                    .then(|| match af_session::relinked(&mut now, documents) {
+                        Ok(Some(_)) => Some(Arc::new(now)),
+                        Ok(None) => Some(Arc::clone(against)),
+                        Err(_) => None,
+                    })
+                    .flatten();
+                cases.push((Arc::clone(against), now.clone()));
+                now
+            });
+            proposal.against = now;
+        }
         let mut renamed = false;
         for proposal in &mut self.proposals {
+            // What it was as the one it was built on was accepted: compared
+            // with what it is once that is open again (#1655).
+            for step in proposal
+                .handed
+                .iter_mut()
+                .flat_map(|handed| &mut handed.steps)
+            {
+                name_anew(step, &to);
+            }
             for linked in &mut proposal.linked {
                 if let Some(to) = to(&linked.document) {
                     linked.document = to;
@@ -514,13 +607,7 @@ impl Review {
                 }
             }
             for step in &mut proposal.steps {
-                if let af_session::Command::AddAway { cites, .. } = &mut step.command
-                    && let Some((part, id)) = cites.split_once('#')
-                    && let Some(to) = to(part)
-                {
-                    *cites = format!("{to}#{id}");
-                    renamed = true;
-                }
+                renamed |= name_anew(step, &to);
             }
         }
         for linked in &mut self.linked_recorded {
