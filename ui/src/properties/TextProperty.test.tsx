@@ -1268,6 +1268,19 @@ describe('a text taken back before it was shown (#1769)', () => {
       expect(sent).toEqual(['New']);
     });
 
+    it(`with another sent after it, is not taken for an earlier text that reads the same (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, draw, answer } = await sending(multiline, 5, false);
+      await type(field, 'Newer');
+      await press(field, 'Enter');
+      await draw(3, 'New');
+      await draw(4);
+      await answer('applied');
+      await answer('refused');
+      await type(field, 'x');
+      await escape(field);
+      expect(field.value).toBe('New');
+    });
+
     it(`stays, applied, as an older answer is shown after it (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
       const { field, sent, draw, answer } = await sending(multiline, 5);
       await answer('applied');
@@ -1307,7 +1320,7 @@ describe('a text taken back before it was shown (#1769)', () => {
   }
 
   /** Sends "New" at revision 1, whose edit makes `made`, and leaves its answer to the test. */
-  async function sending(multiline: boolean, made = 2) {
+  async function sending(multiline: boolean, made = 2, laterTold = true) {
     // One for each text sent; without `at`, the first not answered is.
     const answers: ((outcome: TextOutcome) => void)[] = [];
     let next = 0;
@@ -1323,7 +1336,8 @@ describe('a text taken back before it was shown (#1769)', () => {
               of={of}
               onCommit={(text, _takes, onMade) => {
                 sent.push(text);
-                onMade(sent.length === 1 ? made : made + 5);
+                if (sent.length === 1) onMade(made);
+                else if (laterTold) onMade(made + 5);
                 return new Promise((resolve) => void answers.push(resolve));
               }}
               hint=""

@@ -13,7 +13,7 @@ import { NameInLanguages, TextInLanguages, type OnNameIn } from './LanguageField
 import { ENGLISH_ONLY, LANGUAGES_UNKNOWN } from '../languages/languages';
 import { FIELDS_OF, fileShown } from './keptDraft';
 import { LanguageViewContext, type LanguageSide } from '../languages/languageView';
-import type { TextOutcome } from './textDraft';
+import { heardBy, type TextOutcome } from './textDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -955,6 +955,22 @@ describe('under the language switch (#1454)', () => {
     expect(value('name')).toBe('A');
     await markJapanese();
     expect(sent).toEqual(['en:B', 'ja:A']);
+  });
+
+  it('a name not answered, which its field could not say, keeps the one before it from being marked (#1812)', async () => {
+    const sent: string[] = [];
+    // As Element Properties answers where the field does not take the reason.
+    const onName: OnNameIn = async (text, language) => {
+      sent.push(`${language}:${text}`);
+      heardBy()?.();
+      return { outcome: 'refused', reason: 'No answer.', said: false };
+    };
+    named('english', 'A', 'en', onName);
+    await type(testid('name')!, 'B');
+    await leave(testid('name')!);
+    expect(value('name')).toBe('B');
+    await markJapanese();
+    expect(sent).toEqual(['en:B']);
   });
 
   it('a name made while it is waited for is marked, though one sent after it is refused (#1812)', async () => {
