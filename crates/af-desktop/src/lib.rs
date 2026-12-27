@@ -42,6 +42,7 @@ mod changes;
 mod commands;
 mod copies;
 mod copy_lock;
+mod named;
 mod saving;
 #[cfg(test)]
 mod tests;
@@ -216,6 +217,8 @@ pub use af_files::write_whole;
 /// saved to, and the recent files.
 pub struct Desktop {
     core: Core,
+    /// How a path the case names is resolved (`named::leads_to`).
+    look: named::Look,
     initial: Option<Opened>,
     /// The file named on the command line, when it opened: recorded as a
     /// recent file once the list is loaded.
@@ -262,6 +265,11 @@ pub struct Desktop {
     /// That another's copy of the same file is there beside this session's
     /// (#1828) has been said, once while the file is open.
     other_said: bool,
+    /// What is still to be said of the copies and the report beside the file
+    /// that are behind a link to another computer, by its codes.
+    elsewhere_unsaid: Vec<&'static str>,
+    /// That the copies there are not used has been said, or will be.
+    copies_said_elsewhere: bool,
     /// Where this session last wrote or restored its copy, and a hash of
     /// what it holds: what tells it from one another window has written
     /// there since (#1795, #1828).
@@ -289,6 +297,10 @@ pub struct Desktop {
     /// Save Review writes (RR7), and what it held then (#1746); `None` until
     /// there is one.
     review_file: Option<FileOnDisk>,
+    /// Whether the user chose that report in a dialog: one beside the case,
+    /// which nobody named, is not looked for through a link to another
+    /// computer.
+    review_chosen: bool,
     /// The name of a case opened without a path (a drop), as the page gave
     /// it: what an agent's answers name.
     unplaced_name: Option<String>,
@@ -353,6 +365,7 @@ impl Desktop {
         }
         let mut desktop = Self {
             core,
+            look: &af_files::paths::System,
             initial,
             initial_path,
             file,
@@ -369,6 +382,8 @@ impl Desktop {
             unlisted: false,
             at_work: false,
             other_said: false,
+            elsewhere_unsaid: Vec::new(),
+            copies_said_elsewhere: false,
             own_copy: None,
             superseded: None,
             unremoved: Vec::new(),
@@ -378,6 +393,7 @@ impl Desktop {
             quit_chosen: false,
             save_waits: None,
             review_file: None,
+            review_chosen: false,
             unplaced_name: None,
             agents: link::AgentLink::new(),
             security: security_log::SecurityLog::default(),

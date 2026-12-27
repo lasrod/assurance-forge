@@ -1,6 +1,8 @@
 //! Files for the shells that have a file system: the desktop application
 //! and af-mcp. The pure crates do no I/O; this one is only I/O.
 
+pub mod paths;
+
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -73,6 +75,30 @@ pub fn write_whole_again(
                 there => there,
             };
             replace_again(temporary, target, within, look, |from, to| {
+                std::fs::rename(from, to)
+            })
+        },
+    )
+}
+
+/// [`write_whole_again`], but at `path` itself, as [`replace_whole`]: a link put
+/// there since is not followed, nor replaced once the first try is refused.
+/// `look` says also whether `path` is still where the caller found it.
+///
+/// # Errors
+///
+/// As [`write_whole_again`].
+pub fn replace_whole_again(
+    path: &Path,
+    bytes: &[u8],
+    within: &mut Duration,
+    look: impl FnMut() -> There,
+) -> std::io::Result<()> {
+    put_with(
+        path,
+        |file| file.write_all(bytes),
+        |temporary, path| {
+            replace_again(temporary, path, within, look, |from, to| {
                 std::fs::rename(from, to)
             })
         },
@@ -1184,6 +1210,13 @@ mod tests {
             std::fs::symlink_metadata(&file).is_ok_and(|found| found.file_type().is_file()),
             "the link is replaced by the file"
         );
+        assert_eq!(std::fs::read(&file).ok(), Some(b"report".to_vec()));
+        // Nor through one by the way that tries again.
+        assert!(std::fs::remove_file(&file).is_ok() && link_file(&elsewhere, &file));
+        let mut within = std::time::Duration::from_millis(100);
+        let looked = || super::There::Changed;
+        assert!(super::replace_whole_again(&file, b"report", &mut within, looked).is_ok());
+        assert_eq!(std::fs::read(&elsewhere).ok(), Some(b"kept".to_vec()));
         assert_eq!(std::fs::read(&file).ok(), Some(b"report".to_vec()));
         // A link waiting at the temporary file's name is not written
         // through either.

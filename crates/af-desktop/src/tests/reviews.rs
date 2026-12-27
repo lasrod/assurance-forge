@@ -197,7 +197,7 @@ fn a_review_emptied_since_it_was_saved_is_written_beside_the_case_emptied() {
     assert!(std::fs::write(directory.join("other.review.json"), b"another file").is_ok());
     let then = save_both(&mut desktop, &other, true);
     assert!(
-        matches!(&then, SavedThenReview::Ask { start, .. } if start == &directory.join("other.review.json")),
+        matches!(&then, SavedThenReview::Ask { start, .. } if start == &Some(directory.join("other.review.json"))),
         "{then:?}"
     );
     remove_copy_of(&copy);
@@ -390,7 +390,7 @@ fn a_file_beside_the_case_that_is_not_its_report_is_asked_about() {
         panic!("not asked: {then:?}");
     };
     assert!(matches!(saved, SaveResult::Saved { .. }));
-    assert_eq!(start, beside);
+    assert_eq!(start, Some(beside.clone()));
     assert_eq!(std::fs::read(&beside).unwrap_or_default(), b"another file");
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -831,7 +831,7 @@ fn save_as_puts_the_review_beside_the_new_case() {
     review_change(&mut desktop);
     let then = save_both(&mut desktop, &other, false);
     assert!(
-        matches!(&then, SavedThenReview::Ask { start, .. } if start == &directory.join("other.review.json")),
+        matches!(&then, SavedThenReview::Ask { start, .. } if start == &Some(directory.join("other.review.json"))),
         "{then:?}"
     );
     assert_eq!(
@@ -974,5 +974,7 @@ fn issue_1746_a_report_never_read_stays_and_one_gone_is_written() {
 /// The recovery copy of the file at `path`, removed.
 fn remove_copy_of(path: &std::path::Path) {
     let copy = recovery::copy_path(path);
-    assert!(copy.is_some_and(|copy| recovery::remove_copy(&copy).is_ok()));
+    assert!(
+        copy.is_some_and(|copy| recovery::remove_copy(&af_files::paths::System, &copy).is_ok())
+    );
 }

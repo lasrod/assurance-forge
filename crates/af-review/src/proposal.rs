@@ -101,6 +101,11 @@ pub const PROPOSAL_WHY_AGENTS: &str = "AF-REVIEW-043";
 /// read again in this opening. The proposal is stale until made again.
 /// The proposal, and the file's `href` document part.
 pub const PROPOSAL_LINKED_CHANGED: &str = "AF-REVIEW-044";
+/// A file the proposal's commands cite had no name from the folder the case
+/// was saved to (module files plan SF8, #1823): its citation would name
+/// whatever is under that name there. The proposal is stale, and not made
+/// again. The proposal, and the file's `href` document part.
+pub const PROPOSAL_CITED_UNNAMED: &str = "AF-REVIEW-077";
 /// The proposal was accepted, and what it changed is in the case, or it is
 /// not known to have been undone: it is not opened again (#1655).
 pub const PROPOSAL_IN_CASE: &str = "AF-REVIEW-075";
@@ -287,6 +292,11 @@ pub struct Proposal {
     /// read with the same digest. Empty for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub linked: Vec<LinkedDigest>,
+    /// The files its commands cite that had no name from a folder the case
+    /// was saved to, by their `href`s' document parts, kept as they were
+    /// written (SF8, #1823): not empty, it is stale and not made again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unnamed: Vec<String>,
 }
 
 impl Proposal {
@@ -319,6 +329,7 @@ impl Proposal {
             pattern: None,
             why: None,
             linked: Vec::new(),
+            unnamed: Vec::new(),
         }
     }
 
@@ -369,6 +380,14 @@ impl CaseNow<'_> {
 pub enum ProposalState {
     Current,
     Stale,
+}
+
+/// The document part of the file a command of `step` cites.
+fn cited_part(step: &Step) -> Option<&str> {
+    match &step.command {
+        af_session::Command::AddAway { cites, .. } => cites.split_once('#').map(|(part, _)| part),
+        _ => None,
+    }
 }
 
 /// The file a command of `step` cites, by the name `to` gives it (SF8), and
@@ -455,7 +474,8 @@ impl Review {
         // never followed.
         let mut at = proposal;
         for _ in 0..=self.proposals.len() {
-            if !is_case(&at.against) || self.linked_changed(at).is_some() {
+            if !is_case(&at.against) || !at.unnamed.is_empty() || self.linked_changed(at).is_some()
+            {
                 return ProposalState::Stale;
             }
             match at.after.as_deref().map(|after| self.proposal(after)) {
@@ -516,17 +536,8 @@ impl Review {
             .iter()
             .flat_map(|proposal| {
                 let handed = proposal.handed.iter().flat_map(|handed| &handed.steps);
-                let cited =
-                    proposal
-                        .steps
-                        .iter()
-                        .chain(handed)
-                        .filter_map(|step| match &step.command {
-                            af_session::Command::AddAway { cites, .. } => {
-                                cites.split_once('#').map(|(part, _)| part.to_owned())
-                            }
-                            _ => None,
-                        });
+                let cited = proposal.steps.iter().chain(handed);
+                let cited = cited.filter_map(cited_part).map(str::to_owned);
                 let read = proposal.linked.iter().map(|linked| linked.document.clone());
                 read.chain(cited)
             })
@@ -556,11 +567,15 @@ impl Review {
     /// (SF8): each names the same file, so a proposal is as current after it
     /// as before. A case `follows` says is not true of holds a reference that
     /// would name another file from there, as a state undo would return to: a
-    /// proposal made against it is stale until made again (PP2).
+    /// proposal made against it is stale until made again (PP2). A file a
+    /// command cites that `documents` does not tell, while `moves` says that
+    /// its name is another file's from another folder, has no name there: the
+    /// proposal keeps it as written, and is not made again (#1823).
     pub fn rename_linked(
         &mut self,
         documents: &[af_session::Relinked],
         follows: impl Fn(&Document) -> bool,
+        moves: impl Fn(&str) -> bool,
     ) {
         let to = |part: &str| {
             documents
@@ -591,6 +606,19 @@ impl Review {
         }
         let mut renamed = false;
         for proposal in &mut self.proposals {
+            let handed = proposal.handed.iter().flat_map(|handed| &handed.steps);
+            for part in proposal.steps.iter().chain(handed).filter_map(cited_part) {
+                if moves(part)
+                    && !documents.iter().any(|each| each.from == part)
+                    && !proposal.unnamed.iter().any(|known| known == part)
+                {
+                    proposal.unnamed.push(part.to_owned());
+                    renamed = true;
+                }
+            }
+            // One with no name before names no file told of now.
+            let unnamed = &proposal.unnamed;
+            let to = |part: &str| to(part).filter(|_| !unnamed.iter().any(|known| known == part));
             // What it was as the one it was built on was accepted: compared
             // with what it is once that is open again (#1655).
             for step in proposal
@@ -647,6 +675,13 @@ impl Review {
             || self.state_with(proposal, is_case) == ProposalState::Current
         {
             return None;
+        }
+        // SF8: what making it again would not help, first.
+        if let Some(refusal) = cites_unnamed(proposal) {
+            return Some(Held {
+                code: refusal.code.to_owned(),
+                arguments: refusal.arguments,
+            });
         }
         // SF6: a linked file it was made with that is not read now as it
         // was, before any reason the case's last change gave.
@@ -783,6 +818,7 @@ impl Review {
             pattern: None,
             why: None,
             linked: self.linked_now.clone(),
+            unnamed: Vec::new(),
         });
         self.open = Some(id);
         self.started = true;
@@ -1148,6 +1184,7 @@ impl Review {
             pattern: None,
             why: text(why),
             linked: self.linked_now.clone(),
+            unnamed: Vec::new(),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -1191,6 +1228,7 @@ impl Review {
             pattern: Some(text.to_owned()),
             why: crate::text(why),
             linked: Vec::new(),
+            unnamed: Vec::new(),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -2222,7 +2260,8 @@ impl Review {
     /// case now; if one is refused, nothing changes. A current proposal is
     /// left as it is. Built on another (AU4), it is made on what that one
     /// leaves, which must be current; and those built on it are made again
-    /// with it, given its new ids, as a rebase makes them (AU2).
+    /// with it, given its new ids, as a rebase makes them (AU2). One that
+    /// cites a file with no name from here is refused (#1823).
     pub fn remake(
         &mut self,
         id: &str,
@@ -2240,6 +2279,9 @@ impl Review {
         undecided(proposal)?;
         if self.proposal_state(proposal, case) == ProposalState::Current {
             return Ok(&self.proposals[index]);
+        }
+        if let Some(refusal) = cites_unnamed(proposal) {
+            return Err(refusal);
         }
         // Built on one since accepted, it is made on the case, which holds
         // what that one made, and is built on none once made (AU4).
@@ -2884,6 +2926,16 @@ fn written_in<'a>(record: &'a ChangeRecord, node: &str) -> Option<&'a str> {
 }
 
 /// Refused when `proposal` is accepted or rejected.
+/// Refused with [`PROPOSAL_CITED_UNNAMED`] where a file it cites had no name
+/// from a folder the case was saved to.
+fn cites_unnamed(proposal: &Proposal) -> Option<Refusal> {
+    let part = proposal.unnamed.first()?;
+    Some(Refusal::new(
+        PROPOSAL_CITED_UNNAMED,
+        vec![proposal.id.clone(), part.clone()],
+    ))
+}
+
 fn undecided(proposal: &Proposal) -> Result<(), Refusal> {
     match proposal.status {
         ProposalStatus::Open => Ok(()),
@@ -3470,7 +3522,7 @@ impl Review {
             let Some(against) = at.against.as_ref() else {
                 return ProposalState::Stale;
             };
-            if at.held.is_some() || self.linked_changed(at).is_some() {
+            if at.held.is_some() || !at.unnamed.is_empty() || self.linked_changed(at).is_some() {
                 return ProposalState::Stale;
             }
             match at.after.as_deref().map(|after| self.proposal(after)) {

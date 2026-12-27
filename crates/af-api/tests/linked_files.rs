@@ -584,6 +584,19 @@ fn sf8_a_file_only_an_expression_names_is_told_of() {
     assert!(core.history().can_undo);
 }
 
+/// #1823: what a case keeps of another tool is written again as libSACM
+/// writes it, whatever spaces and character references the file had: no
+/// `href` of it is missed.
+#[test]
+fn an_href_kept_of_another_tool_is_found() {
+    let core = opened_with(
+        "<argumentPackage ",
+        "<xmi:Extension extender=\"other\"><note href = 'evid&#x65;nce.sacm#N1'/></xmi:Extension>",
+    );
+    let cited = core.cited_documents();
+    assert!(cited.contains(&"evidence.sacm".to_owned()), "{cited:?}");
+}
+
 /// A file told to have the name it has is no rewrite, of a proxy neither.
 #[test]
 fn sf8_a_proxys_file_that_keeps_its_name_refuses_nothing() {
@@ -908,4 +921,58 @@ fn sf6_a_file_changed_is_said_against_a_copy_with_no_review_and_the_report_saved
     assert!(core.mark_review_saved(review_revision, 0.0));
     let _ = core.link_file(STEERING, &sample(STEERING));
     assert!(changed(&core), "changed since the report saved");
+}
+
+/// #1823: a recovery copy keeps that a file a proposal cites had no name from
+/// the folder the case was saved to; a file it was only made with is no
+/// citation, and keeps the reason it had.
+#[test]
+fn sf8_a_recovery_copy_keeps_a_cited_file_with_no_name() {
+    use af_api::contract::{EditResult, ElementKind, ProposalState};
+    let mut core = proposed_with_steering();
+    assert!(matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Shown { .. }
+    ));
+    let revision = core.revision();
+    applied(core.add_away(
+        "G1",
+        ElementKind::Goal,
+        &format!("{STEERING}#SG2"),
+        false,
+        None,
+        revision,
+    ));
+    assert!(matches!(
+        core.close_proposal(AT + 1.0),
+        EditResult::Shown { .. }
+    ));
+    let known = [named(
+        "linked-absent.sacm.xmi",
+        "../src/linked-absent.sacm.xmi",
+    )];
+    assert!(core.mark_saved_relinked(core.revision(), &known, AT));
+    let codes = |core: &Core| -> Vec<Option<String>> {
+        let review = core.review().expect("a review");
+        assert!(
+            review
+                .proposals
+                .iter()
+                .all(|proposal| proposal.state == ProposalState::Stale)
+        );
+        let held = review.proposals.iter().map(|each| each.held.as_ref());
+        held.map(|held| held.map(|held| held.code.clone()))
+            .collect()
+    };
+    let known = vec![
+        Some("AF-REVIEW-044".to_owned()),
+        Some("AF-REVIEW-077".to_owned()),
+    ];
+    assert_eq!(codes(&core), known);
+    let af_api::RecoveryCopy::Keep { copy, .. } = core.recovery_copy("case", AT) else {
+        panic!("setup: no copy");
+    };
+    let mut again = opened("linked-case.sacm.xmi");
+    applied(again.restore(copy.as_bytes()));
+    assert_eq!(codes(&again), known);
 }

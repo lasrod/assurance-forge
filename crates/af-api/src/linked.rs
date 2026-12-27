@@ -65,18 +65,28 @@ pub(crate) fn cited(document: &Document) -> Vec<(String, u32)> {
 /// from that folder. Only such a file is read; any other is kept as it is
 /// and never read, and nothing is fetched over a network.
 pub fn is_relative(document: &str) -> bool {
-    if document.is_empty() || document.starts_with(['/', '\\']) {
-        return false;
+    !document.is_empty()
+        && !from_any_folder(document)
+        && segments(document).is_some_and(|segments| !segments.is_empty())
+}
+
+/// Whether `document`, an `href`'s document part, names the same from any
+/// folder: rooted, or with a scheme or a drive; or nothing but a query, which
+/// names the case itself wherever it is. One that is neither this nor
+/// [`is_relative`], as `a%3Ab.sacm`, names a file from the case's folder
+/// that is not read here, and another from another folder (SF8, #1823).
+pub fn from_any_folder(document: &str) -> bool {
+    if document.starts_with(['/', '\\', '?']) {
+        return true;
     }
     // RFC 3986 §3.1: a scheme is a letter, then letters, digits, `+`, `-`
     // or `.`, before the first `:`. A drive letter reads as one too.
     let before = document.split(['/', '\\', '?', '#']).next().unwrap_or("");
-    let scheme = before.split_once(':').is_some_and(|(scheme, _)| {
+    before.split_once(':').is_some_and(|(scheme, _)| {
         let mut chars = scheme.chars();
         chars.next().is_some_and(|c| c.is_ascii_alphabetic())
             && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-    });
-    !scheme && segments(document).is_some_and(|segments| !segments.is_empty())
+    })
 }
 
 /// The segments of the document part `document`, as names on disk: split at
@@ -135,6 +145,70 @@ pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path
     Some(path)
 }
 
+/// Where the document part `document` names a file on this computer, with
+/// the case in `folder`, to tell whether a file about to be written is that
+/// one (SF5): of a reference that is not read ([`is_relative`]) too, as an
+/// absolute path, a `file:` URL and `a%3Ab.sacm` (#1823). Never a path to
+/// read a linked file from ([`linked_path`]), and one that may name another
+/// computer, a share among them: a shell compares such a one by its words and
+/// asks the system nothing of it. One that starts with two separators, however
+/// written, is given as it is, not joined to `folder`; `\` is one on Windows
+/// alone, and elsewhere a letter of a name as any other. `None` for one that
+/// names no file: a web address, or the case itself.
+pub fn local_path(folder: &std::path::Path, document: &str) -> Option<std::path::PathBuf> {
+    // The `?` of Windows' `\\?\` begins no query.
+    let verbatim = match document.as_bytes() {
+        [b'/' | b'\\', b'/' | b'\\', b'?', b'/' | b'\\', ..] => 4,
+        _ => 0,
+    };
+    let query = document[verbatim..].find('?');
+    let path = &document[..query.map_or(document.len(), |at| verbatim + at)];
+    let drive = |text: &str| {
+        let bytes = text.as_bytes();
+        cfg!(windows) && bytes.len() > 1 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+    };
+    let path = match path.get(..5) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("file:") => {
+            match path[5..].strip_prefix("//") {
+                Some(after) => {
+                    let (host, path) = after.split_at(after.find('/').unwrap_or(after.len()));
+                    if host.is_empty() || host.eq_ignore_ascii_case("localhost") {
+                        path.to_owned()
+                    } else if drive(host) {
+                        after.to_owned()
+                    } else if cfg!(windows) {
+                        format!("//{after}")
+                    } else {
+                        return None;
+                    }
+                }
+                None => path[5..].to_owned(),
+            }
+        }
+        _ if !path.starts_with(['/', '\\']) && from_any_folder(path) && !drive(path) => {
+            return None;
+        }
+        _ => path.to_owned(),
+    };
+    // An escape that reads as no text is a name as it is written.
+    let path = decode(&path).unwrap_or(path);
+    // `/C:/x` is `C:/x`.
+    let path = path
+        .strip_prefix('/')
+        .filter(|rest| drive(rest))
+        .unwrap_or(&path);
+    if path.is_empty() {
+        return None;
+    }
+    let separates = |text: &str| text.starts_with('/') || (cfg!(windows) && text.starts_with('\\'));
+    let doubled = separates(path) && separates(&path[1..]);
+    Some(if doubled {
+        path.into()
+    } else {
+        folder.join(path)
+    })
+}
+
 /// The document part of every `href` the XMI `xmi` holds, as written, in
 /// the order first written, each once: of every end, proxy and expression,
 /// as a save writes them (module files plan SF8), so that a save to another
@@ -175,15 +249,15 @@ pub(crate) fn parts_in(document: &Document) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether every relative `href` `document` holds is told a name from
-/// another folder by `documents` (SF8): one named anew in an end alone,
+/// Whether every `href` `document` holds that names another file from another
+/// folder ([`from_any_folder`]) is told a name from there by `documents` (SF8): one named anew in an end alone,
 /// where an edit can rewrite it.
 pub(crate) fn follows(document: &Document, documents: &[af_session::Relinked]) -> bool {
     let Ok(xmi) = af_review::report::written(document) else {
         return false;
     };
     href_counts(&xmi).into_iter().all(|(part, count)| {
-        !is_relative(&part)
+        from_any_folder(&part)
             || documents
                 .iter()
                 .find(|each| each.from == part)
@@ -239,15 +313,14 @@ fn href_values(xmi: &str) -> Vec<&str> {
                     let end = xmi[start..]
                         .find(char::from(quote))
                         .map_or(xmi.len(), |end| start + end);
-                    let name = xmi[name_start..at].trim_end().trim_end_matches('=').trim();
-                    if name == "href" {
+                    // `href="…"` or `href = "…"`, after the tag's name or
+                    // the last value.
+                    let before = xmi[name_start..at].trim_end();
+                    let name = before.strip_suffix('=').unwrap_or_default().trim_end();
+                    if name.rsplit(XML_SPACE).next() == Some("href") {
                         values.push(&xmi[start..end]);
                     }
                     at = end + 1;
-                    name_start = at;
-                }
-                b' ' | b'\t' | b'\r' | b'\n' | b'/' => {
-                    at += 1;
                     name_start = at;
                 }
                 _ => at += 1,
@@ -257,14 +330,41 @@ fn href_values(xmi: &str) -> Vec<&str> {
     values
 }
 
-/// An XML attribute's value with its predefined entities read.
+/// White space between the attributes of a tag (XML 1.0 §2.3).
+const XML_SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+
+/// An XML attribute's value with its predefined entities and its character
+/// references read; any other `&` as written.
 fn unescape(value: &str) -> String {
-    value
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
+    let mut read = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(at) = rest.find('&') {
+        read.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let named = rest.find(';').and_then(|end| {
+            let named = match &rest[1..end] {
+                "quot" => '"',
+                "apos" => '\'',
+                "lt" => '<',
+                "gt" => '>',
+                "amp" => '&',
+                other => {
+                    let number = other.strip_prefix('#')?;
+                    let number = match number.strip_prefix('x') {
+                        Some(hex) => u32::from_str_radix(hex, 16),
+                        None => number.parse(),
+                    };
+                    char::from_u32(number.ok()?)?
+                }
+            };
+            Some((named, end + 1))
+        });
+        let (named, end) = named.unwrap_or(('&', 1));
+        read.push(named);
+        rest = &rest[end..];
+    }
+    read.push_str(rest);
+    read
 }
 
 /// The relative reference that names a file by `segments`, the names on
@@ -309,11 +409,14 @@ impl LinkedFiles {
     /// The files read or tried kept under the document parts a save to
     /// another folder rewrote them to (SF8): each is the same file. One
     /// `documents` does not tell of has no name from there, where its old
-    /// one would be another file's: it is as not read. Whether any is now
+    /// one would be another file's: it is as not read. So are two readings of
+    /// one file that differ and come to one name: which of them the file
+    /// holds is not known (#1823). Whether any is now
     /// read or tried under another name than before, or not at all.
     pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) -> bool {
-        let known: Vec<String> = self.files.keys().cloned().collect();
+        let mut moved = false;
         let mut renamed = BTreeMap::new();
+        let mut differ: Vec<String> = Vec::new();
         // Taken from the old names into a map of the new, so that a new
         // name that is another file's old one takes nothing of that file's.
         let mut digests = std::mem::take(&mut self.digests);
@@ -323,8 +426,15 @@ impl LinkedFiles {
                 .find(|each| each.from == part)
                 .map(|each| each.to.clone())
             else {
+                moved = true;
                 continue;
             };
+            moved |= to != part;
+            if let (Some(one), Some(other)) = (self.digests.get(&to), digests.get(&part))
+                && one != other
+            {
+                differ.push(to.clone());
+            }
             // Two spellings of one file named anew alike: the one read is
             // kept.
             if !matches!(
@@ -342,8 +452,12 @@ impl LinkedFiles {
                 renamed.insert(to, file);
             }
         }
+        for to in &differ {
+            renamed.remove(to);
+            self.digests.remove(to);
+        }
         self.files = renamed;
-        !self.files.keys().eq(known.iter())
+        moved
     }
 
     /// Each file read, by its document part, with the SHA-256 digest of its
@@ -535,7 +649,9 @@ fn cites(document: &Document, part: &str) -> Result<(), &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Linked, LinkedFiles, href_documents, is_relative, linked_path, segments, uri_of};
+    use super::{
+        Linked, LinkedFiles, href_documents, is_relative, linked_path, local_path, segments, uri_of,
+    };
     use std::path::Path;
 
     /// SF6: renamed by a save to another folder where one file's new name
@@ -550,28 +666,24 @@ mod tests {
             );
             files.digests.insert(part.to_owned(), digest.to_owned());
         }
-        files.rename(&[
-            af_session::Relinked {
-                from: "a.sacm".to_owned(),
-                to: "b.sacm".to_owned(),
-            },
-            af_session::Relinked {
-                from: "b.sacm".to_owned(),
-                to: "c.sacm".to_owned(),
-            },
-        ]);
-        let digests: Vec<(String, String)> = files
-            .digests()
-            .into_iter()
-            .map(|each| (each.document, each.digest))
-            .collect();
-        assert_eq!(
-            digests,
-            [
-                ("b.sacm".to_owned(), "sha256:aa".to_owned()),
-                ("c.sacm".to_owned(), "sha256:bb".to_owned()),
-            ]
-        );
+        let named = |from: &str, to: &str| af_session::Relinked {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        };
+        let digests = |files: &LinkedFiles| {
+            files
+                .digests()
+                .into_iter()
+                .map(|each| format!("{} {}", each.document, each.digest))
+                .collect::<Vec<_>>()
+        };
+        assert!(files.rename(&[named("a.sacm", "b.sacm"), named("b.sacm", "c.sacm")]));
+        assert_eq!(digests(&files), ["b.sacm sha256:aa", "c.sacm sha256:bb"]);
+        // Names exchanged are names changed (#1823).
+        assert!(files.rename(&[named("b.sacm", "c.sacm"), named("c.sacm", "b.sacm")]));
+        assert_eq!(digests(&files), ["b.sacm sha256:bb", "c.sacm sha256:aa"]);
+        assert!(!files.rename(&[named("b.sacm", "b.sacm"), named("c.sacm", "c.sacm")]));
+        assert!(files.rename(&[named("b.sacm", "b.sacm")]));
     }
 
     #[test]
@@ -580,6 +692,9 @@ mod tests {
             <argumentPackage href="e&amp;f.sacm#p"/><citedElement href="b%20c.sacm#y" /><x href="#xpointer(/)"/>
             <value content="see href=&quot;g.sacm#z&quot;">and href="h.sacm#t" in text</value><!-- href="i.sacm" --></a>"##;
         assert_eq!(href_documents(xmi), ["b%20c.sacm", "../d.sacm", "e&f.sacm"]);
+        // As XML allows it and no save of ours writes it (#1823).
+        let xmi = "<a><x\thref = 'a.sacm#1'/><y b='1'\n href\n=\n\"b&#46;s&#x61;cm#2\" /><z x:href='c.sacm'/><w href='d&e&#xZ;.sacm'/></a>";
+        assert_eq!(href_documents(xmi), ["a.sacm", "b.sacm", "d&e&"]);
     }
 
     #[test]
@@ -634,6 +749,49 @@ mod tests {
             Some(folder.join("a?b.sacm"))
         );
         assert_eq!(linked_path(folder, "x%2.sacm"), None);
+    }
+
+    #[test]
+    fn a_reference_that_is_not_read_still_names_a_place() {
+        let folder = Path::new("cases");
+        for (document, place) in [
+            ("m/a%20b.sacm?v=1", folder.join("m/a b.sacm")),
+            ("a%3Ab.sacm", folder.join("a:b.sacm")),
+            ("x%2Fy.sacm", folder.join("x/y.sacm")),
+            ("x%2.sacm", folder.join("x%2.sacm")),
+            ("/home/a.sacm", Path::new("/home/a.sacm").into()),
+            (
+                "file:///home/a%20b.sacm",
+                Path::new("/home/a b.sacm").into(),
+            ),
+            ("file:/home/a.sacm", Path::new("/home/a.sacm").into()),
+        ] {
+            // On Windows `a:` is a drive, and its path the path.
+            assert_eq!(local_path(folder, document), Some(place), "{document}");
+        }
+        for document in ["", "?v=1", "https://example.org/x.sacm", "urn:x"] {
+            assert_eq!(local_path(folder, document), None, "{document}");
+        }
+        #[cfg(windows)]
+        for (document, place) in [
+            ("C:/a.sacm", "C:/a.sacm"),
+            ("file:///C:/a.sacm", "C:/a.sacm"),
+            ("file://C:/a.sacm", "C:/a.sacm"),
+            ("file://server/share/a.sacm", "//server/share/a.sacm"),
+        ] {
+            assert_eq!(
+                local_path(folder, document),
+                Some(Path::new(place).into()),
+                "{document}"
+            );
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(local_path(folder, "file://server/a.sacm"), None);
+            for name in [r"\\server\share\a.sacm", r"\/server\a.sacm"] {
+                assert_eq!(local_path(folder, name), Some(folder.join(name)), "{name}");
+            }
+        }
     }
 
     #[test]

@@ -2,12 +2,15 @@
 //! files, the pattern library, and the files a case cites.
 
 use crate::library::PatternFolders;
+use crate::named::leads_to;
 use crate::recent::{self, RecentFile, RecentFiles};
-use crate::saving::{FileOnDisk, digest, resolved};
+use crate::saving::{FileOnDisk, digest, folder_named, resolved};
 use crate::{Desktop, file_name, read_case};
 use af_api::contract::{OpenResult, OpenedFile as Opened};
 use af_api::{OpenWatch, Unwatched};
-use af_files::Capped;
+use af_files::paths::Resolved;
+use af_files::{Capped, Here};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 impl Desktop {
@@ -61,16 +64,28 @@ impl Desktop {
         let Some(path) = af_api::linked_path(folder, document) else {
             return refused(contract::LINKED_NOT_RELATIVE);
         };
+        let file = match leads_to(&path, folder_named(folder), self.look) {
+            Resolved::Found(file) | Resolved::Unresolved(file) => Ok(file),
+            Resolved::Missing(_, _, ErrorKind::NotFound) => Err(contract::LINKED_MISSING),
+            // Another reason than that nothing is there; or a link to another
+            // computer, which is not followed.
+            Resolved::Missing(..) | Resolved::Unreachable(_) | Resolved::TooManyLinks => {
+                Err(contract::LINKED_UNREADABLE)
+            }
+        };
         // The case's own file is never read beside it as another (#970).
         let own = self.file.as_ref().and_then(|file| resolved(&file.path));
-        if own.is_some() && resolved(&path) == own {
+        if own.is_some() && file.as_ref().ok() == own.as_ref() {
             self.core.link_failed(document, contract::LINKED_OWN_FILE);
             return refused(contract::LINKED_OWN_FILE);
         }
-        let code = match read_case(&path) {
-            Ok(Capped::Bytes(bytes)) => return self.core.link_file(document, &bytes),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => contract::LINKED_MISSING,
-            Ok(Capped::TooLarge(_)) | Err(_) => contract::LINKED_UNREADABLE,
+        // Read where it was resolved, never through a link put there since.
+        let read = file.map(|file| af_files::read_here(&file, af_api::case_bytes_max()));
+        let code = match read {
+            Ok(Ok(Here::File(bytes))) => return self.core.link_file(document, &bytes),
+            Ok(Ok(Here::Nothing)) => contract::LINKED_MISSING,
+            Ok(Ok(Here::TooLarge(_) | Here::Link) | Err(_)) => contract::LINKED_UNREADABLE,
+            Err(code) => code,
         };
         self.core.link_failed(document, code);
         refused(code)
@@ -285,10 +300,11 @@ impl Desktop {
         watch: &mut dyn OpenWatch,
     ) -> Result<Option<Opened>, String> {
         let path = Path::new(id);
-        if !self.patterns.holds(path) {
+        // Read where it was found, not by the path the page gave.
+        let Some(at) = self.patterns.found(path, self.look) else {
             return Ok(None);
-        }
-        match read_case(path) {
+        };
+        match read_case(&at) {
             Ok(read) => Ok(Some(self.open_read(path, read, watch))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err("file-unreadable".to_owned()),

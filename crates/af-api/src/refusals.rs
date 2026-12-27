@@ -104,6 +104,11 @@ pub const SAVE_RELINK_IN_PROPOSAL: &str = "AF-SAVE-011";
 /// by an interface's proxy or an expression, which no edit rewrites (SF8).
 pub const SAVE_LINKED_NOT_REWRITTEN: &str = "AF-SAVE-012";
 
+/// AF-SAVE-017: a save to another folder is refused: a file the case cites by
+/// a relative `href` is reached through a link to another computer, which is
+/// not followed (#1823).
+pub const SAVE_LINKED_NOT_FOLLOWED: &str = "AF-SAVE-017";
+
 /// AF-RECOVER-001: nothing is open.
 pub(crate) const RECOVER_NOTHING_OPEN: &str = "AF-RECOVER-001";
 

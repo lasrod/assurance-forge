@@ -7,6 +7,7 @@ use crate::{Args, Desktop};
 use af_api::Unwatched;
 use af_api::contract::{EditResult, ImportOpened, ImportResult, OpenResult, SaveResult};
 use af_files::write_whole;
+use std::path::Path;
 
 /// #1027 (4): Save As… on a GSN Metamodel file, open read-only, is
 /// refused before its dialog opens, whatever the page has read of the
@@ -172,6 +173,229 @@ fn an_import_over_its_own_file_or_of_another_is_refused() {
     assert!(!path.exists());
     assert!(desktop.core.history().read_only.is_some());
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// SF8, #1823: a reference that is neither absolute nor read as a path names
+/// another file from another folder too: the import is written beside it only.
+#[test]
+fn an_import_with_a_reference_not_read_as_a_path_stays_in_its_folder() {
+    let (directory, _) = scratch("import-colon");
+    let file = directory.join("argument.xmi");
+    let text = std::fs::read_to_string(testdata("sacm/gsn-metamodel-import.xmi"))
+        .unwrap_or_default()
+        .replace(
+            r#"source="G1" target="A1">"#,
+            r#"source="G1"><target href="a%3Ab.xmi#G9"/>"#,
+        );
+    assert!(std::fs::write(&file, text).is_ok());
+    let mut desktop = opened(&file);
+    let made = made(&desktop);
+    assert!(made.contains("a%3Ab.xmi#G9"), "setup");
+    let elsewhere = directory.join("dst");
+    assert!(std::fs::create_dir_all(&elsewhere).is_ok());
+    let path = elsewhere.join("argument.sacm");
+    let refused = desktop.import_to(&path, &made, &mut Unwatched);
+    assert_eq!(
+        import_refusal(&refused),
+        Some("AF-IMPORT-010"),
+        "{refused:?}"
+    );
+    assert!(!path.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+
+    // Nor is a file the import cites by a `file:` URL written over (SF5),
+    // though such a reference names the same from any folder.
+    let (directory, _) = scratch("import-over-cited");
+    let cited = directory.join("theirs.sacm");
+    assert!(std::fs::write(&cited, "theirs").is_ok());
+    let url = cited.display().to_string().replace('\\', "/");
+    let url = format!("file:///{}", url.trim_start_matches('/'));
+    let text = std::fs::read_to_string(testdata("sacm/gsn-metamodel-import.xmi"))
+        .unwrap_or_default()
+        .replace(
+            r#"source="G1" target="A1">"#,
+            &format!(r#"source="G1"><target href="{url}#G9"/>"#),
+        );
+    assert!(std::fs::write(directory.join("argument.xmi"), text).is_ok());
+    let mut desktop = opened(&directory.join("argument.xmi"));
+    let made = self::made(&desktop);
+    let refused = desktop.import_to(&cited, &made, &mut Unwatched);
+    assert_eq!(import_refusal(&refused), Some("AF-SAVE-010"), "{refused:?}");
+    assert_eq!(std::fs::read(&cited).ok(), Some(b"theirs".to_vec()));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1823: where the system resolves neither of two paths, they are held
+/// against each other as given.
+#[test]
+fn two_paths_the_system_does_not_resolve_are_told_apart_as_given() {
+    use crate::named::Place;
+    use crate::saving::resolved;
+    let gone = std::env::temp_dir().join("af-not-there");
+    let file = gone.join("x.sacm");
+    assert_eq!(resolved(&file), None, "setup");
+    let same = |other: &Path| Place::of(other).is(&Place::of(&file));
+    assert!(same(&gone.join("a").join("..").join("x.sacm")));
+    assert!(!same(&gone.join("y.sacm")));
+    #[cfg(windows)]
+    assert!(same(&gone.join("X.SACM")));
+}
+
+/// #1823: a reference to another computer is compared by its words and never
+/// looked up, however it is written. The disk here is a stand-in that notes
+/// what it is asked: nothing is asked of any computer.
+#[test]
+fn a_reference_to_another_computer_is_never_looked_up() {
+    use crate::named::Place;
+    use af_files::paths::Disk;
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+
+    #[derive(Default)]
+    struct Noted(RefCell<Vec<PathBuf>>);
+    impl Disk for Noted {
+        fn is_link(&self, path: &Path) -> std::io::Result<bool> {
+            self.0.borrow_mut().push(path.to_owned());
+            Ok(false)
+        }
+        fn read_link(&self, path: &Path) -> std::io::Result<PathBuf> {
+            self.0.borrow_mut().push(path.to_owned());
+            Err(std::io::ErrorKind::NotFound.into())
+        }
+        fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+            self.0.borrow_mut().push(path.to_owned());
+            Ok(path.to_owned())
+        }
+    }
+    // What was asked of the file named: of one not looked up, nothing but where
+    // the case's own folder is.
+    let asked = |folder: &str, document: &str| {
+        let plain = |path: &Path| {
+            let text = path.to_string_lossy().into_owned();
+            match text.strip_prefix(r"\\?\UNC\") {
+                Some(share) => format!(r"\\{share}"),
+                None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned(),
+            }
+        };
+        let disk = Noted::default();
+        let place = Place::named(Path::new(folder), document, &disk);
+        let own = plain(Path::new(folder));
+        let mut asked = disk.0.take();
+        asked.retain(|path| plain(path) != own);
+        (place, asked)
+    };
+    let named = |folder: &str, document: &str| {
+        let (place, asked) = asked(folder, document);
+        (place, !asked.is_empty())
+    };
+    // Where `\` is a letter of a name as any other, what is written with it
+    // names a file of this computer: this one, from the case's folder.
+    let here = |document: &str| {
+        let path = match document {
+            _ if cfg!(windows) => return None,
+            r"\\host\share\x.sacm"
+            | r"\/host\share/x.sacm"
+            | r"\\.\UNC\host\share\x.sacm"
+            | r"\\.\pipe\x"
+            | r"\\?\UNC\host\share\x.sacm"
+            | r"\\?\GLOBALROOT\Device\Mup\host\share\x.sacm" => document,
+            "%5C%5Chost%5Cshare%5Cx.sacm" | r"file:\\host\share\x.sacm" => r"\\host\share\x.sacm",
+            "file:%5C%5Chost/share/x.sacm" => r"\\host/share/x.sacm",
+            "%5C/host/share/x.sacm" => r"\/host/share/x.sacm",
+            r"/\host/share/x.sacm" | "/%5Chost/share/x.sacm" | "file:///%5Chost/share/x.sacm" => {
+                r"/\host/share/x.sacm"
+            }
+            r"file:///\host\share\x.sacm" => r"/\host\share\x.sacm",
+            _ => return None,
+        };
+        Some(path.to_owned())
+    };
+    let folders: &[&str] = if cfg!(windows) {
+        &[r"C:\cases", r"\\?\C:\cases", r"\\nas\safety\cases", ""]
+    } else {
+        &["/cases", ""]
+    };
+    for folder in folders {
+        for document in [
+            "file://host/share/x.sacm",
+            "file://host/share/x.sacm?v=1",
+            "FILE://host/share/x.sacm",
+            "file://ho%73t/share/x.sacm",
+            "file://host",
+            "//host/share/x.sacm",
+            r"\\host\share\x.sacm",
+            r"/\host/share/x.sacm",
+            r"\/host\share/x.sacm",
+            "%2F%2Fhost/share/x.sacm",
+            "%5C%5Chost%5Cshare%5Cx.sacm",
+            "/%5Chost/share/x.sacm",
+            "%5C/host/share/x.sacm",
+            r"\\?\UNC\host\share\x.sacm",
+            "//?/UNC/host/share/x.sacm",
+            "//%3F/UNC/host/share/x.sacm",
+            r"\\.\UNC\host\share\x.sacm",
+            r"\\.\pipe\x",
+            r"\\?\GLOBALROOT\Device\Mup\host\share\x.sacm",
+            "//?/GLOBALROOT/Device/Mup/host/share/x.sacm",
+            "file:////host/share/x.sacm",
+            "file://///host/share/x.sacm",
+            r"file:///\host\share\x.sacm",
+            r"file:\\host\share\x.sacm",
+            "file:%5C%5Chost/share/x.sacm",
+            "file:///%5Chost/share/x.sacm",
+            "file://localhost//host/share/x.sacm",
+            "file://localhost/%2Fhost/share/x.sacm",
+            "file://host/C:/x.sacm",
+            "file://nas@SSL/safety/x.sacm",
+            "//nas/other/x.sacm",
+        ] {
+            let (_, asked) = asked(folder, document);
+            let Some(file) = here(document) else {
+                assert!(asked.is_empty(), "{folder} {document}: {asked:?}");
+                continue;
+            };
+            let from = std::env::current_dir().unwrap_or_default().join(folder);
+            let file = from.join(file);
+            assert!(asked.contains(&file), "{folder} {document}: {asked:?}");
+            // And no other but what is on the way to it.
+            assert!(
+                asked.iter().all(|path| file.starts_with(path)),
+                "{folder} {document}: {asked:?}"
+            );
+        }
+    }
+
+    // What names this computer, or the share the case is on, is looked up.
+    for document in ["x.sacm", "../y/x%2Fy.sacm", "/x.sacm", "file:///x.sacm"] {
+        for folder in folders.iter().filter(|folder| !folder.is_empty()) {
+            assert!(named(folder, document).1, "{folder} {document}");
+        }
+    }
+    #[cfg(windows)]
+    {
+        for folder in folders {
+            for document in ["Z:/x.sacm", "file:///C:/x.sacm", r"c:\x.sacm"] {
+                assert!(named(folder, document).1, "{folder} {document}");
+            }
+        }
+        assert!(named(r"\\nas\safety\cases", "//NAS/Safety/x.sacm").1);
+        // By its words: the same file as the user chose, or another.
+        let host = named(r"C:\cases", r"\\host\share\x.sacm").0;
+        let host = host.expect("a file");
+        for (document, same) in [
+            ("file://HOST/share/a/../X.sacm", true),
+            ("//?/UNC/host/share/x.sacm?v=1", true),
+            ("//%3F/UNC/host/share/x.sacm", true),
+            ("/%5Chost/share/x.sacm", true),
+            ("file:////host/share/x.sacm", true),
+            ("file://localhost//host/share/x.sacm", true),
+            ("//host/share/y.sacm", false),
+            ("//other/share/x.sacm", false),
+        ] {
+            let other = named(r"C:\cases", document).0.expect("a file");
+            assert_eq!(other.is(&host), same, "{document}");
+        }
+    }
 }
 
 /// #1795: a file that cites others is not imported through a link to a file

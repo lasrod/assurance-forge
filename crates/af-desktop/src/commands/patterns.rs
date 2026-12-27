@@ -16,12 +16,19 @@ use tauri_plugin_dialog::DialogExt;
 /// commands queued behind this one (`off_main`).
 #[tauri::command]
 pub(crate) async fn pattern_library(state: Shared<'_>) -> Result<Vec<LibraryFolder>, String> {
-    let folders = lock(&state)?.pattern_folders().folders().to_vec();
+    let (folders, look) = library_folders(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        folders.iter().map(|id| library::read_folder(id)).collect()
+        let read = |id: &String| library::read_folder(id, look);
+        folders.iter().map(read).collect()
     })
     .await
     .map_err(|_| "core-poisoned".to_owned())
+}
+
+/// The folders of the library, and what is asked where they lead.
+fn library_folders(state: &Shared<'_>) -> Result<(Vec<String>, crate::named::Look), String> {
+    let mut desktop = lock(state)?;
+    Ok((desktop.pattern_folders().folders().to_vec(), desktop.look))
 }
 
 /// The text of a file of a library folder (TP9), which the page asks for
@@ -31,8 +38,8 @@ pub(crate) async fn pattern_library(state: Shared<'_>) -> Result<Vec<LibraryFold
 /// go.
 #[tauri::command]
 pub(crate) async fn library_text(id: String, state: Shared<'_>) -> Result<Option<String>, String> {
-    let folders = lock(&state)?.pattern_folders().folders().to_vec();
-    tauri::async_runtime::spawn_blocking(move || library::text(&folders, &id))
+    let (folders, look) = library_folders(&state)?;
+    tauri::async_runtime::spawn_blocking(move || library::text(&folders, &id, look))
         .await
         .map_err(|_| "core-poisoned".to_owned())
 }

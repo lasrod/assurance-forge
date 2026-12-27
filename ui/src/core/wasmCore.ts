@@ -558,17 +558,17 @@ export async function createWasmCore(
             open: async () => null,
           }
         : null,
-    saveReviewMarkdown: async (caseName, text): Promise<SaveResult> => {
+    saveReviewMarkdown: async (caseName, _revision, text): Promise<SaveResult> => {
       const name = reviewName(caseName, 'md');
       download(text, name, MARKDOWN);
       return { result: 'saved', revision: 0, name };
     },
-    saveFindings: async (caseName, text, format): Promise<SaveResult> => {
+    saveFindings: async (caseName, _revision, text, format): Promise<SaveResult> => {
       const name = findingsName(caseName, format);
       download(text, name, format === 'csv' ? 'text/csv;charset=utf-8' : MARKDOWN);
       return { result: 'saved', revision: 0, name };
     },
-    saveClaimsEvidence: async (caseName, text): Promise<SaveResult> => {
+    saveClaimsEvidence: async (caseName, _revision, text): Promise<SaveResult> => {
       const name = claimsEvidenceName(caseName);
       download(text, name, 'text/csv;charset=utf-8');
       return { result: 'saved', revision: 0, name };

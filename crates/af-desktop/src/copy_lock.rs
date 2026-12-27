@@ -14,7 +14,13 @@
 //! replaced by hand between the last look at it and its removal, two steps
 //! next to each other, is removed as this window's. No window replaces one:
 //! it is removed only while it is held.
+//!
+//! A lock is beside its copy where that is found ([`recovery::locked_at`]), and
+//! found again before anything is asked of it: a copy or its folder behind a
+//! link to another computer has none, and nothing is made or looked for there.
 
+use crate::named::Look;
+use crate::recovery;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
@@ -35,7 +41,10 @@ pub(crate) enum Asked {
 /// if that is empty then; the copy is to be removed before, or left for
 /// another window to find.
 pub(crate) struct CopyLock {
+    look: Look,
+    /// By the name it is known by.
     copy: PathBuf,
+    /// Where the lock was found to be.
     path: PathBuf,
     /// `None` once it is let go of.
     file: Option<File>,
@@ -52,11 +61,11 @@ enum Proof {
     NoLock,
 }
 
-/// Where the lock of the copy at `copy` is.
-pub(crate) fn lock_path(copy: &Path) -> PathBuf {
-    let mut path = copy.as_os_str().to_owned();
+/// Where the lock of the copy at `copy` is; `None` where it has none.
+fn lock_path(look: Look, copy: &Path) -> Option<PathBuf> {
+    let mut path = recovery::locked_at(look, copy).ok()?.into_os_string();
     path.push(".lock");
-    PathBuf::from(path)
+    Some(PathBuf::from(path))
 }
 
 /// Opens the lock file at `path`, made if nothing is there: whether it was
@@ -72,9 +81,11 @@ fn open(path: &Path) -> std::io::Result<(File, bool)> {
 }
 
 /// Asks for the lock of the copy at `copy`, without waiting for it.
-pub(crate) fn ask(copy: &Path) -> Asked {
-    let path = lock_path(copy);
+pub(crate) fn ask(look: Look, copy: &Path) -> Asked {
     for _ in 0..TRIES {
+        let Some(path) = lock_path(look, copy) else {
+            return Asked::Unclear;
+        };
         let (file, made) = match open(&path) {
             Ok(opened) => opened,
             // Gone between the two looks at it.
@@ -83,6 +94,7 @@ pub(crate) fn ask(copy: &Path) -> Asked {
         };
         let locked = file.try_lock();
         let mut lock = CopyLock {
+            look,
             copy: copy.to_owned(),
             path: path.clone(),
             file: Some(file),
@@ -143,9 +155,14 @@ impl CopyLock {
         }
     }
 
+    /// Whether its lock is where it was: no link leads elsewhere since.
+    fn is_in_place(&self) -> bool {
+        lock_path(self.look, &self.copy).is_some_and(|path| path == self.path)
+    }
+
     /// Whether the file locked is the one under its name.
     fn is_named(&self) -> bool {
-        let named = self.file.as_ref();
+        let named = self.file.as_ref().filter(|_| self.is_in_place());
         named.is_some_and(|file| af_files::is_at(file, &self.path).unwrap_or(false))
     }
 
@@ -157,6 +174,9 @@ impl CopyLock {
         let Some(file) = &self.file else {
             return Proof::NoLock;
         };
+        if !self.is_in_place() {
+            return Proof::Replaced;
+        }
         match af_files::is_at(file, &self.path) {
             Ok(true) => {}
             Ok(false) => return Proof::Replaced,
@@ -184,7 +204,7 @@ impl Drop for CopyLock {
         if self.holds() && self.is_named() {
             let _ = std::fs::remove_file(&self.path);
             self.let_go();
-            crate::recovery::remove_folder(&self.copy);
+            recovery::remove_folder(&self.copy);
         }
     }
 }
@@ -192,6 +212,7 @@ impl Drop for CopyLock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use af_files::paths::System;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn scratch(test: &str) -> PathBuf {
@@ -202,8 +223,12 @@ mod tests {
         folder
     }
 
+    fn path_of(copy: &Path) -> PathBuf {
+        lock_path(&System, copy).unwrap_or_default()
+    }
+
     fn ours(copy: &Path) -> CopyLock {
-        match ask(copy) {
+        match ask(&System, copy) {
             Asked::Ours(lock) => lock,
             Asked::Theirs => panic!("theirs"),
             Asked::Unclear => panic!("unclear"),
@@ -216,17 +241,17 @@ mod tests {
         let copy = folder.join("recovery.json");
         let lock = ours(&copy);
         assert!(lock.holds());
-        assert!(matches!(ask(&copy), Asked::Theirs));
+        assert!(matches!(ask(&System, &copy), Asked::Theirs));
         assert!(lock.holds(), "asked for, it is held still");
         drop(lock);
         assert!(!folder.exists());
         // One a crash left is free, and goes with the next that held it.
         assert!(std::fs::create_dir_all(&folder).is_ok());
-        assert!(std::fs::write(lock_path(&copy), b"").is_ok());
+        assert!(std::fs::write(path_of(&copy), b"").is_ok());
         let lock = ours(&copy);
         assert!(std::fs::write(&copy, b"copy").is_ok());
         drop(lock);
-        assert!(!lock_path(&copy).exists() && copy.exists());
+        assert!(!path_of(&copy).exists() && copy.exists());
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -236,10 +261,11 @@ mod tests {
     fn a_lock_of_a_file_that_was_replaced_is_no_lock() {
         let folder = scratch("replaced");
         let copy = folder.join("recovery.json");
-        let path = lock_path(&copy);
+        let path = path_of(&copy);
         let (file, made) = open(&path).unwrap_or_else(|error| panic!("setup: {error}"));
         assert!(made && file.try_lock().is_ok());
         let late = CopyLock {
+            look: &System,
             copy: copy.clone(),
             path: path.clone(),
             file: Some(file),
@@ -250,7 +276,7 @@ mod tests {
         assert!(!late.holds());
         drop(late);
         assert!(first.holds(), "the one that is gone took nothing with it");
-        assert!(matches!(ask(&copy), Asked::Theirs));
+        assert!(matches!(ask(&System, &copy), Asked::Theirs));
         drop(first);
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -267,7 +293,7 @@ mod tests {
             for _ in 0..8 {
                 threads.spawn(|| {
                     for _ in 0..150 {
-                        if let Asked::Ours(lock) = ask(&copy) {
+                        if let Asked::Ours(lock) = ask(&System, &copy) {
                             assert_eq!(holders.fetch_add(1, Ordering::SeqCst), 0);
                             taken.fetch_add(1, Ordering::SeqCst);
                             std::thread::yield_now();
@@ -279,7 +305,7 @@ mod tests {
             }
         });
         assert!(taken.into_inner() > 0);
-        assert!(!lock_path(&copy).exists());
+        assert!(!path_of(&copy).exists());
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -302,7 +328,7 @@ mod tests {
         assert!(!first.holds(), "it is the other's");
         drop(first);
         assert!(second.holds(), "nor does it take the other's with it");
-        assert!(matches!(ask(&copy), Asked::Theirs));
+        assert!(matches!(ask(&System, &copy), Asked::Theirs));
         drop(second);
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -313,10 +339,11 @@ mod tests {
     fn a_file_made_here_and_written_to_since_is_left() {
         let folder = scratch("written-to");
         let copy = folder.join("recovery.json");
-        let path = lock_path(&copy);
+        let path = path_of(&copy);
         let (file, made) = open(&path).unwrap_or_else(|error| panic!("setup: {error}"));
         assert!(made);
         let lock = CopyLock {
+            look: &System,
             copy: copy.clone(),
             path: path.clone(),
             file: Some(file),
@@ -337,11 +364,11 @@ mod tests {
         let copy = folder.join("recovery.json");
         let users = folder.join("case.sacm.xmi");
         assert!(std::fs::write(&users, b"the case").is_ok());
-        assert!(std::fs::hard_link(&users, lock_path(&copy)).is_ok());
+        assert!(std::fs::hard_link(&users, path_of(&copy)).is_ok());
         let kept = std::fs::File::open(&users);
-        assert!(matches!(ask(&copy), Asked::Unclear));
+        assert!(matches!(ask(&System, &copy), Asked::Unclear));
         drop(kept);
-        for path in [users, lock_path(&copy)] {
+        for path in [users, path_of(&copy)] {
             assert_eq!(std::fs::read(path).ok().as_deref(), Some(&b"the case"[..]));
         }
         let _ = std::fs::remove_dir_all(&folder);
@@ -351,11 +378,11 @@ mod tests {
     fn where_no_lock_can_be_made_it_is_unclear() {
         let folder = scratch("none");
         let copy = folder.join("recovery.json");
-        assert!(std::fs::create_dir_all(lock_path(&copy)).is_ok());
-        assert!(matches!(ask(&copy), Asked::Unclear));
-        assert!(lock_path(&copy).is_dir());
+        assert!(std::fs::create_dir_all(path_of(&copy)).is_ok());
+        assert!(matches!(ask(&System, &copy), Asked::Unclear));
+        assert!(path_of(&copy).is_dir());
         assert!(matches!(
-            ask(&folder.join("gone").join("recovery.json")),
+            ask(&System, &folder.join("gone").join("recovery.json")),
             Asked::Unclear
         ));
         let _ = std::fs::remove_dir_all(&folder);

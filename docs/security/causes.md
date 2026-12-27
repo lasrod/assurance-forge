@@ -57,7 +57,7 @@ others (#1123).
 
 - **Cause:** the rule was written where the first need was, and each new path
   had to remember it.
-- **Changed:** every path goes through `crates/af-mcp/src/paths.rs`. The tests in
+- **Changed:** every path goes through `crates/af-files/src/paths.rs`. The tests in
   `crates/af-mcp/tests/paths.rs` and `cited_file.rs` try links on opening,
   saving and reading a cited file.
 

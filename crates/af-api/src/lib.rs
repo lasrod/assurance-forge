@@ -71,8 +71,8 @@ pub use drawing::FacesWanted;
 pub use opening::{OpenWatch, Unwatched, case_bytes_max};
 pub use refusals::{
     RECOVER_NOT_READ, RECOVER_NOT_READABLE, RECOVER_TOO_LARGE, REVIEW_CHANGED_MEANWHILE,
-    SAVE_LINKED_NOT_NAMED, SAVE_LINKED_NOT_REWRITTEN, SAVE_LINKED_NOT_THERE, SAVE_OVER_LINKED,
-    SAVE_RELINK_IN_PROPOSAL,
+    SAVE_LINKED_NOT_FOLLOWED, SAVE_LINKED_NOT_NAMED, SAVE_LINKED_NOT_REWRITTEN,
+    SAVE_LINKED_NOT_THERE, SAVE_OVER_LINKED, SAVE_RELINK_IN_PROPOSAL,
 };
 pub(crate) use refusals::{REVIEW_UNAVAILABLE, refused};
 pub(crate) use reviewing::{DescribedNames, proposal_changes};
@@ -89,7 +89,10 @@ pub use af_agent::ChallengeSetting;
 use contract::EditResult;
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
-pub use linked::{href_documents, is_relative as linked_is_relative, linked_path, uri_of};
+pub use linked::{
+    from_any_folder as linked_from_any_folder, href_documents, is_relative as linked_is_relative,
+    linked_path, local_path, uri_of,
+};
 // The bench's generator, which the tests of P3 make cases with, names this
 // crate as the examples do.
 #[cfg(test)]

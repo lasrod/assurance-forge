@@ -309,6 +309,23 @@ fn issue_1795_a_case_with_references_is_not_saved_through_a_link_to_another_fold
         SaveResult::Saved { .. }
     ));
     leads_to_file(&there);
+    // Nor one whose only reference is not read as a path: it names another
+    // file from another folder too.
+    let text = std::fs::read_to_string(&case).unwrap_or_default();
+    let odd = text
+        .replace("linked-steering.sacm.xmi", "a%3Ab.sacm")
+        .replace("linked-absent.sacm.xmi", "a%3Ab.sacm");
+    let unread = directory.join("src").join("unread.sacm.xmi");
+    assert!(std::fs::write(&unread, odd).is_ok(), "setup");
+    let mut desktop = crate::tests::opened(&unread);
+    let revision = desktop.core.revision();
+    assert_eq!(
+        desktop.save_to(&own, revision, true),
+        SaveResult::Refused {
+            code: "AF-SAVE-016".to_owned(),
+            document: Some("a%3Ab.sacm".to_owned()),
+        }
+    );
     // Opened through the link, a case is saved through it as before, one with
     // references too.
     for from in [&plain, &case] {

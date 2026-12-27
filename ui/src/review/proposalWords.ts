@@ -713,8 +713,8 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
 }
 
 /** Why a stale proposal is stale, in a tag: a linked file it was made with read otherwise (SF6), or the case edited since. */
-export const staleTag = (proposal: Pick<ReviewProposal, 'held'>): 'proposalLinkedTag' | 'proposalStaleTag' =>
-  proposal.held?.code === 'AF-REVIEW-044' ? 'proposalLinkedTag' : 'proposalStaleTag';
+export const staleTag = (proposal: Pick<ReviewProposal, 'held'>): 'proposalLinkedTag' | 'proposalUnnamedTag' | 'proposalStaleTag' =>
+  proposal.held?.code === 'AF-REVIEW-044' ? 'proposalLinkedTag' : proposal.held?.code === 'AF-REVIEW-077' ? 'proposalUnnamedTag' : 'proposalStaleTag';
 
 /**
  * Why proposal `id` cannot be checked against the case now because the one
@@ -774,6 +774,8 @@ export function proposalHeldWords(proposal: ReviewProposal, t: T, termName: Term
       return first ? t('proposalHeldAfterEdited', { id: first }) : null;
     case 'AF-REVIEW-044':
       return first ? t('proposalHeldLinked', { file: first }) : null;
+    case 'AF-REVIEW-077':
+      return first ? t('proposalHeldUnnamed', { file: first }) : null;
     default:
       return null;
   }
