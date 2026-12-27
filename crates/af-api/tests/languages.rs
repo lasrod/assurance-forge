@@ -947,6 +947,15 @@ fn state(core: &mut Core) -> String {
 }
 
 fn propose(core: &mut Core, commands: serde_json::Value) -> Result<Answer, Refusal> {
+    proposed(core, commands, true)
+}
+
+/// Previews `commands`, or files them.
+fn proposed(
+    core: &mut Core,
+    commands: serde_json::Value,
+    preview: bool,
+) -> Result<Answer, Refusal> {
     let state = state(core);
     let commands = commands
         .as_array()
@@ -960,7 +969,7 @@ fn propose(core: &mut Core, commands: serde_json::Value) -> Result<Answer, Refus
             commands,
             answers: None,
             state,
-            preview: Some(true),
+            preview: Some(preview),
             reviewer: None,
             after: None,
             new_pattern: None,
@@ -1600,11 +1609,13 @@ fn a_second_language_tagged_after_another_is_the_step_refused() {
         .replace("<value content", r#"<value lang="en" content"#)
         .replace("<name content", r#"<name lang="en" content"#);
     let mut core = opened(tagged.as_bytes(), "en");
-    propose(
+    propose(&mut core, serde_json::json!([tag("fr"), tag("de")])).expect_err("they change nothing");
+    let refusal = propose(
         &mut core,
         serde_json::json!([tag("fr"), tag("de"), write("de")]),
     )
-    .expect("the case has no second language yet");
+    .expect_err("the case has no second language still");
+    assert_eq!(refusal.arguments, ["3", "AF-EDIT-127", "de", "en"]);
     // One tag, and a text in it, is a proposal.
     let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
     propose(&mut core, serde_json::json!([tag("fr"), write("fr")])).expect("it is taken");
@@ -1821,16 +1832,80 @@ fn issue_1772_a_packages_name_makes_no_second_language() {
     );
     // Nor among several: one German statement and one Japanese, and three
     // packages named in Japanese.
-    let several = made
-        .replace(
+    let mut several = made;
+    for (from, to) in [
+        (
             r#"<value lang="en" content="The system is safe" />"#,
             r#"<value lang="en" content="The system is safe" /><value lang="de" content="Sicher" /><value lang="ja" content="安全" />"#,
-        )
-        .replace(r#"<name lang="en" content="Case" />"#, r#"<name lang="ja" content="事例" />"#)
-        .replace(r#"<name lang="en" content="P" />"#, r#"<name lang="ja" content="論証" />"#);
-    assert_ne!(several, made, "setup");
+        ),
+        (
+            r#"<name lang="en" content="Case" />"#,
+            r#"<name lang="ja" content="事例" />"#,
+        ),
+        (
+            r#"<name lang="en" content="P" />"#,
+            r#"<name lang="ja" content="論証" />"#,
+        ),
+    ] {
+        assert_eq!(several.matches(from).count(), 1, "setup: {from}");
+        several = several.replace(from, to);
+    }
     let document = read(&several);
     assert_eq!(af_terms::text::own_languages(&document), ["en", "de", "ja"]);
     let held = af_terms::text::held_second(&document, JA);
     assert_eq!(held, Some(("ja".to_owned(), 1)));
+    // Read in English neither is preferred: one text each, and the first used.
+    let held = af_terms::text::held_second(&document, "en");
+    assert_eq!(held, Some(("de".to_owned(), 1)));
+}
+
+/// #1772, LG4: a proposal is filed on the same terms it is accepted on. A tag
+/// that lands on a package's name alone gives the case no second language, so
+/// a later step written in it is refused at filing, by its place.
+#[test]
+fn issue_1772_a_tag_on_a_packages_name_alone_lets_no_later_step_write_in_it() {
+    let tag = serde_json::json!({ "command": "tagUntagged", "language": JA });
+    let write = serde_json::json!({ "command": "setText", "element": "G1",
+        "field": "Statement", "text": "安全", "language": JA });
+    let module = ENGLISH_CASE.replace(r#"<name lang="en" content="P"/>"#, r#"<name content="P"/>"#);
+    assert_ne!(module, ENGLISH_CASE, "setup");
+    let mut core = opened(module.as_bytes(), "en");
+    let refusal = propose(&mut core, serde_json::json!([tag, write])).expect_err("refused");
+    assert_eq!(refusal.code, "AF-REVIEW-028", "{refusal:?}");
+    assert_eq!(refusal.arguments, ["2", "AF-EDIT-127", JA, "en"]);
+    // The tag alone is filed and accepted, and so are both where the tag
+    // lands on a text of the case's own.
+    let goal = ENGLISH_CASE.replace(
+        r#"<name lang="en" content="Safe"/>"#,
+        r#"<name content="Safe"/>"#,
+    );
+    assert_ne!(goal, ENGLISH_CASE, "setup");
+    for (case, steps) in [
+        (&module, serde_json::json!([tag])),
+        (&goal, serde_json::json!([tag, write])),
+    ] {
+        let mut core = opened(case.as_bytes(), "en");
+        proposed(&mut core, steps, false).expect("filed");
+        let filed = core.review().expect("review").proposals[0].id.clone();
+        applied(core.accept_proposal(&filed, None, None, 2.0));
+    }
+}
+
+/// #1772: the glossary an earlier step makes by another command,
+/// `addGlossary`, is there for a later one, which makes none, so the language
+/// it gives for its name is of nothing.
+#[test]
+fn issue_1772_a_package_another_command_made_is_there_for_a_later_step() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let steps = serde_json::json!([
+        { "command": "addGlossary", "name": "Terms", "language": "en" },
+        { "command": "addCategory", "package": null, "newPackageName": "Glossaire",
+          "newPackageLanguage": "fr", "name": "Risk", "language": "en" },
+    ]);
+    proposed(&mut core, steps, false).expect("filed");
+    let filed = core.review().expect("review").proposals[0].id.clone();
+    applied(core.accept_proposal(&filed, None, None, 2.0));
+    let text = written(&mut core);
+    assert_eq!(text.matches("<terminologyPackage").count(), 1, "{text}");
+    assert!(!text.contains("Glossaire"), "{text}");
 }

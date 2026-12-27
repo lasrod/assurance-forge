@@ -849,6 +849,100 @@ fn argument_value(value: &contract::ArgumentValue) -> String {
     }
 }
 
+/// Holds each of `steps` to the two languages the case is written in (LG7),
+/// and names the language as the case holds it (`ja` for `ja-JP` in a case
+/// that holds `ja`). Each is judged on `case` as the steps before it leave
+/// it, as it is when the proposal is accepted
+/// (`af_session::Session::replayed_given`): what one tags or writes may give
+/// the case its second language (W92), and what one makes a later one finds
+/// there (#1772).
+///
+/// # Errors
+///
+/// [`af_review::COMMAND_REFUSED`] with the step's place, and AF-EDIT-127 with
+/// the language asked and the two, or AF-EDIT-129 for a tag that would give
+/// the case a third.
+fn in_the_two_languages(
+    case: &sacm::model::Document,
+    steps: &mut [af_session::Step],
+    writing: &str,
+) -> Result<(), Refusal> {
+    let mut session = af_session::Session::unbounded(case.clone(), 0);
+    let mut ids: HashMap<String, String> = HashMap::new();
+    let last = steps.len();
+    for (index, step) in steps.iter_mut().enumerate() {
+        let place = (index + 1).to_string();
+        let on = session.document();
+        let two = af_terms::text::EditLanguages::of(on, writing);
+        let mut command = step.command.with_ids(&ids);
+        // Another language after the second is a third, refused at its own
+        // step: a later step would be blamed for it otherwise (#1421).
+        if let af_session::Command::TagUntagged { language: tagged } = &command
+            && af_terms::text::is_well_formed_tag(tagged)
+            && two.is_third(on, tagged)
+        {
+            return Err(Refusal::new(
+                af_review::COMMAND_REFUSED,
+                vec![
+                    place,
+                    af_gsn::commands::Refusal::LanguageThird.code().to_owned(),
+                ],
+            ));
+        }
+        // The name of a package it makes is in one of the two as well (#1772).
+        let makes = command.package_made(on).is_some();
+        let mut refused = None;
+        for command in [&mut command, &mut step.command] {
+            if let Some(asked) = command.package_language_mut().filter(|_| makes) {
+                match two.written_in(asked) {
+                    Some(written) => written.clone_into(asked),
+                    None => refused = Some(asked.clone()),
+                }
+            }
+        }
+        // A name may keep the language it has (LG6).
+        let written = refused.map_or_else(|| command.edit_language(on, &two), Err);
+        match written {
+            Ok(None) => {}
+            Ok(Some(written)) => {
+                for command in [&mut command, &mut step.command] {
+                    if let Some(asked) = command.written_language_mut() {
+                        asked.clone_from(&written);
+                    }
+                }
+            }
+            Err(asked) => {
+                let mut arguments = vec![
+                    place,
+                    af_terms::text::LANGUAGE_NOT_EDITED.to_owned(),
+                    // A tag, never text of the agent's (MF10).
+                    if af_terms::text::is_tag(&asked) {
+                        asked
+                    } else {
+                        String::new()
+                    },
+                    two.english,
+                ];
+                arguments.extend(two.second);
+                return Err(Refusal::new(af_review::COMMAND_REFUSED, arguments));
+            }
+        }
+        // A step the rules refuse leaves the case as it is here: why is said
+        // where the steps are made.
+        if index + 1 < last
+            && let Ok(Some(record)) = session.run(&command, writing)
+            && let Some(made) = record.pairing(&step.created)
+        {
+            for (was, is) in step.created.iter().zip(made) {
+                if was != is {
+                    ids.insert(was.clone(), is.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Core {
     /// Looks at the review for agents (AU7): each proposal and resolved
     /// finding that differs from when it was last looked at is recorded as
@@ -1588,70 +1682,7 @@ impl Core {
                 None => None,
             };
             let written_on = left.as_ref().unwrap_or(case);
-            let mut two = af_terms::text::EditLanguages::of(written_on, &writing);
-            let mut tagged_second = false;
-            // The kinds of package a step made, as the case had none.
-            let mut packages = Vec::new();
-            for (index, step) in steps.iter_mut().enumerate() {
-                // The language a case that holds none but English has its
-                // texts tagged with is its second from there on (W92). Another
-                // after it is a third, refused here at its own step: a later
-                // step would be blamed for it otherwise (#1421).
-                if let af_session::Command::TagUntagged { language: tagged } = &step.command
-                    && af_terms::text::is_well_formed_tag(tagged)
-                    && two.written_in(tagged).is_none()
-                {
-                    if tagged_second || two.is_third(written_on, tagged) {
-                        return Err(Refusal::new(
-                            af_review::COMMAND_REFUSED,
-                            vec![
-                                (index + 1).to_string(),
-                                af_gsn::commands::Refusal::LanguageThird.code().to_owned(),
-                            ],
-                        ));
-                    }
-                    two.second = Some(tagged.clone());
-                    // A tag that finds nothing to tag gives the case no language.
-                    tagged_second = af_gsn::commands::untagged(written_on, Some(tagged)).tagged > 0;
-                }
-                // A package's name is in one of the two as well (#1772), where
-                // the command makes the package: no step before it did.
-                let made = step.command.package_made(written_on);
-                let makes = made.is_some_and(|kind| !packages.contains(&kind));
-                packages.extend(made);
-                let asked = step.command.package_language_mut().filter(|_| makes);
-                let named = asked.and_then(|asked| match two.written_in(asked) {
-                    Some(written) => {
-                        *asked = written.to_owned();
-                        None
-                    }
-                    None => Some(asked.clone()),
-                });
-                // A name may keep the language it has (LG6).
-                match named.map_or_else(|| step.command.edit_language(written_on, &two), Err) {
-                    Ok(None) => {}
-                    Ok(Some(written)) => {
-                        if let Some(asked) = step.command.written_language_mut() {
-                            *asked = written;
-                        }
-                    }
-                    Err(asked) => {
-                        let mut arguments = vec![
-                            (index + 1).to_string(),
-                            af_terms::text::LANGUAGE_NOT_EDITED.to_owned(),
-                            // A tag, never text of the agent's (MF10).
-                            if af_terms::text::is_tag(&asked) {
-                                asked
-                            } else {
-                                String::new()
-                            },
-                            two.english.clone(),
-                        ];
-                        arguments.extend(two.second.iter().cloned());
-                        return Err(Refusal::new(af_review::COMMAND_REFUSED, arguments));
-                    }
-                }
-            }
+            in_the_two_languages(written_on, &mut steps, &writing)?;
             // Built on another (AU4): on the case as that one leaves it. On
             // the one the user has open too, as it is now: an edit of it
             // after this holds this stale until made again (AF-REVIEW-034,

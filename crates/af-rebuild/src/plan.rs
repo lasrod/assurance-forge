@@ -309,7 +309,20 @@ impl Planner<'_> {
 
     fn languages(&mut self) {
         let two = af_terms::text::EditLanguages::of(self.document, ENGLISH);
-        self.plan.second = two.second.clone();
+        // The name of a package gives a case no second language (LG4), but is
+        // written only in one of the two: the user who named it so chose that
+        // language for the session.
+        let named = || {
+            let packages = self.document.elements().filter(|element| {
+                element.kind().is_package()
+                    && af_terms::scope::pattern_package_of(self.document, *element).is_none()
+            });
+            packages
+                .filter_map(texts::name)
+                .map(|(language, _)| language)
+                .find(|language| texts::language_key(language) != ENGLISH)
+        };
+        self.plan.second = two.second.clone().or_else(named);
         for other in &two.others {
             self.plan.unplanned.push(Unplanned {
                 construct: format!("language {other}"),
