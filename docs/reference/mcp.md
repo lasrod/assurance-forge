@@ -2475,7 +2475,7 @@ One of:
 
 #### `PatternChoice` (type)
 
-The answer for one choice of a pattern in a use (`usePattern`, T9): `element` the SACM id of the pattern's choice, `chosen` those of the alternatives the instance keeps, exactly `m` for a label "m of n" and one at least for any other (AF-EDIT-115). A choice inside a solid ball's branch is answered once per instance of it, `within` naming the instance as a ball's answer does; one inside an alternative only where that alternative is chosen.
+The answer for one choice of a pattern in a use (`usePattern`, T9): `element` the SACM id of the pattern's choice, `chosen` those of the alternatives the instance keeps, exactly `m` for a label "m of n" and one at least for any other (AF-EDIT-115); one its own ball leaves out, or gives no instance, does not count. A choice inside a solid ball's branch is answered once per instance of it, `within` naming the instance as a ball's answer does; one inside an alternative only where that alternative is chosen.
 
 - `chosen` (array of string, required): named in the description above.
 - `element` (string, required): named in the description above.

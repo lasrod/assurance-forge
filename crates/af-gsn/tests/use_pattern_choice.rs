@@ -1143,8 +1143,21 @@ fn issue_1770_an_alternative_left_out_does_not_count() {
             balls,
             &[choose("Ch1", &[], chosen)],
         )
-        .map(|_| below(&view(&document, "en"), &goal).len())
+        .map(|_| {
+            let shown = view(&document, "en");
+            let mut built: Vec<String> = below(&shown, &goal)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            built.sort();
+            built
+        })
     };
+    let [testing, analysis, field] = [
+        "Testing shows the system is acceptably safe.",
+        "Analysis shows the system is acceptably safe.",
+        "Field experience shows the system is acceptably safe.",
+    ];
     let one = ball("optional", "1");
     let two = ball("optional", "2");
     // Short of the count because of it.
@@ -1156,11 +1169,14 @@ fn issue_1770_an_alternative_left_out_does_not_count() {
         refusal(attempt(&two, &[hollow(false)], &["G2", "G3"])),
         "AF-EDIT-115"
     );
-    assert_eq!(attempt(&two, &[hollow(true)], &["G2", "G3"]).ok(), Some(2));
+    assert_eq!(
+        attempt(&two, &[hollow(true)], &["G2", "G3"]).expect("built"),
+        [analysis, testing]
+    );
     // As many as the count without it.
     assert_eq!(
-        attempt(&two, &[hollow(false)], &["G2", "G3", "G4"]).ok(),
-        Some(2)
+        attempt(&two, &[hollow(false)], &["G2", "G3", "G4"]).expect("built"),
+        [analysis, field]
     );
     // A list with no instance builds none either; one with two is one
     // alternative.
@@ -1171,5 +1187,64 @@ fn issue_1770_an_alternative_left_out_does_not_count() {
         instances: vec![Vec::new(); rows],
     };
     assert_eq!(refusal(attempt(&many, &[rows(0)], &["G2"])), "AF-EDIT-115");
-    assert_eq!(attempt(&many, &[rows(2)], &["G2"]).ok(), Some(2));
+    assert_eq!(
+        attempt(&many, &[rows(2)], &["G2"]).expect("built"),
+        [testing, testing]
+    );
+}
+
+/// #1770, item 3, for a choice asked once per instance of a solid ball: each
+/// instance's own answer says which of its alternatives are left out.
+#[test]
+fn issue_1770_an_alternative_left_out_is_counted_per_instance() {
+    let pattern = variant("pattern-choice-nested.sacm.xmi", |text| {
+        let from = r#"<description xmi:id="d_G3">"#;
+        assert_eq!(text.matches(from).count(), 1, "setup");
+        text.replace(
+            from,
+            &format!(
+                r#"<taggedValue xmi:id="tv_G3_ball"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>{from}"#
+            ),
+        )
+    });
+    let (document, goal) = case();
+    let attempt = |first: bool, second: bool| {
+        let hollow = |row: usize, included: bool| BallAnswer::Optional {
+            element: "G3".to_owned(),
+            within: vec![row],
+            included,
+        };
+        let mut document = document.clone();
+        used(
+            &mut document,
+            &pattern,
+            &goal,
+            &system(),
+            &[
+                hazards(&["overheating", "lock-up"]),
+                hollow(0, first),
+                hollow(1, second),
+            ],
+            &[
+                choose("Ch1", &[0], &["G3", "G4"]),
+                choose("Ch2", &[0], &["G5"]),
+                choose("Ch1", &[1], &["G3"]),
+            ],
+        )
+        .map(|_| document)
+    };
+    let built = attempt(false, true).expect("one of two for each");
+    let shown = view(&built, "en");
+    let of = |hazard: &str| {
+        let goal = node(&shown, &format!("{hazard} is acceptably managed."));
+        below(&shown, &goal.id)
+    };
+    assert_eq!(
+        of("overheating"),
+        ["overheating is mitigated by a safety function."]
+    );
+    assert_eq!(of("lock-up"), ["lock-up is eliminated by design."]);
+    for (first, second) in [(true, true), (false, false), (true, false)] {
+        assert_eq!(refusal(attempt(first, second)), "AF-EDIT-115");
+    }
 }

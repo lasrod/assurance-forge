@@ -1556,15 +1556,19 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
             // One chosen and left out by the ball on its own line is not
             // built, so it does not count (#1770). Under a ball left out
             // nothing is built, and the answer is only to be well formed.
+            // Read from that ball's own answer here, not from every instance.
             let mut count = answer.chosen.len();
             if built {
                 for alternative in &answer.chosen {
-                    let chain = shape.chain(alternative);
-                    let Some(instances) = paths(shape, answers, chain) else {
-                        return Some(Refusal::PatternAnswers);
-                    };
-                    if !instances.iter().any(|instance| instance.starts_with(&path)) {
-                        count -= 1;
+                    let own = shape.balls.iter().position(|(element, gate, _)| {
+                        element == alternative && !matches!(gate, Gate::Alternative(_))
+                    });
+                    let Some(own) = own else { continue };
+                    match self::answer(shape, request.balls, own, &path) {
+                        Some(BallAnswer::Optional { included: true, .. }) => {}
+                        Some(BallAnswer::Many { instances, .. }) if !instances.is_empty() => {}
+                        Some(_) => count -= 1,
+                        None => return Some(Refusal::PatternAnswers),
                     }
                 }
             }

@@ -85,7 +85,9 @@ branch is asked once per instance of the outer one, its count free to differ
 for each (T7, §2:8.2.7): each answer names the outer instance by `within`,
 and the dialog asks the inner balls in a section per line of the outer
 list. A choice is asked by its alternatives, as a hollow ball is (T9,
-W86): exactly m for a label "m of n", one at least otherwise; the use
+W86): exactly m for a label "m of n", one at least otherwise, of those
+that are built: one chosen whose own ball leaves it out does not count
+(#1770); the use
 builds the alternatives chosen with all below them and no diamond, and a
 wrong count is refused (AF-EDIT-115). A choice under a solid ball is
 answered per outer instance (`within`), and one inside an alternative
