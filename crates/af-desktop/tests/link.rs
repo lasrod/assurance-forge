@@ -494,6 +494,38 @@ fn a_session_that_ends_takes_its_question_with_it_and_the_page_is_told() {
 }
 
 #[test]
+fn what_was_allowed_for_a_session_ends_when_its_af_mcp_does_and_not_with_a_call() {
+    // #1815: the client was shown as reading until the case was closed.
+    let open = open("session-grant");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "review", json!({})));
+    assert_eq!(link.stay("s1").ok(), Some(true));
+    let desktop = || open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    open.answer_with_library(&asked[0], Answer::Once, true);
+    let reads = || {
+        let agents = desktop().agents();
+        let client = agents.clients.first().unwrap_or_else(|| panic!("a client"));
+        (client.reads, client.library)
+    };
+    // A connection for each call, closed after it.
+    for _ in 0..2 {
+        let mut one = open.link();
+        let reply = call(&mut one, "s1", "review", json!({}));
+        assert!(matches!(reply, Reply::Answer { .. }), "{reply:?}");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(reads(), (true, true));
+    let _ = open.events();
+    drop(link);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while reads().0 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(reads(), (false, false));
+    assert!(open.events().contains(&AgentEvent::Changed));
+}
+
+#[test]
 fn a_preview_is_a_read_and_files_nothing() {
     let open = open("preview");
     let mut link = open.link();

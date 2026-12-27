@@ -1,8 +1,8 @@
-//! What becomes of a question to the user when the af-mcp that asked it
-//! ends (#1761): the program itself, over the desktop's link, with
+//! What becomes of a question to the user, and of what was allowed for the
+//! session, when the af-mcp that asked ends (#1761, #1815): the program itself, over the desktop's link, with
 //! `AgentSide` answering as the desktop does. af-mcp opens a connection for
-//! each call (DL3), so the question stays while it lives, whatever its
-//! calls do, and goes when its process does.
+//! each call (DL3), so both stay while it lives, whatever its
+//! calls do, and go when its process does.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::PathBuf;
@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 
 use af_api::agents::AgentSide;
 use serde_json::{Value, json};
+
+/// Each application has a folder of records of its own.
+static STARTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 struct Application {
     _server: af_link::Server,
@@ -34,7 +37,11 @@ impl Application {
         let core = Mutex::new(core);
         let side = Arc::new(Mutex::new(AgentSide::default()));
         let (answering, hearing) = (Arc::clone(&side), Arc::clone(&side));
-        let dir = std::env::temp_dir().join(format!("af-mcp-session-end-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "af-mcp-session-end-{}-{}",
+            std::process::id(),
+            STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let server = af_link::Server::start_with(
             &dir,
@@ -175,5 +182,38 @@ fn a_question_waits_while_its_agent_lives_and_goes_with_it() {
     let outcome = alive.call("outcome", &json!({ "request": second }));
     assert_eq!(outcome["outcome"], "waiting", "{outcome}");
     alive.kill();
+    let _ = std::fs::remove_dir_all(&application.dir);
+}
+
+#[test]
+fn what_was_allowed_for_a_session_lasts_as_long_as_its_agent() {
+    // #1815.
+    let application = Application::start();
+    let mut agent = Agent::start(&application);
+    assert_eq!(agent.call("review", &json!({}))["code"], "AF-MCP-004");
+    let side = || {
+        application
+            .side
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    };
+    let answered = side().answer_ask("A1", af_agent::grants::Answer::Once, false);
+    assert!(answered.is_ok());
+    let reads = || {
+        let agents = side().agents(true, true, None);
+        agents.clients.iter().any(|client| client.reads)
+    };
+    // Calls after it, each over a connection of its own, and a pause.
+    for _ in 0..2 {
+        assert!(agent.call("review", &json!({}))["code"].is_null());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(reads());
+    agent.kill();
+    let until = Instant::now() + Duration::from_secs(10);
+    while reads() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!reads());
     let _ = std::fs::remove_dir_all(&application.dir);
 }

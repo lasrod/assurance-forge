@@ -873,7 +873,8 @@ impl AgentSide {
     }
 
     /// af-mcp's session `session` ended (#1761): what it asked and the user
-    /// has not answered is withdrawn, and the page told.
+    /// has not answered is withdrawn, what was allowed it alone ends (#1815),
+    /// and the page told.
     pub fn session_ended(&mut self, session: &str) {
         if self.grants.session_ended(session) {
             self.events.push(AgentEvent::Changed);

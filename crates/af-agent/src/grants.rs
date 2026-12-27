@@ -34,7 +34,8 @@
 //!
 //! A client is what MCP's `clientInfo` names it: nothing proves a name, so
 //! **Always for this client** trusts that name and no more (DL7). A
-//! session is one af-mcp process: **Once** lasts as long as it does.
+//! session is one af-mcp process: **Once** lasts as long as it does, and goes
+//! when its end is heard ([`Grants::session_ended`]).
 //!
 //! Pure: no clock, no storage. The shell gives the time, keeps what is
 //! kept per user, and tells the user what is asked.
@@ -363,10 +364,27 @@ impl Grants {
     /// ended before did is dropped (#1815). One withdrawn is still told to
     /// it: the browser can only guess that a session ended (WL8), and an
     /// agent that waits is then to ask again. One that other sessions asked
-    /// too, [`Need::MoreFindings`], stays for them. What the user granted or
-    /// refused stays. Whether a question that waits changed.
+    /// too, [`Need::MoreFindings`], stays for them. What was granted to it
+    /// alone (**Once**) goes with it, the library too (decided by the
+    /// maintainer on 27 December 2026, #1815); what every session of the
+    /// client has, a **Not now** and the count of its findings stay. Whether a
+    /// question that waits or a grant changed.
     pub fn session_ended(&mut self, session: &str) -> bool {
         let mut changed = false;
+        for grants in [
+            &mut self.read,
+            &mut self.file,
+            &mut self.library,
+            &mut self.save,
+            &mut self.cited,
+        ] {
+            grants.retain(|_, given| {
+                let before = given.len();
+                given.retain(|grant| !matches!(grant, Grant::Session(its) if its == session));
+                changed |= given.len() < before;
+                !given.is_empty()
+            });
+        }
         let ended = &mut self.ended;
         self.asks.retain_mut(|ask| {
             if !ask.sessions.iter().any(|given| given == session) {

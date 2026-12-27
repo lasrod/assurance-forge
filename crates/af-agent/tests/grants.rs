@@ -600,6 +600,67 @@ fn a_session_that_ended_leaves_no_question_and_no_other_sessions_is_touched() {
 }
 
 #[test]
+fn what_was_allowed_for_a_session_ends_with_it_and_nothing_else_does() {
+    // #1815, the maintainer's decision of 27 December 2026.
+    let needs = [Need::Read, Need::File, Need::Save, Need::CitedFiles];
+    let mut grants = Grants::new([]);
+    let allow = |grants: &mut Grants, client: &str, session: &str, need, answer| {
+        let id = code(grants.check(client, session, need)).1[0].clone();
+        let library = need == Need::Read;
+        assert!(grants.answer_with_library(&id, answer, library).is_ok());
+    };
+    for need in needs {
+        for session in ["s1", "s2"] {
+            allow(&mut grants, "claude", session, need, Answer::Once);
+        }
+        allow(&mut grants, "Codex", "c1", need, Answer::WhileOpen);
+        allow(&mut grants, "Gemini", "g1", need, Answer::NotNow);
+    }
+    assert!(grants.session_ended("s1"));
+    for need in needs {
+        assert!(grants.check("claude", "s2", need).is_ok(), "{need:?}");
+    }
+    assert!(grants.reads_library("claude", "s2"));
+    assert!(!grants.reads_library("claude", "s1"));
+    // The last that had it: the client is no longer shown as having it.
+    assert!(grants.session_ended("s2"));
+    assert_eq!(grants.granted("claude"), (false, false));
+    assert!(!grants.saves("claude"));
+    assert!(!grants.shares_library("claude"));
+    // Were it there after all, it is asked for again.
+    for (session, need) in ["s1", "s2"]
+        .iter()
+        .flat_map(|s| needs.map(|need| (s, need)))
+    {
+        assert!(code(grants.check("claude", session, need)).1[0].starts_with('A'));
+    }
+    // What is every session's, or refused, does not end with one.
+    for session in ["c1", "g1"] {
+        assert!(!grants.session_ended(session));
+    }
+    for need in needs {
+        assert!(grants.check("Codex", "c2", need).is_ok(), "{need:?}");
+        assert!(code(grants.check("Gemini", "g2", need)).1.is_empty());
+    }
+    assert!(grants.reads_library("Codex", "c2"));
+}
+
+#[test]
+fn a_session_that_ends_keeps_always_and_the_batch_of_its_client() {
+    // #1815: neither was allowed for the session.
+    let mut grants = Grants::new([]);
+    assert_eq!(code(grants.check("claude", "s1", Need::File)).1, ["A1"]);
+    assert!(grants.answer("A1", Answer::Always).is_ok());
+    grants.set_findings_cap(1);
+    grants.filed_finding("claude");
+    assert_eq!(code(grants.may_file_finding("claude", "s1")).1[0], "A2");
+    assert!(grants.answer("A2", Answer::Once).is_ok());
+    assert!(!grants.session_ended("s1"));
+    assert!(grants.check("claude", "s2", Need::File).is_ok());
+    assert!(grants.may_file_finding("claude", "s2").is_ok());
+}
+
+#[test]
 fn a_question_of_several_sessions_ends_with_the_last_of_them() {
     // #1761: the question about more findings is the client's (#1151).
     let mut grants = Grants::new([]);
@@ -676,11 +737,10 @@ fn how_a_question_ended_goes_with_the_last_session_that_can_ask() {
     let ids = |grants: &Grants| -> Vec<String> {
         grants.asks().iter().map(|ask| ask.id.clone()).collect()
     };
-    // Nothing waits: nothing for the user to be told.
-    assert!(!grants.session_ended("s1"));
+    assert!(grants.session_ended("s1"));
     assert_eq!(ids(&grants), ["A2", "A3"]);
     assert_eq!(grants.outcome("A3", "claude", "s2"), Ok(Outcome::Refused));
-    assert!(!grants.session_ended("s2"));
+    assert!(grants.session_ended("s2"));
     assert!(grants.asks().is_empty());
     // Its ids are not given again.
     assert_eq!(code(grants.check("claude", "s3", Need::Read)).1, ["A4"]);
@@ -776,7 +836,7 @@ fn an_outcome_that_went_with_its_session_takes_no_place() {
     once(&mut grants, "first");
     for n in 0..10 {
         once(&mut grants, &format!("gone{n}"));
-        assert!(!grants.session_ended(&format!("gone{n}")));
+        assert!(grants.session_ended(&format!("gone{n}")));
     }
     for n in 1..ENDED_PER_CLIENT {
         once(&mut grants, &format!("s{n}"));

@@ -312,12 +312,15 @@ describe('the web link', () => {
     expect(asked.filter((each) => each.method === 'sessionEnded')).toEqual([]);
   });
 
-  it('withdraws what a session asked once the af-mcp on the port refuses the page, but for having a page (#1761)', async () => {
+  it('takes a session to have ended once what is on the port refuses the page, but for having a page, or is no af-mcp (#1761, #1815)', async () => {
     const { link, sockets, asked, tick } = setUp();
     const ended = () => asked.filter((each) => each.method === 'sessionEnded').map((each) => each.args[0]);
     const refusals = {
       one: (made: ReturnType<typeof fakeSocket>) => made.say({ refused: { code: 'AF-MCP-020' } }),
       two: (made: ReturnType<typeof fakeSocket>) => made.say({ challenge: { mcp: 'bb', proof: 'of another code' } }),
+      // Another program has the port, which af-mcp keeps while it runs (#1815).
+      three: (made: ReturnType<typeof fakeSocket>) => made.say({ hello: 'you' }),
+      four: (made: ReturnType<typeof fakeSocket>) => made.say({ welcome: { session: 'four' } }),
     };
     await link.set(true, []);
     const before: string[] = [];

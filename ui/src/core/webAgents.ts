@@ -282,7 +282,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     if (pairing?.state === 'unanswered') say('dialing');
   };
 
-  /** The session last paired with ended, or lets this page in no more: its questions leave the page (#1761). A core that stopped asks nothing. */
+  /** The session last paired with ended, or lets this page in no more: its questions leave the page (#1761), and what was allowed it alone ends (#1815). A core that stopped asks nothing. */
   const sessionEnded = () => {
     const ended = session;
     session = null;
@@ -378,6 +378,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         // Another version's words, or another program's: this page cannot pair with it (#1465).
         came();
         understood = true;
+        // The port is one af-mcp's for as long as it runs, so the session last paired with is over (#1815).
+        sessionEnded();
         say('differs');
         end();
         return;
@@ -422,6 +424,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         return;
       }
       came();
+      sessionEnded();
       say('differs');
       end();
     };
