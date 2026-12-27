@@ -1190,7 +1190,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 
 Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-MCP-011; over a link: yes.
 
-> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed.
+> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed. Refused can also mean that the question was withdrawn, as when the case was closed or opened again or too many questions waited: try the call once more, and AF-MCP-005 (for more findings AF-MCP-049, for cited files AF-MCP-045) means the user answered Not now.
 
 **Arguments**
 
