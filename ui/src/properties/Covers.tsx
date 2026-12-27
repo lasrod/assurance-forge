@@ -72,8 +72,8 @@ export interface CoversAnswer {
   publish: (() => void) | null;
 }
 
-/** Records that the report `artifact` covers `key` at `version`, or with null no longer covers it. */
-export type OnCovers = (artifact: string, key: string, version: string | null, said: CoversSaid) => Promise<CoversAnswer>;
+/** Records that the report `artifact` covers `key` at `version`, or with null no longer covers it; `onMade` hears the revision an applied edit made. */
+export type OnCovers = (artifact: string, key: string, version: string | null, said: CoversSaid, onMade?: (revision: number) => void) => Promise<CoversAnswer>;
 
 export function CoversFields({
   artifact,
@@ -165,11 +165,11 @@ export function CoversFields({
   };
   const commit =
     (row: CoveredRow) =>
-    async (text: string, takes: () => boolean): Promise<TextAnswer> => {
+    async (text: string, takes: () => boolean, onMade: (revision: number) => void): Promise<TextAnswer> => {
       if (!onCovers || row.key === null) return 'refused';
       // The core reads no version as "covers it no longer", which a field emptied must not do.
       if (text === '') return takes() ? { outcome: 'refused', reason: t('coversVersionMissing') } : 'refused';
-      const answer = await onCovers(artifact, row.key, text, said(row, 'version', text));
+      const answer = await onCovers(artifact, row.key, text, said(row, 'version', text), onMade);
       answer.publish?.();
       return answer.outcome;
     };

@@ -51,6 +51,36 @@ describe('the fields of what a report covers (#1489)', () => {
     expect([field('key:unit').value, field('key:unit').placeholder, field('key:unit').readOnly]).toEqual(['', 'not known', false]);
   });
 
+  it('a version undone before its answer is not put back by Escape (#1812)', async () => {
+    let answer: (answer: CoversAnswer) => void = () => {};
+    const onCovers: OnCovers = (_artifact, _key, _version, _said, onMade) => {
+      onMade?.(2);
+      return new Promise((resolve) => (answer = resolve));
+    };
+    const at = (revision: number) =>
+      act(() =>
+        root.render(
+          <CoversFields artifact="ART" label="Covers" report={{ text: 'Report', language: 'en' }} covers={[thing('Unit', 'unit', '1')]} revision={revision} waiting={false} onCovers={onCovers} t={en} />,
+        ),
+      );
+    at(1);
+    const field = row('key:unit').querySelector('input')!;
+    const type = (text: string) =>
+      act(async () => {
+        field.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const key = (name: string) => act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    await type('2');
+    await key('Enter');
+    at(3);
+    await act(async () => answer({ outcome: 'applied', code: null, publish: null }));
+    await type('3');
+    await key('Escape');
+    expect(field.value).toBe('1');
+  });
+
   it('shows the key of things that share a name', () => {
     const twice = ['a', 'b'].map((key) => ({ ...thing(key, key, '1'), name: 'Unit' }));
     draw([...twice, thing('Rig', 'rig', '1')], none);

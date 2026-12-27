@@ -869,6 +869,152 @@ describe('under the language switch (#1454)', () => {
     await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.includes('Japanese'))!.click());
   };
 
+  it('a name marked after its panel is drawn anew is the newest one sent, not the one still shown (#1812)', async () => {
+    const answers: (() => void)[] = [];
+    const sent: string[] = [];
+    let revision = 1;
+    const onName: OnNameIn = (text, language, onMade) => {
+      sent.push(`${language}:${text}`);
+      const made = (revision += 1);
+      return new Promise((resolve) =>
+        answers.push(() => {
+          onMade(made);
+          resolve('applied');
+        }),
+      );
+    };
+    const drawn = (key: string, holds = 'G1') =>
+      act(async () =>
+        root.render(
+          <View on="english">
+            <NameInLanguages key={key} label="Name" name="A" nameLanguage="en" holds={holds} languages={JA_SECOND_EN} t={en} revision={1} onCommit={onName} onUndo={() => {}} hint="" data-testid="name" />
+          </View>,
+        ),
+      );
+    await drawn('wide');
+    await type(testid('name')!, 'B');
+    await leave(testid('name')!);
+    await drawn('narrow');
+    await markJapanese();
+    expect(sent).toEqual(['en:B']);
+    await act(async () => answers[0]());
+    expect(sent).toEqual(['en:B', 'ja:B']);
+    // Another element's name is its own.
+    await drawn('another', 'G2');
+    await markJapanese();
+    expect(sent.at(-1)).toBe('ja:A');
+  });
+
+  for (const how of ['refused', 'failed'] as const) {
+    it(`a name ${how} while it is waited for is not marked with the one before it (#1812)`, async () => {
+      let answer: () => void = () => {};
+      const sent: string[] = [];
+      const onName: OnNameIn = (text, language) => {
+        sent.push(`${language}:${text}`);
+        return new Promise((resolve, reject) => (answer = () => (how === 'refused' ? resolve('refused') : reject(new Error('gone')))));
+      };
+      named('english', 'A', 'en', onName);
+      await type(testid('name')!, 'B');
+      await leave(testid('name')!);
+      await markJapanese();
+      await act(async () => answer());
+      expect(sent).toEqual(['en:B']);
+      // Chosen again, with the name before in the field, that one is.
+      await markJapanese();
+      expect(sent).toEqual(['en:B', 'ja:A']);
+    });
+  }
+
+  describe('typed in again before the answer to its own change of language (#1811)', () => {
+    const chosen: LanguageSide[] = [];
+    function Switch({ children }: { children: ReactNode }) {
+      const [on, choose] = useState<LanguageSide>('english');
+      const [replacing, replace] = useState<string | null>(null);
+      return (
+        <LanguageViewContext.Provider value={{ on, choose: (side) => (chosen.push(side), choose(side)), replacing, replace }}>
+          {children}
+        </LanguageViewContext.Provider>
+      );
+    }
+    const choose = async (words: string) => {
+      await act(async () => host.querySelector<HTMLElement>('.datum-field-label-action')!.click());
+      await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.includes(words))!.click());
+    };
+    beforeEach(() => void (chosen.length = 0));
+
+    for (const typed of [true, false]) {
+      it(`a statement ${typed ? 'keeps its field and what is typed' : 'only focused takes the switch with it'}`, async () => {
+        let made!: (revision: number) => void;
+        const onAction = () => new Promise<number>((resolve) => (made = resolve));
+        const onCommit = vi.fn(async () => 'applied' as const);
+        const drawn = (revision: number, lang: string) => (
+          <Switch>
+            <TextInLanguages label="Description" texts={{ values: [{ lang, text: 'A' }], shown: 0 }} languages={GERMAN} t={en} of={revision} onCommit={onCommit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
+          </Switch>
+        );
+        await act(async () => root.render(drawn(1, 'en')));
+        await choose('Move to German');
+        const at = testid('statement') as HTMLTextAreaElement;
+        act(() => at.focus());
+        if (typed) await type(at, 'Hal');
+        await act(async () => {
+          made(2);
+          root.render(drawn(2, 'de'));
+        });
+        expect(chosen).toEqual(typed ? [] : ['second']);
+        expect(onCommit).not.toHaveBeenCalled();
+        if (!typed) return;
+        expect(testid('statement')).toBe(at);
+        expect([at.value, document.activeElement]).toEqual(['Hal', at]);
+        // Escape has nothing but the empty text to put back.
+        await act(async () => void at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+        expect(at.value).toBe('');
+      });
+
+      it(`a name ${typed ? 'keeps its field and what is typed, above the name as marked' : 'only focused takes the switch with it'}`, async () => {
+        const answers: (() => void)[] = [];
+        const sent: string[] = [];
+        const onName: OnNameIn = (text, language, onMade) => {
+          sent.push(`${language}:${text}`);
+          return new Promise((resolve) =>
+            answers.push(() => {
+              onMade(2);
+              resolve('applied');
+            }),
+          );
+        };
+        const drawn = (revision: number, lang: string) => (
+          <Switch>
+            <NameInLanguages label="Name" name="A" nameLanguage={lang} holds="G1" languages={JA_SECOND_EN} t={en} revision={revision} onCommit={onName} onUndo={() => {}} hint="" data-testid="name" />
+          </Switch>
+        );
+        await act(async () => root.render(drawn(1, 'en')));
+        await choose('Japanese');
+        const at = testid('name') as HTMLInputElement;
+        act(() => at.focus());
+        if (typed) await type(at, 'Hal');
+        // Drawn before the answer is given, or as it is.
+        await act(async () => root.render(drawn(2, 'ja')));
+        await act(async () => answers[0]());
+        expect(chosen).toEqual(typed ? [] : ['second']);
+        expect(sent).toEqual(['ja:A']);
+        if (!typed) return;
+        expect(testid('name')).toBe(at);
+        expect([at.value, document.activeElement]).toEqual(['Hal', at]);
+        expect(testid('name-held')!.textContent).toContain('A');
+        // It is a name to put in place of that one, which Escape gives up, once it has closed what says the name is marked.
+        const escape = () => act(async () => void testid('name')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+        await escape();
+        expect(at.value).toBe('Hal');
+        await escape();
+        expect(at.value).toBe('');
+        await escape();
+        expect(testid('name')).toBeNull();
+        expect(sent).toEqual(['ja:A']);
+      });
+    }
+  });
+
   it('writes a new name in the language chosen', async () => {
     const onName = vi.fn<OnNameIn>(async () => 'applied');
     named('second', null, null, onName);

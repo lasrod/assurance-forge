@@ -21,6 +21,9 @@ export const FIELDS_OF = 'data-af-fields-of';
 /** Counts the files opened: a draft typed in one is never taken or applied in the next. */
 let files = 0;
 
+/** Which file is shown, by a count of those opened: what is kept of one is not of the next. */
+export const filesShown = () => files;
+
 /** Another file is shown from now on. */
 export function fileShown() {
   files += 1;

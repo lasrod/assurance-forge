@@ -23,7 +23,7 @@ import { sideOf, switched, tagOf, useLanguageView, type LanguageSide } from '../
 import type { EditLanguages, LangText } from '../core/Core';
 import { ChoiceField, Consequence, FieldAction, FieldLabel, FieldMenu, HelpTip, MenuItem, MenuSeparator, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from '../design';
 import { LabelledRow } from './LabelledRow';
-import { letGo, showAtOnce, useKeptDraft } from './keptDraft';
+import { filesShown, letGo, showAtOnce, useKeptDraft } from './keptDraft';
 import type { MessageKey } from '../i18n/messages';
 import {
   NO_LANGUAGE,
@@ -41,7 +41,7 @@ import {
   type LanguageSource,
   type TextFields,
 } from '../languages/languages';
-import { TextProperty, shown, type LanguageCopy } from './TextProperty';
+import { TextProperty, typedIn, shown, type LanguageCopy } from './TextProperty';
 import type { TextAnswer, TextOutcome } from './textDraft';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -175,9 +175,10 @@ export function TextInLanguages({
     if (focusAfter && revision !== null && revision >= focusAfter.made) {
       // The switch follows the text to its language (#1454), and the field
       // is drawn before the focus goes to it.
-      // Not while the person types elsewhere by now: the panel stays as it is (#1769).
+      // Not while the person types by now, elsewhere (#1769) or in the
+      // field the text was in (#1811): the panel stays as it is.
       if (on !== null && on !== focusAfter.side) {
-        if (typesOutside(group.current)) setFocusAfter(null);
+        if (typesOutside(group.current) || typedIn(document.activeElement)) setFocusAfter(null);
         else choose?.(focusAfter.side);
         return;
       }
@@ -686,6 +687,33 @@ export function NameInLanguages(props: NameInLanguagesProps) {
   return useLanguageView() ? <SwitchedName {...props} /> : <ChosenName {...props} />;
 }
 
+/** A name sent, and its answer. */
+interface NameOnWay {
+  text: string;
+  made: number | null;
+  answer: Promise<TextAnswer>;
+  /** Refused with a reason: its field keeps it until it is given up. */
+  refused?: boolean;
+  /** Its answer has come. */
+  answered?: boolean;
+}
+
+/** What is known of a name beyond the revision shown: the one last sent, the one last applied with the revision it made, and the one read. */
+interface NameKnown {
+  sent: NameOnWay | null;
+  applied: { text: string; made: number } | null;
+  shown: { name: string | null | undefined; revision: number | null };
+}
+
+/** The names of the file open, by what they are of: known as well where their panel is drawn anew before an answer (#1812). */
+let known = { file: -1, names: new Map<string, NameKnown>() };
+function nameKnown(of: string): NameKnown {
+  if (known.file !== filesShown()) known = { file: filesShown(), names: new Map() };
+  const held = known.names.get(of) ?? { sent: null, applied: null, shown: { name: null, revision: null } };
+  known.names.set(of, held);
+  return held;
+}
+
 /** The names on the page, by what they are of: one drawn anew with its panel is there again at once. */
 const namesDrawn = new Map<string, number>();
 
@@ -743,7 +771,15 @@ function SwitchedName({
   // Where the focus goes once a revision is shown: the name, in its field or its row.
   const [focusAfter, setFocusAfter] = useState<{ after: number | null; side: LanguageSide | null } | null>(null);
   const field = () => box.current?.querySelector<HTMLInputElement>('input[type="text"]') ?? null;
-  const typing = !here && replacing === key;
+  // Its language changed while it is typed in: what is typed stays, in the
+  // place of a name to put in place of it (#1811).
+  const wasHere = useRef(here);
+  const typedOn = !here && wasHere.current && typedIn(field());
+  const typing = !here && (replacing === key || typedOn);
+  useLayoutEffect(() => {
+    wasHere.current = here;
+    if (typedOn) replace(key);
+  }, [here, typedOn, replace, key]);
   const openReplacing = () => {
     flushSync(() => replace(key));
     field()?.focus();
@@ -773,9 +809,9 @@ function SwitchedName({
   useLayoutEffect(() => {
     setSaid((now) => (now && revision !== null && revision > now.made ? null : now));
     if (!focusAfter || revision === null || revision <= (focusAfter.after ?? -1)) return;
-    // Not while the person types elsewhere by now (#1769).
+    // Not while the person types by now, elsewhere (#1769) or in the name itself (#1811).
     if (focusAfter.side !== null && focusAfter.side !== on) {
-      if (typesOutside(box.current)) setFocusAfter(null);
+      if (typesOutside(box.current) || typedIn(field())) setFocusAfter(null);
       else choose(focusAfter.side);
       return;
     }
@@ -787,11 +823,10 @@ function SwitchedName({
     setFocusAfter(null);
   }, [revision, focusAfter, on, choose, testId]);
   // The name last sent: until the revision it made is shown, it is the name, not the one read.
-  const sent = useRef<{ text: string; made: number | null; answer: Promise<TextAnswer>; refused?: boolean } | null>(null);
-  // The name last applied, with the revision it made.
-  const applied = useRef<{ text: string; made: number } | null>(null);
-  const shownNow = useRef({ name, revision });
-  shownNow.current = { name, revision };
+  const now = nameKnown(mine);
+  useLayoutEffect(() => {
+    now.shown = { name, revision };
+  }, [now, name, revision]);
   const commit = async (text: string, takes: () => boolean, onMade: (revision: number) => void): Promise<TextAnswer> => {
     // An empty field in place of a name in another language replaces nothing.
     if (!here && text.trim() === '') return 'unchanged';
@@ -799,19 +834,19 @@ function SwitchedName({
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     // One language: the name keeps its own. Two: the one shown (LG6).
     const language = two ? to : nameChoice(name, nameLanguage, languages).choice;
-    const on: NonNullable<typeof sent.current> = { text, made: null, answer: Promise.resolve('refused') };
+    const on: NameOnWay = { text, made: null, answer: Promise.resolve('refused') };
     on.answer = onCommit(
       text,
       language,
       (revision) => {
         made = on.made = revision;
-        if (revision > (applied.current?.made ?? -1)) applied.current = { text, made: revision };
+        if (revision > (now.applied?.made ?? -1)) now.applied = { text, made: revision };
         onMade(revision);
       },
       takes,
     );
-    sent.current = on;
-    const answer = await on.answer;
+    now.sent = on;
+    const answer = await on.answer.finally(() => (on.answered = true));
     on.refused = typeof answer !== 'string';
     if (answer === 'applied' && made !== null && nameReplaced(before, language)) {
       setSaid({ made, text: t('nameReplaced', { language: languageName(before.lang || languages.english, ui) }) });
@@ -824,18 +859,21 @@ function SwitchedName({
     // A name typed just before, applied as the menu was opened: that one is marked, never the one it replaced.
     // One typed and applied while it waits is newer still, and is waited for too (#1769).
     // One refused and given up since, by Escape, is no name any more.
-    if (sent.current?.refused && field()?.getAttribute('aria-invalid') !== 'true') sent.current = null;
-    let before = sent.current;
+    if (now.sent?.refused && field()?.getAttribute('aria-invalid') !== 'true') now.sent = null;
+    let before = now.sent;
+    let waited = before !== null && !before.answered;
     let answered = await before?.answer.catch((): TextAnswer => 'refused');
-    while (before !== sent.current) {
-      before = sent.current;
+    while (before !== now.sent) {
+      before = now.sent;
+      waited = true;
       answered = await before?.answer.catch((): TextAnswer => 'refused');
     }
     if (answered !== undefined && typeof answered !== 'string') return;
+    // Refused, or not answered, while it was waited for: the name asked to be marked was never made (#1812).
+    if (answered === 'refused' && before?.made === null && waited) return;
     if (answered === 'refused' && before?.made === null && field()?.getAttribute('aria-invalid') === 'true') return;
-    const now = shownNow.current;
-    const last = applied.current;
-    const text = last && (now.revision ?? 0) < last.made ? last.text : (now.name ?? '');
+    const { applied: last, shown: read } = now;
+    const text = last && (read.revision ?? 0) < last.made ? last.text : (read.name ?? '');
     const answer = await onCommit(text, language, (revision) => (made = revision));
     if (answer !== 'applied' || made === null) return;
     setSaid({ made, text: t('nameMarked', { language: languageName(language, ui) }) });

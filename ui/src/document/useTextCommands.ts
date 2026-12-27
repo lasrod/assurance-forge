@@ -1,6 +1,6 @@
 // The marks and the texts of an element, a module and a pattern.
 import { useCallback } from 'react';
-import type { Core, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/Core';
+import type { Core, EditResult, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/Core';
 import type { DocumentState, EditShown, Promotion } from './documentState';
 import type { Edits } from './edits';
 
@@ -240,7 +240,8 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
    * waits for, and made once the key is known; with none (the add
    * refused), its text is added instead, its key given to `made`. A
    * removal's key may be on its way too (#1769); with none, it changes
-   * nothing, nor does a text emptied.
+   * nothing, nor does a text emptied. `onMade` hears the revision an
+   * applied change made.
    */
   const furtherDescription = useCallback(
     (
@@ -251,6 +252,7 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
         | { kind: 'remove'; key: string | Promise<string | null>; place: number },
       about: NodeKind | null,
       onShown: EditShown,
+      onMade?: (revision: number) => void,
     ) => {
       const said: DocumentState = {
         kind: 'furtherDescription',
@@ -263,17 +265,22 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
         if (key !== undefined) made?.(key);
         return result;
       };
+      const run = async (on: Core): Promise<EditResult> => {
+        if (change.kind === 'add') return added(on, change.text, change.language, change.made);
+        const key = await change.key;
+        if (key === null) {
+          if (change.kind === 'remove' || change.text.trim() === '') return { result: 'unchanged' };
+          if (said.kind === 'furtherDescription') said.action = 'added';
+          return added(on, change.text, change.language, change.made);
+        }
+        if (change.kind === 'remove') return on.removeDescription(id, key);
+        return on.setDescriptionText(id, key, change.text, change.language);
+      };
       return edit(
         async (on) => {
-          if (change.kind === 'add') return added(on, change.text, change.language, change.made);
-          const key = await change.key;
-          if (key === null) {
-            if (change.kind === 'remove' || change.text.trim() === '') return { result: 'unchanged' };
-            if (said.kind === 'furtherDescription') said.action = 'added';
-            return added(on, change.text, change.language, change.made);
-          }
-          if (change.kind === 'remove') return on.removeDescription(id, key);
-          return on.setDescriptionText(id, key, change.text, change.language);
+          const result = await run(on);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
         },
         'mark',
         id,

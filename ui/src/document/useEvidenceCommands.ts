@@ -162,7 +162,8 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
   /**
    * The report `artifact`, which `evidence` cites, covers `cover.key` at
    * `cover.version`, or with null no longer covers it (W106, #1489): one undo
-   * step. `said` is said by `publish`, as `stopCiting`'s is.
+   * step. `said` is said by `publish`, as `stopCiting`'s is. `onMade` hears
+   * the revision an applied edit made.
    */
   const setCovers = useCallback(
     async (
@@ -171,6 +172,7 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
       cover: { key: string; name: string | null; language: string | null; version: string | null },
       onShown: EditShown,
       said: CoversSaid,
+      onMade?: (revision: number) => void,
     ): Promise<CoversAnswer> => {
       let code: string | null = null;
       let made: number | null = null;
@@ -178,7 +180,10 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
         async (on) => {
           const result = await on.setCovers(artifact, cover.key, cover.name, cover.language, cover.version);
           if (result.result === 'refused') code = result.code;
-          if (result.result === 'applied') made = result.revision;
+          if (result.result === 'applied') {
+            made = result.revision;
+            onMade?.(result.revision);
+          }
           return result;
         },
         'mark',

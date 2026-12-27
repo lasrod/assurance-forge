@@ -36,11 +36,12 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * was refused: it is sent at once, among the edits a save waits for, and
  * made once the key is known; with none, its text is added instead, its
  * key given to `made`. A removal's key may be that answer too: with none,
- * and for a text emptied, nothing is made.
+ * and for a text emptied, nothing is made. `onMade` hears the revision an
+ * applied text made, for its field (`TextProperty`).
  */
 export interface FurtherDescriptionEdits {
-  add: (id: string, about: NodeKind, text: string, language: string, place: number, made: (key: string) => void) => Promise<TextOutcome>;
-  set: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number, text: string, language: string, made?: (key: string) => void) => Promise<TextOutcome>;
+  add: (id: string, about: NodeKind, text: string, language: string, place: number, made: (key: string) => void, onMade?: (revision: number) => void) => Promise<TextOutcome>;
+  set: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number, text: string, language: string, made?: (key: string) => void, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   remove: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number) => Promise<TextOutcome>;
 }
 
@@ -112,7 +113,7 @@ export function FurtherDescriptions({
   // another field of the set applied before it is answered writes that
   // description's language, not another description. `texts` are the
   // languages sent a text: with the last of them emptied it is gone.
-  const adding = useRef<{ key: Promise<string | null>; texts: Set<string> } | null>(null);
+  const adding = useRef<{ key: Promise<string | null>; texts: Set<string>; made?: number } | null>(null);
   // The key of the description the set's own add made, as the add answers.
   const [madeKey, setMadeKey] = useState<string | null>(null);
   // Each description a set's own add made here, by what names it, keyed as
@@ -129,6 +130,14 @@ export function FurtherDescriptions({
     setMadeKey(null);
     adding.current = null;
   }, [made, newKey]);
+  // Its add taken back before it was shown: the next text is an add again (#1812).
+  const heldKeys = keys.join(' ');
+  useEffect(() => {
+    const by = adding.current;
+    if (!pending || madeKey === null || by?.made === undefined || revision < by.made || heldKeys.split(' ').includes(madeKey)) return;
+    adding.current = null;
+    setMadeKey(null);
+  }, [pending, madeKey, revision, heldKeys]);
   useLayoutEffect(() => {
     if (focusAfter === null || focusAfter.count !== count) return;
     // Not while the person types elsewhere by now (#1769).
@@ -253,7 +262,7 @@ export function FurtherDescriptions({
                 of={revision}
                 holds={`${details.id} description ${own}`}
                 waiting={behind}
-                onCommit={(text, language) => edits.set(details.id, details.kind, keyOf(at), index + 1, text, language)}
+                onCommit={(text, language, onMade) => edits.set(details.id, details.kind, keyOf(at), index + 1, text, language, undefined, onMade)}
                 hint={hint}
                 help={at === 0 ? help : undefined}
                 multiline
@@ -277,17 +286,22 @@ export function FurtherDescriptions({
               of={revision}
               holds={`${details.id} description ${newKey}`}
               waiting={behind}
-              onCommit={(text, language) => {
+              onCommit={(text, language, onMade) => {
                 const sent = adding.current;
                 if (text.trim() === '') {
                   if (!sent) return Promise.resolve('unchanged');
                   without(sent, language);
-                  return edits.set(details.id, details.kind, sent.key, place, '', language);
+                  return edits.set(details.id, details.kind, sent.key, place, '', language, undefined, onMade);
                 }
                 const set = newKey;
                 // Not once the set has left what it makes, emptied: that goes.
                 const madeBy = (by: typeof adding.current) => (key: string) => {
                   if (current.current === set && adding.current === by) setMadeKey(key);
+                };
+                // The first revision the set's texts made is the one its description came with.
+                const heard = (by: NonNullable<typeof adding.current>) => (revision: number) => {
+                  by.made ??= revision;
+                  onMade?.(revision);
                 };
                 // The description the add makes, named by the key it answers
                 // with: set there once it is made, sent now, so a save waits
@@ -303,7 +317,7 @@ export function FurtherDescriptions({
                   const change = edits.set(details.id, details.kind, before, place, text, language, (of) => {
                     tell(of);
                     madeBy(sent)(of);
-                  });
+                  }, heard(sent));
                   const over = (outcome?: TextAnswer) => {
                     void before.then(tell);
                     if (first && outcome !== 'applied' && outcome !== 'unchanged') without(sent, language);
@@ -319,7 +333,7 @@ export function FurtherDescriptions({
                 const add = edits.add(details.id, details.kind, text, language, place, (of) => {
                   tell(of);
                   madeBy(mine)(of);
-                });
+                }, heard(mine));
                 // Refused, the set stays the user's, its add not on its way.
                 void add.then(
                   () => tell(null),

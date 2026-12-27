@@ -1124,6 +1124,78 @@ describe('a text taken back before it was shown (#1769)', () => {
       await leave(field);
       expect(sent).toEqual(['New', 'Newer']);
     });
+
+    it(`goes from the field as it is undone, and typed again before its answer is sent (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, sent, draw, answer } = await sending(multiline);
+      await draw(3);
+      expect(field.value).toBe('Old');
+      await type(field, 'New');
+      await leave(field);
+      expect(sent).toEqual(['New', 'New']);
+      await answer('applied');
+      expect(field.value).toBe('New');
+    });
+
+    it(`stays, applied, as an older answer is shown after it (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, sent, draw, answer } = await sending(multiline, 5);
+      await answer('applied');
+      await draw(4);
+      expect(field.value).toBe('New');
+      await type(field, 'Newer');
+      await escape(field);
+      expect(field.value).toBe('New');
+      await leave(field);
+      expect(sent).toEqual(['New']);
+      // Shown, and then taken back, it is followed.
+      await draw(5, 'New');
+      await draw(6);
+      expect(field.value).toBe('Old');
+      // Older with another text too.
+      await type(field, 'New');
+      await leave(field);
+      await answer('applied');
+      expect(field.value).toBe('New');
+    });
+
+    it(`and drawn anew over the older answer, is there still (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { draw, answer } = await sending(multiline, 5);
+      await answer('applied');
+      await draw(4, 'Old', 'again');
+      expect((host.querySelector('[data-testid="field"]') as HTMLInputElement).value).toBe('New');
+    });
+  }
+
+  /** Sends "New" at revision 1, whose edit makes `made`, and leaves its answer to the test. */
+  async function sending(multiline: boolean, made = 2) {
+    let answer: (outcome: TextOutcome) => void = () => {};
+    const sent: string[] = [];
+    const draw = (of: number, value = 'Old', key = 'one') =>
+      act(async () =>
+        root.render(
+          <div {...{ [FIELDS_OF]: 'G1' }}>
+            <TextProperty
+              key={key}
+              label="Statement"
+              value={value}
+              of={of}
+              onCommit={(text, _takes, onMade) => {
+                sent.push(text);
+                onMade(sent.length === 1 ? made : made + 5);
+                return new Promise((resolve) => (answer = resolve));
+              }}
+              hint=""
+              multiline={multiline}
+              data-testid="field"
+            />
+          </div>,
+        ),
+      );
+    await draw(1);
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement | HTMLTextAreaElement;
+    act(() => field.focus());
+    await type(field, 'New');
+    await press(field, 'Enter');
+    return { field, sent, draw, answer: (outcome: TextOutcome) => act(async () => answer(outcome)) };
   }
 });
 
