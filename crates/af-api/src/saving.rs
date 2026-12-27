@@ -108,15 +108,25 @@ pub(crate) fn reserve_named(open: &mut Open) {
 /// the review names is reserved, in the case and in a proposal open beside
 /// it, so that no element the application numbers is given one (#1094):
 /// on each revision, so after a recording, an undo or a redo, and when a
-/// report is opened or a recovery copy restored.
+/// report is opened or a recovery copy restored. A finding removed comes back
+/// with its counter goal, and a challenge open again takes its pass's mark
+/// (#1854).
 pub(crate) fn retake(open: &mut Open) {
     reserve_named(open);
+    let Ok(catalogue) = af_sccg::built_in() else {
+        return;
+    };
     let session = &open.session;
+    let case = af_review::Case {
+        document: session.document(),
+        view: &open.view,
+        catalogue,
+    };
     let origin = |id: &str| match session.maker(id) {
         Some((revision, restored)) => af_review::Origin::Made { revision, restored },
         None => af_review::Origin::File,
     };
-    if open.review.retake(&open.view, origin) {
+    if open.review.retake(case, origin) {
         open.problems = None;
         open.sessions.as_filed(&open.review);
     }

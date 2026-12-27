@@ -1557,3 +1557,211 @@ fn issue_1817_a_goal_of_the_file_never_becomes_it_as_the_history_lets_go() {
     }
     assert_eq!(finding(&core, &id).status, FindingStatus::Open);
 }
+
+/// #1854: a finding removed once its counter goal was gone comes back with
+/// it, by Redo or by the Undo of a removal by hand, as it was removed: the
+/// case never holds a counter goal no finding explains.
+#[test]
+fn issue_1854_a_counter_goal_brought_back_brings_its_removed_finding() {
+    for refuted in [false, true] {
+        for by_hand in [false, true] {
+            let mut core = opened();
+            let first = filed(&mut core, "G4", "Not when wet.", Doubt::Rebutting);
+            let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+            let last = filed(&mut core, "G2", "Nor when cold.", Doubt::Rebutting);
+            let revision = core.revision();
+            let recorded = if refuted {
+                core.record_refutation(&id, None, None, Some("It is tested."), AT, revision)
+            } else {
+                core.record_challenge(&id, None, None, None, AT, revision)
+            };
+            let RecordResult::Recorded { counter_goal, .. } = recorded else {
+                panic!("{recorded:?}");
+            };
+            let before = finding(&core, &id);
+            if by_hand {
+                applied(&core.remove(&counter_goal, core.revision()));
+            } else {
+                applied(&core.undo());
+            }
+            assert!(done(core.remove_finding(&id)).is_ok());
+            let ids = |core: &Core| -> Vec<String> {
+                let Some(review) = core.review() else {
+                    panic!("no review");
+                };
+                review.findings.into_iter().map(|each| each.id).collect()
+            };
+            assert_eq!(ids(&core), [first.clone(), last.clone()]);
+            let at = review_now(&core);
+            if by_hand {
+                applied(&core.undo());
+            } else {
+                applied(&core.redo());
+            }
+            assert!(core.element(&counter_goal).is_some(), "setup");
+            assert_eq!(ids(&core), [first, id.clone(), last]);
+            assert_eq!(finding(&core, &id), before);
+            assert!(review_now(&core) > at, "the review changed");
+            assert_eq!(
+                done(core.remove_finding(&id)),
+                Err(("AF-REVIEW-051".to_owned(), vec![id.clone(), counter_goal]))
+            );
+        }
+    }
+}
+
+/// #1854: a finding removed is not brought back by another node.
+#[test]
+fn issue_1854_a_removed_finding_stays_removed_while_its_counter_goal_is_gone() {
+    let mut core = opened();
+    let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+    let other = filed(&mut core, "G2", "Nor when cold.", Doubt::Rebutting);
+    let revision = core.revision();
+    let recorded = core.record_challenge(&id, None, None, None, AT, revision);
+    assert!(matches!(recorded, RecordResult::Recorded { .. }));
+    applied(&core.undo());
+    assert!(done(core.remove_finding(&id)).is_ok());
+    // Recorded in its place, a counter goal that may be given the same id.
+    let revision = core.revision();
+    let recorded = core.record_challenge(&other, None, None, None, AT, revision);
+    assert!(matches!(recorded, RecordResult::Recorded { .. }));
+    let Some(review) = core.review() else {
+        panic!("no review");
+    };
+    assert_eq!(review.findings.len(), 1);
+    assert_eq!(review.findings[0].id, other);
+}
+
+/// #1854, PK7: a challenge open again as its counter goal goes takes the
+/// mark of the pass it is in, which the edit answers; the node's other marks
+/// stay, that it was challenged with nothing found (FI14) among them, and
+/// Redo gives nothing back.
+#[test]
+fn issue_1854_a_challenge_open_again_takes_the_mark_of_its_pass() {
+    for by_hand in [false, true] {
+        let mut core = opened();
+        let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+        let Some(pass) = finding(&core, &id).pass else {
+            panic!("a pass");
+        };
+        let revision = core.revision();
+        let recorded = core.record_challenge(&id, None, None, None, AT, revision);
+        let RecordResult::Recorded { counter_goal, .. } = recorded else {
+            panic!("{recorded:?}");
+        };
+        let other = if pass == "wording" {
+            "structure"
+        } else {
+            "wording"
+        };
+        for each in [pass.as_str(), other] {
+            assert!(done(core.mark_nothing_found("G2", Some(each), None, AT + 1.0)).is_ok());
+        }
+        assert!(done(core.mark_challenged("G2", None, AT + 1.0)).is_ok());
+        let marks = |core: &Core| -> Vec<Option<String>> {
+            let Some(review) = core.review() else {
+                panic!("no review");
+            };
+            assert_eq!(review.challenged.as_ref().map(Vec::len), Some(1), "FI14");
+            review.marks.into_iter().map(|mark| mark.pass).collect()
+        };
+        assert_eq!(marks(&core).len(), 2);
+        let at = review_now(&core);
+        let gone = if by_hand {
+            core.remove(&counter_goal, core.revision())
+        } else {
+            core.undo()
+        };
+        let EditResult::Applied { unmarked, .. } = gone else {
+            panic!("{gone:?}");
+        };
+        assert_eq!(unmarked.len(), 1);
+        assert_eq!(
+            (unmarked[0].node.as_str(), unmarked[0].pass.as_deref()),
+            ("G2", Some(pass.as_str()))
+        );
+        assert_eq!(marks(&core), [Some(other.to_owned())]);
+        assert!(review_now(&core) > at, "the review changed");
+        let back = if by_hand { core.undo() } else { core.redo() };
+        assert!(
+            matches!(&back, EditResult::Applied { unmarked, .. } if unmarked.is_empty()),
+            "{back:?}"
+        );
+        assert_eq!(marks(&core), [Some(other.to_owned())]);
+    }
+}
+
+/// #1854: a finding opened again before it was removed comes back open, and
+/// takes the mark its pass was given meanwhile.
+#[test]
+fn issue_1854_a_finding_brought_back_open_takes_the_mark_of_its_pass() {
+    let mut core = opened();
+    let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+    let Some(pass) = finding(&core, &id).pass else {
+        panic!("a pass");
+    };
+    let revision = core.revision();
+    let recorded = core.record_challenge(&id, None, None, None, AT, revision);
+    assert!(matches!(recorded, RecordResult::Recorded { .. }));
+    applied(&core.undo());
+    assert!(done(core.reopen_finding(&id)).is_ok());
+    assert!(done(core.remove_finding(&id)).is_ok());
+    assert!(done(core.mark_nothing_found("G2", Some(&pass), None, AT + 1.0)).is_ok());
+    let back = core.redo();
+    assert!(
+        matches!(&back, EditResult::Applied { unmarked, .. } if unmarked.len() == 1),
+        "{back:?}"
+    );
+    assert!(matches!(finding(&core, &id).status, FindingStatus::Open));
+}
+
+/// #1854: so does a finding a report of an earlier opening recorded, opened
+/// again or resolved otherwise before it was removed.
+#[test]
+fn issue_1854_a_finding_recorded_in_an_earlier_opening_comes_back_too() {
+    for ending in [None, Some(ChallengeEnding::Fixed)] {
+        let mut core = opened();
+        let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+        let revision = core.revision();
+        let recorded = core.record_challenge(&id, None, None, None, AT, revision);
+        let RecordResult::Recorded { counter_goal, .. } = recorded else {
+            panic!("{recorded:?}");
+        };
+        let mut core = saved_and_opened(&mut core);
+        applied(&core.remove(&counter_goal, core.revision()));
+        match ending {
+            None => assert!(done(core.reopen_finding(&id)).is_ok()),
+            Some(ending) => {
+                let resolved = core.resolve_challenge(&id, None, ending, None, None, AT + 6.0);
+                assert!(done(resolved).is_ok());
+            }
+        }
+        assert!(done(core.remove_finding(&id)).is_ok());
+        applied(&core.undo());
+        assert!(core.element(&counter_goal).is_some(), "setup");
+        assert_eq!(finding(&core, &id).id, id);
+    }
+}
+
+/// #1854: the challenged element removed with its counter goal keeps its
+/// marks, as Undo brings both back.
+#[test]
+fn issue_1854_an_element_removed_with_its_counter_goal_keeps_its_mark() {
+    let mut core = opened();
+    let id = filed(&mut core, "Sn1", "The test was dry.", Doubt::Undermining);
+    let pass = finding(&core, &id).pass;
+    let revision = core.revision();
+    let recorded = core.record_challenge(&id, None, None, None, AT, revision);
+    let RecordResult::Recorded { counter_goal, .. } = recorded else {
+        panic!("{recorded:?}");
+    };
+    assert!(done(core.mark_nothing_found("Sn1", pass.as_deref(), None, AT + 1.0)).is_ok());
+    let removed = core.remove("Sn1", core.revision());
+    assert!(
+        matches!(&removed, EditResult::Applied { unmarked, .. } if unmarked.is_empty()),
+        "{removed:?}"
+    );
+    assert!(core.element(&counter_goal).is_none(), "setup");
+    applied(&core.undo());
+    assert_eq!(core.review().map(|review| review.marks.len()), Some(1));
+}

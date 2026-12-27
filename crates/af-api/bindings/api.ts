@@ -3266,7 +3266,13 @@ element: string | null,
 /**
  * The SACM ids the command created, changed and deleted.
  */
-created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
+created: Array<string>, changed: Array<string>, deleted: Array<string>, 
+/**
+ * The marks of passes that found nothing the change took away (PK7,
+ * #1854): a counter goal gone, as by Undo, opens its challenge
+ * again. Absent for none.
+ */
+unmarked?: Array<Unmarked>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
 
 export type History = { revision: number, 
 /**

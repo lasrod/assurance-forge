@@ -1,6 +1,7 @@
 //! What an edit answers, and what Undo and Redo would take back.
 
 use crate::contract::patterns::PatternFile;
+use crate::contract::review::Unmarked;
 use serde::Serialize;
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
@@ -22,6 +23,12 @@ pub enum EditResult {
         created: Vec<String>,
         changed: Vec<String>,
         deleted: Vec<String>,
+        /// The marks of passes that found nothing the change took away (PK7,
+        /// #1854): a counter goal gone, as by Undo, opens its challenge
+        /// again. Absent for none.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Unmarked>>"))]
+        unmarked: Vec<Unmarked>,
     },
     /// Nothing changed. `code` is an `AF-EDIT-*` code: why the add cannot be
     /// made, nothing is open (`AF-EDIT-007`), there is nothing to undo or

@@ -406,7 +406,29 @@ impl Core {
                 let _ = open.review.rebase(open.session.document(), &language);
             }
         }
+        let marked = self
+            .open
+            .as_ref()
+            .map_or_else(Vec::new, |open| open.review.marks().to_vec());
         self.derive();
+        // The marks a challenge open again took (#1854).
+        let left = self
+            .open
+            .as_ref()
+            .map_or(&[][..], |open| open.review.marks());
+        let unmarked = marked
+            .into_iter()
+            .filter(|was| {
+                !left
+                    .iter()
+                    .any(|mark| mark.node == was.node && mark.pass == was.pass)
+            })
+            .map(|mark| contract::Unmarked {
+                node: mark.node,
+                pass: mark.pass,
+                challenge: None,
+            })
+            .collect();
         // An identifier the user changed in the proposal is the one its
         // renamed element has now (AU3).
         if let Some(open) = self.open.as_mut()
@@ -420,6 +442,7 @@ impl Core {
             created: record.created.clone(),
             changed: record.changed.clone(),
             deleted: record.deleted.clone(),
+            unmarked,
         }
     }
 
