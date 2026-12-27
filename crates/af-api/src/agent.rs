@@ -3180,6 +3180,11 @@ impl Core {
                     && let Value::Object(fields) = &mut whole
                 {
                     fields.retain(|name, _| PASSES_ONLY.contains(&name.as_str()));
+                    // The scheduler reads pass names alone. Each actual
+                    // reviewer receives the rationales with the packages.
+                    if let Some(Value::Object(profile)) = fields.get_mut("profile") {
+                        profile.remove("data_rationale");
+                    }
                 }
                 Ok(Answer::Packet(Packet {
                     packet_ref: serde_json::to_string(&reference).unwrap_or_default(),

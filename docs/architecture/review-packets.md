@@ -30,7 +30,7 @@ The reviewer receives the catalogue's profile rationales and result instruction.
 A packet whose selected element is unavailable reports `not_performed` with a
 reason and no passes. For each performed review the first successful MCP filing
 records the state of every required and optional profile package, including
-positive omission counts for partial data. The review and its Markdown export
+positive omission counts for partial data. The Checked view and the Markdown export
 show the supplied data separately from individual assessments.
 
 Each filing checks the packet reference against the profile packages rebuilt
@@ -44,7 +44,7 @@ that way.
 |---|---|
 | AF-REVIEW-019 | Retired: `INHERITED_CONTEXT` walks every path (PK5); no longer sent |
 | AF-REVIEW-020 | Not implemented: the case has no carrier for the package (PK2) |
-| AF-REVIEW-021 | No packet: the node has no profile (V14); for an away element, the element it repeats follows, reviewed in its own module (modular plan, M6) |
+| AF-REVIEW-021 | No packet: the node has no profile (V14); for a resolved away element, the element it repeats follows, reviewed in its own module (modular plan, M6) |
 | AF-REVIEW-022 | Nothing found refused: the pass has an open finding on the node (PK7) |
 | AF-REVIEW-023 | No such mark (PK7) |
 | AF-REVIEW-024 | Filed from a packet: the finding's node is not the packet's (PK9) |

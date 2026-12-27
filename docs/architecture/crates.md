@@ -150,7 +150,7 @@ Built:
 
 ## af-sccg
 
-The Safety Case Core Guidelines catalogue, SCCG 0.12.2 (contract 4.0.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
+The Safety Case Core Guidelines catalogue, SCCG 0.14.0 (contract 5.0.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
 
 Built:
 
@@ -159,6 +159,8 @@ Built:
 - SCCG's pre-checks, as candidates (`prechecks`, V15 to V19, G4; EV.10's `check-evidence-restated`, V36, #1397, L3), EV.1's evidence trace following an away goal to the goal it cites (V16; modular plan M5), and leaving out a goal to be supported by contract as an undeveloped one (M9)
 - the data packages whole, their fields and meanings, the availability states and the profiles' `when_absent`, each checked, and what evidence cites (`cited`) for a review packet (milestone 4, step 3, PK2)
 - contract 4.0.0 (#1397, L1): the `partial` state, `when_partial`, `value_types`, `item_types`, `review_result`, and each package's `field_types` and `max_items`, each checked, and the pre-checks it runs named (`prechecks::IMPLEMENTED`, all six of SCCG 0.12.0's since L3)
+
+- contract 5.0.0 (#1788) checks which supporting packages belong to a profile and supplies the profile's rationales for the review
 
 ## af-review
 
@@ -170,6 +172,7 @@ Built:
 - held by `af-api` beside the open document, kept in the recovery copy (FI6, FI12)
 - proposals: started, recorded, closed, opened, accepted, rejected, removed, made again, current or stale, kept in a review read back (step 2, PP1 to PP7)
 - the packet, the marks and their states, the checks of a finding filed from a packet (step 3, PK1 to PK5, PK7, PK9)
+- SCCG 0.14.0 evidence routes, supported claims, inherited challenge context and package availability across passes ([review packets](review-packets.md), #1788)
 - every package of every packet of every node of the samples and of SCCG's conformance cases matching SCCG's published payload schema (D6, #1397 L2b)
 - the review report written and read strictly, its format and every command's shape held by fixtures, a proposal checked against the case by the digest of the one it was made on (`report`, step 4, RR1 to RR5)
 - the client that filed a finding, mark or proposal, and the report's version 2 (milestone 5, step 1, MF8), one with no name stamped as `UNNAMED_CLIENT` (#965)

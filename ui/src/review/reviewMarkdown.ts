@@ -222,7 +222,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (snapshot.notPerformed) lines.push(`${t('mdNotPerformed')} · ${plain(snapshot.notPerformed)}`, '');
     for (const item of snapshot.packages) {
       const omitted = Object.entries(item.omitted).map(([field, count]) => `${plain(field)} × ${count}`);
-      lines.push(`- ${plain(item.id)} · ${plain(item.state)}${omitted.length ? ` (${omitted.join(', ')})` : ''}`);
+      lines.push(`- ${plain(item.id)} · ${plain(item.state)}${omitted.length ? ` (${omitted.join(t('listSeparator'))})` : ''}`);
     }
     lines.push('');
   }

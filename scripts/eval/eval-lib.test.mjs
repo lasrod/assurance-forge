@@ -524,6 +524,14 @@ test('a node is planned with the passes its packet gives, and only a node with n
   await assert.rejects(planNodes({ path: 'c', wanted: ['X9'], rows, packet: packetOf({}) }), /c has no node X9/);
 });
 
+test('an unavailable selection schedules no reviewer and keeps the reason', async () => {
+  const reason = 'SELECTED_CLAIM (withheld)';
+  const plan = (passes) => planNodes({ path: 'c', wanted: ['G1'], rows,
+    packet: packetOf({ g1: { packet: { status: 'not_performed', reason, passes } } }) });
+  assert.deepEqual(await plan([]), { nodes: [], skipped: [{ identifier: 'G1', why: 'not_performed', reason }] });
+  await assert.rejects(plan([{ id: null, guideline_ids: ['CL.1'] }]), /invalid not_performed/);
+});
+
 // A packet with no passes (#1415, fifth review): refused, never planned as
 // "the one pass".
 test('a packet without passes, or a pass without guidelines, is refused, never planned with a default', async () => {

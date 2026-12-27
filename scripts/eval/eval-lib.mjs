@@ -536,7 +536,7 @@ export function planFailures(plans, { change = null } = {}) {
 // (`packet(sacmId)` answers review_packet with passes_only). Fails closed:
 // a packet without a non-empty `passes` array, a pass without its
 // guidelines, or an id-less pass beside others is refused, never planned as
-// a default. A node is skipped only on a refusal in NO_PACKET_CODES.
+// a default. Skip explicit non-performance and refusals in NO_PACKET_CODES.
 export async function planNodes({ path, wanted, rows, packet }) {
   const byIdentifier = new Map();
   for (const row of rows) {
@@ -558,6 +558,14 @@ export async function planNodes({ path, wanted, rows, packet }) {
       continue;
     }
     const passes = answer?.packet?.passes;
+    if (answer?.packet?.status === 'not_performed') {
+      const { reason } = answer.packet;
+      if (typeof reason !== 'string' || !reason.trim() || !Array.isArray(passes) || passes.length) {
+        throw new Error(`${path} ${identifier}: invalid not_performed packet`);
+      }
+      skipped.push({ identifier, why: 'not_performed', reason });
+      continue;
+    }
     if (!Array.isArray(passes) || passes.length === 0) throw new Error(`${path} ${identifier}: the packet has no passes`);
     // The profile the node is reviewed under, as af-mcp names it: what the
     // two catalogues are compared by.

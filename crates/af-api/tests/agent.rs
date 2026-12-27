@@ -1820,6 +1820,11 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
             "schema_version"
         ]
     );
+    assert!(passes.packet["profile"].get("data_rationale").is_none());
+    assert_eq!(
+        whole.packet["profile"]["data_rationale"],
+        serde_json::json!(profile.data_rationale)
+    );
     assert_eq!(passes.packet["passes"], whole.packet["passes"]);
     assert_eq!(
         passes.packet["review_result"],
