@@ -2002,6 +2002,56 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 /// contract module's (decided by the user on 6 December 2026, with the
 /// contracts plan's K2).
 pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v str> {
+    let contract = document.get(module).is_some_and(is_contract_module);
+    let own_interfaces = crate::interfaces::package_interfaces(document, module);
+    let goals = goals_in(document, view, module);
+    if !contract && !own_interfaces.is_empty() {
+        let published: HashSet<String> = own_interfaces
+            .iter()
+            .flat_map(|interface| crate::interfaces::publishes(document, interface.as_str()))
+            .collect();
+        return goals
+            .into_iter()
+            .filter(|node| published.contains(&node.id) || marked_public(document, node, module))
+            .map(|node| node.id.as_str())
+            .collect();
+    }
+    if !contract && crate::interfaces::Interfaced::of(document).covers(document, module) {
+        return goals
+            .into_iter()
+            .filter(|node| node.public)
+            .map(|node| node.id.as_str())
+            .collect();
+    }
+    let supported: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.kind == EdgeKind::SupportedBy
+                && crate::wellformed::within(document, &edge.from, module)
+        })
+        .map(|edge| edge.to.as_str())
+        .collect();
+    goals
+        .into_iter()
+        .filter(|node| !supported.contains(node.id.as_str()))
+        .map(|node| node.id.as_str())
+        .collect()
+}
+
+/// GF-1: whether a GSN Metamodel file marks the goal `node` of `module`
+/// itself public in it, by `isPublic`.
+pub(crate) fn marked_public(document: &Document, node: &Node, module: &str) -> bool {
+    node.module.as_deref() == Some(module)
+        && document
+            .get(node.id.as_str())
+            .is_some_and(|goal| crate::metamodel::attributes(goal).public)
+}
+
+/// The goals a module reference naming `module` may stand for, in the
+/// view's order: each Goal held in it at any depth that is no counter goal,
+/// nor of a contract module held in it.
+pub(crate) fn goals_in<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v Node> {
     // Held in it at any depth, but not in a contract module inside it, which
     // is a module of its own (R30), named by a contract reference.
     let held = |id: &str| crate::wellformed::within(document, id, module);
@@ -2016,47 +2066,14 @@ pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -
         .filter(|edge| edge.kind == EdgeKind::Challenge)
         .map(|edge| edge.from.as_str())
         .collect();
-    let goals = view.nodes.iter().filter(|node| {
-        node.kind == NodeKind::Goal
-            && !counter.contains(node.id.as_str())
-            && own(node)
-            && held(&node.id)
-    });
-    let contract = document.get(module).is_some_and(is_contract_module);
-    let own_interfaces = crate::interfaces::package_interfaces(document, module);
-    if !contract && !own_interfaces.is_empty() {
-        let published: HashSet<String> = own_interfaces
-            .iter()
-            .flat_map(|interface| crate::interfaces::publishes(document, interface.as_str()))
-            .collect();
-        // GF-1: a GSN Metamodel file marks a goal public in its module by
-        // `isPublic`.
-        let marked = |node: &Node| {
-            node.module.as_deref() == Some(module)
-                && document
-                    .get(node.id.as_str())
-                    .is_some_and(|goal| crate::metamodel::attributes(goal).public)
-        };
-        return goals
-            .filter(|node| published.contains(&node.id) || marked(node))
-            .map(|node| node.id.as_str())
-            .collect();
-    }
-    if !contract && crate::interfaces::Interfaced::of(document).covers(document, module) {
-        return goals
-            .filter(|node| node.public)
-            .map(|node| node.id.as_str())
-            .collect();
-    }
-    let supported: HashSet<&str> = view
-        .edges
+    view.nodes
         .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy && held(&edge.from))
-        .map(|edge| edge.to.as_str())
-        .collect();
-    goals
-        .filter(|node| !supported.contains(node.id.as_str()))
-        .map(|node| node.id.as_str())
+        .filter(|node| {
+            node.kind == NodeKind::Goal
+                && !counter.contains(node.id.as_str())
+                && own(node)
+                && held(&node.id)
+        })
         .collect()
 }
 

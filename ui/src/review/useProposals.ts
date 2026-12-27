@@ -125,10 +125,14 @@ export function useProposals({
     const underway = decisions.current;
     if (ids.some((id) => underway.has(id))) return Promise.resolve(none);
     for (const id of ids) underway.add(id);
-    return run().finally(() => {
+    const running = run().finally(() => {
       for (const id of ids) underway.delete(id);
     });
+    decideRun.current = Promise.allSettled([decideRun.current, running]).then(() => undefined);
+    return running;
   };
+  /** The decisions on their way, all of them (#1803): another proposal is previewed only once they are answered, as one may close the one shown first. */
+  const decideRun = useRef<Promise<unknown> | null>(null);
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
   const starting = useRef<object | null>(null);
   const startProposal = (finding: string | null, node: string | null) => {
@@ -153,14 +157,8 @@ export function useProposals({
    * whether the accept was made, and its case is still the one open.
    */
   const acceptSaying = (ids: readonly string[], said: ProposalAccepted, accept: (on: Core) => Promise<EditResult>, here = sameFile()): Promise<boolean> => {
-    return once(ids, false, () => {
-      const running = accepting(ids, said, accept, here);
-      decideRun.current = running;
-      return running;
-    });
+    return once(ids, false, () => accepting(ids, said, accept, here));
   };
-  /** The accept or the rejection on its way: another proposal is previewed only once it is answered, as it may close the one shown first. */
-  const decideRun = useRef<Promise<unknown> | null>(null);
   const accepting = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>, here: () => Promise<boolean>): Promise<boolean> => {
     if (!(await here())) return false;
     const marked = new Set<string>();
@@ -192,6 +190,15 @@ export function useProposals({
         }
         const read = (id: string) => on.element(id).catch(() => null);
         const before = await Promise.all(nodes.map(read));
+        // What each module reference a first interface may change stands for
+        // now (V16): marks made together may leave it as it was.
+        const goalsOf = async (id: string) => (await read(id))?.reference?.goals.join(' ') ?? null;
+        const stoodFor = new Map<string, string | null>();
+        for (const was of before) {
+          for (const narrowing of [was?.publicNarrowing, ...(was?.publicIn ?? []).flatMap((module) => module.narrowing)]) {
+            for (const { id } of narrowing?.references ?? []) if (!stoodFor.has(id)) stoodFor.set(id, await goalsOf(id));
+          }
+        }
         if (!(await here())) return { result: 'unchanged' };
         const result = await accept(on);
         if (result.result === 'refused') refused = { kind: 'editRefused', code: result.code, about: null };
@@ -213,10 +220,16 @@ export function useProposals({
             reported.set(citer.id, away !== null && (cited === null || !cited.public));
           }
         }
+        const standsAnew = new Set<string>();
+        for (const [id, goals] of stoodFor) {
+          const now = await goalsOf(id);
+          if (now !== null && now !== goals) standsAnew.add(id);
+        }
         if (!(await here())) return result;
         said.modules = sharingChanged(
           nodes.map((_, index) => ({ before: before[index], after: after[index] })),
           (citer) => reported.get(citer.id) ?? false,
+          (reference) => standsAnew.has(reference.id),
           t,
         );
         at = nodes.find((_, index) => before[index]?.public !== after[index]?.public || before[index]?.publicIn.some((module, at) => module.public !== after[index]?.publicIn[at]?.public)) ?? null;
@@ -326,11 +339,7 @@ export function useProposals({
   const rejectProposal = (id: string, note: string, those: readonly string[] = []): Promise<ProposalRejected | null> => {
     const here = asking?.here ?? sameFile();
     setAsking(null);
-    return once([id, ...those], null, () => {
-      const running = rejecting(id, note, those, here);
-      decideRun.current = running;
-      return running;
-    });
+    return once([id, ...those], null, () => rejecting(id, note, those, here));
   };
   /** Rejects `id`, and `those` built on it; answers what was rejected, or null when it was not. */
   const rejecting = async (id: string, note: string, those: readonly string[], here: () => Promise<boolean>): Promise<ProposalRejected | null> => {
@@ -441,9 +450,19 @@ export function useProposals({
     const mine = (previewRuns.current += 1);
     const running = (async () => {
       try {
-        await decideRun.current?.catch(() => undefined);
-        for (let next = previewWanted.current; next !== null && mine === previewRuns.current; next = previewWanted.current) {
+        for (;;) {
+          const decisions = decideRun.current;
+          await decisions;
+          const next = previewWanted.current;
+          if (next === null || mine !== previewRuns.current) break;
           previewWanted.current = null;
+          // Asked before the core is told anything: a decision asked since, the
+          // wait for the others among it, goes first, and this is begun again.
+          const decidedSince = () => {
+            if (decisions === decideRun.current) return false;
+            previewWanted.current ??= next;
+            return true;
+          };
           const { here } = next;
           if (!(await here())) continue;
           const on = core;
@@ -470,6 +489,10 @@ export function useProposals({
           const forget = () => {
             if (wantedNode.current === wanted) wantedNode.current = null;
           };
+          if (decidedSince()) {
+            forget();
+            continue;
+          }
           if (shown !== null) {
             const closed = await proposal(heldTo(here, (each) => each.closeProposal(Date.now())), { kind: 'proposalClosed', id: shown }, followEdit);
             if (closed !== 'applied' || !(await here())) {
@@ -483,6 +506,10 @@ export function useProposals({
             continue;
           }
           if (next.id === null) continue;
+          if (decidedSince()) {
+            forget();
+            continue;
+          }
           // Opened after a decision, what was decided is still said (RT9).
           const { decided } = next;
           const said: DocumentState | undefined = decided ? { kind: 'proposalShown', id: next.id, decided } : undefined;

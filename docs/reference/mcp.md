@@ -2117,7 +2117,7 @@ Tag each text of the case that has no language with `language`, a BCP 47 languag
 
 ### `addAcp`
 
-Add an assurance claim point of `kind` to the line from `from` to `to` of `relationship`; a confidence argument's package is named `packageName`.
+Add an assurance claim point of `kind` to the line from `from` to `to` of `relationship`; a confidence argument's package is named `packageName`. Where another module has that name, it is refused with AF-EDIT-059, but one that ends in the number of an assurance claim point, such as `Confidence ACP1`, gives way to the next free one.
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `from` (string, required): named in the description above.
@@ -2615,7 +2615,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (50)
 
@@ -2672,7 +2672,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-050 | The user has no change file open beside this case, so nothing says what changed. Ask them to open one in Assurance Forge, with Review, Open Change File, and call again. Do not guess what changed. |
 | AF-MCP-051 | Only the Assurance Forge the user has open answers this tool, and none is reached, or this session holds a review of a file that is not saved yet: opening a file with open\_case does not help. Save or finish the review of the file first, if there is one. Then ask the user to open the case in Assurance Forge, or, in a web browser, to give you a pairing code for pair, and call again. |
 
-### AF-REVIEW (75)
+### AF-REVIEW (76)
 
 | Code | Meaning |
 |---|---|
@@ -2694,6 +2694,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-073 | The same guideline was given twice: assess each guideline once. The guideline follows. |
 | AF-REVIEW-074 | No guideline was given to assess. |
 | AF-REVIEW-075 | The proposal was accepted and its change is in the case, or is not known to have been undone: it is not opened again. Its id follows. |
+| AF-REVIEW-076 | The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows. |
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |
@@ -2823,7 +2824,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-005 | The file has no argument package to hold the element. |
 | AF-EDIT-006 | Only a Goal is added at the top level, with no parent. |
 | AF-EDIT-011 | The element named is not one the command acts on: the diagram draws no node or line by that id, or what it names is not of a kind the command takes there, such as a line named as a parent, or a node other than a Strategy for foldStrategy. Name a node (or line) of the kind the command describes, by the id element or argument\_tree gives. |
-| AF-EDIT-015 | Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described); element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it. |
+| AF-EDIT-015 | Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. A repair is refused too when no context line already there can keep the name of the support line it takes away: each has another name, or joins other elements as well. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described); element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it. |
 | AF-EDIT-121 | The line's declaration is not cleared: it is declared asCited, or is a citation, so its declaration is that of the relationship it cites, in another module or case; clearing it here would assert what is only cited. |
 | AF-EDIT-120 | The node is one of several premises (sources) of a relationship that is challenged, so it is not removed, moved out of it or repaired out of it: a challenge of "A and B support C" is not one of "B supports C". Remove or move the challenge first. |
 | AF-EDIT-016 | The element is under more than one element, so there is no single line to move it by. |

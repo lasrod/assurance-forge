@@ -146,13 +146,12 @@ impl Outcome {
     }
 }
 
-/// What made an element of the case as it is, as the session's history
-/// holds it ([`Review::retake`], #1092).
+/// What made an element of the case as it is, as the session knows it
+/// ([`Review::retake`], #1092).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// The state before the oldest change in the history: the file as read,
-    /// or what a change no longer in the history made.
-    Base,
+    /// No change of this opening: the file as read held it.
+    File,
     /// The change that made `revision`; `restored` for the restore of a
     /// recovery copy, which brings its own review.
     Made { revision: u32, restored: bool },
@@ -588,6 +587,16 @@ impl Review {
             named.extend(ids.map(|id| stood_in_for(id).to_owned()));
         }
         named.extend(self.told_of().map(|id| stood_in_for(id).to_owned()));
+        for proposal in &self.proposals {
+            if proposal.status == ProposalStatus::Open {
+                for made in proposal.steps.iter().flat_map(|step| &step.created) {
+                    named.remove(made);
+                }
+            }
+        }
+        // After: one an outdated proposal makes too is the user's report or
+        // the counter goal of a challenge recorded (#1817), and that proposal
+        // gives another when it is made again.
         let counter_goals = self
             .findings
             .iter()
@@ -603,15 +612,6 @@ impl Review {
             .flat_map(Outcome::counter_goals)
             .map(str::to_owned);
         named.extend(counter_goals);
-        for proposal in &self.proposals {
-            if proposal.status == ProposalStatus::Open {
-                for made in proposal.steps.iter().flat_map(|step| &step.created) {
-                    named.remove(made);
-                }
-            }
-        }
-        // After: one an outdated proposal makes too is the user's report, and
-        // that proposal gives another when it is made again.
         let decided = self.decisions.iter().map(|decision| &decision.report);
         let suggested = self.suggestions.iter().map(|each| &each.report);
         let reports = decided.chain(suggested);
@@ -673,18 +673,17 @@ impl Review {
     /// A counter goal is named by its SACM id, and one undone leaves its id
     /// free: libSACM gives it to the next node of its kind, and a case read
     /// again any id removed. `origin` says what made each element of
-    /// `view`, as the session's history holds it; `base` is the revision of
-    /// the state before the oldest change in it. A node is its finding's
-    /// counter goal when the change that recorded it made the node, or the
-    /// node is older than the history and the recording is not later than
-    /// it. A challenge taken is open, as it was shown once its counter goal
+    /// `view` in this opening, undo reaching it still or not (#1817). A node
+    /// is its finding's counter goal when the change that recorded it made
+    /// the node, or the file held it and the finding was not recorded in
+    /// this opening. A challenge taken is open, as it was shown once its counter goal
     /// was gone; a refutation taken stays refuted, recorded in the case no
     /// longer. Not while a proposal is open, whose case is not the one
     /// shown.
     ///
     /// Which of the counter goals recorded stand in `view` is kept too, for
     /// [`Review::recordable`] (#1753).
-    pub fn retake(&mut self, view: &View, base: u32, origin: impl Fn(&str) -> Origin) -> bool {
+    pub fn retake(&mut self, view: &View, origin: impl Fn(&str) -> Origin) -> bool {
         if self.open.is_some() {
             return false;
         }
@@ -697,7 +696,7 @@ impl Review {
                 .get(&(finding.to_owned(), counter_goal.to_owned()))
                 .map(|(revision, _)| revision);
             match origin(counter_goal) {
-                Origin::Base => recorded.is_some_and(|revision| *revision > base),
+                Origin::File => recorded.is_some(),
                 Origin::Made { revision, restored } => {
                     recorded.map_or(!restored, |recorded| *recorded != revision)
                 }
@@ -760,19 +759,24 @@ impl Review {
         changed
     }
 
-    /// Resolves the finding `id` that an accepted proposal answers: a
-    /// challenge as fixed (CR7), any other as [`Review::resolve`] does.
+    /// Resolves the finding `id` that the accepted proposal `proposal`
+    /// answers: a challenge as fixed (CR7), any other as
+    /// [`Review::resolve`] does.
     pub(crate) fn resolve_answered(
         &mut self,
         id: &str,
+        proposal: &str,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
-    ) -> Result<&Finding, Refusal> {
+    ) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         let outcome = self.findings[index].doubt.map(|_| Outcome::Fixed);
-        Ok(self.resolve_at(index, by, note, outcome, at))
+        self.resolve_at(index, by, note, outcome, at);
+        self.resolved_with
+            .insert(id.to_owned(), proposal.to_owned());
+        Ok(())
     }
 
     /// CR4: refused when `node` is a node of the challenge request active,

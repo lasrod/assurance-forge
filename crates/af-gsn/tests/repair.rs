@@ -604,7 +604,7 @@ fn w27_an_element_already_context_of_the_goal_only_loses_the_support_line() {
             element("Claim", "g", ""),
             element("Claim", "a", r#" assertionDeclaration="assumed""#),
             element("AssertedInference", "ia", r#" source="a" target="g""#),
-            element("AssertedContext", "ca", r#" source="a" target="g""#),
+            r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="ca" source="a" target="g"><name content=""/></argumentElement>"#.to_owned(),
         ]
         .concat(),
     );
@@ -612,6 +612,8 @@ fn w27_an_element_already_context_of_the_goal_only_loses_the_support_line() {
     let repaired =
         repair_join(&mut document, &shown, "a", "ia").unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(repaired.relationship, "ca");
+    // The support line's name is kept (W27), by the line that stays (#1771).
+    assert_eq!(name_of(&document, "ca"), "ia");
     assert!(!document.contains("ia"));
     let contexts = document
         .elements()
@@ -656,5 +658,196 @@ fn w28_a_context_line_that_is_not_drawn_as_plain_context_is_not_leaned_on() {
                     && edge.to == "a"),
             "{attributes}: the new context line is drawn"
         );
+    }
+}
+
+/// The relationships that join `a` to `g`, each drawn as context.
+fn joins(document: &Document) -> Vec<String> {
+    view(document, "en")
+        .edges
+        .iter()
+        .filter(|edge| edge.from == "g" && edge.to == "a")
+        .map(|edge| {
+            assert_eq!(edge.kind, EdgeKind::InContextOf, "{}", edge.relationship);
+            edge.relationship.clone()
+        })
+        .collect()
+}
+
+/// The name of the element `id`, or nothing.
+fn name_of(document: &Document, id: &str) -> String {
+    document
+        .get(id)
+        .and_then(|element| element.name())
+        .and_then(|name| name.content())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn w27_two_named_lines_are_not_joined_into_one_unless_the_names_agree() {
+    // Each `(support name, context name)`, and whether the repair is made.
+    for (support, context, made) in [
+        ("Trusted", "Scope", false),
+        ("Trusted", "Trusted", true),
+        ("", "Scope", true),
+    ] {
+        let line = |kind: &str, id: &str, name: &str| {
+            format!(
+                r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}" source="a" target="g"><name content="{name}"/></argumentElement>"#
+            )
+        };
+        let mut document = case(
+            &[
+                element("Claim", "g", ""),
+                element("Claim", "a", r#" assertionDeclaration="assumed""#),
+                line("AssertedInference", "ia", support),
+                line("AssertedContext", "ca", context),
+            ]
+            .concat(),
+        );
+        let before = document.clone();
+        let shown = view(&document, "en");
+        let offered = repairable(&document, &shown, "a", "ia");
+        let result = repair_join(&mut document, &shown, "a", "ia");
+        if made {
+            assert_eq!(offered, Ok(()), "{support}, {context}");
+            let repaired = result.unwrap_or_else(|error| panic!("{support}, {context}: {error}"));
+            assert_eq!(repaired.relationship, "ca", "{support}, {context}");
+            assert_eq!(name_of(&document, "ca"), context, "{support}, {context}");
+            assert!(!document.contains("ia"), "{support}, {context}");
+            assert_eq!(joins(&document), ["ca"], "{support}, {context}");
+        } else {
+            assert_eq!(offered, Err(Refusal::Entangled), "{support}, {context}");
+            assert!(
+                matches!(result, Err(AddError::Refused(Refusal::Entangled))),
+                "{support}, {context}"
+            );
+            assert_eq!(document, before, "{support}, {context}");
+        }
+    }
+}
+
+/// The Assumption `a` joined to `g` by the support line `ia`, with the name
+/// `support`, and by the context lines `context`; `term` is a term.
+fn joined_twice(support: &str, context: &str) -> Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    {}{}{}
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="ia" source="a" target="g">{support}</argumentElement>
+    {context}
+  </argumentPackage>
+  <terminologyPackage xmi:id="tp"><name content="Terms"/><terminologyElement xmi:type="sacm:Term" xmi:id="term" value="Trusted"><name content="Trusted"/></terminologyElement></terminologyPackage>
+</sacm:AssuranceCasePackage>"#,
+        element("Claim", "g", ""),
+        element("Claim", "a", r#" assertionDeclaration="assumed""#),
+        element("Claim", "b", r#" assertionDeclaration="assumed""#),
+    );
+    read(text.as_bytes())
+}
+
+fn context_line(id: &str, sources: &str, name: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="{id}" source="{sources}" target="g">{name}</argumentElement>"#
+    )
+}
+
+const TRUSTED: &str = r#"<name content="Trusted"/>"#;
+const SCOPE: &str = r#"<name content="Scope"/>"#;
+const UNNAMED: &str = r#"<name content=""/>"#;
+const A_TERM: &str = r#"<name xmi:type="sacm:ExpressionLangString" expression="term"/>"#;
+
+/// The repair of `ia` refused with AF-EDIT-015, the document unchanged.
+fn stays(document: &mut Document, case: &str) {
+    let before = document.clone();
+    let shown = view(document, "en");
+    assert_eq!(
+        repairable(document, &shown, "a", "ia"),
+        Err(Refusal::Entangled),
+        "{case}"
+    );
+    assert!(
+        matches!(
+            repair_join(document, &shown, "a", "ia"),
+            Err(AddError::Refused(Refusal::Entangled))
+        ),
+        "{case}"
+    );
+    assert_eq!(*document, before, "{case}");
+}
+
+/// The repair of `ia` made: the context line that then joins `a`.
+fn repaired(document: &mut Document, case: &str) -> String {
+    let shown = view(document, "en");
+    assert_eq!(repairable(document, &shown, "a", "ia"), Ok(()), "{case}");
+    let made =
+        repair_join(document, &shown, "a", "ia").unwrap_or_else(|error| panic!("{case}: {error}"));
+    assert!(!document.contains("ia"), "{case}");
+    made.relationship
+}
+
+#[test]
+fn w27_a_name_that_is_a_terminology_expression_is_not_overwritten() {
+    stays(
+        &mut joined_twice(TRUSTED, &context_line("ca", "a", A_TERM)),
+        "the context line's",
+    );
+}
+
+#[test]
+fn w27_a_name_that_is_a_terminology_expression_is_not_dropped() {
+    stays(
+        &mut joined_twice(A_TERM, &context_line("ca", "a", TRUSTED)),
+        "the support line's",
+    );
+    // The same text, one of them a term's.
+    let both =
+        r#"<name xmi:type="sacm:ExpressionLangString" content="Trusted" expression="term"/>"#;
+    stays(
+        &mut joined_twice(both, &context_line("ca", "a", TRUSTED)),
+        "the same text",
+    );
+    // Given to a line with no name, as it is.
+    let mut document = joined_twice(A_TERM, &context_line("ca", "a", UNNAMED));
+    assert_eq!(repaired(&mut document, "given"), "ca");
+    let name = document.get("ca").and_then(|line| line.name()).cloned();
+    assert!(
+        name.as_ref()
+            .is_some_and(|name| name.expression().is_some()),
+        "{name:?}"
+    );
+}
+
+#[test]
+fn w27_only_a_context_line_of_the_node_alone_takes_the_name() {
+    // `ca` joins `b` too: named, it would say of `b` what was said of `a`.
+    stays(
+        &mut joined_twice(TRUSTED, &context_line("ca", "a b", UNNAMED)),
+        "shared",
+    );
+    // With nothing to keep, the shared line does.
+    let mut document = joined_twice(UNNAMED, &context_line("ca", "a b", SCOPE));
+    assert_eq!(repaired(&mut document, "nothing to keep"), "ca");
+}
+
+#[test]
+fn w27_each_context_line_is_looked_at_and_not_the_first_alone() {
+    for (sources, first, second, case) in [
+        ("a b", UNNAMED, UNNAMED, "a shared one first"),
+        ("a", SCOPE, TRUSTED, "another name first"),
+        ("a", UNNAMED, TRUSTED, "one with the name already"),
+    ] {
+        let lines = [
+            context_line("ca", sources, first),
+            context_line("cb", "a", second),
+        ];
+        let mut document = joined_twice(TRUSTED, &lines.concat());
+        let before = name_of(&document, "ca");
+        assert_eq!(repaired(&mut document, case), "cb", "{case}");
+        assert_eq!(name_of(&document, "ca"), before, "{case}");
+        assert_eq!(name_of(&document, "cb"), "Trusted", "{case}");
     }
 }

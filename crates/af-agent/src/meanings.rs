@@ -285,6 +285,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal was accepted and its change is in the case, or is not known to have been undone: it is not opened again. Its id follows.",
     ),
     (
+        "AF-REVIEW-076",
+        "The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),
@@ -919,7 +923,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-015",
-        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described); element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it.",
+        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. A repair is refused too when no context line already there can keep the name of the support line it takes away: each has another name, or joins other elements as well. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described); element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it.",
     ),
     (
         "AF-EDIT-121",

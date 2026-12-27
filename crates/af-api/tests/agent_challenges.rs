@@ -348,7 +348,7 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
     let since = review(&mut core).since;
     let revision = core.revision();
     let RecordResult::Recorded { counter_goal, .. } =
-        core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision)
+        core.record_challenge(&id, None, Some("Bo"), None, AT + 1.0, revision)
     else {
         panic!("recorded");
     };
@@ -501,9 +501,14 @@ fn cr8_an_agent_is_told_a_refutations_counter_goal_only_while_it_is_there() {
     let id = challenge(&mut core, "G3", Some(Doubt::Rebutting))
         .unwrap_or_else(|refused| panic!("{refused:?}"));
     let revision = core.revision();
-    let RecordResult::Recorded { counter_goal, .. } =
-        core.record_refutation(&id, Some("Bo"), Some("Ice is tested."), AT + 1.0, revision)
-    else {
+    let RecordResult::Recorded { counter_goal, .. } = core.record_refutation(
+        &id,
+        None,
+        Some("Bo"),
+        Some("Ice is tested."),
+        AT + 1.0,
+        revision,
+    ) else {
         panic!("recorded");
     };
     let told = |core: &mut Core| {
@@ -585,7 +590,7 @@ fn cr7_a_packet_gives_a_challenges_doubt_and_ending_and_one_open_again_is_cited(
         .unwrap_or_else(|refused| panic!("{refused:?}"));
     let revision = core.revision();
     let RecordResult::Recorded { counter_goal, .. } =
-        core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision)
+        core.record_challenge(&id, None, Some("Bo"), None, AT + 1.0, revision)
     else {
         panic!("recorded");
     };

@@ -12,6 +12,7 @@ import type {
   ReviewScope,
   ChallengeEnding,
   Doubt,
+  FindingShown,
   RecordResult,
   AcpChoices,
   AcpKind,
@@ -567,10 +568,14 @@ export interface Core {
    * (FI3); `at` is the time, milliseconds since 1970 (the core has no clock).
    */
   fileFinding(node: string, guidelines: string[], problem: string, repair: string | null, reviewer: string | null, at: number): Promise<ReviewResult>;
-  /** Changes what the finding `id` says (FI3). */
-  editFinding(id: string, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
-  /** Resolves the finding `id`, by `by`, with an optional note. */
-  resolveFinding(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  /** Changes what the finding `id` says (FI3), which said `shown` as the edit began: AF-REVIEW-076 when it says something else now (#1800). */
+  editFinding(id: string, shown: FindingShown, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
+  /**
+   * Resolves the finding `id`, by `by`, with an optional note. `shown` is what
+   * it said to them, and how it was resolved: AF-REVIEW-076 when that is
+   * another now (#1800), for a challenge ended too.
+   */
+  resolveFinding(id: string, shown: FindingShown, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Opens the finding `id` again. */
   reopenFinding(id: string): Promise<ReviewResult>;
   /** The finding `id` still applies to its node as it is now (FI4). */
@@ -600,13 +605,13 @@ export interface Core {
   /** Files a challenge on `node`: a finding with its kind of doubt (CR4). */
   fileChallenge(node: string, guidelines: string[], problem: string, repair: string | null, doubt: Doubt, reviewer: string | null, at: number): Promise<ReviewResult>;
   /** Resolves the challenge `id` as fixed or refuted, a refutation with its note (CR7). */
-  resolveChallenge(id: string, ending: ChallengeEnding, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  resolveChallenge(id: string, shown: FindingShown, ending: ChallengeEnding, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /**
    * Records the challenge `id` in the case (CR7): a counter goal on its
    * node, its statement the finding's problem, as one undo step, from the
    * case of `revision`; the finding names it.
    */
-  recordChallenge(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
+  recordChallenge(id: string, shown: FindingShown, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /**
    * Refutes the challenge `id` with `note`, its reason, and records it in
    * the case (CR8): its counter goal, a second counter goal stating the
@@ -614,7 +619,7 @@ export interface Core {
    * defeated, as one undo step, from the case of `revision`; the finding is
    * refuted, naming both.
    */
-  recordRefutation(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
+  recordRefutation(id: string, shown: FindingShown, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /** Withdraws the active review request `id` (DL16). */
   withdrawReviewRequest(id: string, at: number): Promise<ReviewResult>;
   /** Dismisses the active review request `id`, every node checked (DL16). */

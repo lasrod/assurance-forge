@@ -218,6 +218,18 @@ impl Session {
     ) -> Result<(Added, ChangeRecord), AddError> {
         let before = self.document.clone();
         let added = commands::add_acp(&mut self.document, view, line, kind, package_name)?;
+        // The name its module was given, which is not the one asked for where
+        // another module has that (W34).
+        let package_name = match kind {
+            AcpKind::Argument => self
+                .document
+                .get(added.element.as_str())
+                .and_then(|claim| claim.parent())
+                .and_then(|package| package.name())
+                .and_then(|name| name.content())
+                .unwrap_or(package_name),
+            AcpKind::Description | AcpKind::LocalGoal => package_name,
+        };
         let command = Command::AddAcp {
             relationship: line.relationship.to_owned(),
             from: line.from.to_owned(),

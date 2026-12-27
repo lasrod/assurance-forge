@@ -99,6 +99,10 @@ pub const NO_GUIDELINE: &str = "AF-REVIEW-007";
 pub const NO_PROBLEM: &str = "AF-REVIEW-008";
 /// No finding with this id.
 pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
+/// The finding says something else, or is on another node, than what was
+/// shown to who decided on it: nothing is decided until they have read it as
+/// it is (#1800). The finding is the argument.
+pub const FINDING_CHANGED: &str = "AF-REVIEW-076";
 /// More than one guideline given: a finding cites one (D1 of the SCCG 0.12
 /// plan), and a finding saved citing several, from before SCCG 0.12, is
 /// edited to cite one of them (D2). The guidelines given, each once, are the
@@ -565,6 +569,12 @@ pub struct Review {
     /// Undo or Redo brought back stands there still (#1753). Not kept.
     #[serde(skip)]
     standing: Vec<(String, String)>,
+    /// The findings resolved by accepting a proposal, each with that
+    /// proposal's id, until anything else resolves them: which of them
+    /// [`Review::reopen_proposal`] opens again (#1800). Not kept, as an
+    /// accept read back is not known to be undone.
+    #[serde(skip)]
+    resolved_with: std::collections::BTreeMap<String, String>,
     /// The findings a node not their counter goal took recorded from
     /// ([`Review::retake`]), with the status and agent's word they had.
     /// Not kept.
@@ -828,6 +838,7 @@ impl Review {
         self.last = kept.last.max(highest).max(self.last).min(ID_MAX);
         self.findings = kept.findings;
         self.taken.clear();
+        self.resolved_with.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
         self.challenged = kept.challenged;
@@ -1055,9 +1066,12 @@ impl Review {
     ) -> &Finding {
         let (by, note) = (text(by), text(note));
         let finding = &mut self.findings[index];
+        // An accept's is the person's own from now, given now (#1800).
+        let accepted = self.resolved_with.remove(&finding.id).is_some();
         // Resolved already, by the same, with the same note and outcome: no
         // change.
-        if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, outcome: was, .. } if *was_by == by && *was_note == note && *was == outcome)
+        if accepted
+            || !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, outcome: was, .. } if *was_by == by && *was_note == note && *was == outcome)
         {
             finding.status = Status::Resolved {
                 at,

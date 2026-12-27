@@ -1984,7 +1984,12 @@ module: string,
  * The away elements in other modules that then cite what it does not
  * publish, in the order the diagram draws them.
  */
-affected: Array<RemovalCiter>, };
+affected: Array<RemovalCiter>, 
+/**
+ * The module references whose goals this changes (V16), to it, to a
+ * module in it or to one around it, in the order the diagram draws them.
+ */
+references: Array<RemovalCiter>, };
 
 export type PublicModule = { 
 /**
@@ -2092,7 +2097,12 @@ identifier: string,
  * contract module the view draws; false for a binding R15 keeps out
  * (`AF-VIEW-022`).
  */
-opens: boolean, };
+opens: boolean, 
+/**
+ * The SACM ids of the goals it stands for (V16), in the diagram's
+ * order: those the module's interface publishes, else its top goals.
+ */
+goals: Array<string>, };
 
 export type RemovalNode = { 
 /**
@@ -3531,6 +3541,19 @@ counterGoal?: string,
  * `counterGoal`, which is marked defeated; absent for any other.
  */
 counteredBy?: string, };
+
+export type FindingShown = { 
+/**
+ * The node's SACM id.
+ */
+node: string, guidelines: Array<string>, problem: string, repair: string | null, doubt: Doubt | null, 
+/**
+ * How it was resolved, null while it was open: resolved by another
+ * since, it is another's decision that would be written over.
+ */
+resolved: ResolvedShown | null, };
+
+export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
 
 export type StillApplies = { 
 /**

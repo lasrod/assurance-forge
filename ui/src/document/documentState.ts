@@ -53,13 +53,15 @@ export type DocumentState = Said & { made?: number; edit?: Said & { made?: numbe
 
 /**
  * A module whose sharing a public mark changed (MX16): narrowed, it shares
- * only its public elements, and `cited` names the away elements that are
- * reported for it; or it shares all its elements again.
+ * only its public elements, `cited` names the away elements that are
+ * reported for it, and `references` the module references that stand for
+ * other goals (V16); or it shares all its elements again.
  */
 export interface ModuleSharing {
   module: string;
   narrowed: boolean;
   cited?: string;
+  references?: string;
 }
 
 /**
@@ -155,10 +157,11 @@ export type Said =
   /**
    * A node's public mark set or cleared (W67): with `module`, the module that
    * now shares only its public elements, or everything again (MX16); with
-   * `cited`, the away elements that first mark reports, named. With
+   * `cited`, the away elements that first mark reports, and `references`,
+   * the module references it gives other goals (V16), named. With
    * `promotion`, where its module is held in others (W107), in which.
    */
-  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string; promotion?: Promotion }
+  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string; references?: string; promotion?: Promotion }
   /**
    * A Goal's to-be-supported-by-contract mark set or cleared (W70, MX18):
    * its identifier, and whether it was undeveloped, which the mark replaced.
@@ -298,6 +301,7 @@ export type Said =
   | { kind: 'changeDecided'; name: string | null; verdict: ChangeVerdict | null }
   | { kind: 'suggestionDismissed'; name: string | null }
   | { kind: 'markTaken'; node: string; pass: string }
+  | { kind: 'challengeMarkTaken'; node: string }
   /** A linked file read, or not, by the user's choice (SF2 of docs/roadmap/modular-files.md). */
   | { kind: 'linkedRead'; document: string }
   | { kind: 'linkedNotRead'; document: string; code: string; cause: string | null }
