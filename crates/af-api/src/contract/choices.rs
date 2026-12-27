@@ -653,6 +653,11 @@ pub struct ModuleTarget {
     /// With `AF-EDIT-143`: the identifier of a module reference that would
     /// stand for other goals, which the reason names; null otherwise.
     pub reference: Option<String>,
+    /// The away elements the move would leave citing what is not public,
+    /// which AF-GSN-016 then reports, in the order the diagram draws them:
+    /// the user is asked before the move is made (W105, #1771). Empty when
+    /// it cannot be made.
+    pub unpublished: Vec<RemovalCiter>,
 }
 
 /// Which modules the node `id` may be moved into, at `revision` (W105,

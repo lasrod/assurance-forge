@@ -3531,6 +3531,26 @@ fn a_proposal_giving_a_module_its_first_interface_names_the_away_elements_it_nar
     assert!(narrowed(&mut core, "BG2").is_empty());
 }
 
+#[test]
+fn a_proposed_move_names_the_away_elements_it_leaves_citing_what_is_not_public() {
+    // #1771: the application asks the user before such a move; an agent is
+    // told in its answer.
+    let mut core = opened_sample("modular-public.sacm.xmi");
+    let state = state(&mut core);
+    let moved = |core: &mut Core, element: &str, module: &str| match propose(
+        core,
+        serde_json::json!([{ "command": "moveToModule", "element": element, "module": module }]),
+        true,
+        &state,
+    ) {
+        Ok(Answer::Proposed(proposed)) => proposed.unpublished,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(moved(&mut core, "SG1", "pkg_braking"), ["away_steering"]);
+    // BG2 was not published where it is: nothing new is left so.
+    assert!(moved(&mut core, "BG2", "pkg_steering").is_empty());
+}
+
 // ===== Module and contract references (modular plan MX17, M8) =====
 
 #[test]

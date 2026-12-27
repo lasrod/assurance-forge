@@ -28,11 +28,12 @@ use sacm::edit::{self, BatchError, BatchMutation, MoveElement};
 use sacm::model::{AbstractClass, Document, ElementId, ElementKind as SacmKind, ReferenceEnd};
 
 use super::{AddError, Refusal};
+use crate::interfaces::Interfaced;
 use crate::view::{
     ACP_GOAL, ACP_KEY, AcpsOwn, Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules,
     in_hidden_holder, is_contract_module, referenced_goals, tagged_value,
 };
-use crate::wellformed::{refers_back, within};
+use crate::wellformed::{refers_back, through_interface, within};
 
 /// One module of the case, and whether it can take the node.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +51,13 @@ pub struct ModuleTarget {
     /// reference that would stand for other goals, for the reason to name
     /// it.
     pub reference: Option<String>,
+    /// The away elements the move leaves citing what is not public
+    /// (AF-GSN-016), in the order the view draws them: a node that moves is
+    /// not published by the module it goes to, which has an interface or is
+    /// in one that has, or an away element that moves goes where what it
+    /// cites is not seen. Empty when refused. The user is asked before the
+    /// move is made (W105; #1771).
+    pub unpublished: Vec<String>,
 }
 
 /// Where a node may be moved.
@@ -97,11 +105,17 @@ pub fn module_targets(
     let plan = Plan::of(document, view, id)?;
     let fit = Fit::of(document, &plan, view);
     let names = ModuleNames::new(document);
+    let citing = Citing::of(document, &plan, view);
     let modules = modules(document)
         .into_iter()
         .map(|package| {
             let refusal = plan.takes(document, view, &fit, &package).err();
             ModuleTarget {
+                unpublished: if refusal.is_none() {
+                    citing.unpublished(document, &package)
+                } else {
+                    Vec::new()
+                },
                 identifier: document
                     .get(&package)
                     .map_or_else(|| package.clone(), |module| names.identifier(module)),
@@ -449,6 +463,69 @@ impl Plan {
     }
 }
 
+/// The away elements a move may leave citing what is not public, read from
+/// the view once for every module (AF-GSN-016; W105, #1771).
+struct Citing<'v> {
+    interfaced: Interfaced,
+    /// Each that may cite what it cites as the case is, with what that is,
+    /// in the view's order.
+    away: Vec<(&'v str, Cited<'v>)>,
+}
+
+/// What an away element of [`Citing`] cites, by what of the two moves.
+enum Cited<'v> {
+    /// A node that moves, which is public nowhere: a public one does not
+    /// move (AF-EDIT-141).
+    Moves,
+    /// This element, which stays: the away element moves.
+    Stays(&'v str),
+}
+
+impl<'v> Citing<'v> {
+    fn of(document: &Document, plan: &Plan, view: &'v View) -> Self {
+        let moving: HashSet<&str> = plan.nodes.iter().map(String::as_str).collect();
+        let interfaced = Interfaced::of(document);
+        let away = view
+            .nodes
+            .iter()
+            // One of a contract module is AF-GSN-024's (CA6).
+            .filter(|node| node.contract.is_none())
+            .filter_map(|node| {
+                let away = node.away.as_ref().filter(|away| away.file.is_none())?;
+                let cites = away.cites.as_str();
+                let cited = if moving.contains(cites) {
+                    Cited::Moves
+                } else if moving.contains(node.id.as_str()) {
+                    Cited::Stays(cites)
+                } else {
+                    return None;
+                };
+                let free = !through_interface(document, away)
+                    && interfaced
+                        .withholds(document, cites, node.module.as_deref())
+                        .is_none();
+                free.then_some((node.id.as_str(), cited))
+            })
+            .collect();
+        Citing { interfaced, away }
+    }
+
+    /// Those it leaves so, were the plan's nodes moved into `module`.
+    fn unpublished(&self, document: &Document, module: &str) -> Vec<String> {
+        self.away
+            .iter()
+            .filter(|(_, cited)| match cited {
+                Cited::Moves => self.interfaced.covers(document, module),
+                Cited::Stays(cites) => self
+                    .interfaced
+                    .withholds(document, cites, Some(module))
+                    .is_some(),
+            })
+            .map(|(id, _)| (*id).to_owned())
+            .collect()
+    }
+}
+
 /// What decides whether a module may take a plan's nodes, read from the
 /// view once for every module.
 struct Fit {
@@ -490,7 +567,7 @@ impl Fit {
             moving_references: Vec::new(),
             referenced: Vec::new(),
         };
-        let interfaced = crate::interfaces::Interfaced::of(document);
+        let interfaced = Interfaced::of(document);
         for node in &view.nodes {
             let moves = moving.contains(node.id.as_str());
             if counted(node) {

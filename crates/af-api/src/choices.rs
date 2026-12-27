@@ -598,6 +598,7 @@ impl Core {
                         refusal: module.refusal.map(code),
                         away: module.away,
                         reference: module.reference,
+                        unpublished: citers(document, &open.view, &module.unpublished),
                     })
                     .collect(),
             },

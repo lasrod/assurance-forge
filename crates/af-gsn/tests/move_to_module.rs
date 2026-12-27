@@ -834,3 +834,136 @@ fn a_line_whose_only_source_is_in_another_file_goes_with_its_target() {
     assert_eq!(module(&document, "j"), "q");
     reads_back(&document);
 }
+
+/// The away elements AF-GSN-016 reports.
+fn unpublished(document: &Document) -> Vec<String> {
+    af_gsn::wellformed::unpublished(document, &view(document, "en"))
+}
+
+#[test]
+fn a_move_names_the_away_elements_it_leaves_citing_what_is_not_public() {
+    // `r1`, in `r`, is supported by an away goal citing `g2`, of `p`, which
+    // has no interface. `q` has one, which publishes `h1` alone: `g2`
+    // moved there is cited by what `q` does not publish (#1771).
+    let interface = r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_q" implements="q"><name content=""/><argumentElement xmi:type="sacm:Claim" xmi:id="api_h1" isCitation="true" citedElement="h1" assertionDeclaration="asCited"><name content=""/></argumentElement></argumentElement>"#;
+    let q = [element("Claim", "h1", ""), interface.to_owned()].concat();
+    let away = |id: &str, cites: &str| {
+        element(
+            "Claim",
+            id,
+            &format!(r#" isCitation="true" citedElement="{cites}" assertionDeclaration="asCited""#),
+        )
+    };
+    let r = [
+        element("Claim", "r1", ""),
+        away("a2", "g2"),
+        element("AssertedInference", "ia", r#" source="a2" target="r1""#),
+    ]
+    .concat();
+    let mut document = modules_with("", &q, &r);
+    let shown = view(&document, "en");
+    assert!(unpublished(&document).is_empty(), "setup");
+    let targets = module_targets(&document, &shown, "g2").expect("movable");
+    let q = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "q")
+        .expect("listed");
+    assert_eq!((q.refusal, &q.unpublished), (None, &vec!["a2".to_owned()]));
+    // What it names is what the check then reports. The core makes the
+    // move: the user was asked.
+    move_to_module(&mut document, &shown, "g2", "q").expect("moved");
+    assert_eq!(unpublished(&document), ["a2"]);
+    reads_back(&document);
+}
+
+#[test]
+fn a_move_of_an_away_element_out_of_the_module_that_sees_what_it_cites_names_it() {
+    // `outer` has an interface that publishes nothing of `left`; `left`,
+    // in it, publishes `lg`, which `ra`, in `right` beside it, cites. Moved
+    // out of `outer`, `ra` cites what is not published there (#1755).
+    let package = |id: &str, body: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="{id}"><name content="{id}"/>{body}</argumentElement>"#
+        )
+    };
+    let cites = |id: &str, cited: &str| {
+        element(
+            "Claim",
+            id,
+            &format!(r#" isCitation="true" citedElement="{cited}" assertionDeclaration="asCited""#),
+        )
+    };
+    let publishes = |module: &str, citation: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_{module}" implements="{module}"><name content=""/>{citation}</argumentElement>"#
+        )
+    };
+    let left = package(
+        "left",
+        &[element("Claim", "lg", ""), publishes("left", &cites("api_lg", "lg"))].concat(),
+    );
+    let right = package(
+        "right",
+        &[
+            element("Claim", "rg", ""),
+            cites("ra", "lg"),
+            element("AssertedInference", "ir", r#" source="ra" target="rg""#),
+        ]
+        .concat(),
+    );
+    let outer = [left, right, publishes("outer", "")].concat();
+    let extra = format!(
+        r#"<argumentPackage xmi:id="outer"><name content="Outer"/>{outer}</argumentPackage>"#
+    );
+    let text = xmi::write(&modules_with("", "", ""), &WriteOptions::default())
+        .expect("written")
+        .replace(
+            "</sacm:AssuranceCasePackage>",
+            &format!("{extra}</sacm:AssuranceCasePackage>"),
+        );
+    let mut document = strict(text.as_bytes()).document().clone();
+    let shown = view(&document, "en");
+    assert!(unpublished(&document).is_empty(), "setup");
+    let targets = module_targets(&document, &shown, "ra").expect("movable");
+    let p = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "p")
+        .expect("listed");
+    assert_eq!((p.refusal, &p.unpublished), (None, &vec!["ra".to_owned()]));
+    move_to_module(&mut document, &shown, "ra", "p").expect("moved");
+    assert_eq!(unpublished(&document), ["ra"]);
+}
+
+#[test]
+fn what_every_target_names_is_what_the_check_newly_reports_after_the_move() {
+    for name in ["modular-public.sacm.xmi", "modular.sacm.xmi"] {
+        let document = sample(name);
+        let shown = view(&document, "en");
+        let before = unpublished(&document);
+        let mut named = 0;
+        for node in &shown.nodes {
+            let Ok(targets) = module_targets(&document, &shown, &node.id) else {
+                continue;
+            };
+            for module in targets.modules {
+                if module.refusal.is_some() {
+                    assert!(module.unpublished.is_empty());
+                    continue;
+                }
+                let mut moved = document.clone();
+                move_to_module(&mut moved, &shown, &node.id, &module.package).expect("moved");
+                let mut after = unpublished(&moved);
+                after.retain(|id| !before.contains(id));
+                named += after.len();
+                assert_eq!(
+                    module.unpublished, after,
+                    "{name}: {} into {}",
+                    node.id, module.package
+                );
+            }
+        }
+        assert!(name != "modular-public.sacm.xmi" || named > 0, "setup");
+    }
+}

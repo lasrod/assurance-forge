@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ModuleTarget, ModuleTargets } from '../core/Core';
-import { firstModule, moduleOptions, moduleReason, moveMenuReason, movingText } from './MoveToModuleDialog';
+import { firstModule, moveQuestion, moduleOptions, moduleReason, moveMenuReason, movingText } from './MoveToModuleDialog';
 import { reasonPhrase } from '../diagram/addMenu';
 import { translate, type MessageKey } from '../i18n/messages';
 
 const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
 
-const module = (pkg: string, refusal: string | null = null, away: string | null = null): ModuleTarget => ({ package: pkg, identifier: pkg.toUpperCase(), refusal, away, reference: null });
+const module = (pkg: string, refusal: string | null = null, away: string | null = null): ModuleTarget => ({ package: pkg, identifier: pkg.toUpperCase(), refusal, away, reference: null, unpublished: [] });
 
 const targets = (nodes: string[], modules: ModuleTarget[]): ModuleTargets => ({ revision: 3, id: nodes[0] ?? 'G2', refusal: null, from: 'p', nodes, modules });
 
@@ -55,6 +55,13 @@ describe('Move to Module… (W105, #1359)', () => {
     expect(movingText(ask(['G2', 'Sn1', 'C1', 'A1']), en)).toBe('G2 and 3 elements under it are moved');
     // One with no identifier to name: counted, not named.
     expect(movingText(ask(['G2', 'Sn1'], ['G2']), en)).toBe('G2 and the element under it are moved');
+  });
+
+  it('asks first, naming the away elements the move leaves citing what is not public (#1771)', () => {
+    expect(moveQuestion(module('q'), en)).toBeNull();
+    const asked = { ...module('q'), unpublished: [{ id: 'a2', kind: 'goal' as const, identifier: 'BG2', module: 'Vehicle' }] };
+    expect(moveQuestion(asked, en)).toBe('After the move, these away elements cite what is not public: BG2 (Vehicle).');
+    expect(moveQuestion(asked, ja)).toBe('移動すると、次の外部要素は公開されていない要素を引用することになります: BG2 (Vehicle)。');
   });
 
   it('gives the menu item a menu’s few words: checking, not checked, or why the node cannot move', () => {

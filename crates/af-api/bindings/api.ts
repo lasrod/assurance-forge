@@ -2400,7 +2400,14 @@ away: string | null,
  * With `AF-EDIT-143`: the identifier of a module reference that would
  * stand for other goals, which the reason names; null otherwise.
  */
-reference: string | null, };
+reference: string | null, 
+/**
+ * The away elements the move would leave citing what is not public,
+ * which AF-GSN-016 then reports, in the order the diagram draws them:
+ * the user is asked before the move is made (W105, #1771). Empty when
+ * it cannot be made.
+ */
+unpublished: Array<RemovalCiter>, };
 
 export type ModuleTargets = { revision: number, 
 /**

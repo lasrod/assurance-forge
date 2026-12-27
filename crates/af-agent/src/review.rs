@@ -364,8 +364,11 @@ pub struct Proposed {
     /// module with no interface public gives the module one, and from then
     /// on it publishes only its public elements (GSN v3 2:9.6.7;
     /// `setPublic`, MX16). The application's menu asks the user before it
-    /// does this; an agent is told here instead. An away element the
-    /// proposal adds that cites what is not published is listed too.
+    /// does this; an agent is told here instead. A `moveToModule` leaves
+    /// away elements so too, where the module it moves into does not
+    /// publish what they cite: tell the user which, as the application asks
+    /// before that move. An away element the proposal adds that cites what
+    /// is not published is listed too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unpublished: Vec<String>,
     /// The relationships (lines, by relationship id) it gives other
