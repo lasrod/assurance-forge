@@ -209,16 +209,28 @@ fn argued(view: &View) -> HashSet<&str> {
 
 /// Whether `node` is evidence: a Solution (V1), or an `ArtifactReference`
 /// drawn neutral, as one that is context elsewhere too (R11), that the
-/// argument uses as evidence. An away Solution is the one it cites.
+/// argument uses as evidence, by a line drawn or not: one whose only
+/// challenge is not drawn is neutral with no line (R9, #1755). An away Solution is the one it cites.
 fn is_evidence(document: &Document, node: &Node, argued: &HashSet<&str>) -> bool {
     node.away.is_none()
         && node.reference.is_none()
         && (node.kind == NodeKind::Solution
             || node.kind == NodeKind::Neutral
-                && argued.contains(node.id.as_str())
+                && (argued.contains(node.id.as_str()) || is_evidence_source(document, &node.id))
                 && document
                     .get(&node.id)
                     .is_some_and(|element| element.kind() == SacmKind::ArtifactReference))
+}
+
+/// Whether an `AssertedEvidence` of the file names `id` as its source.
+fn is_evidence_source(document: &Document, id: &str) -> bool {
+    document.elements().any(|element| {
+        element.kind() == SacmKind::AssertedEvidence
+            && element
+                .references(ReferenceEnd::Source)
+                .iter()
+                .any(|source| source.as_str() == id)
+    })
 }
 
 /// Whether `node` stands for an element of another file, read or not, whose

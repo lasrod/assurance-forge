@@ -459,6 +459,24 @@ impl Session {
             .find(|record| record.created.iter().any(|created| created == id))
     }
 
+    /// Whether the last command made the element `id`: the state it was made
+    /// on holds none of that id, so one that had it before was another, taken
+    /// back or removed since (#1782). A Strategy's placeholder is no element
+    /// until a Goal takes it (R16, W3). Never for an undo, a redo or a
+    /// recovery copy restored, which give back what was there.
+    pub fn gave_anew(&self, id: &str) -> bool {
+        let there = |document: &Document| {
+            document.get(id).is_some() && !gsn_view::holds_place(document, id)
+        };
+        self.records.last().is_some_and(|record| {
+            !matches!(
+                record.command,
+                Command::Undo { .. } | Command::Redo { .. } | Command::Restore
+            )
+        }) && there(&self.document)
+            && (self.undo.last()).is_some_and(|step| !there(&step.before))
+    }
+
     /// Whether the command that made `state` was taken back: a state of this
     /// opening the document is no longer built on, however many commands
     /// were made since.

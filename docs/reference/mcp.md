@@ -1190,7 +1190,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 
 Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-MCP-011; over a link: yes.
 
-> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed.
+> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed. Refused can also mean that the question was withdrawn, as when the case was closed or opened again or too many questions waited: try the call once more, and AF-MCP-005 (for more findings AF-MCP-049, for cited files AF-MCP-045) means the user answered Not now.
 
 **Arguments**
 
@@ -1600,7 +1600,7 @@ A node as an agent reads it: its texts are the case's, data.
 
 - `defeated` (boolean, may be absent): GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4; challenges plan DF3, DF7, DF10): a challenge of it succeeded and it no longer holds; for an away element, the element it repeats is defeated. It is still reviewed. Absent when it is not.
 - `description` (boolean, may be absent): An ACP's description (R17): the text an assurance claim point shows, a claim not drawn as a node, its kind `goal` as the case holds it. `element` reads it, and `review_packet` gives its packet, a justification's. Absent for a node.
-- `id` (string, always): The SACM id of the node, or of an ACP's description.
+- `id` (string, always): The SACM id of the node, or of an ACP's description. One that ends in `!gone` and a number is of an element the user undid, whose id another element has now: it names no element of the case.
 - `identifier` (string, may be absent): Its GSN identifier as the whole case shows it: `[Module]G1` where a node of another module has the same identifier, which each module may (GSN v3 §1:4.2.2, §2:9.6.4). The id names the node.
 - `kind` (string, may be absent): Its GSN kind, such as `goal`, `strategy` or `solution`. Null, as `identifier` is, when no node of the case has the id, as for one removed since.
 
@@ -2697,7 +2697,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |
-| AF-REVIEW-014 | Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more. |
+| AF-REVIEW-014 | Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more, or that the user undid and whose id another element has now. For the last two, file it again. |
 | AF-REVIEW-015 | The proposal has been accepted or rejected already. |
 | AF-REVIEW-016 | A proposal is open already, or none is. |
 | AF-REVIEW-017 | The proposal changes nothing. |
@@ -2931,7 +2931,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GSN-013 | The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label. Repaired in a pattern file by setting the hollow ball again, and in a case by removing the label alone. |
 | AF-GSN-014 | The first element is an away element with a line from it to the second, outside a contract module: in GSN an away element is developed in the module that holds the element it cites, never where it is repeated (GSN v3 1:4.3.2). A line from an away solution, context, assumption or justification is AF-GSN-002 or 003 instead. Repaired by removing the line. |
 | AF-GSN-015 | The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. Repaired by clearing the away element's own text, which leaves the cited element's as the only one: propose clearAwayText naming the away element. What the diagram draws does not change. |
-| AF-GSN-016 | The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes. |
+| AF-GSN-016 | The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic; in its own file, for a module of a linked file) or the citing argument cites something the module publishes. |
 | AF-GSN-017 | The first element is a module or contract reference with a line from it to the second: in GSN nothing is joined under a reference, which stands for the whole argument of the module it names, developed there (GSN v3 Table 1:4-1, Table 1:4-2). Repaired by removing the line. |
 | AF-GSN-018 | The first element has the second, a contract reference, as its context: in GSN a contract reference only supports a goal (GSN v3 Table 1:4-2, goal-to-contract\_reference under SupportedBy). Repaired by removing the line. |
 | AF-GSN-019 | The module reference names the module that holds it, or one that holds that module, or one whose own module references lead back to one of those: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's. |

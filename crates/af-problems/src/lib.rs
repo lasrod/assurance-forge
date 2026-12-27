@@ -285,7 +285,9 @@ fn found(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Problem> 
 /// argument `differs`, which of its texts differ, by
 /// [`wellformed::OwnText::as_str`], separated by spaces; for an away element
 /// its module does not publish (AF-GSN-016), `module`, that module's
-/// identifier (MX5); for a goal cited at the top of a contract that is
+/// identifier (MX5), and for one of a linked file `file`, that file's name as
+/// the case cites it, since a module of this case may have the same
+/// identifier (SF4); for a goal cited at the top of a contract that is
 /// supported in its own module (AF-GSN-026), `contract`, the contract
 /// module's identifier (R28); for a defeated line no challenge targets
 /// (AF-GSN-034), `line`.
@@ -303,7 +305,16 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
         vec![("differs".to_owned(), Value::Text(differs.join(" ")))]
     } else if finding.rule == wellformed::Rule::AwayNotPublished {
         wellformed::unpublished_module(document, view, &finding)
-            .map(|module| vec![("module".to_owned(), Value::Text(module))])
+            .map(|module| {
+                let file = finding
+                    .nodes
+                    .first()
+                    .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
+                    .and_then(|node| node.away.as_ref()?.file.clone());
+                std::iter::once(("module".to_owned(), Value::Text(module)))
+                    .chain(file.map(|file| ("file".to_owned(), Value::Text(file))))
+                    .collect()
+            })
             .unwrap_or_default()
     } else if finding.rule == wellformed::Rule::ContractTopSupported {
         wellformed::contract_of_finding(view, &finding)
