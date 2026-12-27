@@ -145,10 +145,10 @@ export type AddMenu = {
   acpNode?: boolean;
   /**
    * A line's menu: the ACPs it carries, which it offers to remove, with how
-   * many nodes its argument has where that may go too, or in `stays` where
-   * it may not for a reasoning not shown, which the menu then says.
+   * many nodes its argument has where that may go too, or in `stays` the
+   * line whose reasoning, not shown, keeps it, which the menu then says.
    */
-  acpsOn?: { claim: string; label: string; argument: number | null; stays?: { nodes: number; held: HeldLine } | null }[];
+  acpsOn?: { claim: string; label: string; argument: number | null; stays?: HeldLine | null }[];
   /**
    * A node's menu in a file open read-only (GF-1) or a pattern's copy
    * (TP14): it opens what the node's text holds (#1038, CS5), asks an

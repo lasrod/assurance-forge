@@ -67,7 +67,7 @@ const WORDS = {
     removeLine: 'Remove Line',
     node: 'Nothing changed. The reasoning of G3’s line to Sn2 is Strategy S2, which the diagram does not show there: removing Sn2 would lose that reference.',
     line: 'Nothing changed. The reasoning of G3’s line to Sn2 is Strategy S2, which the diagram does not show there: removing the line would lose that reference.',
-    acp: /ACP2.*and its argument/,
+    acp: /ACP2.*and its argument$/,
     acpReason: 'The reasoning of ACP2’s line to C9, Strategy S9, is not shown there',
   },
   ja: {
@@ -75,7 +75,7 @@ const WORDS = {
     removeLine: '線を削除',
     node: '変更していません。G3 から Sn2 への線は 戦略 S2 を推論（Reasoning）として参照していますが、図ではその線に表示されていません。Sn2 を削除すると、その参照が失われます。',
     line: '変更していません。G3 から Sn2 への線は 戦略 S2 を推論（Reasoning）として参照していますが、図ではその線に表示されていません。線を削除すると、その参照が失われます。',
-    acp: /ACP2.*確信論証/,
+    acp: /ACP2.*とその確信論証を削除$/,
     acpReason: 'ACP2 から C9 への線が参照する 戦略 S9 は、その線に表示されていません',
   },
 };

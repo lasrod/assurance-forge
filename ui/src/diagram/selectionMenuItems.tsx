@@ -290,8 +290,8 @@ export function selectionMenuItems({
             : []),
           ...(acp.stays
             ? [
-                <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} unavailable reason={heldReason(acp.stays.held, t)}>
-                  {t('removeAcpWithArgument', { label: acp.label, count: acp.stays.nodes })}
+                <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} unavailable reason={heldReason(acp.stays, t)}>
+                  {t('removeAcpWithArgumentStays', { label: acp.label })}
                 </MenuItem>,
               ]
             : []),

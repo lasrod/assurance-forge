@@ -1251,7 +1251,7 @@ export function App({
             claim: acp.claim,
             label: acp.label.text,
             argument: argument && argument.refusal === null ? argument.nodes.length : null,
-            stays: argument && held ? { nodes: argument.nodes.length, held } : null,
+            stays: held,
           };
         });
         // Nothing may go on it, and nothing to remove: no menu opens, and the
