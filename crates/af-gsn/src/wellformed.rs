@@ -67,8 +67,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
+use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
+use crate::across::References;
 use crate::view::{
     EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind, Node, NodeKind, View,
     drawn_texts, tagged_value,
@@ -798,7 +799,7 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
 
     // AF-GSN-019: once per module reference naming a module it is part of,
     // or one that leads back to one by its own module references (§1:4.3.7).
-    let mut refers_back_to_own: HashSet<&str> = HashSet::new();
+    let references = References::of(document);
     for node in &view.nodes {
         let Some(reference) = node
             .reference
@@ -807,8 +808,7 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
         else {
             continue;
         };
-        if refers_back(document, &node.id, &reference.names) {
-            refers_back_to_own.insert(node.id.as_str());
+        if references.back(&node.id, &reference.names) {
             findings.push(Finding {
                 rule: Rule::ReferenceToOwnModule,
                 nodes: vec![node.id.clone()],
@@ -906,7 +906,7 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
     }));
 
     // AF-GSN-025: cycles of support between modules (CA12).
-    let across = across_modules(document, view, &tops, &refers_back_to_own);
+    let across = crate::across::support(document, view, &tops, &references);
     findings.extend(
         cycles_across_modules(view, &across)
             .into_iter()
@@ -925,7 +925,7 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
 /// AF-GSN-035: each ACP the view draws whose Claim holds the upper end of
 /// its line, below it by lines other than challenges or through the
 /// confidence argument of a line there, or through another module
-/// (`across`, [`across_modules`]), through any chain of ACPs: the
+/// (`across`, [`crate::across::support`]), through any chain of ACPs: the
 /// Claim and the line's ends, in that order, and the line's relationship,
 /// in the order of [`View::acps`]. Found as the strongly connected parts of
 /// those lines and ACPs: an ACP whose Claim is in its line's upper end's.
@@ -979,7 +979,7 @@ fn circular_confidence(view: &View, across: &[(&str, &str)]) -> Vec<Finding> {
 /// ([`crate::view::referenced_goals`]; K2's evidence trace). Each cites a goal
 /// requiring support (GSN v3 §2:9.4.3), so the contract supports the goal it
 /// cites, where an away goal elsewhere is supported by the goal it cites.
-fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'v str> {
+pub(crate) fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'v str> {
     let mut seen: HashSet<&str> = HashSet::new();
     let contracts: Vec<&str> = view
         .nodes
@@ -994,8 +994,8 @@ fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'
         .map(|node| node.id.as_str())
         .collect();
     let mut tops = HashMap::new();
-    for contract in contracts {
-        for goal in crate::view::referenced_goals(document, view, contract) {
+    for (contract, goals) in crate::across::goals_of(document, view, contracts) {
+        for goal in goals {
             if away.contains(goal) {
                 tops.insert(goal, contract);
             }
@@ -1107,63 +1107,6 @@ pub fn contract_of_finding(view: &View, finding: &Finding) -> Option<String> {
         .and_then(|node| node.contract.clone())
 }
 
-/// What of `view` supports what through another module: the citations and
-/// references, each a line of support between modules, the node supported
-/// first ([`cycles_across_modules`] says how each is followed). What a
-/// reference stands for is read once per module it names.
-fn across_modules<'v>(
-    document: &Document,
-    view: &'v View,
-    tops: &HashMap<&str, &str>,
-    refers_back: &HashSet<&str>,
-) -> Vec<(&'v str, &'v str)> {
-    let mut across: Vec<(&str, &str)> = Vec::new();
-    let mut stands_for: HashMap<&str, Vec<&str>> = HashMap::new();
-    for node in &view.nodes {
-        let id = node.id.as_str();
-        if let Some(away) = &node.away {
-            let cites = away.cites.as_str();
-            across.push(if tops.contains_key(id) {
-                (cites, id)
-            } else {
-                (id, cites)
-            });
-        } else if let Some(reference) = node
-            .reference
-            .as_ref()
-            .filter(|_| node.kind.is_reference() && !refers_back.contains(id))
-        {
-            let goals = stands_for
-                .entry(reference.names.as_str())
-                .or_insert_with(|| crate::view::referenced_goals(document, view, &reference.names));
-            across.extend(goals.iter().map(|goal| (id, *goal)));
-        }
-    }
-    across
-}
-
-/// [`across_modules`] of `view`, for a command to refuse the circles the
-/// checks report. A module reference to the argument it is in is not
-/// followed (AF-GSN-019 reports it).
-pub(crate) fn support_across_modules<'v>(
-    document: &Document,
-    view: &'v View,
-) -> Vec<(&'v str, &'v str)> {
-    let own: HashSet<&str> = view
-        .nodes
-        .iter()
-        .filter(|node| {
-            node.kind == NodeKind::ModuleReference
-                && node
-                    .reference
-                    .as_ref()
-                    .is_some_and(|reference| refers_back(document, &node.id, &reference.names))
-        })
-        .map(|node| node.id.as_str())
-        .collect();
-    across_modules(document, view, &contract_tops(document, view), &own)
-}
-
 /// AF-GSN-025 (CA12): the sets of nodes that support each other in a circle
 /// that goes through an away element, a module or contract reference, or a
 /// contract. Support is followed as the evidence trace follows it (EV.1,
@@ -1260,37 +1203,7 @@ fn cycles_across_modules(view: &View, across: &[(&str, &str)]) -> Vec<Vec<String
 /// cycle of references that does not come back ends. A module reference is
 /// read here as R27 reads one, however a line reaches it, by either join.
 pub fn refers_back(document: &Document, from: &str, module: &str) -> bool {
-    let references: Vec<(&str, &str)> = document
-        .elements()
-        .filter(|element| {
-            element.kind() == SacmKind::ArtifactReference
-                && element
-                    .hrefs(ReferenceEnd::ReferencedArtifactElement)
-                    .is_empty()
-        })
-        .filter_map(|element| {
-            let [named] = element.references(ReferenceEnd::ReferencedArtifactElement) else {
-                return None;
-            };
-            document
-                .get(named.as_str())
-                .filter(|named| named.kind() == SacmKind::ArgumentPackage)
-                .map(|named| (element.id().as_str(), named.id().as_str()))
-        })
-        .collect();
-    let mut followed: HashSet<&str> = HashSet::from([module]);
-    let mut stack: Vec<&str> = vec![module];
-    while let Some(at) = stack.pop() {
-        if at == from || within(document, from, at) {
-            return true;
-        }
-        for (reference, named) in &references {
-            if within(document, reference, at) && followed.insert(named) {
-                stack.push(named);
-            }
-        }
-    }
-    false
+    References::of(document).back(from, module)
 }
 
 /// Whether the element `id` is held, at any depth, in the package `module`.

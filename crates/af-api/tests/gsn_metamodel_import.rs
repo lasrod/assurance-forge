@@ -12,6 +12,7 @@ use af_api::contract::{
     WriteResult,
 };
 use af_layout::Style;
+use sacm::model::ReferenceEnd;
 
 fn testdata(path: &str) -> Vec<u8> {
     let path = format!("{}/../../testdata/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -593,34 +594,69 @@ fn a_line_made_again_that_holds_more_than_its_name_is_refused() {
     );
 }
 
+/// A refused import's codes, each with its element and detail.
+fn said(result: ImportResult) -> String {
+    refusals(result)
+        .into_iter()
+        .map(|(code, element, detail)| match detail {
+            Some(detail) => format!("{code} {element} {detail}"),
+            None => format!("{code} {element}"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The imported case as libSACM reads it.
+fn document(xmi: &str) -> sacm::model::Document {
+    sacm::xmi::read(xmi.as_bytes(), &sacm::xmi::ReadOptions::default())
+        .unwrap_or_else(|error| panic!("the import does not read: {error:?}"))
+        .into_document()
+}
+
 #[test]
 fn no_line_loses_its_confidence_claim() {
-    // On each line of the file: imported with it, or refused, naming a line
-    // or the Strategy it joins.
-    let mut refused = Vec::new();
+    // On each line of the file: imported with it, on that line alone, or
+    // refused, naming the line or the Strategy it joins.
+    let mut found = Vec::new();
     for number in 1..=12 {
         let id = format!("r{number}");
         let line = format!(r#"xmi:id="{id}" assertionDeclaration="asserted""#);
         let core = opened_bytes(&variant(&line, &format!(r#"{line} metaClaim="G7""#)));
-        match core.import_gsn_metamodel() {
+        found.push(match core.import_gsn_metamodel() {
             ImportResult::Written { xmi } => {
-                assert!(xmi.contains(r#"metaClaim="G7""#), "{id}: {xmi}");
+                let made = document(&xmi);
+                let claimed: Vec<&str> = made
+                    .elements()
+                    .filter(|element| !element.meta_claims().is_empty())
+                    .map(|element| {
+                        let claims: Vec<&str> =
+                            element.meta_claims().iter().map(|id| id.as_str()).collect();
+                        assert_eq!(claims, ["G7"], "{id}");
+                        element.id().as_str()
+                    })
+                    .collect();
+                format!("{id}: on {}", claimed.join(" "))
             }
-            ImportResult::Refused { refusals } => {
-                assert!(!refusals.is_empty(), "{id}");
-                assert!(
-                    refusals.iter().all(|one| !one.element.is_empty()),
-                    "{id}: {refusals:?}"
-                );
-                refused.push(id);
+            refused @ ImportResult::Refused { .. } => {
+                format!("{id}: refused, {}", said(refused))
             }
-        }
+        });
     }
-    // Those to an Assumption and a Justification are kept as they are.
     assert_eq!(
-        refused,
+        found,
         [
-            "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r10", "r11", "r12"
+            "r1: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r2: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r3: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r4: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r5: refused, AF-IMPORT-004 r5",
+            "r6: refused, AF-IMPORT-004 r6",
+            "r7: refused, AF-IMPORT-004 r7",
+            "r8: on r8",
+            "r9: on r9",
+            "r10: refused, AF-IMPORT-004 r10",
+            "r11: refused, AF-IMPORT-004 r11",
+            "r12: refused, AF-IMPORT-004 r12",
         ]
     );
 }
@@ -670,9 +706,23 @@ fn a_descriptions_id_is_kept() {
         r#"<description xmi:id="supplier_review_427"><content><value lang="en" content="The vehicle's braking system."/>"#,
     ));
     let xmi = written(core.import_gsn_metamodel());
-    assert!(
-        xmi.contains(r#"<description xmi:id="supplier_review_427">"#),
-        "{xmi}"
+    let made = document(&xmi);
+    let descriptions: Vec<(&str, Vec<&str>)> = made
+        .get("C1")
+        .expect("the Context")
+        .descriptions()
+        .map(|description| {
+            let texts = description
+                .content()
+                .into_iter()
+                .flat_map(|texts| texts.iter())
+                .map(|text| text.content().unwrap_or_default());
+            (description.id().as_str(), texts.collect())
+        })
+        .collect();
+    assert_eq!(
+        descriptions,
+        [("supplier_review_427", vec!["The vehicle's braking system."])]
     );
     assert_eq!(
         reopened(&xmi)
@@ -700,8 +750,7 @@ fn no_line_loses_what_it_names_in_another_file() {
     // Each end of each line names an element of another file instead: the
     // imported case names it too, or the import is refused.
     let file = String::from_utf8(testdata("sacm/gsn-metamodel-import.xmi")).expect("UTF-8");
-    let mut lost = Vec::new();
-    let mut refused = 0;
+    let mut found = Vec::new();
     for number in 1..=12 {
         for end in ["source", "target"] {
             let id = format!("r{number}");
@@ -715,17 +764,60 @@ fn no_line_loses_what_it_names_in_another_file() {
             assert!(line.contains(&name), "setup: {id}");
             let line = line.replacen(&name, &format!(r#"{name}<{end} href="a%3Ab.xmi#G9"/>"#), 1);
             let core = opened_bytes(format!("{before}{line}").as_bytes());
-            match core.import_gsn_metamodel() {
-                ImportResult::Written { xmi } if !xmi.contains("a%3Ab.xmi#G9") => {
-                    lost.push(format!("{id} {end}"));
+            found.push(match core.import_gsn_metamodel() {
+                ImportResult::Written { xmi } => {
+                    let made = document(&xmi);
+                    let mut named = Vec::new();
+                    for element in made.elements() {
+                        for at in [
+                            ReferenceEnd::Source,
+                            ReferenceEnd::Target,
+                            ReferenceEnd::Reasoning,
+                            ReferenceEnd::MetaClaim,
+                        ] {
+                            for href in element.hrefs(at) {
+                                assert_eq!(href.as_str(), "a%3Ab.xmi#G9", "{id}");
+                                named.push(format!("{} {at:?}", element.id().as_str()));
+                            }
+                        }
+                    }
+                    format!("{id} {end}: {}", named.join(" "))
                 }
-                ImportResult::Written { .. } => {}
-                ImportResult::Refused { .. } => refused += 1,
-            }
+                refused @ ImportResult::Refused { .. } => {
+                    format!("{id} {end}: refused, {}", said(refused))
+                }
+            });
         }
     }
-    assert_eq!(lost, Vec::<String>::new());
-    assert!(refused > 0);
+    assert_eq!(
+        found,
+        [
+            "r1 source: refused, AF-IMPORT-005 S1 AF-EDIT-041",
+            "r1 target: refused, AF-IMPORT-005 S1 AF-EDIT-041",
+            "r2 source: r2 Target",
+            "r2 target: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r3 source: r3 Target",
+            "r3 target: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r4 source: r4 Target",
+            "r4 target: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r5 source: refused, AF-IMPORT-004 r5",
+            "r5 target: refused, AF-IMPORT-004 Ch1",
+            "r6 source: r6 Target",
+            "r6 target: refused, AF-IMPORT-004 r6",
+            "r7 source: r7 Target",
+            "r7 target: refused, AF-IMPORT-004 r7",
+            "r8 source: r8 Target",
+            "r8 target: r8 Source",
+            "r9 source: r9 Target",
+            "r9 target: r9 Source",
+            "r10 source: refused, AF-IMPORT-004 r10",
+            "r10 target: refused, AF-IMPORT-004 C1",
+            "r11 source: refused, AF-IMPORT-004 r11",
+            "r11 target: r11 Source",
+            "r12 source: refused, AF-IMPORT-004 r12",
+            "r12 target: refused, AF-IMPORT-004 AC1, AF-IMPORT-004 C2",
+        ]
+    );
 }
 
 #[test]

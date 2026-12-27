@@ -791,7 +791,7 @@ fn w68_the_add_menu_says_where_a_module_reference_goes() {
     let referable: Vec<(&str, bool)> = choices
         .modules
         .iter()
-        .map(|module| (module.package.as_str(), module.referable))
+        .map(|module| (module.package.as_str(), module.reference.refusal.is_none()))
         .collect();
     assert_eq!(referable, vec![("b", true), ("c", true)]);
 

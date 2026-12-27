@@ -493,7 +493,7 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
     let system = listed("pkg_system");
     assert!(system.elements.is_empty());
     assert!(system.holds_modules);
-    assert!(system.referable);
+    assert!(system.reference.refusal.is_none());
     // From inside one of its modules it is one that holds the parent's, so
     // a module reference does not name it (AF-EDIT-076, §1:4.3.7).
     let inside = away_choices(&document, &shown, "G1");
@@ -502,7 +502,7 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
         .iter()
         .find(|module| module.package == "pkg_system")
         .expect("listed");
-    assert!(!system.referable);
+    assert!(!system.reference.refusal.is_none());
     let mut document = document.clone();
     let before = document.clone();
     assert_eq!(

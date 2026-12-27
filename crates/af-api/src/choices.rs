@@ -438,12 +438,14 @@ impl Core {
                             statement: node.statement.clone(),
                             name_language: node.name_language.clone(),
                             statement_language: node.statement_language.clone(),
+                            context_only: module.context_only.contains(id),
                         })
                         .collect(),
                     id: module.package,
                     identifier: module.identifier,
                     interface: module.interface,
-                    referable: module.referable,
+                    reference_refusal: code(module.reference.refusal),
+                    reference_context_refusal: code(module.reference.context_refusal),
                     holds_modules: module.holds_modules,
                     file: module.file,
                 })

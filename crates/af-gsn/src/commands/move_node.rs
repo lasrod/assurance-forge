@@ -26,6 +26,7 @@ use super::{
     AddError, Nodes, Refusal, Target, argument_package, changeable, deletable, held_place,
     narrowable, package_of, placeholder, retargetable,
 };
+use crate::across::Circles;
 use crate::view::{EdgeKind, NodeKind, View, can_hold_placeholder};
 
 /// Whether one node can take the moved one.
@@ -92,7 +93,7 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
         return counter.map(|counter| super::challenge::counter_targets(document, view, &counter));
     }
     let mover = Mover::of(document, view, id)?;
-    let under = Under::through(document, view, id);
+    let under = Under::of(document, view, id);
     let strategies = Strategies::of(document, view);
     let index = Nodes::of(view);
     let names = Names::new(document);
@@ -176,7 +177,7 @@ pub fn move_node(
         };
     }
     let mover = Mover::of(document, view, id).map_err(AddError::Refused)?;
-    let under = Under::through(document, view, id);
+    let under = Under::of(document, view, id);
     let strategies = Strategies::of(document, view);
     let develops = mover
         .onto(document, &Nodes::of(view), &under, &strategies, target)
@@ -505,9 +506,12 @@ impl Mover {
         if argument_package(element).as_ref() != Some(&self.package) {
             return Err(Refusal::OtherPackage);
         }
-        // #954: a place GSN would take, which closes a circle through an
-        // ACP; asked last, so a place no node of the kind could take gives
+        // #1757, #954: a place GSN would take, which closes a circle of
+        // support through another module, or one through an ACP; asked last, so a place no node of the kind could take gives
         // that reason.
+        if self.role != Role::Context && under.support.contains(to) {
+            return Err(Refusal::UnderItself);
+        }
         if under.held.contains(to) {
             return Err(Refusal::ConfidenceOfItself);
         }
@@ -730,46 +734,27 @@ pub(crate) struct Below<'a> {
 }
 
 /// Where a node cannot go for what is under it (W22, W48): `drawn`, the
-/// node and the nodes drawn under it ([`below`], AF-EDIT-018); and `held`,
-/// the nodes its argument holds, the confidence argument of each line in it
-/// among them, through any chain of ACPs (#954, AF-EDIT-122). A line from
-/// one of `held` that is not `drawn` to the node would close a circle
-/// through an ACP: the line that ACP is on would be part of its own
-/// confidence argument, as AF-EDIT-034 refuses a link (W36).
+/// node and the nodes drawn under it ([`below`], AF-EDIT-018); `support`,
+/// the nodes that support it, through other modules too, where a line of
+/// support would close the circle AF-GSN-025 reports (#1757, AF-EDIT-018);
+/// and `held`, the nodes its argument holds by the confidence argument of a
+/// line in it, through any chain of ACPs and other modules (#954,
+/// AF-EDIT-122), where any line would make the line that ACP is on part of
+/// its own confidence argument, as AF-EDIT-034 refuses a link (W36).
 pub(crate) struct Under<'a> {
     pub drawn: HashSet<&'a str>,
+    pub support: HashSet<&'a str>,
     pub held: HashSet<&'a str>,
 }
 
 impl<'a> Under<'a> {
-    fn of(document: &Document, view: &'a View, id: &'a str) -> Self {
+    pub(crate) fn of(document: &Document, view: &'a View, id: &'a str) -> Self {
+        let through = Circles::of(document, view).below([id]);
         Under {
             drawn: below(view, id).nodes,
-            held: super::acp::within(document, view, id),
+            support: through.support,
+            held: through.confidence,
         }
-    }
-
-    /// [`Under::of`], with every node the branch of `id` stands above through
-    /// another module: by an away element, at the node or further down, which
-    /// what it cites and what is under that supports, and by a module or
-    /// contract reference, which the goals it stands for do. There an away
-    /// element is refused (W60, AF-EDIT-018), and so is a node whose line
-    /// would close the same circle, moved or connected (W22, W48, #1757).
-    pub(crate) fn through(document: &Document, view: &'a View, id: &'a str) -> Self {
-        let mut under = Self::of(document, view, id);
-        // An away element is under nothing by its own lines: what it cites is.
-        let cites = view
-            .nodes
-            .iter()
-            .find(|node| node.id == id)
-            .and_then(|node| node.away.as_ref())
-            .map(|away| away.cites.as_str());
-        under.drawn.extend(super::away::under_cited(
-            document,
-            view,
-            std::iter::once(id).chain(cites),
-        ));
-        under
     }
 }
 

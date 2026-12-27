@@ -28,6 +28,7 @@ use std::collections::{HashMap, HashSet};
 use super::contract_module::is_case_module;
 use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, plan};
 use crate::ElementKind;
+use crate::across::{Circles, Reached};
 use crate::interfaces::{Interfaced, has_interface, interface_citations};
 use crate::view::{
     EdgeKind, Linked, LinkedDocument, Node, NodeKind, PLACEHOLDER_KEY, View, is_contract_module,
@@ -80,9 +81,13 @@ pub struct AwayModule {
     /// An interface implements the package: `elements` lists only what an
     /// interface publishes, which the dialog says (MX6 c, MX16).
     pub interface: bool,
-    /// A module reference under the node may name it: it does not hold the
-    /// node's package (W68, §1:4.3.7).
-    pub referable: bool,
+    /// The goals of `elements` that an away goal under the node may cite as
+    /// context only: in support it would close a circle through another
+    /// module (AF-EDIT-018, #1757).
+    pub context_only: Vec<String>,
+    /// Why a module reference under the node may not name it (W68,
+    /// §1:4.3.7), in support and as context.
+    pub reference: super::ReferenceChoice,
     /// It holds modules (MX21 a): a module of modules, whose elements are
     /// its contained modules', each listed by itself. Listed for a module
     /// reference to name.
@@ -105,8 +110,8 @@ pub struct AwayChoices {
     /// for a node nothing may go under.
     pub modules: Vec<AwayModule>,
     /// Whether a module reference can go under the node, in support and as
-    /// context (W68; modular plan M8), naming a module of `modules` that is
-    /// `referable`.
+    /// context (W68; modular plan M8), naming a module of `modules` whose
+    /// own `reference` allows that join.
     pub reference: super::ReferenceChoice,
 }
 
@@ -129,23 +134,36 @@ pub fn away_choices_linked(
     // W72: in a contract module, what its participants' interfaces publish
     // (CA6); elsewhere, what other modules hold (MX6), in this file and in
     // the linked files read (SF4).
-    let modules: Vec<AwayModule> = match contract_of(document, view, parent) {
+    let circles = Circles::of(document, view);
+    let contract = contract_of(document, view, parent);
+    let modules: Vec<AwayModule> = match &contract {
         Some(contract) => {
-            participant_modules(document, view, &contract, &above(document, view, parent))
+            let above = Above::of(document, view, &circles, parent, contract);
+            participant_modules(document, view, contract, &above)
         }
         None => match place(document, view, parent, ElementKind::Context, Join::Context) {
             Ok(plan) => {
-                let above = above(document, view, parent);
-                let mut found = modules(document, view, &plan.package, &above);
+                let above = Above::of(document, view, &circles, parent, &plan.package);
+                let namer = super::module_reference::Namer::of(
+                    document,
+                    view,
+                    &circles,
+                    parent,
+                    &plan.package,
+                );
+                let mut found = modules(document, view, &plan.package, &above, &namer);
                 found.extend(linked_modules(linked, &above));
                 found
             }
             Err(_) => Vec::new(),
         },
     };
-    let offered = |kind: ElementKind| {
+    let offered = |kind: ElementKind, context: bool| {
         modules.iter().any(|module| {
             module.elements.iter().any(|id| {
+                if kind == ElementKind::Goal && !context && module.context_only.contains(id) {
+                    return false;
+                }
                 let (nodes, id) = match linked.qualified(id) {
                     Some((_, read, id)) if module.file.is_some() => (&read.view.nodes, id),
                     _ => (&view.nodes, id.as_str()),
@@ -161,7 +179,7 @@ pub fn away_choices_linked(
         .map(|&kind| {
             let joined = |context: bool| {
                 place(document, view, parent, kind, join(kind, context)).and_then(|plan| {
-                    if offered(kind) {
+                    if offered(kind, context) {
                         Ok(plan)
                     } else {
                         Err(Refusal::AwayNotElsewhere)
@@ -180,7 +198,12 @@ pub fn away_choices_linked(
             }
         })
         .collect();
-    let reference = super::reference_choice(document, view, parent);
+    let named: Vec<super::ReferenceChoice> = modules
+        .iter()
+        .filter(|module| module.file.is_none())
+        .map(|module| module.reference)
+        .collect();
+    let reference = super::module_reference::choice_of(document, view, parent, &named);
     AwayChoices {
         kinds,
         modules,
@@ -355,8 +378,14 @@ fn add_away_with(
         Cited::Id(ElementId::from(cites))
     };
     // W60: a repetition of what the parent supports would argue in a circle.
-    if above(document, view, parent).contains(cites) {
-        return Err(AddError::Refused(Refusal::UnderItself));
+    // Nor one through another module, or a confidence argument (#1757).
+    let circles = Circles::of(document, view);
+    if let Some(refusal) = Above::of(document, view, &circles, parent, &plan.package).refuses(
+        kind,
+        join == Join::Context,
+        cites,
+    ) {
+        return Err(AddError::Refused(refusal));
     }
     let package = plan.package.clone();
     let mut made: Option<String> = None;
@@ -674,7 +703,7 @@ fn participant_modules(
     document: &Document,
     view: &View,
     contract: &ElementId,
-    above: &HashSet<&str>,
+    above: &Above<'_>,
 ) -> Vec<AwayModule> {
     participants(document, contract)
         .iter()
@@ -684,7 +713,8 @@ fn participant_modules(
                 .nodes
                 .iter()
                 .filter(|node| {
-                    !above.contains(node.id.as_str())
+                    // A goal is cited there in support alone (W72).
+                    above.join(node) == Some(false)
                         && document
                             .get(&node.id)
                             .is_some_and(|element| repeatable(view, element, node))
@@ -704,8 +734,9 @@ fn participant_modules(
                     .unwrap_or_else(|| package.as_str().to_owned()),
                 package: package.as_str().to_owned(),
                 elements,
+                context_only: Vec::new(),
                 interface: true,
-                referable: false,
+                reference: NOT_NAMED,
                 holds_modules: crate::view::holds_modules(document.get(package.as_str())?),
                 file: None,
             })
@@ -811,6 +842,82 @@ fn repeatable_kind(element: SacmElement<'_>, node: &Node) -> bool {
     kind && !element.is_citation() && node.away.is_none()
 }
 
+/// No module reference names a module of another file, or goes into a
+/// contract module (W68, AF-EDIT-081).
+const NOT_NAMED: super::ReferenceChoice = super::ReferenceChoice {
+    refusal: Some(Refusal::ReferenceNotElsewhere),
+    context_refusal: Some(Refusal::ReferenceNotElsewhere),
+};
+
+/// What an away element under one parent may not cite, or not in support.
+struct Above<'v> {
+    /// The parent and what it stands under (W60, [`above`]), by either join.
+    standing: HashSet<&'v str>,
+    /// What rests on the parent, as AF-GSN-025 and AF-GSN-035 follow it.
+    parent: Reached<'v>,
+    /// What rests on a module reference that would stand for a new goal at
+    /// the top of the parent's module, as an away goal joined as context is
+    /// (V16).
+    top: Reached<'v>,
+}
+
+impl<'v> Above<'v> {
+    /// `home` is the package the away element goes into.
+    fn of(
+        document: &Document,
+        view: &'v View,
+        circles: &Circles<'v>,
+        parent: &'v str,
+        home: &ElementId,
+    ) -> Self {
+        let references = circles.standing_for(document, home.as_str());
+        Above {
+            standing: above(view, parent),
+            parent: circles.above([parent]),
+            top: if references.is_empty() {
+                Reached::default()
+            } else {
+                circles.above(references)
+            },
+        }
+    }
+
+    /// Why an away element of `kind` may not cite `cites`, joined as context
+    /// or not: the argument would be circular (AF-EDIT-018), or a line part
+    /// of its own confidence argument (AF-EDIT-122).
+    fn refuses(&self, kind: ElementKind, as_context: bool, cites: &str) -> Option<Refusal> {
+        let top = kind == ElementKind::Goal && as_context;
+        let support = if top {
+            &self.top.support
+        } else {
+            &self.parent.support
+        };
+        if self.standing.contains(cites) || support.contains(cites) {
+            Some(Refusal::UnderItself)
+        } else if self.parent.confidence.contains(cites)
+            || top && self.top.confidence.contains(cites)
+        {
+            Some(Refusal::ConfidenceOfItself)
+        } else {
+            None
+        }
+    }
+
+    /// How the node `node` may be cited: `Some(false)` as its kind is
+    /// joined, `Some(true)` for a goal that may only be context, `None`
+    /// where it may not.
+    fn join(&self, node: &Node) -> Option<bool> {
+        let kind = node.kind.element_kind()?;
+        if self.refuses(kind, false, &node.id).is_none() {
+            Some(false)
+        } else if kind == ElementKind::Goal && self.refuses(kind, true, &node.id).is_none() {
+            Some(true)
+        } else {
+            None
+        }
+    }
+}
+
 /// The node `node` and what it is under, by support or context, where a
 /// node stands also where an away element repeating it stands (R19), and an
 /// away element where the element it repeats stands, as an away goal
@@ -821,11 +928,8 @@ fn repeatable_kind(element: SacmElement<'_>, node: &Node) -> bool {
 /// where each contract reference naming it stands, as EV.1 follows one
 /// (V16); `node` may be the contract module itself, for a top away goal
 /// added on its canvas (W72).
-///
-/// A goal a module reference stands for (V16) stands where the reference
-/// stands, as AF-GSN-025 follows one (#1771).
-pub(super) fn above<'v>(document: &Document, view: &'v View, node: &'v str) -> HashSet<&'v str> {
-    let standing = Standing::of(document, view);
+pub(super) fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
+    let standing = Standing::of(view);
     let mut seen: HashSet<&str> = HashSet::new();
     let mut stack = vec![node];
     // A contract module, for its top away goal, stands where each contract
@@ -842,18 +946,12 @@ pub(super) fn above<'v>(document: &Document, view: &'v View, node: &'v str) -> H
     seen
 }
 
-/// The nodes under which what `from` names would argue in a circle: every
-/// node whose [`above`] holds one of them, found at once by following
-/// [`above`]'s steps down from them (#1324). For an element cited, where an
-/// away element repeating it may not go (W60); for a node, where it may not,
-/// for a citation or a reference in its branch leads through another module
-/// to there (W22, W48; #1757).
-pub(super) fn under_cited<'v>(
-    document: &Document,
-    view: &'v View,
-    from: impl IntoIterator<Item = &'v str>,
-) -> HashSet<&'v str> {
-    let standing = Standing::of(document, view);
+/// The nodes under which an away element repeating `cites` would argue in
+/// a circle (W60): every node whose [`above`] holds `cites`, found at once
+/// by following [`above`]'s steps down from it (#1324), for a connection
+/// of an away element, which reuses one joined to nothing.
+pub(super) fn under_cited<'v>(view: &'v View, cites: &'v str) -> HashSet<&'v str> {
+    let standing = Standing::of(view);
     let mut down: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut next = Vec::new();
     for node in &view.nodes {
@@ -863,7 +961,7 @@ pub(super) fn under_cited<'v>(
         }
     }
     let mut seen: HashSet<&str> = HashSet::new();
-    let mut stack: Vec<&str> = from.into_iter().collect();
+    let mut stack = vec![cites];
     while let Some(id) = stack.pop() {
         if seen.insert(id) {
             stack.extend(down.get(id).into_iter().flatten().copied());
@@ -873,8 +971,7 @@ pub(super) fn under_cited<'v>(
 }
 
 /// What [`above`] follows up from a node: the lines it is drawn under, a
-/// contract module's top goals under the references naming it, the goals a
-/// module reference stands for under it, and the
+/// contract module's top goals under the references naming it, and the
 /// repetitions an away element makes of what it cites.
 struct Standing<'v> {
     parents: HashMap<&'v str, Vec<&'v str>>,
@@ -884,7 +981,7 @@ struct Standing<'v> {
 }
 
 impl<'v> Standing<'v> {
-    fn of(document: &Document, view: &'v View) -> Self {
+    fn of(view: &'v View) -> Self {
         let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
         for edge in view.edges.iter().filter(|edge| {
             !edge.to_relationship
@@ -931,22 +1028,6 @@ impl<'v> Standing<'v> {
                     .extend(references.iter().copied());
             }
         }
-        // A module reference is a parent of each goal it stands for (V16),
-        // read once for each module named.
-        for (named, references) in &naming {
-            if document
-                .get(*named)
-                .is_none_or(crate::view::is_contract_module)
-            {
-                continue;
-            }
-            for goal in crate::view::referenced_goals(document, view, named) {
-                parents
-                    .entry(goal)
-                    .or_default()
-                    .extend(references.iter().copied());
-            }
-        }
         let mut repeated: HashMap<&str, Vec<&str>> = HashMap::new();
         let mut repeats: HashMap<&str, &str> = HashMap::new();
         for repetition in &view.nodes {
@@ -986,7 +1067,8 @@ fn modules(
     document: &Document,
     view: &View,
     home: &ElementId,
-    above: &HashSet<&str>,
+    above: &Above<'_>,
+    namer: &super::module_reference::Namer,
 ) -> Vec<AwayModule> {
     let interfaced = Interfaced::of(document);
     let mut found: Vec<AwayModule> = Vec::new();
@@ -996,19 +1078,23 @@ fn modules(
     {
         // Its own interface, or one of a module that holds it (§1:4.6.5).
         let interface = interfaced.covers(document, package.id().as_str());
-        let elements: Vec<String> = view
-            .nodes
-            .iter()
-            .filter(|node| {
-                document.get(&node.id).is_some_and(|element| {
-                    argument_package(element).as_ref() == Some(package.id())
-                        && repeatable(view, element, node)
-                        && !above.contains(node.id.as_str())
-                        && (node.public || !interfaced.holds(document, &node.id))
-                })
+        let mut elements: Vec<String> = Vec::new();
+        let mut context_only: Vec<String> = Vec::new();
+        for node in view.nodes.iter().filter(|node| {
+            document.get(&node.id).is_some_and(|element| {
+                argument_package(element).as_ref() == Some(package.id())
+                    && repeatable(view, element, node)
+                    && (node.public || !interfaced.holds(document, &node.id))
             })
-            .map(|node| node.id.clone())
-            .collect();
+        }) {
+            let Some(context) = above.join(node) else {
+                continue;
+            };
+            elements.push(node.id.clone());
+            if context {
+                context_only.push(node.id.clone());
+            }
+        }
         // Listed with nothing to cite too, so the dialog can say why it
         // offers nothing from it.
         found.push(AwayModule {
@@ -1016,8 +1102,9 @@ fn modules(
             identifier: module_identifier(document, package.id().as_str())
                 .unwrap_or_else(|| package.id().as_str().to_owned()),
             elements,
+            context_only,
             interface,
-            referable: super::referable(document, home, package.id().as_str()),
+            reference: namer.naming(package.id().as_str()),
             holds_modules: crate::view::holds_modules(package),
             file: None,
         });
@@ -1031,7 +1118,7 @@ fn modules(
 /// interface only what an interface publishes (MX6 c). None of them is
 /// the parent's, and a module reference does not name one: a module of
 /// another file is reached only by an away element.
-fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule> {
+fn linked_modules(linked: &Linked<'_>, above: &Above<'_>) -> Vec<AwayModule> {
     let mut found = Vec::new();
     for (part, read) in linked.read_files() {
         let document = read.document;
@@ -1049,7 +1136,7 @@ fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule>
                     document.get(&node.id).is_some_and(|element| {
                         argument_package(element).as_ref() == Some(package.id())
                             && repeatable(read.view, element, node)
-                            && !above.contains(qualify(&node.id).as_str())
+                            && !above.standing.contains(qualify(&node.id).as_str())
                             && (node.public || !interfaced.holds(document, &node.id))
                     })
                 })
@@ -1060,8 +1147,9 @@ fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule>
                 identifier: module_identifier(document, package.id().as_str())
                     .unwrap_or_else(|| package.id().as_str().to_owned()),
                 elements,
+                context_only: Vec::new(),
                 interface: interfaced.covers(document, package.id().as_str()),
-                referable: false,
+                reference: NOT_NAMED,
                 holds_modules: crate::view::holds_modules(package),
                 file: Some(part.to_owned()),
             });
@@ -1077,7 +1165,7 @@ fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule>
 /// change from one element to the next found once: where each kind and join
 /// goes, and what the parent stands under (H4).
 pub(super) struct AwayPlanner<'v> {
-    above: HashSet<&'v str>,
+    above: Above<'v>,
     /// The counter goals and counter evidence, found once (H4): none is
     /// repeated by an away element.
     challengers: HashSet<&'v str>,
@@ -1087,13 +1175,20 @@ pub(super) struct AwayPlanner<'v> {
 }
 
 impl<'v> AwayPlanner<'v> {
-    pub(super) fn new(document: &Document, view: &'v View, parent: &'v str) -> Self {
+    pub(super) fn new(
+        document: &Document,
+        view: &'v View,
+        circles: &Circles<'v>,
+        parent: &'v str,
+    ) -> Self {
         let mut places = Vec::new();
         let mut contract = false;
+        let mut home = None;
         for kind in AWAY_KINDS {
             for as_context in [false, true] {
                 let plan = place(document, view, parent, kind, join(kind, as_context));
                 if let Ok(plan) = &plan {
+                    home.get_or_insert_with(|| plan.package.clone());
                     contract |= document
                         .get(plan.package.as_str())
                         .is_some_and(|package| package.kind() == SacmKind::ArgumentPackageBinding);
@@ -1102,7 +1197,14 @@ impl<'v> AwayPlanner<'v> {
             }
         }
         AwayPlanner {
-            above: above(document, view, parent),
+            // With no place, nothing is asked of it.
+            above: Above::of(
+                document,
+                view,
+                circles,
+                parent,
+                &home.unwrap_or_else(|| ElementId::from("")),
+            ),
             challengers: view
                 .edges
                 .iter()
@@ -1154,8 +1256,9 @@ impl<'v> AwayPlanner<'v> {
                 return Err(Refusal::AwayNotPublished);
             }
         }
-        if self.above.contains(cites) {
-            return Err(Refusal::UnderItself);
+        let as_context = join(kind, as_context) == Join::Context;
+        if let Some(refusal) = self.above.refuses(kind, as_context, cites) {
+            return Err(refusal);
         }
         Ok(plan)
     }

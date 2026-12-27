@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AwayChoice, AwayChoices } from '../core/Core';
-import { ALL_MODULES, awayNameCell, awayStatementCell, awayCountText, awayModuleName, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, awayNothingToAdd, interfaceHint } from './AwayDialog';
+import { ALL_MODULES, awayJoinRefusal, awayNameCell, awayStatementCell, awayCountText, awayModuleName, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, awayNothingToAdd, interfaceHint } from './AwayDialog';
 import { awayItems } from '../diagram/addMenu';
 import { translate } from '../i18n/messages';
 
@@ -19,16 +19,17 @@ const choices: AwayChoices = {
       id: 'b',
       identifier: 'Braking',
       elements: [
-        { id: 'bg', kind: 'goal', identifier: 'BG1', name: 'BrakingSafe', statement: 'Braking is safe', nameLanguage: null, statementLanguage: null },
-        { id: 'ba', kind: 'assumption', identifier: 'BA1', name: null, statement: null, nameLanguage: null, statementLanguage: null },
-        { id: 'bg2', kind: 'goal', identifier: 'BG2', name: 'EmergencyStop', statement: 'Emergency braking stops the vehicle', nameLanguage: null, statementLanguage: null },
+        { id: 'bg', kind: 'goal', identifier: 'BG1', name: 'BrakingSafe', statement: 'Braking is safe', nameLanguage: null, statementLanguage: null, contextOnly: false },
+        { id: 'ba', kind: 'assumption', identifier: 'BA1', name: null, statement: null, nameLanguage: null, statementLanguage: null, contextOnly: false },
+        { id: 'bg2', kind: 'goal', identifier: 'BG2', name: 'EmergencyStop', statement: 'Emergency braking stops the vehicle', nameLanguage: null, statementLanguage: null, contextOnly: false },
       ],
       interface: false,
-      referable: true,
+      referenceRefusal: null,
+      referenceContextRefusal: null,
       holdsModules: false,
       file: null,
     },
-    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway', nameLanguage: null, statementLanguage: null }], interface: false, referable: true, holdsModules: false, file: null },
+    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway', nameLanguage: null, statementLanguage: null, contextOnly: false }], interface: false, referenceRefusal: null, referenceContextRefusal: null, holdsModules: false, file: null },
   ],
   reference: { refusal: null, contextRefusal: null },
 };
@@ -107,7 +108,7 @@ describe('the modules an away element may cite (MX7)', () => {
   it('leave out a module of modules with nothing of its own, whose modules are listed each by itself (MX21 a)', () => {
     const nested: AwayChoices = {
       ...choices,
-      modules: [{ id: 's', identifier: 'System', elements: [], interface: false, referable: true, holdsModules: true, file: null }, ...choices.modules],
+      modules: [{ id: 's', identifier: 'System', elements: [], interface: false, referenceRefusal: null, referenceContextRefusal: null, holdsModules: true, file: null }, ...choices.modules],
     };
     expect(awayModules(nested, 'goal').map((module) => module.identifier)).toEqual(['Braking', 'Steering']);
     // One that mixes them, as a file may, is listed with its own elements.
@@ -119,7 +120,7 @@ describe('the modules an away element may cite (MX7)', () => {
   });
 
   it('include a module with nothing to cite at all, as the core lists a new one, saying so', () => {
-    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false, referable: true, holdsModules: false, file: null }] };
+    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false, referenceRefusal: null, referenceContextRefusal: null, holdsModules: false, file: null }] };
     const modules = awayModules(withEmpty, 'goal');
     expect(modules.map((module) => [module.identifier, ids(module.rows)])).toEqual([
       ['Braking', ['BG1', 'BG2']],
@@ -190,9 +191,10 @@ describe('a module of a linked file (module files plan SF4)', () => {
   const steering = {
     id: 'linked-steering.sacm.xmi#pkg_steering',
     identifier: 'Steering',
-    elements: [{ id: 'linked-steering.sacm.xmi#SG2', kind: 'goal' as const, identifier: 'SG2', name: 'LaneKeeping', statement: 'Lane keeping holds the vehicle', nameLanguage: null, statementLanguage: null }],
+    elements: [{ id: 'linked-steering.sacm.xmi#SG2', kind: 'goal' as const, identifier: 'SG2', name: 'LaneKeeping', statement: 'Lane keeping holds the vehicle', nameLanguage: null, statementLanguage: null, contextOnly: false }],
     interface: true,
-    referable: false,
+    referenceRefusal: 'AF-EDIT-076',
+    referenceContextRefusal: 'AF-EDIT-076',
     holdsModules: false,
     file: 'linked-steering.sacm.xmi',
   };
@@ -214,7 +216,7 @@ describe('a module of a linked file (module files plan SF4)', () => {
 // #1190 (WCAG 3.1.2): a row's name and statement, each in its own language.
 describe('the language of a row', () => {
   const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
-  const row = { id: 'bg', kind: 'goal' as const, identifier: 'BG1', name: ' Bremsen ', nameLanguage: 'de', statement: 'Braking is safe', statementLanguage: null };
+  const row = { id: 'bg', kind: 'goal' as const, identifier: 'BG1', name: ' Bremsen ', nameLanguage: 'de', statement: 'Braking is safe', statementLanguage: null, contextOnly: false };
   it("gives the name and the statement each its language, and the dialog's words none", () => {
     expect(html(awayNameCell(row))).toBe('<span lang="de">Bremsen</span>');
     expect(html(awayStatementCell(row, en))).toBe('<span lang="en">Braking is safe</span>');
@@ -229,5 +231,16 @@ describe('why nothing can be added', () => {
     expect(awayNothingToAdd('goal', ' brake ', en)).toBe('Nothing matches “brake”.');
     expect(awayNothingToAdd('solution', ' ', en)).toBe('No solutions');
     expect(awayNothingToAdd('goal', '', ja)).toBe('ゴールなし');
+  });
+});
+
+describe('a goal that rests on the node through another module (AF-GSN-025)', () => {
+  const goal = { kind: 'goal' as const, refusal: null, contextRefusal: null, described: [] };
+  const element = choices.modules[0]!.elements[0]!;
+  it('may be cited as context alone', () => {
+    expect(awayJoinRefusal(goal, { ...element, contextOnly: true })).toBe('AF-EDIT-018');
+    expect(awayJoinRefusal(goal, element)).toBeNull();
+    // The node's own reason comes first.
+    expect(awayJoinRefusal({ ...goal, refusal: 'AF-EDIT-077' }, { ...element, contextOnly: true })).toBe('AF-EDIT-077');
   });
 });

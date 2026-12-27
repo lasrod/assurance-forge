@@ -265,12 +265,15 @@ export function useMoving({
     async (id: string, byDrag: boolean): Promise<boolean> => {
       // A menu still being asked for does not open into the move.
       menuRequest.current += 1;
-      choosing.current += 1;
+      const request = ++choosing.current;
       dragged.current = byDrag ? id : null;
       dragMove.current = null;
       earlyDrop.current = null;
       const connecting = lineUnsaid(id) ? await connectTargets(id) : null;
       const targets = lineUnsaid(id) ? connecting : await moveTargets(id);
+      // Another move, drag or connection begun since wins over this answer:
+      // what is selected, dragged or dropped is that one's.
+      if (request !== choosing.current) return true;
       const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
       if (!targets || !node) {
         // Not movable: the drag is over, and a Goal's menu opens again.
@@ -374,7 +377,8 @@ export function useMoving({
    */
   const endDrag = useCallback(
     (end: DragEnd) => {
-      const current = dragMove.current ?? moving;
+      // The drag's own, never a move the menu began before it.
+      const current = dragMove.current;
       const id = dragged.current;
       dragged.current = null;
       dragMove.current = null;
@@ -390,7 +394,7 @@ export function useMoving({
       else if (end.on === 'line') moveToLine(end.edge, current);
       else moveTo(end.id, current);
     },
-    [moving, moveTo, moveToLine, moveRefused, shownRevision],
+    [moveTo, moveToLine, moveRefused, shownRevision],
   );
   return {
     moving,

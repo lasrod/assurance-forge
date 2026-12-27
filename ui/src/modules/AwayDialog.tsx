@@ -178,6 +178,15 @@ export function awayJoin(choice: AwayChoice): { asContext: boolean; choosable: b
   return { asContext: !support, choosable: support && context };
 }
 
+/**
+ * Why `element` cannot be cited in the choice's own join, or null: the
+ * node's reason, or that a goal which rests on the node through another
+ * module would support itself (AF-GSN-025). A goal is then joined as context.
+ */
+export function awayJoinRefusal(choice: AwayChoice, element: AwayCandidate | null): string | null {
+  return choice.refusal ?? (choice.kind === 'goal' && element?.contextOnly ? 'AF-EDIT-018' : null);
+}
+
 const KIND_KEY: Record<ElementKind, MessageKey> = {
   goal: 'awayGoal',
   assumption: 'awayAssumption',
@@ -266,7 +275,9 @@ function AwayDialogBody({
   const rows = useMemo(() => awayFilter(inModule, text), [inModule, text]);
   const [elementId, setElementId] = useState<string | null>(() => rows[0]?.element.id ?? null);
   const chosen = rows.find((row) => row.element.id === elementId) ?? null;
-  const [asContext, setAsContext] = useState(join.asContext);
+  const [wantedContext, setWantedContext] = useState(join.asContext);
+  const joinedAsContext = (element: AwayCandidate | null) =>
+    wantedContext || (ask?.kind === 'goal' && awayJoinRefusal(ask.choice, element) !== null);
   const action = useRef<HTMLButtonElement>(null);
   const published = interfaceHint(modules, moduleId, t);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -274,6 +285,7 @@ function AwayDialogBody({
   const everyModule = moduleId === ALL_MODULES;
   const columns = useMemo(() => columnsOf(t, everyModule), [t, everyModule]);
   const one = noun(t, kind, 1);
+  const supportRefusal = ask ? awayJoinRefusal(ask.choice, chosen?.element ?? null) : null;
   const shownModule = modules.find((module) => module.id === moduleId);
 
   /**
@@ -287,7 +299,8 @@ function AwayDialogBody({
   const add = (cites: string | null) => {
     if (!ask || !cites || busy) return;
     setBusy(true);
-    void onDone(ask, cites, asContext).then((why) => {
+    const element = rows.find((row) => row.element.id === cites)?.element ?? null;
+    void onDone(ask, cites, joinedAsContext(element)).then((why) => {
       setBusy(false);
       setRefusal(why);
     });
@@ -382,7 +395,7 @@ function AwayDialogBody({
                 {
                   value: 'support',
                   label: t('referenceInSupport'),
-                  unavailable: ask.choice.refusal === null ? undefined : reasonPhrase(ask.choice.refusal, ask.about, t),
+                  unavailable: supportRefusal === null ? undefined : reasonPhrase(supportRefusal, ask.about, t),
                 },
                 {
                   value: 'context',
@@ -390,9 +403,9 @@ function AwayDialogBody({
                   unavailable: ask.choice.contextRefusal === null ? undefined : reasonPhrase(ask.choice.contextRefusal, ask.about, t),
                 },
               ]}
-              value={asContext ? 'context' : 'support'}
+              value={joinedAsContext(chosen?.element ?? null) ? 'context' : 'support'}
               onChange={(next) => {
-                setAsContext(next === 'context');
+                setWantedContext(next === 'context');
                 setRefusal(null);
               }}
             />

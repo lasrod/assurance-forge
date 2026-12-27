@@ -3985,12 +3985,21 @@ fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
     let choices = core.away_choices("G2").expect("open");
     assert_eq!(choices.reference.refusal, None);
     assert_eq!(choices.reference.context_refusal, None);
-    let referable: Vec<(&str, bool)> = choices
+    let named: Vec<(&str, Option<&str>, Option<&str>)> = choices
         .modules
         .iter()
-        .map(|module| (module.id.as_str(), module.referable))
+        .map(|module| {
+            (
+                module.id.as_str(),
+                module.reference_refusal.as_deref(),
+                module.reference_context_refusal.as_deref(),
+            )
+        })
         .collect();
-    assert_eq!(referable, [("pkg_braking", true), ("pkg_steering", true)]);
+    assert_eq!(
+        named,
+        [("pkg_braking", None, None), ("pkg_steering", None, None)]
+    );
     // Under a Strategy, as context only; under a reference, nothing.
     let strategy = core.away_choices("S1").expect("open");
     assert_eq!(strategy.reference.refusal.as_deref(), Some("AF-EDIT-003"));

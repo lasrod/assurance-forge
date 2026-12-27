@@ -390,7 +390,10 @@ impl Plan {
             return Err(Refusal::Entangled);
         }
         // W19: its ACPs go with it and are listed; a metaClaim the diagram
-        // does not draw would go unseen.
+        // does not draw, as one of a claim in another file, would go unseen.
+        if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
+            return Err(Refusal::Entangled);
+        }
         let mut acps: Vec<(String, String)> = Vec::new();
         for claim in relationship.meta_claims() {
             let drawn = view

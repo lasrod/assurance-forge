@@ -431,7 +431,7 @@ fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
         .expect("the linked file's module is offered");
     assert_eq!(module.package, format!("{STEERING}#pkg_steering"));
     assert_eq!(module.identifier, "Steering");
-    assert!(module.interface && !module.referable);
+    assert!(module.interface && !module.reference.refusal.is_none());
     // SG1, SA1, SSn1 and SC1 are not published by its interface.
     assert_eq!(module.elements, [format!("{STEERING}#SG2")]);
     // Not offered without the file read, nor of this file's own modules.

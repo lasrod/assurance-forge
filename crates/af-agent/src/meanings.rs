@@ -943,12 +943,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-018",
-        "An element cannot go under itself or under what is below it; for an away element, the element it would cite is above the place, directly or through an away element citing it or a module reference standing for it, so the argument would go in a circle. The same when what an away element or a module reference in the element's branch stands for would then rest on the element.",
+        "The argument would go in a circle: an element cannot go under itself or what is below it, nor in support under what supports it through another module, by an away element (supported by what it cites) or a module or contract reference (by the goals it stands for). For a new away element or module reference, what it cites or stands for is above the place, or rests on it through another module. Where only support closes the circle, the same element is taken as context.",
     ),
     ("AF-EDIT-019", "The element is there already."),
     (
         "AF-EDIT-122",
-        "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. Remove the ACP first, if the line's confidence argument is to change.",
+        "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. The same for an away element or a module reference added there, by what it cites or stands for. Remove the ACP first, if the line's confidence argument is to change.",
     ),
     (
         "AF-EDIT-123",

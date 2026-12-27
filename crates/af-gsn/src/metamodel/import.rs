@@ -1066,8 +1066,9 @@ fn drawn(node: &view::Node, kind: Option<NodeKind>) -> Drawn<'_> {
 /// kind (the one decided, for a Context, choice or away context), marks or
 /// texts differ, or that one of them lacks; each end of a line one of them
 /// draws and the other does not, compared by its ends, kind, ball and
-/// defeat, whatever relationship draws it; and each relationship whose
-/// assurance claim point `after` lacks.
+/// defeat, whatever relationship draws it; and each relationship with an
+/// assurance claim point one of them draws and the other does not, compared
+/// by its line's ends and its claim.
 fn compare(
     before: &View,
     after: &View,
@@ -1163,15 +1164,40 @@ fn compare(
         note(&from);
         note(&to);
     }
-    let points: HashSet<(&str, &str, &str)> = after
-        .acps
+    let point =
+        |acp: &view::Acp| -> [String; 3] { [acp.from.clone(), acp.to.clone(), acp.claim.clone()] };
+    let mut points: HashMap<[String; 3], Vec<&str>> = HashMap::new();
+    for acp in &after.acps {
+        points
+            .entry(point(acp))
+            .or_default()
+            .push(&acp.relationship);
+    }
+    let drawn_still: HashSet<&str> = after
+        .edges
         .iter()
-        .map(|acp| (acp.from.as_str(), acp.to.as_str(), acp.claim.as_str()))
+        .map(|edge| edge.relationship.as_str())
         .collect();
     for acp in &before.acps {
-        if !points.contains(&(acp.from.as_str(), acp.to.as_str(), acp.claim.as_str())) {
-            note(&acp.relationship);
+        // Its own relationship's; one made again has another id, and then
+        // any of those at its ends with the claim is.
+        let made = points.entry(point(acp)).or_default();
+        let own = made.iter().position(|id| *id == acp.relationship);
+        let again = made
+            .len()
+            .checked_sub(1)
+            .filter(|_| !drawn_still.contains(acp.relationship.as_str()));
+        match own.or(again) {
+            Some(at) => {
+                made.swap_remove(at);
+            }
+            None => note(&acp.relationship),
         }
+    }
+    let mut more: Vec<&str> = points.into_values().flatten().collect();
+    more.sort_unstable();
+    for relationship in more {
+        note(relationship);
     }
     changed
 }
@@ -1221,5 +1247,37 @@ mod tests {
         let mut after = view_of_lines();
         after.acps.clear();
         assert_eq!(changed(&before, &after), ["i1"]);
+    }
+
+    #[test]
+    fn an_assurance_claim_point_that_comes_is_a_change() {
+        let after = view_of_lines();
+        let mut before = view_of_lines();
+        before.acps.clear();
+        assert_eq!(changed(&before, &after), ["i1"]);
+        // And one there twice where it was once.
+        let mut after = view_of_lines();
+        after.acps.push(after.acps[0].clone());
+        assert_eq!(changed(&view_of_lines(), &after), ["i1"]);
+    }
+
+    #[test]
+    fn an_assurance_claim_point_on_another_relationship_is_a_change() {
+        // Two relationships draw the same line: the claim is of the first.
+        let two = || {
+            let mut view = view_of_lines();
+            let mut second = view.edges[0].clone();
+            second.relationship = "i9".to_owned();
+            view.edges.push(second);
+            view
+        };
+        let before = two();
+        let mut after = two();
+        after.acps[0].relationship = "i9".to_owned();
+        assert_eq!(changed(&before, &after), ["i1", "i9"]);
+        // The first made again as another is no change: no id is drawn.
+        after.edges.remove(0);
+        after.edges.push(after.edges[1].clone());
+        assert!(changed(&before, &after).is_empty());
     }
 }
