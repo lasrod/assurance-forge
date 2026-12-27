@@ -22,7 +22,7 @@ use sacm::model::{
 
 use super::named::unnamed;
 use super::remove_acp::released;
-use super::{AddError, Refusal, joins_another_file, package_of, placeholder, plain};
+use super::{AddError, DrawnEnds, Refusal, joins_another_file, package_of, placeholder, plain};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -429,11 +429,7 @@ impl Plan {
         // W19: a relationship that goes takes its metaClaim links; one the
         // diagram does not draw as an ACP, as one that names a claim in
         // another file, would go unseen: refused.
-        let drawn_lines: HashSet<&str> = view
-            .edges
-            .iter()
-            .map(|edge| edge.relationship.as_str())
-            .collect();
+        let drawn = DrawnEnds::of(view);
         for id in &relationships.deleted {
             let Some(relationship) = document.get(id.as_str()) else {
                 continue;
@@ -441,15 +437,16 @@ impl Plan {
             // A relationship no line is drawn for, one between artifacts
             // (E10) or with an end that cannot be placed (E7), is not
             // listed by the removal either (#1757).
-            if !drawn_lines.contains(id.as_str()) {
+            if !drawn.draws(id.as_str()) {
                 return Err(Refusal::Entangled);
             }
             if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
                 return Err(Refusal::Entangled);
             }
             // Nor is the source it has in another file, whose support the
-            // removal would end (#1830).
-            if joins_another_file(relationship) {
+            // removal would end (#1830), nor an end in this file that none
+            // of its lines goes to.
+            if joins_another_file(relationship) || !drawn.whole(relationship) {
                 return Err(Refusal::Entangled);
             }
             for claim in relationship.meta_claims() {
@@ -554,6 +551,11 @@ impl Plan {
                 if end == ReferenceEnd::Source
                     && holder.kind().is_a(AbstractClass::AssertedRelationship)
                 {
+                    // One no line is drawn for would lose it unseen, as one
+                    // that goes would go (#1757).
+                    if !drawn.draws(holder.id().as_str()) {
+                        return Err(Refusal::Entangled);
+                    }
                     keeps_its_meaning(document, holder, &goes)?;
                     let id = holder.id().as_str().to_owned();
                     if holder.descriptions().next().is_some() && !keeping.contains(&id) {
@@ -583,7 +585,7 @@ impl Plan {
             let element = document.get(inference.as_str()).ok_or(Refusal::Entangled)?;
             // A premise in another file still supports it: it holds no
             // place for a first one (#1830), as W37 answers its line.
-            if joins_another_file(element) {
+            if joins_another_file(element) || !drawn.whole(element) {
                 return Err(Refusal::Entangled);
             }
             let package = package_of(element)?;

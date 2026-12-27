@@ -2506,6 +2506,7 @@ const en = {
   moduleNarrowed: '{module} now shares only its public elements.',
   moduleNarrowedCited: '{module} now shares only its public elements. Away elements reported: {names}.',
   /** Module references that stand for other goals, or for none, once a module they name, hold or are in has its first interface (V16, #1771). */
+  unpublishedCited: 'Away elements that now cite what is not public: {names}.',
   narrowedReferences: 'Module references whose goals changed: {names}.',
   undone: 'Undone.',
   redone: 'Redone.',
@@ -5437,6 +5438,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   moduleSharedAgain: '{module} はすべての要素を再び共有します。',
   moduleNarrowed: '{module} は公開要素だけを共有します。',
   moduleNarrowedCited: '{module} は公開要素だけを共有します。報告される外部要素: {names}。',
+  unpublishedCited: '公開されていない要素を引用するようになった外部要素: {names}。',
   narrowedReferences: '表すゴールが変わったモジュール参照: {names}。',
   undone: '元に戻しました。',
   redone: 'やり直しました。',

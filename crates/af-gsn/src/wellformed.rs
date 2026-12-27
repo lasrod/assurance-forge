@@ -1318,8 +1318,9 @@ impl CitedInContract {
 /// goes through a participant interface (R20), or a citation in a
 /// participant interface publishes it (R26). A participant that is an
 /// argument package, not an interface (SACM 2.3 §11.5's OCL asks for
-/// interfaces), takes part with any element it holds when it has no
-/// interface, else what an interface publishes.
+/// interfaces), takes part with what its own interface publishes, not
+/// what only a module inside it does; with no interface of its own, with any
+/// element it holds that no module withholds there.
 fn outside_contract(
     interfaced: &crate::interfaces::Interfaced,
     document: &Document,
@@ -1355,15 +1356,13 @@ fn outside_contract(
     if published {
         return false;
     }
-    let held = participants.iter().any(|participant| {
+    !participants.iter().any(|participant| {
         document
             .get(participant)
             .is_some_and(|package| package.kind() == SacmKind::ArgumentPackage)
             && within(document, &away.cites, participant)
-    });
-    !(held
-        && (interfaced.is_public(document, &away.cites)
-            || !interfaced.holds(document, &away.cites)))
+            && interfaced.lends(document, &away.cites, participant)
+    })
 }
 
 /// AF-GSN-011 to 013: the Pattern Extension (pattern plan PT12). Per node

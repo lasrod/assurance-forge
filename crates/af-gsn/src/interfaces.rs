@@ -100,10 +100,18 @@ pub fn published(document: &Document) -> HashSet<String> {
 /// of the argument packages whose interfaces publish it, its own module's
 /// and those of the modules around it that promote it (W107).
 pub fn published_in(document: &Document) -> BTreeMap<String, BTreeSet<String>> {
+    published_without(document, &[])
+}
+
+/// [`published_in`], were the elements `gone` deleted.
+fn published_without(
+    document: &Document,
+    gone: &[ElementId],
+) -> BTreeMap<String, BTreeSet<String>> {
     let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for citation in document
         .elements()
-        .filter(|element| is_interface_citation(*element))
+        .filter(|element| is_interface_citation(*element) && !gone.contains(element.id()))
     {
         if let Some(element) = published_by(document, citation)
             && let Some(module) = interface_of(citation).and_then(|holder| holder.implements())
@@ -152,14 +160,23 @@ pub struct Interfaced {
 
 impl Interfaced {
     pub fn of(document: &Document) -> Self {
+        Self::without(document, &[])
+    }
+
+    /// As it would be were `gone`, citations in interfaces and interfaces,
+    /// deleted.
+    pub(crate) fn without(document: &Document, gone: &[ElementId]) -> Self {
         Interfaced {
             packages: document
                 .elements()
-                .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
+                .filter(|element| {
+                    element.kind() == SacmKind::ArgumentPackageInterface
+                        && !gone.contains(element.id())
+                })
                 .filter_map(|interface| interface.implements())
                 .map(|package| package.as_str().to_owned())
                 .collect(),
-            published: published_in(document),
+            published: published_without(document, gone),
         }
     }
 
@@ -227,6 +244,17 @@ impl Interfaced {
             .filter(|holder| self.packages.contains(*holder))
             .last()?;
         (!self.publishes(document, id, outermost)).then(|| outermost.to_owned())
+    }
+
+    /// Whether the module `module`, which holds the element `id`, lends it to
+    /// a contract it takes part in as a package (CA6): its own interface
+    /// publishes it, or it has none, and it may be cited in the module.
+    pub(crate) fn lends(&self, document: &Document, id: &str, module: &str) -> bool {
+        if self.packages.contains(module) {
+            self.publishes(document, id, module)
+        } else {
+            self.withholds(document, id, Some(module)).is_none()
+        }
     }
 
     /// Whether an argument package that holds the element `id`, at any

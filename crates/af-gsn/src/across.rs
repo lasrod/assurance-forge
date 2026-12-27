@@ -219,6 +219,11 @@ fn goals_with<'v, 'm>(
             if node.contract.as_deref().is_some_and(|own| own != module) {
                 continue;
             }
+            // Of a contract module itself, its away goals: a goal of its
+            // own, which a file may hold (CA4), is no support it gives.
+            if node.contract.is_some() && node.away.is_none() {
+                continue;
+            }
             let stood_for = match &rules[module] {
                 Rule::Published(published) => {
                     published.contains(&node.id)

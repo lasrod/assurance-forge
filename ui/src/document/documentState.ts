@@ -77,6 +77,8 @@ export interface Promotion {
   modules: string[];
   context: string[];
   sharing: ModuleSharing[];
+  /** The away elements that cite what is not public since, named. */
+  unpublished?: string;
 }
 
 export type Said =

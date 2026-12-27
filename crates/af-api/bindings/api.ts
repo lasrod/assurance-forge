@@ -2059,6 +2059,11 @@ narrowing: Array<PublicNarrowing>,
  */
 widening: Array<string>, 
 /**
+ * The away elements that cite what is not public once the node is no
+ * longer public here, and did not before (AF-GSN-016).
+ */
+unpublished: Array<RemovalCiter>, 
+/**
  * The identifiers of the goal's context promoted, or no longer
  * promoted, with it.
  */

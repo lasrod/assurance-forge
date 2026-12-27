@@ -332,23 +332,10 @@ fn every_removal_deletes_what_it_lists_on_every_sample() {
 /// empty Goal nobody asked for, so the inference goes instead.
 #[test]
 fn w20_holds_no_place_that_would_be_drawn() {
-    // A challenge does not draw its reasoning (E5): the Strategy is drawn
-    // under nothing before and after. An assumed inference draws it under
-    // the goal, and nothing else would once the inference goes, so it goes
-    // too and is listed.
-    for (attributes, goes, left) in [
-        (
-            r#" source="k" target="g" reasoning="s" isCounter="true""#,
-            &["k"][..],
-            &["g", "s"][..],
-        ),
-        (
-            r#" source="k" target="g" reasoning="s" assertionDeclaration="assumed""#,
-            &["k", "s"][..],
-            &["g"][..],
-        ),
-    ] {
-        let mut document = case(
+    // An assumed inference draws the Strategy under the goal, and nothing
+    // else would once the inference goes, so it goes too and is listed.
+    let argued = |attributes: &str| {
+        case(
             &[
                 element("Claim", "g", ""),
                 element("Claim", "k", ""),
@@ -356,15 +343,23 @@ fn w20_holds_no_place_that_would_be_drawn() {
                 element("AssertedInference", "i", attributes),
             ]
             .concat(),
-        );
-        let before = view(&document, "en");
-        assert_eq!(listed(&document, "k"), goes, "{attributes}");
-        removed(&mut document, "k");
-        let after = view(&document, "en");
-        assert_eq!(nodes(&after), set(left), "{attributes}");
-        assert!(placeholders(&after).is_empty(), "{attributes}");
-        assert_eq!(roots(&after), roots(&before), "{attributes}");
-    }
+        )
+    };
+    let mut document =
+        argued(r#" source="k" target="g" reasoning="s" assertionDeclaration="assumed""#);
+    let before = view(&document, "en");
+    assert_eq!(listed(&document, "k"), ["k", "s"]);
+    removed(&mut document, "k");
+    let after = view(&document, "en");
+    assert_eq!(nodes(&after), set(&["g"]));
+    assert!(placeholders(&after).is_empty());
+    assert_eq!(roots(&after), roots(&before));
+    // A challenge does not draw its reasoning (E5), which would lose the
+    // challenge unseen (W19): refused.
+    refused_as_entangled(
+        &argued(r#" source="k" target="g" reasoning="s" isCounter="true""#),
+        "k",
+    );
 }
 
 /// A node whose only line goes with its relationship goes too, and is
@@ -675,10 +670,114 @@ fn w19_a_source_in_another_file_does_not_go_unseen() {
     ));
     let mut changed = both.clone();
     remove(&mut changed, &view(&both, "en"), "g2").unwrap_or_else(|error| panic!("{error:?}"));
-    let kept = changed
-        .get("i")
-        .unwrap_or_else(|| panic!("the inference stays"));
-    assert_eq!(kept.hrefs(ReferenceEnd::Source).len(), 1);
+    let written = xmi::write(&changed, &WriteOptions::default())
+        .unwrap_or_else(|error| panic!("written: {error:?}"));
+    for document in [&changed, &read(written.as_bytes())] {
+        let kept = document
+            .get("i")
+            .unwrap_or_else(|| panic!("the inference stays"));
+        let here: Vec<&str> = kept.sources().iter().map(|id| id.as_str()).collect();
+        assert_eq!(here, ["g3"]);
+        let there: Vec<&str> = kept
+            .hrefs(ReferenceEnd::Source)
+            .iter()
+            .map(|href| href.as_str())
+            .collect();
+        assert_eq!(there, ["other.xmi#g9"]);
+        assert_eq!(kept.target().map(|id| id.as_str()), Some("g1"));
+        assert!(document.get("g2").is_none());
+    }
+}
+
+#[test]
+fn w19_a_relationship_the_diagram_does_not_draw_does_not_lose_a_source_unseen() {
+    // C5: `u` joins artifacts (E10) and stays for `sn2` when `sn1` goes; it
+    // lost `sn1`, and nothing said so.
+    let goals = [
+        element("Claim", "g1", ""),
+        element("ArtifactReference", "sn1", ""),
+        element("ArtifactReference", "sn2", ""),
+        element("ArtifactReference", "sn3", ""),
+        element("AssertedEvidence", "e1", r#" source="sn1" target="g1""#),
+        element("AssertedEvidence", "e2", r#" source="sn2" target="g1""#),
+        element("AssertedEvidence", "e3", r#" source="sn3" target="g1""#),
+    ]
+    .concat();
+    let unseen = element(
+        "AssertedArtifactSupport",
+        "u",
+        r#" source="sn1 sn2" target="sn3""#,
+    );
+    let document = case(&format!("{goals}{unseen}"));
+    refused_as_entangled(&document, "sn1");
+    refused_as_entangled(&document, "sn2");
+    assert_eq!(
+        removal(&case(&goals), &view(&case(&goals), "en"), "sn1").map(|_| ()),
+        Ok(())
+    );
+}
+
+#[test]
+fn w19_a_drawn_relationship_with_an_end_the_diagram_does_not_draw_does_not_go_unseen() {
+    // R3: the line `i` draws leaves out one end it has in this file: a
+    // source held in an interface, or a reasoning no line goes to.
+    let goals = [
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+        element("Claim", "g3", ""),
+        element("ArtifactReference", "c1", ""),
+        element("ArgumentReasoning", "s", ""),
+    ]
+    .concat();
+    let interface = r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api"><name content="api"/><argumentElement xmi:type="sacm:Claim" xmi:id="published" isCitation="true" citedElement="g3" assertionDeclaration="asCited"/></argumentElement>"#;
+    for (inside, hidden, chosen) in [
+        (
+            format!(
+                "{interface}{}",
+                element(
+                    "AssertedInference",
+                    "i",
+                    r#" source="g2 published" target="g1""#
+                )
+            ),
+            "published",
+            "g1",
+        ),
+        (
+            element(
+                "AssertedContext",
+                "i",
+                r#" source="c1" target="g1" reasoning="s""#,
+            ),
+            "s",
+            "g1",
+        ),
+        (
+            element(
+                "AssertedContext",
+                "i",
+                r#" source="c1" target="g1" reasoning="s""#,
+            ),
+            "s",
+            "c1",
+        ),
+    ] {
+        let document = case(&format!("{goals}{inside}"));
+        let shown = view(&document, "en");
+        let drawn: Vec<_> = shown
+            .edges
+            .iter()
+            .filter(|edge| edge.relationship == "i")
+            .collect();
+        assert!(!drawn.is_empty(), "setup: {inside} is drawn");
+        assert!(
+            drawn
+                .iter()
+                .all(|edge| edge.from != hidden && edge.to != hidden),
+            "setup: {hidden} is not"
+        );
+        refused_as_entangled(&document, chosen);
+    }
 }
 
 #[test]

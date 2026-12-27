@@ -20,7 +20,7 @@ use sacm::edit::{
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement};
 
 use super::named::unnamed;
-use super::{AddError, Refusal, joins_another_file, remove};
+use super::{AddError, Refusal, remove};
 use crate::across::gaining;
 use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
@@ -217,10 +217,8 @@ pub fn remove_acp(
             )?;
             deleted.extend(made.deleted_ids().iter().map(|id| id.as_str().to_owned()));
         }
-        // Exactly what was shown is deleted.
-        let exact = roots.iter().all(|root| deleted.contains(root.as_str()))
-            && deleted.iter().all(|id| expected.contains(id));
-        if exact {
+        // Exactly what was shown is deleted, no less and no more.
+        if deleted == expected {
             Ok(())
         } else {
             Err(Failure::Unexpected)
@@ -302,13 +300,7 @@ fn confidence_argument(
             .get(id.as_str())
             .is_some_and(|inner| !inner.proxies().is_empty() || inner.has_preserved_content())
     });
-    // Nor is what one of its lines joins in another file (#1830).
-    let elsewhere = held.iter().any(|id| {
-        document.get(id.as_str()).is_some_and(|inner| {
-            joins_another_file(inner) || !inner.hrefs(ReferenceEnd::MetaClaim).is_empty()
-        })
-    });
-    let contents = element.children().all(shown) && !unread && !elsewhere;
+    let contents = element.children().all(shown) && !unread;
     let incoming = held.iter().all(|id| {
         document.referrers(id.as_str()).iter().all(|referrer| {
             let holder = referrer.holder().id().as_str();
@@ -319,17 +311,20 @@ fn confidence_argument(
         })
     });
     // A line from the confidence argument to a node outside it is drawn
-    // there too; a citation of one only names it.
+    // there too, and what it names in another file, an end of a line or the
+    // artifact a Solution stands for, is not (#1830); a citation of either
+    // only names it.
     let outgoing = held.iter().all(|id| {
         document.get(id.as_str()).is_none_or(|inner| {
             ReferenceEnd::ALL
                 .iter()
                 .filter(|end| **end != ReferenceEnd::CitedElement)
                 .all(|end| {
-                    inner
-                        .references(*end)
-                        .iter()
-                        .all(|named| held.contains(named.as_str()))
+                    inner.hrefs(*end).is_empty()
+                        && inner
+                            .references(*end)
+                            .iter()
+                            .all(|named| held.contains(named.as_str()))
                 })
         })
     });

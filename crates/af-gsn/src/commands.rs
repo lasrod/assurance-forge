@@ -1941,6 +1941,63 @@ pub(crate) fn joins_another_file(element: SacmElement<'_>) -> bool {
     .any(|end| !element.hrefs(end).is_empty())
 }
 
+/// What the lines `view` draws show of each relationship: an end of one in
+/// this file that no line of it goes to would go unseen with it, as one in
+/// another file would ([`joins_another_file`]).
+pub(crate) struct DrawnEnds<'v> {
+    /// Each relationship with a line, and each node, or relationship
+    /// challenged, a line of it joins.
+    joined: HashSet<(&'v str, &'v str)>,
+    lines: HashSet<&'v str>,
+    /// What a Strategy's inference holds the place of a Goal with (W20):
+    /// never shown.
+    placeholders: HashSet<&'v str>,
+}
+
+impl<'v> DrawnEnds<'v> {
+    pub(crate) fn of(view: &'v View) -> Self {
+        DrawnEnds {
+            joined: view
+                .edges
+                .iter()
+                .flat_map(|edge| {
+                    let line = edge.relationship.as_str();
+                    [(line, edge.from.as_str()), (line, edge.to.as_str())]
+                })
+                .collect(),
+            lines: view
+                .edges
+                .iter()
+                .map(|edge| edge.relationship.as_str())
+                .collect(),
+            placeholders: view
+                .unplaced
+                .iter()
+                .filter(|item| item.code == crate::view::Code::Placeholder)
+                .map(|item| item.id.as_str())
+                .collect(),
+        }
+    }
+
+    /// Whether a line is drawn for the relationship `id`.
+    pub(crate) fn draws(&self, id: &str) -> bool {
+        self.lines.contains(id)
+    }
+
+    /// Whether every source, the target and the reasoning that
+    /// `relationship` has in this file are drawn at its lines.
+    pub(crate) fn whole(&self, relationship: SacmElement<'_>) -> bool {
+        let id = relationship.id().as_str();
+        relationship
+            .sources()
+            .iter()
+            .chain(relationship.target())
+            .chain(relationship.reasoning())
+            .map(ElementId::as_str)
+            .all(|end| self.joined.contains(&(id, end)) || self.placeholders.contains(end))
+    }
+}
+
 /// W25: the relationship `id` may be deleted only when it may be given
 /// another target and it says nothing but that its sources support its
 /// target: declared `asserted` (or not declared), not abstract and not a

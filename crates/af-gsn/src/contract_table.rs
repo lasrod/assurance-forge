@@ -92,8 +92,9 @@ pub struct Cited {
     /// for one in no language.
     pub name_language: Option<String>,
     pub statement_language: Option<String>,
-    /// The module that declares it: the participant module holding it, or,
-    /// when no participant holds it, the argument package holding it.
+    /// The module that declares it: the participant module whose interface
+    /// it is cited through, or else the one holding it, or, when no
+    /// participant holds it, the argument package holding it.
     pub module: ModuleAt,
 }
 
@@ -192,9 +193,22 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
         }
         None
     };
+    // The participant module whose interface it is cited through: the one
+    // the user chose where several publish it (W72, #1771).
+    let through = |id: &str| -> Option<&str> {
+        document
+            .get(id)
+            .filter(|module| module.kind() == SacmKind::ArgumentPackageInterface)
+            .and_then(|interface| modules.get(interface.implements()?.as_str()).copied())
+    };
     let cited = |node: &Node| -> Option<Cited> {
         let away = node.away.as_ref()?;
-        let module = participant_of(&away.cites)
+        let module = node
+            .contract
+            .as_ref()
+            .filter(|_| document.contains(away.cites.as_str()))
+            .and_then(|_| through(&away.module))
+            .or_else(|| participant_of(&away.cites))
             .and_then(module_at)
             .or_else(|| module_at(&away.package))?;
         Some(Cited {

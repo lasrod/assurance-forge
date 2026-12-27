@@ -797,6 +797,36 @@ fn mx16_a_promotion_names_what_the_outer_modules_first_interface_narrows() {
 }
 
 #[test]
+fn w107_ending_a_promotion_names_what_then_cites_what_is_not_public() {
+    // R4: `out_BG1`, in a module outside the system, cites BG1 itself,
+    // which the system's interface promotes. Once it no longer does, or
+    // Braking publishes it no longer, AF-GSN-016 reports it.
+    // OG2, which cites through the system's interface, would refuse it.
+    let mut document = nested_with(&citing("out_BG1", "BG1"), false);
+    let whole = view(&document, "en");
+    remove(&mut document, &whole, "OG2").expect("removed");
+    let whole = view(&document, "en");
+    let named = |module: &str| {
+        public_plan(&document, &whole, "BG1", false, Some(module))
+            .map(|plan| plan.expect("a change").unpublishes(&document, &whole))
+    };
+    let system = named("pkg_system").expect("allowed");
+    assert!(system.contains(&"out_BG1".to_owned()), "{system:?}");
+    let mut changed = document.clone();
+    let before = withheld(&changed);
+    set_public_in(&mut changed, &whole, "BG1", false, Some("pkg_system")).expect("cleared");
+    let mut new: Vec<String> = withheld(&changed)
+        .into_iter()
+        .filter(|each| !before.contains(each))
+        .map(|(node, _)| node)
+        .collect();
+    let mut said = system.clone();
+    new.sort();
+    said.sort();
+    assert_eq!(said, new);
+}
+
+#[test]
 fn af_gsn_016_a_linked_files_outer_module_says_what_is_cited_of_it() {
     // SF4: another file is outside every module of the linked one, so the
     // system's interface says what is cited, not Vehicle's inside it.

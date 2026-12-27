@@ -550,6 +550,34 @@ impl PublicPlan {
         narrowings
     }
 
+    /// The away elements that then cite what is not public, and did not
+    /// before (AF-GSN-016), in the view's order, where it stops publishing:
+    /// each cites the element itself, which refuses nothing (MX13). What a
+    /// contract module cites, AF-GSN-024 says, and is not counted.
+    pub fn unpublishes(&self, document: &Document, view: &View) -> Vec<String> {
+        if self.removed.is_empty() {
+            return Vec::new();
+        }
+        let before = Interfaced::of(document);
+        let mut gone = self.removed.clone();
+        gone.extend(self.emptied(document));
+        let after = Interfaced::without(document, &gone);
+        view.nodes
+            .iter()
+            .filter(|node| {
+                node.contract.is_none()
+                    && node.away.as_ref().is_some_and(|away| {
+                        let from = node.module.as_deref();
+                        away.file.is_none()
+                            && !through_interface(document, away)
+                            && before.withholds(document, &away.cites, from).is_none()
+                            && after.withholds(document, &away.cites, from).is_some()
+                    })
+            })
+            .map(|node| node.id.clone())
+            .collect()
+    }
+
     /// What the interfaces publish once it is made.
     fn published(&self, before: &Interfaced) -> Interfaced {
         let mut after = before.clone();

@@ -865,7 +865,7 @@ fn w35_a_confidence_argument_is_kept_or_deleted_with_its_acp() {
 
 #[test]
 fn w35_a_confidence_argument_tied_to_the_rest_is_not_deleted() {
-    let cases: [&[(&str, &str)]; 5] = [
+    let cases: [&[(&str, &str)]; 6] = [
         // Another line's ACP names its goal.
         &[(
             r#"xmi:id="E2" source="Sn2" target="G3""#,
@@ -889,6 +889,12 @@ fn w35_a_confidence_argument_tied_to_the_rest_is_not_deleted() {
         &[(
             r#"xmi:id="E3" source="Sn3" target="ACP2">"#,
             r#"xmi:id="E3" target="ACP2"><source xmi:idref="Sn3" /><source href="other.xmi#Sn9" />"#,
+        )],
+        // Its Solution names an artifact of another file, which the
+        // deletion would forget (#1830).
+        &[(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3">"#,
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3"><referencedArtifactElement href="other.xmi#A9" />"#,
         )],
         // It holds a relationship the diagram does not draw.
         &[(

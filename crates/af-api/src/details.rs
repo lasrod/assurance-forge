@@ -693,6 +693,10 @@ fn public_in(
                         ))
                     })
                     .collect(),
+                unpublished: plan
+                    .iter()
+                    .flat_map(|plan| citers(document, view, &plan.unpublishes(document, view)))
+                    .collect(),
                 with: plan
                     .iter()
                     .flat_map(|plan| &plan.with)
