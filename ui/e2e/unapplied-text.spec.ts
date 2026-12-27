@@ -358,6 +358,32 @@ test('a parameter’s definition is not asked about once the parameter is remove
   await expect(question(page)).toHaveAccessibleName(/^Save the changes/);
 });
 
+for (const field of ['element-version', 'element-location']) {
+  test(`a text refused in ${field} is not that of evidence cited later, where what an earlier one made was undone before it was read`, async ({ page }) => {
+    await opened(page, 'evidence.sacm.xmi');
+    await choose(page, 'Sn7');
+    await page.evaluate(() => void Object.assign(window, { afLate: 'evidence' }));
+    const first = page.getByTestId(field === 'element-version' ? 'element-artifact-name' : field);
+    await first.fill('First');
+    await first.press('Enter');
+    await expect.poll(() => revision(page)).toBe(2);
+    await undo(page);
+    await failing(page, field === 'element-version' ? 'setEvidenceArtifact' : 'setEvidenceLocation');
+    const text = page.getByTestId(field);
+    await text.fill('V-KEPT');
+    await text.press('Enter');
+    await expect(text).toHaveAttribute('aria-invalid', 'true');
+    await failing(page, null);
+    await page.getByTestId('cite-existing').click();
+    await page.getByTestId('cite-filter').fill(field === 'element-version' ? 'audit' : 'Field data');
+    await page.getByTestId('cite-filter').press('Enter');
+    await expect.poll(() => revision(page)).toBe(4);
+    await expect(page.getByTestId(field === 'element-version' ? 'element-covers' : 'location-shared')).toHaveCount(1);
+    await expect(text).not.toHaveValue('V-KEPT');
+    await expect(text).not.toHaveAttribute('aria-invalid', 'true');
+  });
+}
+
 test('a second text for an artifact still to be made fails: what is typed on goes to its own field', async ({ page }) => {
   await opened(page, 'evidence.sacm.xmi');
   await choose(page, 'Sn7');

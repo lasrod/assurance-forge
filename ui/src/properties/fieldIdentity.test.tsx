@@ -41,7 +41,7 @@ const artifact = (id: string) => ({
 const order = <T,>(turned: boolean, ...parts: T[]) => (turned ? parts.reverse() : parts);
 
 /** Element Properties of a node, with its evidence where it is given any. */
-function Element({ id, view, turned, evidence, make }: { id: string; view: LanguageView; turned: boolean; evidence?: { resources: string[]; artifacts: string[] }; make?: () => Promise<unknown> }) {
+function Element({ id, view, turned, evidence, make }: { id: string; view: LanguageView; turned: boolean; evidence?: { resources: string[]; artifacts: string[]; revision?: number }; make?: (...args: never[]) => Promise<unknown> }) {
   const row = evidence && {
     id, identifier: id, hrefs: [],
     cites: [...evidence.resources.map((each) => ({ id: each, class: 'Resource', name: null, nameLanguage: null })), ...evidence.artifacts.map((each) => ({ id: each, class: 'Artifact', name: null, nameLanguage: null }))],
@@ -68,7 +68,7 @@ function Element({ id, view, turned, evidence, make }: { id: string; view: Langu
     },
     terms: { terms: null }, guidelines: { findings: [], candidates: [], proposals: [], passes: [], requests: [] },
     evidence: {
-      row: row ?? null, rows: row ? [row] : [], opener: { open: nothing, link: () => ({ onClick: nothing, opensLabel: '' }) },
+      row: row ?? null, rows: row ? [row] : [], revision: evidence?.revision ?? null, opener: { open: nothing, link: () => ({ onClick: nothing, opensLabel: '' }) },
       onLocation: make ?? ((of: string, resource: string | null, _text: string, _shared: unknown, language: string) => refuse('location', of, resource, language)),
       onArtifact: make ?? ((of: string, each: string | null, field: string, _text: string, _shared: unknown, language: string) => refuse('artifact', of, each, field, field === 'name' ? language : '')),
       onCovers: (of: string, each: string, key: string) => answered('covers', of, each, key),
@@ -203,7 +203,13 @@ describe('which text of the case a field is of (S11)', () => {
     const root = createRoot(host);
     const view = { on: 'english', choose: nothing, replacing: null, replace: nothing } as unknown as LanguageView;
     const answers: ((outcome: 'applied' | 'refused') => void)[] = [];
-    const later = () => new Promise<'applied' | 'refused'>((resolve) => answers.push(resolve));
+    const later = (...args: unknown[]) =>
+      new Promise<'applied' | 'refused'>((resolve) =>
+        answers.push((outcome) => {
+          if (outcome === 'applied') (args.at(-1) as (revision: number, created: string[]) => void)(2, ['R1', 'A1']);
+          resolve(outcome);
+        }),
+      );
     const draw = (evidence: { resources: string[]; artifacts: string[] }) => act(async () => root.render(<Element id="Sn2" view={view} turned={false} evidence={evidence} make={later} />));
     const field = (id: string) => host.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
     const type = (id: string, text: string) =>
@@ -230,6 +236,77 @@ describe('which text of the case a field is of (S11)', () => {
     expect(field(second)).toBe(kept);
     expect(kept.value).toBe('Second');
     expect(kept.getAttribute('aria-invalid')).toBe('true');
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  // The refusal of the second text, the answer of the first and the evidence read come in any order.
+  it.each(
+    (['element-version', 'element-location'] as const).flatMap((id) => ['refused, then read', 'read, then refused', 'read before the first is answered'].map((order) => [id, order] as const)),
+  )('of %s is not that of what is cited later, where what the first made was undone before it was read: %s', async (id, order) => {
+    fileShown();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const view = { on: 'english', choose: nothing, replacing: null, replace: nothing } as unknown as LanguageView;
+    const sends: { made: (revision: number, created: string[]) => void; answer: (outcome: 'applied' | 'refused') => void }[] = [];
+    const later = (...args: unknown[]) => new Promise<'applied' | 'refused'>((answer) => sends.push({ made: args.at(-1) as (revision: number, created: string[]) => void, answer }));
+    const draw = (revision: number, resources: string[] = [], artifacts: string[] = []) => act(async () => root.render(<Element id="Sn2" view={view} turned={false} evidence={{ resources, artifacts, revision }} make={later} />));
+    const field = () => host.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
+    const send = async (text: string) => {
+      await act(async () => {
+        field().focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), text);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    };
+    const first = () => act(async () => sends[0].answer('applied'));
+    const refuse = () => act(async () => sends[1].answer('refused'));
+    await draw(1);
+    await send('First');
+    sends[0].made(2, ['R0', 'A0']);
+    if (order !== 'read before the first is answered') await first();
+    // Undone at 3, before the evidence of 2 was read.
+    await send('Kept');
+    expect(sends).toHaveLength(2);
+    if (order === 'refused, then read') await refuse();
+    await draw(3);
+    if (order === 'read before the first is answered') await first();
+    if (order !== 'refused, then read') await refuse();
+    expect([field().value, field().getAttribute('aria-invalid')]).toEqual(['Kept', 'true']);
+    await draw(4, ['R1'], ['A1']);
+    expect([field().value, field().getAttribute('aria-invalid')]).toEqual([id === 'element-version' ? '1' : '', null]);
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  it('is that of what a later text makes, sent before what the first made was read as undone: the field stays', async () => {
+    fileShown();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const view = { on: 'english', choose: nothing, replacing: null, replace: nothing } as unknown as LanguageView;
+    const sends: { made: (revision: number, created: string[]) => void; answer: (outcome: 'applied') => void }[] = [];
+    const later = (...args: unknown[]) => new Promise<'applied'>((answer) => sends.push({ made: args.at(-1) as (revision: number, created: string[]) => void, answer }));
+    const draw = (revision: number, artifacts: string[] = []) => act(async () => root.render(<Element id="Sn2" view={view} turned={false} evidence={{ resources: [], artifacts, revision }} make={later} />));
+    const field = (id: string) => host.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
+    await draw(1);
+    for (const [at, id] of ['element-artifact-name', 'element-version'].entries()) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(id), 'Text');
+        field(id).dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => void field(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      if (at === 0) {
+        sends[0].made(2, ['R0', 'A0']);
+        await act(async () => sends[0].answer('applied'));
+      }
+    }
+    await draw(3);
+    const owner = field('element-owner');
+    sends[1].made(4, ['A2']);
+    await act(async () => sends[1].answer('applied'));
+    await draw(4, ['A2']);
+    expect(field('element-owner')).toBe(owner);
     await act(async () => root.unmount());
     host.remove();
   });

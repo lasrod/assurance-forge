@@ -525,13 +525,13 @@ export interface EvidenceShown {
    * what the core made of it. `shared`, when other evidence cites the
    * Resource too: every evidence whose location it is, said with the change (EV8).
    */
-  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
+  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string, onMade?: OnMade) => Promise<TextOutcome>;
   /**
    * Sets the name, the version or the date of the Artifact `artifact`, or of
    * a new one (W53), as `onLocation` the location: a name in `language`
    * (LG6), `onMade` hearing the revision it made, for Undo.
    */
-  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
+  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: OnMade) => Promise<TextOutcome>;
   /** Opens a web address a location holds (#1038, CS7). */
   opener: AddressOpener;
   /** Opens Cite existing evidence… for the Solution `evidence` (W101, #1380); none where nothing is edited. */
@@ -669,9 +669,9 @@ export function SharedWith({ citers, onShow, t, ...rest }: { citers: readonly Ci
   );
 }
 
-/** The first of `held` not in `before`: the one a set with none named made (W45, W53); null while none has appeared. */
-export function firstMade(held: readonly (string | null)[], before: ReadonlySet<string>): string | null {
-  return held.find((each): each is string => each !== null && !before.has(each)) ?? null;
+/** The first of `held` in `created`, what the edits of a set with none named created: the one it made (W45, W53); null while none has appeared. */
+export function firstMade(held: readonly (string | null)[], created: ReadonlySet<string>): string | null {
+  return held.find((each): each is string => each !== null && created.has(each)) ?? null;
 }
 
 /** A field's key: "new" for the empty field and for the one its set made, so it stays; its element's id for every other (#1380). */
@@ -746,34 +746,29 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
   }));
 }
 
-/** The element the first text for evidence citing none makes: what was cited before it, and the one that appeared (null until one has). */
+/** The element the first text for evidence citing none makes: what the texts sent for it created, and which of that the evidence was seen to cite (null until one is). */
 interface Making {
   row: string;
-  before: Set<string>;
+  created: Set<string>;
   made: string | null;
-  /** The texts sent for it and not answered, and whether one was applied. */
-  open: number;
-  applied: boolean;
 }
+
+/** What hears an applied edit's revision, and the ids it created. */
+type OnMade = (revision: number, created?: readonly string[]) => void;
 
 /**
  * Follows a text sent for an element still to be made. Another sent before
- * what the first made is read is of the same making. When none sent for it
- * was applied they made nothing: what is cited next is another's, and keeps
- * its own fields.
+ * what the first made is read is of the same making. What it made is known by
+ * the ids the edit says it created, never by what is cited next: that may be
+ * another's, the text refused or its edit undone, and keeps its own fields.
  */
-function followMaking(making: { current: Making | null }, row: string, cited: readonly (string | null)[], send: () => Promise<TextOutcome>): Promise<TextOutcome> {
-  if (making.current?.made !== null || making.current.row !== row) making.current = { row, before: new Set(cited.filter((each) => each !== null)), made: null, open: 0, applied: false };
-  const mine = making.current!;
-  mine.open += 1;
-  const answer = send();
-  const answered = (applied: boolean) => {
-    mine.open -= 1;
-    mine.applied ||= applied;
-    if (mine.open === 0 && !mine.applied && making.current === mine && mine.made === null) making.current = null;
-  };
-  void answer.then((outcome) => answered(outcome === 'applied'), () => answered(false));
-  return answer;
+function followMaking(making: { current: Making | null }, row: string, onMade: OnMade | undefined, send: (onMade: OnMade) => Promise<TextOutcome>): Promise<TextOutcome> {
+  if (making.current?.made !== null || making.current.row !== row) making.current = { row, created: new Set(), made: null };
+  const { created } = making.current!;
+  return send((revision, ids = []) => {
+    for (const id of ids) created.add(id);
+    onMade?.(revision);
+  });
 }
 
 /**
@@ -823,33 +818,31 @@ export function EvidenceSection({
   // As a location's: the fields of evidence that cites no Artifact are keyed
   // "new", and so is the Artifact the first set makes, so the others keep
   // what is typed in them while the name, version or date makes it.
-  // Only the first Artifact to appear after it is keyed so: another cited
-  // later keeps its own key.
+  // Only that one is keyed so: another cited later keeps its own key.
   const madeArtifact = useRef<Making | null>(null);
   if (madeArtifact.current && madeArtifact.current.row !== row.id) madeArtifact.current = null;
   const making = madeArtifact.current;
-  if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
+  if (making && making.made === null) making.made = firstMade(dated.map((pair) => pair.artifact), making.created);
   const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
   const setArtifact =
     (pair: ArtifactFields, field: ArtifactField) =>
     (text: string, language?: string, onMade?: (revision: number) => void) => {
-      const send = () => onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
-      return pair.artifact === null ? followMaking(madeArtifact, row.id, dated.map((each) => each.artifact), send) : send();
+      const send = (onMade?: OnMade) => onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
+      return pair.artifact === null ? followMaking(madeArtifact, row.id, onMade, send) : send(onMade);
     };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
-  // cites none is keyed "new", and so is the Resource it then makes, which
-  // was not cited before: the field stays, and keeps its focus.
-  // Only the first Resource to appear after it is keyed so: another, cited
-  // later with the Solution still selected, keeps its own key (#1380).
+  // cites none is keyed "new", and so is the Resource it then makes: the
+  // field stays, and keeps its focus. Only that one is keyed so: another,
+  // cited later with the Solution still selected, keeps its own key (#1380).
   const made = useRef<Making | null>(null);
   if (made.current && made.current.row !== row.id) made.current = null;
   const makingResource = made.current;
-  if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.before);
+  if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.created);
   const key = (field: LocationField) => fieldKey(field.resource, makingResource?.made ?? null);
   const commit = (field: LocationField) => (text: string, language: string, onMade?: (revision: number) => void) => {
-    const send = () => onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
-    return field.resource === null ? followMaking(made, row.id, fields.map((each) => each.resource), send) : send();
+    const send = (onMade?: OnMade) => onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
+    return field.resource === null ? followMaking(made, row.id, onMade, send) : send(onMade);
   };
   // Stop citing (W104, #1380): the elements cited, in the order drawn, and
   // where the focus goes once the one stopped is gone from them: the next
