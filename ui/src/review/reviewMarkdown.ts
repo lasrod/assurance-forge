@@ -11,6 +11,7 @@ import { newPatternName, newPatternVersion, proposalWords, type TermName } from 
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
+import { notJudgedNow } from './reviewRequest';
 import { markReplaced, stoppedText } from './assessments';
 import { decidedWords, VERDICTS } from '../overview/ChangeView';
 
@@ -63,7 +64,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
   // Each guideline assessed one by one (D3), but one with an open finding, which stands for it.
   const cited = new Set(review.findings.filter(findingOpen).flatMap((finding) => finding.guidelines.map((id) => `${finding.node.id}/${id}`)));
   const assessments = (review.assessments ?? []).filter((each) => !cited.has(`${each.node.id}/${each.guideline}`));
-  const notJudged = assessments.filter((each) => each.code === 'cannot_judge' && each.state.state !== 'orphaned');
+  // As the application counts them: not one of an element changed since (#1840).
+  const notJudged = assessments.filter(notJudgedNow);
   // A proposal started and not changed is dropped when it closes: not listed,
   // and so not counted among who reviewed.
   const kept = review.proposals.filter(
@@ -194,8 +196,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
     return out;
   };
 
+  // "Nothing else" of a mark of the element as it is goes by what could not be judged of it as it is.
   const mark = (each: Review['marks'][number]) =>
-    `- ${t(assessments.some((one) => one.code === 'cannot_judge' && one.node.id === each.node.id && one.pass === each.pass) ? 'mdNothingElse' : 'mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
+    `- ${t(assessments.some((one) => one.code === 'cannot_judge' && one.node.id === each.node.id && one.pass === each.pass && (each.state.state !== 'current' || one.state.state === 'current')) ? 'mdNothingElse' : 'mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
       each.client ? ` (${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)})` : ''
     }`;
   // What was assessed one guideline at a time on a node: each that could not be judged, then its passes.
@@ -213,8 +216,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
       const own = these.filter((one) => one.pass === pass);
       const covered = review.coverage?.find((one) => one.node === own[0].node.id)?.passes.find((one) => one.pass === pass);
       const total = covered?.guidelines.length ?? own.length;
-      const assessed = covered?.guidelines.filter((one) => one.assessed !== null).length ?? own.length;
-      out.push(`- ${t('mdAssessed', { assessed, total, pass: input.passName(own[0].profile, pass) })}`);
+      const assessed = covered?.guidelines.filter((one) => one.assessed !== null).length ?? own.filter((one) => one.state.state === 'current').length;
+      const stale = own.some((one) => one.state.state === 'stale') ? ` (${t('mdStale')})` : '';
+      out.push(`- ${t('mdAssessed', { assessed, total, pass: input.passName(own[0].profile, pass) })}${stale}`);
     }
     return out;
   };

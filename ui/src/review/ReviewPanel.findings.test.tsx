@@ -674,3 +674,14 @@ describe('a finding that changed while its form was open (#1800)', () => {
     expect(host.querySelector('[data-testid="review-resolve"]')).toBeNull();
   });
 });
+
+describe('a checked element’s pass assessed one guideline at a time (#1840)', () => {
+  it('counts what is assessed of the element as it is where the core gives no coverage of the pass', () => {
+    const one = (guideline: string, state: object) => ({ node: { id: 'id-G1', identifier: 'G1', kind: 'goal' }, pass: 'wording', guideline, code: 'no_finding', by: 'Ana', client: null, at: 1, sccgVersion: '0.15.0', state, profile: 'claim_review' });
+    const assessments = [one('CL.1', { state: 'stale', changes: [{ change: 'statement' }] }), one('CL.3', { state: 'current' })];
+    show({ passesOf: () => ['wording'] }, { ...review, assessments, coverage: [] } as unknown as Review);
+    act(() => [...host.querySelectorAll<HTMLElement>('[role="radio"], input[type="radio"]')].find((each) => (each.closest('label') ?? each).textContent?.startsWith('Checked'))!.click());
+    act(() => options()[0]!.click());
+    expect(host.querySelector('[data-testid="review-checked"]')?.textContent).toContain('1 of 2 assessed');
+  });
+});
