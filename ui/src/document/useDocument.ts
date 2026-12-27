@@ -210,6 +210,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const begun = useRef(0);
   /** Counts the times what was open went: opened over, closed, or not read. */
   const gone = useRef(0);
+  /** Counts the reviews opened in place of the one there was, each case's own aside (#1783). */
+  const reviewsOpened = useRef(0);
+  /** The reviews being opened now, by the core or in its dialog, each with what ends the waits for it. */
+  const reviewOpening = useRef(new Map<Promise<void>, () => void>());
   const showRelayout = useCallback((next: DiagramAt | null) => {
     if (next && shown.current !== null && next.revision > shown.current) missed.current = true;
     setDiagram((current) => newerDiagram(current, next, shown.current));
@@ -234,6 +238,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     applying.current = new Set();
     held.current = new Set();
     undoing.current = new Set();
+    for (const end of [...reviewOpening.current.values()]) end();
     moments.current += 1;
     followed.current = [];
     setReached(null);
@@ -372,7 +377,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               listed,
               on.history(),
               // A copy that cannot be found is no copy: the file opens all the same.
-              on.recovery.found(name).catch(() => null),
+              // Nor is one looked for once a later open or a close has started.
+              request === latest.current ? on.recovery.found(name).catch(() => null) : null,
               on.handedOver ? on.handedOver.waiting(name).catch(() => null) : null,
             ])
           : [null, null, [], null, null, null];
@@ -1292,6 +1298,24 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       return gone.current === began;
     };
   }, []);
+  /** Which review is open, by the count of those opened: asked before it is read, it says which was read. */
+  const reviewsNow = useCallback(() => reviewsOpened.current, []);
+  /**
+   * As {@link sameFile}, and the review `of` with it, the one the page showed
+   * as it was asked: a proposal's id says nothing of its review either, and
+   * another may be opened for the same case (#1783). While one is being
+   * opened the answer waits for what comes of it.
+   */
+  const sameReview = useCallback((of: number): (() => Promise<boolean>) => {
+    const same = sameFile();
+    return async () => {
+      for (;;) {
+        if (!(await same()) || reviewsOpened.current !== of) return false;
+        if (reviewOpening.current.size === 0) return true;
+        await Promise.all(reviewOpening.current.keys());
+      }
+    };
+  }, [sameFile]);
   const track = useCallback((running: Promise<unknown>) => {
     const tracked = undoing.current;
     tracked.add(running);
@@ -1467,10 +1491,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       let opened: ReviewOpened | null = null;
       await edit(
         async (on) => {
+          // From its turn on: what it waits for may itself wait for a review being opened.
+          let ended: () => void = () => undefined;
+          const opening = new Promise<void>((resolve) => (ended = resolve));
+          const over = () => {
+            reviewOpening.current.delete(opening);
+            ended();
+          };
+          reviewOpening.current.set(opening, over);
           // A file the shell could not read is a refusal, said in words.
           opened = await read(on).catch(
             (): ReviewOpened => ({ result: 'refused', code: 'AF-REPORT-011', arguments: [] }),
           );
+          // Of a file no longer open, it is not a review of this one.
+          if (opened?.result === 'opened' && reviewOpening.current.has(opening)) reviewsOpened.current += 1;
+          over();
           if (opened === null) return { result: 'unchanged' };
           if (opened.result === 'refused') return { result: 'refused', code: opened.code };
           return { result: 'shown', revision: opened.revision, proposal: null };
@@ -1936,6 +1971,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     editsTaken,
     moment,
     sameFile,
+    sameReview,
+    reviewsNow,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
     /** Says news that is no edit in the status bar, an agent's or a second language's (#1482), beside the user's last edit and its Undo (#1075). */

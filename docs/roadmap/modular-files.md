@@ -130,8 +130,10 @@ cross-file references but opens no file.
       Only a file the case already cites, and has read, is offered. The
       desktop's Save As to another folder writes each relative `href` of an
       element's end rewritten to name the same file from there, found by
-      its path resolved, then makes the rewrite a command of its own undo
-      takes back, and its status lists them; one whose file is not there
+      its path resolved, then rewrites the case so, and its status lists
+      them (Undo took the rewrite back as a step at first; since #1765 it
+      takes back the last edit, and what it returns to is rewritten with
+      the case); one whose file is not there
       now (AF-SAVE-008) or is on another drive (AF-SAVE-009), or is also
       named by a proxy or an expression, which no edit rewrites
       (AF-SAVE-012), refuses the save, naming it, with nothing written, and

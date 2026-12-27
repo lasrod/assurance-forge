@@ -1407,5 +1407,19 @@ fn a_copy_another_session_wrote_since_is_not_deleted() {
     assert!(copy.is_file());
     desktop.close();
     assert!(copy.is_file());
+
+    // Written over this session's own, too.
+    assert!(std::fs::remove_file(&copy).is_ok());
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    assert!(std::fs::write(&copy, "another session's").is_ok());
+    assert!(matches!(desktop.core.undo(), EditResult::Applied { .. }));
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    desktop.close();
+    assert_eq!(
+        std::fs::read_to_string(&copy).ok().as_deref(),
+        Some("another session's")
+    );
     let _ = std::fs::remove_dir_all(&directory);
 }

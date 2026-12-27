@@ -440,14 +440,14 @@ fn link_call(tool: &str, arguments: serde_json::Value, client: Option<&str>) -> 
 /// `tool`'s answer over the link, once the user let the client do what
 /// it asks.
 fn link_answer(
-    desktop: &mut Desktop,
+    (desktop, instance): (&mut Desktop, &str),
     tool: &str,
     arguments: &serde_json::Value,
     client: Option<&str>,
 ) -> serde_json::Value {
     let mut asked = false;
     loop {
-        match desktop.link_reply("app-1", link_call(tool, arguments.clone(), client)) {
+        match desktop.link_reply(instance, link_call(tool, arguments.clone(), client)) {
             af_link::Reply::Answer { answer } => return answer,
             af_link::Reply::Refused { code, arguments }
                 if !asked && (code == "AF-MCP-004" || code == "AF-MCP-009") =>
@@ -471,15 +471,27 @@ fn over_the_link_a_client_with_no_name_files_as_an_agent() {
     // stays its own.
     for client in [Some(""), None] {
         let mut desktop = opened(&testdata("sacm/prechecks.sacm.xmi"));
+        // The test calls in the link's place.
+        let dir = std::env::temp_dir().join(format!("af-desktop-no-name-{}", std::process::id()));
+        let mut instance = String::new();
+        desktop.set_agents(true, Vec::new(), || {
+            let server = af_link::Server::start(
+                &dir,
+                "0.0.0-test",
+                std::sync::Arc::new(|_: &str, _: af_link::Call| panic!("not called")),
+            )?;
+            instance.clone_from(&server.record().instance);
+            Ok(server)
+        });
         let packet = link_answer(
-            &mut desktop,
+            (&mut desktop, &instance),
             "review_packet",
             &serde_json::json!({ "node": "G3" }),
             client,
         );
         let passes = packet["packet"]["passes"].clone();
         link_answer(
-            &mut desktop,
+            (&mut desktop, &instance),
             "file_finding",
             &serde_json::json!({
                 "packet": packet["packet_ref"],
@@ -490,19 +502,19 @@ fn over_the_link_a_client_with_no_name_files_as_an_agent() {
             client,
         );
         link_answer(
-            &mut desktop,
+            (&mut desktop, &instance),
             "mark_nothing_found",
             &serde_json::json!({ "packet": packet["packet_ref"], "pass": passes[1]["id"] }),
             client,
         );
         let overview = link_answer(
-            &mut desktop,
+            (&mut desktop, &instance),
             "case_overview",
             &serde_json::json!({}),
             client,
         );
         link_answer(
-            &mut desktop,
+            (&mut desktop, &instance),
             "propose",
             &serde_json::json!({
                 "commands": [{ "command": "setText", "element": "G3", "field": "Statement",

@@ -209,16 +209,28 @@ fn argued(view: &View) -> HashSet<&str> {
 
 /// Whether `node` is evidence: a Solution (V1), or an `ArtifactReference`
 /// drawn neutral, as one that is context elsewhere too (R11), that the
-/// argument uses as evidence. An away Solution is the one it cites.
+/// argument uses as evidence, by a line drawn or not: one whose only
+/// challenge is not drawn is neutral with no line (R9, #1755). An away Solution is the one it cites.
 fn is_evidence(document: &Document, node: &Node, argued: &HashSet<&str>) -> bool {
     node.away.is_none()
         && node.reference.is_none()
         && (node.kind == NodeKind::Solution
             || node.kind == NodeKind::Neutral
-                && argued.contains(node.id.as_str())
+                && (argued.contains(node.id.as_str()) || is_evidence_source(document, &node.id))
                 && document
                     .get(&node.id)
                     .is_some_and(|element| element.kind() == SacmKind::ArtifactReference))
+}
+
+/// Whether an `AssertedEvidence` of the file names `id` as its source.
+fn is_evidence_source(document: &Document, id: &str) -> bool {
+    document.elements().any(|element| {
+        element.kind() == SacmKind::AssertedEvidence
+            && element
+                .references(ReferenceEnd::Source)
+                .iter()
+                .any(|source| source.as_str() == id)
+    })
 }
 
 /// Whether `node` stands for an element of another file, read or not, whose
@@ -344,6 +356,10 @@ struct Above<'v> {
     /// Each node with the relationships whose lines leave it: a Strategy may
     /// be the reasoning of several.
     leaving: HashSet<(&'v str, &'v str)>,
+    /// Each node with the relationships whose lines enter it. One that also
+    /// leaves a Strategy is an inference it is the reasoning of, and no
+    /// context of it, nor a challenge.
+    entering: HashSet<(&'v str, &'v str)>,
     strategies: HashSet<&'v str>,
 }
 
@@ -449,6 +465,11 @@ impl<'v> Above<'v> {
                 .iter()
                 .map(|edge| (edge.from.as_str(), edge.relationship.as_str()))
                 .collect(),
+            entering: view
+                .edges
+                .iter()
+                .map(|edge| (edge.to.as_str(), edge.relationship.as_str()))
+                .collect(),
             strategies: view
                 .nodes
                 .iter()
@@ -474,8 +495,9 @@ impl<'v> Above<'v> {
         let start: HashSet<&str> = evidence.iter().map(String::as_str).collect();
         let mut reached = start.clone();
         let mut lines: HashSet<usize> = HashSet::new();
-        // Each node with the relationship it was reached by: a Strategy that
-        // is the reasoning of two is gone through once for each.
+        // Each node with the inference it was reached by a premise of: a
+        // Strategy that is the reasoning of two is gone through once for
+        // each. What is in its context, or answers a doubt of it, is of both.
         let mut seen: HashSet<(&str, Option<&str>)> = HashSet::new();
         let mut left: Vec<(&str, Option<&str>)> = start
             .iter()
@@ -493,15 +515,24 @@ impl<'v> Above<'v> {
                 lines.extend(by);
                 reached.insert(to);
                 let by = line
-                    .filter(|_| self.strategies.contains(to))
-                    .map(|line| line.relationship.as_str());
+                    .filter(|line| line.from == *to && self.strategies.contains(to))
+                    .map(|line| line.relationship.as_str())
+                    .filter(|relationship| self.entering.contains(&(*to, *relationship)));
                 if seen.insert((to, by)) {
                     left.push((to, by));
                 }
             }
         }
-        // An away Solution repeats the evidence, and rests on nothing more.
-        let repeats = |node: &&Node| node.kind == NodeKind::Solution;
+        // An away Solution of the evidence repeats it, and rests on nothing
+        // more. Another Solution, or its away one, stands on what answers a
+        // doubt of it.
+        let repeats = |node: &&Node| {
+            node.kind == NodeKind::Solution
+                && node
+                    .away
+                    .as_ref()
+                    .is_some_and(|away| start.contains(away.cites.as_str()))
+        };
         let found = |node: &&Node| {
             let id = node.id.as_str();
             reached.contains(id) && !start.contains(id)

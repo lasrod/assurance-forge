@@ -53,6 +53,7 @@ function fakeWorker() {
     withdrawAlways: async (client) => void asked.push({ method: 'withdrawAlways', args: [client] }),
     setChallenges: async (setting) => void asked.push({ method: 'setChallenges', args: [setting] }),
     setFindingsCap: async (cap) => void asked.push({ method: 'setFindingsCap', args: [cap] }),
+    sessionEnded: async (session) => void asked.push({ method: 'sessionEnded', args: [session] }),
     tell: async (requested, selected, caseName) => void asked.push({ method: 'tell', args: [requested, selected, caseName] }),
     tellPatterns: async (patterns) => void asked.push({ method: 'tellPatterns', args: [patterns] }),
   };
@@ -123,7 +124,7 @@ function setUp(code = CODE) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** Plays af-mcp's side of the pairing on `made`, holding `code`; true once the page proved it. */
-async function pair(made: ReturnType<typeof fakeSocket>, code: string): Promise<boolean> {
+async function pair(made: ReturnType<typeof fakeSocket>, code: string, session = 'af-mcp-1'): Promise<boolean> {
   made.open();
   const hello = JSON.parse(made.sent[0]) as { pair: { page: string } };
   made.say({ challenge: { mcp: 'bb', proof: await proof(code, 'af-mcp', hello.pair.page, 'bb') } });
@@ -131,7 +132,7 @@ async function pair(made: ReturnType<typeof fakeSocket>, code: string): Promise<
   await vi.waitFor(() => expect(made.sent.length > 1 || made.closed()).toBe(true));
   const answer = made.sent[1] ? (JSON.parse(made.sent[1]) as { proof: string }) : null;
   if (!answer || answer.proof !== (await proof(code, 'page', hello.pair.page, 'bb'))) return false;
-  made.say({ welcome: { session: 'af-mcp-1' } });
+  made.say({ welcome: { session } });
   await settle();
   return true;
 }
@@ -236,6 +237,109 @@ describe('the web link', () => {
     changes = 0;
     pass(UNANSWERED_AFTER);
     expect(changes).toBe(0);
+  });
+
+  it('says that nothing has answered when what listens takes the connection and says nothing (#1737)', async () => {
+    const { link, sockets, pass } = setUp();
+    const shown = async () => (await link.state()).pairing?.state;
+    await link.set(true, []);
+    sockets[0].open();
+    pass(UNANSWERED_AFTER - 1);
+    expect(await shown()).toBe('dialing');
+    pass(1);
+    expect(await shown()).toBe('unanswered');
+    // Nor does its leaving begin the wait anew.
+    sockets[0].drop();
+    expect(await shown()).toBe('unanswered');
+    // af-mcp's first word is an answer.
+    pass(DIAL_EVERY);
+    expect(await pair(sockets[1], CODE)).toBe(true);
+    expect(await shown()).toBe('connected');
+  });
+
+  it('withdraws what a session asked once its af-mcp is gone, not when only the connection is (#1761)', async () => {
+    const { link, sockets, asked, tick } = setUp();
+    const ended = () => asked.filter((each) => each.method === 'sessionEnded').map((each) => each.args[0]);
+    let changes = 0;
+    await link.listen(
+      () => void (changes += 1),
+      () => undefined,
+    );
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE, 'one')).toBe(true);
+    // The connection dropped, as after a sleep: one dial met nothing, the next is let in by the same session.
+    sockets.at(-1)!.drop();
+    tick();
+    sockets.at(-1)!.drop();
+    tick();
+    expect(await pair(sockets.at(-1)!, CODE, 'one')).toBe(true);
+    sockets.at(-1)!.drop();
+    tick();
+    sockets.at(-1)!.drop();
+    await settle();
+    expect(ended()).toEqual([]);
+    // Nothing listens any more: it ended, said once.
+    tick();
+    changes = 0;
+    sockets.at(-1)!.drop();
+    await settle();
+    expect(ended()).toEqual(['one']);
+    expect(changes).toBeGreaterThan(0);
+    for (let at = 0; at < 3; at += 1) {
+      tick();
+      sockets.at(-1)!.drop();
+    }
+    // Another session on the port, though no dial found it empty.
+    tick();
+    expect(await pair(sockets.at(-1)!, CODE, 'two')).toBe(true);
+    expect(ended()).toEqual(['one']);
+    sockets.at(-1)!.drop();
+    tick();
+    expect(await pair(sockets.at(-1)!, CODE, 'three')).toBe(true);
+    expect(ended()).toEqual(['one', 'two']);
+  });
+
+  it('keeps what a session asked while the browser refuses the page its dials (#1761, WL10)', async () => {
+    const { link, sockets, asked, tick, block } = setUp();
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE, 'one')).toBe(true);
+    block();
+    for (let at = 0; at < 4; at += 1) {
+      sockets.at(-1)!.drop();
+      await settle();
+      tick();
+    }
+    expect(asked.filter((each) => each.method === 'sessionEnded')).toEqual([]);
+  });
+
+  it('withdraws what a session asked once the af-mcp on the port refuses the page, but for having a page (#1761)', async () => {
+    const { link, sockets, asked, tick } = setUp();
+    const ended = () => asked.filter((each) => each.method === 'sessionEnded').map((each) => each.args[0]);
+    const refusals = {
+      one: (made: ReturnType<typeof fakeSocket>) => made.say({ refused: { code: 'AF-MCP-020' } }),
+      two: (made: ReturnType<typeof fakeSocket>) => made.say({ challenge: { mcp: 'bb', proof: 'of another code' } }),
+    };
+    await link.set(true, []);
+    const before: string[] = [];
+    for (const [session, refuse] of Object.entries(refusals)) {
+      expect(await pair(sockets.at(-1)!, CODE, session)).toBe(true);
+      sockets.at(-1)!.drop();
+      // It may hold this page's own last connection still.
+      tick();
+      sockets.at(-1)!.open();
+      sockets.at(-1)!.say({ refused: { code: 'AF-MCP-022' } });
+      await settle();
+      expect(ended()).toEqual(before);
+      sockets.at(-1)!.drop();
+      tick();
+      sockets.at(-1)!.open();
+      refuse(sockets.at(-1)!);
+      await settle();
+      before.push(session);
+      expect(ended()).toEqual(before);
+      sockets.at(-1)!.drop();
+      tick();
+    }
   });
 
   it('says that the browser refused the page also after nothing answered for a while (WL10, #1465)', async () => {

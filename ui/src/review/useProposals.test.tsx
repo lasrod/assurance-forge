@@ -15,7 +15,7 @@ const showNode = vi.fn();
 const nothing = () => undefined;
 let held: string | null = null;
 const core = { history: async () => ({ revision: 1, proposal: held }) } as unknown as CaseDocument['core'];
-const doc = { proposal: async () => 'applied', sameFile: () => async () => true } as unknown as CaseDocument;
+const doc = { proposal: async () => 'applied', sameReview: () => async () => true } as unknown as CaseDocument;
 let root: Root;
 let hook: ReturnType<typeof useProposals>;
 
@@ -26,6 +26,7 @@ function Page({ drawn, revision, proposal }: { drawn: number; revision: number; 
     diagram: { revision: drawn } as unknown as CaseDocument['diagram'],
     history: { revision, proposal } as unknown as CaseDocument['history'],
     review: null,
+    reviews: 0,
     named: null,
     termName: nothing as never,
     setSelected: nothing,

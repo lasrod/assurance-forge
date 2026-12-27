@@ -816,7 +816,9 @@ pub enum Command {
     Restore,
     /// Rewrite each `href` whose document part is a `from` to name the same
     /// file by its `to`: the case saved to another folder (module files plan
-    /// SF8). Made by the save alone, never from a record.
+    /// SF8). Made by the save alone, never from a record, and no step undo
+    /// takes back: the documents undo and redo return to are rewritten with
+    /// it (#1765).
     Relink { documents: Vec<Relinked> },
     /// Replace the document by the one the review proposal `proposal`
     /// leaves (PP5).
