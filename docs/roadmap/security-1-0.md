@@ -121,8 +121,8 @@ the repository's code scanning alerts.
 0.3.6, until 3 January 2027 (#1859). Of the nine there were, SR8 removed four (#823) and
 SR7 two, with `deny.toml`'s one entry (RUSTSEC-2026-0206, #833).
 `.gitleaksignore` holds one fingerprint, a made-up fixture on the `cpp`
-branch, with no date. What remains (#690's two, and `chrono` unless SD8's
-check replaces it) is read again at the release checkpoint and named in the
+branch, with no date. What remains (#690's two, `chrono` unless SD8's
+check replaces it, and #1859's if it is still there) is read again at the release checkpoint and named in the
 release statement (SD7).
 
 | Exception | Where | Removed by |

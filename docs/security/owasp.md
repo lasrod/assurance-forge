@@ -360,7 +360,7 @@ its finding, why it does not reach what is shipped, and its issue. The
 osv-scanner ones lapse on a date, when the check fails again and the
 exception is looked at anew. One in `deny.toml` has no date that cargo-deny
 reads: it holds for the exact version it names, and its issue says when it is
-taken out; left in once the version is gone, it fails the check. There is one, `field-offset` 0.3.6, withdrawn from crates.io on
+taken out, by hand, and nothing fails when that is late; left in once the version is gone, it fails the check. There is one, `field-offset` 0.3.6, withdrawn from crates.io on
 27 December 2026 and agreed by the maintainer that day, until 0.3.8 is a week
 old on 3 January 2027 (#1859).
 
