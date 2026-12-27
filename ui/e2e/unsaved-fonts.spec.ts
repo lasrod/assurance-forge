@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 const JAPANESE = /IBMPlexSansJP-(Regular|SemiBold)[^/]*\.(woff2|ttf)$/;
@@ -76,7 +76,7 @@ test('what is kept to recover while the faces are on their way holds the edit', 
   await page.getByTestId('element-statement').press('Tab');
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
   // Ended as a crash ends it.
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   release();
   const again = await context.newPage();
   await again.goto(`/?sample=${SAMPLE}&lang=en`);

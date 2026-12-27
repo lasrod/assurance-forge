@@ -369,7 +369,9 @@ pub enum FoundRecovery {
     /// where Discard deletes one of the first three (#1783);
     /// not read now, held open by another program or its access refused for
     /// a moment (`AF-RECOVER-007`), left in place to be offered again (I5);
-    /// `AF-RECOVER-001` when nothing is open.
+    /// not known to be all, as where they are could not be listed
+    /// (`AF-RECOVER-010`); of another window or tab at work, whose it is
+    /// (`AF-RECOVER-011`, #1828); `AF-RECOVER-001` when nothing is open.
     Unreadable { code: String },
 }
 
