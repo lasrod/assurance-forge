@@ -52,7 +52,7 @@ fn refused(reply: Reply) -> (String, Vec<String>) {
 
 struct Open {
     desktop: Arc<Mutex<Desktop>>,
-    server: Server,
+    record: af_link::Record,
     dir: std::path::PathBuf,
 }
 
@@ -78,41 +78,56 @@ fn open_file(test: &str, file: std::path::PathBuf) -> Open {
     let _ = std::fs::remove_dir_all(&dir);
     let shared = Arc::clone(&desktop);
     let hearing = Arc::clone(&desktop);
-    let server = Server::start_with(
-        &dir,
-        "0.0.0-test",
-        Arc::new(move |instance: &str, call: Call| {
-            shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .link_reply(instance, call)
-        }),
-        af_link::Limits::default(),
-        None,
-        Some(Arc::new(move |session: &str| {
-            hearing
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .agent_session_ended(session);
-        })),
-    )
-    .unwrap_or_else(|error| panic!("start: {error}"));
-    turn_on(&desktop);
+    let start = || {
+        Server::start_with(
+            &dir,
+            "0.0.0-test",
+            Arc::new(move |instance: &str, call: Call| {
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .link_reply(instance, call)
+            }),
+            af_link::Limits::default(),
+            None,
+            Some(Arc::new(move |instance: &str, session: &str| {
+                hearing
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .agent_session_ended(instance, session);
+            })),
+        )
+    };
+    let record = turn_on(&desktop, start);
     Open {
         desktop,
-        server,
+        record,
         dir,
     }
 }
 
-/// Agents (MCP) on, over the link the test itself listens on.
-fn turn_on(desktop: &Mutex<Desktop>) {
+/// Agents (MCP) on, over the link `start` starts: its record.
+fn turn_on(
+    desktop: &Mutex<Desktop>,
+    start: impl FnOnce() -> std::io::Result<Server>,
+) -> af_link::Record {
+    let mut record = None;
     desktop
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .set_agents(true, Vec::new(), || {
-            Err(std::io::Error::other("the test's own"))
+            let server = start()?;
+            record = Some(server.record().clone());
+            Ok(server)
         });
+    record.unwrap_or_else(|| panic!("the link did not start"))
+}
+
+fn turn_off(desktop: &Mutex<Desktop>) {
+    desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_agents(false, Vec::new(), || Err(std::io::Error::other("off")));
 }
 
 impl Open {
@@ -145,8 +160,10 @@ impl Open {
     }
 }
 
+/// The desktop has the link, whose handler has the desktop: neither would go.
 impl Drop for Open {
     fn drop(&mut self) {
+        turn_off(&self.desktop);
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -195,7 +212,7 @@ fn an_agent_reads_and_files_only_as_the_user_lets_it() {
     assert!(
         overview["of"]["state"]
             .as_str()
-            .is_some_and(|state| state.starts_with(&open.server.record().instance)),
+            .is_some_and(|state| state.starts_with(&open.record.instance)),
         "{overview}"
     );
     let status = answer(call(&mut link, "s1", "status", json!({})));
@@ -378,26 +395,74 @@ fn turned_off_the_link_stops_and_what_was_granted_goes() {
     );
 }
 
-#[test]
-fn a_call_that_waited_as_agents_were_turned_off_asks_nothing() {
-    // #1737: past the link's own check, it waits for the desktop's lock.
-    let open = open("off-waiting");
-    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
-    desktop.set_agents(false, Vec::new(), || Err(std::io::Error::other("off")));
-    let _ = desktop.take_agent_events();
-    let call = Call {
+/// The call of session `s1` to read, as its link hands it over.
+fn asks_to_read() -> Call {
+    Call {
         tool: "review".to_owned(),
         arguments: Some(json!({})),
         client: Some("scripted".to_owned()),
         title: None,
         session: Some("s1".to_owned()),
         at: 1_764_000_000_000.0,
-    };
-    assert_eq!(refused(desktop.link_reply("app-1", call)).0, "AF-MCP-014");
-    let agents = desktop.agents();
-    assert!(agents.asks.is_empty(), "{agents:?}");
-    assert!(agents.clients.is_empty(), "{agents:?}");
-    assert!(desktop.take_agent_events().is_empty());
+    }
+}
+
+#[test]
+fn a_call_that_waited_as_agents_were_turned_off_asks_nothing() {
+    // #1737: past the link's own check, it waits for the desktop's lock.
+    // Turned on again before it has it, the link is another.
+    let open = open("off-waiting");
+    let old = open.record.instance.clone();
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = open.dir.join("on");
+    for on in [false, true] {
+        desktop.set_agents(false, Vec::new(), || Err(std::io::Error::other("off")));
+        if on {
+            desktop.set_agents(true, Vec::new(), || {
+                Server::start(
+                    &dir,
+                    "0.0.0-test",
+                    Arc::new(|_: &str, _: Call| Reply::Answer {
+                        answer: Value::Null,
+                    }),
+                )
+            });
+            assert!(desktop.agents().listening);
+        }
+        let _ = desktop.take_agent_events();
+        assert_eq!(
+            refused(desktop.link_reply(&old, asks_to_read())).0,
+            "AF-MCP-014"
+        );
+        let agents = desktop.agents();
+        assert!(agents.asks.is_empty(), "{on} {agents:?}");
+        assert!(agents.clients.is_empty(), "{on} {agents:?}");
+        assert!(desktop.take_agent_events().is_empty());
+    }
+}
+
+#[test]
+fn a_session_that_ended_on_a_link_turned_off_takes_no_question_of_the_next() {
+    // #1761: the old link saw it end just before, and waited for the lock.
+    let open = open("ended-off-on");
+    let old = open.record.instance.clone();
+    turn_off(&open.desktop);
+    let dir = open.dir.join("on");
+    let new = turn_on(&open.desktop, || {
+        Server::start(
+            &dir,
+            "0.0.0-test",
+            Arc::new(|_: &str, _: Call| Reply::Answer {
+                answer: Value::Null,
+            }),
+        )
+    });
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = refused(desktop.link_reply(&new.instance, asks_to_read()));
+    desktop.agent_session_ended(&old, "s1");
+    assert_eq!(desktop.agents().asks.len(), 1);
+    desktop.agent_session_ended(&new.instance, "s1");
+    assert!(desktop.agents().asks.is_empty());
 }
 
 #[test]
@@ -2293,18 +2358,18 @@ fn open_replying(test: &str, file: std::path::PathBuf) -> Open {
     let dir = std::env::temp_dir().join(format!("af-desktop-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let shared = Arc::clone(&desktop);
-    let server = Server::start(
-        &dir,
-        "0.0.0-test",
-        Arc::new(move |instance: &str, call: Call| {
-            af_desktop::link::reply(&shared, instance, call).0
-        }),
-    )
-    .unwrap_or_else(|error| panic!("start: {error}"));
-    turn_on(&desktop);
+    let record = turn_on(&desktop, || {
+        Server::start(
+            &dir,
+            "0.0.0-test",
+            Arc::new(move |instance: &str, call: Call| {
+                af_desktop::link::reply(&shared, instance, call).0
+            }),
+        )
+    });
     Open {
         desktop,
-        server,
+        record,
         dir,
     }
 }
@@ -2414,22 +2479,22 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
         .unwrap_or_else(PoisonError::into_inner)
         .keep_security_log_in(log.clone());
     let shared = Arc::clone(&desktop);
-    let server = Server::start(
-        &dir.join("links"),
-        "0.0.0-test",
-        Arc::new(move |instance: &str, call: Call| {
-            af_desktop::link::reply_with(&shared, call, |desktop, call| {
-                if call.tool == "element" {
-                    panic!("a call that fails");
-                }
-                desktop.link_reply(instance, call)
-            })
-            .0
-        }),
-    )
-    .unwrap_or_else(|error| panic!("start: {error}"));
-    turn_on(&desktop);
-    let mut link = af_link::Link::open(server.record()).unwrap_or_else(|error| panic!("{error}"));
+    let record = turn_on(&desktop, || {
+        Server::start(
+            &dir.join("links"),
+            "0.0.0-test",
+            Arc::new(move |instance: &str, call: Call| {
+                af_desktop::link::reply_with(&shared, call, |desktop, call| {
+                    if call.tool == "element" {
+                        panic!("a call that fails");
+                    }
+                    desktop.link_reply(instance, call)
+                })
+                .0
+            }),
+        )
+    });
+    let mut link = af_link::Link::open(&record).unwrap_or_else(|error| panic!("{error}"));
     assert!(matches!(
         call(&mut link, "s1", "status", json!({})),
         Reply::Answer { .. }
@@ -2449,8 +2514,12 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
             "{tool}"
         );
     }
-    let lines = logged(&log, 2);
-    drop(server);
+    let lines = logged(&log, 3);
+    turn_off(&desktop);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(codes(&lines), ["AF-SEC-016", "AF-SEC-013"], "{lines:?}");
+    assert_eq!(
+        codes(&lines),
+        ["AF-SEC-001", "AF-SEC-016", "AF-SEC-013"],
+        "{lines:?}"
+    );
 }

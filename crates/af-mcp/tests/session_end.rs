@@ -48,7 +48,7 @@ impl Application {
             }),
             af_link::Limits::default(),
             None,
-            Some(Arc::new(move |session: &str| {
+            Some(Arc::new(move |_: &str, session: &str| {
                 hearing
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)

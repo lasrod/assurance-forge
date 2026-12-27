@@ -444,7 +444,7 @@ impl AgentSide {
                 // before it is filed: past a batch the user is asked whether
                 // it may file more, and a finding refused anyway asks
                 // nothing.
-                let asked = self.grants.waiting().count();
+                let asked = self.grants.last_ask();
                 let grants = &mut self.grants;
                 let mut gate = || {
                     if finding {
@@ -454,7 +454,7 @@ impl AgentSide {
                     }
                 };
                 let answered = answer_core_gated(core, case, instance, request, call, &mut gate);
-                if self.grants.waiting().count() != asked {
+                if self.grants.last_ask() != asked {
                     self.events.push(AgentEvent::Changed);
                 }
                 let mut answered = answered?;
@@ -548,7 +548,7 @@ impl AgentSide {
         if !core.is_open() {
             return Err(Refusal::new(codes::NO_CASE, Vec::new()));
         }
-        let asked = self.grants.waiting().count();
+        let asked = self.grants.last_ask();
         let checked = self
             .grants
             .check(client, session, Need::Read)
@@ -559,7 +559,7 @@ impl AgentSide {
                     self.grants.check(client, session, need)
                 }
             });
-        if self.grants.waiting().count() != asked {
+        if self.grants.last_ask() != asked {
             self.events.push(AgentEvent::Changed);
         }
         checked

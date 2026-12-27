@@ -628,6 +628,23 @@ fn one_clients_waiting_questions_are_limited_and_the_oldest_goes() {
     assert_eq!(grants.waiting().count(), WAITING_PER_CLIENT + 1);
     assert_eq!(grants.outcome("A2", "claude", "s0"), Ok(Outcome::Refused));
     assert_eq!(grants.outcome("A3", "claude", "s1"), Ok(Outcome::Waiting));
+    // The question about more findings is one of them, whichever is first.
+    grants.set_findings_cap(1);
+    grants.filed_finding("claude");
+    let more = code(grants.may_file_finding("claude", "s2")).1[0].clone();
+    assert_eq!(grants.waiting().count(), WAITING_PER_CLIENT + 1);
+    assert_eq!(grants.outcome("A3", "claude", "s1"), Ok(Outcome::Refused));
+    for n in 0..WAITING_PER_CLIENT {
+        assert_eq!(grants.outcome(&more, "claude", "s2"), Ok(Outcome::Waiting));
+        let _ = grants.check("claude", &format!("later {n}"), Need::Read);
+        assert_eq!(grants.waiting().count(), WAITING_PER_CLIENT + 1);
+    }
+    // Withdrawn and not answered: asked again at the next finding.
+    assert_eq!(grants.outcome(&more, "claude", "s2"), Ok(Outcome::Refused));
+    assert_eq!(
+        code(grants.may_file_finding("claude", "s2")).0,
+        "AF-MCP-048"
+    );
     // Another client's is not counted.
     assert_eq!(grants.outcome("A1", "Codex", "c1"), Ok(Outcome::Waiting));
 }
@@ -673,6 +690,10 @@ fn turned_off_every_grant_goes_and_not_now_and_the_count_stay() {
     );
     assert_eq!(code(grants.may_file_finding("out", "s1")).0, "AF-MCP-049");
     assert!(grants.check("always", "s1", Need::File).is_ok());
+    // Let in again without the library, it is not shared again.
+    let id = code(grants.check("in", "s2", Need::Read)).1[0].clone();
+    assert!(grants.answer(&id, Answer::WhileOpen).is_ok());
+    assert!(!grants.reads_library("in", "s2") && !grants.shares_library("in"));
 
     // Opened again: all of it anew.
     grants.case_changed();

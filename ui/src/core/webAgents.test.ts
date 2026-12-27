@@ -299,6 +299,49 @@ describe('the web link', () => {
     expect(ended()).toEqual(['one', 'two']);
   });
 
+  it('keeps what a session asked while the browser refuses the page its dials (#1761, WL10)', async () => {
+    const { link, sockets, asked, tick, block } = setUp();
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE, 'one')).toBe(true);
+    block();
+    for (let at = 0; at < 4; at += 1) {
+      sockets.at(-1)!.drop();
+      await settle();
+      tick();
+    }
+    expect(asked.filter((each) => each.method === 'sessionEnded')).toEqual([]);
+  });
+
+  it('withdraws what a session asked once the af-mcp on the port refuses the page, but for having a page (#1761)', async () => {
+    const { link, sockets, asked, tick } = setUp();
+    const ended = () => asked.filter((each) => each.method === 'sessionEnded').map((each) => each.args[0]);
+    const refusals = {
+      one: (made: ReturnType<typeof fakeSocket>) => made.say({ refused: { code: 'AF-MCP-020' } }),
+      two: (made: ReturnType<typeof fakeSocket>) => made.say({ challenge: { mcp: 'bb', proof: 'of another code' } }),
+    };
+    await link.set(true, []);
+    const before: string[] = [];
+    for (const [session, refuse] of Object.entries(refusals)) {
+      expect(await pair(sockets.at(-1)!, CODE, session)).toBe(true);
+      sockets.at(-1)!.drop();
+      // It may hold this page's own last connection still.
+      tick();
+      sockets.at(-1)!.open();
+      sockets.at(-1)!.say({ refused: { code: 'AF-MCP-022' } });
+      await settle();
+      expect(ended()).toEqual(before);
+      sockets.at(-1)!.drop();
+      tick();
+      sockets.at(-1)!.open();
+      refuse(sockets.at(-1)!);
+      await settle();
+      before.push(session);
+      expect(ended()).toEqual(before);
+      sockets.at(-1)!.drop();
+      tick();
+    }
+  });
+
   it('says that the browser refused the page also after nothing answered for a while (WL10, #1465)', async () => {
     const { link, sockets, pass, block } = setUp();
     await link.set(true, []);

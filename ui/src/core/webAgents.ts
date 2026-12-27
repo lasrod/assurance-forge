@@ -43,6 +43,9 @@ export const CODE_LENGTH = 26;
 /** AF-MCP-021: the code af-mcp proved is not this page's. */
 export const CODE_MISMATCH = 'AF-MCP-021';
 
+/** AF-MCP-022: af-mcp has a page already, which may be this one, its last connection not yet known to be gone. */
+const ANOTHER_PAGE = 'AF-MCP-022';
+
 /**
  * af-mcp's call refused once the core trapped (`af_agent::codes::STOPPED`,
  * AF-MCP-047): what stopped is the application, `af_agent::stopped::APPLICATION`,
@@ -226,6 +229,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   // The af-mcp session last paired with, until it is known to have ended, and the dials in a row since that nothing took (#1761).
   let session: string | null = null;
   let unheard = 0;
+  // The connections a program on the port took, so that a dial's end is not judged after a later one was.
+  let taken = 0;
   // The instance the core answers as (MF13): new each time the link is turned on.
   let instance = '';
   const changes = new Set<() => void>();
@@ -258,7 +263,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     if (pairing?.state === 'unanswered') say('dialing');
   };
 
-  /** The session last paired with ended: its questions leave the page (#1761). A core that stopped asks nothing. */
+  /** The session last paired with ended, or lets this page in no more: its questions leave the page (#1761). A core that stopped asks nothing. */
   const sessionEnded = () => {
     const ended = session;
     session = null;
@@ -343,6 +348,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       understood = true;
       wordless = 0;
       if ('refused' in greeting) {
+        // The af-mcp on the port has no code of this page's: none of this page's waits on it any more (#1761).
+        if (String(greeting.refused.code) !== ANOTHER_PAGE) sessionEnded();
         say('refused', String(greeting.refused.code));
         end();
         return;
@@ -351,6 +358,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         mcpNonce = String(greeting.challenge.mcp);
         // af-mcp proves it holds the code first: the page proves nothing to a program that does not (WL5).
         if (!same(String(greeting.challenge.proof), await proof(code, 'af-mcp', page, mcpNonce))) {
+          sessionEnded();
           say('refused', CODE_MISMATCH);
           end();
           return;
@@ -374,6 +382,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     ws.onopen = () => {
       opened = true;
       unheard = 0;
+      taken += 1;
       ws.send(JSON.stringify({ pair: { page } }));
     };
     ws.onmessage = (event: MessageEvent) => {
@@ -396,8 +405,13 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       } else if (!opened) {
         wordless = 0;
         if (wasOurs && session !== null) {
-          unheard += 1;
-          if (unheard >= GONE_AFTER) sessionEnded();
+          const [whose, before] = [session, taken];
+          // One the browser itself refused says nothing of af-mcp (WL10).
+          void blocked().then((refused) => {
+            if (refused || !on || session !== whose || taken !== before) return;
+            unheard += 1;
+            if (unheard >= GONE_AFTER) sessionEnded();
+          });
         }
         if (pairing?.state === 'differs') {
           // Nothing listens any more: waiting for one again.

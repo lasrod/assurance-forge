@@ -54,6 +54,14 @@ impl AgentLink {
             ..Self::default()
         }
     }
+
+    /// Whether the link that listens now is the one of `instance`, and not
+    /// one stopped since.
+    fn listens_as(&self, instance: &str) -> bool {
+        self.server
+            .as_ref()
+            .is_some_and(|server| server.record().instance == instance)
+    }
 }
 
 impl Desktop {
@@ -70,8 +78,9 @@ impl Desktop {
         let mut wrote = None;
         // Off, nothing is answered or asked, as in the browser (DL5): a
         // call that waited for the application's lock as the user turned
-        // Agents (MCP) off. The link has stopped, and closes on it (#1737).
-        let reply = if self.agents.on {
+        // Agents (MCP) off, and perhaps on again. Its link has stopped, and
+        // closes on it (#1737).
+        let reply = if self.agents.listens_as(instance) {
             match self
                 .agents
                 .side
@@ -278,10 +287,14 @@ impl Desktop {
         self.agents.side.changed();
     }
 
-    /// af-mcp's session `session` ended (#1761): what it asked and the user
-    /// has not answered is withdrawn.
-    pub fn agent_session_ended(&mut self, session: &str) {
-        self.agents.side.session_ended(session);
+    /// af-mcp's session `session` ended, as the link of `instance` heard
+    /// (#1761): what it asked and the user has not answered is withdrawn,
+    /// unless that link was stopped since, as the session may have asked over
+    /// the one that listens now.
+    pub fn agent_session_ended(&mut self, instance: &str, session: &str) {
+        if self.agents.listens_as(instance) {
+            self.agents.side.session_ended(session);
+        }
     }
 
     /// What the page is to be told, taken.
@@ -308,10 +321,10 @@ pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
 /// is poisoned nothing is asked any more, and nothing is done.
 pub fn ended(app: tauri::AppHandle) -> af_link::Ended {
     use tauri::Manager as _;
-    Arc::new(move |session: &str| {
+    Arc::new(move |instance: &str, session: &str| {
         let events = match app.state::<Mutex<Desktop>>().lock() {
             Ok(mut desktop) => {
-                desktop.agent_session_ended(session);
+                desktop.agent_session_ended(instance, session);
                 desktop.take_agent_events()
             }
             Err(_) => return,

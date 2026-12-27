@@ -49,9 +49,10 @@ use crate::{Refusal, codes};
 pub const LOGGED: usize = 20;
 
 /// How many questions of one client wait at once, its sessions together
-/// (#1761): one more takes the oldest away. As many as the desktop keeps
-/// connections (`af_link::CONNECTIONS_AT_ONCE`), so what goes is a question
-/// left by a session that ended unheard, not one an agent waits on.
+/// (#1761): one more takes the oldest away. Most often one left by a session
+/// that ended unheard. A session can have several, to read, file, save and
+/// read files, so with many at work it can be one an agent waits on: that is
+/// told `refused`, and asks again at its next call.
 pub const WAITING_PER_CLIENT: usize = 16;
 
 /// How many findings an agent files on a case before the user is
@@ -310,11 +311,7 @@ impl Grants {
         let mut waiting: Vec<&mut Ask> = self
             .asks
             .iter_mut()
-            .filter(|ask| {
-                ask.client == client
-                    && ask.need != Need::MoreFindings
-                    && ask.outcome == Outcome::Waiting
-            })
+            .filter(|ask| ask.client == client && ask.outcome == Outcome::Waiting)
             .collect();
         let over = (waiting.len() + 1).saturating_sub(WAITING_PER_CLIENT);
         for ask in waiting.iter_mut().take(over) {
@@ -409,6 +406,7 @@ impl Grants {
             }
             return Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&waiting.id)));
         }
+        self.make_room(client);
         self.last_ask += 1;
         let id = format!("A{}", self.last_ask);
         self.asks.push(Ask {

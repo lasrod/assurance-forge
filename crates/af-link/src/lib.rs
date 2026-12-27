@@ -82,6 +82,11 @@ pub const GREETING_LIMIT: Duration = Duration::from_secs(5);
 /// (DL3).
 pub const CONNECTIONS_AT_ONCE: usize = 16;
 
+/// How many of those stay open for their sessions ([`Stays`]); one more is
+/// refused it, and closes. The others are left for calls, which would else
+/// find no place while so many agents wait for their users.
+pub const KEPT_AT_ONCE: usize = CONNECTIONS_AT_ONCE / 2;
+
 /// The longest greeting read: a token in JSON is under 100 bytes.
 const GREETING_MAX: usize = 1024;
 
@@ -471,8 +476,10 @@ pub enum Event {
 pub type Events = Arc<dyn Fn(Event) + Send + Sync>;
 
 /// What is told that the af-mcp session named ended (#1761): the last
-/// connection it kept open ([`Stays`]) closed.
-pub type Ended = Arc<dyn Fn(&str) + Send + Sync>;
+/// connection it kept open ([`Stays`]) closed. The instance is first, as in a
+/// [`Handler`]: the link can be turned off, and another on, before the
+/// application looks.
+pub type Ended = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 /// How many connections each session keeps open ([`Stays`]): two for a
 /// moment, as af-mcp keeps the newer before it closes the older.
@@ -485,9 +492,15 @@ struct Kept<'a> {
 }
 
 impl<'a> Kept<'a> {
-    fn new(session: String, with: &'a Answering<'a>) -> Self {
-        *lock(with.staying).entry(session.clone()).or_default() += 1;
-        Self { session, with }
+    /// None where [`KEPT_AT_ONCE`] are kept.
+    fn new(session: String, with: &'a Answering<'a>) -> Option<Self> {
+        let mut staying = lock(with.staying);
+        if staying.values().sum::<usize>() >= KEPT_AT_ONCE {
+            return None;
+        }
+        *staying.entry(session.clone()).or_default() += 1;
+        drop(staying);
+        Some(Self { session, with })
     }
 }
 
@@ -508,7 +521,7 @@ impl Drop for Kept<'_> {
         // The link turned off asks nothing any more, and a link turned on
         // since hears of the session's connections to it alone.
         if last && !self.with.stop.load(Ordering::SeqCst) {
-            (self.with.ended)(&self.session);
+            (self.with.ended)(self.with.instance, &self.session);
         }
     }
 }
@@ -592,7 +605,7 @@ impl Server {
         let listener = listen(&record.endpoint)?;
         let stop = Arc::new(AtomicBool::new(false));
         let tell: Events = events.unwrap_or_else(|| Arc::new(|_| {}));
-        let ended: Ended = ended.unwrap_or_else(|| Arc::new(|_| {}));
+        let ended: Ended = ended.unwrap_or_else(|| Arc::new(|_, _| {}));
         let thread = {
             let stop = Arc::clone(&stop);
             let token = record.token.clone();
@@ -873,40 +886,69 @@ fn answer(mut stream: Stream, with: &Answering<'_>) -> io::Result<()> {
             instance: instance.to_owned(),
         },
     )?;
-    // The session of the last call, and whether the connection stays open
-    // for it: dropped, however this returns, it is counted no more.
-    let mut session: Option<String> = None;
+    // The session of the last call, where that asked the user something, and
+    // whether the connection stays open for it: dropped, however this
+    // returns, it is counted no more.
+    let mut asking: Option<String> = None;
     let mut kept: Option<Kept<'_>> = None;
     while let Some(line) = read_line(&mut reader)? {
         // The link turned off: a connection still open is answered no more.
         if stop.load(Ordering::SeqCst) {
             return Ok(());
         }
+        let malformed = || Reply::Refused {
+            code: MALFORMED.to_owned(),
+            arguments: Vec::new(),
+        };
+        // One kept is its session's alone.
+        let its = |session: Option<&String>| {
+            kept.as_ref()
+                .is_none_or(|kept| session == Some(&kept.session))
+        };
         let reply = if let Ok(call) = serde_json::from_str::<Call>(&line) {
-            session.clone_from(&call.session);
-            handler(instance, call)
+            if its(call.session.as_ref()) {
+                let session = call.session.clone();
+                let reply = handler(instance, call);
+                let asks =
+                    matches!(&reply, Reply::Refused { code, .. } if af_agent::codes::asks(code));
+                asking = session.filter(|_| asks);
+                reply
+            } else {
+                malformed()
+            }
         } else if let Some(stays) = serde_json::from_str::<Stays>(&line)
             .ok()
-            .filter(|said| session.as_ref() == Some(&said.stays))
+            .filter(|said| asking.as_ref() == Some(&said.stays))
         {
             if kept.is_none() {
-                kept = Some(Kept::new(stays.stays, with));
+                kept = Kept::new(stays.stays, with);
             }
-            Reply::Answer {
-                answer: serde_json::Value::Null,
+            if kept.is_some() {
+                Reply::Answer {
+                    answer: serde_json::Value::Null,
+                }
+            } else {
+                // No place: as an application that does not know it answers.
+                malformed()
             }
         } else {
-            Reply::Refused {
-                code: MALFORMED.to_owned(),
-                arguments: Vec::new(),
-            }
+            malformed()
         };
         // Turned off while the call waited for the application: what it is
         // answered then is no answer, and the connection closes (#1737).
         if stop.load(Ordering::SeqCst) {
             return Ok(());
         }
-        write_line(reader.get_mut(), &reply)?;
+        let written = write_line(reader.get_mut(), &reply);
+        if let (Err(_), Some(session)) = (&written, &asking)
+            && !lock(with.staying).contains_key(session)
+        {
+            // Its af-mcp went while the call waited, so nobody knows of the
+            // question. A connection that only closes says nothing: an
+            // af-mcp of an earlier version closes each, and lives on.
+            (with.ended)(instance, session);
+        }
+        written?;
     }
     Ok(())
 }
