@@ -2871,7 +2871,7 @@ export function App({
   useLayoutEffect(() => {
     if ((reading || doc.opening !== null) && fromWelcome.current && !hasFile) welcomeChosen.current ??= { start: 'open' };
   }, [reading, doc.opening, hasFile]);
-  const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
+  const asksOnOpen = doc.recovery !== null || doc.reportWaiting !== null;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -2894,7 +2894,7 @@ export function App({
   // Answered just before, the recovery copy's question is still going: this
   // one waits until it has gone, frame by frame, or it would open with focus
   // on the page, behind that question, and return it there (#1071).
-  const reportAsks = questionsMayOpen && doc.reportWaiting && doc.recovery === null;
+  const reportAsks = questionsMayOpen && doc.reportWaiting !== null && doc.recovery === null;
   const [reportAskedFor, setReportAskedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!reportAsks || reportAskedFor === opened) return;
@@ -4159,6 +4159,7 @@ export function App({
           <ReportWaitingDialog
             name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
             t={t}
+            time={doc.reportWaiting === null ? '' : new Date(doc.reportWaiting).toLocaleString(language)}
             onOpen={() => doc.openWaitingReport(followEdit)}
             onDiscard={doc.discardWaitingReport}
           />

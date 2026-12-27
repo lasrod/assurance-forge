@@ -19,6 +19,9 @@ export const RECOVER_NOT_WRITTEN = 'AF-RECOVER-004';
 /** The browser did not answer whether it holds a copy of the file, or one set aside (#1747): one there is kept, and offered at the next open. */
 export const RECOVER_NOT_KNOWN = 'AF-RECOVER-010';
 
+/** AF-REPORT-019: the browser did not answer of the reviews it keeps from Save (#1821). */
+export const REPORT_NOT_READ = 'AF-REPORT-019';
+
 /** What the question shows of a copy found; `earlier` for one set aside by an earlier session. */
 export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, earlier: boolean): OfferedRecovery {
   return {
@@ -50,10 +53,17 @@ export function recoveryReason(code: string, t: T): string {
  * codes (R7, #1106, #1116): first those set aside, how many, with the first
  * one's reason; then those not read just now (AF-RECOVER-007), how many,
  * kept to be offered again, wherever they came among the codes; or, in the
- * browser, that it did not answer of any more (AF-RECOVER-010). Null for
- * none.
+ * browser, that it did not answer of any more (AF-RECOVER-010); last, that
+ * it did not of the reviews it keeps (AF-REPORT-019). Null for none.
  */
 export function unreadableSaid(codes: readonly string[], t: T): string | null {
+  const copies = copiesSaid(codes.filter((code) => code !== REPORT_NOT_READ), t);
+  if (!codes.includes(REPORT_NOT_READ)) return copies;
+  const reviews = t('reviewNotKnown');
+  return copies === null ? reviews : t('recoveryUnreadableBoth', { setAside: copies, notRead: reviews });
+}
+
+function copiesSaid(codes: readonly string[], t: T): string | null {
   const setAside = codes.filter((code) => code !== RECOVER_NOT_READ && code !== RECOVER_NOT_KNOWN);
   const notRead = codes.filter((code) => code === RECOVER_NOT_READ).length;
   const first = setAside[0];

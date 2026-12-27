@@ -335,7 +335,7 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   // The case saved last: the report's question, not the recovery copy's.
   await openCase(again, later.text);
   await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
-  await expect(asked().getByTestId('report-waiting')).toHaveText('The review from your last Save may not have been downloaded.');
+  await expect(asked().getByTestId('report-waiting')).toHaveText(/^The review saved .+ may not have been downloaded\.$/);
   await expect(again.getByTestId('recovery-restore')).toHaveCount(0);
   // It starts on the answer that loses nothing.
   await expect(asked().getByTestId('report-waiting-open')).toBeFocused();
@@ -432,6 +432,49 @@ test('a report kept from File ▸ Save is offered for its case downloaded again 
   await asked.getByTestId('report-waiting-open').click();
   await expect(again.getByTestId('status')).toHaveText(/^Review opened: 1 finding/);
   await expect.poll(() => reports(again)).toEqual([]);
+});
+
+test('the reports two tabs keep for one case are both offered, one at each opening (#1821)', async ({ page }) => {
+  test.setTimeout(testTime(60_000));
+  await opened(page);
+  await changeCase(page);
+  const [saved] = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
+  const other = await page.context().newPage();
+  await other.setViewportSize({ width: 1280, height: 900 });
+  await other.goto('/?lang=en');
+  let text = '';
+  // Both open it before either saves.
+  for (const tab of [page, other]) await openCase(tab, saved!.text);
+  for (const [tab, what] of [[page, 'First.'], [other, 'Second.']] as const) {
+    await select(tab, /\bG3( ?[,、]|$)/, 'G3');
+    await file(tab, 'CL.1', what);
+    const files = await downloads(tab, () => fileMenu(tab, 'Save'), 2, () => expect(status(tab)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+    text = files.find((each) => each.name === SAMPLE)!.text;
+    // The same file of the case from both.
+    expect(text).toBe(saved!.text);
+  }
+  await expect.poll(() => reports(page)).toEqual([SAMPLE, SAMPLE]);
+  await other.close({ runBeforeUnload: false });
+  let again = await crashed(page);
+  const asked = () => again.getByRole('alertdialog');
+  // The newest, the second tab's, then the first tab's: each opened, and seen to be that one.
+  for (const [what, left] of [['Second.', 1], ['First.', 0]] as const) {
+    await openCase(again, text);
+    if (left === 0) {
+      // The review brought back before was not saved: given up in its question.
+      await expect(asked()).toHaveAccessibleName('Restore the changes to prechecks.sacm.xmi?');
+      await asked().getByTestId('recovery-discard').click();
+    }
+    await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+    await asked().getByTestId('report-waiting-open').click();
+    await expect(status(again)).toHaveText(/^Review opened: 1 finding/);
+    await expect(asked()).toHaveCount(0);
+    await select(again, /\bG3( ?[,、]|$)/, 'G3');
+    await expect(again.getByTestId('element-review')).toContainText(what);
+    await expect.poll(async () => (await reports(again)).length).toBe(left);
+    await expect.poll(() => copies(again)).toEqual([SAMPLE]);
+    if (left > 0) again = await crashed(again);
+  }
 });
 
 for (const answer of ['report-waiting-open', 'report-waiting-discard'] as const) {
