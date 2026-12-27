@@ -2110,7 +2110,9 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
     // the others.
     assert_eq!(marked("G1", Some("structure"), "0.12.2"), stale);
     assert_eq!(marked("G1", Some("structure"), "0.15.0"), stale);
+    // 0.17.0 only asks less of AR.2: what found nothing before still holds.
     assert_eq!(marked("G1", Some("structure"), "0.16.0"), State::Current);
+    assert_eq!(marked("G1", Some("structure"), "0.17.0"), State::Current);
     assert_eq!(marked("G1", Some("sufficiency"), "0.15.0"), State::Current);
     assert_eq!(marked("G1", Some("wording"), "0.12.0"), State::Current);
     // Against a version not known: stale.
