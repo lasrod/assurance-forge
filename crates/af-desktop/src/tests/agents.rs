@@ -7,6 +7,7 @@ use crate::{Args, Desktop};
 use af_api::Unwatched;
 use af_api::contract::{EditResult, ImportOpened, ImportResult, OpenResult, SaveResult};
 use af_files::write_whole;
+use std::path::Path;
 
 /// #1027 (4): Save As… on a GSN Metamodel file, open read-only, is
 /// refused before its dialog opens, whatever the page has read of the
@@ -228,17 +229,106 @@ fn an_import_with_a_reference_not_read_as_a_path_stays_in_its_folder() {
 /// against each other as given.
 #[test]
 fn two_paths_the_system_does_not_resolve_are_told_apart_as_given() {
-    use crate::saving::{place, resolved};
+    use crate::saving::{Place, resolved};
     let gone = std::env::temp_dir().join("af-not-there");
     let file = gone.join("x.sacm");
     assert_eq!(resolved(&file), None, "setup");
-    assert_eq!(
-        place(&gone.join("a").join("..").join("x.sacm")),
-        place(&file)
-    );
-    assert_ne!(place(&gone.join("y.sacm")), place(&file));
+    let same = |other: &Path| Place::of(other).is(&Place::of(&file));
+    assert!(same(&gone.join("a").join("..").join("x.sacm")));
+    assert!(!same(&gone.join("y.sacm")));
     #[cfg(windows)]
-    assert_eq!(place(&gone.join("X.SACM")), place(&file));
+    assert!(same(&gone.join("X.SACM")));
+}
+
+/// #1823: a reference to another computer is compared by its words and never
+/// looked up, however it is written. The lookup here is a stand-in that
+/// counts: nothing is asked of any computer.
+#[test]
+fn a_reference_to_another_computer_is_never_looked_up() {
+    use crate::saving::Place;
+    let asked = std::cell::Cell::new(0);
+    let named = |folder: &str, document: &str| {
+        asked.set(0);
+        let place = Place::named(Path::new(folder), document, |_| {
+            asked.set(asked.get() + 1);
+            None
+        });
+        (place, asked.get())
+    };
+    let folders: &[&str] = if cfg!(windows) {
+        &[r"C:\cases", r"\\?\C:\cases", r"\\nas\safety\cases", ""]
+    } else {
+        &["/cases", ""]
+    };
+    for folder in folders {
+        for document in [
+            "file://host/share/x.sacm",
+            "file://host/share/x.sacm?v=1",
+            "FILE://host/share/x.sacm",
+            "file://ho%73t/share/x.sacm",
+            "file://host",
+            "//host/share/x.sacm",
+            r"\\host\share\x.sacm",
+            r"/\host/share/x.sacm",
+            r"\/host\share/x.sacm",
+            "%2F%2Fhost/share/x.sacm",
+            "%5C%5Chost%5Cshare%5Cx.sacm",
+            "/%5Chost/share/x.sacm",
+            "%5C/host/share/x.sacm",
+            r"\\?\UNC\host\share\x.sacm",
+            "//?/UNC/host/share/x.sacm",
+            "//%3F/UNC/host/share/x.sacm",
+            r"\\.\UNC\host\share\x.sacm",
+            r"\\.\pipe\x",
+            r"\\?\GLOBALROOT\Device\Mup\host\share\x.sacm",
+            "//?/GLOBALROOT/Device/Mup/host/share/x.sacm",
+            "file:////host/share/x.sacm",
+            "file://///host/share/x.sacm",
+            r"file:///\host\share\x.sacm",
+            r"file:\\host\share\x.sacm",
+            "file:%5C%5Chost/share/x.sacm",
+            "file:///%5Chost/share/x.sacm",
+            "file://localhost//host/share/x.sacm",
+            "file://localhost/%2Fhost/share/x.sacm",
+            "file://host/C:/x.sacm",
+            "file://nas@SSL/safety/x.sacm",
+            "//nas/other/x.sacm",
+        ] {
+            assert_eq!(named(folder, document).1, 0, "{folder} {document}");
+        }
+    }
+
+    // What names this computer, or the share the case is on, is looked up.
+    for document in ["x.sacm", "../y/x%2Fy.sacm", "/x.sacm", "file:///x.sacm"] {
+        for folder in folders.iter().filter(|folder| !folder.is_empty()) {
+            assert_eq!(named(folder, document).1, 1, "{folder} {document}");
+        }
+    }
+    #[cfg(windows)]
+    {
+        for folder in folders {
+            for document in ["Z:/x.sacm", "file:///C:/x.sacm", r"c:\x.sacm"] {
+                assert_eq!(named(folder, document).1, 1, "{folder} {document}");
+            }
+        }
+        assert_eq!(named(r"\\nas\safety\cases", "//NAS/Safety/x.sacm").1, 1);
+        // By its words: the same file as the user chose, or another.
+        let host = named(r"C:\cases", r"\\host\share\x.sacm").0;
+        let host = host.expect("a file");
+        for (document, same) in [
+            ("file://HOST/share/a/../X.sacm", true),
+            ("//?/UNC/host/share/x.sacm?v=1", true),
+            ("//%3F/UNC/host/share/x.sacm", true),
+            ("/%5Chost/share/x.sacm", true),
+            ("file:////host/share/x.sacm", true),
+            ("file://localhost//host/share/x.sacm", true),
+            ("//host/share/y.sacm", false),
+            ("//other/share/x.sacm", false),
+        ] {
+            let other = named(r"C:\cases", document).0.expect("a file");
+            assert_eq!(other.is(&host), same, "{document}");
+        }
+    }
 }
 
 /// A case with no file whose review was saved to a report: the review

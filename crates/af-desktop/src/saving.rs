@@ -124,30 +124,133 @@ pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
     })
 }
 
-/// Where `path` is, to tell whether two paths name one file: [`resolved`], or
-/// as it is given where the system does not resolve it, as on a volume it has
-/// no name for (a RAM disk), absolute and with its `..` taken (#1823).
-pub(crate) fn place(path: &Path) -> PathBuf {
-    use std::path::Component;
-    resolved(path).unwrap_or_else(|| {
-        let mut place = PathBuf::new();
-        for component in std::path::absolute(path)
-            .unwrap_or_else(|_| path.to_owned())
-            .components()
-        {
-            if component == Component::ParentDir {
-                place.pop();
-            } else {
-                place.push(component);
+/// Where a file is, to tell whether two paths name one file.
+#[derive(Clone, Debug)]
+pub(crate) struct Place {
+    /// As the system resolves it; `None` where it cannot, as on a volume it
+    /// has no name for (a RAM disk), and where it is not asked.
+    found: Option<PathBuf>,
+    /// The path as given, as [`words`] writes it.
+    words: String,
+}
+
+impl Place {
+    /// Where `path` is, which the user chose, or the case's own file.
+    pub(crate) fn of(path: &Path) -> Self {
+        Self {
+            found: resolved(path),
+            words: words(path),
+        }
+    }
+
+    /// Where the file is that `document`, an `href`'s document part of a case
+    /// in `folder`, names on this computer or on the share `folder` is on,
+    /// asked of `look`. One that names another computer is told by its words
+    /// alone: Windows, asked of a file there, connects to that computer and
+    /// signs in to it, which a case must not bring about (#1823).
+    pub(crate) fn named(
+        folder: &Path,
+        document: &str,
+        look: impl FnOnce(&Path) -> Option<PathBuf>,
+    ) -> Option<Self> {
+        let path = af_api::local_path(folder, document)?;
+        Some(Self {
+            found: near(&path, folder).then(|| look(&path)).flatten(),
+            words: words(&path),
+        })
+    }
+
+    /// Whether both are one file: resolved where both are, and otherwise by
+    /// their words, those of what one resolves to among them, as a mapped
+    /// drive resolves to its share (#1823).
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        if let (Some(one), Some(other)) = (&self.found, &other.found) {
+            return one == other;
+        }
+        let resolves_to = |one: &Self, other: &Self| {
+            one.found
+                .as_deref()
+                .is_some_and(|found| words(found) == other.words)
+        };
+        self.words == other.words || resolves_to(self, other) || resolves_to(other, self)
+    }
+}
+
+/// Whether `path` is on this computer, or on the share the case's folder
+/// `folder` is on, by the path alone: nothing is asked of the system. Only
+/// what is known is taken: on Windows a path that comes to a drive letter, or
+/// to `folder`'s own share; elsewhere a path from one root. Any other, a share,
+/// a device or what starts with two separators however mixed, is not.
+fn near(path: &Path, folder: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    let start = |path: &Path| -> Option<(String, Option<String>)> {
+        let path = std::path::absolute(path).ok()?;
+        let Some(Component::Prefix(prefix)) = path.components().next() else {
+            return None;
+        };
+        let lower = |text: &std::ffi::OsStr| text.to_string_lossy().to_lowercase();
+        match prefix.kind() {
+            Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
+                Some((char::from(drive).to_string(), None))
             }
+            Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) => {
+                Some((lower(host), Some(lower(share))))
+            }
+            Prefix::Verbatim(_) | Prefix::DeviceNS(_) => None,
         }
-        if cfg!(windows) {
-            // Whose names differ by more than their letters' case.
-            place.to_string_lossy().to_lowercase().into()
-        } else {
-            place
+    };
+    let text = path.to_string_lossy();
+    let doubled = text
+        .bytes()
+        .take(2)
+        .filter(|b| matches!(b, b'/' | b'\\'))
+        .count()
+        == 2;
+    if !cfg!(windows) {
+        return !doubled;
+    }
+    match start(path) {
+        // `\\?\C:\x`, in the case's folder resolved, starts with two as well.
+        Some((_, None)) => !doubled || text.as_bytes().get(2) == Some(&b'?'),
+        Some(share) => start(folder) == Some(share),
+        None => false,
+    }
+}
+
+/// `path` as it is given, absolute, its `..` taken and its slashes alike,
+/// and on Windows with no verbatim prefix and in small letters: names there
+/// differ by more than their letters' case. Nothing is asked of the system.
+fn words(path: &Path) -> String {
+    use std::path::Component;
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    let mut start = String::new();
+    let mut names: Vec<std::borrow::Cow<'_, str>> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => start.push_str(&prefix.as_os_str().to_string_lossy()),
+            Component::ParentDir => {
+                names.pop();
+            }
+            Component::Normal(name) => names.push(name.to_string_lossy()),
+            Component::RootDir | Component::CurDir => {}
         }
-    })
+    }
+    if !cfg!(windows) {
+        return format!("/{}", names.join("/"));
+    }
+    // A share written so that the prefix is not read as one: `\\\host\x`.
+    if start.is_empty() && path.to_string_lossy().starts_with(r"\\") {
+        start.push('\\');
+    }
+    let text = format!("{start}\\{}", names.join("\\")).to_lowercase();
+    let plain = text.strip_prefix(r"\\?\");
+    match plain.or_else(|| text.strip_prefix(r"\\.\")) {
+        Some(plain) => match plain.strip_prefix(r"unc\") {
+            Some(share) => format!(r"\\{share}"),
+            None => plain.to_owned(),
+        },
+        None => text,
+    }
 }
 
 /// The names on the way from the folder `folder` to the file `file`, both
@@ -244,13 +347,13 @@ impl Desktop {
             (Some(old), Some(new)) => !same_file(old, new),
             _ => true,
         };
-        let target = place(path);
+        let target = Place::of(path);
         for part in af_api::href_documents(made) {
             // An `href` that names the same file from any folder stays.
             if moved && !af_api::linked_from_any_folder(&part) {
                 return Ok(refused(IMPORT_LINKED_ELSEWHERE, Some(part)));
             }
-            if self.place_of(&part).as_ref() == Some(&target) {
+            if self.place_of(&part).is_some_and(|at| at.is(&target)) {
                 return Ok(refused(af_api::SAVE_OVER_LINKED, Some(part)));
             }
         }
@@ -427,26 +530,26 @@ impl Desktop {
     /// out to be looked through, so not again for the review's own report,
     /// which holds the report and nothing else.
     fn is_case_or_linked(&self, path: &Path) -> bool {
-        let target = place(path);
-        let linked = |part: &String| self.place_of(part).as_ref() == Some(&target);
+        let target = Place::of(path);
+        let linked = |part: &String| self.place_of(part).is_some_and(|at| at.is(&target));
         self.file
             .as_ref()
-            .is_some_and(|file| place(&file.path) == target)
+            .is_some_and(|file| Place::of(&file.path).is(&target))
             || self.core.cited_documents().iter().any(linked)
             || (self.review_path() != Some(path) && self.core.kept_documents().iter().any(linked))
     }
 
-    /// The [`place`] of the file on this computer that `part`, an `href`'s
-    /// document part of the case, names from the case's folder, whether or
-    /// not it is one that is read; `None` for a web address, and without a
-    /// folder for one that needs it.
-    fn place_of(&self, part: &str) -> Option<PathBuf> {
+    /// The [`Place`] of the file that `part`, an `href`'s document part of the
+    /// case, names from the case's folder, whether or not it is one that is
+    /// read; `None` for a web address, and without a folder for one that
+    /// needs it.
+    fn place_of(&self, part: &str) -> Option<Place> {
         let folder = self.file.as_ref().and_then(|file| file.path.parent());
         if folder.is_none() && !af_api::linked_from_any_folder(part) {
             return None;
         }
         let folder = folder.map_or(Path::new(""), folder_named);
-        af_api::local_path(folder, part).map(|at| place(&at))
+        Place::named(folder, part, resolved)
     }
 
     /// An agent's `save` (SG6 of the agent save plan), allowed by the user:
@@ -984,9 +1087,14 @@ impl Desktop {
         let parts = af_api::href_documents(xmi);
         // SF5: the file chosen is never one the case cites, unless it is
         // the case's own file, which a reference may name (#970).
-        let target = chosen.then(|| place(path));
-        let own = self.file.as_ref().map(|file| place(&file.path));
-        let over = |part: &str| target.is_some() && target != own && self.place_of(part) == target;
+        let own = self.file.as_ref().map(|file| Place::of(&file.path));
+        let target = chosen
+            .then(|| Place::of(path))
+            .filter(|target| !own.as_ref().is_some_and(|own| own.is(target)));
+        let over = |part: &str| {
+            let named = |target| self.place_of(part).is_some_and(|at| at.is(target));
+            target.as_ref().is_some_and(named)
+        };
         if let Some(part) = parts.iter().find(|part| over(part)) {
             return Err((af_api::SAVE_OVER_LINKED, part.clone()));
         }
@@ -1003,7 +1111,7 @@ impl Desktop {
         // the case is written over it: what names it is forgotten (#1765).
         let kept = |part: &String| !parts.contains(part) && !over(part);
         if !moved {
-            if target.is_none() || target == own {
+            if target.is_none() {
                 return Ok(None);
             }
             let beside = self.core.kept_documents();

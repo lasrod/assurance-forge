@@ -149,10 +149,19 @@ pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path
 /// the case in `folder`, to tell whether a file about to be written is that
 /// one (SF5): of a reference that is not read ([`is_relative`]) too, as an
 /// absolute path, a `file:` URL and `a%3Ab.sacm` (#1823). Never a path to
-/// read a linked file from ([`linked_path`]). `None` for one that names no
-/// file here: a web address, another computer's file, or the case itself.
+/// read a linked file from ([`linked_path`]), and one that may name another
+/// computer, a share among them: a shell compares such a one by its words and
+/// asks the system nothing of it. One that starts with two separators, however
+/// written, is given as it is, not joined to `folder`. `None` for one that
+/// names no file: a web address, or the case itself.
 pub fn local_path(folder: &std::path::Path, document: &str) -> Option<std::path::PathBuf> {
-    let path = document.split('?').next().unwrap_or_default();
+    // The `?` of Windows' `\\?\` begins no query.
+    let verbatim = match document.as_bytes() {
+        [b'/' | b'\\', b'/' | b'\\', b'?', b'/' | b'\\', ..] => 4,
+        _ => 0,
+    };
+    let query = document[verbatim..].find('?');
+    let path = &document[..query.map_or(document.len(), |at| verbatim + at)];
     let drive = |text: &str| {
         let bytes = text.as_bytes();
         cfg!(windows) && bytes.len() > 1 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
@@ -187,7 +196,15 @@ pub fn local_path(folder: &std::path::Path, document: &str) -> Option<std::path:
         .strip_prefix('/')
         .filter(|rest| drive(rest))
         .unwrap_or(&path);
-    (!path.is_empty()).then(|| folder.join(path))
+    if path.is_empty() {
+        return None;
+    }
+    let doubled = path.starts_with(['/', '\\']) && path[1..].starts_with(['/', '\\']);
+    Some(if doubled {
+        path.into()
+    } else {
+        folder.join(path)
+    })
 }
 
 /// The document part of every `href` the XMI `xmi` holds, as written, in
