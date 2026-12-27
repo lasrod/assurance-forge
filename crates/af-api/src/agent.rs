@@ -927,10 +927,15 @@ fn in_the_two_languages(
                 return Err(Refusal::new(af_review::COMMAND_REFUSED, arguments));
             }
         }
-        // A step the rules refuse leaves the case as it is here: why is said
-        // where the steps are made.
-        if index + 1 < last
-            && let Ok(Some(record)) = session.run(&command, writing)
+        if index + 1 == last {
+            break;
+        }
+        // A step the rules refuse: why is said where the steps are made, and
+        // no later step is blamed before it.
+        let Ok(record) = session.run(&command, writing) else {
+            break;
+        };
+        if let Some(record) = record
             && let Some(made) = record.pairing(&step.created)
         {
             for (was, is) in step.created.iter().zip(made) {

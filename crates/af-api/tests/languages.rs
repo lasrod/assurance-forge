@@ -1909,3 +1909,106 @@ fn issue_1772_a_package_another_command_made_is_there_for_a_later_step() {
     assert_eq!(text.matches("<terminologyPackage").count(), 1, "{text}");
     assert!(!text.contains("Glossaire"), "{text}");
 }
+
+/// #1772: a step that cannot be made is the one blamed, and none after it.
+#[test]
+fn issue_1772_a_step_that_fails_is_blamed_before_a_later_ones_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let steps = serde_json::json!([
+        { "command": "addGlossary", "name": " ", "language": "en" },
+        { "command": "addCategory", "package": null, "newPackageName": "Glossaire",
+          "newPackageLanguage": "fr", "name": "Risk", "language": "en" },
+    ]);
+    let refusal = propose(&mut core, steps).expect_err("refused");
+    assert_eq!(
+        refusal.arguments.first().map(String::as_str),
+        Some("1"),
+        "{refusal:?}"
+    );
+}
+
+/// W45, W53: the evidence package a pattern brings is its copy's (TP14), so
+/// evidence of the case's own goes in a package of the case's own: one made,
+/// named and in the language given, then that one again. By hand and in a
+/// proposal, a location and a version alike.
+#[test]
+fn w45_w53_a_patterns_evidence_package_is_not_the_cases() {
+    let pattern = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    let holding = pattern.replace(
+        "</sacm:AssuranceCasePackage>",
+        r#"<artifactPackage xmi:id="ap_pattern"><name content="Pattern evidence"/></artifactPackage></sacm:AssuranceCasePackage>"#,
+    );
+    assert_ne!(holding, pattern, "setup");
+    let case = ENGLISH_CASE.replace(
+        "  </argumentPackage>",
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"/><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G1"/></argumentPackage>"#,
+    );
+    let use_it = serde_json::json!({
+        "command": "usePattern", "pattern": holding, "goal": null, "package": null,
+        "values": [{ "token": "{list}", "value": "the table" }],
+        "balls": [
+            { "ball": "optional", "element": "A1", "included": true },
+            { "ball": "many", "element": "G2",
+              "instances": [[{ "token": "{command}", "value": "open_case" }]] }
+        ],
+        "takeStatement": false, "language": "en",
+    });
+    let location = serde_json::json!({ "command": "setEvidenceLocation", "evidence": "Sn1",
+        "resource": null, "newPackageName": "Evidence", "text": "a.pdf", "language": "en" });
+    let version = serde_json::json!({ "command": "setEvidenceArtifact", "evidence": "Sn1",
+        "artifact": null, "newPackageName": "Evidence", "field": "Version", "text": "2" });
+    let accepted = |steps: serde_json::Value| {
+        let mut core = opened(case.as_bytes(), "en");
+        proposed(&mut core, steps, false).expect("filed");
+        let filed = core.review().expect("review").proposals[0].id.clone();
+        applied(core.accept_proposal(&filed, None, None, 2.0));
+        core
+    };
+    // The packages of evidence, each by its name and what it holds.
+    let packages = |core: &mut Core| -> Vec<(String, usize)> {
+        let text = written(core);
+        let output = sacm::xmi::read(text.as_bytes(), &sacm::xmi::ReadOptions::default());
+        let output = output.expect("setup: read");
+        let mut found: Vec<_> = output
+            .document()
+            .elements()
+            .filter(|element| element.kind() == sacm::model::ElementKind::ArtifactPackage)
+            .map(|package| {
+                let name = package.name().map(|name| name.content().map(str::to_owned));
+                let held = package.children().filter(|child| {
+                    matches!(
+                        child.kind(),
+                        sacm::model::ElementKind::Resource | sacm::model::ElementKind::Artifact
+                    )
+                });
+                (name.flatten().unwrap_or_default(), held.count())
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    let expected = |held: usize| {
+        vec![
+            ("Evidence".to_owned(), held),
+            ("Pattern evidence".to_owned(), 0),
+        ]
+    };
+    for step in [&location, &version] {
+        let mut core = accepted(serde_json::json!([use_it, step]));
+        assert_eq!(packages(&mut core), expected(1), "{step}");
+    }
+    let field = af_api::contract::ArtifactField::Version;
+    let mut core = accepted(serde_json::json!([use_it]));
+    applied(core.set_evidence_location("Sn1", None, "Evidence", "a.pdf"));
+    assert_eq!(packages(&mut core), expected(1));
+    applied(core.set_evidence_artifact("Sn2", None, "Other", field, "2", None));
+    assert_eq!(packages(&mut core), expected(2));
+    let mut core = accepted(serde_json::json!([use_it]));
+    applied(core.set_evidence_artifact("Sn1", None, "Evidence", field, "2", None));
+    applied(core.set_evidence_location("Sn2", None, "Other", "b.pdf"));
+    assert_eq!(packages(&mut core), expected(2));
+}

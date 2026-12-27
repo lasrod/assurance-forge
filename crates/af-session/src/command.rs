@@ -948,10 +948,9 @@ impl Command {
     pub fn package_made(&self, document: &Document) -> Option<SacmKind> {
         let none = |kind: SacmKind| {
             !document.elements().any(|element| {
+                // What a pattern's copy holds is the pattern's (TP5, TP14).
                 element.kind() == kind
-                    // A pattern's copy has its own glossary (TP5).
-                    && (kind != SacmKind::TerminologyPackage
-                        || af_terms::scope::pattern_package_of(document, element).is_none())
+                    && af_terms::scope::pattern_package_of(document, element).is_none()
             })
         };
         let kind = match self {
