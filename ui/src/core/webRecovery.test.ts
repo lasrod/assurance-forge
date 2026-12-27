@@ -1,5 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWebRecovery, indexedDbRecovery, type HandedReport, type RecoveryCore, type RecoveryStore } from './webRecovery';
+import { createWebRecovery as made, indexedDbRecovery, type HandedReport, type RecoveryCore, type RecoveryStore } from './webRecovery';
+
+/**
+ * The recovery, its answers about the reports kept being of the newest
+ * offered, as the question has it chosen: `waiting` answers that one.
+ */
+function createWebRecovery(...given: Parameters<typeof made>) {
+  const recovery = made(...given);
+  let newest = '';
+  return {
+    ...recovery,
+    waiting: async (...of: Parameters<typeof recovery.waiting>) => {
+      const all = await recovery.waiting(...of);
+      if (!all[0]) return null;
+      newest = all[0].id;
+      return recovery.report(newest);
+    },
+    all: recovery.waiting,
+    report: (id = newest) => recovery.report(id),
+    discarded: (id = newest) => recovery.discarded(id),
+    broughtBack: (id = newest) => recovery.broughtBack(id),
+  };
+}
 
 /** Where the map keeps a report: by its case's name and file digest, as the browser's store does. */
 const at = (name: string, caseDigest: string | null) => `${name}|${caseDigest ?? ''}`;
@@ -524,7 +546,8 @@ describe('the browser recovery copies', () => {
           reports.set(at('a.sacm', 'case-b'), { report: `{"savedAt":${savedAt}}`, savedAt, caseDigest: 'case-b' });
           await recovery.caseSaved('a.sacm', 'case-b');
           expect([...reports.values()].map((each) => [each.savedAt, each.caseDigest]).sort()).toEqual([[savedAt, 'case-b'], [900, 'case-b']].sort());
-          expect((await recovery.report())?.savedAt).toBe(900);
+          await recovery.confirmed();
+          expect([...reports.values()].map((each) => each.savedAt)).toEqual([savedAt]);
         });
       }
     });
@@ -535,7 +558,8 @@ describe('the browser recovery copies', () => {
         await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
         await recovery.withdrawn();
         expect([...reports.values()]).toEqual([KEPT]);
-        expect(await recovery.report()).toEqual(KEPT);
+        await recovery.confirmed();
+        expect(reports.size).toBe(0);
       });
 
       it('by the name alone, stays until the save is made', async () => {
@@ -547,7 +571,6 @@ describe('the browser recovery copies', () => {
         await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
         await recovery.withdrawn();
         expect([...reports.values()]).toEqual([{ ...KEPT, caseDigest: null }]);
-        expect((await recovery.report())?.savedAt).toBe(900);
         await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
         await recovery.reviewStands();
         expect([...reports.keys()]).toEqual([at('a.sacm', 'case-a')]);
@@ -570,13 +593,13 @@ describe('the browser recovery copies', () => {
         await recovery.withdrawn();
         // The refused one is still there, beside the case's.
         expect(reports.size).toBe(2);
-        expect(await recovery.report()).toEqual(KEPT);
         expect(recovery.keepsReports()).toBe(false);
         store.deleteReport = deleteReport;
         await recovery.handOver('a.sacm', '{"savedAt":970}', 970, 'case-a');
         await recovery.withdrawn();
         expect([...reports.values()]).toEqual([KEPT]);
-        expect(await recovery.report()).toEqual(KEPT);
+        await recovery.confirmed();
+        expect(reports.size).toBe(0);
       });
 
       it('handed over as another file of its name opens, is not that one’s', async () => {
@@ -1600,6 +1623,31 @@ describe('the reports several tabs keep for one case, in the browser’s store (
     expect(kept()).toEqual([]);
   });
 
+  it('are all listed at one opening, the newest first, and each opened or discarded by its id alone', async () => {
+    const tabs = [tab(), tab(), tab(), tab()];
+    for (const each of tabs) await each.open('case-a');
+    for (const [n, each] of tabs.entries()) await each.save(100 * (n + 1));
+    const { recovery, open } = tab();
+    await open('case-a');
+    const listed = await recovery.all('a.sacm', 'case-a');
+    expect(listed.map((each) => each.savedAt)).toEqual([400, 300, 200, 100]);
+    const [, third, second] = listed;
+    await recovery.discarded(third!.id);
+    expect(kept()).toEqual([100, 200, 400]);
+    expect(await recovery.report(third!.id)).toBeNull();
+    expect((await recovery.report(second!.id))?.savedAt).toBe(200);
+    await recovery.broughtBack(second!.id);
+    // The others stay, for the next opening, and for the case as it is saved on.
+    expect(kept()).toEqual([100, 400]);
+    await recovery.caseSaved('a.sacm', 'case-b');
+    await recovery.confirmed();
+    for (const digest of ['case-a', 'case-b']) {
+      const later = tab();
+      await later.open(digest);
+      expect((await later.recovery.all('a.sacm', digest)).map((each) => each.savedAt)).toEqual([400, 100]);
+    }
+  });
+
   it('are all kept by the name alone too, after those of the file’s own bytes', async () => {
     const [first, second, third] = [tab(), tab(), tab()];
     for (const each of [first, second, third]) await each.open(null);
@@ -1638,7 +1686,9 @@ describe('the reports several tabs keep for one case, in the browser’s store (
     await first.recovery.withdrawn();
     await second.recovery.withdrawn();
     expect(kept()).toEqual([100]);
-    expect((await first.recovery.report())?.savedAt).toBe(100);
+    // It is the first tab's still: Save Review there removes it.
+    await first.recovery.confirmed();
+    expect(kept()).toEqual([]);
   });
 
   it('one found and not answered is not removed by a save or Save Review of the review open', async () => {

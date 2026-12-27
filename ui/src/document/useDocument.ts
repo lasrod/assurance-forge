@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { opensOnModules } from '../diagram/outline';
 import type {
+  KeptReview,
   ReviewOpened,
   ChangesOpened,
   SaveResult,
@@ -153,7 +154,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // plan), found when the file opened: offered until opened or discarded,
   // after the recovery copy, and not once that is restored.
   /** When the review kept from a Save that is asked about was saved; null for none. */
-  const [reportWaiting, setReportWaiting] = useState<number | null>(null);
+  const [reportsWaiting, setReportsWaiting] = useState<KeptReview[]>([]);
 
   // A file given before the core is ready waits for it.
   // A file read, or one refused by its size (`bytes` null), before the core started.
@@ -258,7 +259,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setOpening(null);
     setHistory(null);
     setRecovery(null);
-    setReportWaiting(null);
+    setReportsWaiting([]);
   }, [setOutline, notAhead]);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
@@ -404,7 +405,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         const unread = [...(found?.result === 'unreadable' ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
         if (found?.result === 'found') setRecovery(offeredOf(found, false));
         if (unread.length > 0) setState({ kind: 'recoverySetAside', codes: unread });
-        setReportWaiting(waiting === 'notRead' ? null : waiting);
+        setReportsWaiting(waiting === 'notRead' || waiting === null ? [] : waiting);
         refreshRecent(on);
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
@@ -1573,9 +1574,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const restoreRecovery = useCallback(
     (onShown: EditShown) => {
       setRecovery(null);
-      // Its review is later than a report kept from an earlier Save: that
-      // one is not offered over it now, and stays kept (SG5).
-      setReportWaiting(null);
+      // Its review is later than those kept from an earlier Save: none is
+      // offered over it now, and they stay kept (SG5).
+      setReportsWaiting([]);
       const on = coreRef.current;
       const request = latest.current;
       void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, { kind: 'restored' }).then(
@@ -1612,29 +1613,32 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, [offerNext]);
 
   /**
-   * Brings back the review of the report kept from the case's Save (SG5),
+   * Brings back the review of the report kept as `id` from a Save of the
+   * case (SG5), the others left for the next opening (#1821),
    * in place of the review as Open Review… puts one, with changes not
    * saved; the case stays as it opened.
    */
   const openWaitingReport = useCallback(
-    (onShown: EditShown) => {
-      setReportWaiting(null);
-      void openReview(async (on) => (on.handedOver ? on.handedOver.open(Date.now()) : null), onShown);
+    (id: string, onShown: EditShown) => {
+      setReportsWaiting([]);
+      void openReview(async (on) => (on.handedOver ? on.handedOver.open(id, Date.now()) : null), onShown);
     },
     [openReview],
   );
-  /** Discards the report kept from the case's Save. */
-  const discardWaitingReport = useCallback(() => {
+  /** Discards the report kept as `id`; the others are asked about still (#1821). */
+  const discardWaitingReport = useCallback((id: string) => {
     const on = coreRef.current;
-    setReportWaiting(null);
+    setReportsWaiting((those) => those.filter((each) => each.id !== id));
     if (!on?.handedOver) return;
     const request = latest.current;
-    // Said once it is gone: a discard that failed leaves it, asked about again.
-    void on.handedOver.discard().then(
+    // Said once it is gone: a discard that failed leaves it, asked about at the next opening.
+    void on.handedOver.discard(id).then(
       () => {
         if (request === latest.current) setState({ kind: 'reportDiscarded' });
       },
-      () => undefined,
+      () => {
+        if (request === latest.current) setState({ kind: 'reportNotDiscarded' });
+      },
     );
   }, []);
 
@@ -2027,7 +2031,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     recovery,
     restoreRecovery,
     discardRecovery,
-    reportWaiting,
+    reportsWaiting,
     openWaitingReport,
     discardWaitingReport,
   };

@@ -5,6 +5,7 @@
 
 import type { WasmCore } from '../wasm/af_wasm';
 import type {
+  KeptReview,
   LibraryPattern,
   AgentAnswer,
   AgentChallenges,
@@ -170,12 +171,12 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
    * review is saved beyond doubt; null for Save Review.
    */
   reviewSaved(caseName: string, reviewRevision: number, opening: number, handedOver: number | null): Promise<SaveResult>;
-  /** `Core.handedOver.waiting`: when the report kept for the case opened as `name` was saved. */
-  handedOverWaiting(name: string): Promise<number | null>;
+  /** `Core.handedOver.waiting`: the reports kept for the case opened as `name`. */
+  handedOverWaiting(name: string): Promise<KeptReview[]>;
   /** `Core.handedOver.open`: its review brought back with changes not saved, as no file may hold it; the report kept goes. */
-  handedOverOpen(at: number): Promise<ReviewOpened>;
+  handedOverOpen(id: string, at: number): Promise<ReviewOpened>;
   /** `Core.handedOver.discard`. */
-  handedOverDiscard(): Promise<void>;
+  handedOverDiscard(id: string): Promise<void>;
   /** `Core.handedOver.keeps`. */
   handedOverKeeps(): Promise<boolean>;
   /** `Core.exportSvg`'s file, which the page downloads. */
@@ -615,12 +616,12 @@ export function createWasmCalls(
       if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.reportOpened(new TextDecoder().decode(bytes));
       return answered<ReviewOpened>(json);
     },
-    handedOverWaiting: async (name) => (await recovery.waiting(name, openedDigest))?.savedAt ?? null,
-    handedOverOpen: async (at) => {
+    handedOverWaiting: (name) => recovery.waiting(name, openedDigest),
+    handedOverOpen: async (id, at) => {
       const refused = (code: string) => answered<ReviewOpened>(JSON.stringify({ result: 'refused', code, arguments: [] }));
       let kept: Awaited<ReturnType<typeof recovery.report>>;
       try {
-        kept = await recovery.report();
+        kept = await recovery.report(id);
       } catch {
         // The browser did not answer, asked twice: not known to be gone (#1821).
         return refused('AF-REPORT-019');
@@ -632,10 +633,10 @@ export function createWasmCalls(
       // the recovery copy), and the next Save hands it over again. The
       // report kept goes: it is in the review now.
       const json = core.openReviewUnsaved(new TextEncoder().encode(kept.report), at);
-      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.broughtBack();
+      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.broughtBack(id);
       return answered<ReviewOpened>(json);
     },
-    handedOverDiscard: () => recovery.discarded(),
+    handedOverDiscard: (id) => recovery.discarded(id),
     handedOverKeeps: async () => recovery.keepsReports(),
     setLanguage: async (language) => core.setLanguage(language),
     readIn: async (language) => core.readIn(language),

@@ -177,10 +177,12 @@ are only in the recovery copy is an unsaved review.
   opened while the later one was kept, which has the same review as it went
   on; it stays where the later one is refused (#1821). A tab still on a
   version up to 0.8.0 writes over what such a version keeps, and neither
-  finds nor removes these. The newest kept for the file opened is offered,
-  with the time it was saved, and an older one at a later opening once no
-  newer one is kept: a case saved again after each has a newer one each time,
-  and its older ones stay unoffered. One offered and not answered is not the
+  finds nor removes these. All that are kept for the file opened are offered
+  in one question: one by the time it was saved, several in a list of their
+  times, the newest chosen, to open one or discard any (decided by the
+  maintainer on 27 December 2026, #1821; until then the newest alone was
+  offered). Opening one closes the question, and the others are asked about at
+  the next opening; discarding one asks on about the others. One offered and not answered is not the
   tab's: it stays for the file it was of, and as the case is saved to later
   files it is kept for the last fifty of them too, those of a store that did
   not answer as the file opened once it does. No number bounds the reports of

@@ -47,7 +47,8 @@ const answer = async (_name: string, asked: number): Promise<SaveResult> => (ask
 let listing: Promise<void> | null = null;
 const find = vi.fn(async () => copy);
 /** When the review the browser keeps for the file opened was saved. */
-const waiting = vi.fn(async (): Promise<number | null> => null);
+const waiting = vi.fn(async (): Promise<{ id: string; savedAt: number }[]> => []);
+const discardKept = vi.fn<(id: string) => Promise<void>>(async () => undefined);
 const save = vi.fn(answer);
 const saveAs = vi.fn(answer);
 const undeveloped = vi.fn(async (_id: string, _undeveloped: boolean, asked: number) => {
@@ -125,7 +126,7 @@ const core = {
   readIn: async () => true,
   save,
   saveAs,
-  handedOver: { waiting },
+  handedOver: { waiting, discard: discardKept },
   // One listed, and no longer there.
   recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
   recovery: { found: find, keep, discard },
@@ -674,7 +675,25 @@ it('the reviews kept that the browser does not answer of are said, and none is a
   await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
   await settle();
   expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-REPORT-019'] });
-  expect(doc.reportWaiting).toBeNull();
+  expect(doc.reportsWaiting).toEqual([]);
+});
+
+it('of several reviews kept, a Discard answers one, and says so or that it failed, and the others are asked about still (#1821)', async () => {
+  waiting.mockResolvedValueOnce([3, 2, 1].map((n) => ({ id: `r${n}`, savedAt: n })));
+  copy = null;
+  await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+  await settle();
+  expect(doc.reportsWaiting.map((each) => each.id)).toEqual(['r3', 'r2', 'r1']);
+  await act(async () => doc.discardWaitingReport('r2'));
+  await settle();
+  expect(discardKept).toHaveBeenLastCalledWith('r2');
+  expect(doc.reportsWaiting.map((each) => each.id)).toEqual(['r3', 'r1']);
+  expect(doc.state).toEqual({ kind: 'reportDiscarded' });
+  discardKept.mockRejectedValueOnce(new Error('blocked'));
+  await act(async () => doc.discardWaitingReport('r3'));
+  await settle();
+  expect(doc.reportsWaiting.map((each) => each.id)).toEqual(['r1']);
+  expect(doc.state).toEqual({ kind: 'reportNotDiscarded' });
 });
 
 it('no recovery copy or kept review is looked for once the file is closed as it opens (#1783)', async () => {

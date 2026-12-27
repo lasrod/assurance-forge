@@ -138,25 +138,30 @@ export interface Recent {
   readonly keepsCopies: boolean;
 }
 
-/** The browser's report kept from the case's Save (`Core.handedOver`). */
+/** A report the browser keeps from a Save, by its id, with when that was. */
+export interface KeptReview {
+  id: string;
+  savedAt: number;
+}
+
+/** The browser's reports kept from the case's Save (`Core.handedOver`). */
 export interface HandedOver {
   /**
-   * When the newest report kept for the file just opened as `name` was
-   * saved; null when none is kept for this file: one kept for another file
-   * of that name, other bytes, is neither offered nor removed. The others
-   * kept for this file, by other tabs, stay, and are offered at a later
-   * opening (#1821). Rejects where the browser does not answer, asked twice.
+   * Every report kept for the file just opened as `name`, the newest first,
+   * by whichever tab (#1821): one kept for another file of that name, other
+   * bytes, is neither offered nor removed. Rejects where the browser does
+   * not answer, asked twice.
    */
-  waiting(name: string): Promise<number | null>;
+  waiting(name: string): Promise<KeptReview[]>;
   /**
-   * Its review, in place of the review as Open Review… puts a report
+   * The review of the one `id`, in place of the review as Open Review… puts a report
    * (RR6), the case as it is, with changes not saved: no file may hold it,
    * so its usual protections hold, and the next Save hands it over again.
-   * The report kept goes.
+   * That report goes; the others stay kept, offered at the next opening.
    */
-  open(at: number): Promise<ReviewOpened>;
-  /** Discards it. Rejects where it could not be: it is kept, and offered at the next opening. */
-  discard(): Promise<void>;
+  open(id: string, at: number): Promise<ReviewOpened>;
+  /** Discards the one `id`. Rejects where it could not be: it is kept, and offered at the next opening. */
+  discard(id: string): Promise<void>;
   /**
    * Whether File ▸ Save can keep the review here: not for a new case, nor
    * while the browser keeps nothing (its report handed over is then only

@@ -10,7 +10,7 @@
 // as the second download of the case's Save (SG5 of the agent save plan),
 // kept until the review is saved beyond doubt.
 
-import type { EditResult, FoundRecovery, KeepResult, RecoveryCopy, Recovery } from './Core';
+import type { EditResult, FoundRecovery, KeepResult, KeptReview, RecoveryCopy, Recovery } from './Core';
 
 /** What the core is asked: af-wasm's methods, answering the contract's JSON. */
 export interface RecoveryCore {
@@ -133,25 +133,24 @@ export interface WebRecovery extends Recovery {
    */
   handOver(name: string, report: string, savedAt: number, caseDigest: string | null | Promise<string | null>): Promise<boolean>;
   /**
-   * The newest report kept for the file `name` just opened, when its bytes
-   * have the digest `caseDigest` of the case it was kept for; null when none
-   * is, and one kept for another file of that name stays kept. It is not
-   * this session's until it is brought back: until then no save removes it,
-   * nor those after it, offered at a later opening, and all of them are kept
+   * The reports kept for the file `name` just opened, those whose case has
+   * the digest `caseDigest` of its bytes first, the newest first; one kept
+   * for another file of that name stays kept. None is this session's until
+   * it is brought back: until then no save removes it, and all are kept
    * for the files the case is saved as too (#1821). Rejects where the store
    * cannot be read: they are looked for again as the case is saved. For the
-   * case open when it is called: null once another is, though the digest or
+   * case open when it is called: none once another is, though the digest or
    * the store answers later.
    */
-  waiting(name: string, caseDigest: string | null | Promise<string | null>): Promise<HandedReport | null>;
+  waiting(name: string, caseDigest: string | null | Promise<string | null>): Promise<KeptReview[]>;
   /**
    * The report just handed over stays: the review is marked saved by it, or
    * another file opened while it was kept. The one this session kept before
    * goes: the later one, which the store has whole, is of the same review.
    */
   reviewStands(): Promise<void>;
-  /** The report offered for the case open, else the one its Save kept; null when it is gone, or another file opened meanwhile. Rejects where the store cannot be read. */
-  report(): Promise<HandedReport | null>;
+  /** The report `id`, one offered for the case open; null when it is gone, or another file opened meanwhile. Rejects where the store cannot be read. */
+  report(id: string): Promise<HandedReport | null>;
   /**
    * Whether the case's Save can keep the review here: not for a new case,
    * which keeps nothing (NC3), nor while this browser keeps nothing (the
@@ -162,16 +161,16 @@ export interface WebRecovery extends Recovery {
   caseSaved(name: string, caseDigest: string | null | Promise<string | null>): Promise<void>;
   /** The review is saved by Save Review: the report this session kept for it goes. */
   confirmed(): Promise<void>;
-  /** The report offered is discarded. Rejects where it could not be, and is offered at the next opening. */
-  discarded(): Promise<void>;
+  /** The report offered as `id` is discarded. Rejects where it could not be, and is offered at the next opening. */
+  discarded(id: string): Promise<void>;
   /** The report just handed over is not the review's (it changed meanwhile, and its save was refused): it goes, and the one kept before it stays. */
   withdrawn(): Promise<void>;
   /**
-   * The review was brought back from the report kept: a copy of it is
+   * The review was brought back from the report kept as `id`: a copy of it is
    * written now, and then the report goes; while no copy could be written
    * it stays, to be offered again.
    */
-  broughtBack(): Promise<void>;
+  broughtBack(id: string): Promise<void>;
   /**
    * The report `text` was opened by Open Review…, and so was downloaded: it
    * is kept no longer, for any tab. Another this session kept is no longer
@@ -254,8 +253,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let handing: { kept: Ours; was: Ours | null } | null = null;
   // The session's own that could not be deleted: tried again, and not offered.
   const undeleted = new Map<string, KeptHanded>();
-  // The reports found for the file open and not answered, the first the one
-  // offered: another session's, whoever's that is.
+  // The reports found for the file open and not answered: another session's,
+  // whoever's each is.
   let waits: { opening: Session; of: string; reports: KeptHanded[] } | null = null;
   // The look for them asked last: an earlier one that answers later is not listened to.
   let lookedFor: object | null = null;
@@ -263,6 +262,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // again as its case is saved, to be kept for the file saved too.
   let unlisted: { opening: Session; name: string; caseDigest: string | null } | null = null;
   const waitingNow = () => (waits !== null && waits.opening === session ? waits : null);
+  const offeredAs = (id: string) => waitingNow()?.reports.find((each) => each.id === id) ?? null;
   const answered = (is: (each: KeptHanded) => boolean) => {
     if (waits !== null) waits.reports = waits.reports.filter((each) => !is(each));
   };
@@ -624,13 +624,13 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       await dropReport(was);
     },
     waiting: async (name, caseDigest) => {
-      if (placeless) return null;
+      if (placeless) return [];
       // A look that a later open or close overtook finds nothing for the file open now.
       const opening = session;
       const look = (lookedFor = {});
       const overtaken = () => opening !== session || look !== lookedFor;
       const digest = await caseDigest;
-      if (overtaken()) return null;
+      if (overtaken()) return [];
       unlisted = null;
       let reports: KeptHanded[];
       try {
@@ -640,21 +640,20 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         if (!overtaken()) unlisted = { opening, name, caseDigest: digest };
         await probed;
         if (!overtaken() && works) throw error;
-        return null;
+        return [];
       }
-      if (overtaken()) return null;
+      if (overtaken()) return [];
       reports = reports.filter((each) => !goes(each));
       waits = { opening, of: name, reports };
-      return reports[0] ? given(reports[0]) : null;
+      return reports.map(({ id, savedAt }) => ({ id, savedAt }));
     },
-    report: async () => {
+    report: async (id) => {
       const opening = session;
-      const now = () => waitingNow()?.reports[0] ?? mine();
-      const kept = now();
+      const kept = offeredAs(id);
       if (kept === null || !(await twice(() => store.reportKept(kept)))) return null;
       // Another file is open by then, though it may be offered there too, or
       // that one is answered: it is not opened into it.
-      return opening === session && now()?.id === kept.id ? given(kept) : null;
+      return opening === session && offeredAs(id) === kept ? given(kept) : null;
     },
     caseSaved: async (name, caseDigest) => {
       const opening = session;
@@ -697,11 +696,11 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       ours = null;
       await dropReport(kept);
     },
-    discarded: async () => {
-      const offered = waitingNow()?.reports[0];
-      if (offered === undefined) return;
+    discarded: async (id) => {
+      const offered = offeredAs(id);
+      if (offered === null) return;
       await queue(() => store.deleteReport(offered));
-      answered((each) => each.id === offered.id);
+      answered((each) => each.id === id);
     },
     withdrawn: async () => {
       if (handing === null) return;
@@ -712,9 +711,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       // There still: nothing is said to be kept until the store writes again.
       if (undeleted.has(kept.id)) failing = true;
     },
-    broughtBack: async () => {
+    broughtBack: async (id) => {
       const waited = waitingNow();
-      const offered = waited?.reports[0];
+      const offered = offeredAs(id);
       if (!waited || !offered || found || placeless) return;
       // It is in the review now, and the session's: while no copy of it is
       // kept it stays, until a save or a Save Review has it.

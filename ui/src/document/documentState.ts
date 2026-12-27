@@ -352,6 +352,7 @@ export type Said =
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoveryNotDiscarded' }
   | { kind: 'reportDiscarded' }
+  | { kind: 'reportNotDiscarded' }
   /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
   | { kind: 'recoverySetAside'; codes: string[] }
   | { kind: 'recoveryNotKept'; code: string }
