@@ -6,7 +6,6 @@ use crate::{Desktop, file_name, recent, recovery};
 use af_api::contract::{EditResult, FoundRecovery, KeepResult, RecoveryCopy};
 use af_files::{Capped, There};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 /// AF-RECOVER-001: no recovery copy is there to restore.
 pub(crate) const NOTHING_FOUND: &str = "AF-RECOVER-001";
@@ -28,7 +27,8 @@ pub(crate) const RECOVER_CHANGED: &str = "AF-RECOVER-012";
 
 /// The longest a keep tries again a replacement of its copy that the system
 /// refuses: the page asks for the next keep by itself (#1767).
-pub(crate) const KEEP_WAITS: Duration = Duration::from_millis(300);
+#[cfg(any(windows, not(test)))]
+pub(crate) const KEEP_WAITS: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// A copy that could not be deleted (#1795).
 pub(crate) struct Unremoved {

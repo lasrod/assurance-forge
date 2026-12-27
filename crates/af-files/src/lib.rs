@@ -640,10 +640,11 @@ fn name_surrogate(tag: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Capped, Here, There, create_whole, name_new, name_over_made, one_name_only, read_bounded,
-        read_capped, read_here, remove_made, replace_again, replace_whole, replace_with,
-        write_whole, write_whole_again,
+        Capped, Here, create_whole, name_new, name_over_made, one_name_only, read_bounded,
+        read_capped, read_here, remove_made, replace_whole, replace_with, write_whole,
     };
+    #[cfg(windows)]
+    use super::{There, replace_again, write_whole_again};
     use crate::tried::tried;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};

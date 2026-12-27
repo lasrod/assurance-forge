@@ -1247,6 +1247,7 @@ pub(crate) mod between {
     }
 
     /// This thread's keeps try again for as long as those of the application.
+    #[cfg(windows)]
     pub(crate) fn keep_as_shipped() {
         KEEPS.set(crate::copies::KEEP_WAITS);
     }
