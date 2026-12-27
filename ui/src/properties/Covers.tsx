@@ -9,6 +9,7 @@ import type { EvidenceArtifact } from '../core/Core';
 import { caseText } from '../shared/caseText';
 import { Button, FieldCommand, HelpTip, Unlink } from '../design';
 import type { MessageKey } from '../i18n/messages';
+import { typesOutside } from './LanguageFields';
 import { TextProperty } from './TextProperty';
 import type { TextAnswer, TextOutcome } from './textDraft';
 
@@ -123,9 +124,9 @@ export function CoversFields({
     after.moved = true;
     const here = group.current;
     const at = document.activeElement;
-    // Unless the person has moved on meanwhile. The field, not its command,
+    // Unless the person has moved on meanwhile, to a field of the list too. The field, not its command,
     // which a second Enter would press.
-    if (here && (!at || at === document.body || here.contains(at))) {
+    if (here && (!at || at === document.body || (here.contains(at) && !typesOutside(null)))) {
       const next = after.next === null ? null : here.querySelector<HTMLElement>(`[data-covered="${CSS.escape(after.next)}"]`);
       (next?.querySelector<HTMLElement>('input') ?? next?.querySelector<HTMLElement>('button') ?? here.querySelector<HTMLElement>('[data-testid="covers-add"]'))?.focus();
     }

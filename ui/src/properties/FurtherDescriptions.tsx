@@ -17,11 +17,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { EditLanguages, ElementDetails, LangText, NodeKind } from '../core/Core';
 import { FieldAction, HelpTip } from '../design';
-import { TextInLanguages } from './LanguageFields';
+import { TextInLanguages, typesOutside } from './LanguageFields';
 import { languagesUnknown, primary } from '../languages/languages';
 import { switched, useLanguageView } from '../languages/languageView';
 import type { MessageKey } from '../i18n/messages';
-import type { TextOutcome } from './textDraft';
+import type { TextAnswer, TextOutcome } from './textDraft';
 import { applyShortcut } from '../shell/shortcuts';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -57,6 +57,13 @@ function unshown(texts: LangText): LangText {
 }
 
 const EMPTY: LangText = { values: [], shown: null };
+
+/** The key of a description still to be made, and what tells it, the first time only. */
+function keyToTell(): { key: Promise<string | null>; tell: (key: string | null) => void } {
+  let tell: (key: string | null) => void = () => {};
+  const key = new Promise<string | null>((resolve) => (tell = resolve));
+  return { key, tell };
+}
 
 /**
  * The further descriptions of `details`, under its statement. With `edits`
@@ -124,6 +131,11 @@ export function FurtherDescriptions({
   }, [made, newKey]);
   useLayoutEffect(() => {
     if (focusAfter === null || focusAfter.count !== count) return;
+    // Not while the person types elsewhere by now (#1769).
+    if (typesOutside(null)) {
+      setFocusAfter(null);
+      return;
+    }
     const target = box.current?.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`);
     if (target) {
       target.focus();
@@ -204,6 +216,13 @@ export function FurtherDescriptions({
     adding.current = null;
     setMadeKey(null);
   };
+  /** With nothing made by the last command sent of the set, none is on its way: the next text is an add. */
+  const leftBy = (sent: { key: Promise<string | null> }) => {
+    const last = sent.key;
+    void last.then((of) => {
+      if (of === null && sent.key === last && adding.current === sent) adding.current = null;
+    });
+  };
   const remove = async (index: number) => {
     if (behind) return;
     const outcome = await edits.remove(details.id, details.kind, keyOf(index - 1), index + 1);
@@ -276,25 +295,37 @@ export function FurtherDescriptions({
                 if (sent) {
                   const first = !sent.texts.has(language);
                   sent.texts.add(language);
-                  const change = edits.set(details.id, details.kind, sent.key, place, text, language, madeBy(sent));
-                  void change.then((outcome) => {
-                    if (first && outcome !== 'applied' && outcome !== 'unchanged') without(sent, language);
+                  // Its add refused, this makes the description instead: what
+                  // is sent after it is of that one, whichever it is.
+                  const before = sent.key;
+                  const { key, tell } = keyToTell();
+                  sent.key = key;
+                  const change = edits.set(details.id, details.kind, before, place, text, language, (of) => {
+                    tell(of);
+                    madeBy(sent)(of);
                   });
+                  const over = (outcome?: TextAnswer) => {
+                    void before.then(tell);
+                    if (first && outcome !== 'applied' && outcome !== 'unchanged') without(sent, language);
+                  };
+                  void before.then((of) => of !== null && tell(of));
+                  void change.then(over, () => over());
+                  leftBy(sent);
                   return change;
                 }
-                let answer: (key: string | null) => void = () => {};
-                const key = new Promise<string | null>((resolve) => (answer = resolve));
+                const { key, tell } = keyToTell();
                 const mine = { key, texts: new Set([language]) };
                 adding.current = mine;
                 const add = edits.add(details.id, details.kind, text, language, place, (of) => {
-                  answer(of);
+                  tell(of);
                   madeBy(mine)(of);
                 });
                 // Refused, the set stays the user's, its add not on its way.
-                void add.then((outcome) => {
-                  answer(null);
-                  if (outcome !== 'applied' && adding.current === mine) adding.current = null;
-                });
+                void add.then(
+                  () => tell(null),
+                  () => tell(null),
+                );
+                leftBy(mine);
                 return add;
               }}
               hint={hint}

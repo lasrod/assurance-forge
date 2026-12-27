@@ -822,6 +822,53 @@ describe('under the language switch (#1454)', () => {
     expect(sent).toEqual(['en:B', 'en:C', 'ja:C']);
   });
 
+  it('a name marked is the newest one made, whichever is answered first (#1769)', async () => {
+    const answers: (() => void)[] = [];
+    const sent: string[] = [];
+    let revision = 1;
+    const onName: OnNameIn = (text, language, onMade) => {
+      sent.push(`${language}:${text}`);
+      const made = (revision += 1);
+      return new Promise((resolve) =>
+        answers.push(() => {
+          onMade(made);
+          resolve('applied');
+        }),
+      );
+    };
+    named('english', 'A', 'en', onName);
+    for (const text of ['B', 'C']) {
+      await type(testid('name')!, text);
+      await leave(testid('name')!);
+    }
+    await act(async () => answers[1]());
+    await act(async () => answers[0]());
+    await markJapanese();
+    expect(sent).toEqual(['en:B', 'en:C', 'ja:C']);
+  });
+
+  it('a name refused and given up by Escape no longer stops the one there from being marked (#1769)', async () => {
+    const sent: string[] = [];
+    const onName: OnNameIn = async (text, language) => {
+      sent.push(`${language}:${text}`);
+      return text === 'B' ? { outcome: 'refused', reason: 'No.' } : 'applied';
+    };
+    named('english', 'A', 'en', onName);
+    await type(testid('name')!, 'B');
+    await leave(testid('name')!);
+    // Standing refused, it is seen to first.
+    await markJapanese();
+    expect(sent).toEqual(['en:B']);
+    await act(async () => void testid('name')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await markJapanese();
+    expect(sent).toEqual(['en:B', 'ja:A']);
+  });
+
+  const markJapanese = async () => {
+    await act(async () => host.querySelector<HTMLElement>('.datum-field-label-action')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.includes('Japanese'))!.click());
+  };
+
   it('writes a new name in the language chosen', async () => {
     const onName = vi.fn<OnNameIn>(async () => 'applied');
     named('second', null, null, onName);

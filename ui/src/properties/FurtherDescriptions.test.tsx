@@ -333,6 +333,54 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(edits.set.mock.lastCall?.slice(2, 6)).toEqual(['D2', 2, '対象', 'ja']);
   });
 
+  it('the add refused, what is sent after it is of the description the next text makes (#1769)', async () => {
+    const add = held();
+    let made: (key: string) => void = () => {};
+    let applied: (outcome: 'applied') => void = () => {};
+    // As the command: with no description to change, it makes one.
+    edits.set = vi.fn(async (_id: string, _about: string, key: Promise<string | null>, _place: number, _text: string, _language: string, tell: (key: string) => void) => {
+      if ((await key) !== null) return 'applied' as const;
+      made = tell;
+      return new Promise<'applied'>((resolve) => (applied = resolve));
+    });
+    show(details([]));
+    await press(testid('element-description-add')!);
+    const set = field('element-description-2')!;
+    const apply = () => act(async () => void set.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    set.focus();
+    await type(set, 'A');
+    await apply();
+    await type(set, 'B');
+    await apply();
+    await add.answer('refused');
+    await type(set, 'C');
+    await apply();
+    await press(host.querySelector<HTMLElement>('.datum-field-label-action')!);
+    await press(document.querySelector<HTMLElement>('[role="menuitem"]')!);
+    await act(async () => {
+      made('D9');
+      applied('applied');
+    });
+    // One description made, C its text, and that one removed.
+    expect(edits.add).toHaveBeenCalledOnce();
+    expect(edits.set.mock.calls.map((call) => call[4])).toEqual(['B', 'C']);
+    expect(await (edits.set.mock.calls[1][2] as Promise<string | null>)).toBe('D9');
+    expect(await (edits.remove.mock.calls[0][2] as Promise<string | null>)).toBe('D9');
+  });
+
+  it('a removal leaves the focus where the person types by then (#1769)', async () => {
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    show(details([english('First'), english('Second')]));
+    await press(host.querySelector<HTMLElement>('.datum-field-label-action')!);
+    await press(document.querySelector<HTMLElement>('[role="menuitem"]')!);
+    expect(edits.remove).toHaveBeenCalledOnce();
+    elsewhere.focus();
+    show(details([english('Second')]), { revision: 2 });
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
   it('takes the empty set away when it is left, or on Escape, and nothing is made', async () => {
     show(details([]));
     await press(testid('element-description-add')!);

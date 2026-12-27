@@ -71,6 +71,14 @@ describe('an answer that comes after another term was chosen (#1769)', () => {
     expect(selected).toBe('c2');
   });
 
+  it('a category added stays unshown while something is typed in the term chosen (#1769)', async () => {
+    act(() => root.render(<Panel />));
+    await press('glossary-add-category');
+    act(() => host.querySelector<HTMLElement>('.af-text-property input, .af-text-property textarea')!.focus());
+    await applied('c1');
+    expect(selected).toBe('HARA');
+  });
+
   it('a category added: it is shown, unless another was chosen', async () => {
     act(() => root.render(<Panel />));
     await press('glossary-add-category');

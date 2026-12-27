@@ -525,7 +525,7 @@ function useRowFocus(box: RefObject<HTMLElement | null>): () => void {
 }
 
 /** Whether the focus is in a field to type or choose in outside `box`. */
-function typesOutside(box: HTMLElement | null): boolean {
+export function typesOutside(box: HTMLElement | null): boolean {
   const at = document.activeElement;
   return at !== null && at.matches('input, textarea, select, [contenteditable]') && !box?.contains(at);
 }
@@ -787,7 +787,7 @@ function SwitchedName({
     setFocusAfter(null);
   }, [revision, focusAfter, on, choose, testId]);
   // The name last sent: until the revision it made is shown, it is the name, not the one read.
-  const sent = useRef<{ text: string; made: number | null; answer: Promise<TextAnswer> } | null>(null);
+  const sent = useRef<{ text: string; made: number | null; answer: Promise<TextAnswer>; refused?: boolean } | null>(null);
   // The name last applied, with the revision it made.
   const applied = useRef<{ text: string; made: number } | null>(null);
   const shownNow = useRef({ name, revision });
@@ -805,13 +805,14 @@ function SwitchedName({
       language,
       (revision) => {
         made = on.made = revision;
-        applied.current = { text, made: revision };
+        if (revision > (applied.current?.made ?? -1)) applied.current = { text, made: revision };
         onMade(revision);
       },
       takes,
     );
     sent.current = on;
     const answer = await on.answer;
+    on.refused = typeof answer !== 'string';
     if (answer === 'applied' && made !== null && nameReplaced(before, language)) {
       setSaid({ made, text: t('nameReplaced', { language: languageName(before.lang || languages.english, ui) }) });
     }
@@ -822,6 +823,8 @@ function SwitchedName({
     let made: number | null = null;
     // A name typed just before, applied as the menu was opened: that one is marked, never the one it replaced.
     // One typed and applied while it waits is newer still, and is waited for too (#1769).
+    // One refused and given up since, by Escape, is no name any more.
+    if (sent.current?.refused && field()?.getAttribute('aria-invalid') !== 'true') sent.current = null;
     let before = sent.current;
     let answered = await before?.answer.catch((): TextAnswer => 'refused');
     while (before !== sent.current) {

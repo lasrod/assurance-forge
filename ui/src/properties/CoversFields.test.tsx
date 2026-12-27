@@ -57,6 +57,16 @@ describe('the fields of what a report covers (#1489)', () => {
     expect([...host.querySelectorAll('label')].map((label) => label.textContent)).toEqual(['Unit a version', 'Unit b version', 'Rig version']);
   });
 
+  it('one stopped leaves the focus in the field typed in by then (#1769)', async () => {
+    const things = [thing('Unit', 'unit', '1'), thing('Rig', 'rig', '2'), thing('Pump', 'pump', '3')];
+    const applied: OnCovers = () => new Promise(() => {});
+    draw(things, applied);
+    await act(async () => row('key:unit').querySelector<HTMLButtonElement>('[data-testid="stop-covering"]')!.click());
+    act(() => row('key:pump').querySelector('input')!.focus());
+    draw(things.slice(1), applied);
+    expect(document.activeElement).toBe(row('key:pump').querySelector('input'));
+  });
+
   it('sends one stop for a double press', async () => {
     const asked: unknown[] = [];
     let answer: (value: CoversAnswer) => void = () => {};

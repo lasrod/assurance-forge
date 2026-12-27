@@ -30,7 +30,7 @@ import { translate, type MessageKey } from '../i18n/messages';
 import { IN_NO_LANGUAGE, caseText, langOf } from '../shared/caseText';
 import { applyShortcut } from '../shell/shortcuts';
 import { TextProperty } from '../properties/TextProperty';
-import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
+import { NameInLanguages, TextInLanguages, typesOutside } from '../properties/LanguageFields';
 import { LanguageSwitch } from '../languages/LanguageSwitch';
 import { LanguageViewContext, tagOf, type LanguageSide, type LanguageView } from '../languages/languageView';
 import { LANGUAGES_UNKNOWN, primary } from '../languages/languages';
@@ -399,7 +399,8 @@ export function GlossaryPanel({
     const worded = primary(tag) === 'ja' ? 'ja' : 'en';
     const language = worded === primary(tag) ? tag : langs.english;
     const asked = selectedNow.current;
-    const stays = () => selectedNow.current === asked || (shownAdded.current?.asked === asked && selectedNow.current === shownAdded.current.id);
+    // Nor from under what the person types by now, in the same term too.
+    const stays = () => (selectedNow.current === asked && !typesOutside(null)) || (shownAdded.current?.asked === asked && selectedNow.current === shownAdded.current.id);
     void actions.addCategory(packageId, freshName(translate(worded, 'glossaryNewCategory'), taken), language).then((answer) => {
       if (!answer.element || !stays()) return;
       shownAdded.current = { id: answer.element, asked };
