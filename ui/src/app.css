@@ -180,6 +180,11 @@
   .datum-dialog.af-whats-new-dialog {
     inline-size: min(36rem, calc(100vw - 2 * var(--datum-space-24)));
   }
+  /* Its text has the focus as it opens: DATUM's ring, inside, as the dialog's body has it. */
+  .af-whats-new:focus-visible {
+    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
+    outline-offset: calc(-1 * var(--datum-focus-width));
+  }
   /* Under the release's title: its chevron and the gap after it. */
   .af-whats-new-release {
     padding-inline-start: 21px;
