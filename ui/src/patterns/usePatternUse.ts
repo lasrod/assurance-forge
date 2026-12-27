@@ -85,6 +85,8 @@ export function usePatternUse({
     try {
       result = await core.patternForm(text);
     } catch {
+      // Not silent: refused as a file that cannot be read is (#1799).
+      patternUnreadable(file, asked);
       return;
     }
     if (asked !== patternAsked.current) return;

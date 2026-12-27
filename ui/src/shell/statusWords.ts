@@ -481,7 +481,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'proposalAccepted': {
       // What the public marks it set changed in modules' sharing, as a mark
       // made from the menu says it (MX16, #753).
-      const accepted = [t('proposalAcceptedStatus', { id: state.ids.join(t('listSeparator')) }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin'));
+      const accepted = [t('proposalAcceptedStatus', { id: state.ids.join(t('listSeparator')) }), ...(state.modules ?? []).map((each) => sharingText(each, t)), ...(state.sharingUnread ? [t('proposalSharingUnread')] : [])].join(t('sentenceJoin'));
       // Saved on accept (SG9 of the agent save plan): the accept was made
       // whatever the save says, and a save refused says why, as an error.
       return state.saved ? acceptedSavedWords(accepted, state.saved, t, (code) => reportReason(code, [], t)) : { text: accepted };
@@ -489,7 +489,13 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'proposalReopened':
       return { text: t(state.ids.length > 1 ? 'proposalsReopenedStatus' : 'proposalReopenedStatus', { id: state.ids.join(t('listSeparator')) }) };
     case 'proposalRejected':
-      return { text: t('proposalRejectedStatus', { id: state.ids.join(t('listSeparator')) }) };
+      return {
+        text: [
+          t('proposalRejectedStatus', { id: state.ids.join(t('listSeparator')) }),
+          ...(state.refused ?? []).map(({ id, code }) => t('proposalNotRejected', { id, reason: reviewRefusal(code, [id], t) })),
+        ].join(t('sentenceJoin')),
+        tone: state.refused ? 'error' : undefined,
+      };
     case 'proposalRemoved':
       return { text: t('proposalRemovedStatus', { id: state.id }) };
     case 'proposalRemade':

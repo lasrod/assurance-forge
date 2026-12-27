@@ -206,6 +206,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * not say what may be lost after it.
    */
   const moments = useRef(0);
+  /** How many changes of the review are on their way, or not yet in the history read. */
+  const reviewing = useRef(0);
   /** The moment the last open began at: what is changed while its file is read was not asked about. */
   const begun = useRef(0);
   /** Counts the times what was open went: opened over, closed, or not read. */
@@ -1284,6 +1286,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Tells one moment from another, as {@link moments} counts them. */
   const moment = useCallback(() => moments.current, []);
   /**
+   * Whether an edit or a change of the review is on its way, or made and not
+   * yet known in the history: what may be lost with the page (#1799).
+   */
+  const underWay = useCallback(() => applying.current.size > 0 || reviewing.current > 0 || (applied.current ?? 0) > (historyDrawn.current?.revision ?? 0), []);
+  /**
    * Answers, whenever it is asked, whether the file open now still is, on the
    * page and in the core: for what is done in several steps, which goes no
    * further in another. A proposal's id says nothing of its case: they begin
@@ -1843,15 +1850,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setReviewStale(true);
       readProblems(on, request);
       if (shown.current === null) return;
-      if (coreAhead.current.size > 0 && !(await sameFile()())) return;
-      await on.history().then(
-        (past) => {
-          if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
-        },
-        () => {
-          if (request === latest.current) setHistory((now) => now && { ...now, reviewModified: true });
-        },
-      );
+      reviewing.current += 1;
+      try {
+        if (coreAhead.current.size > 0 && !(await sameFile()())) return;
+        await on.history().then(
+          (past) => {
+            if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
+          },
+          () => {
+            if (request === latest.current) setHistory((now) => now && { ...now, reviewModified: true });
+          },
+        );
+      } finally {
+        reviewing.current -= 1;
+      }
     },
     [readProblems, sameFile],
   );
@@ -1873,6 +1885,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       const file = gone.current;
       moments.current += 1;
+      reviewing.current += 1;
       const ahead = [...held.current];
       const waiting = applying.current;
       let settled: (outcome: TextOutcome) => void = () => undefined;
@@ -1894,6 +1907,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       } finally {
         settled('unchanged');
+        reviewing.current -= 1;
       }
       // Of the file still open, an open begun and cancelled meanwhile or not, as an edit is.
       if (result.result === 'done' && file === gone.current) {
@@ -1970,6 +1984,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     settledHistory,
     editsTaken,
     moment,
+    underWay,
     sameFile,
     sameReview,
     reviewsNow,

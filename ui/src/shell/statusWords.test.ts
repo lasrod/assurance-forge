@@ -18,6 +18,21 @@ describe('the status line', () => {
     expect(words.text).not.toContain('AF-REVIEW-001');
   });
 
+  it('says which proposal was not rejected with the one it is built on, and why (#1799)', () => {
+    const rejected: DocumentState = { kind: 'proposalRejected', ids: ['P1', 'P3'], refused: [{ id: 'P2', code: 'AF-REVIEW-015' }] };
+    const words = statusWords(rejected, t, 'en');
+    expect(words.text).toBe(`Proposal P1, P3 rejected. P2 was not rejected: ${t('reviewRefusedDecided')}`);
+    expect(words.tone).toBe('error');
+    const alone = statusWords({ kind: 'proposalRejected', ids: ['P1'] }, t, 'en');
+    expect([alone.text, alone.tone]).toEqual(['Proposal P1 rejected.', undefined]);
+  });
+
+  it('says that what modules share could not be compared after an accept (#1799)', () => {
+    const accepted: DocumentState = { kind: 'proposalAccepted', ids: ['P1'], sharingUnread: true };
+    expect(statusWords(accepted, t, 'en').text).toBe(`Proposal P1 accepted. ${t('proposalSharingUnread')}`);
+    expect(statusWords({ kind: 'proposalAccepted', ids: ['P1'] }, t, 'en').text).toBe('Proposal P1 accepted.');
+  });
+
   it('takes the same words said twice as two messages', () => {
     const first: DocumentState = { kind: 'undone' } as DocumentState;
     const second: DocumentState = { kind: 'undone' } as DocumentState;

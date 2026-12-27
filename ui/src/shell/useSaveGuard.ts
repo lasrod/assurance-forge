@@ -36,7 +36,7 @@ export function useSaveGuard({
   fileReadOnly: MessageKey | null;
   /** What the views of the centre hold that is not saved. */
   works: readonly ViewWork[];
-  doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'editsTaken' | 'sameFile'>;
+  doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'underWay' | 'editsTaken' | 'sameFile'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
   // (plan decision S8): `guardSettled` runs `then` at once, or once the user
@@ -90,7 +90,7 @@ export function useSaveGuard({
   const worksNow = useRef(works);
   worksNow.current = works;
   const [unsavedView, setUnsavedView] = useState<{ work: ViewWork; then: () => void } | null>(null);
-  const { settledHistory, moment, editsTaken, sameFile } = doc;
+  const { settledHistory, moment, underWay, editsTaken, sameFile } = doc;
   /** Counts what was asked for: one answered, or its file read, after another was asked for goes no further (#1775). */
   const guarded = useRef(0);
   // Asked of the core, once the edits on their way are applied: a text field
@@ -162,19 +162,20 @@ export function useSaveGuard({
     [moment, settledHistory],
   );
   // The browser asks itself, in words of its own, before the page goes: a
-  // field still typed in is left first, so its text is asked about too (#1775).
+  // field still typed in is left first, so its text is asked about too (#1775);
+  // so is a change on its way, which `modified` does not say yet (#1799).
   useEffect(() => {
     if (!core || core.closeGuard) return;
     const onLeave = (event: BeforeUnloadEvent) => {
       const at = moment();
       leaveField();
-      if (moment() === at && !modified && !reviewModified && works.length === 0) return;
+      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0) return;
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, reviewModified, works, core, moment]);
+  }, [modified, reviewModified, works, core, moment, underWay]);
   const { save: saveWith } = doc;
   // SF8: the browser knows no folders, so a save rewrites no reference: once
   // each opening, before the first save, it names the files the case cites

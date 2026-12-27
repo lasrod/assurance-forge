@@ -63,7 +63,7 @@ describe('Use pattern…', () => {
   const doc = { addChoices: async () => ({ choices: [{ kind: 'goal', refusal: null }] }) } as never;
   function Page({ opened = 1, selected = null }: { opened?: number; selected?: string | null }) {
     hook = usePatternUse({
-      core: { patternForm: (text: string) => new Promise((resolve) => forms.push(() => resolve({ kind: 'form', form: text }))) } as never,
+      core: { patternForm: (text: string) => (text === 'fails' ? Promise.reject(new Error('core-stopped')) : new Promise((resolve) => forms.push(() => resolve({ kind: 'form', form: text })))) } as never,
       opened,
       diagram: { revision: 1, diagram: { nodes: ['G1', 'G2'].map((id) => ({ id, kind: 'goal' })), edges: [] } } as never,
       outline: ['G1', 'G2'].map((id) => ({ id, reference: false, identifier: id, statement: null })) as never,
@@ -119,6 +119,12 @@ describe('Use pattern…', () => {
     for (const form of forms) await act(async () => form());
     expect(forms).toHaveLength(1);
     expect(hook.useAsk).toMatchObject({ file: 'two', goal: { id: 'G2' } });
+  });
+
+  it('says so when the core does not read the pattern (#1799)', async () => {
+    await act(async () => hook.useFromLibrary(entry('one')));
+    await act(async () => reads[0]!('fails'));
+    expect(hook.useAsk).toMatchObject({ file: 'one', result: { kind: 'refused', code: 'file-unreadable' } });
   });
 
   it('opens on no case but the one it was asked in', async () => {

@@ -895,3 +895,46 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
   });
 });
+
+describe('a change on its way (#1799)', () => {
+  it('an edit is, until the history that says it is not saved is read', async () => {
+    let give: () => void = () => undefined;
+    working = new Promise((resolve) => (give = resolve));
+    expect(doc.underWay()).toBe(false);
+    await edit();
+    expect(doc.history?.modified).toBe(false);
+    expect(doc.underWay()).toBe(true);
+    await act(async () => give());
+    await settle();
+    expect(doc.history?.modified).toBe(true);
+    expect(doc.underWay()).toBe(false);
+  });
+
+  it('drawn late, a case saved meanwhile is not', async () => {
+    faces = new Promise(() => undefined);
+    await edit();
+    act(() => void doc.save(false));
+    await settle();
+    expect(doc.history?.modified).toBe(false);
+    expect(doc.underWay()).toBe(false);
+  });
+
+  it('a change of the review is, and one refused no longer', async () => {
+    for (const refused of [false, true]) {
+      let give: () => void = () => undefined;
+      const until = new Promise<void>((resolve) => (give = resolve));
+      await act(async () => {
+        void doc.changeReview(async () => {
+          await until;
+          if (!refused) reviewSaved = false;
+          return { result: refused ? 'refused' : 'done', revision: 1, code: 'AF-REVIEW-001', arguments: [] } as never;
+        });
+      });
+      expect(doc.underWay()).toBe(true);
+      await act(async () => give());
+      await settle();
+      expect(doc.history?.reviewModified).toBe(true);
+      expect(doc.underWay()).toBe(false);
+    }
+  });
+});
