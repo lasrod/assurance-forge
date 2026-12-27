@@ -1292,7 +1292,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-115",
-        "A choice in usePattern's `choices` keeps a number of alternatives its label does not allow: exactly m for a label \"m of n\" (the pattern tool's `bound`), one at least for any other label or none.",
+        "A choice in usePattern's `choices` keeps a number of alternatives its label does not allow: exactly m for a label \"m of n\" (the pattern tool's `bound`), one at least for any other label or none. An alternative chosen but not built, its own ball answered as left out or with no instance, does not count.",
     ),
     (
         "AF-EDIT-102",

@@ -1104,3 +1104,72 @@ fn issue_1770_a_token_left_on_a_choices_line_is_refused() {
     );
     assert_eq!(document, before);
 }
+
+/// #1770, item 3: an alternative chosen and then left out by the ball on its
+/// own line is not built, so it does not count towards "m of n".
+#[test]
+fn issue_1770_an_alternative_left_out_does_not_count() {
+    let ball = |kind: &str, bound: &str| {
+        variant("pattern-choice.sacm.xmi", |text| {
+            text.replace(
+                r#"<description xmi:id="d_G2">"#,
+                &format!(
+                    r#"<taggedValue xmi:id="tv_G2_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="{kind}" /></content></taggedValue>
+      <description xmi:id="d_G2">"#
+                ),
+            )
+            .replace(r#"content="1 of 3""#, &format!(r#"content="{bound} of 3""#))
+            .replace(
+                r#"<key><value content="upperBound" /></key><content><value content="1" />"#,
+                &format!(
+                    r#"<key><value content="upperBound" /></key><content><value content="{bound}" />"#
+                ),
+            )
+        })
+    };
+    let hollow = |included: bool| BallAnswer::Optional {
+        element: "G2".to_owned(),
+        within: Vec::new(),
+        included,
+    };
+    let (document, goal) = case();
+    let attempt = |pattern: &Document, balls: &[BallAnswer], chosen: &[&str]| {
+        let mut document = document.clone();
+        used(
+            &mut document,
+            pattern,
+            &goal,
+            &[],
+            balls,
+            &[choose("Ch1", &[], chosen)],
+        )
+        .map(|_| below(&view(&document, "en"), &goal).len())
+    };
+    let one = ball("optional", "1");
+    let two = ball("optional", "2");
+    // Short of the count because of it.
+    assert_eq!(
+        refusal(attempt(&one, &[hollow(false)], &["G2"])),
+        "AF-EDIT-115"
+    );
+    assert_eq!(
+        refusal(attempt(&two, &[hollow(false)], &["G2", "G3"])),
+        "AF-EDIT-115"
+    );
+    assert_eq!(attempt(&two, &[hollow(true)], &["G2", "G3"]).ok(), Some(2));
+    // As many as the count without it.
+    assert_eq!(
+        attempt(&two, &[hollow(false)], &["G2", "G3", "G4"]).ok(),
+        Some(2)
+    );
+    // A list with no instance builds none either; one with two is one
+    // alternative.
+    let many = ball("many", "1");
+    let rows = |rows: usize| BallAnswer::Many {
+        element: "G2".to_owned(),
+        within: Vec::new(),
+        instances: vec![Vec::new(); rows],
+    };
+    assert_eq!(refusal(attempt(&many, &[rows(0)], &["G2"])), "AF-EDIT-115");
+    assert_eq!(attempt(&many, &[rows(2)], &["G2"]).ok(), Some(2));
+}

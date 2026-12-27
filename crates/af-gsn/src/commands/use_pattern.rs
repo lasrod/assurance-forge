@@ -1454,7 +1454,8 @@ fn replaced_all(text: &MultiLangString, values: &HashMap<&str, &str>) -> Option<
 /// from it: T4 asked every ball once, so a use it recorded answers them.
 /// A choice is answered as a ball is, and where an alternative is not
 /// chosen, nothing in its branch is asked (T9); AF-EDIT-115 for a choice
-/// answered with a number of alternatives its label does not allow.
+/// answered with a number of alternatives its label does not allow, of those
+/// chosen the ones that are built.
 fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
     let answers = Answers {
         balls: request.balls,
@@ -1552,7 +1553,21 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
             {
                 return Some(Refusal::PatternAnswers);
             }
-            let count = answer.chosen.len();
+            // One chosen and left out by the ball on its own line is not
+            // built, so it does not count (#1770). Under a ball left out
+            // nothing is built, and the answer is only to be well formed.
+            let mut count = answer.chosen.len();
+            if built {
+                for alternative in &answer.chosen {
+                    let chain = shape.chain(alternative);
+                    let Some(instances) = paths(shape, answers, chain) else {
+                        return Some(Refusal::PatternAnswers);
+                    };
+                    if !instances.iter().any(|instance| instance.starts_with(&path)) {
+                        count -= 1;
+                    }
+                }
+            }
             let fits = match choice.bound {
                 Some(m) => usize::try_from(m).is_ok_and(|m| count == m),
                 None => count >= 1,

@@ -219,9 +219,20 @@ export function askedQuestions(
   return asked;
 }
 
-/** Whether `chosen` answers `choice`: exactly its bound, or one at least with none (T9). */
-export function choiceAnswered(choice: FormChoice, chosen: readonly string[]): boolean {
-  return choice.bound === null ? chosen.length > 0 : chosen.length === choice.bound;
+/**
+ * How many alternatives of `choice` chosen for the outer instances `scope`
+ * count towards its label (#1770): one left out by the hollow ball on its own
+ * line is not built, so it does not, as the core counts them.
+ */
+export function chosenCount(form: PatternForm, choice: FormChoice, answers: PatternAnswers, scope: readonly string[]): number {
+  const chosen = heldAt(answers.chosen, answerKey(choice.element, scope)) ?? [];
+  const own = (element: string) => ballsInside(form, choice.element, element).find((ball) => ball.element === element);
+  return chosen.filter((element) => own(element)?.kind !== 'optional' || heldAt(answers.hollow, answerKey(element, scope)) !== 'leave').length;
+}
+
+/** Whether `count` alternatives answer `choice`: exactly its bound, or one at least with none (T9). */
+function choiceAnswered(choice: FormChoice, count: number): boolean {
+  return choice.bound === null ? count > 0 : count === choice.bound;
 }
 
 /**
@@ -266,7 +277,7 @@ export function allMissing(form: PatternForm, answers: PatternAnswers, most = In
     const where = { instance, outers, scope };
     if (question.kind === 'choice') {
       const { choice } = question.asked;
-      if (!choiceAnswered(choice, heldAt(answers.chosen, key) ?? [])) {
+      if (!choiceAnswered(choice, chosenCount(form, choice, answers, scope))) {
         missing.push({ kind: 'choice', identifier: choice.goal, bound: choice.bound, total: choice.alternatives.length, ...where });
       }
       continue;
