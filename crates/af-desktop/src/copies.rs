@@ -22,6 +22,10 @@ pub(crate) const RECOVER_NOT_LISTED: &str = "AF-RECOVER-010";
 /// which is that window's (#1828).
 pub(crate) const RECOVER_AT_WORK: &str = "AF-RECOVER-011";
 
+/// AF-RECOVER-012: another window has used or changed the copy since it was
+/// offered: what was shown is not restored (#1828).
+pub(crate) const RECOVER_CHANGED: &str = "AF-RECOVER-012";
+
 /// The longest a keep tries again a replacement of its copy that the system
 /// refuses: the page asks for the next keep by itself (#1767).
 /// A test keeps once and has no page, so it waits as long as a scanner was
@@ -249,14 +253,24 @@ impl Desktop {
         self.earlier_of = Some(path.clone());
         // Asked before it is looked for: a window that has the lock may write
         // its copy between the two.
-        let theirs =
-            recovery::copy_path(&path).is_some_and(|copy| self.hold(&copy) == Whose::Theirs);
-        self.at_work = theirs && is_there(recovery::copy_path(&path).as_deref());
-        let there = if theirs {
-            recovery::Reading::Gone
-        } else {
+        let there = recovery::copy_path(&path).map_or(recovery::Reading::Gone, |copy| {
+            // Where it could not be told, as no folder was there for a lock,
+            // it is asked again once a copy is: its window made both since.
+            for _ in 0..2 {
+                let whose = self.hold(&copy);
+                #[cfg(test)]
+                crate::saving::between::before_a_try(&copy);
+                if whose == Whose::Theirs {
+                    self.at_work = is_there(Some(&copy));
+                    return recovery::Reading::Gone;
+                }
+                let there = recovery::find(&path);
+                if whose == Whose::Ours || there == recovery::Reading::Gone {
+                    return there;
+                }
+            }
             recovery::find(&path)
-        };
+        });
         // Nor the file's own, given up or discarded: this session's, written
         // over by its keep. One that cannot be read is not known to be that
         // still, and is held as any is (#1116).
@@ -380,12 +394,26 @@ impl Desktop {
         // Asked again now, as the question may have been open for long.
         let copy = self.found.as_ref().and_then(|_| self.found_copy());
         let whose = copy.as_deref().map(|copy| self.hold(copy));
-        if whose == Some(Whose::Theirs) {
-            // Another window took it, this one's lock being lost: it is at
-            // work on it, and what was read here is an older one.
+        // Read again, under the lock where there is one: another window may
+        // have taken it, written over it or discarded it, this one's lock being
+        // lost or none to be had, and what was offered is an older one. One
+        // that cannot be read just now is not known to have changed.
+        let refused = match copy.as_deref().map(recovery::read_earlier) {
+            _ if whose == Some(Whose::Theirs) => Some(RECOVER_CHANGED),
+            Some(recovery::Reading::Read(Capped::Bytes(now))) => {
+                (Some(now) != self.found).then_some(RECOVER_CHANGED)
+            }
+            Some(recovery::Reading::Gone) => Some(NOTHING_FOUND),
+            Some(recovery::Reading::NotRead) | None => None,
+            Some(_) => Some(RECOVER_CHANGED),
+        };
+        if let Some(code) = refused {
             self.found = None;
             self.found_at = None;
             self.found_said = None;
+            return EditResult::Refused {
+                code: code.to_owned(),
+            };
         }
         let Some(bytes) = self.found.as_ref() else {
             return EditResult::Refused {
@@ -452,9 +480,17 @@ impl Desktop {
             None => {}
         }
         let copy = self.found_copy();
+        let theirs = self.found.is_some()
+            && copy
+                .as_deref()
+                .is_some_and(|copy| self.hold(copy) == Whose::Theirs);
         let content = self.found.take().map(|bytes| digest(&bytes));
         self.found_at = None;
         self.found_said = None;
+        if theirs {
+            // Another window took it since: it stays, which is said.
+            return Err(std::io::ErrorKind::ResourceBusy.into());
+        }
         match (copy, content) {
             (Some(copy), Some(content)) => self.removed(&copy, content),
             _ => Ok(()),

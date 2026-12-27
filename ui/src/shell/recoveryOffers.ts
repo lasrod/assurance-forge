@@ -48,7 +48,7 @@ export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, ea
  * now, which {@link unreadableSaid} says in words of its own.
  */
 export function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-68]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-0(0[1-68]|12)$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /**

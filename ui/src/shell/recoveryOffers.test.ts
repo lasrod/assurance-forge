@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { keepSaid, nextOffer, unreadableSaid } from './recoveryOffers';
+import { keepSaid, nextOffer, recoveryReason, unreadableSaid } from './recoveryOffers';
 import { statusWords } from './statusWords';
 
 const found = (writtenAt: number): FoundRecovery => ({
@@ -122,6 +122,11 @@ describe('what the status says of a storage that did not answer (#1747)', () => 
 describe('what the status says of copies that cannot be read (R7, #1106)', () => {
   const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
   const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+
+  it('a copy that another window used or changed since the question was asked is said in words', () => {
+    expect(recoveryReason('AF-RECOVER-012', (key, values) => translate('en', key, values))).toContain('used or changed the copy');
+    expect(recoveryReason('AF-RECOVER-012', (key, values) => translate('ja', key, values))).toContain('ファイルを開き直す');
+  });
 
   it('says one set aside with its reason', () => {
     expect(unreadableSaid(['AF-RECOVER-011'], en)).toBe('Another window has changes to this file that are not saved.');

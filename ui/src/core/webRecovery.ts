@@ -235,6 +235,12 @@ const READ_AGAIN = 100;
 /** AF-RECOVER-011: another tab at work keeps a copy of changes to the file, which is that tab's (#1828). */
 const AT_WORK = 'AF-RECOVER-011';
 
+/** AF-RECOVER-012: another tab has used or changed the copy since it was offered: it is not restored from memory (#1828). */
+const CHANGED = 'AF-RECOVER-012';
+
+/** How often the copies set aside are listed again in one look, as one of them changed meanwhile. */
+const LISTED_AGAIN = 3;
+
 /**
  * One opening of a file, and the only copy that is its own (#1783): the text
  * it last wrote or restored, where it is kept. Any other text there is
@@ -264,11 +270,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
    * What is known of the copy of `name` kept as `key`, read as `held`: not
    * offered where it is of a tab at work, nor where that tab wrote another,
    * or removed it, between the read and its end (`changed`: read it again).
+   * Rejects where the store does not say.
    */
   const offers = async (name: string, key: IDBValidKey | null, held: Held): Promise<'offered' | 'atWork' | 'changed'> => {
     if (held.by === null || held.by === tabs.id) return 'offered';
     if ((await whose(held)) === 'theirs') return 'atWork';
-    return (await store.still(name, key, held)) ? 'offered' : 'changed';
+    return (await twice(() => store.still(name, key, held))) ? 'offered' : 'changed';
   };
   // The copy found for the file just opened, while it is to be decided on.
   // `aside`, where it is when it is one set aside by an earlier session.
@@ -281,6 +288,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
   let unread = false;
   // A tab at work keeps a copy of the file: said once, after those offered.
   let atWork = false;
+  // Copies may be there that could not be asked of: said once, before that.
+  let unknown = false;
   // Another's copy of the file is beside this session's (#1828): `unsaid`,
   // the next keep says so, `said` once while the file is open.
   let other: 'none' | 'unsaid' | 'said' = 'none';
@@ -460,6 +469,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
     unread = false;
     other = 'none';
     atWork = false;
+    unknown = false;
     passed = new Set();
     const mine: Session = { own: null, writes: false };
     session = mine;
@@ -550,20 +560,32 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
       // next is kept beside it, which says so where it cannot be (#1828).
       const taken = await queue(async () => {
         const is = await whose(copy.held);
-        return is === 'ours' ? store.take(name, key, copy.held, tabs.id) : is === 'theirs' ? 'another' : 'left';
+        if (is === 'theirs') return 'another';
+        if (is === 'ours') return store.take(name, key, copy.held, tabs.id);
+        return (await store.still(name, key, copy.held)) ? 'left' : 'another';
       }).catch(() => 'left' as const);
-      if (mine !== session || found !== copy) return { result: 'refused', code: 'AF-RECOVER-001' };
-      if (taken === 'another') {
-        found = null;
-        if (aside) passOver(aside.key);
-        return { result: 'refused', code: 'AF-RECOVER-001' };
-      }
       const before = copy.held;
       if (taken === 'taken') copy.held = { copy: before.copy, by: tabs.id };
+      // Not this session's after all: another tab may be offered it.
+      const giveBack = async () => {
+        if (taken !== 'taken') return;
+        const given = await twice(() => store.take(name, key, copy.held, before.by)).catch(() => 'left' as const);
+        if (given === 'taken') copy.held = before;
+      };
+      if (mine !== session || found !== copy) {
+        await giveBack();
+        return { result: 'refused', code: 'AF-RECOVER-001' };
+      }
+      // Taken, written over or discarded in another tab: what was shown is no more.
+      if (taken === 'another' || taken === 'gone') {
+        found = null;
+        if (aside) passOver(aside.key);
+        return { result: 'refused', code: taken === 'gone' ? 'AF-RECOVER-001' : CHANGED };
+      }
       const result = JSON.parse(core.restore(encode(before.copy))) as EditResult;
       if (result.result === 'refused') {
-        // Not this session's: found still, for another tab too.
-        if (taken === 'taken' && (await queue(() => store.take(name, key, copy.held, before.by)).catch(() => 'left')) === 'taken') copy.held = before;
+        // Found still, for another tab too.
+        await giveBack();
       } else if (result.result === 'unchanged') {
         // The copy holds what the file holds: nothing to keep it for, unless
         // it is not known whether another tab is at work on it. Not offered
@@ -589,17 +611,26 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
       return result;
     },
     discard: async () => {
+      // Asked again now: the page of one offered may have been brought back
+      // since, and be at work on it. It stays, which is said.
+      const deletes = async (key: IDBValidKey | null, name: string, held: Held) => {
+        if ((await whose(held)) === 'theirs') {
+          atWork = true;
+          throw new Error('at work');
+        }
+        await (key === null ? store.delete(name, held) : store.deleteAside(key, held));
+      };
       if (refused) {
         const { key, held } = refused;
         refused = null;
-        await queue(() => store.deleteAside(key, held));
+        await queue(() => deletes(key, '', held));
         return;
       }
       if (!found) return;
       const { name, held, aside } = found;
       found = null;
       try {
-        await queue(() => (aside ? store.deleteAside(aside.key, held) : store.delete(name, held)));
+        await queue(() => deletes(aside?.key ?? null, name, held));
       } catch (error) {
         // There still: said, and offered again when the file is next opened (#1783).
         if (aside) passOver(aside.key);
@@ -611,18 +642,21 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
       refused = null;
       // Once no more are offered.
       const none = (): FoundRecovery | null => {
-        if (!atWork) return null;
-        atWork = false;
-        return { result: 'unreadable', code: AT_WORK };
+        const code = unknown ? NOT_KNOWN : atWork ? AT_WORK : null;
+        if (unknown) unknown = false;
+        else atWork = false;
+        return code && { result: 'unreadable', code };
       };
       if (placeless || current === null) return null;
       if (passed === 'all') return none();
       const name = current;
       const mine = session;
       return search(async () => {
-        let copies: Awaited<ReturnType<RecoveryStore['earlier']>>;
+        type Copies = Awaited<ReturnType<RecoveryStore['earlier']>>;
+        const read = () => twice(() => store.earlier(name));
+        let copies: Copies;
         try {
-          copies = await twice(() => store.earlier(name));
+          copies = await read();
         } catch {
           if (mine !== session || found) return null;
           // They stay where they are, offered when the file is next opened:
@@ -631,14 +665,28 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, tabs
           return works && !unread ? { result: 'unreadable', code: NOT_KNOWN } : null;
         }
         const not = passed as Set<IDBValidKey>;
-        for (const next of copies) {
-          if (not.has(next.key)) continue;
-          // One of a tab that wrote again and ended meanwhile is offered as
-          // it is when the file is next opened; so is one not known of.
-          const offer = await offers(name, next.key, next).catch(() => 'changed' as const);
+        let again = 0;
+        for (let next; (next = copies.find(({ key }) => !not.has(key))); ) {
+          const { key } = next;
+          const offer = await offers(name, key, next).catch(() => 'unknown' as const);
           if (mine !== session || found) return null;
-          if (offer === 'atWork') atWork = true;
-          if (offer !== 'offered') continue;
+          if (offer === 'changed' && again < LISTED_AGAIN) {
+            again += 1;
+            // Of a tab that wrote again, or removed it, and ended meanwhile.
+            const now = await read().catch(() => null);
+            if (mine !== session || found) return null;
+            if (now) {
+              copies = now;
+              continue;
+            }
+          }
+          if (offer !== 'offered') {
+            // Not offered again in this opening, and said once.
+            not.add(key);
+            if (offer === 'atWork') atWork = true;
+            else unknown = true;
+            continue;
+          }
           const said = JSON.parse(core.readRecovery(encode(next.copy))) as FoundRecovery;
           // Closed by then.
           if (said.result === 'unreadable' && said.code === NOTHING_OPEN) return null;

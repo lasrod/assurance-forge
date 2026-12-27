@@ -93,7 +93,11 @@ are only in the recovery copy is an unsaved review.
   is the one under the name, by the system's identity of a file, and a second
   try for it is refused. A lock file is empty, and nothing is ever written to
   one: what is under its name that holds anything, is a link or is no file is
-  not a lock, and is left as it is. That is asked again at each keep, as a network drive may let
+  not a lock, and is left as it is. One a crash left is removed, held, and
+  made anew, so each window's lock is a file of its own: one whose lock a
+  network drive lost sees another file there once another window has taken it,
+  and not its own. Where that file cannot be removed it is used as it is, and
+  a window whose lock was lost on it cannot tell. That is asked again at each keep, as a network drive may let
   go of a lock while the computer sleeps: a lock lost is taken again, or,
   where another window has the copy by then, the next is kept beside it. A
   lock without its copy goes when the file is next opened. The case opened by
@@ -108,19 +112,33 @@ are only in the recovery copy is an unsaved review.
   again is offered its own copy; no open, keep or save waits for a lock. It
   was gone within 0.05 s in Chromium, 0.35 s in Firefox and 0.6 s in WebKit
   (27 December 2026), before the page loaded again had opened the case (0.7,
-  1.3 and 2.4 s). A copy is read again once its tab's lock is seen free, as that tab may
+  1.3 and 2.4 s). It asks for it again when the browser brings the page back,
+  and whether it is held is asked at each keep. A copy is read again once its tab's lock is seen free, as that tab may
   have written or removed it meanwhile. Two tabs may be asked about one copy:
   the first to restore it takes it, in one step of the store, and the other's
-  Restore is refused (AF-RECOVER-001), as what it was shown is by then
-  another's; on the desktop a window that lost its lock while it asked is
-  refused in the same way.
+  Restore is refused.
+  **What was offered is looked at again as it is answered**, as the question
+  may have been open for long. Restore is refused where another window or tab
+  has the copy by then or has written over it (AF-RECOVER-012: what is there
+  now is said or offered when the file is next opened), and where it is gone
+  (AF-RECOVER-001); on the desktop it is read again under the lock, and one
+  that cannot be read just then is not known to have changed. A Discard asks
+  again whether another is at work on it: then the copy stays, and the
+  Discard is said to have failed. In the browser that question and the
+  removal are two steps: a page brought back between the two loses the copy,
+  which its next keep writes again. A copy taken by a Restore that is then
+  refused is given back, tried twice. Whether an earlier copy is of a tab at
+  work, or changed since it was read, is asked as it is offered: one that
+  changed is listed again, three times at most, and one that cannot be asked
+  of is passed, with AF-RECOVER-010 once.
   **Where it cannot be told** (a drive without locks, a folder that cannot be
   written, a page served without https; on Unix a shared folder where another
   user's lock file cannot be opened, or a network drive that gives no lock on
   a file opened to read), a copy is kept, written over and
   removed as without locks, and one found is offered. Restore leaves it where
   it is, as another window may be at work on it, and this window's own is kept
-  beside it: it is offered again at each opening until it is discarded. A
+  beside it: it is offered again at each opening until it is discarded, so
+  there each crash leaves one copy more. A
   Discard there does delete it. A tab that cannot tell whether its own lock is
   held says so in its copy (`unsure`), and no other tab takes that for a
   crash's. A window on another computer whose files are

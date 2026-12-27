@@ -292,7 +292,7 @@ test('a copy offered in two tabs is taken by one, and the other keeps its own (#
   await first.getByTestId('recovery-restore').click();
   await expect(modified(first)).toBeVisible();
   await second.getByTestId('recovery-restore').click();
-  await expect(second.getByRole('alert').or(status(second)).filter({ hasText: 'There is no copy to restore.' }).first()).toBeVisible();
+  await expect(second.getByRole('alert').or(status(second)).filter({ hasText: 'Another window has used or changed the copy since you were asked.' }).first()).toBeVisible();
   await expect(modified(second)).toBeHidden();
   await change(second);
   await expect.poll(async () => (await setAside(second)).length).toBe(1);

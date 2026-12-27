@@ -86,14 +86,15 @@ export function tabsOf(id: string): Tabs {
       if (Date.now() - since > within) return false;
     }
   };
-  let known: Promise<boolean> | null = null;
+  let asked = false;
   return {
     id,
-    held: async () => {
-      if (known && (await known)) return true;
-      // Not held the first time, it is asked again without waiting.
-      known = find(known ? 0 : ANSWERS_WITHIN);
-      return known;
+    // Asked each time, as the page may have been left and brought back since,
+    // and its lock not given again; waited for the first time alone.
+    held: () => {
+      const within = asked ? 0 : ANSWERS_WITHIN;
+      asked = true;
+      return find(within);
     },
     open,
   };

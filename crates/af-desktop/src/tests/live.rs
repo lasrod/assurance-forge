@@ -395,7 +395,7 @@ fn issue_1828_a_copy_taken_by_another_since_it_was_offered_is_not_restored() {
     assert_eq!(
         first.restore_recovery(),
         EditResult::Refused {
-            code: "AF-RECOVER-001".to_owned()
+            code: "AF-RECOVER-012".to_owned()
         }
     );
     assert_eq!(held(&mut first), before);
@@ -405,6 +405,105 @@ fn issue_1828_a_copy_taken_by_another_since_it_was_offered_is_not_restored() {
         Some(FoundRecovery::Found { .. })
     ));
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A copy that is not what was offered any more is not restored, whoever
+/// changed it: written over and left by a crash, or discarded.
+#[test]
+fn issue_1828_a_copy_changed_since_it_was_offered_is_not_restored() {
+    for discarded in [false, true] {
+        let (directory, file) = scratch("live-changed-since");
+        let folder = directory.join("case.sacm.xmi.af");
+        crate::tests::copies::crash_after_a_change(&file);
+        let mut first = opened(&file);
+        assert!(first.recovery_found().is_some());
+        let before = held(&mut first);
+        first.locks.clear();
+        let mut second = opened(&file);
+        assert!(second.recovery_found().is_some());
+        if discarded {
+            assert!(second.discard_recovery().is_ok());
+            second.close();
+        } else {
+            assert!(matches!(
+                second.restore_recovery(),
+                EditResult::Applied { .. }
+            ));
+            change(&mut second);
+            assert_eq!(keep(&mut second), KeepResult::Kept);
+            drop(second);
+        }
+        let there = folder.exists().then(|| all_in(&folder));
+        assert_eq!(
+            first.restore_recovery(),
+            EditResult::Refused {
+                code: if discarded {
+                    "AF-RECOVER-001"
+                } else {
+                    "AF-RECOVER-012"
+                }
+                .to_owned()
+            }
+        );
+        assert_eq!(held(&mut first), before);
+        assert_eq!(folder.exists().then(|| all_in(&folder)), there);
+        // Not decided on for ever: what is changed here is kept.
+        change(&mut first);
+        assert!(matches!(
+            keep(&mut first),
+            KeepResult::Kept | KeepResult::SetAside
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
+
+/// Discard of a copy another window has taken since leaves it, and says so.
+#[test]
+fn issue_1828_a_copy_taken_by_another_is_not_discarded() {
+    let (directory, file) = scratch("live-discard-since");
+    let folder = directory.join("case.sacm.xmi.af");
+    crate::tests::copies::crash_after_a_change(&file);
+    let mut first = opened(&file);
+    assert!(first.recovery_found().is_some());
+    first.locks.clear();
+    let mut second = opened(&file);
+    assert!(second.recovery_found().is_some());
+    let there = all_in(&folder);
+    assert!(first.discard_recovery().is_err());
+    assert_eq!(all_in(&folder), there);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A window that takes the lock before another asks for it, and writes its
+/// copy only as that one is about to read, is at work; so is one that makes
+/// the folder too meanwhile, where the other found none to ask in.
+#[test]
+fn issue_1828_a_copy_written_as_another_window_looks_for_it_is_not_offered() {
+    for folder_first in [true, false] {
+        let (directory, file) = scratch("live-as-it-looks");
+        let folder = directory.join("case.sacm.xmi.af");
+        let mut first = opened(&file);
+        change(&mut first);
+        if folder_first {
+            assert!(std::fs::create_dir(&folder).is_ok());
+            first.hold(&folder.join("recovery.json"));
+        }
+        let mut writes = Some(first);
+        let mut kept = None;
+        crate::saving::between::between_tries(move |_| {
+            // Once: it is at work from here on.
+            if let Some(mut first) = writes.take() {
+                assert_eq!(keep(&mut first), KeepResult::Kept);
+                kept = Some(first);
+            }
+            assert!(kept.is_some());
+        });
+        let mut second = opened(&file);
+        assert_eq!(all_in(&folder).len(), 1);
+        assert_eq!(offered(&mut second), at_work(), "{folder_first}");
+        crate::saving::between::between_tries(|_| ());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
 }
 
 /// Codex, 11: a folder that cannot be listed may hold copies: said, once.

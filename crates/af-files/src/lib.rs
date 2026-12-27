@@ -175,9 +175,18 @@ pub fn move_new(from: &Path, to: &Path) -> std::io::Result<()> {
     if std::fs::symlink_metadata(to).is_ok() {
         return Err(std::io::ErrorKind::AlreadyExists.into());
     }
-    if !there.is_file() {
+    #[cfg(windows)]
+    let folder =
+        there.is_dir() || std::os::windows::fs::FileTypeExt::is_symlink_dir(&there.file_type());
+    #[cfg(not(windows))]
+    let folder = there.is_dir();
+    if folder {
         // No system moves a folder over a file, nor over one that holds any.
         return std::fs::rename(from, to);
+    }
+    if !there.is_file() {
+        // A link, above all, would take the place of a file made there since.
+        return name_over_made(from, to);
     }
     match std::fs::hard_link(from, to) {
         // One name again, whichever can be taken away.
@@ -1044,6 +1053,17 @@ mod tests {
         assert!(std::fs::create_dir(&inner).is_ok());
         assert_eq!(kind(super::move_new(&inner, &to)), there);
         assert!(super::move_new(&inner, &folder.join("moved")).is_ok());
+        // A link moves as itself, and not over a file made since it was seen
+        // that there was none.
+        let link = folder.join("link");
+        if link_file(&to, &link) {
+            assert_eq!(kind(name_over_made(&link, &from)), there);
+            assert_eq!(std::fs::read(&from).ok().as_deref(), Some(&b"one"[..]));
+            let moved = folder.join("moved-link");
+            assert!(super::move_new(&link, &moved).is_ok());
+            assert!(std::fs::symlink_metadata(&moved).is_ok_and(|there| there.is_symlink()));
+            assert!(std::fs::symlink_metadata(&link).is_err());
+        }
         let _ = std::fs::remove_dir_all(&folder);
     }
 

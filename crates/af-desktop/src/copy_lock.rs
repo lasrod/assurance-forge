@@ -96,7 +96,15 @@ pub(crate) fn ask(copy: &Path) -> Asked {
             Ok(()) => lock.proof(),
         };
         match proof {
-            Proof::Holds => return Asked::Ours(lock),
+            Proof::Holds => {
+                // One a crash left is made anew, so that no window whose lock
+                // of it was lost, as a network drive may lose one, takes this
+                // window's for its own. Where it cannot be removed it is used.
+                if made || std::fs::remove_file(&path).is_err() {
+                    return Asked::Ours(lock);
+                }
+                lock.let_go();
+            }
             // Another window removed it, its own, as this one opened it: the
             // lock is of a file nobody finds any more.
             Proof::Replaced => lock.let_go(),
@@ -106,8 +114,8 @@ pub(crate) fn ask(copy: &Path) -> Asked {
                 // is left for the next opening.
                 let none = matches!(&locked, Err(TryLockError::Error(error))
                     if error.kind() == std::io::ErrorKind::Unsupported);
-                if made && (locked.is_ok() || none) && lock.is_named() {
-                    let _ = std::fs::remove_file(&path);
+                if made && (locked.is_ok() || none) {
+                    lock.remove_unused();
                 }
                 lock.let_go();
                 return Asked::Unclear;
@@ -125,6 +133,14 @@ impl CopyLock {
     /// Lets go of the lock and leaves its file, which may be another's now.
     pub(crate) fn let_go(&mut self) {
         self.file = None;
+    }
+
+    /// Removes the file made here, of no use as a lock, unless it is
+    /// another's by now or something was written to it.
+    fn remove_unused(&self) {
+        if self.is_named() && af_files::open_empty(&self.path).is_ok() {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 
     /// Whether the file locked is the one under its name.
@@ -264,6 +280,52 @@ mod tests {
         });
         assert!(taken.into_inner() > 0);
         assert!(!lock_path(&copy).exists());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A lock that was lost and is another window's by now, on the file this
+    /// window had, is not taken for this one's (Codex, #1828).
+    #[test]
+    fn a_lock_lost_and_taken_by_another_is_not_held() {
+        let folder = scratch("lost");
+        let copy = folder.join("recovery.json");
+        let first = ours(&copy);
+        // As a network drive loses it: the file there, and still open.
+        assert!(
+            first
+                .file
+                .as_ref()
+                .is_some_and(|file| file.unlock().is_ok())
+        );
+        let second = ours(&copy);
+        assert!(second.holds());
+        assert!(!first.holds(), "it is the other's");
+        drop(first);
+        assert!(second.holds(), "nor does it take the other's with it");
+        assert!(matches!(ask(&copy), Asked::Theirs));
+        drop(second);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A file made here, and written to by another program before it was of
+    /// use, is that program's (Codex, #1828).
+    #[test]
+    fn a_file_made_here_and_written_to_since_is_left() {
+        let folder = scratch("written-to");
+        let copy = folder.join("recovery.json");
+        let path = lock_path(&copy);
+        let (file, made) = open(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+        assert!(made);
+        let lock = CopyLock {
+            copy: copy.clone(),
+            path: path.clone(),
+            file: Some(file),
+        };
+        assert!(std::fs::write(&path, b"theirs").is_ok());
+        lock.remove_unused();
+        drop(lock);
+        assert_eq!(std::fs::read(&path).ok().as_deref(), Some(&b"theirs"[..]));
+        assert!(std::fs::write(&path, b"").is_ok());
         let _ = std::fs::remove_dir_all(&folder);
     }
 
