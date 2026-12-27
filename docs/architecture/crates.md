@@ -318,7 +318,7 @@ Built:
 - `pair`, the code of the browser's page given to af-mcp, not read-only, its codes AF-MCP-019 to 022, and `status`'s `web`
 - `cite_finding`, a filing tool, and AF-MCP-023 (MF18)
 - the link's messages, `Call` and `Reply`, moved here from `af-link` so the browser's core reads them too (`link`, step 3, WL1, WL5)
-- the meanings of a use of a pattern refused and of an edit inside a pattern package (AF-EDIT-094 to 105; pattern templates plan, T4), of a pattern package's removal refused (AF-EDIT-106 to 108) and of a token left in an instance (AF-GSN-033; T5)
+- the meanings of a use of a pattern refused and of an edit inside a pattern package (AF-EDIT-094 to 105, 145; pattern templates plan, T4), of a pattern package's removal refused (AF-EDIT-106 to 108) and of a token left in an instance (AF-GSN-033; T5)
 - `patterns` and `pattern`, read tools: the patterns used in the case, by their copies, the application's library, by key and source, over the desktop and the web link (#900), and the pattern files of the allowed folders, by path, and what a use of one asks, with a file's or a library pattern's text, and AF-MCP-025 for a library key not known, and AF-MCP-026 for one the user has not shared
 - `usePattern`'s `copy`
 - `propose`'s `new_pattern` and `Proposed.pattern`

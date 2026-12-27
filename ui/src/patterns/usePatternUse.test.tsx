@@ -53,17 +53,18 @@ it('is read before the case is asked about, so nothing is changed between the an
 
 describe('Use pattern…', () => {
   /** The files being read, in the order asked for, each to be answered. */
-  let reads: ((text: string) => void)[];
+  let reads: ((text: string | null) => void)[];
   /** The forms asked of the core, likewise. */
-  let forms: (() => void)[];
+  let forms: ((failed?: Error) => void)[];
   let hook: ReturnType<typeof usePatternUse>;
   let root: ReturnType<typeof createRoot>;
+  let refresh: ReturnType<typeof vi.fn>;
   // The same each time it is drawn, as the page's are.
   const t = (key: string) => key;
   const doc = { addChoices: async () => ({ choices: [{ kind: 'goal', refusal: null }] }) } as never;
   function Page({ opened = 1, selected = null }: { opened?: number; selected?: string | null }) {
     hook = usePatternUse({
-      core: { patternForm: (text: string) => text === 'gone' ? Promise.reject(new Error('gone')) : new Promise((resolve) => forms.push(() => resolve({ kind: 'form', form: text }))) } as never,
+      core: { patternForm: (text: string) => new Promise((resolve, reject) => forms.push((failed) => (failed ? reject(failed) : resolve({ kind: 'form', form: text })))) } as never,
       opened,
       diagram: { revision: 1, diagram: { nodes: ['G1', 'G2'].map((id) => ({ id, kind: 'goal' })), edges: [] } } as never,
       outline: ['G1', 'G2'].map((id) => ({ id, reference: false, identifier: id, statement: null })) as never,
@@ -75,7 +76,7 @@ describe('Use pattern…', () => {
       shownContract: false,
       readOnlyView: false,
       editReadOnly: undefined,
-      library: { text: () => new Promise((resolve) => reads.push(resolve)), refresh: async () => undefined } as never,
+      library: { text: () => new Promise((resolve) => reads.push(resolve)), refresh } as never,
       guard: () => undefined,
       t,
       doc,
@@ -87,6 +88,7 @@ describe('Use pattern…', () => {
   beforeEach(async () => {
     reads = [];
     forms = [];
+    refresh = vi.fn(async () => undefined);
     root = createRoot(document.createElement('div'));
     await render({ selected: 'G1' });
   });
@@ -121,10 +123,29 @@ describe('Use pattern…', () => {
     expect(hook.useAsk).toMatchObject({ file: 'two', goal: { id: 'G2' } });
   });
 
-  it('says a pattern whose form could not be asked for was not read (#1770)', async () => {
+  it('says a file that could not be read from what its pattern could not say (#1770)', async () => {
     await act(async () => hook.useFromLibrary(entry('one')));
-    await act(async () => reads[0]!('gone'));
+    await act(async () => reads[0]!(null));
     expect(hook.useAsk).toMatchObject({ file: 'one', goal: { id: 'G1' }, result: { kind: 'refused', code: 'file-unreadable' } });
+    expect(refresh).toHaveBeenCalledOnce();
+    await act(async () => hook.useFromLibrary(entry('two')));
+    await act(async () => reads[1]!('two'));
+    await act(async () => forms[0]!(new Error('no answer')));
+    expect(hook.useAsk).toMatchObject({ file: 'two', goal: { id: 'G1' }, result: { kind: 'refused', code: 'pattern-unread' } });
+  });
+
+  it('keeps the dialog of the last asked for, however an earlier one ends (#1770)', async () => {
+    // Both files are read, and both forms are asked for, before either is answered.
+    for (const [at, name] of ['one', 'two', 'three'].entries()) {
+      await act(async () => hook.useFromLibrary(entry(name)));
+      if (at !== 1) await act(async () => reads[at]!(name));
+    }
+    expect(forms).toHaveLength(2);
+    await act(async () => forms[1]!());
+    expect(hook.useAsk).toMatchObject({ file: 'three', result: { kind: 'form' } });
+    await act(async () => forms[0]!(new Error('no answer')));
+    await act(async () => reads[1]!(null));
+    expect(hook.useAsk).toMatchObject({ file: 'three', result: { kind: 'form' } });
   });
 
   it('opens on no case but the one it was asked in', async () => {

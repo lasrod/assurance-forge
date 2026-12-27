@@ -81,6 +81,8 @@ pub fn own_tokens(document: &Document, id: &str) -> Vec<String> {
 /// their tokens replaced (W81). Its name is no text of the argument.
 pub fn line_tokens(document: &Document, id: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
+    // Looked up, as in `texts_tokens`.
+    let mut seen: HashSet<&str> = HashSet::new();
     let values = document
         .get(id)
         .into_iter()
@@ -91,7 +93,7 @@ pub fn line_tokens(document: &Document, id: &str) -> Vec<String> {
         .filter_map(|value| value_text(document, value))
         .flat_map(tokens)
     {
-        if !found.iter().any(|each| each == token) {
+        if seen.insert(token) {
             found.push(token.to_owned());
         }
     }
@@ -285,9 +287,10 @@ impl PatternRule {
 pub struct PatternFinding {
     pub rule: PatternRule,
     /// The SACM ids it is about, the first the one to show: the nodes that
-    /// use the token (AF-GSN-027), the parameter's term (AF-GSN-028), the
-    /// node (AF-GSN-029, AF-GSN-033), the tops (AF-GSN-030); none for the
-    /// pattern's own identifier and description (AF-GSN-031, AF-GSN-032).
+    /// use the token, an ACP's description or a line, by its relationship,
+    /// among them (AF-GSN-027), the parameter's term (AF-GSN-028), the node
+    /// (AF-GSN-029), the node, the description or the line (AF-GSN-033), the
+    /// tops (AF-GSN-030); none for the pattern's own identifier and description (AF-GSN-031, AF-GSN-032).
     pub elements: Vec<String>,
     /// The value its words take, by name: `token` (AF-GSN-027, 028),
     /// `tokens`, separated by spaces (AF-GSN-029, AF-GSN-033), or `topic`, the
@@ -389,10 +392,11 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
 /// AF-GSN-033 (T5): each node of `view`, the view of the case `document`,
 /// that is an instance of an element of a pattern package (R36) and whose
 /// texts, as [`node_tokens`] reads them, still hold a token a parameter of
-/// that package declares, then each line one of whose ends is such an
-/// instance and whose description does (#1770); in the view's order, its
-/// argument `tokens` those tokens in the order used. A token no parameter of that pattern declares
-/// is plain text, as any other in a case.
+/// that package declares, an ACP's description (R17) among them, then each
+/// line one of whose ends is such an instance and whose description does
+/// (#1770); in the view's order, its argument `tokens` those tokens in the
+/// order used. A token no parameter of that pattern declares is plain text,
+/// as any other in a case.
 pub fn tokens_left(document: &Document, view: &View) -> Vec<PatternFinding> {
     let mut declared: HashMap<String, HashSet<String>> = HashMap::new();
     let mut seen: HashSet<&str> = HashSet::new();
@@ -428,23 +432,28 @@ pub fn tokens_left(document: &Document, view: &View) -> Vec<PatternFinding> {
             });
         }
     };
-    for node in view.nodes.iter().filter(|node| own_texts(node)) {
+    let texts = view.nodes.iter().chain(&view.descriptions);
+    for node in texts.filter(|node| own_texts(node)) {
         if seen.insert(node.id.as_str()) {
             find(&node.id, &[&node.id], node_tokens(document, &node.id));
         }
     }
+    // The ends of each relationship, in one pass: it may be drawn as several
+    // lines.
+    let mut lines: Vec<(&str, Vec<&str>)> = Vec::new();
+    let mut places: HashMap<&str, usize> = HashMap::new();
     for edge in &view.edges {
-        let used = line_tokens(document, &edge.relationship);
-        if used.is_empty() || !seen.insert(edge.relationship.as_str()) {
-            continue;
+        let at = *places.entry(&edge.relationship).or_insert_with(|| {
+            lines.push((&edge.relationship, Vec::new()));
+            lines.len() - 1
+        });
+        lines[at].1.extend([edge.from.as_str(), edge.to.as_str()]);
+    }
+    for (relationship, ends) in lines {
+        let used = line_tokens(document, relationship);
+        if !used.is_empty() {
+            find(relationship, &ends, used);
         }
-        let ends: Vec<&str> = view
-            .edges
-            .iter()
-            .filter(|each| each.relationship == edge.relationship)
-            .flat_map(|each| [each.from.as_str(), each.to.as_str()])
-            .collect();
-        find(&edge.relationship, &ends, used);
     }
     findings
 }
@@ -566,7 +575,8 @@ pub struct Listed {
     pub token: String,
     /// The parameter that declares it; `None` when none does (AF-GSN-027).
     pub parameter: Option<Parameter>,
-    /// The SACM ids of the nodes whose texts use it, in the view's order;
+    /// The SACM ids of the nodes whose texts use it, an ACP's description
+    /// or a line, by its relationship, among them, in the view's order;
     /// empty for a parameter no text uses (AF-GSN-028).
     pub nodes: Vec<String>,
 }

@@ -754,11 +754,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (
         "AF-GSN-027",
-        "The token named (a word in curly brackets, such as {command}) is used in the names, statements or labels of the elements listed, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter.",
+        "The token named (a word in curly brackets, such as {command}) is used in the elements listed, in the name, statement or label of a node or in the description of a line, which is listed by its relationship, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter.",
     ),
     (
         "AF-GSN-028",
-        "The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern uses that token. Repaired by removing it: propose with removeTerm.",
+        "The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern, and no line's description, uses that token. Repaired by removing it: propose with removeTerm.",
     ),
     (
         "AF-GSN-029",
@@ -1272,7 +1272,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-100",
-        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, with the assurance claim points on those lines, such as an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, a line whose relationship holds a note, a tag or a constraint, or a line into a ball's or an alternative's branch from outside it; or an assurance claim point whose confidence claim a line outside such a branch names too, or whose confidence argument has a package of its own that holds anything else (a module description among it); or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review).",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, with the assurance claim points on those lines, such as an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or an assurance claim point whose confidence claim a line outside such a branch names too, or whose confidence argument has a package of its own that holds anything else (a module description among it); or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review).",
+    ),
+    (
+        "AF-EDIT-145",
+        "A line of the pattern holds a text a use cannot build: a note, a tag or a description that names an element by reference, which would name the pattern's element from the case; or a description with a token that a solid ball's list below the line gives a value per instance, where the line is made once for all of them. In the pattern's file, write the reference as text, or take the token out of the line's description (setText on the line's relationship).",
     ),
     (
         "AF-EDIT-101",

@@ -50,7 +50,7 @@ import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
 import { sideOf, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { useLanguageKey } from './languages/useLanguageKey';
-import { PATTERN_UNREADABLE } from './patterns/patternUse';
+import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
@@ -146,7 +146,7 @@ import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
-import { ancestors, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
+import { ancestors, lineByNodes, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
 import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
@@ -2658,10 +2658,7 @@ export function App({
     nodes: (ids) => {
       const edges = diagram?.diagram.edges ?? [];
       const node = (id: string) => outline.find((row) => row.id === id)?.identifier;
-      const line = (id: string) => {
-        const drawn = edges.filter((edge) => edge.relationship === id);
-        return drawn[0] && `${node(drawn[0].from) ?? drawn[0].from} – ${drawn.map((edge) => node(edge.to) ?? edge.to).join(t('listSeparator'))}`;
-      };
+      const line = (id: string) => lineByNodes(edges, id, node, t('listSeparator'));
       return ids.map((id) => node(id) ?? edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? line(id) ?? id).join(t('listSeparator'));
     },
   };
@@ -3935,7 +3932,7 @@ export function App({
             ask={useAsk}
             t={t}
             refusal={(code) =>
-              code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
+              code === PATTERN_UNREADABLE ? t('unreadable') : code === PATTERN_UNREAD ? t('patternUnread') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
             }
             preview={previewPattern}
             onApply={async (text, asked) => {

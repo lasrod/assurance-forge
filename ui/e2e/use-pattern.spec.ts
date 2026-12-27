@@ -726,3 +726,20 @@ test('Of two identical lines, each keeps its own answers when the first is remov
   await expect(list).toHaveValue('fuel loss');
   await expect(dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4')).toHaveValue('miscount');
 });
+
+test('Of two identical lines, the second keeps its answers when the first is taken off with Backspace (#1770)', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  const list = dialog(page).getByTestId('use-pattern-list-G3');
+  await list.fill('fuel loss\nfuel loss');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4').fill('leak');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss (2)', exact: true }).getByTestId('use-pattern-list-G4').fill('miscount');
+  // From the start of the second line: the break between them, then the first.
+  await list.evaluate((field: HTMLTextAreaElement) => {
+    field.focus();
+    field.setSelectionRange('fuel loss\n'.length, 'fuel loss\n'.length);
+  });
+  for (let letter = 0; letter < 'fuel loss\n'.length; letter++) await list.press('Backspace');
+  await expect(list).toHaveValue('fuel loss');
+  await expect(dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4')).toHaveValue('miscount');
+});

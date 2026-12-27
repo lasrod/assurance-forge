@@ -1052,3 +1052,54 @@ fn w109_a_lines_description_is_built_with_each_instance_its_tokens_replaced() {
         [["Why open_case has it."], ["Why save_case has it."],]
     );
 }
+
+/// #1770: a line of the branch with a note and tags, a defeat's record and
+/// what an import kept among them, is instantiated with them, for each
+/// instance.
+#[test]
+fn issue_1770_a_branch_is_instantiated_with_what_its_lines_hold() {
+    use sacm::edit::{CreateNote, CreateTaggedValue, SetAssertionDeclaration};
+    use sacm::model::{AssertionDeclaration, LangString};
+    let mut document = sample(POINTS);
+    let text = LangString::new;
+    sacm::edit::batch(&mut document, |tx| {
+        tx.apply(CreateNote::new("X2", text("Agreed.")))?;
+        tx.apply(CreateTaggedValue::new(
+            "X2",
+            text("sacm.import.name"),
+            text("Context 2"),
+        ))?;
+        tx.apply(CreateTaggedValue::new(
+            "X2",
+            text("assuranceForge.gsn.declaration"),
+            text("asserted"),
+        ))?;
+        tx.apply(SetAssertionDeclaration::new(
+            "X2",
+            AssertionDeclaration::Defeated,
+        ))?;
+        Ok::<_, sacm::edit::BatchError>(())
+    })
+    .expect("setup");
+    let shown = view(&document, "en");
+    let balls = two_commands(2, 3);
+    let used = instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let document = round_trip(&document);
+    let built: Vec<_> = document
+        .elements()
+        .filter(|element| {
+            element.assertion_declaration() == Some(AssertionDeclaration::Defeated)
+                && pattern_package_id(&document, element.id().as_str()).as_deref()
+                    != Some(used.copy.as_str())
+        })
+        .collect();
+    assert_eq!(built.len(), 2);
+    for line in built {
+        assert_eq!(line.notes().count(), 1);
+        let tags: Vec<_> = line
+            .tagged_values()
+            .filter_map(|tag| tag.content()?.values().first()?.content())
+            .collect();
+        assert_eq!(tags, ["Context 2", "asserted"]);
+    }
+}

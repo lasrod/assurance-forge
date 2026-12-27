@@ -20,6 +20,9 @@ import type { FormBall, FormChoice, PatternBall, PatternChoice, PatternForm, Pat
  */
 export const PATTERN_UNREADABLE = 'file-unreadable';
 
+/** The refusal the dialog shows of a pattern file that was read, when the core could not say what it asks. */
+export const PATTERN_UNREAD = 'pattern-unread';
+
 /** A hollow ball's answer: none until the user gives one. */
 export type HollowAnswer = 'include' | 'leave' | '';
 
@@ -475,6 +478,56 @@ export function carriedOver(
   const below = ballsBelow(form, ball);
   const moved = <T>(entries: Record<string, T>) => movedBelow(entries, below, scope, lines);
   return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow), chosen: moved(answers.chosen) };
+}
+
+/**
+ * A list as it was before the last deletion made in it, and what that made:
+ * the text from `start` to `end` of `text` has gone, letter by letter or at
+ * once.
+ */
+export interface ListDeletion<T> {
+  text: string;
+  answers: PatternAnswers;
+  selected: Record<string, T>;
+  start: number;
+  end: number;
+  made: { answers: PatternAnswers; selected: Record<string, T> };
+}
+
+/**
+ * The answers, and the lines selected, once solid ball `ball`'s list, asked
+ * for `scope`, is edited to `after`, as {@link carriedOver} and
+ * {@link selectionCarriedOver} have them. A deletion that goes on from
+ * `last`, nothing else changed since, is one with it: letter by letter, two
+ * lines with the same text are one line while the break between them is
+ * gone, and only the whole deletion tells which of them is left (#1770).
+ * `deletion` is what the next edit may go on from.
+ */
+export function listEdited<T extends { line: string }>(
+  form: PatternForm,
+  now: { answers: PatternAnswers; selected: Record<string, T> },
+  ball: FormBall,
+  scope: readonly string[],
+  after: string,
+  caret: number,
+  last: ListDeletion<T> | null,
+): { answers: PatternAnswers; selected: Record<string, T>; deletion: ListDeletion<T> | null } {
+  const key = answerKey(ball.element, scope);
+  const deleted = (text: string) => {
+    const end = text.length - (after.length - caret);
+    return end > caret && text.startsWith(after.slice(0, caret)) && text.endsWith(after.slice(caret)) ? end : null;
+  };
+  const text = heldAt(now.answers.lists, key) ?? '';
+  const whole = last && last.made.answers === now.answers && last.made.selected === now.selected && deleted(text) !== null ? deleted(last.text) : null;
+  const from = last && whole !== null && caret <= last.start && whole >= last.end ? last : { text, ...now };
+  const answers = carriedOver(form, { ...from.answers, lists: { ...from.answers.lists, [key]: after } }, ball, scope, from.text, after, caret);
+  const selected = selectionCarriedOver(form, from.selected, ball, scope, from.text, after, caret);
+  const end = deleted(from.text);
+  return {
+    answers,
+    selected,
+    deletion: end === null ? null : { text: from.text, answers: from.answers, selected: from.selected, start: caret, end, made: { answers, selected } },
+  };
 }
 
 /**

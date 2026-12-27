@@ -36,18 +36,18 @@ import {
   answerKey,
   askOf,
   ballsInside,
-  carriedOver,
   heldAt,
   choicesInside,
   columnsOf,
   emptyAnswers,
   filled,
+  listEdited,
   missingPerLine,
   pathTo,
   readList,
   scopeValues,
-  selectionCarriedOver,
   type HollowAnswer,
+  type ListDeletion,
   type Missing,
   type PatternAnswers,
 } from './patternUse';
@@ -147,7 +147,7 @@ function UsePatternBody({
   };
   if (!form) {
     // The file is refused: why, and another can be chosen.
-    const why = [ask?.file ? t('usePatternRefused', { file: ask.file }) : '', result?.kind === 'refused' ? refusal(result.code) : ''].filter((each) => each !== '').join(' ');
+    const why = [ask?.file ? t('usePatternRefused', { file: ask.file }) : '', result?.kind === 'refused' ? refusal(result.code) : '', result?.kind === 'refused' && result.line ? t('usePatternLine', { line: result.line }) : ''].filter((each) => each !== '').join(' ');
     return (
       <Dialog
         title={t(ask?.instantiate ? 'instantiateRefusedTitle' : 'usePatternRefusedTitle')}
@@ -650,7 +650,9 @@ function Ball({
   const statementId = useId();
   const key = answerKey(ball.element, scope);
   const inside = holdsQuestions(form, ball.element);
-  const { repick } = useContext(MasterDetailContext);
+  const { picked, repick } = useContext(MasterDetailContext);
+  // The deletion being made in the list, letter by letter.
+  const deletion = useRef<ListDeletion<Picked> | null>(null);
   const name = ballName(ball, t);
   const testId = ballTestId(ball);
   // A ball on the line into a choice is named by its Goal, in words. It has
@@ -725,9 +727,10 @@ function Ball({
           onChange={(event) => {
             const { value, selectionStart: caret } = event.target;
             // A line whose text alone changed keeps the answers inside it, and stays selected.
-            const before = heldAt(answers.lists, key) ?? '';
-            change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, heldAt(now.lists, key) ?? '', value, caret));
-            repick((now) => selectionCarriedOver(form, now, ball, scope, before, value, caret));
+            const edited = listEdited(form, { answers, selected: picked as Record<string, Picked> }, ball, scope, value, caret, deletion.current);
+            deletion.current = edited.deletion;
+            change(() => edited.answers);
+            repick(() => edited.selected);
           }}
           data-testid={`use-pattern-list-${testId}`}
         />

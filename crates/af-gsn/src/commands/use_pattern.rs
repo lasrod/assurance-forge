@@ -80,7 +80,10 @@
 //! that is not between Goals, or whose label asks more alternatives than
 //! it has; and content the pattern
 //! keeps unread that holds an id, or names an element a copy gives another
-//! id, one the case has or reserves (#1136).
+//! id, one the case has or reserves (#1136). A line whose note, tag or
+//! description names an element by reference, or whose description has a
+//! token of a list below it that nothing would say was left, is refused with
+//! AF-EDIT-145 (#1770).
 
 use std::collections::{HashMap, HashSet};
 
@@ -655,9 +658,45 @@ fn names_by_reference(element: SacmElement<'_>) -> bool {
         })
 }
 
+/// The key of the tag `tag`.
+fn key_of(tag: SacmElement<'_>) -> Option<&str> {
+    tag.key()
+        .and_then(|key| key.values().first())
+        .and_then(|value| value.content())
+}
+
+/// What a line's relationship holds that each line made of it holds too
+/// (#1770): its descriptions, notes and tags. Not a constraint nor a
+/// participant's text, the pattern's alone on a node too (W81): SACM 2.3
+/// §8.6 has a constraint on an abstract element only, and what is built is
+/// concrete.
+fn line_parts<'d>(relationship: SacmElement<'d>) -> impl Iterator<Item = SacmElement<'d>> {
+    relationship.children().filter(|held| {
+        held.kind() != SacmKind::ImplementationConstraint
+            && key_of(*held) != Some(PATTERN_PARTICIPANT_KEY)
+    })
+}
+
+/// The relationship of the line [`Refusal::PatternLine`] refuses `pattern`
+/// for; `None` when it is not refused so.
+pub fn unbuilt_line(pattern: &Document, language: &str) -> Option<String> {
+    let mut line = None;
+    let _ = shape_naming(pattern, language, &mut line);
+    line
+}
+
 /// Reads the shape of `pattern` (TP10, TP11), or why a use cannot be built
 /// from it.
 fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
+    shape_naming(pattern, language, &mut None)
+}
+
+/// [`shape`], `line` set to the relationship of the line it is refused for.
+fn shape_naming(
+    pattern: &Document,
+    language: &str,
+    line: &mut Option<String>,
+) -> Result<Shape, Refusal> {
     if !is_pattern(pattern) {
         return Err(Refusal::NotAPattern);
     }
@@ -731,16 +770,20 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
                             | SacmKind::AssertedContext
                             | SacmKind::AssertedEvidence
                     ) && !relationship.flag(Flag::IsCounter)
-                        // Its descriptions are built (W109), so as a node's;
-                        // nothing else it holds is, a note, a tag or a
-                        // constraint, which a use would drop (#1770).
-                        && relationship.children().all(|held| {
-                            held.kind() == SacmKind::Description && !names_by_reference(held)
-                        })
                 })
         });
     if unbuilt {
         return Err(Refusal::PatternNotBuilt);
+    }
+    // What a line holds is built as what a node holds is (W109, #1770), so
+    // it names nothing by reference either.
+    if let Some(edge) = view.edges.iter().find(|edge| {
+        pattern
+            .get(&edge.relationship)
+            .is_some_and(|relationship| line_parts(relationship).any(names_by_reference))
+    }) {
+        *line = Some(edge.relationship.clone());
+        return Err(Refusal::PatternLine);
     }
     let mut down: HashMap<String, Vec<usize>> = HashMap::new();
     for (index, edge) in view.edges.iter().enumerate() {
@@ -882,11 +925,24 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
             }
         }
     }
-    // A token only the description of a line uses is asked as its upper end's,
-    // for whose instance the line is made (W109, #1770). One a node uses too
-    // is asked where the nodes say, so that a line above a ball takes no
-    // column from the ball's list.
-    let by_nodes = users.len();
+    // A token is a column of the innermost solid ball whose branch holds
+    // every node that uses it (TP11): the balls that hold them all are
+    // nested, so the smallest branch is the innermost.
+    let column = |nodes: &[String]| {
+        (0..balls.len())
+            .filter(|ball| {
+                balls[*ball].1 == Gate::Many
+                    && nodes.iter().all(|node| branches[*ball].contains(node))
+            })
+            .min_by_key(|ball| branches[*ball].len())
+    };
+    // The description of a line uses a token as its upper end does, for
+    // whose instance the line is made (W109, #1770). But a line above the
+    // ball whose list the nodes make it a column of takes it from no list:
+    // it is made once for all the ball's instances, which each have their
+    // own value, so it keeps the token.
+    let by_nodes: Vec<Option<usize>> = users.iter().map(|(_, nodes)| column(nodes)).collect();
+    let mut kept: Vec<(usize, &str, String)> = Vec::new();
     let mut lines: HashSet<&str> = HashSet::new();
     for edge in &view.edges {
         if !lines.insert(edge.relationship.as_str()) {
@@ -898,28 +954,59 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         else {
             continue;
         };
+        // The branches the line leads into: its lower ends', and those of
+        // the confidence arguments on it.
+        let above = |ball: usize| {
+            let lower = view
+                .edges
+                .iter()
+                .filter(|each| each.relationship == edge.relationship)
+                .map(|each| each.to.as_str());
+            let claims = points
+                .iter()
+                .filter(|point| point.relationship == edge.relationship)
+                .map(|point| point.claim.as_str());
+            !branches[ball].contains(&upper)
+                && lower
+                    .chain(claims)
+                    .any(|end| branch(end).contains(&balls[ball].0))
+        };
         for token in crate::parameters::line_tokens(pattern, &edge.relationship) {
             match users.iter().position(|(each, _)| *each == token) {
-                Some(at) if at < by_nodes => {}
+                Some(at) if by_nodes.get(at).copied().flatten().is_some_and(above) => {
+                    kept.push((at, edge.relationship.as_str(), upper.clone()));
+                }
                 Some(at) => users[at].1.push(upper.clone()),
                 None => users.push((token, vec![upper.clone()])),
             }
         }
     }
-    // A token is a column of the innermost solid ball whose branch holds
-    // every node that uses it (TP11): the balls that hold them all are
-    // nested, so the smallest branch is the innermost.
+    let columns: Vec<Option<usize>> = users.iter().map(|(_, nodes)| column(nodes)).collect();
+    // A token kept is said of the line built (AF-GSN-033) where the pattern
+    // declares it and an end of the line is an instance whatever is
+    // answered. Elsewhere it would be left unsaid: refused.
+    let declared: HashSet<String> = crate::parameters::parameters(pattern, language)
+        .into_iter()
+        .map(|parameter| parameter.token)
+        .collect();
+    let uninstantiated = |id: &ElementId| pattern.get(id).is_some_and(SacmElement::is_abstract);
+    for (at, relationship, upper) in kept {
+        let filled = columns[at].is_none_or(|ball| branches[ball].contains(&upper));
+        let said = declared.contains(&users[at].0)
+            && pattern.get(relationship).is_some_and(|line| {
+                line.target().is_some_and(uninstantiated)
+                    || line.reasoning().is_some_and(uninstantiated)
+                    || line.sources().iter().all(uninstantiated)
+            });
+        if !filled && !said {
+            *line = Some(relationship.to_owned());
+            return Err(Refusal::PatternLine);
+        }
+    }
     let tokens = users
         .into_iter()
-        .map(|(token, nodes)| {
-            let column = (0..balls.len())
-                .filter(|ball| {
-                    balls[*ball].1 == Gate::Many
-                        && nodes.iter().all(|node| branches[*ball].contains(node))
-                })
-                .min_by_key(|ball| branches[*ball].len());
-            (token, column)
-        })
+        .map(|(token, _)| token)
+        .zip(columns)
         .collect();
     Ok(Shape {
         view,
@@ -1009,7 +1096,8 @@ fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<Choi
 ///
 /// AF-EDIT-094 for a file that is not a pattern; AF-EDIT-095 for one with
 /// no identifier or no version (TP14); AF-EDIT-098 when its top is not one
-/// Goal; AF-EDIT-100 for what a use does not build.
+/// Goal; AF-EDIT-100 for what a use does not build, AF-EDIT-145 for a line
+/// whose texts it cannot ([`unbuilt_line`] names it).
 pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, Refusal> {
     let shape = shape(pattern, language)?;
     let declared = crate::parameters::parameters(pattern, language);
@@ -2016,16 +2104,20 @@ pub(super) fn use_in(
                     ))?,
                 };
                 let made = made.created_ids()[0].clone();
-                // Its descriptions (W109), as an instance's: in the case's
-                // languages, the tokens of its upper end replaced.
+                // What it holds (W109, #1770), as an instance's: in the
+                // case's languages, a description's tokens replaced by the
+                // values of its upper end. Its declaration's tag (DF1) is
+                // among it, so a defeat is cleared as on the pattern's.
                 let values = values_at(&upper, &at);
-                for description in relationship.descriptions() {
-                    let Some(content) = description.content() else {
-                        continue;
-                    };
-                    let content = built_text(tx.document(), content, languages, &values, true)
-                        .unwrap_or_else(|| content.clone());
-                    tx.apply(CreateDescription::new(made.clone(), content))?;
+                let parts: Vec<ElementId> = line_parts(relationship)
+                    .map(|part| part.id().clone())
+                    .collect();
+                if !parts.is_empty() {
+                    let copy = CopyElements::new(pattern, parts, made.clone())
+                        .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?
+                        .avoiding_reserved();
+                    let held = copy_in(tx, copy)?.created_ids().to_vec();
+                    build_parts(tx, &made, &held, &values, languages)?;
                 }
                 // Its assurance claim points (E11), in the pattern's order,
                 // each naming the Claim's instance made for this one (#962).
@@ -2155,7 +2247,7 @@ fn reidentified(text: &str, from: &str, to: &str) -> String {
 /// `document`: in `languages` alone ([`EditLanguages::built`], #1222), with
 /// the tokens of each value kept replaced by `values`; `None` when it is
 /// built as it is. No text of a node a use builds names an expression
-/// (AF-EDIT-100), so each reads the same in the case as in the pattern.
+/// (AF-EDIT-100), nor one of a line (AF-EDIT-145), so each reads the same in the case as in the pattern.
 ///
 /// With `in_language`, for a text in a language as Set language of
 /// untagged texts… reads one (a description, a ball's label, a translated
@@ -2282,31 +2374,19 @@ fn instance(
         MULTIPLICITY_LABEL_KEY,
         PATTERN_PARTICIPANT_KEY,
     ];
-    let key = |tag: SacmElement<'_>| {
-        tag.key()
-            .and_then(|key| key.values().first())
-            .and_then(|value| value.content())
-            .map(str::to_owned)
-    };
     let deleted: Vec<ElementId> = element
         .implementation_constraints()
         .map(|constraint| constraint.id().clone())
         .chain(
             element
                 .tagged_values()
-                .filter(|tag| key(*tag).is_some_and(|key| pattern_only.contains(&key.as_str())))
+                .filter(|tag| key_of(*tag).is_some_and(|key| pattern_only.contains(&key)))
                 .map(|tag| tag.id().clone()),
         )
         .collect();
-    // Its texts in a language, which a use tags English where they are read
-    // so (#1307); its notes and other tags are values, kept as they are.
-    let in_language: HashSet<ElementId> = super::tag_language::holders(element)
-        .into_iter()
-        .map(|holder| holder.id().clone())
-        .collect();
     let identifier_tag = element
         .tagged_values()
-        .find(|tag| key(*tag).as_deref() == Some(GSN_IDENTIFIER_KEY))
+        .find(|tag| key_of(*tag) == Some(GSN_IDENTIFIER_KEY))
         .map(|tag| tag.id().clone());
     let name = element.name().and_then(|name| {
         let replaced_name = name.content().and_then(|content| {
@@ -2323,37 +2403,7 @@ fn instance(
     for part in deleted {
         tx.apply(DeleteElement::new(part))?;
     }
-    // The texts of what is still there. A token is replaced in a name and a
-    // statement alone (TP12).
-    let none = HashMap::new();
-    let texts: Vec<(ElementId, MultiLangString)> = created
-        .iter()
-        .filter_map(|part| {
-            let held = tx.document().get(part.as_str())?;
-            let statement = held.kind() == SacmKind::Description
-                && held.parent().is_some_and(|node| *node.id() == id);
-            let values = if statement { values } else { &none };
-            let text = built_text(
-                tx.document(),
-                held.content()?,
-                languages,
-                values,
-                in_language.contains(part),
-            )?;
-            Some((part.clone(), text))
-        })
-        .collect();
-    // No gid of the pattern's is repeated: the node's, and those of what it
-    // holds that is still there (descriptions, notes, tags).
-    let gidded: Vec<ElementId> = created
-        .iter()
-        .filter(|part| {
-            tx.document()
-                .get(part.as_str())
-                .is_some_and(|part| part.gid().is_some())
-        })
-        .cloned()
-        .collect();
+    build_parts(tx, &id, &created, values, languages)?;
     if source.is_abstract() {
         tx.apply(SetFlag::new(id.clone(), Flag::IsAbstract, false))?;
         if let Some(form) = map.get(source.id().as_str()) {
@@ -2364,14 +2414,8 @@ fn instance(
             ))?;
         }
     }
-    for part in gidded {
-        tx.apply(SetGid::remove(part))?;
-    }
     if let Some(name) = name {
         tx.apply(SetName::new(id.clone(), name))?;
-    }
-    for (part, content) in texts {
-        tx.apply(SetContent::new(part, content))?;
     }
     match identifier_tag {
         Some(tag) => tx.apply(SetContent::new(tag, LangString::new(identifier)))?,
@@ -2382,6 +2426,61 @@ fn instance(
         ))?,
     };
     Ok(id)
+}
+
+/// The parts `created` of the instance `id`, a node or a line, that are
+/// still there, as a use builds them: the texts in `languages` alone
+/// (#1222), a token replaced by `values` in its own descriptions alone
+/// (TP12), and no `gid` of the pattern's repeated, its own among them.
+fn build_parts(
+    tx: &mut edit::Batch<'_>,
+    id: &ElementId,
+    created: &[ElementId],
+    values: &HashMap<&str, &str>,
+    languages: Option<&EditLanguages>,
+) -> Result<(), BatchError> {
+    let document = tx.document();
+    // Its texts in a language, which a use tags English where they are read
+    // so (#1307); its notes and other tags are values, kept as they are.
+    let in_language: HashSet<ElementId> = document
+        .get(id.as_str())
+        .map(super::tag_language::holders)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|holder| holder.id().clone())
+        .collect();
+    let none = HashMap::new();
+    let mut texts: Vec<(ElementId, MultiLangString)> = Vec::new();
+    let mut gidded: Vec<ElementId> = Vec::new();
+    for part in created {
+        let Some(held) = document.get(part.as_str()) else {
+            continue;
+        };
+        if held.gid().is_some() {
+            gidded.push(part.clone());
+        }
+        let own = held.kind() == SacmKind::Description
+            && held.parent().is_some_and(|parent| parent.id() == id);
+        let values = if own { values } else { &none };
+        if let Some(text) = held.content().and_then(|content| {
+            built_text(
+                document,
+                content,
+                languages,
+                values,
+                in_language.contains(part),
+            )
+        }) {
+            texts.push((part.clone(), text));
+        }
+    }
+    for part in gidded {
+        tx.apply(SetGid::remove(part))?;
+    }
+    for (part, content) in texts {
+        tx.apply(SetContent::new(part, content))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

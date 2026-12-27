@@ -718,8 +718,23 @@ pub(crate) fn packet(
 
 /// What the line of `relationship` in `view` is named in a problem: the
 /// identifiers of the nodes it joins, its upper one first, as "G1 – G2, G3".
-/// `None` for what is no line there.
+/// A challenge that points at a line (E5) names that line so, in brackets:
+/// "G5 – (G1 – G2)". `None` for what is no line there.
 fn line_identifier(view: &af_gsn::view::View, relationship: &str) -> Option<String> {
+    line_named(view, relationship, &mut Vec::new())
+}
+
+/// [`line_identifier`], `within` the lines being named: a file may have one
+/// point at another that points back.
+fn line_named<'v>(
+    view: &'v af_gsn::view::View,
+    relationship: &'v str,
+    within: &mut Vec<&'v str>,
+) -> Option<String> {
+    if within.contains(&relationship) {
+        return None;
+    }
+    within.push(relationship);
     let shown = |id: &str| {
         view.nodes
             .iter()
@@ -729,11 +744,27 @@ fn line_identifier(view: &af_gsn::view::View, relationship: &str) -> Option<Stri
     let mut lines = view
         .edges
         .iter()
-        .filter(|edge| edge.relationship == relationship && !edge.to_relationship)
+        .filter(|edge| edge.relationship == relationship)
         .peekable();
     let upper = shown(&lines.peek()?.from)?;
-    let lower: Vec<String> = lines.filter_map(|edge| shown(&edge.to)).collect();
+    let lower: Vec<String> = lines
+        .filter_map(|edge| {
+            if edge.to_relationship {
+                line_named(view, &edge.to, within).map(|line| format!("({line})"))
+            } else {
+                shown(&edge.to)
+            }
+        })
+        .collect();
+    within.pop();
     Some(format!("{upper} – {}", lower.join(", ")))
+}
+
+/// The line a use of `pattern` is refused for (AF-EDIT-145), as a problem
+/// names it; `None` when it is not refused for one.
+pub(crate) fn unbuilt_line(pattern: &sacm::model::Document, language: &str) -> Option<String> {
+    let line = af_gsn::commands::unbuilt_line(pattern, language)?;
+    line_identifier(&af_gsn::view::view(pattern, language), &line)
 }
 
 /// A problem of `af-problems`, with each element's identifier and kind when

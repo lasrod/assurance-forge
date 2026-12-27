@@ -82,6 +82,7 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
             if one_top
                 && stands_for_top(document, holder)
                 && each.is_abstract()
+                && is_goal(*each)
                 && is_unreached(document, *each)
             {
                 unlinked.push(holder.id().clone());
@@ -125,35 +126,43 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
 }
 
 /// Whether `element`, of a pattern package, is a top of it as a use reads a
-/// pattern's (W81): a `Claim` that no support or context line reaches, so
-/// that no relationship names it as its `source`, a premise's or a context's
-/// end, and no confidence argument's Claim, which one names as its
-/// `metaClaim` and a use builds instances of (#962). A use refuses a pattern
-/// whose top is not one Goal (AF-EDIT-098), so its copy has one.
+/// pattern's (W81): an element drawn as a node that no support or context
+/// line reaches, so that no relationship names it as its `source`, a
+/// premise's or a context's end, or as its `reasoning`, a Strategy's, and no
+/// confidence argument's Claim, which one names as its `metaClaim` and a use
+/// builds instances of (#962). A use refuses a pattern whose top is not one
+/// Goal (AF-EDIT-098), so its copy has one.
 fn is_unreached(document: &Document, element: SacmElement<'_>) -> bool {
+    matches!(
+        element.kind(),
+        SacmKind::Claim | SacmKind::ArgumentReasoning | SacmKind::ArtifactReference
+    ) && document.referrers(element.id()).iter().all(|referrer| {
+        !matches!(
+            referrer.end(),
+            ReferenceEnd::Source | ReferenceEnd::Reasoning | ReferenceEnd::MetaClaim
+        )
+    })
+}
+
+/// Whether `element` is drawn as a Goal (R2, R3): a `Claim`, no citation,
+/// declared asserted, `needsSupport` or not at all. An Assumption or a
+/// Justification is not one.
+fn is_goal(element: SacmElement<'_>) -> bool {
     element.kind() == SacmKind::Claim
-        && document.referrers(element.id()).iter().all(|referrer| {
-            !matches!(
-                referrer.end(),
-                ReferenceEnd::Source | ReferenceEnd::MetaClaim
-            )
-        })
+        && !element.is_citation()
+        && matches!(
+            element.assertion_declaration(),
+            None | Some(AssertionDeclaration::Asserted | AssertionDeclaration::NeedsSupport)
+        )
 }
 
 /// Whether `holder`, which names an element of a pattern package by
 /// `abstractForm`, is a Goal of the case that can stand for its top (TP10,
-/// W81): concrete, in no pattern package, and drawn as a Goal (R2, R3): a
-/// `Claim`, no citation, declared asserted, `needsSupport` or not at all,
-/// and no ACP's description (R17). An Assumption or a Justification is
-/// not one.
+/// W81): concrete, in no pattern package, and drawn as a Goal ([`is_goal`])
+/// and not as an ACP's description (R17).
 fn stands_for_top(document: &Document, holder: SacmElement<'_>) -> bool {
-    holder.kind() == SacmKind::Claim
+    is_goal(holder)
         && !holder.is_abstract()
-        && !holder.is_citation()
-        && matches!(
-            holder.assertion_declaration(),
-            None | Some(AssertionDeclaration::Asserted | AssertionDeclaration::NeedsSupport)
-        )
         && !crate::view::is_acp_description(document, holder)
         && af_terms::scope::pattern_package_of(document, holder).is_none()
 }
