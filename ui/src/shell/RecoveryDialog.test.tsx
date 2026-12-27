@@ -8,7 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { translate, type Language, type MessageKey } from '../i18n/messages';
-import { RecoveryDialog, type OfferedRecovery } from './RecoveryDialog';
+import { RecoveryDialog, UnreadCopyDialog, type OfferedRecovery } from './RecoveryDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,5 +83,31 @@ describe('the recovery question', () => {
   it('says so in Japanese', () => {
     shown(offered(true), 'ja');
     expect(text('recovery-intro')).toBe('別のセッションで 12:00 に残した、保存されていない変更です。');
+  });
+});
+
+describe('the question of a copy that cannot be read (#1783)', () => {
+  it('says why, and starts on keeping it', () => {
+    for (const language of ['en', 'ja'] as const) {
+      act(() =>
+        root.render(
+          <UnreadCopyDialog
+            name="brakes.sacm"
+            code="AF-RECOVER-002"
+            t={(key, values) => translate(language, key, values)}
+            onKeep={() => answers.push('keep')}
+            onDiscard={() => answers.push('discard')}
+          />,
+        ),
+      );
+      if (language === 'en') {
+        expect(document.body.textContent).toContain('Discard the copy of changes to brakes.sacm?');
+        expect(text('unread-copy')).toBe('It holds unsaved changes, but it cannot be read. It is not a copy this version of Assurance Forge reads; a later version may.');
+      } else expect(text('unread-copy')).toContain('読み取れません。');
+    }
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="unread-copy-keep"]'));
+    click('unread-copy-discard');
+    click('unread-copy-keep');
+    expect(answers).toEqual(['discard', 'keep']);
   });
 });

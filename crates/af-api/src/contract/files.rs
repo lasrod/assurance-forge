@@ -365,7 +365,8 @@ pub enum FoundRecovery {
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), SACM a strict read refuses
     /// (`AF-RECOVER-003`), larger than is read (`AF-RECOVER-005`, SD14), or
-    /// not a file that can be read at all (`AF-RECOVER-008`), each set aside;
+    /// not a file that can be read at all (`AF-RECOVER-008`), each set aside,
+    /// where Discard deletes one of the first three (#1783);
     /// not read now, held open by another program or its access refused for
     /// a moment (`AF-RECOVER-007`), left in place to be offered again (I5);
     /// `AF-RECOVER-001` when nothing is open.

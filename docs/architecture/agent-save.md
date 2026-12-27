@@ -106,6 +106,13 @@ are only in the recovery copy is an unsaved review.
   copy's Restore does, and the copy is the session's from then on where it
   is, written over by the next keep; Discard deletes
   that copy alone, with no confirmation, as the file's own Discard does.
+  A copy that this version cannot read (R7: AF-RECOVER-002, 003 or 005) is
+  asked about in the same row of questions, once it is set aside: Keep it,
+  where the focus starts and what Escape does, or Discard, which deletes that
+  copy alone, by what was read of it (#1783, decided by the maintainer on
+  27 December 2026; until then it was only said). The shell remembers the one
+  told last until it is answered, and its `discard_recovery` deletes that one;
+  a Discard that fails is said, and the copy stays.
   While one is offered nothing is kept over it and a close leaves it, as
   R5 says, and asked for again (a page loaded again) the same one is
   answered; one the core cannot read is set aside as unreadable, under the

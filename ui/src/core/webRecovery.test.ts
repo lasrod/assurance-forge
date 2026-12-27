@@ -652,6 +652,36 @@ describe('the browser recovery copies', () => {
     expect(await recovery.found('a.sacm')).toBeNull();
   });
 
+  it('discards a copy that cannot be read when asked, the one told last, and never otherwise (#1783)', async () => {
+    const { copies, aside, store } = memory();
+    copies.set('a.sacm', 'later, its own');
+    aside.push({ name: 'a.sacm', copy: 'later, beside', at: 3, earlier: true }, { name: 'a.sacm', copy: 'broken', at: 2, earlier: true });
+    const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store, () => 5);
+    const there = () => aside.map((each) => each.copy).sort();
+    expect(await recovery.found('a.sacm')).toMatchObject({ code: 'AF-RECOVER-002' });
+    // Kept: the next is asked for, and a Discard is of that one alone.
+    expect(await recovery.next?.()).toMatchObject({ code: 'AF-RECOVER-002' });
+    await recovery.discard();
+    await recovery.discard();
+    expect(there()).toEqual(['broken', 'later, its own']);
+    expect(await recovery.next?.()).toMatchObject({ code: 'AF-RECOVER-003' });
+    const { deleteAside } = store;
+    store.deleteAside = async () => Promise.reject(new Error('blocked'));
+    await expect(recovery.discard()).rejects.toThrow('blocked');
+    store.deleteAside = deleteAside;
+    await recovery.keep('a.sacm', 1);
+    await recovery.saved('a.sacm');
+    await recovery.giveUp();
+    await recovery.discard();
+    expect(there()).toEqual(['broken', 'later, its own']);
+    // The one a later version may read is told again at the next opening, and goes then.
+    expect(await recovery.found('a.sacm')).toBeNull();
+    expect(await recovery.next?.()).toMatchObject({ code: 'AF-RECOVER-002' });
+    await recovery.discard();
+    expect(there()).toEqual(['broken']);
+    expect(await recovery.next?.()).toBeNull();
+  });
+
   it('does not mark a copy found for a file that a later open overtook', async () => {
     const { copies, store } = memory();
     copies.set('a.sacm', 'ok crashed');

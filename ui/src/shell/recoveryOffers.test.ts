@@ -34,7 +34,7 @@ function shell(answers: FoundRecovery[]) {
 
 describe('the copies set aside beside the file, offered after its own (#1088)', () => {
   it('offers none where the shell keeps none (the browser)', async () => {
-    expect(await nextOffer({})).toEqual({ offered: null, unreadable: [] });
+    expect(await nextOffer({})).toEqual({ offered: null, refused: null, unreadable: [] });
   });
 
   it('offers the next, as set aside by an earlier session, one at a time', async () => {
@@ -44,17 +44,21 @@ describe('the copies set aside beside the file, offered after its own (#1088)', 
     expect(first.unreadable).toEqual([]);
     expect(asked).toHaveLength(1);
     expect((await nextOffer(recovery)).offered?.writtenAt).toBe(100);
-    expect(await nextOffer(recovery)).toEqual({ offered: null, unreadable: [] });
+    expect(await nextOffer(recovery)).toEqual({ offered: null, refused: null, unreadable: [] });
   });
 
-  it('passes one that cannot be read, said, to the next', async () => {
+  it('stops at each that this version cannot read, to be asked about, and passes one not read now, said (#1783)', async () => {
     const { recovery } = shell([
+      { result: 'unreadable', code: 'AF-RECOVER-007' },
       { result: 'unreadable', code: 'AF-RECOVER-002' },
       { result: 'unreadable', code: 'AF-RECOVER-005' },
+      { result: 'unreadable', code: 'AF-RECOVER-008' },
       found(100),
     ]);
+    expect(await nextOffer(recovery)).toEqual({ offered: null, refused: 'AF-RECOVER-002', unreadable: ['AF-RECOVER-007'] });
+    expect(await nextOffer(recovery)).toEqual({ offered: null, refused: 'AF-RECOVER-005', unreadable: [] });
     const next = await nextOffer(recovery);
-    expect(next.unreadable).toEqual(['AF-RECOVER-002', 'AF-RECOVER-005']);
+    expect(next).toMatchObject({ refused: null, unreadable: ['AF-RECOVER-008'] });
     expect(next.offered?.writtenAt).toBe(100);
   });
 });

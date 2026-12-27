@@ -182,8 +182,9 @@ export interface Recovery {
   /**
    * The copy kept for the file just opened as `name`: one to offer, until it
    * is restored or discarded, or one that cannot be read and was set aside,
-   * said once. Null when there is none. While one is offered, no copy is
-   * written over it, and closing the file leaves it.
+   * said once, which `discard` deletes until `next` is asked (#1783). Null
+   * when there is none. While one is offered, no copy is written over it,
+   * and closing the file leaves it.
    */
   found(name: string): Promise<FoundRecovery | null>;
   /** Restores the copy found, as one command Edit ▸ Undo takes back. */

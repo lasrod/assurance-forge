@@ -669,6 +669,46 @@ describe('a recovery copy discarded', () => {
   }
 });
 
+describe('a recovery copy this version cannot read (#1783)', () => {
+  const opens = async (code: string) => {
+    copy = { result: 'unreadable', code };
+    discard.mockClear();
+    await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+    await settle();
+  };
+
+  it('is asked about, and discarded only when that is chosen', async () => {
+    await opens('AF-RECOVER-002');
+    expect(doc.unreadCopy).toBe('AF-RECOVER-002');
+    expect(doc.state.kind).toBe('result');
+    await act(async () => doc.discardRecovery());
+    await settle();
+    expect(discard).toHaveBeenCalledOnce();
+    expect(doc.unreadCopy).toBeNull();
+    expect(doc.state).toEqual({ kind: 'recoveryDiscarded' });
+  });
+
+  it('is kept, and said to be set aside, when it is not', async () => {
+    await opens('AF-RECOVER-003');
+    await act(async () => doc.keepUnreadCopy());
+    await settle();
+    expect(discard).not.toHaveBeenCalled();
+    expect(doc.unreadCopy).toBeNull();
+    expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-RECOVER-003'] });
+  });
+
+  it('is not asked about where it may be read later, nor once the file is closed', async () => {
+    await opens('AF-RECOVER-007');
+    expect(doc.unreadCopy).toBeNull();
+    expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-RECOVER-007'] });
+    await opens('AF-RECOVER-005');
+    expect(doc.unreadCopy).toBe('AF-RECOVER-005');
+    await act(async () => doc.closeFile());
+    await settle();
+    expect(doc.unreadCopy).toBeNull();
+  });
+});
+
 it('the reviews kept that the browser does not answer of are said, and none is asked about (#1821)', async () => {
   waiting.mockRejectedValueOnce(new Error('unknown'));
   copy = null;

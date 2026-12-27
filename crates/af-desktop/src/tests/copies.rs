@@ -1587,3 +1587,96 @@ fn issue_1828_an_own_copy_not_read_goes_once_it_can_be() {
     assert!(!folder.exists());
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+/// #1783: a copy that this version cannot read, the file's own or one beside
+/// it, is told and set aside, and goes when the user discards it and not
+/// before: the one told last, and no other.
+#[test]
+fn issue_1783_a_copy_not_read_goes_only_when_it_is_discarded() {
+    let (directory, file) = scratch("recovery-unread-discard");
+    let folder = directory.join("case.sacm.xmi.af");
+    let later = |version: u32| {
+        format!("{{\"format\":\"assurance-forge-recovery\",\"version\":{version}}}").into_bytes()
+    };
+    set_aside_after(&file, 1, 100);
+    assert!(recovery::keep_new(&file, &later(98), 0).is_ok());
+    assert!(recovery::keep_new(&file, &later(99), 200).is_ok());
+    let unread = |desktop: &mut Desktop, first: bool| {
+        let said = if first {
+            desktop.recovery_found()
+        } else {
+            desktop.recovery_next()
+        };
+        assert!(
+            matches!(said, Some(FoundRecovery::Unreadable { ref code }) if code == "AF-RECOVER-002"),
+            "{said:?}"
+        );
+    };
+    let holds = |copy: &[u8]| all_in(&folder).values().any(|there| there == copy);
+
+    let mut desktop = opened(&file);
+    unread(&mut desktop, true);
+    // Kept, and the next asked for: a Discard then is of that one.
+    unread(&mut desktop, false);
+    assert!(desktop.discard_recovery().is_ok());
+    assert!(holds(&later(98)) && !holds(&later(99)));
+    assert!(desktop.discard_recovery().is_ok());
+    assert_eq!(all_in(&folder).len(), 2, "one Discard, one copy");
+    // Answered, none of them is discarded with the one offered after them.
+    assert!(matches!(
+        desktop.recovery_next(),
+        Some(FoundRecovery::Found { .. })
+    ));
+    assert!(desktop.discard_recovery().is_ok());
+    assert_eq!(all_in(&folder).len(), 1);
+    assert!(holds(&later(98)));
+    // Nor by a keep, a save or a close.
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    assert!(matches!(
+        save(&mut desktop, &file),
+        SaveResult::Saved { .. }
+    ));
+    desktop.close();
+    assert!(holds(&later(98)));
+
+    // The file's own, discarded at once; one larger than is read, too.
+    assert!(recovery::keep_new(&file, &later(97), 0).is_ok());
+    let mut desktop = opened(&file);
+    unread(&mut desktop, true);
+    assert!(desktop.discard_recovery().is_ok());
+    assert!(!holds(&later(97)) && holds(&later(98)));
+    desktop.close();
+    assert!(recovery::keep_new(&file, b"{}", 0).is_ok());
+    let large = std::fs::OpenOptions::new()
+        .write(true)
+        .open(folder.join("recovery.json"))
+        .and_then(|copy| copy.set_len(af_api::RECOVERY_BYTES_MAX + 1));
+    assert!(large.is_ok());
+    let mut desktop = opened(&file);
+    assert!(
+        matches!(desktop.recovery_found(), Some(FoundRecovery::Unreadable { code }) if code == "AF-RECOVER-005")
+    );
+    assert!(desktop.discard_recovery().is_ok());
+    assert_eq!(all_in(&folder).len(), 1);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1783: one that could not be deleted is said, by the answer to Discard,
+/// and goes with a later keep.
+#[cfg(windows)]
+#[test]
+fn issue_1783_a_copy_not_read_whose_discard_fails_says_so() {
+    let (directory, file) = scratch("recovery-unread-discard-fails");
+    let folder = directory.join("case.sacm.xmi.af");
+    assert!(recovery::keep_new(&file, b"no copy", 0).is_ok());
+    let mut desktop = opened(&file);
+    assert!(desktop.recovery_found().is_some());
+    let name = all_in(&folder).into_keys().next().unwrap_or_default();
+    let held = held_from_removal(&folder.join(name));
+    assert!(desktop.discard_recovery().is_err());
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    assert!(!folder.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}

@@ -37,7 +37,7 @@ import { DROPPED, withLanes, type Laned } from '../core/lanes';
 import { reportSent } from '../testHook';
 import { fileShown } from '../properties/keptDraft';
 import type { OfferedRecovery } from '../shell/RecoveryDialog';
-import { keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN, REPORT_NOT_READ } from '../shell/recoveryOffers';
+import { asksToDiscard, keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN, REPORT_NOT_READ } from '../shell/recoveryOffers';
 import { newerDiagram } from '../review/freshness';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { besideEdit } from '../shell/statusUndo';
@@ -154,6 +154,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // plan), found when the file opened: offered until opened or discarded,
   // after the recovery copy, and not once that is restored.
   /** When the review kept from a Save that is asked about was saved; null for none. */
+  // The code of a copy that cannot be read, asked about: to keep or to discard (#1783).
+  const [unreadCopy, setUnreadCopy] = useState<string | null>(null);
   const [reportsWaiting, setReportsWaiting] = useState<KeptReview[]>([]);
 
   // A file given before the core is ready waits for it.
@@ -259,6 +261,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setOpening(null);
     setHistory(null);
     setRecovery(null);
+    setUnreadCopy(null);
     setReportsWaiting([]);
   }, [setOutline, notAhead]);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
@@ -331,16 +334,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Offers the desktop's next copy set aside beside the file (#1088), once
    * the one before it is answered or there was none, unless a later request
-   * has started. One that cannot be read is said, as the file's own is (R7),
+   * has started. One this version cannot read is asked about, to keep or to
+   * discard (#1783). One not read now is said, as the file's own is (R7),
    * with the file's own when that could not be read either (`said`): every
    * one, not the last alone (#1106).
    */
   const offerNext = useCallback((on: Core, request: number, said: readonly string[] = []) => {
     nextOffer(on.recovery).then(
-      ({ offered, unreadable }) => {
+      ({ offered, refused, unreadable }) => {
         if (request !== latest.current) return;
         if (unreadable.length > 0) setState({ kind: 'recoverySetAside', codes: [...said, ...unreadable] });
         if (offered) setRecovery(offered);
+        if (refused !== null) setUnreadCopy(refused);
       },
       () => undefined,
     );
@@ -402,14 +407,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
         // What could not be read, each said: a copy, a review kept (#1821).
-        const unread = [...(found?.result === 'unreadable' ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
+        const asks = found?.result === 'unreadable' && asksToDiscard(found.code);
+        const unread = [...(found?.result === 'unreadable' && !asks ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
         if (found?.result === 'found') setRecovery(offeredOf(found, false));
+        if (asks) setUnreadCopy(found.code);
         if (unread.length > 0) setState({ kind: 'recoverySetAside', codes: unread });
         setReportsWaiting(waiting === 'notRead' || waiting === null ? [] : waiting);
         refreshRecent(on);
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
-        if (isOpen && found?.result !== 'found') offerNext(on, request, unread);
+        if (isOpen && found?.result !== 'found' && !asks) offerNext(on, request, unread);
       } catch (error) {
         // The Japanese faces a case needs, not fetched, are said as such (#1124).
         unreadable(request, error);
@@ -1590,10 +1597,19 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [edit, offerNext],
   );
-  /** Discards the copy offered: the only way one is deleted. */
+  /** Keeps the copy asked about that cannot be read, set aside, and says so (R7). */
+  const keepUnreadCopy = useCallback(() => {
+    const on = coreRef.current;
+    setUnreadCopy(null);
+    if (!on || unreadCopy === null) return;
+    setState({ kind: 'recoverySetAside', codes: [unreadCopy] });
+    offerNext(on, latest.current, [unreadCopy]);
+  }, [offerNext, unreadCopy]);
+  /** Discards the copy offered, or the one asked about that cannot be read: the only way one is deleted. */
   const discardRecovery = useCallback(() => {
     const on = coreRef.current;
     setRecovery(null);
+    setUnreadCopy(null);
     if (!on) return;
     const request = latest.current;
     void on.recovery.discard().then(
@@ -2032,6 +2048,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     restoreRecovery,
     discardRecovery,
     reportsWaiting,
+    unreadCopy,
+    keepUnreadCopy,
     openWaitingReport,
     discardWaitingReport,
   };

@@ -220,6 +220,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // The copy found for the file just opened, while it is to be decided on.
   // `aside`, where it is when it is one set aside by an earlier session.
   let found: { name: string; copy: string; aside?: { key: IDBValidKey; said: FoundRecovery } } | null = null;
+  // The copy told last as one that cannot be read, where it is set aside,
+  // until another is asked for: Discard deletes it (#1783).
+  let refused: { key: IDBValidKey; copy: string } | null = null;
   // The copy of the file open could not be read (#1747) or set aside: said,
   // and none set aside is offered over it.
   let unread = false;
@@ -383,6 +386,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   /** Looks for the copy of the file `name` just opened. */
   const find = async (name: string): Promise<FoundRecovery | null> => {
     found = null;
+    refused = null;
     // The file is the session's once the look is done: a copy found by a
     // look still on its way is not given up unseen.
     current = null;
@@ -434,6 +438,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       if (mine !== session) return key === null ? null : said;
       if (key !== null) {
         passOver(key);
+        refused = { key, copy };
         return said;
       }
       // Another is there by then, another tab's: that one is looked at.
@@ -488,6 +493,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       return result;
     },
     discard: async () => {
+      if (refused) {
+        const { key, copy } = refused;
+        refused = null;
+        await queue(() => store.deleteAside(key, copy));
+        return;
+      }
       if (!found) return;
       const { name, copy, aside } = found;
       found = null;
@@ -501,6 +512,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     },
     next: async () => {
       if (found) return found.aside?.said ?? null;
+      refused = null;
       if (placeless || current === null || unread || passed === 'all') return null;
       const name = current;
       const mine = session;
@@ -532,7 +544,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
           if (said.code !== UNKNOWN) await queue(() => store.passOver(next.key)).catch(() => undefined);
           if (mine !== session) return null;
           // One a version before 0.8.0 set aside was said then (#1783).
-          if (!next.unmarked) return said;
+          if (next.unmarked) continue;
+          refused = { key: next.key, copy: next.copy };
+          return said;
         }
         return null;
       });
@@ -560,6 +574,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     giveUp: async () => {
       placeless = false;
       found = null;
+      refused = null;
       unread = false;
       other = 'none';
       current = null;

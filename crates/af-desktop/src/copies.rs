@@ -130,6 +130,7 @@ impl Desktop {
         self.found_said = None;
         self.found_unread = false;
         self.found_at = None;
+        self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
         self.other_unsaid = false;
@@ -175,26 +176,29 @@ impl Desktop {
                 FoundRecovery::Unreadable {
                     code: af_api::RECOVER_NOT_READABLE.to_owned(),
                 },
-                Vec::new(),
+                None,
             ),
             recovery::Reading::Read(Capped::Bytes(bytes)) => {
-                (self.core.read_recovery(&bytes), bytes)
+                (self.core.read_recovery(&bytes), Some(bytes))
             }
             // Set aside unread, as the core refuses a copy that large.
             recovery::Reading::Read(Capped::TooLarge(_)) => (
                 FoundRecovery::Unreadable {
                     code: af_api::RECOVER_TOO_LARGE.to_owned(),
                 },
-                Vec::new(),
+                None,
             ),
         };
+        let content = bytes.as_deref().map(digest);
         match said {
-            FoundRecovery::Found { .. } => self.found = Some(bytes),
+            FoundRecovery::Found { .. } => self.found = bytes,
             FoundRecovery::Unreadable { .. } => {
                 // A copy that could not be set aside stays where it is, and
                 // that is said: held as one not read, so that nothing is
                 // written over it (#1748).
-                if recovery::set_aside(&path, recent::now()).is_none() {
+                self.unread =
+                    recovery::set_aside(&path, recent::now()).map(|aside| (aside, content));
+                if self.unread.is_none() {
                     self.found = Some(Vec::new());
                     self.found_unread = true;
                     self.found_said = Some(FoundRecovery::Unreadable {
@@ -220,6 +224,7 @@ impl Desktop {
         self.found_said = None;
         self.found_unread = false;
         self.found_at = None;
+        self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
         self.other_unsaid = false;
@@ -293,9 +298,10 @@ impl Desktop {
         result
     }
 
-    /// Discards the recovery copy found on open: the only way one is deleted.
-    /// Not one held as found unread (#1116): nothing of it was shown to be
-    /// discarded.
+    /// Discards the recovery copy found on open, or the one told last as one
+    /// the core cannot read (decided by the maintainer on 27 December 2026,
+    /// #1783): the only way one is deleted. Not one held as found unread
+    /// (#1116), which a later read may give.
     ///
     /// # Errors
     ///
@@ -303,6 +309,12 @@ impl Desktop {
     /// again in a later run (#1783). It is answered all the same, and each
     /// keep tries to delete it again (#1795).
     pub fn discard_recovery(&mut self) -> std::io::Result<()> {
+        match self.unread.take() {
+            Some((copy, Some(content))) => return self.removed(&copy, content),
+            // Known by its name alone, which is new for each set aside.
+            Some((copy, None)) => return recovery::remove_copy(&copy),
+            None => {}
+        }
         if self.found_unread {
             return Ok(());
         }
@@ -337,6 +349,7 @@ impl Desktop {
     /// left to be offered when the file is next opened; only one gone since
     /// the file opened is passed unsaid (#1106).
     pub fn recovery_next(&mut self) -> Option<FoundRecovery> {
+        self.unread = None;
         if self.found.is_some() {
             return if self.found_at.is_some() {
                 self.found_said.clone()
@@ -350,6 +363,7 @@ impl Desktop {
         let path = self.file.as_ref()?.path.clone();
         while !self.earlier.is_empty() {
             let aside = self.earlier.remove(0);
+            let mut content = None;
             let said = match recovery::read_earlier(&aside) {
                 // Gone since the file opened: nothing to offer.
                 recovery::Reading::Gone => continue,
@@ -368,6 +382,7 @@ impl Desktop {
                         self.found_said = Some(said.clone());
                         return Some(said);
                     }
+                    content = Some(digest(&bytes));
                     said
                 }
                 recovery::Reading::Read(Capped::TooLarge(_)) => FoundRecovery::Unreadable {
@@ -381,13 +396,13 @@ impl Desktop {
             // One that cannot be moved stays where it is, which is said, and
             // said again when the file is next opened (#1748).
             let moved = recovery::set_aside_unreadable(&path, &aside, recent::now());
-            return Some(if moved.is_some() {
-                said
-            } else {
-                FoundRecovery::Unreadable {
+            let Some(moved) = moved else {
+                return Some(FoundRecovery::Unreadable {
                     code: af_api::RECOVER_NOT_READ.to_owned(),
-                }
-            });
+                });
+            };
+            self.unread = Some((moved, content));
+            return Some(said);
         }
         None
     }

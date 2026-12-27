@@ -240,6 +240,10 @@ pub struct Desktop {
     /// an earlier session (#1062), offered after the file's own (#1088);
     /// `None` for the file's own copy.
     found_at: Option<PathBuf>,
+    /// The copy told last as one the core cannot read, where it was set
+    /// aside, and a hash of what it holds (`None`: larger than is read), until
+    /// the page asks on: Discard deletes it (#1783).
+    unread: Option<(PathBuf, Option<u64>)>,
     /// The copies set aside beside the file by earlier sessions, newest
     /// first, still to be offered once the copy found is answered (#1088).
     earlier: Vec<PathBuf>,
@@ -348,6 +352,7 @@ impl Desktop {
             found_said: None,
             found_unread: false,
             found_at: None,
+            unread: None,
             earlier: Vec::new(),
             earlier_of: None,
             other_unsaid: false,

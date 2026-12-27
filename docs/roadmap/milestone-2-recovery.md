@@ -22,7 +22,7 @@ It is the third step of milestone 2 (Edit) in the
 The C++ application had no recovery copy: it saved the file itself after
 every command. It is not a model here. Its lessons are the ones taken: a copy
 records which file and which content of it it was made from, and a copy that
-cannot be read is reported, never deleted.
+cannot be read is reported, and deleted only when the user chooses it (R7).
 
 ### Done when
 
@@ -55,7 +55,7 @@ working folder (drafts, review state).
 | R4 | The desktop keeps the copy in the working folder beside the file (Phase 0): `<file name>.af/recovery.json`, made with the first copy and removed when it is empty again. The browser keeps it in the page's IndexedDB, by the file's name, as it keeps recent files, in a database of its own | The working folder is where Phase 0 put working state. A folder that is removed when empty leaves nothing beside the file after ordinary use. The page knows a file only by its name |
 | R5 | Opening a file that has a copy asks first: Restore or Discard, saying when the copy was made. Restore is one undoable command (`Restore`); Escape restores. Discard removes the copy. While the question is open, no copy is written over the one found, and closing the file leaves it | Restore loses nothing, since undo takes it back: it is the safe answer. Discard is the only way a copy found is deleted |
 | R6 | When the file holds something other than the copy's base (another program saved it, or in the browser another file has the name), the question says so. Restoring then takes the copy all the same, and the desktop's File ▸ Save becomes Save As… until the case is saved. The copy's base stays the base of later copies until a save, so the warning holds after another crash. A copy that holds what the file holds restores nothing, and goes | The changes are the user's to take, but File ▸ Save must not write them over a newer file without asking (S5) |
-| R7 | A copy that cannot be read (not an envelope, a format this version does not know, or XMI a strict read refuses) is set aside, never offered and never deleted: renamed to `recovery.unreadable-<time>.json` on the desktop, kept under another key in the browser. The status says so, once; one that is no copy this version reads (AF-RECOVER-002) is, in the browser, asked of again and said at each opening, for a later version to offer. One that cannot be set aside stays where it is, and nothing writes over it or removes it while its file is open | A copy is the user's work. A copy of a newer format may be read by the version that made it |
+| R7 | A copy that cannot be read (not an envelope, a format this version does not know, or XMI a strict read refuses) is set aside and never restored: renamed to `recovery.unreadable-<time>.json` on the desktop, kept under another key in the browser. The status says so, once, and the user is asked whether to keep it or discard it: keeping is where the question starts and what Escape does, and only Discard deletes it, that copy alone (#1783, decided by the maintainer on 27 December 2026; until then the user had to delete it by hand). Not asked of what is no file that can be read at all (AF-RECOVER-008), or not read just now (AF-RECOVER-007); one that is no copy this version reads (AF-RECOVER-002) is, in the browser, asked about and said at each opening, for a later version to offer. One that cannot be set aside stays where it is, and nothing writes over it or removes it while its file is open | A copy is the user's work. A copy of a newer format may be read by the version that made it |
 | R8 | A copy that cannot be written (the folder is read-only, the browser's storage is full or blocked) is said once in the status; editing and saving go on. A copy is the checked write: about 8 ms for the largest sample in a native release build, once after each pause | The copy is a safety net, not a condition of editing |
 
 ## Known limits
@@ -69,7 +69,7 @@ working folder (drafts, review state).
   offers it, and Discard removes it.
 - In the browser, Save downloads the case and removes the copy (S7): the page
   cannot tell whether the download was kept.
-- Copies set aside (R7) stay until the user deletes them.
+- A copy set aside (R7) and kept is asked about once, except in the browser one that a later version may read: after that it stays until the user deletes it by hand.
 
 ## Codes
 

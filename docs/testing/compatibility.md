@@ -17,7 +17,7 @@ wrong, with the test that holds each (#1497).
 | | A later version | Refused with its version (AF-REPORT-002), and not changed | `reports.rs` of af-review |
 | | One with a field we do not know | Refused, naming it (AF-REPORT-004), so that a save cannot drop it | the same |
 | **A recovery copy** | This version or an earlier | Offered and restored | `kept.rs`; `recovery.rs` |
-| | A later version, or a damaged one | Set aside beside the file and said once, never deleted | `copies.rs` of af-desktop |
+| | A later version, or a damaged one | Set aside beside the file and said once; deleted only when the user discards it | `copies.rs` of af-desktop |
 
 Nothing is converted in place. An older file changes only when it is saved, and
 a refused one never does.

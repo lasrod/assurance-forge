@@ -78,9 +78,18 @@ function copiesSaid(codes: readonly string[], t: T): string | null {
   return aside ?? kept;
 }
 
-/** The next copy to offer, and the codes of those passed as unreadable on the way, each said (R7). */
+/**
+ * Whether the user is asked about a copy the shell refused with `code`, to
+ * keep or to discard (decided by the maintainer on 27 December 2026, #1783):
+ * one this version cannot read, set aside; not one not read just now, nor
+ * what is no copy at all, a folder under its name say.
+ */
+export const asksToDiscard = (code: string): boolean => /^AF-RECOVER-00[235]$/.test(code);
+
+/** The next copy to offer, or the code of one to ask about discarding, and the codes of those passed on the way, each said (R7). */
 export interface NextOffer {
   offered: OfferedRecovery | null;
+  refused: string | null;
   unreadable: string[];
 }
 
@@ -88,18 +97,20 @@ export interface NextOffer {
  * The next copy set aside of the file to offer, asked of the shell once the
  * copy before it is answered or there was none: none
  * while a copy is undecided, nor once one is restored. One that cannot be
- * read is said by its code and the next is asked for after it: one not read
+ * read is asked about first (`asksToDiscard`), or said by its code and the
+ * next asked for after it: one not read
  * now (AF-RECOVER-007) is left in place, to be offered again at the next
  * open; one that can never be read (AF-RECOVER-008) is set aside.
  */
 export async function nextOffer(recovery: Pick<Recovery, 'next'>): Promise<NextOffer> {
   const unreadable: string[] = [];
-  if (!recovery.next) return { offered: null, unreadable };
+  if (!recovery.next) return { offered: null, refused: null, unreadable };
   // Each answer is a copy fewer: the shell sets each aside or offers it.
   for (;;) {
     const said = await recovery.next();
-    if (said === null) return { offered: null, unreadable };
-    if (said.result === 'found') return { offered: offeredOf(said, true), unreadable };
+    if (said === null) return { offered: null, refused: null, unreadable };
+    if (said.result === 'found') return { offered: offeredOf(said, true), refused: null, unreadable };
+    if (asksToDiscard(said.code)) return { offered: null, refused: said.code, unreadable };
     unreadable.push(said.code);
   }
 }
