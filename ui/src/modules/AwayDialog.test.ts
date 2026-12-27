@@ -170,6 +170,21 @@ describe('the elements the table shows', () => {
   });
 });
 
+describe('an element two modules of a contract publish (#1771)', () => {
+  it('has a row for each, apart, naming the module it is chosen in', () => {
+    const [braking, ...rest] = choices.modules;
+    const modules = awayModules({ ...choices, modules: [braking!, { ...braking!, id: 's', identifier: 'System' }, ...rest] }, 'goal');
+    const rows = awayModuleRows(modules, ALL_MODULES);
+    expect(rows.map((row) => [row.id, row.element.id, row.module.id])).toEqual([
+      ['bg', 'bg', 'b'],
+      ['bg2', 'bg2', 'b'],
+      ['bg s', 'bg', 's'],
+      ['bg2 s', 'bg2', 's'],
+      ['cg', 'cg', 'c'],
+    ]);
+  });
+});
+
 describe('how an away element is joined (§1:4.3.8)', () => {
   it('is its kind’s join for an assumption, justification or context, and not chosen', () => {
     expect(awayJoin(choice('assumption', null, null))).toEqual({ asContext: true, choosable: false });

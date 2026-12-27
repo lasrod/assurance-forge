@@ -73,7 +73,7 @@ export function RecoveryDialog({
       }}
       actions={() => (
         <>
-          <Button variant="danger" data-testid="recovery-discard" onClick={once(onDiscard)}>
+          <Button variant="danger" data-testid="recovery-discard" {...once(onDiscard)}>
             {t('discard')}
           </Button>
           {/* A destructive confirmation starts on the safe choice (DATUM's component contract, Overlays; #1059): DATUM's alert dialog starts on its first action that is not danger. */}
@@ -149,7 +149,7 @@ export function UnreadCopyDialog({
       }}
       actions={() => (
         <>
-          <Button variant="danger" data-testid="unread-copy-discard" onClick={once(onDiscard)}>
+          <Button variant="danger" data-testid="unread-copy-discard" {...once(onDiscard)}>
             {t('discard')}
           </Button>
           <Button variant="primary" data-testid="unread-copy-keep" onClick={onKeep}>

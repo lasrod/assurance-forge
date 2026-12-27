@@ -16,6 +16,7 @@ let root: Root;
 let place: HTMLElement;
 const onOpen = vi.fn<(id: string) => void>();
 const onDiscard = vi.fn<(id: string) => void>();
+const onLater = vi.fn<() => void>();
 
 beforeEach(() => {
   place = document.body.appendChild(document.createElement('div'));
@@ -38,6 +39,7 @@ const show = (kept: typeof all, language: 'en' | 'ja' = 'en', failed = 0) =>
         t={(key, values) => translate(language, key, values)}
         onOpen={onOpen}
         onDiscard={onDiscard}
+        onLater={onLater}
       />,
     ),
   );
@@ -96,6 +98,21 @@ describe('the question of the reviews kept from Save', () => {
     expect(radios()).toEqual([]);
   });
 
+  it.each([
+    ['one', all.slice(0, 1), 'Discard'],
+    ['several', all, 'Discard chosen'],
+  ])('answers Not now, by its button and by Escape, for %s', async (_, kept, discard) => {
+    await show(kept);
+    const buttons = [...document.querySelectorAll('[role="alertdialog"] button')].map((each) => each.textContent);
+    expect(buttons).toEqual([discard, 'Not now', 'Open it']);
+    await press('report-waiting-later');
+    expect(onLater).toHaveBeenCalledTimes(1);
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(onLater).toHaveBeenCalledTimes(2);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
+
   it('keeps the one chosen until it is gone, and says beside the buttons that it could not be discarded', async () => {
     await show(all);
     await act(async () => radios()[1]!.click());
@@ -136,10 +153,31 @@ describe('the question of the reviews kept from Save', () => {
     clock.mockRestore();
   });
 
+  it('takes no second press of a Discard for Not now either, and waits for no other answer after it', async () => {
+    let now = 50_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const click = (id: string, count = 1) => act(async () => void by(id)!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: count })));
+    await show(all);
+    now += SETTLES;
+    await click('report-waiting-discard');
+    await show(all.slice(1));
+    now += SETTLES - 1;
+    await click('report-waiting-later');
+    await click('report-waiting-later', 2);
+    expect(onLater).not.toHaveBeenCalled();
+    // The keyboard's press has no count, and waits for nothing.
+    await press('report-waiting-later');
+    now += 1;
+    await click('report-waiting-later');
+    expect(onLater).toHaveBeenCalledTimes(2);
+    clock.mockRestore();
+  });
+
   it('asks in Japanese', async () => {
     await show(all, 'ja');
     expect(by('report-waiting')?.textContent).toContain('ダウンロードされていない可能性があります');
     expect(by('report-waiting-discard')?.textContent).toBe('選択したものを破棄');
+    expect(by('report-waiting-later')?.textContent).toBe('今はしない');
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('case.sacm のレビューのどれかを開きますか？');
   });
 });

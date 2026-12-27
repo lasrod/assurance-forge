@@ -31,7 +31,7 @@ use crate::interfaces::{Interfaced, emptied_interfaces, interface_citations, pac
 use crate::view::{
     EdgeKind, Node, NodeKind, View, goals_in, is_contract_module, marked_public, referenced_goals,
 };
-use crate::wellformed::within;
+use crate::wellformed::{through_interface, within};
 
 /// The modules the element `id` may be public in, by the SACM ids of their
 /// argument packages: its own, then each module of modules around it, from
@@ -508,23 +508,29 @@ impl PublicPlan {
         if narrowings.is_empty() {
             return narrowings;
         }
-        // An element already public, or held in a module an interface already
-        // narrows, is reported or not as before: only what an interface made
-        // newly narrows is named.
+        // Only what an interface made newly narrows is named: what the
+        // module citing it could cite before, and then no longer (AF-GSN-016).
         let interfaced = Interfaced::of(document);
+        let after = self.published(&interfaced);
         for node in &view.nodes {
-            let Some(cited) = node.away.as_ref().map(|away| away.cites.as_str()) else {
+            let Some(away) = node.away.as_ref().filter(|away| away.file.is_none()) else {
                 continue;
             };
-            if self.publications.iter().any(|each| each.id == *cited)
-                || interfaced.holds(document, cited)
+            let (cited, from) = (away.cites.as_str(), node.module.as_deref());
+            // Through an interface it is published; and what one publishes
+            // is a contract's to cite as before (CA6).
+            if through_interface(document, away)
+                || (node.contract.is_some() && interfaced.is_public(document, cited))
+                || interfaced.withholds(document, cited, from).is_some()
             {
                 continue;
             }
-            let around = public_modules(document, cited);
+            let Some(module) = after.withholds(document, cited, from) else {
+                continue;
+            };
             if let Some(narrowing) = narrowings
                 .iter_mut()
-                .find(|narrowing| around.iter().any(|each| *each == *narrowing.package))
+                .find(|narrowing| narrowing.package == module)
             {
                 narrowing.affected.push(node.id.clone());
             }
@@ -534,9 +540,9 @@ impl PublicPlan {
             let Some(named) = node.reference.as_ref().map(|names| names.names.as_str()) else {
                 continue;
             };
-            let at = *changes
-                .entry(named)
-                .or_insert_with(|| self.changes_goals(document, view, &narrowings, named));
+            let at = *changes.entry(named).or_insert_with(|| {
+                self.changes_goals(document, view, (&interfaced, &after), &narrowings, named)
+            });
             if let Some(at) = at {
                 narrowings[at].references.push(node.id.clone());
             }
@@ -544,13 +550,54 @@ impl PublicPlan {
         narrowings
     }
 
+    /// The away elements that then cite what is not public, and did not
+    /// before (AF-GSN-016), in the view's order, where it stops publishing:
+    /// each cites the element itself, which refuses nothing (MX13). What a
+    /// contract module cites, AF-GSN-024 says, and is not counted.
+    pub fn unpublishes(&self, document: &Document, view: &View) -> Vec<String> {
+        if self.removed.is_empty() {
+            return Vec::new();
+        }
+        let before = Interfaced::of(document);
+        let mut gone = self.removed.clone();
+        gone.extend(self.emptied(document));
+        let after = Interfaced::without(document, &gone);
+        view.nodes
+            .iter()
+            .filter(|node| {
+                node.contract.is_none()
+                    && node.away.as_ref().is_some_and(|away| {
+                        let from = node.module.as_deref();
+                        away.file.is_none()
+                            && !through_interface(document, away)
+                            && before.withholds(document, &away.cites, from).is_none()
+                            && after.withholds(document, &away.cites, from).is_some()
+                    })
+            })
+            .map(|node| node.id.clone())
+            .collect()
+    }
+
+    /// What the interfaces publish once it is made.
+    fn published(&self, before: &Interfaced) -> Interfaced {
+        let mut after = before.clone();
+        for each in &self.publications {
+            for (package, _) in &self.modules[each.from..] {
+                after.publish(each.id.as_str(), package.as_str());
+            }
+        }
+        after
+    }
+
     /// V16: which of `narrowings`, the innermost that holds it or else the
     /// innermost it holds, changes the goals that a module reference naming
-    /// `module` stands for, or `None` when they stay as they are.
+    /// `module` stands for, or `None` when they stay as they are; given what
+    /// the interfaces publish before and after.
     fn changes_goals(
         &self,
         document: &Document,
         view: &View,
+        (interfaced, after): (&Interfaced, &Interfaced),
         narrowings: &[Narrowing],
         module: &str,
     ) -> Option<usize> {
@@ -562,11 +609,11 @@ impl PublicPlan {
             narrowing.package == module || within(document, module, &narrowing.package)
         });
         // A module that holds the one narrowed: covered by an interface
-        // around it, it stands for what is public in it, at any depth. Not
+        // around it, it stands for what a module around it publishes. Not
         // covered, for its top goals, which no interface in it changes.
         let at = around.or_else(|| {
             let holds = |narrowing: &Narrowing| within(document, &narrowing.package, module);
-            Interfaced::of(document)
+            interfaced
                 .covers(document, module)
                 .then(|| narrowings.iter().position(holds))
                 .flatten()
@@ -576,7 +623,7 @@ impl PublicPlan {
             return None;
         }
         let place = self.modules.iter().position(|(each, _)| *each == *module);
-        let after: Vec<&str> = goals_in(document, view, module)
+        let goals: Vec<&str> = goals_in(document, view, module)
             .into_iter()
             .filter(|goal| {
                 if itself {
@@ -585,12 +632,12 @@ impl PublicPlan {
                             each.id == *goal.id && place.is_some_and(|place| each.from <= place)
                         })
                 } else {
-                    goal.public || self.publications.iter().any(|each| each.id == *goal.id)
+                    after.publishes_around(document, &goal.id, module)
                 }
             })
             .map(|goal| goal.id.as_str())
             .collect();
-        (referenced_goals(document, view, module) != after).then_some(at)
+        (referenced_goals(document, view, module) != goals).then_some(at)
     }
 
     /// The interfaces it removes, those the editor made that it leaves

@@ -18,13 +18,15 @@ interface Kept {
  * saved by Save Review or opened from that report (decided by the user on 11
  * December 2026). Apart from the recovery copy's question, and after it.
  * Several, as tabs of one case keep, are listed by their times, the newest
- * chosen (decided by the maintainer on 27 December 2026, #1821), and both
- * answers are of the one chosen. Open it brings that review back with changes
+ * chosen (decided by the maintainer on 27 December 2026, #1821). Open it and
+ * Discard are of the one chosen. Open it brings that review back with changes
  * not saved, so its usual protections hold, and its report goes into it; the
- * others stay, asked about at the next opening: the answer that loses
- * nothing, so Escape opens it too. Discard deletes the one report, and asks
- * on about the others: it stays in the list until it is gone, and one that
- * could not be deleted stays there, which is said beside the buttons.
+ * others stay, asked about at the next opening. Not now, and Escape, leave
+ * them all so, one or several (decided by the user on 27 December 2026). The
+ * focus starts on Open it, which loses nothing either. Discard deletes the one
+ * report, and asks on about the others: it stays in the list until it is gone,
+ * and one that could not be deleted stays there, which is said beside the
+ * buttons.
  */
 export function ReportWaitingDialog({
   name,
@@ -33,6 +35,7 @@ export function ReportWaitingDialog({
   t,
   onOpen,
   onDiscard,
+  onLater,
 }: {
   /** The case opened, while its reviews are offered; null when none is. */
   name: string | null;
@@ -43,6 +46,8 @@ export function ReportWaitingDialog({
   t: T;
   onOpen: (id: string) => void;
   onDiscard: (id: string) => void;
+  /** None is opened or discarded: each is kept, and asked about when the case is next opened. */
+  onLater: () => void;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   // The one beside the one being discarded, chosen once that is gone.
@@ -61,6 +66,7 @@ export function ReportWaitingDialog({
   // The focus goes to the next one chosen, not to stay on Discard: a key
   // pressed twice, or held, discards one review and no more.
   const list = useRef<HTMLDivElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
   const toList = useRef(false);
   useLayoutEffect(() => {
     if (!toList.current) return;
@@ -85,8 +91,9 @@ export function ReportWaitingDialog({
       description={<span data-testid="report-waiting">{several ? t('reportsWaitingText') : t('reportWaitingText', { time: chosen?.time ?? '' })}</span>}
       open={name !== null}
       onOpenChange={(next) => {
-        if (!next) open();
+        if (!next) onLater();
       }}
+      initialFocus={openButton}
       actions={() => (
         <>
           <span className="datum-action-result" role="status" data-testid="report-waiting-result">
@@ -97,11 +104,13 @@ export function ReportWaitingDialog({
             )}
           </span>
           <div className="datum-action-row">
-            <Button variant="danger" data-testid="report-waiting-discard" onClick={once(discard)}>
+            <Button variant="danger" data-testid="report-waiting-discard" {...once(discard)}>
               {t(several ? 'reportsWaitingDiscard' : 'discard')}
             </Button>
-            {/* An alertdialog starts on the answer that loses nothing (DATUM's component contract): its first action that is not danger. */}
-            <Button variant="primary" data-testid="report-waiting-open" onClick={open}>
+            <Button data-testid="report-waiting-later" {...once(onLater, false)}>
+              {t('reportWaitingLater')}
+            </Button>
+            <Button ref={openButton} variant="primary" data-testid="report-waiting-open" onClick={open}>
               {t('reportWaitingOpen')}
             </Button>
           </div>

@@ -201,7 +201,7 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   withdrawAgentLibrary(client: string): Promise<void>;
   /** The user withdraws Always for this client from a client (#1280). */
   withdrawAgentAlways(client: string): Promise<void>;
-  /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761). */
+  /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761), and what was allowed it alone ends (#1815). */
   agentSessionEnded(session: string): Promise<void>;
   /** When an agent may challenge (CR11 of the challenge round). */
   setAgentChallenges(setting: AgentChallenges): Promise<void>;
@@ -436,7 +436,7 @@ export function createWasmCalls(
     linkFailed: async (document, code) => core.linkFailed(document, code),
     linkFile: async (document, bytes) => answered<LinkResult>(core.linkFile(document, bytes)),
     awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
-    addAway: async (parent, kind, cites, asContext, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, revision)),
+    addAway: async (parent, kind, cites, asContext, module, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, module, revision)),
     addModuleReference: async (parent, module, asContext, revision) =>
       answered<EditResult>(core.addModuleReference(parent, module, asContext, revision)),
     removal: async (id) => parse<Removal>(core.removal(id)),

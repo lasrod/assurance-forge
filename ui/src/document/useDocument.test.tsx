@@ -812,6 +812,26 @@ it('of several reviews kept, a Discard answers one, and says so or that it faile
   expect(doc.state).toEqual({ kind: 'reportNotDiscarded' });
 });
 
+it('Not now closes the question of the reviews kept and touches none, and all are asked about at the next opening (#1821)', async () => {
+  const kept = [3, 2, 1].map((n) => ({ id: `r${n}`, savedAt: n }));
+  copy = null;
+  discardKept.mockClear();
+  openKept.mockClear();
+  for (let opening = 0; opening < 2; opening += 1) {
+    waiting.mockResolvedValueOnce(kept);
+    await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+    await settle();
+    expect(doc.reportsWaiting).toEqual(kept);
+    const said = doc.state;
+    await act(async () => doc.leaveWaitingReports());
+    await settle();
+    expect(doc.reportsWaiting).toEqual([]);
+    expect(doc.state).toEqual(said);
+  }
+  expect(discardKept).not.toHaveBeenCalled();
+  expect(openKept).not.toHaveBeenCalled();
+});
+
 it('a recovery copy that cannot be written with a save is said once the page asks for the next (#1795)', async () => {
   const wait = () => act(async () => new Promise((resolve) => setTimeout(resolve, RECOVERY_DELAY + 100)));
   reviewAt = 1;
@@ -1068,11 +1088,11 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
   });
 
-  it.each([false, true])('any field keeps a text the core did not answer for, and sends it again as it is left (#1784), prose %s', async (multiline) => {
+  it.each([false, true])('any field keeps a text the core did not answer for, and sends it again on Enter, not as it is left (#1784, S11), prose %s', async (multiline) => {
     const host = document.body.appendChild(document.createElement('div'));
     const page = createRoot(host);
     const field = () => host.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
-    await act(async () => page.render(<TextProperty label="Statement" value="Old" multiline={multiline} hint="" onCommit={(text, _takes, onMade) => doc.setText('G1', 'statement', text, 'goal', nothing, undefined, 'en', onMade)} />));
+    await act(async () => page.render(<TextProperty what="text" label="Statement" value="Old" multiline={multiline} hint="" onCommit={(text, _takes, onMade) => doc.setText('G1', 'statement', text, 'goal', nothing, undefined, 'en', onMade)} />));
     setText.mockImplementationOnce(() => Promise.reject(new Error('core-poisoned')));
     await act(async () => {
       field().focus();
@@ -1083,9 +1103,12 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     await settle();
     expect(setText).toHaveBeenCalledTimes(1);
     expect(field().value).toBe('New');
-    expect(field().hasAttribute('aria-invalid')).toBe(false);
+    expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(doc.state.kind).toBe('relayoutFailed');
     await act(async () => field().blur());
+    await settle();
+    expect(setText).toHaveBeenCalledTimes(1);
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: multiline, bubbles: true })));
     await settle();
     expect(setText.mock.calls).toEqual([['G1', 'statement', 'New', 'en'], ['G1', 'statement', 'New', 'en']]);
     await act(async () => page.unmount());

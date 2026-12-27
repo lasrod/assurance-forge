@@ -47,6 +47,7 @@ import {
   readList,
   scopeValues,
   type HollowAnswer,
+  chosenCount,
   type ListDeletion,
   type Missing,
   type PatternAnswers,
@@ -541,7 +542,7 @@ function holdsQuestions(form: PatternForm, outer: string, alternative: string | 
  * One choice's question (T9), for the outer instances `scope` names: its
  * alternatives, a checkbox each, by identifier and statement, the
  * statement filled in as the instance would build it; once its
- * label's m are chosen, the others wait until one is cleared. Then, for each
+ * label's m are chosen, one left out not counted, the others wait until one is cleared. Then, for each
  * alternative chosen that holds questions, a section headed by it.
  */
 function Choice({
@@ -562,7 +563,8 @@ function Choice({
   const countId = useId();
   const key = answerKey(choice.element, scope);
   const chosen = heldAt(answers.chosen, key) ?? [];
-  const full = choice.bound !== null && chosen.length >= choice.bound;
+  const count = chosenCount(form, choice, answers, scope);
+  const full = choice.bound !== null && count >= choice.bound;
   // Each alternative's statement as this instance would build it (#1192): the
   // parameters asked once and the columns of the lines around it filled in.
   const values = { ...answers.values, ...scopeValues(form, choice.within, choice.alternative, scope) };
@@ -600,7 +602,8 @@ function Choice({
       {/* What a choice builds behind its (?), after the count: outside the legend, so the group's name is the legend alone. */}
       <div className="af-use-pattern-count-row">
         <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-chosen-${choice.goal}`}>
-          {t('usePatternChosenCount', { count: chosen.length })}
+          {t('usePatternChosenCount', { count })}
+          {chosen.length > count && ` · ${t('usePatternChosenLeftOut', { count: chosen.length - count })}`}
           {choice.label && (
             <>
               {' · '}

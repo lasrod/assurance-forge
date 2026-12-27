@@ -12,14 +12,14 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
    * Sets the location of the evidence `evidence` (W45, W46): in the Resource
    * `resource` it cites, or with none in a new one, in an artifact package
    * named `newPackageName` when the file has none. `onMade` hears the
-   * revision an applied edit made. The canvas keeps its view and selection.
+   * revision an applied edit made, and what it created. The canvas keeps its view and selection.
    */
   const setLocation = useCallback(
-    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown, shared?: string[], language?: string, onMade?: (revision: number) => void) =>
+    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown, shared?: string[], language?: string, onMade?: (revision: number, created: readonly string[]) => void) =>
       edit(
         async (on) => {
           const result = await on.setEvidenceLocation(evidence, resource, newPackageName, text, language);
-          if (result.result === 'applied') onMade?.(result.revision);
+          if (result.result === 'applied') onMade?.(result.revision, result.created);
           return result;
         },
         'location',
@@ -35,7 +35,7 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
    * evidence `evidence` cites, or with none of the only one, or of a new one,
    * in an artifact package named `newPackageName` when the file has none
    * (W53): a name in `language` (LG6). `onMade` hears the revision an
-   * applied edit made, for its Undo. The canvas keeps its view and selection.
+   * applied edit made, for its Undo, and what it created. The canvas keeps its view and selection.
    */
   const setArtifact = useCallback(
     (
@@ -47,12 +47,12 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
       onShown: EditShown,
       shared?: string[],
       language?: string,
-      onMade?: (revision: number) => void,
+      onMade?: (revision: number, created: readonly string[]) => void,
     ) =>
       edit(
         async (on) => {
           const result = await on.setEvidenceArtifact(evidence, artifact, newPackageName, field, text, language);
-          if (result.result === 'applied') onMade?.(result.revision);
+          if (result.result === 'applied') onMade?.(result.revision, result.created);
           return result;
         },
         'location',

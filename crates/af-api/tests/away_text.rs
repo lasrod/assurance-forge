@@ -717,6 +717,59 @@ fn issue_1366_a_text_named_by_an_older_records_id_is_refused() {
     assert_eq!(written(&mut core), before, "nothing made");
 }
 
+/// #1827: a review file written before the goal of an ACP's own module was
+/// marked so. Its `addAcp` gave no id for the mark, and a later step names
+/// the goal by the one it gave: the two still pair, and the proposal is
+/// neither stale nor refused.
+#[test]
+fn issue_1827_an_older_records_acp_pairs_with_its_goal() {
+    let mut core = linked_case_read();
+    let line = serde_json::json!({ "command": "addAcp", "relationship": "inf_vehicle",
+        "from": "G1", "to": "S1", "kind": "Argument", "packageName": "Confidence ACP1" });
+    let id = filed(proposed_with(&mut core, &[line], None));
+    let review = |core: &mut Core| -> serde_json::Value {
+        let af_api::contract::ReviewWrite::Written { json, .. } =
+            core.write_review("linked-case.sacm.xmi", 1_764_000_000_000.0)
+        else {
+            panic!("setup: not written");
+        };
+        serde_json::from_str(&json).expect("setup: JSON")
+    };
+    let commands = |report: &mut serde_json::Value| -> Vec<serde_json::Value> {
+        report["proposals"]
+            .as_array()
+            .and_then(|proposals| proposals.iter().find(|proposal| proposal["id"] == id))
+            .and_then(|proposal| proposal["commands"].as_array().cloned())
+            .expect("setup: the proposal's record")
+    };
+    let mut report = review(&mut core);
+    let mut steps = commands(&mut report);
+    // The package, the goal and its undeveloped mark.
+    assert_eq!(
+        steps[0]["created"].as_array().map(Vec::len),
+        Some(3),
+        "as an older one gave: {steps:?}"
+    );
+    steps[0]["created"] = serde_json::json!(["pkg", "goal", "mark"]);
+    steps.push(
+        serde_json::json!({ "command": "setText", "element": "goal", "field": "Statement",
+        "text": "The inference holds.", "language": "en", "created": [] }),
+    );
+    if let Some(proposal) = report["proposals"]
+        .as_array_mut()
+        .and_then(|proposals| proposals.iter_mut().find(|proposal| proposal["id"] == id))
+    {
+        proposal["commands"] = steps.into();
+    }
+    let opened = core.open_review(report.to_string().as_bytes(), 1_764_000_000_000.0);
+    assert!(
+        matches!(opened, af_api::contract::ReviewOpened::Opened { .. }),
+        "setup: {opened:?}"
+    );
+    applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
+    assert!(written(&mut core).contains("The inference holds."));
+}
+
 /// #1366: Make again asks W62 of the case, not of another proposal open
 /// in its place. P, open, removes `away_SG2`; Q, filed before the linked
 /// file was read, names it. On the case `away_SG2` is drawn away, so Q's

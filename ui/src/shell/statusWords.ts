@@ -160,9 +160,9 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'acpAdded':
       return { text: t('acpAdded', { identifier: state.identifier }) };
     case 'acpLinked':
-      return { text: t('acpLinked', { label: state.label }) };
+      return { text: withReferences(t('acpLinked', { label: state.label }), citerNames(state.references ?? [], t), t) };
     case 'acpRemoved':
-      return { text: t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }) };
+      return { text: withReferences(t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }), citerNames(state.references ?? [], t), t) };
     case 'lineRemoved': {
       const said = [
         state.acps.length > 0
@@ -171,7 +171,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       ];
       // The ball on it went with it, and its label (W37, W55).
       if (state.ball) said.push(...ballGone(state.ball, state.to, t));
-      return { text: said.join(t('sentenceJoin')) };
+      return { text: withReferences(said.join(t('sentenceJoin')), citerNames(state.references ?? [], t), t) };
     }
     case 'challenged':
       return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
@@ -223,7 +223,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
       // A line that lost it as a premise keeps its description (#929).
       if (state.described.length > 0) said.push(t('removedKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
+      return { text: withReferences(said.join(t('sentenceJoin')), citerNames(state.references ?? [], t), t) };
     }
     case 'moved': {
       const said = [
@@ -582,6 +582,10 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('agentsInstallAsked', { client: state.which === 'vscode' ? 'VS Code' : 'Cursor' }) };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
+    case 'unappliedGone':
+      return { text: t('unappliedGone'), tone: 'error' };
+    case 'unappliedNotShown':
+      return { text: t('unappliedNotShown'), tone: 'error' };
     case 'agentsTurnedOn':
       return { text: t('agentsTurnedOn') };
     case 'agentChallengesNotSet':

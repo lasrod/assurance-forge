@@ -609,7 +609,7 @@ fn rb4_a_nodes_further_descriptions_are_made_in_order_and_language() {
 fn rb4_a_further_description_no_edit_writes_takes_no_place() {
     // Review of #1376: G1's statement is in English; its second
     // description is in German alone, a third language here (Japanese is
-    // the second: the package's name and D3 hold it); its third in English
+    // the second: G1's name and D3 hold it); its third in English
     // and Japanese. D2 cannot be made, so it is reported where no command
     // makes it and takes no place: D3 is added, then its Japanese set at
     // place 1, never at 2.
@@ -617,6 +617,7 @@ fn rb4_a_further_description_no_edit_writes_takes_no_place() {
         r#"  <argumentPackage xmi:id="pkg_1">
     <name lang="ja" content="一" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="ja" content="目標" />
       <description xmi:id="d_G1"><content><value lang="en" content="S" /></content></description>
       <description xmi:id="d_G1b"><content><value lang="de" content="Nur Deutsch" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
@@ -665,6 +666,7 @@ fn rb4_a_further_description_no_edit_writes_takes_no_place() {
         r#"  <argumentPackage xmi:id="pkg_1">
     <name lang="ja" content="一" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="ja" content="目標" />
       <description xmi:id="d_G1"><content><value lang="de" content="Nur Deutsch" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
     </argumentElement>
@@ -1499,4 +1501,30 @@ fn step_2_what_is_made_by_hand_has_the_gaps_of_step_1() {
     }
     assert!(moved > 0, "no sample has a second top goal");
     assert!(declared > 0, "no pattern file has a parameter");
+}
+
+/// #1772: a case written in English whose own name and glossary's are in
+/// Japanese holds no second language (LG4); the user who names them so has
+/// chosen Japanese for the session, and so does the rebuild.
+#[test]
+fn issue_1772_packages_named_in_another_language_are_rebuilt() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_1">
+  <name lang="ja" content="事例" />
+  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="S" /></content></description>
+    </argumentElement>
+  </argumentPackage>
+  <terminologyPackage xmi:id="tp">
+    <name lang="ja" content="用語集" />
+  </terminologyPackage>
+</sacm:AssuranceCasePackage>
+"#;
+    let document =
+        af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("setup: {error}"));
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
 }
