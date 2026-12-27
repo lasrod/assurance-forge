@@ -46,6 +46,36 @@ async function whole(page: Page, atLeast: number) {
   }
 }
 
+/** What the centre's round, clipping edge leaves of the views' switch and its
+    focus ring: how far the switch is from each edge, and the edge's radius. */
+const clearance = (page: Page) =>
+  page.locator('.af-centre-header .datum-segmented').first().evaluate((control) => {
+    let clip = control.parentElement;
+    while (clip && !(/clip|hidden/.test(getComputedStyle(clip).overflowX) && parseFloat(getComputedStyle(clip).borderTopLeftRadius) > 0)) clip = clip.parentElement;
+    if (!clip) return null;
+    const box = control.getBoundingClientRect();
+    const edge = clip.getBoundingClientRect();
+    return { left: box.left - edge.left, top: box.top - edge.top, right: edge.right - box.right, radius: parseFloat(getComputedStyle(clip).borderTopLeftRadius) };
+  });
+
+for (const width of [WIDTH, 1400]) {
+  for (const language of ['en', 'ja'] as const) {
+    test(`in a window ${width} px wide, the views' switch is clear of the centre's round corner (#1850, ${language})`, async ({ page }) => {
+      await opened(page, 'export-reading.sacm.xmi', language);
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.locator('.af-centre-header .datum-segmented').first()).toBeVisible();
+      const found = await clearance(page);
+      expect(found, 'what clips the header').not.toBeNull();
+      const { left, top, right, radius } = found!;
+      // Past the curve along the row, so its square never meets the corner.
+      expect.soft(left, 'left').toBeGreaterThanOrEqual(radius);
+      expect.soft(right, 'right').toBeGreaterThanOrEqual(radius);
+      // A focus ring is 2 px wide, 2 px out.
+      expect.soft(top, 'top').toBeGreaterThanOrEqual(4);
+    });
+  }
+}
+
 for (const language of ['en', 'ja'] as const) {
   test(`in a window ${WIDTH} px wide, each control over the diagram is whole (${language})`, async ({ page }) => {
     await opened(page, 'export-reading.sacm.xmi', language);
