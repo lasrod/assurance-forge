@@ -432,7 +432,7 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
         })
     );
     // Fixed needs no note.
-    ok(review.reopen("F1"));
+    ok(review.reopen_in(&shown, "F1"));
     ok(review.resolve_challenge(&shown, "F1", Ending::Fixed, None, None, 5.0));
     assert!(matches!(
         review.finding("F1").map(|finding| &finding.status),
@@ -1025,4 +1025,67 @@ fn issue_1024_su1_is_the_catalogues_in_the_profiles_a_challenge_reaches() {
     let profile = profile_of(&without, Role::Assumption).unwrap_or_else(|| panic!("assumption"));
     assert!(!profile.guideline_ids.iter().any(|id| id == "SU.1"));
     assert!(profile.review_passes.is_empty());
+}
+
+/// #1753: a counter goal Redo brings back stands for its challenge, opened
+/// again meanwhile; a node another change made with its id does not.
+#[test]
+fn issue_1753_only_its_own_counter_goal_stands_for_a_challenge_opened_again() {
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let before = view(session.document(), "en");
+    ok(review.file(
+        case(session.document(), &before),
+        "G2",
+        challenge("It may not hold.", Some(Doubt::Rebutting)),
+        None,
+        1.0,
+    ));
+    let (added, record) = session
+        .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
+        .unwrap_or_else(|error| panic!("{error}"));
+    review.recording("F1", [added.element.as_str()], record.revision);
+    ok(review.recorded(&before, "F1", &added.element, None, None, 2.0));
+    let there = view(session.document(), "en");
+    let stands = (
+        "AF-REVIEW-051",
+        vec!["F1".to_owned(), added.element.clone()],
+    );
+    assert_eq!(code(review.reopen_in(&there, "F1")), stands);
+    assert!(session.undo().is_some());
+    let undone = view(session.document(), "en");
+    ok(review.reopen_in(&undone, "F1"));
+
+    let made = |revision: u32| {
+        move |_: &str| Origin::Made {
+            revision,
+            restored: false,
+        }
+    };
+    // Another change made a node with its id, or one older than the history
+    // has it, which the recording is not.
+    review.retake(&there, 1, made(record.revision + 5));
+    ok(review.recordable(&there, "F1"));
+    review.retake(&there, 0, |_: &str| Origin::Base);
+    ok(review.recordable(&there, "F1"));
+    // Its own, by the change that made it or older than the history.
+    review.retake(&there, 1, made(record.revision));
+    assert_eq!(code(review.recordable(&there, "F1")), stands);
+    review.retake(&there, record.revision, |_: &str| Origin::Base);
+    assert_eq!(code(review.recordable(&there, "F1")), stands);
+    review.retake(&undone, 1, made(record.revision));
+    ok(review.recordable(&undone, "F1"));
+
+    // Another review's finding with its id is another.
+    let mut other = Review::new();
+    ok(other.file(
+        case(session.document(), &undone),
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        None,
+        9.0,
+    ));
+    review.replace(other, session.document());
+    review.retake(&there, 1, made(record.revision));
+    ok(review.recordable(&there, "F1"));
 }

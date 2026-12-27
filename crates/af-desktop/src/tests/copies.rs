@@ -811,6 +811,81 @@ fn once_the_copy_held_can_be_read_it_is_set_aside_whole_and_the_session_kept() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// A copy the core refuses, held so that it cannot be moved, is not said to
+/// have been set aside, and this session is kept once it can be (#1748).
+#[cfg(windows)]
+#[test]
+fn an_unreadable_copy_that_cannot_be_moved_is_left_and_the_session_kept_later() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_SHARE_READ: u32 = 1;
+    let (directory, file) = scratch("recovery-own-not-moved");
+    let folder = directory.join("case.sacm.xmi.af");
+    let copy = folder.join("recovery.json");
+    assert!(std::fs::create_dir_all(&folder).is_ok());
+    assert!(std::fs::write(&copy, b"no copy").is_ok());
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&copy)
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let mut desktop = opened(&file);
+    assert_eq!(
+        desktop.recovery_found(),
+        Some(FoundRecovery::Unreadable {
+            code: af_api::RECOVER_NOT_READ.to_owned()
+        }),
+        "left where it is"
+    );
+    change(&mut desktop);
+    assert_eq!(
+        keep(&mut desktop),
+        KeepResult::Refused {
+            code: crate::copies::RECOVER_NOT_WRITTEN.to_owned()
+        },
+        "not kept, and said"
+    );
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+    assert!(earlier_copies(&folder) == vec![b"no copy".to_vec()]);
+    let ours = std::fs::read(&copy).unwrap_or_default();
+    assert!(!ours.is_empty() && ours != b"no copy", "this session's");
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    desktop.close();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A copy found beside one file and discarded after a Save As over another is
+/// the first file's, never the copy the other has of its own.
+#[test]
+fn discarding_after_a_save_as_takes_the_copy_of_the_file_it_was_found_beside() {
+    let (directory, file) = scratch("recovery-discard-after-save-as");
+    let other = directory.join("other.sacm.xmi");
+    assert!(std::fs::copy(&file, &other).is_ok());
+    let copy_of = |name: &str| directory.join(format!("{name}.af")).join("recovery.json");
+    crash_after_a_change(&file);
+    crash_after_a_change(&other);
+    let theirs = std::fs::read(copy_of("other.sacm.xmi")).unwrap_or_default();
+    assert!(!theirs.is_empty(), "setup");
+    let mut desktop = opened(&file);
+    assert!(matches!(
+        desktop.recovery_found(),
+        Some(FoundRecovery::Found { .. })
+    ));
+    let revision = desktop.core.revision();
+    assert!(matches!(
+        desktop.save_to(&other, revision, true),
+        SaveResult::Saved { .. }
+    ));
+    desktop.discard_recovery();
+    assert!(!copy_of("case.sacm.xmi").exists(), "the one shown goes");
+    assert!(
+        std::fs::read(copy_of("other.sacm.xmi")).unwrap_or_default() == theirs,
+        "the other file's stays"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 #[cfg(windows)]
 #[test]
 fn a_save_as_to_another_file_keeps_beside_it_and_leaves_the_copy_held() {

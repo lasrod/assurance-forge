@@ -64,11 +64,16 @@ impl Desktop {
         match said {
             FoundRecovery::Found { .. } => self.found = Some(bytes),
             FoundRecovery::Unreadable { .. } => {
-                // A copy that could not be set aside stays where it is, held
-                // as found: nothing is written over it or removes it, and it
-                // cannot be restored (R7).
+                // A copy that could not be set aside stays where it is, and
+                // that is said: held as one not read, so that nothing is
+                // written over it and each keep tries again (#1748).
                 if recovery::set_aside(&path, recent::now()).is_none() {
-                    self.found = Some(bytes);
+                    self.found = Some(Vec::new());
+                    self.found_unread = true;
+                    self.found_said = Some(FoundRecovery::Unreadable {
+                        code: af_api::RECOVER_NOT_READ.to_owned(),
+                    });
+                    return;
                 }
             }
         }
@@ -168,7 +173,11 @@ impl Desktop {
             match (self.found_at.take(), &self.file) {
                 // The copy shown, beside whichever file it is.
                 (Some(aside), _) => recovery::remove_earlier(&aside),
-                (None, Some(file)) => recovery::remove(&file.path),
+                // The file's own: the file it was found beside, which a Save
+                // As… may have left since for one with a copy of its own.
+                (None, Some(file)) => {
+                    recovery::remove(self.earlier_of.as_ref().unwrap_or(&file.path));
+                }
                 (None, None) => {}
             }
         }
@@ -228,10 +237,16 @@ impl Desktop {
                     code: af_api::RECOVER_NOT_READABLE.to_owned(),
                 },
             };
-            // One that cannot be moved stays where it is, said again when
-            // the file is next opened.
-            let _ = recovery::set_aside_unreadable(&path, &aside, recent::now());
-            return Some(said);
+            // One that cannot be moved stays where it is, which is said, and
+            // said again when the file is next opened (#1748).
+            let moved = recovery::set_aside_unreadable(&path, &aside, recent::now());
+            return Some(if moved.is_some() {
+                said
+            } else {
+                FoundRecovery::Unreadable {
+                    code: af_api::RECOVER_NOT_READ.to_owned(),
+                }
+            });
         }
         None
     }
@@ -269,8 +284,7 @@ impl Desktop {
                 // written over. One that cannot be set aside keeps this
                 // copy out. Set aside, it stays so though this copy then
                 // fails to be written: the next keep writes it.
-                let theirs = self.foreign_copy
-                    && recovery::copy_path(&path).is_some_and(|copy| copy.exists());
+                let theirs = self.foreign_copy && recovery::copy_there(&path);
                 if theirs {
                     if recovery::set_aside_earlier(&path, recent::now()).is_none() {
                         return KeepResult::Refused {

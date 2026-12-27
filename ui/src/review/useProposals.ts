@@ -75,6 +75,9 @@ export function useProposals({
     // Only once the proposal asked for is the one shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram, history?.revision, proposalOpen]);
+  /** What is drawn now, for what was asked before it was. */
+  const drawn = useRef({ diagram, history, proposalOpen });
+  drawn.current = { diagram, history, proposalOpen };
   // Accept… or Reject… asked of a proposal.
   const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' | 'acceptNeeded' } | null>(null);
   useEffect(() => {
@@ -92,14 +95,15 @@ export function useProposals({
   // which the step would reach (#1775).
   const { proposal, sameFile } = doc;
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
-  const starting = useRef(false);
+  const starting = useRef<object | null>(null);
   const startProposal = (finding: string | null, node: string | null) => {
     // A second click before the first is answered starts nothing more.
     if (starting.current) return;
-    starting.current = true;
+    const mine = {};
+    starting.current = mine;
     const here = sameFile();
     void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit).then(async (outcome) => {
-      starting.current = false;
+      if (starting.current === mine) starting.current = null;
       if (outcome === 'applied' && node && (await here())) setSelected(node);
     });
   };
@@ -327,6 +331,19 @@ export function useProposals({
   // case. Asked again before it is shown, only what was asked last is.
   const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened; here: () => Promise<boolean> } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
+  /** Counts the previews' runs: one of the file before leaves what is asked in the next to that file's. */
+  const previewRuns = useRef(0);
+  // What waits in the file before, for a diagram that may never come, holds
+  // up nothing in the next (#1775).
+  useEffect(() => {
+    previewRuns.current += 1;
+    previewRun.current = null;
+    decideRun.current = null;
+    starting.current = null;
+    wantedNode.current = null;
+    openedAfter.current = null;
+    undoingDecision.current = null;
+  }, [opened]);
   // Counted, for one on its way to give way to one asked since.
   const previewsAsked = useRef(0);
   /**
@@ -335,7 +352,7 @@ export function useProposals({
    * Undo is of that, not of a change of the proposal just opened (RT9).
    */
   const openedAfter = useRef<{ id: string; revision: number; decided: ProposalDecided; here: () => Promise<boolean> } | null>(null);
-  const undoingDecision = useRef(false);
+  const undoingDecision = useRef<object | null>(null);
   /**
    * Undoes the accept the proposal shown was opened after, or opens again
    * the one rejected before it (#1655). Answers false when there is
@@ -348,7 +365,8 @@ export function useProposals({
     const after = openedAfter.current;
     if (after === null) return false;
     const here = sameFile();
-    undoingDecision.current = true;
+    const mine = {};
+    undoingDecision.current = mine;
     try {
       // Of a file no longer open; nothing is undone in one opened since Undo was asked.
       if (!(await after.here())) {
@@ -369,17 +387,19 @@ export function useProposals({
       }
       return true;
     } finally {
-      undoingDecision.current = false;
+      // One of the file before leaves this file's own.
+      if (undoingDecision.current === mine) undoingDecision.current = null;
     }
   };
   const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened): Promise<void> => {
     previewsAsked.current += 1;
     previewWanted.current = { id, node, decided, here: sameFile() };
     if (previewRun.current) return previewRun.current;
+    const mine = (previewRuns.current += 1);
     const running = (async () => {
       try {
         await decideRun.current?.catch(() => undefined);
-        for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
+        for (let next = previewWanted.current; next !== null && mine === previewRuns.current; next = previewWanted.current) {
           previewWanted.current = null;
           const { here } = next;
           if (!(await here())) continue;
@@ -391,10 +411,14 @@ export function useProposals({
           } catch {
             continue;
           }
-          if (!(await here())) continue;
+          // Asked for something else meanwhile: nothing is closed or selected for this.
+          if (!(await here()) || previewWanted.current !== null) continue;
           // Shown as asked already: its node selected now.
           if (shown === next.id) {
-            if (next.node) showNode(next.node);
+            const { diagram, history, proposalOpen } = drawn.current;
+            // Not drawn yet, it is selected once it is (#1775).
+            if (next.node && (!diagram || diagram.revision !== history?.revision || proposalOpen !== next.id)) wantedNode.current = { node: next.node, proposal: next.id };
+            else if (next.node) showNode(next.node);
             continue;
           }
           // Its node, selected once what was asked for is shown.
@@ -433,7 +457,7 @@ export function useProposals({
           if (opened !== 'applied') forget();
         }
       } finally {
-        previewRun.current = null;
+        if (mine === previewRuns.current) previewRun.current = null;
       }
     })();
     previewRun.current = running;
