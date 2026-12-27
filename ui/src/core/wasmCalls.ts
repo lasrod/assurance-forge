@@ -133,16 +133,6 @@ export type Exported = { result: 'exported'; name: string; bytes: Uint8Array } |
  */
 export type Pack = (unpacked: string) => Promise<Exported>;
 
-/** A report's `savedAt` (RR1), or null when the bytes are not one. */
-function savedAtOf(bytes: Uint8Array): number | null {
-  try {
-    const savedAt = (JSON.parse(new TextDecoder().decode(bytes)) as { savedAt?: unknown }).savedAt;
-    return typeof savedAt === 'number' ? savedAt : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The SHA-256 digest of a case's file, in hex: which case a report the
  * browser keeps from File ▸ Save is for (SG5). Null where the browser has
@@ -578,15 +568,31 @@ export function createWasmCalls(
         // so, as a review not saved (AF-REPORT-014): the status bar still
         // says "Review not saved", and the closing question still asks.
         if (!(await recovery.handOver(caseName, report.text, handedOver, digest))) return { result: 'refused', code: 'AF-REPORT-014' };
+        // Another case opened while it was kept, whose review may be at the
+        // same revision: that one is not marked saved, and this one stays
+        // kept for its own (#1803).
+        if (from !== opening) {
+          await recovery.reviewStands();
+          return { result: 'refused', code: 'AF-REPORT-009' };
+        }
       }
       // Marked saved at the report's own time, when it is the case's Save's.
-      if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) {
+      let marked: boolean;
+      try {
+        marked = core.markReviewSaved(reviewRevision, handedOver ?? Date.now());
+      } catch (error) {
+        if (handedOver !== null) await recovery.withdrawn();
+        throw error;
+      }
+      if (!marked) {
         // The review moved during the awaits: the report just kept is not
-        // the review's, and is not offered as the last Save's.
+        // the review's, and is not offered as the last Save's: the one kept
+        // before it is.
         if (handedOver !== null) await recovery.withdrawn();
         return { result: 'refused', code: 'AF-REPORT-009' };
       }
       if (handedOver === null) await recovery.confirmed();
+      else await recovery.reviewStands();
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);
@@ -605,7 +611,7 @@ export function createWasmCalls(
       const json = core.openReview(bytes, at);
       // The report handed over with the case's Save, opened from where the
       // browser put it: it was kept, and the one kept here goes (SG5).
-      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.reportOpened(savedAtOf(bytes));
+      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.reportOpened(new TextDecoder().decode(bytes));
       return answered<ReviewOpened>(json);
     },
     handedOverWaiting: async (name) => (await recovery.waiting(name, await openedDigest))?.savedAt ?? null,

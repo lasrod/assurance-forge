@@ -152,7 +152,14 @@ are only in the recovery copy is an unsaved review.
   read one after another, and those of the file asked for are all held in
   memory until the newest is offered. A storage that has never answered (a
   private window, blocked site data) is not spoken of at each open: only
-  changes that cannot be kept are said, as R8 has it.
+  changes that cannot be kept are said, as R8 has it. The report handed over
+  with a Save (SG5) is removed as a copy is: only while it is, to the letter,
+  the one this tab handed over or found, compared in the step that removes it
+  (#1803). One handed over takes the place of the one kept for the same file,
+  which is put back where the review is then not marked saved. One that
+  follows its case to a later save is moved in one step, and not over another
+  saved later. Left: two tabs whose saves overlap and are both refused can put
+  the first one's refused report back.
 
 **The questions the user answered** on 11 December 2026, each with the
 option proposed: (1) the save state's names, kept as built in #1056 (SG4);
