@@ -16,6 +16,7 @@ let root: Root;
 let place: HTMLElement;
 const onOpen = vi.fn<(id: string) => void>();
 const onDiscard = vi.fn<(id: string) => void>();
+const onLater = vi.fn<() => void>();
 
 beforeEach(() => {
   place = document.body.appendChild(document.createElement('div'));
@@ -38,6 +39,7 @@ const show = (kept: typeof all, language: 'en' | 'ja' = 'en', failed = 0) =>
         t={(key, values) => translate(language, key, values)}
         onOpen={onOpen}
         onDiscard={onDiscard}
+        onLater={onLater}
       />,
     ),
   );
@@ -96,6 +98,21 @@ describe('the question of the reviews kept from Save', () => {
     expect(radios()).toEqual([]);
   });
 
+  it.each([
+    ['one', all.slice(0, 1), 'Discard'],
+    ['several', all, 'Discard chosen'],
+  ])('answers Not now, by its button and by Escape, for %s', async (_, kept, discard) => {
+    await show(kept);
+    const buttons = [...document.querySelectorAll('[role="alertdialog"] button')].map((each) => each.textContent);
+    expect(buttons).toEqual([discard, 'Not now', 'Open it']);
+    await press('report-waiting-later');
+    expect(onLater).toHaveBeenCalledTimes(1);
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(onLater).toHaveBeenCalledTimes(2);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
+
   it('keeps the one chosen until it is gone, and says beside the buttons that it could not be discarded', async () => {
     await show(all);
     await act(async () => radios()[1]!.click());
@@ -140,6 +157,7 @@ describe('the question of the reviews kept from Save', () => {
     await show(all, 'ja');
     expect(by('report-waiting')?.textContent).toContain('ダウンロードされていない可能性があります');
     expect(by('report-waiting-discard')?.textContent).toBe('選択したものを破棄');
+    expect(by('report-waiting-later')?.textContent).toBe('今はしない');
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('case.sacm のレビューのどれかを開きますか？');
   });
 });

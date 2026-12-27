@@ -368,11 +368,20 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   const [, newer] = await downloads(again, () => fileMenu(again, 'Save'), 2, () => expect(status(again)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
   await expect.poll(() => reports(again)).toEqual([SAMPLE]);
 
-  // Escape answers Open it.
+  // Not now, and Escape, leave it kept, asked about at the next opening.
   again = await crashed(again);
+  for (const answer of ['Not now', 'Escape']) {
+    await openCase(again, newer.text);
+    await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+    await expect(asked().getByTestId('report-waiting-open')).toBeFocused();
+    if (answer === 'Escape') await again.keyboard.press('Escape');
+    else await asked().getByRole('button', { name: answer }).click();
+    await expect(asked()).toHaveCount(0);
+    await expect(unsavedReview(again)).toHaveCount(0);
+    expect(await reports(again)).toEqual([SAMPLE]);
+  }
   await openCase(again, newer.text);
-  await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
-  await again.keyboard.press('Escape');
+  await asked().getByTestId('report-waiting-open').click();
   await expect(asked()).toHaveCount(0);
   await expect(unsavedReview(again)).toHaveText('Review not saved');
   await expect.poll(() => reports(again)).toEqual([]);
@@ -479,6 +488,20 @@ test('the reports several tabs keep for one case are listed in one question, to 
   // The newest is chosen, and the answer that loses nothing has the focus.
   await expect(list().first()).toBeChecked();
   await expect(asked().getByTestId('report-waiting-open')).toBeFocused();
+  // Not now, then Escape: all are kept, and listed as before at the next opening of the page or of the case.
+  await asked().getByRole('button', { name: 'Not now' }).click();
+  await expect(asked()).toHaveCount(0);
+  expect(await reports(again)).toEqual([SAMPLE, SAMPLE, SAMPLE]);
+  again = await crashed(again);
+  await openCase(again, text);
+  await expect(list()).toHaveCount(3);
+  await again.keyboard.press('Escape');
+  await expect(asked()).toHaveCount(0);
+  expect(await reports(again)).toEqual([SAMPLE, SAMPLE, SAMPLE]);
+  await openCase(again, text);
+  await expect(list()).toHaveCount(3);
+  expect(await asked().getByTestId('report-waiting-list').locator('label').allTextContents()).toEqual(times);
+  await expect(list().first()).toBeChecked();
   // By the keyboard: to the list, down to the second, and Discard of it.
   await list().first().focus();
   await again.keyboard.press('ArrowDown');
