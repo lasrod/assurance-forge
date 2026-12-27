@@ -362,3 +362,29 @@ fn a_refusal_means_its_code_and_the_code_it_carries() {
     assert!(said.contains("AF-REPORT-002: "), "{said}");
     assert!(refusal_meaning(&Refusal::new("NOT-A-CODE-1", Vec::new())).is_none());
 }
+
+/// #1849: a packet given as anything but text is told what it takes; another
+/// argument is not told of the packet.
+#[test]
+fn issue_1849_a_packet_of_the_wrong_type_is_told_what_it_takes() {
+    let given = serde_json::json!({
+        "packet": { "digest": "d", "node": "G1" },
+        "assessments": [],
+    });
+    let refused = af_agent::call("assess", Some(&given))
+        .err()
+        .unwrap_or_else(|| panic!("taken"));
+    assert_eq!(refused.arguments, ["packet"]);
+    let said = refusal_meaning(&refused).unwrap_or_default();
+    assert!(said.contains("the text of packet_ref"), "{said}");
+    assert!(said.contains("copied whole and unchanged"), "{said}");
+    // One copied whole can be of before the review was opened again: the
+    // way on is said whatever was given.
+    assert!(said.contains("ask review_packet again"), "{said}");
+    // Nor of a field that is none of the reference's, made up by the agent.
+    for other in ["pass", "packet.foo"] {
+        let other = Refusal::new("AF-MCP-011", vec![other.to_owned()]);
+        let said = refusal_meaning(&other).unwrap_or_default();
+        assert_eq!(Some(said.as_str()), meaning("AF-MCP-011"));
+    }
+}

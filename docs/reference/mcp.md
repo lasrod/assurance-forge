@@ -749,7 +749,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 - `doubt` ([`Doubt`](#doubt-type), optional, default null): For a challenge, its kind of doubt (CR4): `rebutting` (the claim may be false), `undercutting` (the reasoning may not follow, or a part of the sources is not argued) or `undermining` (the evidence may not show what is claimed). Required on a node of an active challenge request (AF-REVIEW-045); taken as the user's setting allows (AF-MCP-029).
 - `guideline` (string, required): The id of the one guideline it cites: a finding cites one guideline, as SCCG 0.12's `review_result` says, and two problems under one guideline are two findings (D1 of the SCCG 0.12 plan). It is in the pass named of the node's profile, checked against the packet (RA4, PK9).
-- `packet` (string, required): The `packet` reference `review_packet` gave.
+- `packet` (string, required): The text of `packet_ref` in the answer of `review_packet`, copied whole and unchanged.
 - `pass` (string, optional): The pass it was found in; absent where the profile has none.
 - `problem` (string, required): What is wrong (RA3).
 - `repair` (string, optional): The repair, if the reviewer proposes one (RA3): for a challenge, what would settle the doubt.
@@ -790,7 +790,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 **Arguments**
 
 - `challenge` (boolean, optional, default null): True: the node was challenged and no doubt was found (CR6), in place of a pass, which is then not given. Refused on a node whose profile has no SU.1 (AF-REVIEW-048), while a challenge on it is open (AF-REVIEW-049), and as the user's setting for when an agent may challenge does not take it (AF-MCP-029).
-- `packet` (string, required): The `packet` reference `review_packet` gave.
+- `packet` (string, required): The text of `packet_ref` in the answer of `review_packet`, copied whole and unchanged.
 - `pass` (string, optional): The pass that found nothing; absent where the profile has none, and with `challenge`.
 - `reviewer` (string, optional): The reviewer's name, if the agent's user gave one.
 
@@ -827,7 +827,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 **Arguments**
 
 - `assessments` (array of [`AssessGuideline`](#assessguideline-type), required): The guidelines assessed, each once, of any pass of the node's profile: all are recorded, or none is.
-- `packet` (string, required): The `packet` reference `review_packet` gave.
+- `packet` (string, required): The text of `packet_ref` in the answer of `review_packet`, copied whole and unchanged.
 - `reviewer` (string, optional): The reviewer's name, if the agent's user gave one.
 
 **Answer**
@@ -862,7 +862,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 **Arguments**
 
 - `finding` (string, required): The prior finding's id (`finding_id` in the packet's `CHANGE_HISTORY.prior_findings`), open, of the packet's node and the pass named.
-- `packet` (string, required): The `packet` reference `review_packet` gave.
+- `packet` (string, required): The text of `packet_ref` in the answer of `review_packet`, copied whole and unchanged.
 - `pass` (string, optional): The pass the finding is of; absent where the profile has none.
 - `reviewer` (string, optional): The reviewer's name, if the agent's user gave one.
 
@@ -900,7 +900,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 **Arguments**
 
 - `finding` (string, required): The prior finding's id (`finding_id` in the packet's `CHANGE_HISTORY.prior_findings`), open, of the packet's node and the pass named.
-- `packet` (string, required): The `packet` reference `review_packet` gave.
+- `packet` (string, required): The text of `packet_ref` in the answer of `review_packet`, copied whole and unchanged.
 - `pass` (string, optional): The pass the finding is of; absent where the profile has none.
 - `reason` (string, required): Why it no longer applies, from the node as the packet shows it: what changed, or why the problem it states is not there. The user reads it to decide whether to resolve the finding.
 - `reviewer` (string, optional): The reviewer's name, if the agent's user gave one.

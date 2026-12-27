@@ -285,6 +285,21 @@ struct PacketRef {
     history: Option<af_review::availability::Supplied>,
 }
 
+/// The argument a packet reference that cannot be read is refused with:
+/// `packet`, or `packet.` and the first field left out of one that is one
+/// otherwise (#1849).
+fn packet_argument(reference: &str) -> String {
+    let fields = af_agent::meanings::PACKET_REF_FIELDS;
+    let missing = serde_json::from_str::<serde_json::Map<String, Value>>(reference)
+        .ok()
+        .filter(|given| given.keys().any(|key| fields.contains(&key.as_str())))
+        .and_then(|given| {
+            // Whether there is a history to give is known from the packet.
+            (fields.into_iter()).find(|field| *field != "history" && !given.contains_key(*field))
+        });
+    missing.map_or_else(|| "packet".to_owned(), |field| format!("packet.{field}"))
+}
+
 /// The node a packet reference names, to stop a filing on a request the
 /// user cancelled (RP6); none for one that cannot be read, which is refused
 /// as it is checked.
@@ -3366,7 +3381,7 @@ impl Core {
         session: &str,
     ) -> Result<(String, af_review::Packet), Refusal> {
         let reference: PacketRef = serde_json::from_str(reference)
-            .map_err(|_| refused(codes::ARGUMENT, vec!["packet".to_owned()]))?;
+            .map_err(|_| refused(codes::ARGUMENT, vec![packet_argument(reference)]))?;
         if reference.state != of.state {
             return Err(refused(
                 codes::STATE_CHANGED,
@@ -3406,6 +3421,9 @@ impl Core {
                 packet.history_as_sent(sent);
             }
             None if !has_history => {}
+            None => {
+                return Err(refused(codes::ARGUMENT, vec!["packet.history".to_owned()]));
+            }
             _ => return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()])),
         }
         if reference.sccg_version != packet.sccg_version {

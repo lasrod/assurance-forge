@@ -335,7 +335,8 @@ pub struct PacketRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileFinding {
-    /// The `packet` reference `review_packet` gave.
+    /// The text of `packet_ref` in the answer of `review_packet`, copied
+    /// whole and unchanged.
     pub packet: String,
     /// The pass it was found in; absent where the profile has none.
     pub pass: Option<String>,
@@ -395,7 +396,8 @@ pub struct WithdrawFinding {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MarkRequest {
-    /// The `packet` reference `review_packet` gave.
+    /// The text of `packet_ref` in the answer of `review_packet`, copied
+    /// whole and unchanged.
     pub packet: String,
     /// The pass that found nothing; absent where the profile has none, and
     /// with `challenge`.
@@ -417,7 +419,8 @@ pub struct MarkRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AssessRequest {
-    /// The `packet` reference `review_packet` gave.
+    /// The text of `packet_ref` in the answer of `review_packet`, copied
+    /// whole and unchanged.
     pub packet: String,
     /// The guidelines assessed, each once, of any pass of the node's
     /// profile: all are recorded, or none is.
@@ -449,7 +452,8 @@ pub struct AssessGuideline {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CiteRequest {
-    /// The `packet` reference `review_packet` gave.
+    /// The text of `packet_ref` in the answer of `review_packet`, copied
+    /// whole and unchanged.
     pub packet: String,
     /// The pass the finding is of; absent where the profile has none.
     pub pass: Option<String>,
@@ -467,7 +471,8 @@ pub struct CiteRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NoLongerAppliesRequest {
-    /// The `packet` reference `review_packet` gave.
+    /// The text of `packet_ref` in the answer of `review_packet`, copied
+    /// whole and unchanged.
     pub packet: String,
     /// The pass the finding is of; absent where the profile has none.
     pub pass: Option<String>,
