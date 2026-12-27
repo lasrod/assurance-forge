@@ -548,14 +548,16 @@ each heading, have more for most of them.
 
 ### Security
 
-- **A safety case can no longer make Assurance Forge contact another computer.**
+- **A safety case no longer leads Assurance Forge to another computer** through
+  a link or a disguised path.
   Looking up a file on another computer can make Windows offer it your sign-in.
   In af-mcp, some ways of writing a path in a case got past its check when an
   agent read a cited file. The desktop application followed a link on disk to
   another computer where a case's recovery copies, its review report or the
   files it names are looked for, in the folders of the pattern library, and at
-  the recent files. Both now check each step of a path before they follow it.
-  Update both, and restart your agent's application (GHSA-8pc4-5vmj-c8c6).
+  the recent files. Both now check where each link in such a path leads before
+  they follow it. A network drive you have connected is still used as a drive
+  of this computer. Update both, and restart your agent's application (GHSA-8pc4-5vmj-c8c6).
 
 ## [0.8.0] - 2026-12-26
 
