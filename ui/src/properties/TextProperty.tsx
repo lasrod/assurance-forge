@@ -38,8 +38,9 @@ export interface TextPropertyProps {
    * one only when `takes`, asked as the refusal comes, says the field will:
    * it is on the page, shows the text refused and nothing sent after it,
    * and can say an error (`errorLabel`). Otherwise another must say it.
+   * `onMade` is told the revision an applied edit made, before the answer.
    */
-  onCommit: (text: string, takes: () => boolean) => Promise<TextAnswer>;
+  onCommit: (text: string, takes: () => boolean, onMade: (revision: number) => void) => Promise<TextAnswer>;
   /** What marks a reason as an error, in the interface's language ("Error"): given where `onCommit` can answer one. */
   errorLabel?: string;
   /** How it is applied and cancelled, for a screen reader. */
@@ -128,6 +129,8 @@ interface Sent {
   seen?: boolean;
   /** Another text has been seen since it (an Undo's, one sent after it): it is not the text that will stand. */
   past?: boolean;
+  /** The revision it made, where the caller says it: one shown at it or later is not older than the text (#1769). */
+  made?: number;
 }
 
 /** The text on its way that will stand once it is applied: the last sent, unless another was seen since. */
@@ -290,6 +293,8 @@ export function TextProperty({
   useLayoutEffect(followText, [value, of]);
   const latest = useRef(value);
   latest.current = value;
+  const ofNow = useRef(of);
+  ofNow.current = of;
 
   const commit = (draft: string) => {
     if (readOnly) return;
@@ -319,7 +324,7 @@ export function TextProperty({
     const order = (sends.current += 1);
     const takes = () =>
       there.current && says.current && shows.current === sent && latest.current !== text && sends.current === order && shown(field.current);
-    sent.answer = onCommit(text, takes)
+    sent.answer = onCommit(text, takes, (revision) => (sent.made = revision))
       .then(
         (answer): TextOutcome => {
           if (typeof answer === 'string') return answer;
@@ -346,8 +351,11 @@ export function TextProperty({
       // Applied, the texts sent before it are behind it too, whatever their
       // answers; refused, the others stay on their way.
       sending.current = outcome === 'applied' ? sending.current.slice(place + 1) : sending.current.filter((each) => each !== sent);
+      // Never shown, and what is shown is of its edit or a later one: an Undo
+      // of it was drawn first (#1769). It is behind what is shown, not ahead.
+      const overtaken = outcome === 'applied' && !sent.seen && sent.made !== undefined && typeof ofNow.current === 'number' && ofNow.current >= sent.made;
       // Seen already, what is shown since stands (an Undo's, another edit's).
-      if (outcome === 'applied' && !sent.seen && !sent.past) applied.current = text;
+      if (outcome === 'applied' && !sent.seen && !sent.past && !overtaken) applied.current = text;
       // Refused, a single line shows the text as it stands: the one sent
       // before it, while that is on its way, not an older answer's (#1286);
       // refused with a reason, it keeps the text, as prose does (#1300).
@@ -365,7 +373,8 @@ export function TextProperty({
       setRefused(marked);
       setReason(marked ? why : null);
       if (marked && why !== null) setSaid((last) => ({ text: why, key: (last?.key ?? 0) + 1 }));
-      const after = afterAnswer(newest.current.text, text, outcome, now, keeps);
+      const after = overtaken ? now : afterAnswer(newest.current.text, text, outcome, now, keeps);
+      if (overtaken) own.current = false;
       setDraft(after);
       // Not kept, it shows the one sent before it, which may read the same.
       if (after !== text || (outcome === 'refused' && !keeps)) shows.current = awaited(sending.current);

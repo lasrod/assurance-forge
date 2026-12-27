@@ -114,10 +114,10 @@ impl Core {
                     .find(|node| node.id == found.element);
                 let element = document.get(found.element.as_str());
                 let named = |element: sacm::model::SacmElement<'_>| {
+                    // A name may be a term's text (L8, #1772).
                     element
                         .name()
-                        .and_then(|name| name.content())
-                        .filter(|name| !name.is_empty())
+                        .and_then(|name| af_terms::text::value_text(document, name))
                         .map(str::to_owned)
                 };
                 let (kind, label) = match (node, element.map(|element| element.kind())) {

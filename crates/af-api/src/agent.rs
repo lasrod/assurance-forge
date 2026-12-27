@@ -199,6 +199,37 @@ impl Sessions {
         self.cancelled = None;
     }
 
+    /// What the sessions filed, and the nodes of the request cancelled, go by
+    /// what the review now says of an element taken back, whose id another
+    /// was given (`gone`, #1782): they stay what they were of, and stop
+    /// nothing of the other.
+    pub(crate) fn named_anew(&mut self, gone: &HashMap<String, String>) {
+        if gone.is_empty() {
+            return;
+        }
+        let now = |node: String| gone.get(&node).cloned().unwrap_or(node);
+        for filings in self.filed.values_mut() {
+            for finding in filings.findings.values_mut() {
+                finding.node = now(std::mem::take(&mut finding.node));
+            }
+            filings.marks = std::mem::take(&mut filings.marks)
+                .into_iter()
+                .map(|(node, pass, at)| (now(node), pass, at))
+                .collect();
+            filings.challenged = std::mem::take(&mut filings.challenged)
+                .into_iter()
+                .map(|(node, at)| (now(node), at))
+                .collect();
+            filings.assessments = std::mem::take(&mut filings.assessments)
+                .into_iter()
+                .map(|(node, guideline, at)| (now(node), guideline, at))
+                .collect();
+        }
+        if let Some((_, nodes)) = self.cancelled.as_mut() {
+            *nodes = std::mem::take(nodes).into_iter().map(now).collect();
+        }
+    }
+
     /// Keeps of each session's findings those still as they were filed in
     /// `review` (MF17): one a person resolved, edited, confirmed or removed
     /// since is an earlier review's from now on, even if opened again. An

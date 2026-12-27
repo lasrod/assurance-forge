@@ -95,6 +95,7 @@ pub(crate) fn set_agents(
     let (agents, events) = {
         let mut desktop = lock(&state)?;
         let handler = link::handler(app.clone());
+        let ended = link::ended(app.clone());
         // Each connection's end is a security event (SD13).
         let events = desktop.security_log().link_events();
         desktop.set_agents(on, always, || {
@@ -106,6 +107,7 @@ pub(crate) fn set_agents(
                 handler,
                 af_link::Limits::default(),
                 Some(events),
+                Some(ended),
             )
         });
         (desktop.agents(), desktop.take_agent_events())
