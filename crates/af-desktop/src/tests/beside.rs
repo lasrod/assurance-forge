@@ -4,10 +4,12 @@
 //! removal. Every link made here leads to a folder of the test's own; that one
 //! leads to another computer is said by a stand-in, and nothing is asked of any.
 
+#[cfg(windows)]
+use crate::Desktop;
+use crate::recovery;
 use crate::tests::copies::{crash_after_a_change, held, keep};
 use crate::tests::named::link_folder;
 use crate::tests::{change, opened, review_change, review_of, save_both, scratch};
-use crate::{Desktop, recovery};
 use af_api::contract::{EditResult, FoundRecovery, KeepResult, ReviewOpened, SaveResult};
 use std::path::{Path, PathBuf};
 
