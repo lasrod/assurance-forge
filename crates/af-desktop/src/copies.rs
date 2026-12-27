@@ -402,25 +402,20 @@ impl Desktop {
     fn restore_found(&mut self) -> EditResult {
         // Asked again now, as the question may have been open for long.
         let copy = self.found.as_ref().and_then(|_| self.found_copy());
-        // The lock taken before it was offered, and never lost: no window can
-        // have taken or discarded the copy. One that is gone was deleted by
-        // hand or by another program, and what was read of it is the last.
-        let held_since = copy.as_deref().is_some_and(|copy| {
-            let mut locks = self.locks.iter();
-            locks.any(|lock| lock.is_of(copy) && lock.holds())
-        });
         let whose = copy.as_deref().map(|copy| self.hold(copy));
         // Read again, under the lock where there is one: another window may
         // have taken it, written over it or discarded it, this one's lock being
         // lost or none to be had, and what was offered is an older one. One
-        // that cannot be read just now is not known to have changed.
+        // that cannot be read just now is not known to have changed. One that
+        // is gone was deleted, by hand or by a program that tidies up perhaps
+        // with its lock: what was read of it may be the last of that work, and
+        // restoring one another window discarded loses nothing.
         let refused = match copy.as_deref().map(recovery::read_earlier) {
             _ if whose == Some(Whose::Theirs) => Some(RECOVER_CHANGED),
             Some(recovery::Reading::Read(Capped::Bytes(now))) => {
                 (Some(now) != self.found).then_some(RECOVER_CHANGED)
             }
-            Some(recovery::Reading::Gone) => (!held_since).then_some(NOTHING_FOUND),
-            Some(recovery::Reading::NotRead) | None => None,
+            Some(recovery::Reading::Gone | recovery::Reading::NotRead) | None => None,
             Some(_) => Some(RECOVER_CHANGED),
         };
         if let Some(code) = refused {

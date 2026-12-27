@@ -407,8 +407,8 @@ fn issue_1828_a_copy_taken_by_another_since_it_was_offered_is_not_restored() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
-/// A copy that is not what was offered any more is not restored, whoever
-/// changed it: written over and left by a crash, or discarded.
+/// A copy written over since it was offered, and left by a crash, is not
+/// restored; one discarded is, as what is gone may be the last of the work.
 #[test]
 fn issue_1828_a_copy_changed_since_it_was_offered_is_not_restored() {
     for discarded in [false, true] {
@@ -434,15 +434,17 @@ fn issue_1828_a_copy_changed_since_it_was_offered_is_not_restored() {
             drop(second);
         }
         let there = folder.exists().then(|| all_in(&folder));
+        let restored = first.restore_recovery();
+        if discarded {
+            assert!(matches!(restored, EditResult::Applied { .. }));
+            first.close();
+            let _ = std::fs::remove_dir_all(&directory);
+            continue;
+        }
         assert_eq!(
-            first.restore_recovery(),
+            restored,
             EditResult::Refused {
-                code: if discarded {
-                    "AF-RECOVER-001"
-                } else {
-                    "AF-RECOVER-012"
-                }
-                .to_owned()
+                code: "AF-RECOVER-012".to_owned()
             }
         );
         assert_eq!(held(&mut first), before);
@@ -458,28 +460,36 @@ fn issue_1828_a_copy_changed_since_it_was_offered_is_not_restored() {
 }
 
 /// A copy deleted by hand, or by a program that tidies up, while the question
-/// is open is restored from what was read: with the lock held since, it is no
-/// other window's doing, and the last holder of the work is this one.
+/// is open is restored from what was read, also where the whole folder went,
+/// the lock with it: the last holder of the work may be this window.
 #[test]
 fn issue_1828_a_copy_deleted_while_the_question_is_open_is_restored() {
-    let (directory, file) = scratch("live-tidied");
-    let folder = directory.join("case.sacm.xmi.af");
-    crate::tests::copies::crash_after_a_change(&file);
-    let mut desktop = opened(&file);
-    assert!(desktop.recovery_found().is_some());
-    let before = held(&mut desktop);
-    assert!(std::fs::remove_file(folder.join("recovery.json")).is_ok());
-    assert!(matches!(
-        desktop.restore_recovery(),
-        EditResult::Applied { .. }
-    ));
-    assert_ne!(held(&mut desktop), before);
-    // It is kept again, as the file's own.
-    assert_eq!(keep(&mut desktop), KeepResult::Kept);
-    assert!(folder.join("recovery.json").exists());
-    assert_eq!(all_in(&folder).len(), 1);
-    desktop.close();
-    let _ = std::fs::remove_dir_all(&directory);
+    for whole_folder in [false, true] {
+        let (directory, file) = scratch("live-tidied");
+        let folder = directory.join("case.sacm.xmi.af");
+        crate::tests::copies::crash_after_a_change(&file);
+        let mut desktop = opened(&file);
+        assert!(desktop.recovery_found().is_some());
+        let before = held(&mut desktop);
+        if whole_folder {
+            // The lock went with the folder.
+            desktop.locks.clear();
+            assert!(std::fs::remove_dir_all(&folder).is_ok());
+        } else {
+            assert!(std::fs::remove_file(folder.join("recovery.json")).is_ok());
+        }
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_ne!(held(&mut desktop), before);
+        // It is kept again, as the file's own.
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert!(folder.join("recovery.json").exists());
+        assert_eq!(all_in(&folder).len(), 1);
+        desktop.close();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
 }
 
 /// Discard of a copy written over since it was shown leaves it, and says so;

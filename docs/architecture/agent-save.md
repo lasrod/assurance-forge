@@ -120,12 +120,13 @@ are only in the recovery copy is an unsaved review.
   **What was offered is looked at again as it is answered**, as the question
   may have been open for long. Restore is refused where another window or tab
   has the copy by then or has written over it (AF-RECOVER-012: what is there
-  now is said or offered when the file is next opened), and where it is gone
-  (AF-RECOVER-001); on the desktop it is read again under the lock, and one
-  that cannot be read just then is not known to have changed. One gone whose
-  lock this window has held since before it was offered was deleted by hand or
-  by a program that tidies up, by no other window: it is restored from what
-  was read, the last there is of that work. In the browser, a copy that could
+  now is said or offered when the file is next opened). On the desktop it is
+  read again under the lock, and one that cannot be read just then is not
+  known to have changed. One that is gone is restored from what was read: it
+  may have been deleted by hand or by a program that tidies up, its lock with
+  it, and be the last of that work. In the browser one that is gone was
+  discarded in another tab, or with the site's data, and is refused
+  (AF-RECOVER-001); a copy that could
   not be taken is asked about once more by a read alone, and restored, and
   left, where that fails too. A Discard asks
   again whether another is at work on it, or has changed it: then the copy
