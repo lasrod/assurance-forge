@@ -72,8 +72,8 @@ export interface CoversAnswer {
   publish: (() => void) | null;
 }
 
-/** Records that the report `artifact` covers `key` at `version`, or with null no longer covers it. */
-export type OnCovers = (artifact: string, key: string, version: string | null, said: CoversSaid) => Promise<CoversAnswer>;
+/** Records that the report `artifact` covers `key` at `version`, or with null no longer covers it; `onMade` hears the revision an applied edit made. */
+export type OnCovers = (artifact: string, key: string, version: string | null, said: CoversSaid, onMade?: (revision: number) => void) => Promise<CoversAnswer>;
 
 export function CoversFields({
   artifact,
@@ -165,11 +165,11 @@ export function CoversFields({
   };
   const commit =
     (row: CoveredRow) =>
-    async (text: string, takes: () => boolean): Promise<TextAnswer> => {
+    async (text: string, takes: () => boolean, onMade: (revision: number) => void): Promise<TextAnswer> => {
       if (!onCovers || row.key === null) return 'refused';
       // The core reads no version as "covers it no longer", which a field emptied must not do.
       if (text === '') return takes() ? { outcome: 'refused', reason: t('coversVersionMissing') } : 'refused';
-      const answer = await onCovers(artifact, row.key, text, said(row, 'version', text));
+      const answer = await onCovers(artifact, row.key, text, said(row, 'version', text), onMade);
       answer.publish?.();
       return answer.outcome;
     };
@@ -205,7 +205,8 @@ export function CoversFields({
         // Where it is typed in, that no version is known is the empty field's placeholder.
         const versions = readOnly && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
         return (
-          <div className="af-contents af-covered" key={row.id} data-covered={row.id} data-testid="covered-row">
+          // Keyed by the report too: a version typed for one is never another's (#1812).
+          <div className="af-contents af-covered" key={`${artifact}|${row.id}`} data-covered={row.id} data-testid="covered-row">
             <TextProperty
               label={named(row)}
               value={versions.join(t('listSeparator'))}

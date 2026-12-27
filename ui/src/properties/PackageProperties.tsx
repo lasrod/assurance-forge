@@ -27,8 +27,8 @@ export interface PackageShown {
   revision: number | null;
   /** A file open read-only (GF-1): the description is read, not written. */
   readOnly: boolean;
-  /** Writes the description in `language`, one of the case's two (W102). */
-  onDescription: (text: string, language: string) => Promise<TextOutcome>;
+  /** Writes the description in `language`, one of the case's two (W102); `onMade` hears the revision an applied edit made. */
+  onDescription: (text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   /** Rename… as the Case Explorer's row offers it; null where it is not offered. */
   onRename: (() => void) | null;
 }
@@ -74,7 +74,7 @@ export function PackageProperties({ shown, languages, t }: { shown: PackageShown
             languages={languages}
             t={t}
             of={revision}
-            onCommit={(text, language) => shown.onDescription(text, language)}
+            onCommit={(text, language, onMade) => shown.onDescription(text, language, onMade)}
             hint={t('statementHint', { apply: applyShortcut() })}
             multiline
             readOnly={readOnly}

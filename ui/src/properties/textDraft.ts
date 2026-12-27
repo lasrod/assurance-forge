@@ -22,6 +22,28 @@ export interface TextRefusal {
   said?: boolean;
 }
 
+let hearing: (() => void) | null = null;
+
+/**
+ * Sends a text with `send`, and calls `unanswered` when the core does not
+ * answer the edit it asks for, before that edit's outcome is given: the
+ * outcome is a refusal's then, as every other caller reads it, and a field
+ * is not to take it for one (#1784). The edit is the one `send` asks for
+ * before it first waits.
+ */
+export function sendHearing<T>(send: () => T, unanswered: () => void): T {
+  const before = hearing;
+  hearing = unanswered;
+  try {
+    return send();
+  } finally {
+    hearing = before;
+  }
+}
+
+/** What to call if the core does not answer the edit asked for now: asked before anything is waited for. */
+export const heardBy = (): (() => void) | null => hearing;
+
 /** What a field hears of a text sent: its outcome, or a refusal it says. */
 export type TextAnswer = TextOutcome | TextRefusal;
 

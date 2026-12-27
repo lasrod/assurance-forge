@@ -137,7 +137,7 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(second).not.toBeNull();
     await type(second!, '最上位の主張');
     await leave(second!);
-    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 'D2', 2, '最上位の主張', 'ja');
+    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 'D2', 2, '最上位の主張', 'ja', undefined, expect.any(Function));
   });
 
   it('keeps what is typed in a description with it when an undo brings back one before it, focus still in its field', async () => {
@@ -158,7 +158,7 @@ describe('further descriptions in Element Properties (#1364)', () => {
     // Applied, the text is B's, at its place now, read among three.
     await leave(field('element-description-4')!);
     expect(edits.set).toHaveBeenCalledTimes(1);
-    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 'B', 4, 'Bravo, typed', 'en');
+    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 'B', 4, 'Bravo, typed', 'en', undefined, expect.any(Function));
   });
 
   it('adds one from an empty set, focused on the interface language, as the next description', async () => {
@@ -170,7 +170,7 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(document.activeElement).toBe(japanese);
     await type(japanese!, '範囲：公道');
     await leave(japanese!);
-    expect(edits.add).toHaveBeenCalledWith('G1', 'goal', '範囲：公道', 'ja', 3, expect.any(Function));
+    expect(edits.add).toHaveBeenCalledWith('G1', 'goal', '範囲：公道', 'ja', 3, expect.any(Function), expect.any(Function));
     // Once the details hold it, it is the description's own, with its menu.
     show(details([SECOND, { values: [{ lang: 'ja', text: '範囲：公道' }], shown: 0 }]), { languages: JA_JA, language: 'ja', revision: 2 });
     expect(testid('element-description-new')).toBeNull();

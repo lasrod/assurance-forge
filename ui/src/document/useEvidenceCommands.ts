@@ -11,15 +11,23 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
   /**
    * Sets the location of the evidence `evidence` (W45, W46): in the Resource
    * `resource` it cites, or with none in a new one, in an artifact package
-   * named `newPackageName` when the file has none. The canvas keeps its view
-   * and selection.
+   * named `newPackageName` when the file has none. `onMade` hears the
+   * revision an applied edit made. The canvas keeps its view and selection.
    */
   const setLocation = useCallback(
-    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown, shared?: string[], language?: string) =>
-      edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text, language), 'location', evidence, 'solution', onShown, {
-        kind: 'locationChanged',
-        shared,
-      }),
+    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown, shared?: string[], language?: string, onMade?: (revision: number) => void) =>
+      edit(
+        async (on) => {
+          const result = await on.setEvidenceLocation(evidence, resource, newPackageName, text, language);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'location',
+        evidence,
+        'solution',
+        onShown,
+        { kind: 'locationChanged', shared },
+      ),
     [edit],
   );
   /**
@@ -162,7 +170,8 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
   /**
    * The report `artifact`, which `evidence` cites, covers `cover.key` at
    * `cover.version`, or with null no longer covers it (W106, #1489): one undo
-   * step. `said` is said by `publish`, as `stopCiting`'s is.
+   * step. `said` is said by `publish`, as `stopCiting`'s is. `onMade` hears
+   * the revision an applied edit made.
    */
   const setCovers = useCallback(
     async (
@@ -171,6 +180,7 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
       cover: { key: string; name: string | null; language: string | null; version: string | null },
       onShown: EditShown,
       said: CoversSaid,
+      onMade?: (revision: number) => void,
     ): Promise<CoversAnswer> => {
       let code: string | null = null;
       let made: number | null = null;
@@ -178,7 +188,10 @@ export function useEvidenceCommands({ coreRef, shown, inflight, setState, edit }
         async (on) => {
           const result = await on.setCovers(artifact, cover.key, cover.name, cover.language, cover.version);
           if (result.result === 'refused') code = result.code;
-          if (result.result === 'applied') made = result.revision;
+          if (result.result === 'applied') {
+            made = result.revision;
+            onMade?.(result.revision);
+          }
           return result;
         },
         'mark',

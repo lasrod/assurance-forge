@@ -669,12 +669,12 @@ export function App({
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
-    onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
+    onLocation: (id, resource, text, shared, language, onMade) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language, onMade),
     onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
     onCite: (id) => void openCite(id),
     onShowEvidence: (id) => showCiterLatest.current(id),
     onStopCiting: (id, element, said) => doc.stopCiting(id, element, followEdit, said),
-    onCovers: (id, artifact, key, version, said) => doc.setCovers(id, artifact, { key, name: null, language: null, version }, followEdit, said),
+    onCovers: (id, artifact, key, version, said, onMade) => doc.setCovers(id, artifact, { key, name: null, language: null, version }, followEdit, said, onMade),
     onAddCovered: (id, artifact) => void openAddCovered(id, artifact),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
@@ -855,7 +855,7 @@ export function App({
   };
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string) => boolean) =>
+    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string | null) => boolean) =>
       setTextWith(id, field, text, about, followEdit, marks, language, onMade, onRefused),
     [setTextWith, followEdit],
   );
@@ -883,8 +883,8 @@ export function App({
   const { furtherDescription: furtherDescriptionWith } = doc;
   const furtherDescriptions = useMemo<FurtherDescriptionEdits>(
     () => ({
-      add: (id, about, text, language, place, made) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit),
-      set: (id, about, key, place, text, language, made) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit),
+      add: (id, about, text, language, place, made, onMade) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit, onMade),
+      set: (id, about, key, place, text, language, made, onMade) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit, onMade),
       remove: (id, about, key, place) => furtherDescriptionWith(id, { kind: 'remove', key, place }, about, followEdit),
     }),
     [furtherDescriptionWith, followEdit],
@@ -1891,7 +1891,7 @@ export function App({
           // The packages come with the diagram: the history may be of an edit not drawn yet (#1744).
           revision: diagram?.revision ?? null,
           readOnly: fileReadOnly !== null,
-          onDescription: (text, language) => doc.setPackageDescription(openRow.id, text, language, followEdit),
+          onDescription: (text, language, onMade) => doc.setPackageDescription(openRow.id, text, language, followEdit, onMade),
           onRename: () =>
             setModuleAsk(
               openRow.theCase
@@ -2654,7 +2654,7 @@ export function App({
   // A pattern's parameters (T3), edits of its glossary as the Glossary's are.
   const parameterActions: ParameterActions = {
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
-    define: (term, text, language) => doc.setTermText(term, 'definition', text, followEdit, language),
+    define: (term, text, language, onMade) => doc.setTermText(term, 'definition', text, followEdit, language, onMade),
     remove: (term, token) => doc.removeParameter(term, token, followEdit),
     // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
     nodes: (ids) =>
