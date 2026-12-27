@@ -1539,10 +1539,13 @@ fn mx16_the_first_public_mark_names_the_module_references_it_changes() {
 }
 
 #[test]
-fn mx16_a_reference_to_a_module_between_an_interface_and_the_first_mark_is_named() {
+fn mx16_a_reference_to_a_module_between_an_interface_and_the_first_mark_is_not_changed() {
     // Braking has an interface; Middle in it, and Leaf in Middle, have none.
-    // A reference to Middle stands for the goals of it that are public, so
-    // the first mark in Leaf changes it, though Leaf does not hold Middle.
+    // A reference to Middle stands for the goals of it that a module around
+    // it publishes. The first mark in Leaf publishes `deep` in Leaf alone,
+    // so it changes what Leaf's reference stands for and not Middle's.
+    // Changed with #1755: until the maintainer's decision of 27 December
+    // 2026 Middle's stood for `deep` too, and was named.
     let package = |id: &str, body: &str| {
         format!(
             r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="{id}"><name content="{id}"/>{body}</argumentElement>"#
@@ -1587,7 +1590,7 @@ fn mx16_a_reference_to_a_module_between_an_interface_and_the_first_mark_is_named
     let mut made = document.clone();
     set_public(&mut made, &shown, "deep", true).expect("set");
     let deep = vec!["deep".to_owned()];
-    assert_eq!(goals(&made), [bg, deep.clone(), deep], "what changes");
+    assert_eq!(goals(&made), [bg, vec![], deep], "what changes");
     assert_eq!(narrowing.package, "leaf");
-    assert_eq!(narrowing.references, ["m_middle", "m_leaf"]);
+    assert_eq!(narrowing.references, ["m_leaf"]);
 }

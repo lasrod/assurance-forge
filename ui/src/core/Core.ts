@@ -814,10 +814,13 @@ export interface Core {
    * Adds an away element of `kind` under the node `parent`, citing the
    * element `cites` of another module (W60 to W62): an away goal by
    * support, or as context when `asContext`; an assumption or a
-   * justification as context. From the add menu of `revision`: refused
-   * (AF-EDIT-009) when the document has changed since.
+   * justification as context. In a contract module it is cited through the
+   * interface of `module`, the one it was chosen in, or of the first that
+   * publishes it when null; elsewhere `module` is not read (W72, #1771).
+   * From the add menu of `revision`: refused (AF-EDIT-009) when the
+   * document has changed since.
    */
-  addAway(parent: string, kind: ElementKind, cites: string, asContext: boolean, revision: number): Promise<EditResult>;
+  addAway(parent: string, kind: ElementKind, cites: string, asContext: boolean, module: string | null, revision: number): Promise<EditResult>;
   /**
    * Adds a module reference under the node `parent`, naming the argument
    * package `module` (W68): in support of a Goal, or as context of a Goal

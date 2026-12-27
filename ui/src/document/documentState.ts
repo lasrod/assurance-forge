@@ -77,6 +77,8 @@ export interface Promotion {
   modules: string[];
   context: string[];
   sharing: ModuleSharing[];
+  /** The away elements that cite what is not public since, named. */
+  unpublished?: string;
 }
 
 export type Said =
@@ -110,15 +112,16 @@ export type Said =
   | { kind: 'challenged'; added: NodeKind; identifier: string }
   /** An assurance claim point added: its identifier. */
   | { kind: 'acpAdded'; identifier: string }
-  /** An assurance claim point removed: its label, and whether its confidence argument went too. */
-  | { kind: 'acpRemoved'; label: string; withArgument: boolean }
+  /** An assurance claim point removed: its label, whether its confidence argument went too, and the module references that stand for the goal it kept (V16, #1827). */
+  | { kind: 'acpRemoved'; label: string; withArgument: boolean; references?: RemovalCiter[] }
   /**
    * A line removed: the identifiers of its ends, the labels of the ACPs
-   * that went with it, and the ball on it, which went too (W37, W55).
+   * that went with it, the ball on it, which went too (W37, W55), and the
+   * module references that stand for a goal its ACP kept (V16, #1827).
    */
-  | { kind: 'lineRemoved'; from: string; to: string; acps: string[]; ball: BallGone | null }
-  /** A goal that exists named as an assurance claim point: the ACP's label. */
-  | { kind: 'acpLinked'; label: string }
+  | { kind: 'lineRemoved'; from: string; to: string; acps: string[]; ball: BallGone | null; references?: RemovalCiter[] }
+  /** A goal that exists named as an assurance claim point: the ACP's label, and the module references that stand for it since (W36, #1827). */
+  | { kind: 'acpLinked'; label: string; references?: RemovalCiter[] }
   | { kind: 'textChanged'; field: TextField }
   /**
    * A statement's text said to be in another language, or removed (#1307):
@@ -138,9 +141,10 @@ export type Said =
   /**
    * A node removed, with `more` elements under it, the labels of the ACPs
    * that went with it, and the modules whose interface went too, which share
-   * all their elements again (MX16).
+   * all their elements again (MX16), and the module references that stand for
+   * a goal its ACP kept (V16, #1827).
    */
-  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[] }
+  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[]; references?: RemovalCiter[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null; described: string[] }
   /** A node moved into another module (W105, #1359), with `more` nodes under it only through it: the module's identifier. */

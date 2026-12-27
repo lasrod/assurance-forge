@@ -619,6 +619,7 @@ fn an_away_element_a_proposal_adds_names_its_parent_and_the_element_it_cites() {
         af_api::contract::ElementKind::Assumption,
         "BA1",
         false,
+        None,
         revision,
     ));
     let review = core

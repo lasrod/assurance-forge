@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementDetails, PublicModule, RemovalCiter } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { promotionOf, promotionText, publicAfter, sharingChanged, sharingText } from './moduleSharing';
+import { citerNames } from '../diagram/addMenu';
+import { promotionOf, promotionSaid, promotionText, publicAfter, sharingChanged, sharingText } from './moduleSharing';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -119,6 +120,7 @@ describe('a node public in several modules (W107, #1361)', () => {
     citedBy: [],
     narrowing: [],
     widening: [],
+    unpublished: [],
     with: [],
     ...more,
   });
@@ -141,6 +143,11 @@ describe('a node public in several modules (W107, #1361)', () => {
     expect(promotionText('G1', true, set, en)).toBe(
       'G1 made public in Sensors, Platform. Its context is public there too: C1, A1. Sensors now shares only its public elements. Platform now shares only its public elements. Away elements reported: SG1 (Vehicle).',
     );
+    const citer = { id: 'away', kind: 'goal' as const, identifier: 'G1', module: 'Operations' };
+    const ended = promotionOf([at('Sensors', true), at('Platform', true, { unpublished: [citer] })], 1, false, en);
+    expect(ended.unpublished).toBe(citerNames([citer], en));
+    expect(promotionSaid(ended)).toBe(true);
+    expect(promotionText('G1', false, ended, en)).toContain(`Away elements that now cite what is not public: ${ended.unpublished}.`);
     const cleared = promotionOf([at('Sensors', true), at('Platform', true, { widening: ['Platform'], with: ['C1'] })], 1, false, en);
     expect(promotionText('G1', false, cleared, en)).toBe('G1 is no longer public in Platform. Its context is withdrawn from the outer modules: C1. Platform shares all its elements again.');
     expect(promotionText('G1', false, cleared, ja)).toBe('G1 を Platform で非公開にしました。外側のモジュールでは、そのコンテキストの公開も取り消しました: C1。Platform はすべての要素を再び共有します。');

@@ -21,9 +21,9 @@ const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const revision = async (page: Page) => (await hook(page))?.revision;
 const rows = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid').locator('tbody [role="row"]');
 
-async function opened(page: Page, query = '&lang=en') {
+async function opened(page: Page, query = '&lang=en', sample = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
@@ -296,4 +296,29 @@ test('a line removed in a contract module is drawn again with Connect to Parent�
     expect(await joined()).toEqual(before);
   }
   await page.screenshot({ path: test.info().outputPath('contract-connect-again.png') });
+});
+
+test('a goal two participants publish is cited through the one it was chosen in (#1771)', async ({ page }) => {
+  // BG1 is published by Braking's interface and, promoted, by System's.
+  await opened(page, '&lang=en', 'nested-modules.sacm.xmi');
+  await row(page, /^NestedModules/).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'New Contract Module…' }).click();
+  await dialog(page).getByTestId('contract-module-participant-pkg_system').check();
+  await dialog(page).getByTestId('contract-module-participant-pkg_braking').check();
+  await dialog(page).getByTestId('contract-module-confirm').click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => revision(page)).toBe(2);
+
+  await (await menuOf(page, null)).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await dialog(page).getByTestId('away-module').getByRole('button', { name: /Module$/ }).click();
+  await page.getByRole('listbox').getByRole('option', { name: /^All modules/ }).click();
+  // A row for each, one alone chosen.
+  const twice = rows(page).filter({ hasText: 'BG1' });
+  await expect(twice).toHaveCount(2);
+  await expect(rows(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(1);
+  await twice.filter({ has: page.getByRole('gridcell', { name: 'Braking', exact: true }) }).click();
+  await dialog(page).getByTestId('away-confirm').click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => revision(page)).toBe(3);
+  expect(await aways(page)).toEqual([['BG1', 'goal', 'BrakingInterface']]);
 });

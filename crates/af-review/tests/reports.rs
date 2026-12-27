@@ -475,6 +475,7 @@ fn every_command() -> Vec<Command> {
             kind: ElementKind::Goal,
             cites: s("G2"),
             as_context: true,
+            module: None,
         },
         Command::SetPublic {
             element: s("G2"),

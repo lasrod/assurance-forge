@@ -2,8 +2,10 @@
 //! K5): a contract module read as a table, each part as "The contract table" of
 //! the mapping record reads it from SACM.
 
+use af_gsn::ElementKind;
+use af_gsn::commands::{add_away_linked, add_contract_module};
 use af_gsn::contract_table::{Cited, ContractTable, contract_table};
-use af_gsn::view::{EdgeKind, NodeKind, view};
+use af_gsn::view::{EdgeKind, Linked, NodeKind, view};
 use af_gsn::wellformed;
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -321,6 +323,35 @@ fn a_goal_of_a_module_a_participant_holds_is_declared_by_the_participant() {
         ),
         ("pkg_platform", "Platform")
     );
+}
+
+#[test]
+fn a_goal_two_participants_publish_is_the_one_s_it_is_cited_through() {
+    // C6: BG1 is published by Braking's interface and, promoted, by the
+    // system's, which holds Braking. The table names the one the user chose
+    // (W72, #1771).
+    let mut document = sample("nested-modules.sacm.xmi");
+    let contract = add_contract_module(&mut document, "Brakes", &["pkg_system", "pkg_braking"])
+        .expect("made")
+        .element;
+    for chosen in ["pkg_system", "pkg_braking"] {
+        let mut made = document.clone();
+        let shown = view(&made, "en");
+        add_away_linked(
+            &mut made,
+            &shown,
+            &Linked::default(),
+            &contract,
+            ElementKind::Goal,
+            "BG1",
+            false,
+            Some(chosen),
+        )
+        .expect("added");
+        let table = table(&made, &contract);
+        assert_eq!(table.matched[0].required.element, "BG1");
+        assert_eq!(table.matched[0].required.module.id, chosen);
+    }
 }
 
 /// A contract module that holds goals of its own (CA4, CA5): an away goal

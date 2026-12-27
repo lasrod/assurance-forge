@@ -753,20 +753,16 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
     // AF-GSN-016: once per away element citing what its module's
     // interfaces do not publish (§2:9.6.7, MX16).
     let interfaced = crate::interfaces::Interfaced::of(document);
-    let public: HashMap<&str, bool> = view
-        .nodes
-        .iter()
-        .map(|node| (node.id.as_str(), node.public))
-        .collect();
     // AF-GSN-024 in its place in a contract module (§1:4.7.3, CA6).
     for node in &view.nodes {
         let Some(away) = &node.away else {
             continue;
         };
         let rule = match &node.contract {
-            None => not_published(&public, &interfaced, document, away)
-                .then_some(Rule::AwayNotPublished),
-            Some(contract) => outside_contract(&public, &interfaced, document, away, contract)
+            None => {
+                not_published(&interfaced, document, node, away).then_some(Rule::AwayNotPublished)
+            }
+            Some(contract) => outside_contract(&interfaced, document, away, contract)
                 .then_some(Rule::AwayOutsideContract),
         };
         if let Some(rule) = rule {
@@ -1218,13 +1214,14 @@ pub fn within(document: &Document, id: &str, module: &str) -> bool {
     false
 }
 
-/// AF-GSN-016: whether the element `away` repeats is in a module an
-/// interface implements, and no interface publishes it (R26). One read
-/// through an interface citation is published by it (R20).
+/// AF-GSN-016: whether a module keeps the element `away` repeats from being
+/// cited where the away element `node` is
+/// ([`crate::interfaces::Interfaced::withholds`]). One read through an
+/// interface citation is published by that interface (R20).
 fn not_published(
-    public: &HashMap<&str, bool>,
     interfaced: &crate::interfaces::Interfaced,
     document: &Document,
+    node: &Node,
     away: &crate::view::Away,
 ) -> bool {
     // One of a linked file is that file's to publish: the view, which has
@@ -1232,8 +1229,17 @@ fn not_published(
     if away.file.is_some() {
         return away.unpublished.is_some();
     }
-    !public.get(away.cites.as_str()).copied().unwrap_or(false)
-        && interfaced.holds(document, &away.cites)
+    !through_interface(document, away)
+        && interfaced
+            .withholds(document, &away.cites, node.module.as_deref())
+            .is_some()
+}
+
+/// Whether `away` cites an interface's citation, not the element (R20).
+pub(crate) fn through_interface(document: &Document, away: &crate::view::Away) -> bool {
+    document
+        .get(&away.module)
+        .is_some_and(|module| module.kind() == SacmKind::ArgumentPackageInterface)
 }
 
 /// The away elements AF-GSN-016 reports in `document`, as `view` draws
@@ -1242,11 +1248,6 @@ fn not_published(
 /// an agent it narrows (W67; MX16, decided 6 December 2026).
 pub fn unpublished(document: &Document, view: &View) -> Vec<String> {
     let interfaced = crate::interfaces::Interfaced::of(document);
-    let public: HashMap<&str, bool> = view
-        .nodes
-        .iter()
-        .map(|node| (node.id.as_str(), node.public))
-        .collect();
     view.nodes
         .iter()
         .filter(|node| {
@@ -1256,46 +1257,44 @@ pub fn unpublished(document: &Document, view: &View) -> Vec<String> {
                 && node
                     .away
                     .as_ref()
-                    .is_some_and(|away| not_published(&public, &interfaced, document, away))
+                    .is_some_and(|away| not_published(&interfaced, document, node, away))
         })
         .map(|node| node.id.clone())
         .collect()
 }
 
 /// The module identifier (MX5) of the module whose interfaces do not
-/// publish what an AF-GSN-016 finding's away element cites: the nearest
-/// argument package holding it that an interface implements, which may
+/// publish what an AF-GSN-016 finding's away element cites
+/// ([`crate::interfaces::Interfaced::withholds`]), which may
 /// hold the cited element's own package (§1:4.6.5), in the linked file for
 /// one read through to it. The problem's `module`.
 pub fn unpublished_module(document: &Document, view: &View, finding: &Finding) -> Option<String> {
-    let away = finding
+    let node = finding
         .nodes
         .first()
-        .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
-        .and_then(|node| node.away.as_ref())?;
+        .and_then(|id| view.nodes.iter().find(|node| node.id == *id))?;
+    let away = node.away.as_ref()?;
     if away.file.is_some() {
         return away.unpublished.clone();
     }
-    let module = crate::interfaces::Interfaced::of(document).module(document, &away.cites)?;
+    let module = crate::interfaces::Interfaced::of(document).withholds(
+        document,
+        &away.cites,
+        node.module.as_deref(),
+    )?;
     crate::view::module_identifier(document, &module)
 }
 
 /// What AF-GSN-024 lets be cited in a contract module (CA6), found once for
 /// many questions: the contract table's resolved references (§2:9.4.2
 /// step 3, CA14) are counted as the check counts them.
-pub(crate) struct CitedInContract<'v> {
-    public: HashMap<&'v str, bool>,
+pub(crate) struct CitedInContract {
     interfaced: crate::interfaces::Interfaced,
 }
 
-impl<'v> CitedInContract<'v> {
-    pub(crate) fn new(document: &Document, view: &'v View) -> Self {
+impl CitedInContract {
+    pub(crate) fn new(document: &Document) -> Self {
         CitedInContract {
-            public: view
-                .nodes
-                .iter()
-                .map(|node| (node.id.as_str(), node.public))
-                .collect(),
             interfaced: crate::interfaces::Interfaced::of(document),
         }
     }
@@ -1309,7 +1308,7 @@ impl<'v> CitedInContract<'v> {
         away: &crate::view::Away,
         contract: &str,
     ) -> bool {
-        !outside_contract(&self.public, &self.interfaced, document, away, contract)
+        !outside_contract(&self.interfaced, document, away, contract)
     }
 }
 
@@ -1319,11 +1318,10 @@ impl<'v> CitedInContract<'v> {
 /// goes through a participant interface (R20), or a citation in a
 /// participant interface publishes it (R26). A participant that is an
 /// argument package, not an interface (SACM 2.3 §11.5's OCL asks for
-/// interfaces), takes part with what AF-GSN-016 lets be cited of it: any
-/// element it holds when it has no interface, else what an interface
-/// publishes.
+/// interfaces), takes part with what its own interface publishes, not
+/// what only a module inside it does; with no interface of its own, with any
+/// element it holds that no module withholds there.
 fn outside_contract(
-    public: &HashMap<&str, bool>,
     interfaced: &crate::interfaces::Interfaced,
     document: &Document,
     away: &crate::view::Away,
@@ -1358,13 +1356,13 @@ fn outside_contract(
     if published {
         return false;
     }
-    let held = participants.iter().any(|participant| {
+    !participants.iter().any(|participant| {
         document
             .get(participant)
             .is_some_and(|package| package.kind() == SacmKind::ArgumentPackage)
             && within(document, &away.cites, participant)
-    });
-    !(held && !not_published(public, interfaced, document, away))
+            && interfaced.lends(document, &away.cites, participant)
+    })
 }
 
 /// AF-GSN-011 to 013: the Pattern Extension (pattern plan PT12). Per node

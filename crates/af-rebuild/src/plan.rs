@@ -1370,6 +1370,12 @@ impl Planner<'_> {
                 kind,
                 cites: away.cites.clone(),
                 as_context,
+                // W72: through the interface it cites there, whichever other
+                // participant publishes the same element.
+                module: node
+                    .contract
+                    .as_ref()
+                    .map(|_| participant_package(self.document, &away.module)),
             },
             makes: Made::Node(node.id.clone()),
             draws: edge.map(edge_key),

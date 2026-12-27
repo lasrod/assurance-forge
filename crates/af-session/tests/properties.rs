@@ -415,6 +415,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             kind,
             cites: other,
             as_context: flag,
+            module: None,
         },
         54 => Command::AddModuleReference {
             parent: element,

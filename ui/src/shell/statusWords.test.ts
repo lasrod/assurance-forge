@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { RemovalCiter } from '../core/Core';
+import { citerNames } from '../diagram/addMenu';
 import type { DocumentState } from '../document/documentState';
 import { translate, type MessageKey } from '../i18n/messages';
 import { messageKey, statusWords } from './statusWords';
@@ -38,6 +40,21 @@ describe('the status line', () => {
     expect([kept.text, kept.tone]).toEqual(['The copy that cannot be read was kept.', undefined]);
     const also = statusWords({ kind: 'recoveryDiscarded', unread: ['AF-REPORT-019'] }, t, 'en');
     expect([also.text, also.tone]).toEqual([`The copy of the changes was discarded. ${t('reviewNotKnown')}`, 'error']);
+  });
+
+  it('names the module references that stand for a goal its assurance claim point kept (#1827)', () => {
+    const references: RemovalCiter[] = [{ id: 'r', kind: 'moduleReference', identifier: 'System', module: 'Vehicle' }];
+    const named = `Module references whose goals changed: ${citerNames(references, t)}.`;
+    const said = (state: DocumentState) => statusWords(state, t, 'en').text;
+    for (const state of [
+      { kind: 'acpRemoved', label: 'ACP1', withArgument: false },
+      { kind: 'acpLinked', label: 'ACP1' },
+      { kind: 'lineRemoved', from: 'G1', to: 'G2', acps: ['ACP1'], ball: null },
+      { kind: 'removed', removed: 'goal', identifier: 'G2', more: 0, acps: ['ACP1'], publications: [], sharedAgain: [], described: [] },
+    ] satisfies DocumentState[]) {
+      expect(said({ ...state, references })).toBe(`${said(state)} ${named}`);
+      expect(said({ ...state, references: [] })).toBe(said(state));
+    }
   });
 
   it('takes the same words said twice as two messages', () => {

@@ -21,6 +21,7 @@ use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement}
 
 use super::named::unnamed;
 use super::{AddError, Refusal, remove};
+use crate::across::gaining;
 use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
 /// What removing an ACP deletes, as the diagram draws it.
@@ -35,6 +36,9 @@ pub struct AcpRemoval {
     /// package the editor made for the ACP (A10). `None` for any other
     /// Claim in the line's package.
     pub argument: Option<ConfidenceArgument>,
+    /// The module references that would stand for the confidence goal too
+    /// once the ACP goes and the goal stays (V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// A confidence argument that may be deleted with its ACP: in a package of
@@ -99,7 +103,50 @@ pub fn acp_removal(
     Ok(AcpRemoval {
         description,
         argument,
+        references: released(
+            document,
+            view,
+            &[(relationship.to_owned(), claim.to_owned())],
+        ),
     })
+}
+
+/// The module references of `view` that would stand for a goal more once the
+/// ACPs `going`, each as its relationship and its Claim, go and their Claims
+/// stay: a goal made for an ACP counts among its module's top goals when no
+/// ACP names it (V16, #1827).
+pub(super) fn released(
+    document: &Document,
+    view: &View,
+    going: &[(String, String)],
+) -> Vec<String> {
+    if going.is_empty() {
+        return Vec::new();
+    }
+    let going: HashSet<(&str, &str)> = going
+        .iter()
+        .map(|(relationship, claim)| (relationship.as_str(), claim.as_str()))
+        .collect();
+    let kept: HashSet<&str> = view
+        .acps
+        .iter()
+        .filter(|acp| !going.contains(&(acp.relationship.as_str(), acp.claim.as_str())))
+        .map(|acp| acp.claim.as_str())
+        .collect();
+    let claims: HashSet<&str> = going
+        .iter()
+        .map(|(_, claim)| *claim)
+        .filter(|claim| !kept.contains(claim))
+        .collect();
+    let gained: HashSet<&str> = gaining(document, view, &claims)
+        .into_values()
+        .flatten()
+        .collect();
+    view.nodes
+        .iter()
+        .filter(|node| gained.contains(node.id.as_str()))
+        .map(|node| node.id.clone())
+        .collect()
 }
 
 /// Removes the ACP that `relationship` carries for the Claim `claim`, as
@@ -170,10 +217,8 @@ pub fn remove_acp(
             )?;
             deleted.extend(made.deleted_ids().iter().map(|id| id.as_str().to_owned()));
         }
-        // Exactly what was shown is deleted.
-        let exact = roots.iter().all(|root| deleted.contains(root.as_str()))
-            && deleted.iter().all(|id| expected.contains(id));
-        if exact {
+        // Exactly what was shown is deleted, no less and no more.
+        if deleted == expected {
             Ok(())
         } else {
             Err(Failure::Unexpected)
@@ -266,17 +311,20 @@ fn confidence_argument(
         })
     });
     // A line from the confidence argument to a node outside it is drawn
-    // there too; a citation of one only names it.
+    // there too, and what it names in another file, an end of a line or the
+    // artifact a Solution stands for, is not (#1830); a citation of either
+    // only names it.
     let outgoing = held.iter().all(|id| {
         document.get(id.as_str()).is_none_or(|inner| {
             ReferenceEnd::ALL
                 .iter()
                 .filter(|end| **end != ReferenceEnd::CitedElement)
                 .all(|end| {
-                    inner
-                        .references(*end)
-                        .iter()
-                        .all(|named| held.contains(named.as_str()))
+                    inner.hrefs(*end).is_empty()
+                        && inner
+                            .references(*end)
+                            .iter()
+                            .all(|named| held.contains(named.as_str()))
                 })
         })
     });

@@ -1302,7 +1302,7 @@ export function App({
       void removal(id).then((answer) => {
         if (!answer) return;
         const more =
-          answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0 || answer.described.length > 0;
+          answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0 || answer.described.length > 0 || answer.references.length > 0;
         const where = drawnAt(id) ?? at;
         const shownIn = diagram?.package ?? null;
         // Removed from the canvas's row under `under` (a second parent's
@@ -1324,7 +1324,9 @@ export function App({
   const askRemoveAcp = useCallback(
     (relationship: string, claim: string, anchor: string, withArgument: boolean, asked: number | null = null) => {
       void acpRemoval(relationship, claim, asked).then((answer) => {
-        if (answer) removeAcpWith(relationship, claim, answer, withArgument, anchor, followEdit);
+        if (!answer) return;
+        const changed = answer.references.length > 0 && !(withArgument && answer.argument !== null);
+        removeAcpWith(relationship, claim, answer, withArgument, anchor, followEdit, changed ? (made) => setCanvasSaid({ made, node: anchor, at: null, package: null }) : undefined);
       });
     },
     [acpRemoval, removeAcpWith, followEdit],
@@ -1357,7 +1359,7 @@ export function App({
           answer,
           named,
           shown,
-          answer.acps.length > 0 ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined,
+          answer.acps.length > 0 || answer.references.length > 0 ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined,
         );
       });
     },
@@ -1600,7 +1602,10 @@ export function App({
       const claim = id.slice(LINK_ACP.length);
       const goal = menu.acps.goals.find((each) => each.claim === claim);
       const { relationship, ...ends } = menu.line;
-      if (goal) linkAcpWith(relationship, ends, claim, goal.label, menu.revision, followEdit);
+      if (goal) {
+        const { label, references } = goal;
+        linkAcpWith(relationship, ends, claim, { label, references }, menu.revision, followEdit, references.length > 0 ? (made) => setCanvasSaid({ made, node: ends.from, at: null, package: null }) : undefined);
+      }
       return;
     }
     if (id === REMOVE_LINE) {
@@ -4211,9 +4216,9 @@ export function App({
             ask={awayAsk}
             t={t}
             onCancel={() => setAwayAsk(null)}
-            onDone={async (ask, cites, asContext) => {
+            onDone={async (ask, cites, asContext, module) => {
               // An away goal by support under a Strategy joins its inference (#944).
-              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described);
+              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described, module);
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
               setAwayAsk(null);
               return null;

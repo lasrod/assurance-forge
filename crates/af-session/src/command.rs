@@ -819,12 +819,20 @@ pub enum Command {
     /// context when `asContext`; a solution always as evidence; a context,
     /// an assumption or a justification always as context. `asContext` is
     /// read for a goal alone, and any other kind is recorded with it
-    /// false.
+    /// false. In a contract module, `module` names the module whose
+    /// interface the away element cites through, one taking part in the
+    /// contract: two may publish the same element, a module's and that of a
+    /// module around it. Without it, the first that does; with one that
+    /// does not publish it, AF-EDIT-085. It is read there alone, and
+    /// recorded only where read.
     AddAway {
         parent: String,
         kind: ElementKind,
         cites: String,
         as_context: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        module: Option<String>,
     },
     /// Add a module reference under the node `parent`, naming the argument
     /// package `module` (W68): in support of a Goal, by evidence, or as
@@ -1151,13 +1159,15 @@ impl Command {
                 .collect(),
             // A qualified `file#id` names an element of a linked file
             // (SF4), not one of this file: an id holds no `#` (NCName).
-            Command::AddAway { parent, cites, .. } => {
-                if cites.contains('#') {
-                    vec![parent]
-                } else {
-                    vec![parent, cites]
-                }
-            }
+            Command::AddAway {
+                parent,
+                cites,
+                module,
+                ..
+            } => std::iter::once(parent)
+                .chain((!cites.contains('#')).then_some(cites))
+                .chain(module)
+                .collect(),
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::AddModuleInside { inside, .. } => vec![inside],

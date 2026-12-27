@@ -434,7 +434,7 @@ export function createWasmCalls(
     linkFailed: async (document, code) => core.linkFailed(document, code),
     linkFile: async (document, bytes) => answered<LinkResult>(core.linkFile(document, bytes)),
     awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
-    addAway: async (parent, kind, cites, asContext, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, revision)),
+    addAway: async (parent, kind, cites, asContext, module, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, module, revision)),
     addModuleReference: async (parent, module, asContext, revision) =>
       answered<EditResult>(core.addModuleReference(parent, module, asContext, revision)),
     removal: async (id) => parse<Removal>(core.removal(id)),

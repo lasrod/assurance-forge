@@ -361,6 +361,8 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             Some("connect" | "connectChild") => &["asContext"],
             // The node's own module when none is named (W107, #1361).
             Some("setPublic") => &["module"],
+            // The first participant that publishes it (W72, #1771).
+            Some("addAway") => &["module"],
             // A term needs its text alone (#1586).
             Some("addTerm") => &[
                 "name",

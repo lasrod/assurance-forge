@@ -471,7 +471,18 @@ impl Session {
                 kind,
                 cites,
                 as_context,
-            } => Some(gsn(self.add_away_recorded(&view, parent, *kind, cites, *as_context))?.1),
+                module,
+            } => Some(
+                gsn(self.add_away_recorded(
+                    &view,
+                    parent,
+                    *kind,
+                    cites,
+                    *as_context,
+                    module.as_deref(),
+                ))?
+                .1,
+            ),
             Command::AddModuleReference {
                 parent,
                 module,
