@@ -90,6 +90,11 @@ impl Disk for StandIn {
         self.ask(path, true)?;
         System.canonicalize(path)
     }
+
+    fn read_dir(&self, path: &Path) -> io::Result<std::fs::ReadDir> {
+        self.ask(path, true)?;
+        System.read_dir(path)
+    }
 }
 
 /// `allowed`, the one folder af-mcp is allowed, with the case in
@@ -246,6 +251,43 @@ fn open_case_and_the_listings_ask_nothing_past_a_link_away() {
             }
         }
     }
+}
+
+/// An allowed folder, or one above it, made a link away since af-mcp started
+/// is not listed by `tool`, whose answer has its files in `field`.
+fn an_allowed_folder_linked_away_is_not_listed(tool: &str, field: &str) {
+    let scratch = Scratch::new(tool);
+    scratch.copy(
+        "testdata/sacm",
+        "pattern-use.sacm.xmi",
+        &scratch.allowed.join("patterns"),
+    );
+    let mut server = scratch.server();
+    let mut listed = || {
+        let listed = answered(&mut server, tool, json!({}));
+        listed[field].as_array().expect("a list").len()
+    };
+    assert!(listed() > 0, "setup");
+    for (way, link) in [
+        ("the folder allowed", &scratch.allowed),
+        ("one above it", &scratch.root),
+    ] {
+        scratch.disk.links.lock().expect("links").clear();
+        scratch.away(link);
+        let count = listed();
+        scratch.nothing_past(way);
+        assert_eq!(count, 0, "{way}");
+    }
+}
+
+#[test]
+fn cases_lists_no_allowed_folder_linked_away_since() {
+    an_allowed_folder_linked_away_is_not_listed("cases", "cases");
+}
+
+#[test]
+fn patterns_lists_no_allowed_folder_linked_away_since() {
+    an_allowed_folder_linked_away_is_not_listed("patterns", "files");
 }
 
 /// `the_report_read_refuses_a_link_to_another_computer_before_following_it`.

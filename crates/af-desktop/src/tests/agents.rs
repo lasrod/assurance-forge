@@ -267,9 +267,9 @@ fn a_reference_to_another_computer_is_never_looked_up() {
             Ok(path.to_owned())
         }
     }
-    // Whether the file named was looked up. Of one that was not, nothing was
-    // asked but where the case's own folder is.
-    let named = |folder: &str, document: &str| {
+    // What was asked of the file named: of one not looked up, nothing but where
+    // the case's own folder is.
+    let asked = |folder: &str, document: &str| {
         let plain = |path: &Path| {
             let text = path.to_string_lossy().into_owned();
             match text.strip_prefix(r"\\?\UNC\") {
@@ -280,8 +280,35 @@ fn a_reference_to_another_computer_is_never_looked_up() {
         let disk = Noted::default();
         let place = Place::named(Path::new(folder), document, &disk);
         let own = plain(Path::new(folder));
-        let looked_up = disk.0.take().iter().any(|path| plain(path) != own);
-        (place, looked_up)
+        let mut asked = disk.0.take();
+        asked.retain(|path| plain(path) != own);
+        (place, asked)
+    };
+    let named = |folder: &str, document: &str| {
+        let (place, asked) = asked(folder, document);
+        (place, !asked.is_empty())
+    };
+    // Where `\` is a letter of a name as any other, what is written with it
+    // names a file of this computer: this one, from the case's folder.
+    let here = |document: &str| {
+        let path = match document {
+            _ if cfg!(windows) => return None,
+            r"\\host\share\x.sacm"
+            | r"\/host\share/x.sacm"
+            | r"\\.\UNC\host\share\x.sacm"
+            | r"\\.\pipe\x"
+            | r"\\?\UNC\host\share\x.sacm"
+            | r"\\?\GLOBALROOT\Device\Mup\host\share\x.sacm" => document,
+            "%5C%5Chost%5Cshare%5Cx.sacm" | r"file:\\host\share\x.sacm" => r"\\host\share\x.sacm",
+            "file:%5C%5Chost/share/x.sacm" => r"\\host/share/x.sacm",
+            "%5C/host/share/x.sacm" => r"\/host/share/x.sacm",
+            r"/\host/share/x.sacm" | "/%5Chost/share/x.sacm" | "file:///%5Chost/share/x.sacm" => {
+                r"/\host/share/x.sacm"
+            }
+            r"file:///\host\share\x.sacm" => r"/\host\share\x.sacm",
+            _ => return None,
+        };
+        Some(path.to_owned())
     };
     let folders: &[&str] = if cfg!(windows) {
         &[r"C:\cases", r"\\?\C:\cases", r"\\nas\safety\cases", ""]
@@ -322,7 +349,19 @@ fn a_reference_to_another_computer_is_never_looked_up() {
             "file://nas@SSL/safety/x.sacm",
             "//nas/other/x.sacm",
         ] {
-            assert!(!named(folder, document).1, "{folder} {document}");
+            let (_, asked) = asked(folder, document);
+            let Some(file) = here(document) else {
+                assert!(asked.is_empty(), "{folder} {document}: {asked:?}");
+                continue;
+            };
+            let from = std::env::current_dir().unwrap_or_default().join(folder);
+            let file = from.join(file);
+            assert!(asked.contains(&file), "{folder} {document}: {asked:?}");
+            // And no other but what is on the way to it.
+            assert!(
+                asked.iter().all(|path| file.starts_with(path)),
+                "{folder} {document}: {asked:?}"
+            );
         }
     }
 

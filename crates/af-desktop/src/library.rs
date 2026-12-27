@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::recent::known_path;
+use crate::named::{self, Beside, Look};
+use crate::recent::{known_path, without_verbatim_prefix};
 
 /// A file larger than this is not read: a pattern is small, and a large case
 /// beside it is not read only to be found not to be one.
@@ -93,10 +94,9 @@ impl PatternFolders {
         }
     }
 
-    /// Whether `file` is one the panel lists: a file with a case's extension
-    /// directly in one of the folders.
-    pub fn holds(&self, file: &Path) -> bool {
-        held(&self.folders, file)
+    /// Where `file` is, one the panel lists ([`held`]).
+    pub(crate) fn found(&self, file: &Path, look: Look) -> Option<PathBuf> {
+        held(&self.folders, file, look)
     }
 
     fn save(&self) {
@@ -112,29 +112,30 @@ impl PatternFolders {
     }
 }
 
-/// Whether `file` is a file with a case's extension directly in one of
-/// `folders`.
-pub fn held(folders: &[String], file: &Path) -> bool {
+/// Where `file`, a file with a case's extension directly in one of `folders`,
+/// is; `None` for any other. The page names it, and anyone may have put a link
+/// in the folder, so it is found from each folder, which the user chose, as
+/// what is kept beside a case is ([`named::beside`]): nothing is asked of
+/// another computer that the folder is not on.
+fn held(folders: &[String], file: &Path, look: Look) -> Option<PathBuf> {
     if !listed_extension(file) {
-        return false;
+        return None;
     }
-    let file = known_path(file);
-    file.parent().is_some_and(|parent| {
-        folders
-            .iter()
-            .any(|folder| known_path(Path::new(folder)) == parent)
+    folders.iter().map(Path::new).find_map(|folder| {
+        let Beside::At(at) = named::beside(file, folder, look) else {
+            return None;
+        };
+        let plain = without_verbatim_prefix(at.clone());
+        (plain.parent() == Some(&*known_path(folder))).then_some(at)
     })
 }
 
 /// The text of the file `id` of one of `folders`: `None` when it is held by
 /// none of them, is gone or cannot be read, and empty text, which is no
 /// pattern, when it is larger than [`MAX_BYTES`] or not UTF-8.
-pub fn text(folders: &[String], id: &str) -> Option<String> {
-    let path = Path::new(id);
-    if !held(folders, path) {
-        return None;
-    }
-    match af_files::read_capped(path, MAX_BYTES).ok()? {
+pub(crate) fn text(folders: &[String], id: &str, look: Look) -> Option<String> {
+    let at = held(folders, Path::new(id), look)?;
+    match af_files::read_capped(&at, MAX_BYTES).ok()? {
         af_files::Capped::Bytes(bytes) => Some(String::from_utf8(bytes).unwrap_or_default()),
         af_files::Capped::TooLarge(_) => Some(String::new()),
     }
@@ -179,8 +180,9 @@ pub fn read_folder(id: &str) -> LibraryFolder {
         .map(|entry| entry.path())
         .filter(|path| listed_extension(path))
         .filter_map(|path| {
-            let meta = std::fs::metadata(&path).ok()?;
-            (meta.len() <= MAX_BYTES).then(|| LibraryFile {
+            // Of the file itself: a link put there since is no file to list.
+            let meta = std::fs::symlink_metadata(&path).ok()?;
+            (meta.is_file() && meta.len() <= MAX_BYTES).then(|| LibraryFile {
                 id: path.display().to_string(),
                 name: path
                     .file_name()
@@ -201,6 +203,7 @@ pub fn read_folder(id: &str) -> LibraryFolder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use af_files::paths::System;
 
     /// A scratch folder of its own, and the store beside it.
     fn scratch(name: &str) -> (PathBuf, PathBuf) {
@@ -210,6 +213,10 @@ mod tests {
         let folder = root.join("patterns");
         assert!(std::fs::create_dir_all(folder.join("inner")).is_ok());
         (folder, root.join("config").join("pattern-folders.json"))
+    }
+
+    fn holds(folders: &PatternFolders, file: &Path) -> bool {
+        folders.found(file, &System).is_some()
     }
 
     fn clean(folder: &Path) {
@@ -311,22 +318,29 @@ mod tests {
         let kept = [known_path(&folder).display().to_string()];
         let at = |name: &str| folder.join(name).display().to_string();
 
-        assert_eq!(text(&kept, &at("a.sacm")).as_deref(), Some("pattern"));
+        assert_eq!(
+            text(&kept, &at("a.sacm"), &System).as_deref(),
+            Some("pattern")
+        );
         // Not UTF-8, or too large: no pattern, not read again until it changes.
-        assert_eq!(text(&kept, &at("binary.sacm")).as_deref(), Some(""));
-        assert_eq!(text(&kept, &at("large.sacm")).as_deref(), Some(""));
+        assert_eq!(
+            text(&kept, &at("binary.sacm"), &System).as_deref(),
+            Some("")
+        );
+        assert_eq!(text(&kept, &at("large.sacm"), &System).as_deref(), Some(""));
         // Not a case's extension, not directly in the folder, or no folder kept: nothing.
-        assert_eq!(text(&kept, &at("notes.txt")), None);
+        assert_eq!(text(&kept, &at("notes.txt"), &System), None);
         assert_eq!(
             text(
                 &kept,
-                &folder.join("inner").join("deep.sacm").display().to_string()
+                &folder.join("inner").join("deep.sacm").display().to_string(),
+                &System
             ),
             None
         );
-        assert_eq!(text(&[], &at("a.sacm")), None);
+        assert_eq!(text(&[], &at("a.sacm"), &System), None);
         // Gone.
-        assert_eq!(text(&kept, &at("gone.sacm")), None);
+        assert_eq!(text(&kept, &at("gone.sacm"), &System), None);
         clean(&folder);
     }
 
@@ -350,14 +364,20 @@ mod tests {
         }
         assert!(std::fs::write(folder.join("inner").join("deep.sacm"), "x").is_ok());
         let mut folders = PatternFolders::load(store);
-        assert!(!folders.holds(&folder.join("a.sacm")), "no folder kept yet");
+        assert!(
+            !holds(&folders, &folder.join("a.sacm")),
+            "no folder kept yet"
+        );
         folders.add(&folder);
-        assert!(folders.holds(&folder.join("a.sacm")));
-        assert!(folders.holds(&folder.join("inner").join("..").join("a.sacm")));
-        assert!(!folders.holds(&folder.join("notes.txt")));
-        assert!(!folders.holds(&folder.join("inner").join("deep.sacm")));
+        assert!(holds(&folders, &folder.join("a.sacm")));
+        assert!(holds(
+            &folders,
+            &folder.join("inner").join("..").join("a.sacm")
+        ));
+        assert!(!holds(&folders, &folder.join("notes.txt")));
+        assert!(!holds(&folders, &folder.join("inner").join("deep.sacm")));
         let outside = folder.parent().map(|root| root.join("a.sacm"));
-        assert!(outside.is_some_and(|path| !folders.holds(&path)));
+        assert!(outside.is_some_and(|path| !holds(&folders, &path)));
         clean(&folder);
     }
 }

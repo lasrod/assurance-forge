@@ -844,12 +844,7 @@ impl Server {
     /// case files `cases` would list are looked at; `true` when there are
     /// more.
     fn pattern_files(&self) -> (Vec<af_agent::PatternListed>, bool) {
-        let mut found = Vec::new();
-        for folder in &self.allowed {
-            self.walk(folder, folder, 0, &mut found);
-        }
-        found.sort();
-        found.dedup();
+        let mut found = self.listed();
         let more = found.len() > CASES_MAX;
         found.truncate(CASES_MAX);
         let files = found
@@ -895,15 +890,29 @@ impl Server {
         if self.allowed.is_empty() {
             return Err(Refusal::new(codes::NOT_ALLOWED, Vec::new()));
         }
-        let mut cases = Vec::new();
-        for folder in &self.allowed {
-            self.walk(folder, folder, 0, &mut cases);
-        }
-        cases.sort();
-        cases.dedup();
+        let mut cases = self.listed();
         let more = cases.len() > CASES_MAX;
         cases.truncate(CASES_MAX);
         Ok(Cases { cases, more })
+    }
+
+    /// The case files in the allowed folders, each once, as [`Server::walk`]
+    /// finds them. Each folder is resolved again (`paths`, MC16): one that,
+    /// since it was allowed, leads out of the folders allowed or to another
+    /// computer, or is on such a way, is not listed.
+    fn listed(&self) -> Vec<String> {
+        let mut cases = Vec::new();
+        for folder in &self.allowed {
+            if let paths::Resolved::Found(resolved) =
+                paths::resolve_on(self.disk(), folder, &self.allowed)
+                && self.allowed_holds(&resolved)
+            {
+                self.walk(folder, &resolved, 0, &mut cases);
+            }
+        }
+        cases.sort();
+        cases.dedup();
+        cases
     }
 
     /// The case files under `folder`, in the order of their names, so a
@@ -912,7 +921,7 @@ impl Server {
     /// allowed folder: an entry in it that is no link is resolved as it
     /// lies, and a link is resolved a part at a time (`paths`, MC16).
     fn walk(&self, folder: &Path, resolved: &Path, depth: usize, cases: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(resolved) else {
+        let Ok(entries) = self.disk().read_dir(resolved) else {
             return;
         };
         // Each entry's name and what it is, as the folder lists it: never

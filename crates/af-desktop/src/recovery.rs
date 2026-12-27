@@ -235,7 +235,7 @@ fn names(look: Look, path: &Path) -> (Vec<std::ffi::OsString>, bool) {
         return (Vec::new(), true);
     };
     let entries = match whereabouts(look, &folder, &folder) {
-        Beside::At(at) => std::fs::read_dir(at),
+        Beside::At(at) => look.read_dir(&at),
         Beside::Elsewhere => return (Vec::new(), true),
         Beside::NotTold(error) => Err(error),
     };

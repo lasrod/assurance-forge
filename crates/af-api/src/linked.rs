@@ -152,7 +152,8 @@ pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path
 /// read a linked file from ([`linked_path`]), and one that may name another
 /// computer, a share among them: a shell compares such a one by its words and
 /// asks the system nothing of it. One that starts with two separators, however
-/// written, is given as it is, not joined to `folder`. `None` for one that
+/// written, is given as it is, not joined to `folder`; `\` is one on Windows
+/// alone, and elsewhere a letter of a name as any other. `None` for one that
 /// names no file: a web address, or the case itself.
 pub fn local_path(folder: &std::path::Path, document: &str) -> Option<std::path::PathBuf> {
     // The `?` of Windows' `\\?\` begins no query.
@@ -199,7 +200,8 @@ pub fn local_path(folder: &std::path::Path, document: &str) -> Option<std::path:
     if path.is_empty() {
         return None;
     }
-    let doubled = path.starts_with(['/', '\\']) && path[1..].starts_with(['/', '\\']);
+    let separates = |text: &str| text.starts_with('/') || (cfg!(windows) && text.starts_with('\\'));
+    let doubled = separates(path) && separates(&path[1..]);
     Some(if doubled {
         path.into()
     } else {
@@ -784,7 +786,12 @@ mod tests {
             );
         }
         #[cfg(not(windows))]
-        assert_eq!(local_path(folder, "file://server/a.sacm"), None);
+        {
+            assert_eq!(local_path(folder, "file://server/a.sacm"), None);
+            for name in [r"\\server\share\a.sacm", r"\/server\a.sacm"] {
+                assert_eq!(local_path(folder, name), Some(folder.join(name)), "{name}");
+            }
+        }
     }
 
     #[test]

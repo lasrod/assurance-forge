@@ -31,8 +31,11 @@ pub(crate) async fn pattern_library(state: Shared<'_>) -> Result<Vec<LibraryFold
 /// go.
 #[tauri::command]
 pub(crate) async fn library_text(id: String, state: Shared<'_>) -> Result<Option<String>, String> {
-    let folders = lock(&state)?.pattern_folders().folders().to_vec();
-    tauri::async_runtime::spawn_blocking(move || library::text(&folders, &id))
+    let (folders, look) = {
+        let mut desktop = lock(&state)?;
+        (desktop.pattern_folders().folders().to_vec(), desktop.look)
+    };
+    tauri::async_runtime::spawn_blocking(move || library::text(&folders, &id, look))
         .await
         .map_err(|_| "core-poisoned".to_owned())
 }

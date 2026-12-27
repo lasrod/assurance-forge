@@ -300,10 +300,11 @@ impl Desktop {
         watch: &mut dyn OpenWatch,
     ) -> Result<Option<Opened>, String> {
         let path = Path::new(id);
-        if !self.patterns.holds(path) {
+        // Read where it was found, not by the path the page gave.
+        let Some(at) = self.patterns.found(path, self.look) else {
             return Ok(None);
-        }
-        match read_case(path) {
+        };
+        match read_case(&at) {
             Ok(read) => Ok(Some(self.open_read(path, read, watch))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err("file-unreadable".to_owned()),

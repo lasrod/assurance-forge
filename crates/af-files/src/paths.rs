@@ -75,6 +75,14 @@ pub trait Disk {
     ///
     /// What the system refused, or that nothing is there.
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf>;
+    /// What the folder at `path` holds: asked for of a path resolved.
+    ///
+    /// # Errors
+    ///
+    /// What the system refused, or that no folder is there.
+    fn read_dir(&self, path: &Path) -> io::Result<std::fs::ReadDir> {
+        System.read_dir(path)
+    }
 }
 
 /// The system's own files.
@@ -107,6 +115,11 @@ impl Disk for System {
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
         asks_here(path);
         std::fs::canonicalize(path)
+    }
+
+    fn read_dir(&self, path: &Path) -> io::Result<std::fs::ReadDir> {
+        asks_here(path);
+        std::fs::read_dir(path)
     }
 }
 

@@ -122,7 +122,7 @@ pub(crate) fn known_path(path: &Path) -> PathBuf {
 
 /// Windows resolves a path to its verbatim form (`\\?\C:\…`), which no one
 /// types and the list shows: a drive or network path is given back without it.
-fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+pub(crate) fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
     let Some(text) = path.to_str() else {
         return path;
     };

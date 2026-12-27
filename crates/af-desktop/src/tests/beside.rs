@@ -145,6 +145,12 @@ mod away {
             beyond(path)?;
             System.canonicalize(path)
         }
+
+        fn read_dir(&self, path: &Path) -> std::io::Result<std::fs::ReadDir> {
+            // The link itself is followed by this one.
+            beyond(&path.join(""))?;
+            System.read_dir(path)
+        }
     }
 
     /// How often the link was read since this was last asked, and that nothing
@@ -383,6 +389,38 @@ fn a_link_put_there_between_two_tries_is_not_written_through() {
     assert!(away::asked() > 0);
     assert_eq!(std::fs::read(&report).unwrap_or_default(), bytes);
     drop(desktop);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A file of a pattern library's folder that is such a link by now, or that is
+/// named by a path on another computer, is not read or opened.
+#[cfg(windows)]
+#[test]
+fn a_librarys_file_behind_a_link_to_another_computer_is_not_read() {
+    let (directory, file) = scratch("beside-away-library");
+    let linked = directory.join("linked.sacm");
+    assert!(std::fs::copy(&file, &linked).is_ok(), "setup");
+    let mut desktop = opened_away(&file, "linked.sacm");
+    let id = desktop.pattern_folders().add(&directory);
+    let text = |path: &Path| {
+        let path = path.display().to_string();
+        crate::library::text(std::slice::from_ref(&id), &path, &away::StandIn)
+    };
+    assert!(text(&file).is_some(), "setup");
+    away::asked();
+    assert_eq!(text(&linked), None);
+    assert!(away::asked() > 0);
+    let mut opens = |path: &str| {
+        let opened = desktop.open_library_file_watched(path, &mut af_api::Unwatched);
+        opened.map(|opened| opened.is_some())
+    };
+    assert_eq!(opens(&linked.display().to_string()), Ok(false));
+    assert!(away::asked() > 0);
+    let there = r"\\host\share\pattern.sacm";
+    assert_eq!(text(Path::new(there)), None);
+    assert_eq!(opens(there), Ok(false));
+    away::asked();
+    assert_eq!(opens(&file.display().to_string()), Ok(true));
     let _ = std::fs::remove_dir_all(&directory);
 }
 

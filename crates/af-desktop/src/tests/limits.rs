@@ -151,7 +151,11 @@ fn a_pattern_chosen_or_listed_over_its_cap_is_no_pattern() {
     sized(&pattern, library::MAX_BYTES + 1);
     let folders = vec![directory.to_string_lossy().into_owned()];
     assert_eq!(
-        library::text(&folders, &pattern.to_string_lossy()),
+        library::text(
+            &folders,
+            &pattern.to_string_lossy(),
+            &af_files::paths::System
+        ),
         Some(String::new())
     );
     let _ = std::fs::remove_dir_all(&directory);
