@@ -725,6 +725,84 @@ fn a_move_reads_an_acps_own_goal_as_the_reference_does() {
     assert_eq!(p.refusal, None, "{p:?}");
 }
 
+/// `c`, made in `p` for an ACP of `i`, and `r1` supported by a reference to
+/// `q`, or to nothing.
+fn with_acp_goal(q: &str, referenced: bool) -> Document {
+    let p = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c"><name content="c"/><taggedValue xmi:id="tc"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="goal"/></content></taggedValue></argumentElement>"#;
+    let r = [
+        element("Claim", "r1", ""),
+        if referenced {
+            reference("rq", "q") + &element("AssertedEvidence", "er", r#" source="rq" target="r1""#)
+        } else {
+            String::new()
+        },
+    ]
+    .concat();
+    let text =
+        bytes(&modules_with(p, q, &r)).replace(r#"xmi:id="i" "#, r#"xmi:id="i" metaClaim="c" "#);
+    let document = strict(text.as_bytes()).document().clone();
+    assert_eq!(
+        view(&document, "en").acps.len(),
+        1,
+        "setup: the ACP is read"
+    );
+    document
+}
+
+fn stands_for(document: &Document, module: &str) -> Vec<String> {
+    af_gsn::view::referenced_goals(document, &view(document, "en"), module)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_goal_made_for_an_acp_is_its_own_only_beside_its_line() {
+    // V16: "in the line's package". Alone in `q`, `c` is that module's top
+    // goal, as any: a reference to `q` stands for it.
+    for (q, own) in [
+        (String::new(), None),
+        (element("Claim", "h1", ""), Some("h1")),
+    ] {
+        // A reference there first: the move would change what it stands for.
+        let mut document = with_acp_goal(&q, true);
+        assert_eq!(stands_for(&document, "p"), ["g1"]);
+        assert_eq!(stands_for(&document, "q"), Vec::from_iter(own));
+        let shown = view(&document, "en");
+        let before = bytes(&document);
+        assert_eq!(
+            refused(move_to_module(&mut document, &shown, "c", "q")),
+            Refusal::ReferencedGoalsChange,
+            "{own:?}"
+        );
+        assert_eq!(bytes(&document), before);
+        // None: moved, and one made after stands for it.
+        let mut document = with_acp_goal(&q, false);
+        let shown = view(&document, "en");
+        move_to_module(&mut document, &shown, "c", "q").expect("moved");
+        assert_eq!(stands_for(&document, "p"), ["g1"]);
+        let expected: Vec<&str> = own.into_iter().chain(["c"]).collect();
+        assert_eq!(stands_for(&document, "q"), expected);
+        reads_back(&document);
+    }
+}
+
+#[test]
+fn a_goal_a_file_has_moved_from_its_acps_line_already_is_the_modules() {
+    // As written by a version that had no such rule: `c` in `q`, its line
+    // in `p`.
+    let mut document = with_acp_goal("", false);
+    let shown = view(&document, "en");
+    move_to_module(&mut document, &shown, "c", "q").expect("moved");
+    let read = strict(bytes(&document).as_bytes()).document().clone();
+    assert_eq!(stands_for(&read, "q"), ["c"]);
+    // It goes back beside its line, and is the ACP's own again.
+    let mut document = read;
+    let shown = view(&document, "en");
+    move_to_module(&mut document, &shown, "c", "p").expect("moved back");
+    assert_eq!(stands_for(&document, "p"), ["g1"]);
+}
+
 #[test]
 fn a_move_of_a_top_goal_of_a_referenced_module_is_refused() {
     // The source side: `rp` names `p`, whose top goal is `g1`. Moving `g1`

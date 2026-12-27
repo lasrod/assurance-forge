@@ -92,10 +92,13 @@ pub struct Cited {
     /// for one in no language.
     pub name_language: Option<String>,
     pub statement_language: Option<String>,
-    /// The module that declares it: the participant module whose interface
+    /// The module that takes part for it: the participant module whose interface
     /// it is cited through, or else the one holding it, or, when no
     /// participant holds it, the argument package holding it.
     pub module: ModuleAt,
+    /// The module that declares it: the participant module holding it, or,
+    /// when no participant holds it, the argument package holding it.
+    pub declared: ModuleAt,
 }
 
 /// A row of the goals matched (§2:9.4.2 step 1): "Goal", "Required by",
@@ -203,14 +206,16 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
     };
     let cited = |node: &Node| -> Option<Cited> {
         let away = node.away.as_ref()?;
+        let declared = participant_of(&away.cites)
+            .and_then(module_at)
+            .or_else(|| module_at(&away.package))?;
         let module = node
             .contract
             .as_ref()
             .filter(|_| document.contains(away.cites.as_str()))
             .and_then(|_| through(&away.module))
-            .or_else(|| participant_of(&away.cites))
             .and_then(module_at)
-            .or_else(|| module_at(&away.package))?;
+            .unwrap_or_else(|| declared.clone());
         Some(Cited {
             away: node.id.clone(),
             held: node.module.clone(),
@@ -222,6 +227,7 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
             name_language: node.name_language.clone(),
             statement_language: node.statement_language.clone(),
             module,
+            declared,
         })
     };
 
@@ -298,9 +304,11 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
         }
         under.push((node, found, evidenced));
     }
-    // An away goal that another addresses is that one's support.
+    // An away goal that another addresses is that one's support, where that
+    // one has a row to say so.
     let addresses: HashSet<&str> = under
         .iter()
+        .filter(|(node, _, _)| cited(node).is_some())
         .flat_map(|(_, found, _)| found.iter().map(|node| node.id.as_str()))
         .collect();
     let mut matched = Vec::new();

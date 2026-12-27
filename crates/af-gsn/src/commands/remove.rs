@@ -23,6 +23,7 @@ use sacm::model::{
 use super::named::unnamed;
 use super::remove_acp::released;
 use super::{AddError, DrawnEnds, Refusal, joins_another_file, package_of, placeholder, plain};
+use crate::across::gaining_in;
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -77,17 +78,41 @@ pub struct Removed {
 /// metadata names it (#799).
 pub fn removal(document: &Document, view: &View, id: &str) -> Result<Removal, Refusal> {
     Plan::of(document, view, id).map(|plan| Removal {
-        references: {
-            let mut references = released(document, view, &plan.acps);
-            references.retain(|reference| !plan.nodes.contains(reference));
-            references
-        },
+        references: gaining_references(document, view, id, &plan),
         nodes: plan.nodes,
         acps: plan.acps,
         publications: plan.publications,
         interfaces: plan.interfaces,
         described: plan.described,
     })
+}
+
+/// The module references that `plan`, the removal of `id`, leaves standing
+/// for a goal more: one made for an ACP that goes, while the goal stays.
+fn gaining_references(document: &Document, view: &View, id: &str, plan: &Plan) -> Vec<String> {
+    let left: Vec<(String, String)> = plan
+        .acps
+        .iter()
+        .filter(|(_, claim)| !plan.nodes.contains(claim))
+        .cloned()
+        .collect();
+    if left.is_empty() {
+        return Vec::new();
+    }
+    // An interface that goes too changes which goals its module shares, so
+    // the removal is made on a copy.
+    if !plan.interfaces.is_empty() {
+        let mut made = document.clone();
+        if remove(&mut made, view, id).is_err() {
+            return Vec::new();
+        }
+        let after = crate::view::view(&made, "en");
+        let claims = left.iter().map(|(_, claim)| claim.as_str()).collect();
+        return gaining_in((document, view), (&made, &after), &claims);
+    }
+    let mut references = released(document, view, &left);
+    references.retain(|reference| !plan.nodes.contains(reference));
+    references
 }
 
 /// Removes the node `id` and what goes with it (W18 to W20), as

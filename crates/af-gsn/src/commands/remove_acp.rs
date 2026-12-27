@@ -20,7 +20,7 @@ use sacm::edit::{
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement};
 
 use super::named::unnamed;
-use super::{AddError, Refusal, remove};
+use super::{AddError, DrawnEnds, Refusal, remove};
 use crate::across::gaining;
 use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
@@ -127,18 +127,7 @@ pub(super) fn released(
         .iter()
         .map(|(relationship, claim)| (relationship.as_str(), claim.as_str()))
         .collect();
-    let kept: HashSet<&str> = view
-        .acps
-        .iter()
-        .filter(|acp| !going.contains(&(acp.relationship.as_str(), acp.claim.as_str())))
-        .map(|acp| acp.claim.as_str())
-        .collect();
-    let claims: HashSet<&str> = going
-        .iter()
-        .map(|(_, claim)| *claim)
-        .filter(|claim| !kept.contains(claim))
-        .collect();
-    let gained: HashSet<&str> = gaining(document, view, &claims)
+    let gained: HashSet<&str> = gaining(document, view, &going)
         .into_values()
         .flatten()
         .collect();
@@ -281,15 +270,12 @@ fn confidence_argument(
     // What the dialog lists, the lines between them, and what the diagram
     // never shows on its own: the placeholders W20 adds (which a node's
     // removal takes unlisted too) and utility elements. A relationship the
-    // diagram does not draw would go unseen: refused.
-    let lines: HashSet<&str> = view
-        .edges
-        .iter()
-        .map(|edge| edge.relationship.as_str())
-        .collect();
+    // diagram does not draw would go unseen, as would an end none of its
+    // lines goes to: refused.
+    let lines = DrawnEnds::of(view);
     let shown = |element: SacmElement<'_>| {
         drawn.contains(element.id().as_str())
-            || lines.contains(element.id().as_str())
+            || (lines.draws(element.id().as_str()) && lines.whole(element))
             || element.kind().is_a(AbstractClass::UtilityElement)
     };
     // Content libSACM keeps without reading it, and an element of another
@@ -300,7 +286,19 @@ fn confidence_argument(
             .get(id.as_str())
             .is_some_and(|inner| !inner.proxies().is_empty() || inner.has_preserved_content())
     });
-    let contents = element.children().all(shown) && !unread;
+    // Nor a `metaClaim` the diagram draws no ACP for.
+    let acps: HashSet<(&str, &str)> = view
+        .acps
+        .iter()
+        .map(|acp| (acp.relationship.as_str(), acp.claim.as_str()))
+        .collect();
+    let named = |element: SacmElement<'_>| {
+        element
+            .meta_claims()
+            .iter()
+            .all(|named| acps.contains(&(element.id().as_str(), named.as_str())))
+    };
+    let contents = element.children().all(|child| shown(child) && named(child)) && !unread;
     let incoming = held.iter().all(|id| {
         document.referrers(id.as_str()).iter().all(|referrer| {
             let holder = referrer.holder().id().as_str();

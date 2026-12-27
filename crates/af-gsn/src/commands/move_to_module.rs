@@ -637,21 +637,22 @@ impl Fit {
             let before: HashSet<&str> = referenced_goals(document, view, named)
                 .into_iter()
                 .collect();
-            let after = top_goals_after(document, view, named, &moving, module);
+            let after = top_goals_after(document, view, named, plan, &moving, module);
             (before != after).then(|| identifier.clone())
         })
     }
 }
 
 /// The top goals of the module `named`, with no interface, as
-/// [`referenced_goals`] reads them, were the nodes `moving` held in
-/// `module`: the goals held in it at any depth, not counter goals nor a
+/// [`referenced_goals`] reads them, were the nodes `moving` of `plan`, and
+/// its relationships, held in `module`: the goals held in it at any depth, not counter goals nor a
 /// contract module's, that no `SupportedBy` line from another node held in
 /// it reaches, but for an ACP's own.
 fn top_goals_after<'v>(
     document: &Document,
     view: &'v View,
     named: &str,
+    plan: &Plan,
     moving: &HashSet<&str>,
     module: &'v str,
 ) -> HashSet<&'v str> {
@@ -660,6 +661,13 @@ fn top_goals_after<'v>(
             Some(module)
         } else {
             node.module.as_deref()
+        }
+    };
+    let line_package = |line: &str| {
+        if plan.relationships.contains(line) {
+            Some(module.to_owned())
+        } else {
+            crate::view::argument_package_of(document, line)
         }
     };
     let acps = AcpsOwn::of(view, &HashSet::new());
@@ -694,7 +702,7 @@ fn top_goals_after<'v>(
                     .is_none_or(|contract| contract == named)
                 && held(&node.id)
                 && !supported.contains(node.id.as_str())
-                && !acps.excludes(document, node, package(node), named)
+                && !acps.excludes(document, node, package(node), named, line_package)
         })
         .map(|node| node.id.as_str())
         .collect()

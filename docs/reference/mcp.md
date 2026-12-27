@@ -1817,7 +1817,7 @@ An element of a participant module, as the contract table names it.
 - `element` (string, always): The SACM id of the element repeated.
 - `identifier` (string, always): The element's GSN identifier, as the away element draws it.
 - `kind` (string, always): The element's GSN kind, such as `goal` or `solution`, as the away element draws it.
-- `module` ([`Names`](#names-type), always): The module that declares it.
+- `module` ([`Names`](#names-type), always): The participant module it is cited through, or else the one that holds it.
 
 #### `TreeRow` (type)
 

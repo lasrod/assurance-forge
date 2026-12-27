@@ -1550,28 +1550,33 @@ pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
 /// The top goals that are an ACP's own, and so none of the goals a module
 /// reference stands for (V16; decided by the maintainer on 27 December 2026,
 /// #1827): a goal W34 made for its ACP, by the tag it gives it, for as long
-/// as an ACP names it. A goal linked to an ACP is the module's as before
+/// as an ACP names it, one made in its line's package only while it is in
+/// the package of a line whose ACP names it: moved elsewhere (W105), it is
+/// that module's as any other. A goal linked to an ACP is the module's as before
 /// (W36), and so is one made in a module of its own before W34 marked those.
 pub(crate) struct AcpsOwn<'v> {
-    named: HashSet<&'v str>,
+    /// The relationships whose ACPs name each goal.
+    named: HashMap<&'v str, Vec<&'v str>>,
 }
 
 impl<'v> AcpsOwn<'v> {
-    /// As `whole` draws the ACPs, but with the goals `released` named by
-    /// none: as they would be read once those ACPs, or their marks, go.
-    pub(crate) fn of(whole: &'v View, released: &HashSet<&str>) -> Self {
-        AcpsOwn {
-            named: whole
-                .acps
-                .iter()
-                .map(|acp| acp.claim.as_str())
-                .filter(|claim| !released.contains(claim))
-                .collect(),
+    /// As `whole` draws the ACPs but those `released`, each as its
+    /// relationship and its Claim: as they would be read once those ACPs, or
+    /// the marks of the goals they name, go.
+    pub(crate) fn of(whole: &'v View, released: &HashSet<(&str, &str)>) -> Self {
+        let mut named: HashMap<&str, Vec<&str>> = HashMap::new();
+        for acp in &whole.acps {
+            let (relationship, claim) = (acp.relationship.as_str(), acp.claim.as_str());
+            if !released.contains(&(relationship, claim)) {
+                named.entry(claim).or_default().push(relationship);
+            }
         }
+        AcpsOwn { named }
     }
 
     /// Whether the top goal `goal`, held in `package`, is not one of
-    /// `module`'s. A reference to the confidence argument's own module
+    /// `module`'s, where `line_package` answers the package of a
+    /// relationship. A reference to the confidence argument's own module
     /// stands for its goal.
     pub(crate) fn excludes(
         &self,
@@ -1579,16 +1584,24 @@ impl<'v> AcpsOwn<'v> {
         goal: &Node,
         package: Option<&str>,
         module: &str,
+        line_package: impl Fn(&str) -> Option<String>,
     ) -> bool {
-        self.named.contains(goal.id.as_str())
-            && match document
-                .get(goal.id.as_str())
-                .and_then(|goal| tagged_value(goal, ACP_KEY))
-            {
-                Some(ACP_GOAL) => true,
-                Some(ACP_ARGUMENT) => package != Some(module),
-                _ => false,
+        let Some(lines) = self.named.get(goal.id.as_str()) else {
+            return false;
+        };
+        match document
+            .get(goal.id.as_str())
+            .and_then(|goal| tagged_value(goal, ACP_KEY))
+        {
+            Some(ACP_GOAL) => {
+                package.is_some()
+                    && lines
+                        .iter()
+                        .any(|line| line_package(line).as_deref() == package)
             }
+            Some(ACP_ARGUMENT) => package != Some(module),
+            _ => false,
+        }
     }
 }
 

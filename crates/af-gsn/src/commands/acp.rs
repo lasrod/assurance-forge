@@ -153,8 +153,12 @@ fn acp_goals(
     // than a challenge, by an ACP to the upper end of its line (#949), and
     // through another module, as AF-GSN-035 follows them (#1757).
     let above = Circles::of(document, view).above([line.from]).any;
-    let claims: HashSet<&str> = view.acps.iter().map(|acp| acp.claim.as_str()).collect();
-    let gained = gaining(document, view, &claims);
+    let acps: HashSet<(&str, &str)> = view
+        .acps
+        .iter()
+        .map(|acp| (acp.relationship.as_str(), acp.claim.as_str()))
+        .collect();
+    let gained = gaining(document, view, &acps);
     view.nodes
         .iter()
         .filter(|node| {

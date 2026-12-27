@@ -865,7 +865,7 @@ fn w35_a_confidence_argument_is_kept_or_deleted_with_its_acp() {
 
 #[test]
 fn w35_a_confidence_argument_tied_to_the_rest_is_not_deleted() {
-    let cases: [&[(&str, &str)]; 6] = [
+    let cases: [&[(&str, &str)]; 8] = [
         // Another line's ACP names its goal.
         &[(
             r#"xmi:id="E2" source="Sn2" target="G3""#,
@@ -895,6 +895,16 @@ fn w35_a_confidence_argument_tied_to_the_rest_is_not_deleted() {
         &[(
             r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3">"#,
             r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3"><referencedArtifactElement href="other.xmi#A9" />"#,
+        )],
+        // One of its lines has a reasoning the diagram does not draw it to.
+        &[(
+            r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3""#,
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C9" /><argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S9" /><argumentElement xmi:type="sacm:AssertedContext" xmi:id="X9" source="C9" target="ACP2" reasoning="S9" /><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3""#,
+        )],
+        // A `metaClaim` the diagram draws no ACP for, on a challenge.
+        &[(
+            r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3""#,
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="K9" /><argumentElement xmi:type="sacm:AssertedInference" xmi:id="X9" source="K9" target="ACP2" isCounter="true" metaClaim="K9" /><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3""#,
         )],
         // It holds a relationship the diagram does not draw.
         &[(
@@ -2149,6 +2159,40 @@ fn v16_a_link_to_the_only_top_goal_of_a_module_changes_no_reference() {
 }
 
 #[test]
+fn v16_a_goal_is_its_acps_own_by_the_line_in_its_package_alone() {
+    // An ACP of a line of `b` names the goal too, as a file may: once the
+    // one in `a` goes, the goal is `a`'s, and the references are named.
+    let b = "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"sb\"/><argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"ib\" source=\"sb\" target=\"gb\"/>";
+    let mut document = strict_text(&referenced_text("", b));
+    let shown = view(&document, "en");
+    let own = add_acp(
+        &mut document,
+        &shown,
+        line("ia", "ga", "sa"),
+        AcpKind::LocalGoal,
+        "",
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .element;
+    let text = xmi::write(&document, &WriteOptions::default())
+        .unwrap_or_else(|error| panic!("written: {error:?}"))
+        .replace(
+            "xmi:id=\"ib\" ",
+            &format!("xmi:id=\"ib\" metaClaim=\"{own}\" "),
+        );
+    let mut document = read(text.as_bytes());
+    let shown = view(&document, "en");
+    assert_eq!(shown.acps.len(), 2, "setup");
+    assert_eq!(stands_for(&document, "a"), ["ga"]);
+    let said = acp_removal(&document, &shown, "ia", &own)
+        .unwrap_or_else(|error| panic!("{error:?}"))
+        .references;
+    assert_eq!(said, ["r_sys", "r_a"]);
+    remove_acp(&mut document, &shown, "ia", &own, false).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(stands_for(&document, "a"), ["ga".to_owned(), own]);
+}
+
+#[test]
 fn v16_a_goal_kept_when_its_acp_goes_is_the_modules_again() {
     for kind in [AcpKind::LocalGoal, AcpKind::Argument] {
         for with_line in [false, true] {
@@ -2215,6 +2259,89 @@ fn v16_removing_a_node_names_the_references_its_acps_goal_changes() {
     assert_eq!(removal.references, ["r_sys"]);
     remove(&mut document, &shown, "sa").unwrap_or_else(|error| panic!("{error}"));
     assert!(stands_for(&document, "sys").contains(&added.element));
+}
+
+#[test]
+fn v16_a_goal_removed_with_its_acp_is_gained_by_no_reference() {
+    // Codex 5: the ACP's goal chosen itself, or under what is chosen.
+    let mut document = referenced("");
+    let shown = view(&document, "en");
+    let own = add_acp(
+        &mut document,
+        &shown,
+        line("ia", "ga", "sa"),
+        AcpKind::LocalGoal,
+        "",
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .element;
+    let shown = view(&document, "en");
+    let alone = removal(&document, &shown, &own).unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(alone.acps, [("ia".to_owned(), own.clone())]);
+    assert_eq!(alone.references, [""; 0]);
+}
+
+#[test]
+fn v16_a_removal_that_takes_the_last_interface_names_the_goal_its_acp_kept() {
+    // Codex 6: `a`'s interface, the editor's, publishes `ga` alone, so a
+    // reference to `a` stands for that. With `ga` go its line, its ACP and
+    // the interface: `own` is then a top goal `a` shares.
+    let mut document = referenced("");
+    let shown = view(&document, "en");
+    let own = add_acp(
+        &mut document,
+        &shown,
+        line("ia", "ga", "sa"),
+        AcpKind::LocalGoal,
+        "",
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .element;
+    let shown = view(&document, "en");
+    af_gsn::commands::set_public(&mut document, &shown, "ga", true)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let shown = view(&document, "en");
+    assert_eq!(stands_for(&document, "a"), ["ga"]);
+    let said = removal(&document, &shown, "ga").unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(said.interfaces.len(), 1);
+    remove(&mut document, &shown, "ga").unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(stands_for(&document, "a"), [own.as_str()]);
+    assert!(stands_for(&document, "sys").contains(&own));
+    assert_eq!(said.references, ["r_sys", "r_a"]);
+}
+
+#[test]
+fn af_gsn_025_a_circle_a_released_goal_closes_is_reported() {
+    // Codex 4: `own`, of `a`, rests on an away goal citing `gb`, which rests
+    // on a reference to `a`. An ACP's own goal, the reference does not stand
+    // for it; released, it does, and closes a circle, which is reported.
+    let document = strict_text(
+        r#"<argumentPackage xmi:id="a"><name content="A"/><argumentElement xmi:type="sacm:Claim" xmi:id="ga"/><argumentElement xmi:type="sacm:Claim" xmi:id="sa"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ia" source="sa" target="ga" metaClaim="own"/>
+<argumentElement xmi:type="sacm:Claim" xmi:id="own"><taggedValue><key><value lang="" content="assuranceForge.gsn.acp"/></key><content><value lang="" content="goal"/></content></taggedValue></argumentElement>
+<argumentElement xmi:type="sacm:Claim" xmi:id="away" isCitation="true" citedElement="gb" assertionDeclaration="asCited"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="io" source="away" target="own"/></argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"/>
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="r_a" referencedArtifactElement="a"/>
+<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="eb" source="r_a" target="gb"/></argumentPackage>
+<argumentPackage xmi:id="c"><name content="C"/><argumentElement xmi:type="sacm:Claim" xmi:id="gc"/><argumentElement xmi:type="sacm:Claim" xmi:id="sc"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ic" source="sc" target="gc"/></argumentPackage>"#,
+    );
+    let circles = |document: &Document| {
+        af_gsn::wellformed::check(document, &view(document, "en"))
+            .into_iter()
+            .filter(|finding| finding.rule.code() == "AF-GSN-025")
+            .count()
+    };
+    assert_eq!(circles(&document), 0);
+    let shown = view(&document, "en");
+    let mut linked = document.clone();
+    link_acp(&mut linked, &shown, line("ic", "gc", "sc"), "own")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(circles(&linked), 1);
+    let mut removed = document.clone();
+    remove_acp(&mut removed, &shown, "ia", "own", false).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(circles(&removed), 1);
 }
 
 #[test]

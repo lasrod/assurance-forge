@@ -85,9 +85,19 @@ export function movingText(ask: MoveToModuleAsk, t: T): string {
   return t('moveToModuleCount', { identifier: ask.identifier, count: more });
 }
 
-/** What is asked before the move: the away elements it leaves citing what is not public (AF-GSN-016, #1771); null when none. */
-export function moveQuestion(module: ModuleTarget, t: T): string | null {
-  return module.unpublished.length > 0 ? t('moveToModuleUnpublished', { names: citerNames(module.unpublished, t) }) : null;
+/**
+ * What is asked before the move: the away elements it leaves citing what is
+ * not public (AF-GSN-016, #1771); null when none. One of `moving` goes with
+ * the node, and cites what stays; any other cites what `module` then holds.
+ */
+export function moveQuestion(module: ModuleTarget, moving: readonly string[], t: T): string | null {
+  const named = (citers: ModuleTarget['unpublished']) => ({ module: module.identifier, names: citerNames(citers, t) });
+  const goes = module.unpublished.filter((citer) => moving.includes(citer.id));
+  const stays = module.unpublished.filter((citer) => !moving.includes(citer.id));
+  const said = [];
+  if (stays.length > 0) said.push(t('moveToModuleUnpublished', named(stays)));
+  if (goes.length > 0) said.push(t('moveToModuleUnpublishedThere', named(goes)));
+  return said.length > 0 ? said.join(t('sentenceJoin')) : null;
 }
 
 export function MoveToModuleDialog(props: {
@@ -136,7 +146,7 @@ function MoveToModuleDialogBody({
   const [busy, setBusy] = useState(false);
   // Asked at the Move button first, where the move leaves away elements
   // citing what is not public (#1771): what they cite is no longer seen.
-  const question = chosen && moveQuestion(chosen, t);
+  const question = chosen && moveQuestion(chosen, ask?.targets.nodes ?? [], t);
   const [asking, setAsking] = useState(false);
   const move = (confirmed: boolean) => {
     if (!ask || !chosen || busy) return;

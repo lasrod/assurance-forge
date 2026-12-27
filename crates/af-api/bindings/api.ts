@@ -1961,9 +1961,15 @@ element: string, kind: NodeKind, identifier: string, name: string | null, statem
  */
 nameLanguage: string | null, statementLanguage: string | null, 
 /**
- * The module that declares it.
+ * The participant module it is cited through, or else the one that
+ * declares it: what a goal is required or addressed by.
  */
-module: ContractTableModule, };
+module: ContractTableModule, 
+/**
+ * The module that declares it: the participant module holding it, or
+ * else the argument package holding it.
+ */
+declared: ContractTableModule, };
 
 export type ContractTableMatch = { required: ContractTableElement, 
 /**
