@@ -96,6 +96,11 @@ pub struct AgentSide {
     /// Each client's title, by its name, as it last gave one: what the
     /// page shows it as. Grants are kept by the name.
     titles: std::collections::BTreeMap<String, String>,
+    /// The title each session with a question waiting gave, by its client's
+    /// name and its own, and the session's that called last: a question is
+    /// shown with its own session's, as another of the same name may give
+    /// another while it waits (#1815).
+    asking: std::collections::BTreeMap<(String, String), String>,
     /// The user's active review request and the node selected, as the page
     /// told them (DL16): what `review_request` answers.
     held: InApplication,
@@ -287,7 +292,14 @@ impl AgentSide {
         let session = call.session.clone().filter(|session| !session.is_empty());
         let title = call.title.clone().filter(|title| !title.is_empty());
         // One not of af-mcp's names no one in a question that waits.
-        if let Some(title) = title.filter(|_| session.is_some()) {
+        if let Some((title, session)) = title.zip(session.clone()) {
+            let grants = &self.grants;
+            self.asking.retain(|(client, session), _| {
+                grants
+                    .waiting()
+                    .any(|ask| ask.client == *client && ask.sessions.contains(session))
+            });
+            self.asking.insert((client.clone(), session), title.clone());
             self.titles.insert(client.clone(), title);
         }
         (client, session)
@@ -745,7 +757,10 @@ impl AgentSide {
                 .map(|ask| AgentAsk {
                     id: ask.id.clone(),
                     client: ask.client.clone(),
-                    title: self.titles.get(&ask.client).cloned(),
+                    title: ask.sessions.iter().find_map(|session| {
+                        let asking = (ask.client.clone(), session.clone());
+                        self.asking.get(&asking).cloned()
+                    }),
                     need: match ask.need {
                         Need::Read => AgentNeed::Read,
                         Need::File => AgentNeed::File,

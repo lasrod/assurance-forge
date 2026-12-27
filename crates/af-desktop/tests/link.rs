@@ -523,6 +523,46 @@ fn what_was_allowed_for_a_session_ends_when_its_af_mcp_does_and_not_with_a_call(
     }
     assert_eq!(reads(), (false, false));
     assert!(open.events().contains(&AgentEvent::Changed));
+    // Reading allowed it again without the library: the library is not.
+    let mut again = open.link();
+    let (_, asked) = refused(call(&mut again, "s1", "review", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    assert_eq!(reads(), (true, false));
+}
+
+#[test]
+fn a_session_whose_end_is_not_heard_keeps_what_it_was_allowed_and_no_other_gets_it() {
+    // DL14 (#1815): one past those whose connection is kept.
+    let open = open("ninth-session");
+    let mut kept = Vec::new();
+    for n in 0..af_link::KEPT_AT_ONCE {
+        let session = format!("s{n}");
+        let mut link = open.link();
+        let _ = refused(call(&mut link, &session, "review", json!({})));
+        assert_eq!(link.stay(&session).ok(), Some(true), "{session}");
+        kept.push(link);
+    }
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "ninth", "review", json!({})));
+    assert_eq!(link.stay("ninth").ok(), Some(false));
+    open.answer(&asked[0], Answer::Once);
+    drop(link);
+    // Another's end is heard meanwhile, so the ninth's would have been.
+    let waiting = || {
+        let desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        desktop.agents().asks.len()
+    };
+    assert_eq!(waiting(), af_link::KEPT_AT_ONCE);
+    drop(kept.pop());
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while waiting() == af_link::KEPT_AT_ONCE && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(waiting(), af_link::KEPT_AT_ONCE - 1);
+    let reply = call(&mut open.link(), "ninth", "review", json!({}));
+    assert!(matches!(reply, Reply::Answer { .. }), "{reply:?}");
+    let (code, _) = refused(call(&mut open.link(), "tenth", "review", json!({})));
+    assert_eq!(code, "AF-MCP-004");
 }
 
 #[test]

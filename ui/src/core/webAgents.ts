@@ -38,6 +38,12 @@ export const PAIRED_WITHIN = 10_000;
  */
 const GONE_AFTER = 2;
 
+/**
+ * How many connections in a row are taken and hear nothing in PAIRED_WITHIN before the af-mcp the page was paired with is
+ * taken to have ended (#1815). af-mcp speaks or closes within half that time; one held up, as the computer wakes, may miss it.
+ */
+const SILENT_AFTER = 3;
+
 /** Where the page keeps its code while Agents (MCP) is on, for this tab alone: a reload dials with it again (WL8). */
 const PAIRING_KEY = 'assurance-forge.agents.pairing.v1';
 
@@ -136,7 +142,7 @@ export interface WorkerAgents {
   setChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files before the user is asked (#1151). */
   setFindingsCap(cap: number): Promise<void>;
-  /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761). */
+  /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761), and what was allowed it alone ends (#1815). */
   sessionEnded(session: string): Promise<void>;
   tell(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
   /** The library's patterns, for `patterns` and `pattern` (#900). */
@@ -208,7 +214,7 @@ function sessionOf(call: string): string | null {
 /** What af-mcp sends before the pairing is done (af-mcp's `web` messages). */
 type Greeting = { challenge: { mcp: string; proof: string } } | { welcome: { session: string } } | { refused: { code: string } };
 
-/** af-mcp's message, or null where it is none this page knows. */
+/** af-mcp's message, or null where it is none this page knows: exactly one greeting, whole. */
 function greetingOf(text: string): Greeting | null {
   let said: unknown;
   try {
@@ -216,10 +222,17 @@ function greetingOf(text: string): Greeting | null {
   } catch {
     return null;
   }
-  const has = (at: unknown, key: string) => typeof at === 'object' && at !== null && typeof (at as Record<string, unknown>)[key] === 'string';
-  const { challenge, welcome, refused } = (said ?? {}) as Record<string, unknown>;
-  if ((has(challenge, 'mcp') && has(challenge, 'proof')) || has(welcome, 'session') || has(refused, 'code')) return said as Greeting;
-  return null;
+  if (typeof said !== 'object' || said === null) return null;
+  const field = (at: unknown, key: string): string | null => {
+    const value = typeof at === 'object' && at !== null ? (at as Record<string, unknown>)[key] : null;
+    return typeof value === 'string' ? value : null;
+  };
+  const { challenge, welcome, refused } = said as Record<string, unknown>;
+  if ([challenge, welcome, refused].filter((each) => each !== undefined).length !== 1) return null;
+  const [mcp, proven, session, code] = [field(challenge, 'mcp'), field(challenge, 'proof'), field(welcome, 'session'), field(refused, 'code')];
+  if (mcp !== null && proven !== null) return { challenge: { mcp, proof: proven } };
+  if (session !== null) return { welcome: { session } };
+  return code === null ? null : { refused: { code } };
 }
 
 export function createWebAgents(options: WebAgentsOptions): WebAgents {
@@ -245,6 +258,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   let waiting: (() => void) | null = null;
   // Connections in a row that ended with no word this page knows (#1465).
   let wordless = 0;
+  // Connections in a row let go of here, as what took them said nothing this page knows (#1815).
+  let silent = 0;
   // The af-mcp session last paired with, until it is known to have ended, and the dials in a row since that nothing took (#1761).
   let session: string | null = null;
   let unheard = 0;
@@ -282,7 +297,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     if (pairing?.state === 'unanswered') say('dialing');
   };
 
-  /** The session last paired with ended, or lets this page in no more: its questions leave the page (#1761), and what was allowed it alone ends (#1815). A core that stopped asks nothing. */
+  /** The session last paired with ended, or lets this page in no more: its questions leave the page (#1761), and what was allowed it alone ends (#1815). The call fails only where the worker stopped, its grants gone with it, and every call after fails too: it is not made again. */
   const sessionEnded = () => {
     const ended = session;
     session = null;
@@ -386,18 +401,19 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       }
       understood = true;
       wordless = 0;
+      silent = 0;
       if ('refused' in greeting) {
         came();
         // The af-mcp on the port has no code of this page's: none of this page's waits on it any more (#1761).
-        if (String(greeting.refused.code) !== ANOTHER_PAGE) sessionEnded();
-        say('refused', String(greeting.refused.code));
+        if (greeting.refused.code !== ANOTHER_PAGE) sessionEnded();
+        say('refused', greeting.refused.code);
         end();
         return;
       }
       if ('challenge' in greeting) {
-        mcpNonce = String(greeting.challenge.mcp);
+        mcpNonce = greeting.challenge.mcp;
         // af-mcp proves it holds the code first: the page proves nothing to a program that does not (WL5).
-        const right = same(String(greeting.challenge.proof), await proof(code, 'af-mcp', page, mcpNonce));
+        const right = same(greeting.challenge.proof, await proof(code, 'af-mcp', page, mcpNonce));
         // Gone meanwhile, it says nothing of the connection there is now (#1815).
         if (socket !== ws) return;
         if (!right) {
@@ -415,7 +431,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         // The port is one af-mcp's for as long as it runs: another session on it is there because the last one ended.
         came();
         inTime();
-        const now = String(greeting.welcome.session);
+        const now = greeting.welcome.session;
         if (session !== now) sessionEnded();
         session = now;
         paired = now;
@@ -432,6 +448,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       opened = true;
       overdue = later(() => {
         overdue = null;
+        silent += 1;
+        if (silent >= SILENT_AFTER) sessionEnded();
         end();
       }, PAIRED_WITHIN);
       unheard = 0;
@@ -451,9 +469,14 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         // It let the page in and left with no word: an af-mcp that does not
         // know the page's first message does that. Once can be one closing.
         wordless += 1;
-        if (wordless > 1) say('differs');
+        if (wordless > 1) {
+          // As of one whose words are not af-mcp's: it is no af-mcp this page was paired with (#1815).
+          sessionEnded();
+          say('differs');
+        }
       } else if (!opened) {
         wordless = 0;
+        silent = 0;
         if (wasOurs && session !== null) {
           const [whose, before] = [session, taken];
           // One the browser itself refused says nothing of af-mcp (WL10).
@@ -488,6 +511,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
 
   const start = () => {
     wordless = 0;
+    silent = 0;
     const code = kept() ?? makeCode();
     storage?.setItem(PAIRING_KEY, code);
     instance = `web-${nonce().slice(0, 16)}`;

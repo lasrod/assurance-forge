@@ -205,7 +205,10 @@ fn what_was_allowed_for_a_session_lasts_as_long_as_its_agent() {
     };
     // Calls after it, each over a connection of its own, and a pause.
     for _ in 0..2 {
-        assert!(agent.call("review", &json!({}))["code"].is_null());
+        let review = agent.call("review", &json!({}));
+        assert_eq!(review["of"]["mode"], "application", "{review}");
+        assert_eq!(review["of"]["case"], "prechecks.sacm.xmi", "{review}");
+        assert_eq!(review["findings"], json!([]), "{review}");
         std::thread::sleep(Duration::from_millis(200));
     }
     assert!(reads());

@@ -634,6 +634,14 @@ fn what_was_allowed_for_a_session_ends_with_it_and_nothing_else_does() {
     {
         assert!(code(grants.check("claude", session, need)).1[0].starts_with('A'));
     }
+    // Reading allowed again without the library: the library is not.
+    for session in ["s1", "s2"] {
+        let id = code(grants.check("claude", session, Need::Read)).1[0].clone();
+        assert!(grants.answer_with_library(&id, Answer::Once, false).is_ok());
+        assert!(grants.reads("claude", session));
+        assert!(!grants.reads_library("claude", session));
+    }
+    assert!(!grants.shares_library("claude"));
     // What is every session's, or refused, does not end with one.
     for session in ["c1", "g1"] {
         assert!(!grants.session_ended(session));
@@ -656,8 +664,17 @@ fn a_session_that_ends_keeps_always_and_the_batch_of_its_client() {
     assert_eq!(code(grants.may_file_finding("claude", "s1")).1[0], "A2");
     assert!(grants.answer("A2", Answer::Once).is_ok());
     assert!(!grants.session_ended("s1"));
+    assert_eq!(grants.always().collect::<Vec<_>>(), ["claude"]);
     assert!(grants.check("claude", "s2", Need::File).is_ok());
+    // The one finding more the user allowed, and then the count of both.
     assert!(grants.may_file_finding("claude", "s2").is_ok());
+    grants.filed_finding("claude");
+    let (refused, arguments) = code(grants.may_file_finding("claude", "s2"));
+    assert_eq!(refused, "AF-MCP-048");
+    assert_eq!(arguments[1], "2");
+    grants.case_changed();
+    assert_eq!(grants.always().collect::<Vec<_>>(), ["claude"]);
+    assert!(grants.check("claude", "s3", Need::File).is_ok());
 }
 
 #[test]
