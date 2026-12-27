@@ -247,8 +247,8 @@ fn two_paths_the_system_does_not_resolve_are_told_apart_as_given() {
 #[test]
 fn a_reference_to_another_computer_is_never_looked_up() {
     use crate::named::Place;
-    use af_files::paths::{Disk, Resolved, resolve_on};
-    use std::cell::{Cell, RefCell};
+    use af_files::paths::Disk;
+    use std::cell::RefCell;
     use std::path::PathBuf;
 
     #[derive(Default)]
@@ -270,22 +270,18 @@ fn a_reference_to_another_computer_is_never_looked_up() {
     // Whether the file named was looked up. Of one that was not, nothing was
     // asked but where the case's own folder is.
     let named = |folder: &str, document: &str| {
-        let looked_up = Cell::new(false);
-        let place = Place::named(Path::new(folder), document, |path, folders| {
-            let disk = Noted::default();
-            let found = resolve_on(&disk, path, folders);
-            if path != Path::new(folder) {
-                let refused = matches!(found, Resolved::Unreachable(_));
-                assert!(
-                    !refused || disk.0.borrow().is_empty(),
-                    "{path:?} {disk:?}",
-                    disk = disk.0
-                );
-                looked_up.set(looked_up.get() || !refused);
+        let plain = |path: &Path| {
+            let text = path.to_string_lossy().into_owned();
+            match text.strip_prefix(r"\\?\UNC\") {
+                Some(share) => format!(r"\\{share}"),
+                None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned(),
             }
-            found
-        });
-        (place, looked_up.get())
+        };
+        let disk = Noted::default();
+        let place = Place::named(Path::new(folder), document, &disk);
+        let own = plain(Path::new(folder));
+        let looked_up = disk.0.take().iter().any(|path| plain(path) != own);
+        (place, looked_up)
     };
     let folders: &[&str] = if cfg!(windows) {
         &[r"C:\cases", r"\\?\C:\cases", r"\\nas\safety\cases", ""]

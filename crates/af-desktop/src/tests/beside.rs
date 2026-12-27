@@ -7,6 +7,8 @@
 #[cfg(windows)]
 use crate::Desktop;
 use crate::recovery;
+#[cfg(windows)]
+use crate::saving::SavedThenReview;
 use crate::tests::copies::{crash_after_a_change, held, keep};
 use crate::tests::named::link_folder;
 use crate::tests::{change, opened, review_change, review_of, save_both, scratch};
@@ -92,7 +94,7 @@ fn copies_through_a_link_on_this_computer_work_as_before() {
 /// test put a link.
 #[cfg(windows)]
 mod away {
-    use af_files::paths::{Disk, Resolved, System, resolve_on};
+    use af_files::paths::{Disk, System};
     use std::cell::Cell;
     use std::path::{Path, PathBuf};
 
@@ -108,7 +110,7 @@ mod away {
         LINK.set(end);
     }
 
-    struct StandIn;
+    pub struct StandIn;
 
     fn is_the_link(path: &Path) -> bool {
         path.to_string_lossy().ends_with(LINK.get())
@@ -145,10 +147,6 @@ mod away {
         }
     }
 
-    pub fn look(path: &Path, folders: &[PathBuf]) -> Resolved {
-        resolve_on(&StandIn, path, folders)
-    }
-
     /// How often the link was read since this was last asked, and that nothing
     /// was asked past it.
     #[track_caller]
@@ -164,7 +162,7 @@ mod away {
 fn opened_away(path: &Path, link: &'static str) -> Desktop {
     away::link(link);
     let (mut desktop, _) = Desktop::start(&crate::Args::default());
-    desktop.look = away::look;
+    desktop.look = &away::StandIn;
     assert!(desktop.open_path(path).is_ok());
     desktop
 }
@@ -291,11 +289,22 @@ fn a_report_behind_a_link_to_another_computer_is_not_used() {
         SaveResult::Refused { ref code, .. } if code == "AF-REPORT-020"
     ));
     let then = save_both(&mut desktop, &file, false);
+    // Asked where, at a name that is not refused and that nothing has.
+    let offered = |name: &str| Some(directory.join(name));
     assert!(
-        !matches!(review_of(&then), Some(SaveResult::Saved { .. })),
+        matches!(&then, SavedThenReview::Ask { start, .. } if *start == offered("case.review-2.json")),
         "{then:?}"
     );
+    assert_eq!(desktop.report_start(), offered("case.review-2.json"));
+    assert!(std::fs::write(directory.join("case.review-2.json"), b"another").is_ok());
+    assert_eq!(desktop.report_start(), offered("case.review-3.json"));
     assert!(desktop.is_review_modified());
+    // An agent is told why, and not that another file is there.
+    let written = desktop.agent_save(true);
+    assert_eq!(
+        written.refused.map(|refused| refused.code).as_deref(),
+        Some("AF-REPORT-020")
+    );
     assert_eq!(std::fs::read(&report).unwrap_or_default(), bytes);
     let other = directory.join("chosen.json");
     let saved = desktop.save_review_to(&other, revision, shown, 1.0, true);
@@ -305,6 +314,91 @@ fn a_report_behind_a_link_to_another_computer_is_not_used() {
     assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
     assert!(away::asked() > 0);
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Where the case's folder is behind such a link too, no name is offered.
+#[cfg(windows)]
+#[test]
+fn no_name_is_offered_for_a_report_in_a_folder_that_is_not_followed() {
+    use af_files::paths::Disk;
+    struct AllAway;
+    impl Disk for AllAway {
+        fn is_link(&self, _: &Path) -> std::io::Result<bool> {
+            Ok(true)
+        }
+        fn read_link(&self, _: &Path) -> std::io::Result<PathBuf> {
+            Ok(PathBuf::from(r"\\host\share"))
+        }
+        fn canonicalize(&self, _: &Path) -> std::io::Result<PathBuf> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+    let (directory, file) = scratch("beside-away-folder");
+    let mut desktop = opened(&file);
+    assert_eq!(
+        desktop.report_start(),
+        Some(directory.join("case.review.json"))
+    );
+    desktop.look = &AllAway;
+    assert_eq!(desktop.report_start(), None);
+    desktop.close();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// What is not there is made where the walk came to, its links followed, and
+/// never by the path as given; a name on the way that ends in a dot is itself.
+#[cfg(windows)]
+#[test]
+fn what_is_not_there_is_where_the_walk_came_to() {
+    use crate::named::{Beside, beside};
+    use af_files::paths::Disk;
+    /// Links by their path as it is asked for; every other is there but `gone`.
+    struct Links(&'static [(&'static str, &'static str)], bool);
+    impl Disk for Links {
+        fn is_link(&self, path: &Path) -> std::io::Result<bool> {
+            let text = path.to_string_lossy();
+            assert!(
+                text.starts_with(r"\\?\") && !text.contains("host"),
+                "{text}"
+            );
+            if text.ends_with("gone") || text.ends_with("recovery.json") {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
+            Ok(self.0.iter().any(|(at, _)| *at == text))
+        }
+        fn read_link(&self, path: &Path) -> std::io::Result<PathBuf> {
+            let text = path.to_string_lossy();
+            let link = self.0.iter().find(|(at, _)| *at == text);
+            link.map(|(_, to)| PathBuf::from(to))
+                .ok_or_else(|| std::io::ErrorKind::InvalidInput.into())
+        }
+        fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+            if self.1 && path.ends_with("cases") {
+                return Err(std::io::ErrorKind::PermissionDenied.into());
+            }
+            Ok(path.to_owned())
+        }
+    }
+    static HERE: Links = Links(&[(r"\\?\C:\cases\case.af", r"D:\kept\gone")], false);
+    static AWAY: [Links; 2] = {
+        const LINKS: &[(&str, &str)] = &[
+            (r"\\?\C:\cases\case.af", r"D:\cases\a"),
+            (r"\\?\D:\cases\a", r"hop.\hop."),
+            (r"\\?\D:\cases\hop.", r"\\host\share"),
+        ];
+        [Links(LINKS, false), Links(LINKS, true)]
+    };
+    let folder = Path::new(r"C:\cases");
+    let copy = Path::new(r"C:\cases\case.af\recovery.json");
+    let at = beside(copy, folder, &HERE);
+    let there = Path::new(r"\\?\D:\kept\gone\recovery.json");
+    assert!(matches!(&at, Beside::At(at) if at == there), "{at:?}");
+    for away in &AWAY {
+        for path in [copy, Path::new(r"C:\cases\case.af")] {
+            let at = beside(path, folder, away);
+            assert!(matches!(at, Beside::Elsewhere), "{path:?}: {at:?}");
+        }
+    }
 }
 
 /// A report that is a link on this computer is offered, opened and saved

@@ -122,7 +122,7 @@ fn a_file_through_a_link_on_this_computer_is_read_named_and_kept() {
 #[cfg(windows)]
 fn opened_away(path: &Path) -> Desktop {
     let mut desktop = opened(path);
-    let look: Look = away::look;
+    let look: Look = &away::StandIn;
     desktop.look = look;
     away::asked();
     desktop
@@ -132,7 +132,7 @@ fn opened_away(path: &Path) -> Desktop {
 /// computer.
 #[cfg(windows)]
 mod away {
-    use af_files::paths::{Disk, Resolved, System, resolve_on};
+    use af_files::paths::{Disk, System};
     use std::cell::Cell;
     use std::path::{Path, PathBuf};
 
@@ -141,7 +141,7 @@ mod away {
         static BEYOND: Cell<usize> = const { Cell::new(0) };
     }
 
-    struct StandIn;
+    pub struct StandIn;
 
     /// Whether `path` is at the link or past it; it is counted if so.
     fn beyond(path: &Path) -> std::io::Result<()> {
@@ -172,10 +172,6 @@ mod away {
             beyond(path)?;
             System.canonicalize(path)
         }
-    }
-
-    pub fn look(path: &Path, folders: &[PathBuf]) -> Resolved {
-        resolve_on(&StandIn, path, folders)
     }
 
     /// How often the link was read since this was last asked, and that
@@ -336,7 +332,7 @@ fn an_import_follows_no_link_to_another_computer() {
     assert!(std::fs::write(&file, text).is_ok(), "setup");
     let (mut desktop, _) = Desktop::start(&Args::default());
     assert!(desktop.open_path(&file).is_ok(), "setup");
-    desktop.look = away::look;
+    desktop.look = &away::StandIn;
     let ImportResult::Written { xmi } = desktop.core.import_gsn_metamodel() else {
         panic!("setup");
     };
@@ -364,7 +360,7 @@ fn a_file_is_known_by_the_path_a_link_to_it_leads_to() {
     use crate::named::Place;
     let Some(root) = scratch("words") else { return };
     let src = root.join("src");
-    let named = |document: &str| Place::named(&src, document, away::look).expect("a file");
+    let named = |document: &str| Place::named(&src, document, &away::StandIn).expect("a file");
     let through = named(CITED);
     assert!(through.is(&named("//HOST/share/linked-steering.sacm.xmi")));
     assert!(!through.is(&named("//host/share/other.sacm.xmi")));
@@ -379,7 +375,7 @@ fn a_file_is_known_by_the_path_a_link_to_it_leads_to() {
 #[test]
 fn an_href_that_turns_into_another_computers_path_is_not_asked_of() {
     use crate::named::{Place, leads_to};
-    use af_files::paths::{Disk, Resolved, System, resolve_on};
+    use af_files::paths::{Disk, System};
     use std::cell::RefCell;
 
     thread_local! {
@@ -407,10 +403,6 @@ fn an_href_that_turns_into_another_computers_path_is_not_asked_of() {
             System.canonicalize(path)
         }
     }
-    fn look(path: &Path, folders: &[PathBuf]) -> Resolved {
-        resolve_on(&Heard, path, folders)
-    }
-
     let (directory, _) = crate::tests::scratch("href-turns");
     for document in [
         r"\\?\C:\//host/share/x.sacm",
@@ -421,9 +413,9 @@ fn an_href_that_turns_into_another_computers_path_is_not_asked_of() {
         "file:////?/C:/../UNC/host/share/x.txt",
         "x/..//..//../../../../../../../..//host/share/x.txt",
     ] {
-        let _ = Place::named(&directory, document, look);
+        let _ = Place::named(&directory, document, &Heard);
         if let Some(path) = af_api::local_path(&directory, document) {
-            let _ = leads_to(&path, &directory, look);
+            let _ = leads_to(&path, &directory, &Heard);
         }
         for asked in ASKED.take() {
             let text = asked.to_string_lossy().to_lowercase();

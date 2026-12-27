@@ -111,7 +111,7 @@ pub(crate) fn read(
                 resolved = Some(found);
                 break;
             }
-            Resolved::Missing(there, _) | Resolved::Unresolved(there) => {
+            Resolved::Missing(there, ..) | Resolved::Unresolved(there) => {
                 if nearest.is_none() && candidate == &first {
                     nearest = Some(there);
                 }

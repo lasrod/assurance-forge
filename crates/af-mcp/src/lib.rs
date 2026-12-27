@@ -720,7 +720,7 @@ impl Server {
                 // followed, as for a cited file: a link inside to a file
                 // outside is outside whether or not that file is there, so
                 // nothing is said of what lies outside (MF3).
-                paths::Resolved::Missing(nearest, _) | paths::Resolved::Unresolved(nearest) => {
+                paths::Resolved::Missing(nearest, ..) | paths::Resolved::Unresolved(nearest) => {
                     missing |= paths::canonical(&nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                 }
@@ -779,7 +779,7 @@ impl Server {
                 // Nothing there: missing only when where it would be is
                 // inside an allowed folder, by the nearest folder on its way
                 // that is there; anywhere else is not allowed.
-                paths::Resolved::Missing(nearest, _) | paths::Resolved::Unresolved(nearest) => {
+                paths::Resolved::Missing(nearest, ..) | paths::Resolved::Unresolved(nearest) => {
                     let inside = paths::canonical(&nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                     if inside {

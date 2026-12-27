@@ -161,7 +161,7 @@ pub fn set_aside(look: Look, path: &Path, now: u64) -> Option<PathBuf> {
 /// moved. What a version before #1828 did to one it found: only the tests do.
 #[cfg(test)]
 pub fn set_aside_earlier(path: &Path, now: u64) -> Option<PathBuf> {
-    set_aside_as(af_files::paths::resolve, path, "earlier", now)
+    set_aside_as(&af_files::paths::System, path, "earlier", now)
 }
 
 fn set_aside_as(look: Look, path: &Path, why: &str, now: u64) -> Option<PathBuf> {
@@ -285,19 +285,19 @@ pub fn set_aside_unreadable(look: Look, aside: &Path, now: u64) -> Option<PathBu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use af_files::paths::resolve;
+    use af_files::paths::System;
 
     /// Keeps `bytes` as the copy of the file at `path`, over the one there.
     fn keep(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         if let Some(copy) = copy_path(path) {
             let _ = std::fs::remove_file(copy);
         }
-        keep_new(resolve, path, bytes, 0).map(drop)
+        keep_new(&System, path, bytes, 0).map(drop)
     }
 
     /// The copy of the file at `path`, removed.
     fn remove(path: &Path) {
-        assert!(copy_path(path).is_some_and(|copy| remove_copy(resolve, &copy).is_ok()));
+        assert!(copy_path(path).is_some_and(|copy| remove_copy(&System, &copy).is_ok()));
     }
 
     fn scratch(test: &str) -> PathBuf {
@@ -332,7 +332,7 @@ mod tests {
         assert!(keep(&file, b"first").is_ok());
         assert!(keep(&file, b"second").is_ok());
         assert_eq!(
-            find(resolve, &file),
+            find(&System, &file),
             Reading::Read(af_files::Capped::Bytes(b"second".to_vec()))
         );
         // Nothing else is left in the folder by writing it whole.
@@ -341,7 +341,7 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(entries, 1);
         remove(&file);
-        assert_eq!(find(resolve, &file), Reading::Gone);
+        assert_eq!(find(&System, &file), Reading::Gone);
         assert!(!directory.join("case.sacm.xmi.af").exists());
         // Removing what is not there is nothing.
         remove(&file);
@@ -359,7 +359,7 @@ mod tests {
             "recovery.earlier-8.json",
         ];
         for (n, name) in expected.iter().enumerate() {
-            let kept = keep_new(resolve, &file, &[n as u8], 7);
+            let kept = keep_new(&System, &file, &[n as u8], 7);
             assert_eq!(kept.ok(), Some(folder.join(name)));
         }
         for (n, name) in expected.iter().enumerate() {
@@ -376,7 +376,7 @@ mod tests {
         let other = directory.join("case.sacm.xmi.af").join("draft.sacm");
         assert!(std::fs::write(&other, b"draft").is_ok());
         remove(&file);
-        assert_eq!(find(resolve, &file), Reading::Gone);
+        assert_eq!(find(&System, &file), Reading::Gone);
         assert!(other.exists());
         let _ = std::fs::remove_dir_all(&directory);
     }
@@ -386,7 +386,7 @@ mod tests {
         let directory = scratch("aside");
         let file = directory.join("case.sacm.xmi");
         assert!(keep(&file, b"unreadable").is_ok());
-        let aside = set_aside(resolve, &file, 42);
+        let aside = set_aside(&System, &file, 42);
         assert_eq!(
             aside,
             Some(
@@ -395,7 +395,7 @@ mod tests {
                     .join("recovery.unreadable-42.json")
             )
         );
-        assert_eq!(find(resolve, &file), Reading::Gone);
+        assert_eq!(find(&System, &file), Reading::Gone);
         // Removing the copy leaves the one set aside, and so the folder.
         remove(&file);
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"unreadable")));
@@ -416,12 +416,12 @@ mod tests {
                     .join("recovery.earlier-7.json")
             )
         );
-        assert_eq!(find(resolve, &file), Reading::Gone);
+        assert_eq!(find(&System, &file), Reading::Gone);
         // Another in the same second is not moved over it, and stays.
         assert!(keep(&file, b"second").is_ok());
         assert_eq!(set_aside_earlier(&file, 7), None);
         assert_eq!(
-            find(resolve, &file),
+            find(&System, &file),
             Reading::Read(af_files::Capped::Bytes(b"second".to_vec()))
         );
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"theirs")));
@@ -432,7 +432,7 @@ mod tests {
     fn earlier_copies_are_listed_newest_first_and_nothing_else() {
         let directory = scratch("listed");
         let file = directory.join("case.sacm.xmi");
-        assert_eq!(earlier_copies(resolve, &file), Vec::<PathBuf>::new());
+        assert_eq!(earlier_copies(&System, &file), Vec::<PathBuf>::new());
         let folder = directory.join("case.sacm.xmi.af");
         assert!(std::fs::create_dir_all(&folder).is_ok());
         for name in [
@@ -448,7 +448,7 @@ mod tests {
             assert!(std::fs::write(folder.join(name), b"x").is_ok());
         }
         assert_eq!(
-            earlier_copies(resolve, &file),
+            earlier_copies(&System, &file),
             vec![
                 folder.join("recovery.earlier-100.json"),
                 folder.join("recovery.earlier-20.json"),
@@ -463,14 +463,14 @@ mod tests {
         let directory = scratch("unreadable-same-time");
         let file = directory.join("case.sacm.xmi");
         assert!(keep(&file, b"own").is_ok());
-        assert!(set_aside(resolve, &file, 9).is_some());
+        assert!(set_aside(&System, &file, 9).is_some());
         assert!(keep(&file, b"earlier").is_ok());
         let Some(aside) = set_aside_earlier(&file, 1) else {
             panic!("not set aside");
         };
         let folder = directory.join("case.sacm.xmi.af");
         assert_eq!(
-            set_aside_unreadable(resolve, &aside, 9),
+            set_aside_unreadable(&System, &aside, 9),
             Some(folder.join("recovery.unreadable-10.json"))
         );
         assert!(!aside.exists());

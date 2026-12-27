@@ -103,8 +103,9 @@ pub enum ReviewTarget {
     /// Written there, without asking.
     Write(PathBuf),
     /// Asked where first, starting there: a file is there that is not the
-    /// review's report, as Save Review asks (RR7).
-    Ask(PathBuf),
+    /// review's report, as Save Review asks (RR7); at another name where that
+    /// one is refused, and at none where its folder is.
+    Ask(Option<PathBuf>),
 }
 
 /// File ▸ Save of the case, and then of its review (SG5 of the agent save
@@ -118,7 +119,7 @@ pub enum SavedThenReview {
     /// `revision`.
     Ask {
         saved: SaveResult,
-        start: PathBuf,
+        start: Option<PathBuf>,
         revision: u32,
         review_revision: u32,
     },
@@ -323,6 +324,30 @@ impl Desktop {
             Beside::At(at) => at.exists(),
             Beside::Elsewhere | Beside::NotTold(_) => true,
         }
+    }
+
+    /// What a dialog for the review's report starts at: the review's own, or
+    /// the one beside the case.
+    pub fn report_start(&self) -> Option<PathBuf> {
+        let own = self.review_path().map(Path::to_owned);
+        self.report_to_offer(own.or_else(|| self.beside("json"))?)
+    }
+
+    /// `report`, or, where that is behind a link to another computer and so
+    /// refused (AF-REPORT-020), the first name like it that nothing has in its
+    /// folder; `None` where that folder is behind one too.
+    fn report_to_offer(&self, report: PathBuf) -> Option<PathBuf> {
+        if !matches!(self.report_at(&report, false), Beside::Elsewhere) {
+            return Some(report);
+        }
+        let name = file_name(&report);
+        let stem = name.strip_suffix(".json").unwrap_or(&name);
+        (2..100)
+            .map(|count| report.with_file_name(format!("{stem}-{count}.json")))
+            .find(|free| {
+                matches!(self.report_at(free, false), Beside::At(at)
+                    if at.file_name() == free.file_name() && !at.exists())
+            })
     }
 
     /// The findings exported from the open case beside it,
@@ -557,7 +582,15 @@ impl Desktop {
             let target = match self.review_target(false) {
                 Some(ReviewTarget::Write(report)) => Some(report),
                 Some(ReviewTarget::Ask(_)) => {
-                    review_refused = Some(af_agent::codes::REPORT_PLACE_TAKEN.to_owned());
+                    let elsewhere = self.beside("json").is_some_and(|report| {
+                        matches!(self.report_at(&report, false), Beside::Elsewhere)
+                    });
+                    let code = if elsewhere {
+                        REPORT_ELSEWHERE
+                    } else {
+                        af_agent::codes::REPORT_PLACE_TAKEN
+                    };
+                    review_refused = Some(code.to_owned());
                     None
                 }
                 // No case file to be beside: the report it was saved to, else
@@ -673,7 +706,7 @@ impl Desktop {
         Some(if ours || !self.is_taken(&beside) {
             ReviewTarget::Write(beside)
         } else {
-            ReviewTarget::Ask(beside)
+            ReviewTarget::Ask(self.report_to_offer(beside))
         })
     }
 
@@ -1513,7 +1546,7 @@ mod relative_tests {
         assert!(std::fs::write(old.join("x.sacm"), b"x").is_ok());
         let parts = ["x.sacm".to_owned()];
         assert_eq!(
-            named_from(&old, None, &parts, af_files::paths::resolve),
+            named_from(&old, None, &parts, &af_files::paths::System),
             Err((af_api::SAVE_LINKED_NOT_NAMED, "x.sacm".to_owned()))
         );
         assert_eq!(
@@ -1521,7 +1554,7 @@ mod relative_tests {
                 &old,
                 None,
                 &["gone.sacm".to_owned()],
-                af_files::paths::resolve
+                &af_files::paths::System
             ),
             Err((af_api::SAVE_LINKED_NOT_THERE, "gone.sacm".to_owned()))
         );
@@ -1531,13 +1564,13 @@ mod relative_tests {
                 &old,
                 None,
                 &["https://example.com/x".to_owned()],
-                af_files::paths::resolve
+                &af_files::paths::System
             ),
             Ok(Vec::new())
         );
         let new = std::fs::canonicalize(&root).ok();
         assert_eq!(
-            named_from(&old, new.as_deref(), &parts, af_files::paths::resolve)
+            named_from(&old, new.as_deref(), &parts, &af_files::paths::System)
                 .map(|named| named.into_iter().map(|one| one.to).collect::<Vec<_>>()),
             Ok(vec!["old/x.sacm".to_owned()])
         );

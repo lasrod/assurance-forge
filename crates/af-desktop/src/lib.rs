@@ -353,7 +353,7 @@ impl Desktop {
         }
         let mut desktop = Self {
             core,
-            look: af_files::paths::resolve,
+            look: &af_files::paths::System,
             initial,
             initial_path,
             file,

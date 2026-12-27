@@ -11,15 +11,20 @@
 //! by [`std::fs::canonicalize`]; on Windows the system connects to another
 //! computer as soon as it is asked of a path there.
 //!
-//! The folders allowed are the user's, and resolved as given: written into
-//! the client's setup for af-mcp (`Server::new`), and the folder of the case
-//! opened for the desktop. The walk starts from as much of the path as the
-//! user chose with such a folder, resolved whole, and only the rest is walked:
-//! a folder the user may pass through and not look into stops nothing.
+//! The folders allowed are the user's: written into the client's setup for
+//! af-mcp, which resolves them once as it starts (`Server::new`), and the
+//! folder of the case opened for the desktop. For af-mcp the walk starts at the
+//! root ([`resolve_on`]), so that an allowed folder put elsewhere since is seen
+//! to be; a folder on the way to one that the user may pass through and not
+//! look at is passed over. For the desktop it starts at the case's folder,
+//! resolved whole as the case itself is each time it is saved ([`resolve_from`]).
 //!
 //! What is asked of the disk is never a path as it was given, but one put
 //! together from a [`Known`] root and names of one part each, and read again
 //! just before each question ([`Asking`]): a form not known is not asked of.
+//! On Windows it is written verbatim (`\\?\C:\x`), so that the system reads each
+//! name as it is, as it does where a link leads; otherwise a `.` or a space that
+//! ends a name is dropped from the question, and is not where a link is followed.
 
 use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
@@ -36,9 +41,9 @@ pub enum Resolved {
     /// To this file or folder, resolved as [`std::fs::canonicalize`] gives it.
     Found(PathBuf),
     /// To nothing: this is the nearest folder on its way that is there,
-    /// links followed, and itself no link, and what the system said of the
-    /// next part.
-    Missing(PathBuf, io::ErrorKind),
+    /// links followed, and itself no link, the names still to go from it, and
+    /// what the system said of the first of them.
+    Missing(PathBuf, Vec<OsString>, io::ErrorKind),
     /// To this file or folder, links followed, which the system does not
     /// resolve, as on a volume it has no name for (a RAM disk).
     Unresolved(PathBuf),
@@ -76,16 +81,31 @@ pub trait Disk {
 #[derive(Clone, Copy, Debug)]
 pub struct System;
 
+/// In a test, that the system is asked of no other computer: the answer would
+/// say nothing of this program, and the network is somebody's.
+fn asks_here(path: &Path) {
+    #[cfg(all(windows, any(test, feature = "no-other-computer")))]
+    assert!(
+        Known::read(path).is_ok_and(|at| !at.on_a_share()),
+        "a test asks the system of another computer or a device: {}",
+        path.display()
+    );
+    let _ = path;
+}
+
 impl Disk for System {
     fn is_link(&self, path: &Path) -> io::Result<bool> {
+        asks_here(path);
         std::fs::symlink_metadata(path).map(|found| found.file_type().is_symlink())
     }
 
     fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
+        asks_here(path);
         std::fs::read_link(path)
     }
 
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        asks_here(path);
         std::fs::canonicalize(path)
     }
 }
@@ -113,8 +133,8 @@ enum Unknown {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Known {
     of: Of,
-    /// The root as written, its separator last: `C:\`, `\\?\C:\`,
-    /// `\\host\share\`, `\\?\UNC\host\share\`, `\\?\Volume{...}\` or `/`.
+    /// The root, its separator last: `\\?\C:\`, `\\?\UNC\host\share\`,
+    /// `\\?\Volume{...}\` or `/`.
     root: String,
     /// What follows it; `..` among them only on Unix, as given.
     names: Vec<OsString>,
@@ -125,8 +145,14 @@ impl Known {
     /// `..` is taken out as written, before a link is followed; on Unix it is
     /// kept, and taken from the resolved folder, which is how Unix reads it.
     fn read(path: &Path) -> Result<Self, Unknown> {
-        use std::path::Component;
         let path = std::path::absolute(path).map_err(|error| Unknown::NoPath(error.kind()))?;
+        Self::read_raw(&path)
+    }
+
+    /// `path`, a whole one, each name as it stands: how the system reads where
+    /// a link leads.
+    fn read_raw(path: &Path) -> Result<Self, Unknown> {
+        use std::path::Component;
         let mut parts = path.components().peekable();
         let (of, root) = if cfg!(windows) {
             match parts.next() {
@@ -154,11 +180,26 @@ impl Known {
                 }
             }
         }
-        let of = match mounted_from(&names, cfg!(target_os = "macos")) {
-            Some((at, host)) if !cfg!(windows) => Of::Share(host, at),
-            _ => of,
-        };
-        Ok(Self { of, root, names })
+        Ok(Self { of, root, names }.placed())
+    }
+
+    /// It once its names have changed: on Unix they may lead to another
+    /// computer, or no more.
+    fn placed(mut self) -> Self {
+        if !cfg!(windows) {
+            self.of = match mounted_from(&self.names, cfg!(target_os = "macos")) {
+                Some((at, host)) => Of::Share(host, at),
+                None => Of::Here("/".to_owned()),
+            };
+        }
+        self
+    }
+
+    /// Its first `count` names.
+    fn start(&self, count: usize) -> Self {
+        let mut start = self.clone();
+        start.names.truncate(count);
+        start.placed()
     }
 
     fn path(&self) -> PathBuf {
@@ -197,7 +238,7 @@ fn windows_root(prefix: std::path::Prefix<'_>) -> Option<(Of, String)> {
     };
     // Compared with no more than ASCII's letters alike: another letter that
     // is a small one of theirs somewhere is another host.
-    let share = |start: &str, host: &OsStr, share: &OsStr| {
+    let share = |host: &OsStr, share: &OsStr| {
         let (host, share) = (host.to_str()?, share.to_str()?);
         let known = |name: &str| {
             !matches!(name, "" | "." | "..") && !name.contains(NOT_IN_A_NAME) && !name.contains(':')
@@ -205,18 +246,14 @@ fn windows_root(prefix: std::path::Prefix<'_>) -> Option<(Of, String)> {
         (known(host) && known(share)).then(|| {
             (
                 Of::Share(host.to_ascii_lowercase(), share.to_ascii_lowercase()),
-                format!("{start}{host}\\{share}\\"),
+                format!("\\\\?\\UNC\\{host}\\{share}\\"),
             )
         })
     };
     match prefix {
-        Prefix::Disk(letter) => {
-            drive(letter).map(|(letter, of)| (Of::Here(of.to_string()), format!("{letter}:\\")))
-        }
-        Prefix::VerbatimDisk(letter) => drive(letter)
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => drive(letter)
             .map(|(letter, of)| (Of::Here(of.to_string()), format!("\\\\?\\{letter}:\\"))),
-        Prefix::UNC(host, name) => share("\\\\", host, name),
-        Prefix::VerbatimUNC(host, name) => share("\\\\?\\UNC\\", host, name),
+        Prefix::UNC(host, name) | Prefix::VerbatimUNC(host, name) => share(host, name),
         Prefix::Verbatim(name) => {
             let name = name.to_str()?;
             let id = name.strip_prefix("Volume{")?.strip_suffix('}')?;
@@ -270,12 +307,26 @@ fn mounted_from(names: &[OsString], alike: bool) -> Option<(String, String)> {
 /// The one way from here to a [`Disk`]: each question is asked of a path read
 /// again just before it, and found to be the [`Known`] one meant and one that
 /// may be looked at; `None` where it is not, and nothing is asked.
-struct Asking<'a, D> {
-    disk: &'a D,
+struct Asking<'a> {
+    disk: &'a dyn Disk,
     allowed: &'a [PathBuf],
+    /// Whether the way to an allowed folder is resolved whole, as the user's
+    /// own each time, and not walked.
+    whole: bool,
 }
 
-impl<D: Disk> Asking<'_, D> {
+/// Where a walk starts.
+struct Start {
+    here: Known,
+    /// Whether that is on a share, a mapped drive too.
+    share: bool,
+    /// The names still to walk.
+    ahead: VecDeque<OsString>,
+    /// How many of them lead to a folder allowed.
+    own: usize,
+}
+
+impl Asking<'_> {
     fn judged(&self, at: &Known) -> Option<PathBuf> {
         let path = at.path();
         let again = Known::read(&path).ok()?;
@@ -294,11 +345,10 @@ impl<D: Disk> Asking<'_, D> {
         self.judged(at).map(|path| self.disk.canonicalize(&path))
     }
 
-    /// Where the walk of `at` starts, whether that is on a share, and the
-    /// names still to walk: as much of `at` as leads to a folder allowed too,
-    /// which the user chose, resolved whole.
-    fn start(&self, at: &Known) -> (Known, bool, VecDeque<OsString>) {
-        let common = self
+    /// Where the walk of `at` starts: its root, or, for a way that is `whole`,
+    /// as much of it as leads to a folder allowed too, resolved.
+    fn start(&self, at: &Known) -> Start {
+        let own = self
             .allowed
             .iter()
             .filter_map(|folder| Known::read(folder).ok())
@@ -309,29 +359,41 @@ impl<D: Disk> Asking<'_, D> {
                     .count()
             })
             .max();
-        let rest = at.names[common.unwrap_or(0)..].iter().cloned().collect();
-        let mut chosen = at.clone();
-        chosen.names.truncate(common.unwrap_or(0));
-        let share = chosen.on_a_share();
-        if common.is_none() {
-            return (chosen, share, rest);
-        }
-        match self.canonicalize(&chosen) {
-            Some(Ok(found)) => match Known::read(&found) {
-                Ok(found) if found.may(self.allowed) => {
-                    let share = found.on_a_share();
-                    (found, share, rest)
-                }
-                // The user's own way there, over another share.
-                _ => (chosen, true, rest),
-            },
-            // On a volume the system has no name for (a RAM disk).
-            _ => {
-                let near = |folder: &PathBuf| Known::read(folder).is_ok_and(|at| at.on_a_share());
-                let share = share || self.allowed.iter().any(near);
-                (chosen, share, rest)
+        let ahead = |from: usize| at.names[from..].iter().cloned().collect();
+        if let Some(own) = own.filter(|_| self.whole) {
+            let chosen = at.start(own);
+            if let Some(Ok(found)) = self.canonicalize(&chosen) {
+                let found = Known::read(&found).ok();
+                let found = found.filter(|found| found.may(self.allowed));
+                return Start {
+                    // Or the user's own way there, over another share.
+                    share: found.as_ref().is_none_or(Known::on_a_share),
+                    here: found.unwrap_or(chosen),
+                    ahead: ahead(own),
+                    own: 0,
+                };
             }
         }
+        let here = at.start(0);
+        Start {
+            share: self.is_on_a_share(&here),
+            here,
+            ahead: ahead(0),
+            own: own.unwrap_or(0),
+        }
+    }
+
+    /// Whether `root` is of a share, as a mapped drive is: a link there says
+    /// a drive of that computer. Where the system does not say (a RAM disk), it
+    /// is if any folder allowed is on one.
+    fn is_on_a_share(&self, root: &Known) -> bool {
+        let of_a_share = |path: &PathBuf| Known::read(path).map_or(true, |at| at.on_a_share());
+        root.on_a_share()
+            || (cfg!(windows)
+                && match self.canonicalize(root) {
+                    Some(Ok(found)) => of_a_share(&found),
+                    _ => self.allowed.iter().any(of_a_share),
+                })
     }
 }
 
@@ -344,34 +406,89 @@ pub fn resolve(candidate: &Path, allowed: &[PathBuf]) -> Resolved {
 }
 
 /// [`resolve`], the system's part of it done by `disk`.
-pub fn resolve_on(disk: &impl Disk, candidate: &Path, allowed: &[PathBuf]) -> Resolved {
-    let asking = Asking { disk, allowed };
+pub fn resolve_on(disk: &dyn Disk, candidate: &Path, allowed: &[PathBuf]) -> Resolved {
+    let asking = Asking {
+        disk,
+        allowed,
+        whole: false,
+    };
+    walk(&asking, candidate)
+}
+
+/// Where `candidate` leads as [`resolve_on`] says, where the one folder allowed
+/// is `folder`, which the user chose, of a file open: the way to it is theirs,
+/// links and mapped drives on it followed, and only what comes after is walked.
+/// With no `folder`, none is allowed.
+pub fn resolve_from(disk: &dyn Disk, candidate: &Path, folder: &Path) -> Resolved {
+    let mut allowed = Vec::new();
+    if !folder.as_os_str().is_empty() {
+        allowed.push(folder.to_owned());
+        let asking = Asking {
+            disk,
+            allowed: &allowed,
+            whole: true,
+        };
+        let folder = Known::read(folder).ok();
+        if let Some(Ok(found)) = folder.and_then(|folder| asking.canonicalize(&folder)) {
+            allowed.push(found);
+        }
+    }
+    let asking = Asking {
+        disk,
+        allowed: &allowed,
+        whole: true,
+    };
+    walk(&asking, candidate)
+}
+
+fn walk(asking: &Asking<'_>, candidate: &Path) -> Resolved {
+    let allowed = asking.allowed;
     let mut at = match Known::read(candidate) {
         Ok(at) if at.may(allowed) => at,
         Ok(_) | Err(Unknown::Elsewhere) => return Resolved::Unreachable(candidate.to_owned()),
-        Err(Unknown::NoPath(error)) => return Resolved::Missing(PathBuf::new(), error),
+        Err(Unknown::NoPath(error)) => return Resolved::Missing(PathBuf::new(), Vec::new(), error),
     };
     let mut links = 0;
     'walk: loop {
-        let (mut here, share, mut ahead) = asking.start(&at);
+        let Start {
+            mut here,
+            share,
+            mut ahead,
+            mut own,
+        } = asking.start(&at);
         while let Some(part) = ahead.pop_front() {
+            let on_the_way = own > 0;
+            own = own.saturating_sub(1);
             if part == ".." {
                 here.names.pop();
+                here = here.placed();
                 continue;
             }
+            let missing = |here: &Known, ahead: VecDeque<OsString>, error| {
+                let rest = std::iter::once(part.clone()).chain(ahead).collect();
+                Resolved::Missing(here.path(), rest, error)
+            };
             // `x:y` is a stream of a file, or a path of its own: no file.
             if cfg!(windows) && part.to_string_lossy().contains(':') {
-                return Resolved::Missing(here.path(), io::ErrorKind::InvalidFilename);
+                return missing(&here, ahead, io::ErrorKind::InvalidFilename);
             }
             let mut next = here.clone();
-            next.names.push(part);
+            next.names.push(part.clone());
+            let next = next.placed();
             match asking.is_link(&next) {
                 Some(Ok(false)) => {
                     here = next;
                     continue;
                 }
                 Some(Ok(true)) => {}
-                Some(Err(error)) => return Resolved::Missing(here.path(), error.kind()),
+                // The user may pass through it to the folder, and not look.
+                Some(Err(error))
+                    if on_the_way && error.kind() == io::ErrorKind::PermissionDenied =>
+                {
+                    here = next;
+                    continue;
+                }
+                Some(Err(error)) => return missing(&here, ahead, error.kind()),
                 None => return Resolved::Unreachable(with(next.path(), &ahead)),
             }
             // A link (on Windows also a junction): where it leads, read,
@@ -379,7 +496,7 @@ pub fn resolve_on(disk: &impl Disk, candidate: &Path, allowed: &[PathBuf]) -> Re
             links += 1;
             let target = match asking.read_link(&next) {
                 Some(Ok(target)) => target,
-                Some(Err(error)) => return Resolved::Missing(here.path(), error.kind()),
+                Some(Err(error)) => return missing(&here, ahead, error.kind()),
                 None => return Resolved::Unreachable(with(next.path(), &ahead)),
             };
             let Some(mut led) = led_to(&here, &target, share).filter(|led| led.may(allowed)) else {
@@ -389,7 +506,10 @@ pub fn resolve_on(disk: &impl Disk, candidate: &Path, allowed: &[PathBuf]) -> Re
                 return Resolved::TooManyLinks;
             }
             led.names.extend(ahead);
-            at = led;
+            at = led.placed();
+            if !at.may(allowed) {
+                return Resolved::Unreachable(at.path());
+            }
             continue 'walk;
         }
         return match asking.canonicalize(&here) {
@@ -470,6 +590,7 @@ pub fn beside(path: &Path, allowed: &[PathBuf]) -> Beside {
     let asking = Asking {
         disk: &System,
         allowed,
+        whole: false,
     };
     let at = match asking.is_link(&at) {
         None => return Beside::Outside,
@@ -509,7 +630,7 @@ fn led_to(here: &Known, target: &Path, share: bool) -> Option<Known> {
     if cfg!(windows) {
         let mut parts = target.components();
         if matches!(parts.next(), Some(Component::Prefix(_))) {
-            let led = Known::read(target).ok()?;
+            let led = Known::read_raw(target).ok()?;
             return (target.has_root() && (led.on_a_share() || !share)).then_some(led);
         }
         if target.has_root() {
@@ -521,7 +642,7 @@ fn led_to(here: &Known, target: &Path, share: bool) -> Option<Known> {
             }
         }
     }
-    Known::read(&here.path().join(target)).ok()
+    Known::read_raw(&here.path().join(target)).ok()
 }
 
 /// Whether `candidate` may be looked at: a path on this computer, or one on
@@ -668,7 +789,11 @@ mod tests {
                 assert!(!asked.is_empty());
                 for path in asked {
                     assert!(
-                        path.starts_with(r"c:\cases")
+                        r"\\?\c:\cases\link".starts_with(&path) || path == r"\\?\c:\cases\hop",
+                        "{target}: asked of {path}"
+                    );
+                    assert!(
+                        path.starts_with(r"\\?\c:\")
                             && !path.contains("host")
                             && !path.contains("x.sacm"),
                         "{target}: asked of {path}"
@@ -679,11 +804,23 @@ mod tests {
         // On this computer, or on the share of a folder allowed, it is
         // followed.
         for (target, to) in [
-            (r"D:\data", r"D:\data\x.sacm"),
-            (r"\\nas\safety\y", r"\\nas\safety\y\x.sacm"),
+            (r"D:\data", r"\\?\D:\data\x.sacm"),
+            (r"\\nas\safety\y", r"\\?\UNC\nas\safety\y\x.sacm"),
         ] {
             let (found, _) = resolved(target, r"C:\cases\hop\x.sacm");
             assert_eq!(found, Resolved::Found(PathBuf::from(to)), "{target}");
+        }
+    }
+
+    /// The guard of every test here and in the crates that use this one, alone:
+    /// nothing is asked.
+    #[cfg(windows)]
+    #[test]
+    fn a_test_asks_the_system_of_no_other_computer() {
+        super::asks_here(Path::new(r"C:\cases\x"));
+        for path in [r"\\host\share\x", r"\\?\UNC\host\share", r"\\.\pipe\x"] {
+            let asked = std::panic::catch_unwind(|| super::asks_here(Path::new(path)));
+            assert!(asked.is_err(), "{path}");
         }
     }
 

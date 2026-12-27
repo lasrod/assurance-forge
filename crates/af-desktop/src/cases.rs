@@ -66,7 +66,7 @@ impl Desktop {
         };
         let file = match leads_to(&path, folder_named(folder), self.look) {
             Resolved::Found(file) | Resolved::Unresolved(file) => Ok(file),
-            Resolved::Missing(_, ErrorKind::NotFound) => Err(contract::LINKED_MISSING),
+            Resolved::Missing(_, _, ErrorKind::NotFound) => Err(contract::LINKED_MISSING),
             // Another reason than that nothing is there; or a link to another
             // computer, which is not followed.
             Resolved::Missing(..) | Resolved::Unreachable(_) | Resolved::TooManyLinks => {

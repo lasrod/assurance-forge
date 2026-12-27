@@ -4,7 +4,7 @@
 //! and the review's report, which the user did not name either.
 
 use crate::saving::{folder_named, resolved};
-use af_files::paths::{Resolved, split};
+use af_files::paths::{Disk, Resolved, resolve_from, split};
 use std::path::{Path, PathBuf};
 
 /// Where a file is, to tell whether two paths name one file.
@@ -34,14 +34,10 @@ impl Place {
     /// in `folder`, names on this computer or on the share `folder` is on, as
     /// [`leads_to`] finds it. One on another computer is told by its words
     /// alone (#1823).
-    pub(crate) fn named(
-        folder: &Path,
-        document: &str,
-        look: impl Fn(&Path, &[PathBuf]) -> Resolved,
-    ) -> Option<Self> {
+    pub(crate) fn named(folder: &Path, document: &str, look: &dyn Disk) -> Option<Self> {
         let path = af_api::local_path(folder, document)?;
         let mut led = None;
-        let found = match leads_to(&path, folder, &look) {
+        let found = match leads_to(&path, folder, look) {
             Resolved::Found(file) => Some(file),
             Resolved::Unreachable(to) => {
                 led = Some(words(&to));
@@ -50,7 +46,7 @@ impl Place {
             Resolved::Unresolved(_) | Resolved::TooManyLinks => None,
             // Not there: where a file of that name would be made.
             Resolved::Missing(..) => {
-                split(&path).and_then(|(on, name)| match leads_to(&on, folder, &look) {
+                split(&path).and_then(|(on, name)| match leads_to(&on, folder, look) {
                     Resolved::Found(on) => Some(on.join(name)),
                     _ => None,
                 })
@@ -82,41 +78,27 @@ impl Place {
     }
 }
 
-/// How a path is resolved: [`af_files::paths::resolve`], or a stand-in for it
-/// in a test.
-pub(crate) type Look = fn(&Path, &[PathBuf]) -> Resolved;
+/// What is asked where a path leads: [`af_files::paths::System`], or a stand-in
+/// for it in a test.
+pub(crate) type Look = &'static (dyn Disk + Sync);
 
 /// Where `path`, named by an `href` of the case in `folder`, leads: found a
-/// part at a time by `look`, a link followed only to a place on this computer
-/// or on the share the case's folder is on, by its path or resolved. Nothing
-/// is asked of a path anywhere else.
-pub(crate) fn leads_to(
-    path: &Path,
-    folder: &Path,
-    look: impl Fn(&Path, &[PathBuf]) -> Resolved,
-) -> Resolved {
+/// part at a time from `folder`, which the user opened the case in, a link
+/// followed only to a place on this computer or on the share `folder` is on, by
+/// its path or resolved. Nothing is asked of a path anywhere else.
+pub(crate) fn leads_to(path: &Path, folder: &Path, look: &dyn Disk) -> Resolved {
     // Unix may read a path that starts with two separators in a way of its
     // own; Windows' are judged as they are read.
     if !cfg!(windows) && path.to_string_lossy().starts_with("//") {
         return Resolved::Unreachable(path.to_owned());
     }
-    let mut folders = Vec::new();
-    // None for a case with no folder.
-    if !folder.as_os_str().is_empty() {
-        folders.push(folder.to_owned());
-        // The user opened the case there, through a link or a mapped drive
-        // perhaps. Asked by `look` too, so that a stand-in is asked of it all.
-        if let Resolved::Found(resolved) = look(folder, &folders) {
-            folders.push(resolved);
-        }
-    }
-    look(path, &folders)
+    resolve_from(look, path, folder)
 }
 
 /// Where a file kept beside the file open is, by [`beside`].
 #[derive(Debug)]
 pub(crate) enum Beside {
-    /// Here, links followed; or, where nothing is there yet, by its own path.
+    /// Here, links followed; or, where nothing is there yet, where it would be.
     At(PathBuf),
     /// Behind a link to another computer, which is not followed.
     Elsewhere,
@@ -131,10 +113,15 @@ pub(crate) fn beside(path: &Path, folder: &Path, look: Look) -> Beside {
     use std::io::ErrorKind;
     match leads_to(path, folder_named(folder), look) {
         Resolved::Found(at) | Resolved::Unresolved(at) => Beside::At(at),
-        Resolved::Missing(_, ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Beside::At(path.to_owned())
+        // In the folder the walk came to, never by the path as given, which
+        // the system may follow to another place than the walk did.
+        Resolved::Missing(mut at, rest, ErrorKind::NotFound | ErrorKind::NotADirectory)
+            if !at.as_os_str().is_empty() && !rest.iter().any(|name| name == "..") =>
+        {
+            at.extend(rest);
+            Beside::At(at)
         }
-        Resolved::Missing(_, error) => Beside::NotTold(error.into()),
+        Resolved::Missing(_, _, error) => Beside::NotTold(error.into()),
         Resolved::TooManyLinks => Beside::NotTold(ErrorKind::Other.into()),
         Resolved::Unreachable(_) => Beside::Elsewhere,
     }

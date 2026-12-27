@@ -132,13 +132,8 @@ fn review_then(
             revision,
             review_revision,
         } => {
-            let review = match choose_path(
-                app,
-                window,
-                Some(start),
-                "review.json",
-                ("Review", &["json"]),
-            ) {
+            let review = match choose_path(app, window, start, "review.json", ("Review", &["json"]))
+            {
                 // The case is on disk now: a lock that cannot be taken
                 // refuses the review alone, not the save.
                 Some(path) => match lock(state) {
@@ -174,8 +169,8 @@ pub(crate) async fn save_review(
     let (path, chosen) = match known {
         Some(path) => (path, false),
         None => {
-            let beside = lock(&state)?.beside("json");
-            match choose_path(&app, &window, beside, "review.json", ("Review", &["json"])) {
+            let start = lock(&state)?.report_start();
+            match choose_path(&app, &window, start, "review.json", ("Review", &["json"])) {
                 Some(path) => (path, true),
                 None => return Ok(SaveResult::Cancelled),
             }
@@ -195,13 +190,7 @@ pub(crate) async fn save_review_as(
     at: f64,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
-    let start = {
-        let desktop = lock(&state)?;
-        desktop
-            .review_path()
-            .map(Path::to_owned)
-            .or_else(|| desktop.beside("json"))
-    };
+    let start = lock(&state)?.report_start();
     let Some(path) = choose_path(&app, &window, start, "review.json", ("Review", &["json"])) else {
         return Ok(SaveResult::Cancelled);
     };
