@@ -7,11 +7,14 @@
 //! names, and opens the cases of the folder the user chose. And what the
 //! skill and the agent tell an agent to read is what af-mcp answers.
 
+mod folder;
+
 use std::collections::BTreeSet;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use folder::Folder;
 use serde_json::{Value, json};
 use xtask::distribution::{self, Os};
 
@@ -24,10 +27,8 @@ fn host() -> Os {
 }
 
 /// `files` written under a scratch folder for `test`, af-mcp runnable.
-fn lay_out(test: &str, files: &[distribution::File]) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("af-mcp-distribution-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+fn lay_out(test: &str, files: &[distribution::File]) -> Folder {
+    let folder = Folder::new(&format!("distribution-{test}"));
     for file in files {
         let path = folder.join(&file.path);
         std::fs::create_dir_all(path.parent().unwrap_or(&folder)).unwrap_or_else(|e| panic!("{e}"));
@@ -257,7 +258,6 @@ fn the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list(
         let answer = client.send("tools/call", json!({ "name": "cases", "arguments": {} }));
         assert!(answer.to_string().contains("AF-MCP-002"), "{answer}");
     }
-    let _ = std::fs::remove_dir_all(folder);
 }
 
 #[test]
@@ -310,7 +310,6 @@ fn the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list(
             .to_string()
             .contains("sacm_example_core_argument.sacm.xmi")
     );
-    let _ = std::fs::remove_dir_all(folder);
 }
 
 /// What the challenger may call (G2 of the challenge round): what the pass

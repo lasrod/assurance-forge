@@ -100,15 +100,14 @@ impl Disk for StandIn {
 /// `allowed`, the one folder af-mcp is allowed, with the case in
 /// `allowed/brake`; beside it `there`, which a link of this computer leads to.
 struct Scratch {
-    root: PathBuf,
+    root: crate::folder::Folder,
     allowed: PathBuf,
     disk: &'static StandIn,
 }
 
 impl Scratch {
     fn new(test: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("af-mcp-away-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::folder::Folder::new(&format!("away-{test}"));
         let scratch = Self {
             allowed: root.join("allowed"),
             root,
@@ -155,12 +154,6 @@ impl Scratch {
         assert!(past.is_empty(), "{way}: asked for {past:?}");
         let met = std::mem::take(&mut *self.disk.met.lock().expect("met"));
         assert!(met > 0, "{way}: no link was found");
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
@@ -269,8 +262,8 @@ fn an_allowed_folder_linked_away_is_not_listed(tool: &str, field: &str) {
     };
     assert!(listed() > 0, "setup");
     for (way, link) in [
-        ("the folder allowed", &scratch.allowed),
-        ("one above it", &scratch.root),
+        ("the folder allowed", scratch.allowed.as_path()),
+        ("one above it", &*scratch.root),
     ] {
         scratch.disk.links.lock().expect("links").clear();
         scratch.away(link);

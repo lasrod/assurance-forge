@@ -1915,6 +1915,9 @@ impl From<rmcp::model::Implementation> for Client {
     }
 }
 
+#[cfg(test)]
+#[path = "../tests/folder/mod.rs"]
+mod folder;
 #[cfg(all(test, windows))]
 #[path = "../../af-files/tests/common/real_links.rs"]
 mod real_links;
@@ -1934,8 +1937,7 @@ mod tests {
         // Modular-files plan SF2, SF6: beside the case, inside the folder
         // allowed, it is read; outside it, or missing, it is not, and the
         // core says why.
-        let root = std::env::temp_dir().join(format!("af-mcp-linked-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::folder::Folder::new("linked");
         let allowed = root.join("allowed");
         let outside = root.join("outside");
         assert!(std::fs::create_dir_all(&allowed).is_ok());
@@ -1991,7 +1993,6 @@ mod tests {
                 ),
             ]
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -2085,8 +2086,7 @@ mod tests {
         ) {
             return;
         }
-        let root = std::env::temp_dir().join(format!("af-mcp-report-share-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::folder::Folder::new("report-share");
         let allowed = root.join("allowed");
         let hop = root.join("hop");
         assert!(std::fs::create_dir_all(&allowed).is_ok());
@@ -2137,7 +2137,6 @@ mod tests {
         if tried(junction, "a junction to a link") {
             ways.push(("a junction to a link", not_refused_at_once()));
         }
-        let _ = std::fs::remove_dir_all(&root);
         let wrong: Vec<_> = ways.iter().filter(|(_, wrong)| wrong.is_some()).collect();
         assert!(wrong.is_empty(), "{wrong:?}");
     }
@@ -2147,9 +2146,7 @@ mod tests {
     /// (MC16, #1123).
     #[test]
     fn a_file_resolved_is_read_where_it_is_never_through_a_link() {
-        let folder =
-            std::env::temp_dir().join(format!("af-mcp-read-resolved-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = crate::folder::Folder::new("read-resolved");
         assert!(std::fs::create_dir_all(&folder).is_ok());
         let case = folder.join("brake.sacm.xmi");
         assert!(std::fs::write(&case, b"<case/>").is_ok());
@@ -2167,16 +2164,13 @@ mod tests {
         if tried(made, "a link") {
             assert_eq!(read_resolved(&linked, 64), Read::Link);
         }
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn a_report_that_is_a_link_when_it_is_read_is_refused() {
         // Checked by `report_at` just before, then swapped for a link: the
         // read itself refuses it, and reads nothing through it (#693).
-        let folder =
-            std::env::temp_dir().join(format!("af-mcp-read-report-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = crate::folder::Folder::new("read-report");
         assert!(std::fs::create_dir_all(&folder).is_ok());
         let report = folder.join("prechecks.review.json");
         assert!(matches!(read_report(&report, &report), Ok(Ok(None))));
@@ -2192,6 +2186,5 @@ mod tests {
                 .map(|refusal| refusal.code);
             assert_eq!(refused.as_deref(), Some("AF-MCP-002"));
         }
-        let _ = std::fs::remove_dir_all(&folder);
     }
 }
