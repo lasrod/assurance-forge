@@ -601,15 +601,21 @@ pub(crate) fn assess(asked: &[crate::contract::AssessGuideline]) -> Vec<af_revie
 pub(crate) fn coverage(
     review: &af_review::Review,
     case: af_review::Case<'_>,
-) -> Option<Vec<crate::contract::NodeCoverage>> {
+) -> (
+    Option<Vec<crate::contract::NodeCoverage>>,
+    Option<Vec<crate::contract::ReviewSnapshot>>,
+) {
     let also = review
         .active_request()
         .map(|request| request.nodes.clone())
         .unwrap_or_default();
-    let nodes: Vec<crate::contract::NodeCoverage> = review
-        .coverages(case, &also)
+    let covered = review.coverages(case, &also);
+    let snapshots = snapshots(review, &covered);
+    let data = review.packet_data();
+    let nodes: Vec<crate::contract::NodeCoverage> = covered
         .into_iter()
         .map(|(node, profile, passes)| crate::contract::NodeCoverage {
+            different_data: data.differ(&passes),
             node,
             profile,
             passes: passes
@@ -630,7 +636,44 @@ pub(crate) fn coverage(
                 .collect(),
         })
         .collect();
-    (!nodes.is_empty()).then_some(nodes)
+    ((!nodes.is_empty()).then_some(nodes), snapshots)
+}
+
+/// The packets recorded, each with the passes of `covered` judged from it.
+fn snapshots(
+    review: &af_review::Review,
+    covered: &[(String, String, Vec<af_review::PassCoverage>)],
+) -> Option<Vec<crate::contract::ReviewSnapshot>> {
+    let passes: std::collections::HashMap<&str, &[af_review::PassCoverage]> = covered
+        .iter()
+        .map(|(node, _, passes)| (node.as_str(), passes.as_slice()))
+        .collect();
+    let all: Vec<crate::contract::ReviewSnapshot> = review
+        .snapshots()
+        .iter()
+        .map(|snapshot| crate::contract::ReviewSnapshot {
+            node: snapshot.node.clone(),
+            sccg_version: snapshot.sccg_version.clone(),
+            not_performed: snapshot.not_performed.clone(),
+            packages: snapshot
+                .package_availability
+                .iter()
+                .map(|(id, supplied)| crate::contract::SuppliedPackage {
+                    id: id.clone(),
+                    state: words(supplied.state),
+                    omitted: supplied.omitted.clone(),
+                })
+                .collect(),
+            passes: passes
+                .get(snapshot.node.as_str())
+                .into_iter()
+                .flat_map(|passes| passes.iter())
+                .filter(|pass| snapshot.number > 0 && pass.packets.contains(&snapshot.number))
+                .map(|pass| pass.pass.clone())
+                .collect(),
+        })
+        .collect();
+    (!all.is_empty()).then_some(all)
 }
 
 /// A value serialized as one word: a state or a result, as its JSON says it.

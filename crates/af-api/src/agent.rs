@@ -2436,6 +2436,7 @@ impl Core {
                 pass: mark.pass.clone(),
                 state: state(open.review.mark_state(case, mark)).to_owned(),
                 client: mark.client.clone(),
+                packet: mark.packet,
                 challenge: false,
             })
             .chain(
@@ -2449,6 +2450,7 @@ impl Core {
                         pass: None,
                         state: state(open.review.challenge_mark_state(case, mark)).to_owned(),
                         client: mark.client.clone(),
+                        packet: None,
                         challenge: true,
                     }),
             )
@@ -2496,6 +2498,7 @@ impl Core {
                 }
                 .to_owned(),
                 client: each.client.clone(),
+                packet: each.packet,
             })
             .collect()
     }
@@ -3240,6 +3243,21 @@ impl Core {
             asked.cursor.as_deref(),
             &review_state,
         )?;
+        let different_data = af_sccg::built_in().map_or_else(
+            |_| Vec::new(),
+            |catalogue| {
+                let case = af_review::Case {
+                    document: open.session.document(),
+                    view: &open.view,
+                    catalogue,
+                };
+                let data = open.review.packet_data();
+                (open.review.coverages(case, &[]).iter())
+                    .filter(|(_, _, passes)| data.differ(passes))
+                    .map(|(node, _, _)| self.node_ref(node))
+                    .collect()
+            },
+        );
         let mut answer = Review {
             of,
             sccg_version: af_sccg::built_in()
@@ -3249,6 +3267,7 @@ impl Core {
             marks: Vec::new(),
             assessments: Vec::new(),
             snapshots: Vec::new(),
+            different_data,
             proposals: Vec::new(),
             next,
             since,
@@ -3465,7 +3484,9 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
-                .inspect(|_| review.record_packet(packet.snapshot()))
+                .inspect(|_| {
+                    review.record_packet(packet.snapshot());
+                })
         });
         let warnings = match &result {
             contract::ReviewResult::Done {
@@ -3615,7 +3636,7 @@ impl Core {
                     context.at,
                 )
                 .map(|_| None)
-                .inspect(|_| review.record_packet(packet.snapshot()))
+                .inspect(|_| review.record_packet_of_mark(packet.snapshot(), pass.as_deref()))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let mark = self.open.as_ref().and_then(|open| {
@@ -3667,7 +3688,7 @@ impl Core {
                     context.at,
                 )
                 .map(|()| None)
-                .inspect(|_| review.record_packet(packet.snapshot()))
+                .inspect(|_| review.record_packet_of_assessments(packet.snapshot(), &guidelines))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let made: Vec<(String, String, u64)> = self
@@ -3722,7 +3743,9 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
-                .inspect(|_| review.record_packet(packet.snapshot()))
+                .inspect(|_| {
+                    review.record_packet(packet.snapshot());
+                })
         });
         filed(of, result)
     }
@@ -3767,7 +3790,9 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
-                .inspect(|_| review.record_packet(packet.snapshot()))
+                .inspect(|_| {
+                    review.record_packet(packet.snapshot());
+                })
         });
         filed(of, result)
     }

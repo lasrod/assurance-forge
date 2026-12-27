@@ -582,6 +582,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 `review`.
 
 - `assessments` (array of [`Assessment`](#assessment-type), may be absent): The guidelines assessed one by one (D3), paged after the marks; absent for none.
+- `different_data` (array of [`NodeRef`](#noderef-type), may be absent): The nodes whose results that count now were judged on different data: what their packets hold changed during the review. Each result still counts. All of them on every page; absent for none.
 - `findings` (array of [`Finding`](#finding-type), always)
 - `marks` (array of [`Mark`](#mark-type), always)
 - `next` (string, may be absent): The cursor of the next page, which `cursor` takes; null on the last.
@@ -1336,6 +1337,7 @@ A guideline of a node assessed (D3 of the SCCG 0.12 plan). A guideline an open f
 - `code` (string, always): `no_finding`, `not_applicable` or `cannot_judge`.
 - `guideline` (string, always): The guideline's id.
 - `node` ([`NodeRef`](#noderef-type), always)
+- `packet` (integer, not negative, may be absent): The packet it was judged from: the `number` of one of the review's `snapshots`. Absent for a person's, and where it was not recorded. `different_data` of `review` says of which nodes the packets differ.
 - `pass` (string, may be absent): The pass the guideline is in; null where the profile has none.
 - `state` (string, always): `current`, `stale` or `orphaned` (FI4), as a mark's: a stale one assesses nothing.
 
@@ -1561,6 +1563,7 @@ A pass marked as having found nothing (PK7), or a node challenged with nothing f
 - `challenge` (boolean, may be absent): True for a challenge that found nothing (CR6), which has no pass.
 - `client` (string, may be absent): The MCP client that filed it, if an agent did (MF8); null for a person's.
 - `node` ([`NodeRef`](#noderef-type), always)
+- `packet` (integer, not negative, may be absent): The packet it was judged from: the `number` of one of the review's `snapshots`. Absent for a person's, and where it was not recorded. `different_data` of `review` says of which nodes the packets differ.
 - `pass` (string, may be absent): The pass that found nothing; null where the profile has none, and for a challenge.
 - `state` (string, always): `current`, `stale` or `orphaned` (FI4), as a finding's.
 

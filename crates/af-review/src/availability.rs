@@ -1,6 +1,6 @@
 //! What a review actually received, independent of the reviewer's judgments.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -27,6 +27,10 @@ pub struct Supplied {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Snapshot {
+    /// Its number in the review, from 1, which a mark and an assessment name
+    /// it by (#1834); 0, not written, for one of before they were numbered.
+    #[serde(default, skip_serializing_if = "unnumbered")]
+    pub number: u32,
     pub node: String,
     pub profile: String,
     pub sccg_version: String,
@@ -34,6 +38,10 @@ pub struct Snapshot {
     pub package_availability: BTreeMap<String, Supplied>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_performed: Option<String>,
+}
+
+fn unnumbered(number: &u32) -> bool {
+    *number == 0
 }
 
 impl Packet {
@@ -65,6 +73,7 @@ impl Packet {
             .collect();
         let not_performed = self.reason.clone();
         Snapshot {
+            number: 0,
             node: self.element.element_id.clone(),
             profile: self.profile.id.clone(),
             sccg_version: self.sccg_version.clone(),
@@ -103,7 +112,7 @@ impl Snapshot {
             || self.profile.trim().is_empty()
             || self.package_availability.is_empty()
             || self.digest.len() != 64
-            || !self.digest.bytes().all(|b| b.is_ascii_hexdigit())
+            || !(self.digest.bytes()).all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
             || self.package_availability.values().any(|p| {
                 (p.state == Availability::Partial) == p.omitted.is_empty()
                     || p.omitted.values().any(|&n| n == 0)
@@ -172,10 +181,75 @@ impl Review {
 
     /// Called with a successful filing, never for a preview of a packet. Each
     /// distinct one is kept once: sessions reviewing a node in turn add none.
-    pub fn record_packet(&mut self, snapshot: Snapshot) {
-        if !self.snapshots.contains(&snapshot) {
-            self.snapshots.push(snapshot);
-            self.revision += 1;
+    /// Its number, which what was filed keeps (#1834).
+    pub fn record_packet(&mut self, mut snapshot: Snapshot) -> u32 {
+        let last = self.snapshots.iter().map(|held| held.number).max();
+        let next = last.unwrap_or(0).saturating_add(1);
+        let held = self.snapshots.iter_mut().find(|held| {
+            snapshot.number = held.number;
+            **held == snapshot
+        });
+        match held {
+            Some(held) if held.number > 0 => return held.number,
+            // One recorded before they were numbered.
+            Some(held) => held.number = next,
+            None => {
+                snapshot.number = next;
+                self.snapshots.push(snapshot);
+            }
         }
+        self.revision += 1;
+        next
+    }
+
+    /// [`Review::record_packet`] of a pass just marked as having found
+    /// nothing: the mark keeps which packet it was judged from (#1834).
+    pub fn record_packet_of_mark(&mut self, snapshot: Snapshot, pass: Option<&str>) {
+        let node = snapshot.node.clone();
+        let number = self.record_packet(snapshot);
+        for mark in &mut self.marks {
+            if mark.node == node && mark.pass.as_deref() == pass {
+                mark.packet = Some(number);
+            }
+        }
+    }
+
+    /// [`Review::record_packet`] of guidelines just assessed, as
+    /// [`Review::record_packet_of_mark`].
+    pub fn record_packet_of_assessments(&mut self, snapshot: Snapshot, guidelines: &[String]) {
+        let node = snapshot.node.clone();
+        let number = self.record_packet(snapshot);
+        for each in &mut self.assessments {
+            if each.node == node && guidelines.contains(&each.guideline) {
+                each.packet = Some(number);
+            }
+        }
+    }
+
+    /// The data of each packet recorded, by its number (#1834): read once
+    /// for all nodes.
+    pub fn packet_data(&self) -> PacketData<'_> {
+        PacketData(
+            (self.snapshots.iter())
+                .map(|held| (held.number, held.digest.as_str()))
+                .collect(),
+        )
+    }
+}
+
+/// The digest of each packet recorded, by its number.
+pub struct PacketData<'a>(HashMap<u32, &'a str>);
+
+impl PacketData<'_> {
+    /// Whether the `passes` of a node were judged on different data (#1834):
+    /// SCCG asks for one set for all passes of a review. Packets that differ
+    /// in their history alone, which the digest leaves out, are the same
+    /// data. Nothing is stale by it: that is the node's own change (PK7).
+    pub fn differ(&self, passes: &[crate::PassCoverage]) -> bool {
+        let mut data = (passes.iter())
+            .flat_map(|pass| &pass.packets)
+            .filter_map(|number| self.0.get(number));
+        let first = data.next();
+        data.any(|each| Some(each) != first)
     }
 }

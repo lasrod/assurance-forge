@@ -319,6 +319,7 @@ impl Review {
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
             client: client_of(client),
+            packet: None,
         };
         let index = match self.challenged.iter().position(|each| each.node == node) {
             Some(index) => {

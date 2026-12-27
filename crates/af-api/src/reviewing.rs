@@ -498,6 +498,7 @@ impl Core {
                 open.review.state_now(proposal, &now)
             }
         };
+        let (coverage, snapshots) = convert::coverage(&open.review, case);
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
@@ -658,32 +659,10 @@ impl Core {
                     .collect::<Vec<_>>(),
             )
             .filter(|waiting| !waiting.is_empty()),
-            snapshots: (!open.review.snapshots().is_empty()).then(|| {
-                open.review
-                    .snapshots()
-                    .iter()
-                    .map(|snapshot| contract::ReviewSnapshot {
-                        node: snapshot.node.clone(),
-                        sccg_version: snapshot.sccg_version.clone(),
-                        not_performed: snapshot.not_performed.clone(),
-                        packages: snapshot
-                            .package_availability
-                            .iter()
-                            .map(|(id, p)| contract::SuppliedPackage {
-                                id: id.clone(),
-                                state: serde_json::json!(p.state)
-                                    .as_str()
-                                    .unwrap_or_default()
-                                    .to_owned(),
-                                omitted: p.omitted.clone(),
-                            })
-                            .collect(),
-                    })
-                    .collect()
-            }),
+            snapshots,
             assessments: (!open.review.assessments().is_empty())
                 .then(|| convert::assessments(&open.review, case)),
-            coverage: convert::coverage(&open.review, case),
+            coverage,
             challenged: (!open.review.challenge_marks().is_empty()).then(|| {
                 open.review
                     .challenge_marks()

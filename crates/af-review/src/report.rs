@@ -14,7 +14,7 @@
 //! findings and marks by the text they were filed against, as ever (FI4),
 //! and a proposal by the digest of the case it was made against.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use af_sccg::catalogue::Profile;
 use af_sccg::{Catalogue, Role};
@@ -129,6 +129,9 @@ struct AssessmentOut {
     filed_against: AgainstOut,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// The number of the packet it was judged from (#1834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packet: Option<u32>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -337,6 +340,9 @@ struct MarkOut {
     /// The MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// The number of the packet it was judged from (#1834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packet: Option<u32>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -629,6 +635,34 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             MALFORMED,
             vec![format!("{} noLongerApplies", finding.id)],
         ));
+    }
+    // A packet is named by the number of a snapshot of the same node and
+    // SCCG version that a review was made from, each number once, and by what
+    // an agent filed only (#1834).
+    let mut packets = HashMap::new();
+    for snapshot in file.snapshots.iter().filter(|each| each.number > 0) {
+        if snapshot.number > crate::ID_MAX {
+            return Err(Refusal::new(
+                MALFORMED,
+                vec![format!("{} number", snapshot.node)],
+            ));
+        }
+        if packets.insert(snapshot.number, snapshot).is_some() {
+            return Err(Refusal::new(ID_TWICE, vec![snapshot.number.to_string()]));
+        }
+    }
+    let marks =
+        (file.marks.iter()).map(|each| (&each.node, each.packet, &each.client, &each.sccg_version));
+    let assessments = (file.assessments.iter())
+        .map(|each| (&each.node, each.packet, &each.client, &each.sccg_version));
+    for (node, packet, client, version) in marks.chain(assessments) {
+        let Some(number) = packet else { continue };
+        let known = packets.get(&number).is_some_and(|held| {
+            held.node == *node && held.sccg_version == *version && held.not_performed.is_none()
+        });
+        if client.is_none() || !known {
+            return Err(Refusal::new(MALFORMED, vec![format!("{node} packet")]));
+        }
     }
     // An assessment names a package and a reason for `cannot_judge`, and
     // only then, neither blank.
@@ -1338,6 +1372,7 @@ fn challenged_in(mark: ChallengedOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+        packet: None,
     }
 }
 
@@ -1350,6 +1385,7 @@ fn mark_out(mark: &Mark) -> MarkOut {
         sccg_version: mark.sccg_version.clone(),
         filed_against: against_out(&mark.filed_against),
         client: mark.client.clone(),
+        packet: mark.packet,
     }
 }
 
@@ -1362,6 +1398,7 @@ fn mark_in(mark: MarkOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+        packet: mark.packet,
     }
 }
 
@@ -1384,6 +1421,7 @@ fn assessment_out(assessment: &Assessment) -> AssessmentOut {
         sccg_version: assessment.sccg_version.clone(),
         filed_against: against_out(&assessment.filed_against),
         client: assessment.client.clone(),
+        packet: assessment.packet,
     }
 }
 
@@ -1403,6 +1441,7 @@ fn assessment_in(assessment: AssessmentOut) -> Assessment {
         sccg_version: assessment.sccg_version,
         filed_against: against_in(assessment.filed_against),
         client: assessment.client,
+        packet: assessment.packet,
     }
 }
 

@@ -97,7 +97,8 @@ look for them: judge the node as its review packet gives it.
 5. Record every other guideline of the pass. When the node has no open
    finding in the pass and every guideline is `no_finding`, call
    `mark_nothing_found` with the `packet_ref` as `packet`, and the pass
-   id. Otherwise call `assess` once with the
+   id; not where `element` lists earlier assessments of the pass, which a
+   mark leaves as they are. Otherwise call `assess` once with the
    `packet_ref` as `packet` and, in `assessments`, each guideline with its
    `guideline` and `code`, but those with an open finding: one you filed,
    one you cited with `cite_finding`, or a prior one you said no longer

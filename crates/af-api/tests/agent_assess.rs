@@ -6,10 +6,10 @@
 //! is the core's code.
 
 use af_agent::{
-    Answer, AssessGuideline, AssessRequest, ElementRequest, FileFinding, PacketRequest, Request,
-    ReviewRequest,
+    Answer, AssessGuideline, AssessRequest, ElementRequest, FileFinding, MarkRequest,
+    PacketRequest, Request, ReviewRequest,
 };
-use af_api::contract::{AssessmentCode, OpenResult};
+use af_api::contract::{AssessmentCode, OpenResult, ReviewOpened, ReviewWrite, TextField};
 use af_api::{AgentContext, Core};
 use af_layout::Style;
 
@@ -353,4 +353,136 @@ fn contract_five_rejects_a_state_even_when_the_reason_is_present() {
         }))
         .is_err()
     );
+}
+
+/// #1834: a sibling reworded between two passes of a node changes what the
+/// passes are judged on. The node says so, nothing of it is stale, each
+/// packet recorded names its passes, saved and read again too, and the pass
+/// reviewed again from the packet of the rest ends it.
+#[test]
+fn passes_judged_from_different_packets_are_said_so_and_stay_current() {
+    let mut core = opened();
+    let read = |core: &mut Core| {
+        let request = PacketRequest {
+            node: "G2".to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        };
+        match ask(core, "s1", Request::ReviewPacket(request)) {
+            Ok(Answer::Packet(packet)) => packet.packet_ref,
+            other => panic!("{other:?}"),
+        }
+    };
+    let mark = |core: &mut Core, packet: &str, pass: &str| {
+        let request = MarkRequest {
+            packet: packet.to_owned(),
+            pass: Some(pass.to_owned()),
+            reviewer: None,
+            challenge: None,
+        };
+        let filed = ask(core, "s1", Request::MarkNothingFound(request));
+        assert!(matches!(filed, Ok(Answer::Filed(_))), "{filed:?}");
+    };
+    // Whether G2 is on different data, the passes of each packet recorded,
+    // and whether each mark is current.
+    let stands = |core: &Core| {
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        let coverage = review.coverage.unwrap_or_default();
+        let node = coverage.iter().find(|each| each.node == "G2");
+        let passes: Vec<Vec<String>> = (review.snapshots.unwrap_or_default().into_iter())
+            .map(|snapshot| snapshot.passes.into_iter().flatten().collect())
+            .collect();
+        let current = (review.marks.iter())
+            .all(|mark| matches!(mark.state, af_api::contract::FindingState::Current));
+        (
+            node.is_some_and(|each| each.different_data),
+            passes,
+            current,
+        )
+    };
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let profile = (catalogue.review_profiles.iter())
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"));
+    let [one, two] = [0, 1].map(|index| profile.review_passes[index].id.clone());
+
+    let before = read(&mut core);
+    mark(&mut core, &before, &one);
+    mark(&mut core, &before, &two);
+    let both = vec![one.clone(), two.clone()];
+    assert_eq!(stands(&core), (false, vec![both.clone()], true));
+
+    // G3 is beside G2, which stays as it is.
+    core.set_text("G3", TextField::Statement, "The brake stops the car.");
+    let after = read(&mut core);
+    assert_ne!(before, after, "setup");
+    mark(&mut core, &after, &two);
+    let split = (true, vec![vec![one.clone()], vec![two.clone()]], true);
+    assert_eq!(stands(&core), split);
+
+    // An agent can join the marks to the packets recorded.
+    let Ok(Answer::Review(listed)) =
+        ask(&mut core, "s1", Request::Review(ReviewRequest::default()))
+    else {
+        panic!("review");
+    };
+    let numbers: Vec<Option<u64>> = (listed.snapshots.iter())
+        .map(|snapshot| snapshot["number"].as_u64())
+        .collect();
+    assert_eq!(numbers, [Some(1), Some(2)]);
+    let marked: Vec<Option<u32>> = listed.marks.iter().map(|mark| mark.packet).collect();
+    assert_eq!(marked, [Some(1), Some(2)]);
+    let different: Vec<&str> = (listed.different_data.iter())
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(different, ["G2"]);
+
+    let ReviewWrite::Written { json, .. } = core.write_review("prechecks.sacm.xmi", AT) else {
+        panic!("not written");
+    };
+    let mut again = opened();
+    again.set_text("G3", TextField::Statement, "The brake stops the car.");
+    let taken = again.open_review(json.as_bytes(), AT);
+    assert!(matches!(taken, ReviewOpened::Opened { .. }), "{taken:?}");
+    assert_eq!(stands(&again), split);
+
+    // Assessed one guideline at a time too.
+    let mut assessing = opened();
+    let before = read(&mut assessing);
+    let assess = |core: &mut Core, packet: &str, index: usize| {
+        let request = AssessRequest {
+            packet: packet.to_owned(),
+            assessments: vec![assessed(
+                &profile.review_passes[index].guideline_ids[0],
+                "no_finding",
+            )],
+            reviewer: None,
+        };
+        let filed = ask(core, "s1", Request::Assess(request));
+        assert!(matches!(filed, Ok(Answer::Filed(_))), "{filed:?}");
+    };
+    assess(&mut assessing, &before, 0);
+    assessing.set_text("G3", TextField::Statement, "The brake stops the car.");
+    let later = read(&mut assessing);
+    assess(&mut assessing, &later, 1);
+    assert_eq!(stands(&assessing), split);
+    let current = assessing.review().and_then(|review| review.assessments);
+    let current = current.unwrap_or_default();
+    assert_eq!(current.len(), 2);
+    assert!(
+        (current.iter()).all(|each| matches!(each.state, af_api::contract::FindingState::Current))
+    );
+    let request = Request::Review(ReviewRequest::default());
+    let Ok(Answer::Review(listed)) = ask(&mut assessing, "s1", request) else {
+        panic!("review");
+    };
+    let packets: Vec<Option<u32>> = listed.assessments.iter().map(|each| each.packet).collect();
+    assert_eq!(packets, [Some(1), Some(2)]);
+
+    // A person's mark is of no packet, and is no difference.
+    mark(&mut core, &after, &one);
+    assert_eq!(stands(&core), (false, vec![vec![], both], true));
+    core.mark_nothing_found("G2", Some(&one), None, AT);
+    assert_eq!(stands(&core), (false, vec![vec![], vec![two]], true));
 }

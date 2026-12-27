@@ -387,6 +387,9 @@ pub struct NodeCoverage {
     pub profile: String,
     /// In the profile's order.
     pub passes: Vec<PassCoverage>,
+    /// Its passes were judged from different packets (#1834): said, and
+    /// nothing is stale by it.
+    pub different_data: bool,
 }
 
 /// A pass and how each of its guidelines stands (D3): completed when each
@@ -771,6 +774,9 @@ pub struct ReviewSnapshot {
     pub sccg_version: String,
     pub packages: Vec<SuppliedPackage>,
     pub not_performed: Option<String>,
+    /// The passes judged from it that count now, in the profile's order;
+    /// null for that of a profile with none (#1834).
+    pub passes: Vec<Option<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

@@ -1982,7 +1982,10 @@ fn contract_five_records_all_packages_and_validates_the_selected_element() {
         )
         .expect("G1 packet")
     });
-    let snapshot = packet.snapshot();
+    let snapshot = af_review::availability::Snapshot {
+        number: 1,
+        ..packet.snapshot()
+    };
     for pass in &packet.passes {
         let one = packet
             .clone()
@@ -2109,4 +2112,55 @@ fn contract_five_refuses_reviewer_state_but_preserves_a_legacy_blocker() {
     let again = read_back(&serde_json::to_vec(&saved).expect("json"), case.document());
     let round: Value = serde_json::from_slice(&written(&again, case.document())).expect("report");
     assert_eq!(saved["assessments"], round["assessments"]);
+}
+
+/// #1834: a mark an agent filed names a recorded packet of its node, kept as
+/// it is; any other is refused.
+#[test]
+fn a_mark_names_a_recorded_packet_of_its_node_or_is_refused() {
+    let named = |change: fn(&mut Value)| {
+        changed(|value| {
+            let mark = &mut value["marks"][0];
+            mark["packet"] = 1.into();
+            mark["client"] = "Claude Code".into();
+            mark["sccgVersion"] = "0.14.0".into();
+            // Of another release, whose packages are not known here.
+            let node = mark["node"].clone();
+            value["snapshots"] = serde_json::json!([{
+                "number": 1, "node": node, "profile": "claim_review",
+                "sccgVersion": "0.14.0", "digest": "a".repeat(64),
+                "packageAvailability": { "PARENT": { "state": "empty" } },
+            }]);
+            change(value);
+        })
+    };
+    let read = read_back(&named(|_| ()), &parse());
+    assert_eq!(read.marks()[0].packet, Some(1));
+    let case = parse();
+    assert_eq!(
+        read_back(&written(&read, &case), &case).marks(),
+        read.marks()
+    );
+    let wrong: [fn(&mut Value); 7] = [
+        |value| value["marks"][0]["sccgVersion"] = "0.13.0".into(),
+        |value| value["snapshots"][0]["notPerformed"] = "Selected element unavailable".into(),
+        |value| {
+            value["snapshots"][0]["number"] = u32::MAX.into();
+            value["marks"][0]["packet"] = u32::MAX.into();
+        },
+        |value| value["marks"][0]["packet"] = 2.into(),
+        |value| value["marks"][0]["client"] = Value::Null,
+        |value| value["snapshots"][0]["node"] = "elsewhere".into(),
+        |value| value["snapshots"][0]["digest"] = "A".repeat(64).into(),
+    ];
+    for change in wrong {
+        assert_eq!(refusal(&named(change)).0, MALFORMED);
+    }
+    let twice = named(|value| {
+        let again = value["snapshots"][0].clone();
+        if let Some(all) = value["snapshots"].as_array_mut() {
+            all.push(again);
+        }
+    });
+    assert_eq!(refusal(&twice).0, ID_TWICE);
 }

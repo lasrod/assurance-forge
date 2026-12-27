@@ -485,6 +485,11 @@ pub struct Mark {
     /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// The packet it was judged from (#1834): the number of one of the
+    /// review's snapshots; `None` for a person's, and for one filed before
+    /// it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
 }
 
 /// The findings and proposals of one open case, and the revision of the
@@ -740,6 +745,7 @@ impl Review {
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
             client: client_of(client),
+            packet: None,
         };
         let index = match self
             .marks

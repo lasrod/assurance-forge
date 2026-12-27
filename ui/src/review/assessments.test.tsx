@@ -63,7 +63,7 @@ const review = (assessments: ReviewAssessment[], more: object = {}) =>
     requests: [],
     requestNodes: [{ id: 'n1', profile: 'claim_review', passes: ['wording'] }],
     assessments,
-    coverage: [{ node: 'n1', profile: 'claim_review', passes: [{ pass: 'wording', guidelines: ids.map((guideline) => ({ guideline, assessed: assessments.find((each) => each.guideline === guideline)?.code ?? null })), completed: false, clean: false }] }],
+    coverage: [{ node: 'n1', profile: 'claim_review', passes: [{ pass: 'wording', guidelines: ids.map((guideline) => ({ guideline, assessed: assessments.find((each) => each.guideline === guideline)?.code ?? null })), completed: false, clean: false }], differentData: false }],
     ...more,
   }) as unknown as Review;
 

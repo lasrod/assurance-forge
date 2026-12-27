@@ -17,7 +17,7 @@
 //! assessment is stale when its node changes, as a mark is, and a stale one
 //! assesses nothing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use af_gsn::view::Node;
 use af_sccg::{role, roles};
@@ -115,6 +115,11 @@ pub struct Assessment {
     /// for a person's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// The packet it was judged from (#1834): the number of one of the
+    /// review's snapshots; `None` for a person's, and for one filed before
+    /// it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
 }
 
 /// One guideline to assess, as asked: the code by SCCG's word, checked by
@@ -163,6 +168,10 @@ pub struct PassCoverage {
     pub pass: Option<String>,
     /// In the pass's order.
     pub guidelines: Vec<Covered>,
+    /// The numbers of the packets its guidelines were judged from (#1834):
+    /// of the mark and the assessments that count, not of an open finding,
+    /// which stays from review to review.
+    pub packets: BTreeSet<u32>,
 }
 
 impl PassCoverage {
@@ -388,6 +397,7 @@ impl Review {
                 sccg_version: case.catalogue.sccg_version.clone(),
                 filed_against: filed_against.clone(),
                 client: client_of(client),
+                packet: None,
             });
         }
         Ok(made)
@@ -578,7 +588,7 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
         passes
             .into_iter()
             .map(|(pass, ids)| {
-                let marked = filed.marks.iter().any(|mark| {
+                let mark = filed.marks.iter().copied().find(|mark| {
                     mark.pass.as_deref() == pass
                         && pass_state_now(case, now, pass, &mark.sccg_version, &mark.filed_against)
                             == State::Current
@@ -589,8 +599,12 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
                         .iter()
                         .map(|id| Covered {
                             guideline: id.clone(),
-                            assessed: stands(&open, &current, id, marked),
+                            assessed: stands(&open, &current, id, mark.is_some()),
                         })
+                        .collect(),
+                    packets: ids
+                        .iter()
+                        .filter_map(|id| judged_from(&open, &current, id, mark))
                         .collect(),
                 }
             })
@@ -611,6 +625,23 @@ fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) ->
         return Some(own.code.into());
     }
     marked.then_some(Assessed::NoFinding)
+}
+
+/// The packet guideline `id` was judged from, if one is recorded, by the
+/// same filing [`stands`] takes its assessment from.
+fn judged_from(
+    open: &[&Finding],
+    current: &[&Assessment],
+    id: &str,
+    mark: Option<&Mark>,
+) -> Option<u32> {
+    if (open.iter()).any(|finding| finding.guidelines.iter().any(|cited| cited == id)) {
+        return None;
+    }
+    match current.iter().find(|each| each.guideline == id) {
+        Some(own) => own.packet,
+        None => mark?.packet,
+    }
 }
 
 /// [`Review::assessment_state`] of a node read already.

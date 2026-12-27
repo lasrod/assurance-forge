@@ -86,6 +86,11 @@ pub struct Mark {
     /// The MCP client that filed it, if an agent did (MF8); null for a
     /// person's.
     pub client: Option<String>,
+    /// The packet it was judged from: the `number` of one of the review's
+    /// `snapshots`. Absent for a person's, and where it was not recorded.
+    /// `different_data` of `review` says of which nodes the packets differ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
     /// True for a challenge that found nothing (CR6), which has no pass.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub challenge: bool,
@@ -114,6 +119,11 @@ pub struct Assessment {
     /// The MCP client that recorded it, if an agent did (MF8); null for a
     /// person's.
     pub client: Option<String>,
+    /// The packet it was judged from: the `number` of one of the review's
+    /// `snapshots`. Absent for a person's, and where it was not recorded.
+    /// `different_data` of `review` says of which nodes the packets differ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
 }
 
 /// What stopped a `cannot_judge`.
@@ -210,6 +220,11 @@ pub struct Review {
     /// Packet snapshots of the reviewed elements, including every package.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub snapshots: Vec<Value>,
+    /// The nodes whose results that count now were judged on different
+    /// data: what their packets hold changed during the review. Each result
+    /// still counts. All of them on every page; absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub different_data: Vec<NodeRef>,
     pub of: Of,
     /// The version of the Safety Case Core Guidelines catalogue built in.
     pub sccg_version: String,
