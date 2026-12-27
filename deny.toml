@@ -15,7 +15,11 @@ version = 2
 yanked = "deny"
 unmaintained = "workspace"
 unsound = "workspace"
-ignore = []
+ignore = [
+    # Taken out with the update to 0.3.8, which is a week old (DE1) on
+    # 3 January 2027 at 20:13 UTC; sooner if an advisory names it.
+    { crate = "field-offset@0.3.6", reason = "yanked on 27 December 2026 for a use-after-free safe code could reach. Linux desktop only, through Tauri's GTK 3: gtk uses it only to bind a widget template's children, which no crate here that uses gtk does. #1859" },
+]
 
 [licenses]
 version = 2
