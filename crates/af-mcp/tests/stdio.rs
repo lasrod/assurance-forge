@@ -9,10 +9,13 @@
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
 
+mod folder;
+
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use folder::Folder;
 use serde_json::{Value, json};
 use tried::tried;
 
@@ -279,9 +282,8 @@ impl Drop for Client {
 
 /// A scratch folder for one test, with `cases` copied into it from the
 /// samples.
-fn scratch(test: &str, cases: &[&str]) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("af-mcp-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+fn scratch(test: &str, cases: &[&str]) -> Folder {
+    let folder = Folder::new(test);
     std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
     for case in cases {
         let from =
@@ -605,9 +607,6 @@ fn af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token() {
     let token = &app.server.record().token;
     assert!(token.len() >= 32 && !log.contains(token.as_str()), "{log}");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -668,8 +667,6 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     let cases = client.answered("cases", json!({}));
     assert_eq!(cases["cases"].as_array().map(Vec::len), Some(1), "{cases}");
     assert_eq!(cases["more"], false);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 // #1025: over stdio, on a file, the text a Solution cites is given as data,
@@ -725,7 +722,6 @@ fn on_a_file_the_text_a_solution_cites_is_read_and_the_rest_refused() {
         client.refused("cited_file", json!({ "node": "G1" })).0,
         "AF-MCP-038"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A link at `link` to the file `target`. Making one needs a right Windows
@@ -775,8 +771,6 @@ fn a_case_linked_from_outside_has_no_report_there() {
     let other = scratch("report-other", &[]);
     let link = other.join("brake.sacm.xmi");
     if !link_file(&allowed.join("prechecks.sacm.xmi"), &link) {
-        let _ = std::fs::remove_dir_all(&allowed);
-        let _ = std::fs::remove_dir_all(&other);
         return;
     }
     let mut client = Client::start(&[&allowed], LEGACY);
@@ -794,8 +788,6 @@ fn a_case_linked_from_outside_has_no_report_there() {
     );
     assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-001");
     assert_eq!(listed(&other), vec!["brake.sacm.xmi".to_owned()]);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -813,8 +805,6 @@ fn a_report_is_not_written_through_a_folder_linked_out() {
     // report there yet: the report is not written through it.
     assert!(std::fs::rename(&inner, allowed.join("moved")).is_ok());
     if !link_folder(&other, &inner) {
-        let _ = std::fs::remove_dir_all(&allowed);
-        let _ = std::fs::remove_dir_all(&other);
         return;
     }
     let (code, arguments) = client.refused("save_review", json!({}));
@@ -841,8 +831,6 @@ fn a_report_is_not_written_through_a_folder_linked_out() {
             .is_file()
     );
     assert_eq!(listed(&other), vec!["into".to_owned()]);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -857,7 +845,6 @@ fn a_report_that_is_a_link_refuses_the_case() {
     let kept = folder.join("kept.review.json");
     assert!(std::fs::rename(&report, &kept).is_ok());
     if !link_file(&kept, &report) {
-        let _ = std::fs::remove_dir_all(&folder);
         return;
     }
     let written = std::fs::read(&kept).unwrap_or_default();
@@ -873,7 +860,6 @@ fn a_report_that_is_a_link_refuses_the_case() {
     // Put there after the case opened, it is refused at the save.
     assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-002");
     assert_eq!(std::fs::read(&kept).unwrap_or_default(), written);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1022,7 +1008,6 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
         Some(1),
         "{review}"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The finding ids of a packet's `CHANGE_HISTORY.prior_findings`.
@@ -1148,7 +1133,6 @@ fn a_later_pass_on_a_file_does_not_read_what_an_earlier_pass_filed() {
     // The review is the reviewing agent's: all of it.
     let review = client.answered("review", json!({}));
     assert_eq!(review["findings"].as_array().map(Vec::len), Some(2));
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A reviewer corrects a slip in a finding it filed, and withdraws one
@@ -1246,7 +1230,6 @@ fn a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so(
         "{said}"
     );
     drop(later);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// In the application, each af-mcp session is a review of its own (MF17):
@@ -1273,8 +1256,6 @@ fn in_the_application_another_session_reads_a_sessions_findings_as_history() {
     let element = later.answered("element", json!({ "id": "G3" }));
     assert_eq!(element_findings(&element), ["F1"]);
     drop((client, later, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A review ends when it is saved (MF17, decided by the user on 7 December
@@ -1300,7 +1281,6 @@ fn after_save_review_a_review_in_the_same_session_reads_the_saved_findings() {
     assert_eq!(file_in_pass(&mut client, &again, 0, "Found again."), "F2");
     let sibling = client.answered("review_packet", json!({ "node": "G3" }));
     assert_eq!(prior_findings(&sibling), ["F1"], "{sibling}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A later review on a file cites an open prior finding that still applies
@@ -1353,7 +1333,6 @@ fn a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it() {
     assert!(f1["stillApplies"]["at"].is_number(), "{f1}");
     assert_eq!(report["findings"].as_array().map(Vec::len), Some(1));
     assert_eq!(std::fs::read(&case).unwrap_or_default(), case_before);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A later review on a file says an open prior finding no longer applies,
@@ -1412,7 +1391,6 @@ fn a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_repor
     );
     assert!(f1["noLongerApplies"]["at"].is_number(), "{f1}");
     assert_eq!(std::fs::read(&case).unwrap_or_default(), case_before);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// In the application, a review ends when a new review request starts, and
@@ -1461,8 +1439,6 @@ fn in_the_application_a_new_request_or_a_persons_resolve_makes_findings_prior() 
     let resolved = client.answered("review_packet", json!({ "node": "G3" }));
     assert_eq!(prior_findings(&resolved), ["F1", "F2"], "{resolved}");
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The challenge round over af-mcp on a pipe (G2 of the challenge round):
@@ -1577,8 +1553,6 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
         "{prompt}"
     );
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// On a file no challenge is asked (CR11): with af-mcp's `--challenges` at
@@ -1663,7 +1637,6 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
         .status()
         .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(status.code(), Some(2));
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// #1024 over af-mcp: an Assumption, a Justification and a Context are
@@ -1740,7 +1713,6 @@ fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
         "{review}"
     );
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// #1026 over af-mcp in the application, While it builds: `argument_tree`
@@ -1831,8 +1803,6 @@ fn in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet
     let again = client.answered("review_packet", json!({ "node": "G5" }));
     assert!(client.answered("file_finding", filing(&again))["finding"].is_string());
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The user stops a review in the application (RP6, RP8 of the review
@@ -1926,8 +1896,6 @@ fn in_the_application_a_cancelled_or_replaced_request_stops_the_agent() {
     ask(&mut core(), "G2");
     client.answered("review_packet", json!({ "node": "G3" }));
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1943,7 +1911,6 @@ fn a_cases_report_is_beside_the_name_it_was_opened_by() {
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(&target, &link).is_ok();
     if !tried(linked, "a link") {
-        let _ = std::fs::remove_dir_all(&folder);
         return;
     }
     let mut client = Client::start(&[&folder], STATELESS);
@@ -1959,7 +1926,6 @@ fn a_cases_report_is_beside_the_name_it_was_opened_by() {
     assert_eq!(saved["report"], "brake.review.json");
     assert!(folder.join("brake.review.json").is_file());
     assert!(!inner.join("prechecks-v3.review.json").exists());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1977,7 +1943,6 @@ fn a_case_named_sacm_is_listed_and_its_report_is_beside_it() {
     let saved = client.answered("save_review", json!({}));
     assert_eq!(saved["report"], "brake.review.json");
     assert!(folder.join("brake.review.json").is_file());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1992,7 +1957,6 @@ fn a_report_that_cannot_be_read_refuses_the_case() {
             .0,
         "AF-MCP-003"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2013,7 +1977,6 @@ fn a_report_that_does_not_open_refuses_the_case() {
     assert_eq!(arguments.len(), 2, "{arguments:?}");
     assert_eq!(client.answered("status", json!({}))["mode"], "none");
     assert_eq!(std::fs::read(&report).unwrap_or_default(), b"{}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A file of `length` bytes, zeros, made without writing them.
@@ -2035,7 +1998,6 @@ fn a_case_over_the_size_limit_is_refused_by_libsacms_code() {
     assert!(arguments[0].ends_with("huge.sacm.xmi"), "{arguments:?}");
     assert_eq!(arguments[1..], ["SACM-SEC-003"], "{arguments:?}");
     assert_eq!(client.answered("status", json!({}))["mode"], "none");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2059,7 +2021,6 @@ fn a_report_over_its_cap_refuses_the_case_unread() {
         std::fs::metadata(&report).map(|found| found.len()).ok(),
         Some(length)
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2077,7 +2038,6 @@ fn a_report_put_beside_the_case_over_its_cap_is_not_written_over() {
         std::fs::metadata(&report).map(|found| found.len()).ok(),
         Some(length)
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2097,7 +2057,6 @@ fn a_pattern_over_its_cap_is_not_read() {
     let (code, arguments) = client.refused("pattern", json!({ "path": MARKED_PATTERN }));
     assert_eq!(code, "AF-MCP-003");
     assert_eq!(arguments.len(), 1, "{arguments:?}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2213,7 +2172,6 @@ fn a_libsacm_problem_says_its_templates_words() {
         said.contains("In libSACM's words: {class} {id:?} has {count}"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// What an agent reads of a pattern (pattern plan PT14, G4): each line's
@@ -2490,9 +2448,6 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
         }),
     );
     assert!(filed["proposal"].is_string(), "{filed}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&pattern_dir);
 }
 
 #[test]
@@ -2592,8 +2547,6 @@ fn a_branch_of_three_levels_is_proposed_in_one_call_with_local_names() {
     );
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2630,8 +2583,6 @@ fn a_module_added_renamed_or_removed_reaches_propose() {
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-061"), "{said}");
     assert!(said.to_string().contains("holds elements"), "{said}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2690,8 +2641,6 @@ fn a_choice_reaches_propose_and_its_refusals_say_what_they_mean() {
         assert!(said.to_string().contains(code), "{said}");
         assert!(said.to_string().contains(meaning), "{said}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2739,8 +2688,6 @@ fn a_module_reference_reaches_propose_and_the_element_says_what_it_names() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-074"), "{said}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2865,8 +2812,6 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-070"), "{said}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2971,7 +2916,6 @@ fn an_agent_reads_what_an_away_element_repeats_and_is_sent_to_review_it_there() 
         .unwrap_or_else(|| panic!("{evidence}"));
     assert_eq!(away["element_type"], "GSN Solution", "{away}");
     assert_eq!(away["away"]["cites"], "BSn1", "{away}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 // ===== The link to the open application (milestone 5, step 2, DL1 to DL4, DL11) =====
@@ -3259,10 +3203,8 @@ impl Application {
     }
 }
 
-fn instances(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("af-mcp-link-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn instances(test: &str) -> Folder {
+    Folder::new(&format!("link-{test}"))
 }
 
 #[test]
@@ -3340,7 +3282,6 @@ fn with_the_application_open_the_agent_works_on_its_case() {
     let (code, _) = client.refused("element", json!({ "id": "G3", "extra": 1 }));
     assert_eq!(code, "AF-MCP-011");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3438,7 +3379,6 @@ fn au7_review_changes_waits_in_af_mcp_until_the_user_decides() {
         "AF-MCP-012"
     );
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3458,7 +3398,6 @@ fn a_wait_holds_one_connection_to_the_application() {
     client.answered("review", json!({}));
     assert_eq!(app.connections() - connected, 2);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3476,7 +3415,6 @@ fn a_wait_goes_on_when_its_connection_closes() {
     assert!(app.calls("review_changes") >= 4, "it waited on");
     assert_eq!(app.connections() - connected, 2, "one more, then held");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3514,8 +3452,6 @@ fn the_session_heals_as_the_application_comes_and_goes() {
     let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
     assert_eq!(client.answered("status", json!({}))["mode"], "application");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -3538,8 +3474,6 @@ fn several_applications_are_refused_and_counted() {
         ("AF-MCP-007".to_owned(), vec!["2".to_owned()])
     );
     drop((first, second));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -3578,15 +3512,13 @@ fn a_read_is_tried_again_and_a_change_is_never_sent_twice() {
     let app = application(
         &dir,
         "prechecks.sacm.xmi",
-        Fail::FirstReviewWithAnother(dir.clone(), second.server.record().clone()),
+        Fail::FirstReviewWithAnother(dir.to_path_buf(), second.server.record().clone()),
     );
     assert_eq!(
         client.refused("review", json!({})),
         ("AF-MCP-007".to_owned(), vec!["2".to_owned()])
     );
     drop((app, second));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -3622,8 +3554,6 @@ fn a_review_not_saved_on_a_file_keeps_af_mcp_there_until_it_is() {
     assert_eq!(review["of"]["mode"], "application", "{review}");
     assert!(review["of"].get("waiting").is_none(), "{review}");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 // ===== Text as data (MF10, RA15) =====
@@ -4637,7 +4567,6 @@ fn probe_identifiers_in_contract_tables(seen: &mut Seen) {
     seen.check("case_overview", &what, &overview, allowed);
     seen.check_rest(&mut client, &what);
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// What a change affects, and a decision suggested, in a marked case that
@@ -4718,8 +4647,6 @@ fn probe_a_change(seen: &mut Seen) {
     seen.check_rest(&mut client, "a change");
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Calls every tool af-mcp lists, as its entry says, and checks each answer
@@ -5186,7 +5113,7 @@ fn probe_the_rest(client: &mut Client, node: &str, seen: &mut Seen) {
 /// `review` beside it, the marked pattern, the files that do not open, and
 /// a copy of the case beside each report that does not: what `ENTRIES`
 /// calls the tools on, on a file.
-fn text_as_data_folder(test: &str, sample: &str, case: &str, review: &[u8]) -> PathBuf {
+fn text_as_data_folder(test: &str, sample: &str, case: &str, review: &[u8]) -> Folder {
     let folder = scratch(test, &[]);
     let write = |name: &str, bytes: &[u8]| {
         std::fs::write(folder.join(name), bytes).unwrap_or_else(|error| panic!("{error}"));
@@ -5289,8 +5216,6 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         seen.check_rest(&mut client, &format!("application {sample}"));
         seen.check_log(&client.log(), &format!("application {sample}"));
         drop(app);
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_dir_all(&folder);
     }
     probe_identifiers_in_contract_tables(&mut seen);
     probe_a_change(&mut seen);
@@ -5495,7 +5420,6 @@ fn no_sequence_of_af_mcps_tools_on_a_file_changes_the_case() {
             if after.get(&report) != before.get(&report) {
                 reports_written += 1;
             }
-            let _ = std::fs::remove_dir_all(&folder);
         }
     }
     // The check is not empty: every tool was called, findings were filed,
@@ -5697,8 +5621,6 @@ fn an_agent_reads_the_pattern_files_allowed_it() {
         ]
     );
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&elsewhere);
 }
 
 #[test]
@@ -5856,8 +5778,6 @@ fn with_the_application_open_an_agent_proposes_a_use_then_another_by_its_copy() 
     );
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A pattern with a choice (T9): `pattern` reads each choice with its
@@ -5957,8 +5877,6 @@ fn with_the_application_open_an_agent_proposes_a_use_answering_choices() {
     assert_eq!(outline(&app), before + 9);
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6088,8 +6006,6 @@ fn with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one() 
     assert_eq!(patterns["in_case"], json!([]), "{patterns}");
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Whether `key` is the key the core gives `source/name`: that, `@`, and 12
@@ -6202,7 +6118,6 @@ fn over_the_link_an_agent_reads_the_applications_library_and_uses_a_pattern_of_i
     );
     assert!(app.calls("pattern") >= 2);
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6218,7 +6133,6 @@ fn on_a_file_there_is_no_library() {
         ("AF-MCP-025", vec!["picked/use.sacm".to_owned()])
     );
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// G4's statement in each language of the bilingual sample (#806).
@@ -6329,7 +6243,6 @@ fn a_case_is_read_in_the_language_asked_or_in_its_own() {
     assert_eq!(element["statement"], G4_ENGLISH, "{element}");
     let element = client.answered("element", json!({ "id": "S33" }));
     assert_eq!(element["statement"], S33_ENGLISH, "{element}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6351,7 +6264,6 @@ fn a_case_whose_own_language_is_not_english_is_read_in_it() {
     assert_eq!(opened["languages"], json!(["ja", "en"]), "{opened}");
     let element = client.answered("element", json!({ "id": "G4" }));
     assert_eq!(element["statement"], G4_ENGLISH, "{element}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6378,7 +6290,6 @@ fn a_case_whose_texts_name_no_language_says_none() {
         ),
         ("AF-MCP-031".to_owned(), vec!["en".to_owned()])
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// #1222: a case whose own texts name no language, with a pattern's copy
@@ -6408,7 +6319,6 @@ fn a_patterns_copy_does_not_choose_the_language_a_case_is_read_in() {
         json!({ "path": "copy.sacm.xmi", "language": "ja" }),
     );
     assert_eq!(opened["language"], "ja", "{opened}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A GSN Metamodel file (GF-1) opens read-only: every answer says so with
@@ -6455,7 +6365,6 @@ fn a_gsn_metamodel_file_opens_read_only() {
         arguments[1..],
         ["AF-OPEN-006", "r2", "SACM-MULT-001"].map(str::to_owned)
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6557,5 +6466,4 @@ fn on_a_file_save_is_save_review_and_never_writes_the_case() {
     assert_eq!(saved["save_state"]["review_unsaved"], false, "{saved}");
     assert!(folder.join("prechecks.review.json").is_file());
     assert_eq!(std::fs::read(&case).unwrap_or_default(), original);
-    let _ = std::fs::remove_dir_all(&folder);
 }

@@ -4,13 +4,15 @@
 //! each call (DL3), so both stay while it lives, whatever its
 //! calls do, and go when its process does.
 
+mod folder;
+
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use af_api::agents::AgentSide;
+use folder::Folder;
 use serde_json::{Value, json};
 
 /// Each application has a folder of records of its own.
@@ -19,7 +21,8 @@ static STARTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 struct Application {
     _server: af_link::Server,
     side: Arc<Mutex<AgentSide>>,
-    dir: PathBuf,
+    /// Last, so that it is removed once the server has ended.
+    dir: Folder,
 }
 
 impl Application {
@@ -37,12 +40,10 @@ impl Application {
         let core = Mutex::new(core);
         let side = Arc::new(Mutex::new(AgentSide::default()));
         let (answering, hearing) = (Arc::clone(&side), Arc::clone(&side));
-        let dir = std::env::temp_dir().join(format!(
-            "af-mcp-session-end-{}-{}",
-            std::process::id(),
+        let dir = Folder::new(&format!(
+            "session-end-{}",
             STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
-        let _ = std::fs::remove_dir_all(&dir);
         let server = af_link::Server::start_with(
             &dir,
             "0.0.0-test",
@@ -94,7 +95,7 @@ struct Agent {
 impl Agent {
     fn start(application: &Application) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_af-mcp"))
-            .env(af_link::INSTANCES_VARIABLE, &application.dir)
+            .env(af_link::INSTANCES_VARIABLE, application.dir.as_os_str())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -182,7 +183,6 @@ fn a_question_waits_while_its_agent_lives_and_goes_with_it() {
     let outcome = alive.call("outcome", &json!({ "request": second }));
     assert_eq!(outcome["outcome"], "waiting", "{outcome}");
     alive.kill();
-    let _ = std::fs::remove_dir_all(&application.dir);
 }
 
 #[test]
@@ -218,5 +218,4 @@ fn what_was_allowed_for_a_session_lasts_as_long_as_its_agent() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(!reads());
-    let _ = std::fs::remove_dir_all(&application.dir);
 }

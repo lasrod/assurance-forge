@@ -15,8 +15,10 @@ use std::time::Duration;
 
 use af_api::agents::{AgentEvent, AgentSide, Call, Reply};
 use serde_json::{Value, json};
+mod folder;
 mod page;
 
+use folder::Folder;
 use page::*;
 use tungstenite::Message;
 use tungstenite::handshake::client::generate_key;
@@ -859,7 +861,7 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
 /// its word (WB6).
 #[test]
 fn a_file_the_page_names_is_not_read() {
-    let folder = std::env::temp_dir().join(format!("af-mcp-named-{}", std::process::id()));
+    let folder = Folder::new("named");
     std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
     let file = folder.join("notes.txt");
     std::fs::write(&file, "the user's own words").unwrap_or_else(|error| panic!("setup: {error}"));
@@ -894,7 +896,6 @@ fn a_file_the_page_names_is_not_read() {
         (call, socket)
     });
     let refused = client.tool("cited_file", json!({ "node": "Sn1" }));
-    let _ = std::fs::remove_dir_all(&folder);
     assert_eq!(refused, Err(("AF-MCP-037".to_owned(), Vec::new())));
     // The page was asked, and so lists the request.
     let (call, _socket) = asked.join().unwrap_or_else(|_| panic!("the page"));

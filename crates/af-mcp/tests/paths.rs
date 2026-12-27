@@ -16,6 +16,8 @@
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
 
+mod folder;
+
 #[cfg(windows)]
 #[path = "../../af-files/tests/common/real_links.rs"]
 mod real_links;
@@ -24,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use af_mcp::Server;
+use folder::Folder;
 use serde_json::{Value, json};
 use tried::tried;
 
@@ -35,15 +38,14 @@ const REPORT: &str = "prechecks.review.json";
 /// allowed, holding the sample case in `allowed/brake`, and `hop` beside
 /// it, outside.
 struct Scratch {
-    root: PathBuf,
+    root: Folder,
     allowed: PathBuf,
     hop: PathBuf,
 }
 
 impl Scratch {
     fn new(test: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("af-mcp-paths-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = Folder::new(&format!("paths-{test}"));
         let allowed = root.join("allowed");
         let hop = root.join("hop");
         for folder in [allowed.join("brake"), hop.clone()] {
@@ -59,12 +61,6 @@ impl Scratch {
 
     fn server(&self) -> Server {
         Server::new(std::slice::from_ref(&self.allowed), "paths")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 

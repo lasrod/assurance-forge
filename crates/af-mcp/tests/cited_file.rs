@@ -10,6 +10,8 @@
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
 
+mod folder;
+
 #[cfg(windows)]
 #[path = "../../af-files/tests/common/real_links.rs"]
 mod real_links;
@@ -19,6 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use af_agent::grants::Answer;
 use af_mcp::Server;
+use folder::Folder;
 use serde_json::{Value, json};
 use tried::tried;
 
@@ -29,15 +32,14 @@ const REPORT: &str = "Brake test report TR-12\nStopping distance: 38 m from 100 
 /// A scratch folder for one test: `allowed`, holding the case and the files
 /// it cites, and `outside` beside it, which af-mcp is not allowed.
 struct Scratch {
-    root: PathBuf,
+    root: Folder,
     allowed: PathBuf,
     outside: PathBuf,
 }
 
 impl Scratch {
     fn new(test: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("af-mcp-cited-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = Folder::new(&format!("cited-{test}"));
         let allowed = root.join("allowed");
         let outside = root.join("outside");
         for folder in [
@@ -82,12 +84,6 @@ impl Scratch {
             .call("open_case", Some(&json!({ "path": CASE })), None, AT)
             .unwrap_or_else(|refusal| panic!("open_case: {refusal:?}"));
         server
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
