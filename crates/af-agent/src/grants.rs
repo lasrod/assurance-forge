@@ -34,7 +34,8 @@
 //!
 //! A client is what MCP's `clientInfo` names it: nothing proves a name, so
 //! **Always for this client** trusts that name and no more (DL7). A
-//! session is one af-mcp process: **Once** lasts as long as it does.
+//! session is one af-mcp process: **Once** lasts as long as it does, and goes
+//! when its end is heard ([`Grants::session_ended`]).
 //!
 //! Pure: no clock, no storage. The shell gives the time, keeps what is
 //! kept per user, and tells the user what is asked.
@@ -218,6 +219,11 @@ pub struct Grants {
     log: BTreeMap<String, VecDeque<Logged>>,
 }
 
+/// Whether `grants`, a client's of one kind, let it in some session.
+fn holds(grants: Option<&Vec<Grant>>) -> bool {
+    grants.is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
+}
+
 impl Grants {
     /// No grants, with `always` the clients always allowed to file.
     pub fn new(always: impl IntoIterator<Item = String>) -> Self {
@@ -363,10 +369,27 @@ impl Grants {
     /// ended before did is dropped (#1815). One withdrawn is still told to
     /// it: the browser can only guess that a session ended (WL8), and an
     /// agent that waits is then to ask again. One that other sessions asked
-    /// too, [`Need::MoreFindings`], stays for them. What the user granted or
-    /// refused stays. Whether a question that waits changed.
+    /// too, [`Need::MoreFindings`], stays for them. What was granted to it
+    /// alone (**Once**) goes with it, the library too (decided by the
+    /// maintainer on 27 December 2026, #1815); what every session of the
+    /// client has, a **Not now** and the count of its findings stay. Whether a
+    /// question that waits or a grant changed.
     pub fn session_ended(&mut self, session: &str) -> bool {
         let mut changed = false;
+        for grants in [
+            &mut self.read,
+            &mut self.file,
+            &mut self.library,
+            &mut self.save,
+            &mut self.cited,
+        ] {
+            grants.retain(|_, given| {
+                let before = given.len();
+                given.retain(|grant| !matches!(grant, Grant::Session(its) if its == session));
+                changed |= given.len() < before;
+                !given.is_empty()
+            });
+        }
         let ended = &mut self.ended;
         self.asks.retain_mut(|ask| {
             if !ask.sessions.iter().any(|given| given == session) {
@@ -691,23 +714,25 @@ impl Grants {
         true
     }
 
-    /// What `client` holds, in some session: reading, filing.
+    /// What `client` may do, in some session: reading, filing. Filing, as
+    /// saving and reading the cited files, only while it may read, which
+    /// every such call needs first, **Always** too.
     pub fn granted(&self, client: &str) -> (bool, bool) {
-        let holds = |grants: Option<&Vec<Grant>>| {
-            grants.is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
-        };
-        (
-            holds(self.read.get(client)),
-            self.always.contains(client) || holds(self.file.get(client)),
-        )
+        let reads = holds(self.read.get(client));
+        let files = self.always.contains(client) || holds(self.file.get(client));
+        (reads, reads && files)
     }
 
     /// Whether `client`, in some session, may save: what the application
     /// shows of it (DL10).
     pub fn saves(&self, client: &str) -> bool {
-        self.save
-            .get(client)
-            .is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
+        self.granted(client).0 && holds(self.save.get(client))
+    }
+
+    /// Whether `client`, in some session, may read the files the case cites:
+    /// what the application shows of it (DL10).
+    pub fn reads_cited(&self, client: &str) -> bool {
+        self.granted(client).0 && holds(self.cited.get(client))
     }
 
     /// The case open changed: grants and refusals for the case go, the
@@ -772,9 +797,16 @@ impl Grants {
         }
     }
 
-    /// The clients that have called, each with its latest requests, most
-    /// recent last.
+    /// The clients that have called, or may do something with the case open
+    /// (DL10), by name, each with its latest requests, most recent last. One
+    /// whose calls are not recorded, as a poll that asked to read, has none.
+    /// Whatever a client may do, it may read ([`Grants::granted`]).
     pub fn clients(&self) -> impl Iterator<Item = (&str, &VecDeque<Logged>)> {
-        self.log.iter().map(|(client, log)| (client.as_str(), log))
+        static NONE: VecDeque<Logged> = VecDeque::new();
+        let allowed = self.read.keys().filter(|client| self.granted(client).0);
+        let names: BTreeSet<&String> = self.log.keys().chain(allowed).collect();
+        names
+            .into_iter()
+            .map(|client| (client.as_str(), self.log.get(client).unwrap_or(&NONE)))
     }
 }

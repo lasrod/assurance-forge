@@ -52,6 +52,12 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
   return said;
 }
 
+/** What was answered, `said`, and what could not be read as the file opened, by its codes, after it. */
+function withUnread(said: StatusWords, unread: readonly string[] | undefined, t: T): StatusWords {
+  const also = unreadableSaid(unread ?? [], t);
+  return also === null ? said : { ...said, text: t('recoveryUnreadableBoth', { setAside: said.text, notRead: also }), tone: 'error' };
+}
+
 /** Each state the document is set to says something new: its own key, for the status line's polite region. */
 const messageKeys = new WeakMap<DocumentState, number>();
 let messagesSaid = 0;
@@ -154,9 +160,9 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'acpAdded':
       return { text: t('acpAdded', { identifier: state.identifier }) };
     case 'acpLinked':
-      return { text: t('acpLinked', { label: state.label }) };
+      return { text: withReferences(t('acpLinked', { label: state.label }), citerNames(state.references ?? [], t), t) };
     case 'acpRemoved':
-      return { text: t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }) };
+      return { text: withReferences(t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }), citerNames(state.references ?? [], t), t) };
     case 'lineRemoved': {
       const said = [
         state.acps.length > 0
@@ -165,7 +171,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       ];
       // The ball on it went with it, and its label (W37, W55).
       if (state.ball) said.push(...ballGone(state.ball, state.to, t));
-      return { text: said.join(t('sentenceJoin')) };
+      return { text: withReferences(said.join(t('sentenceJoin')), citerNames(state.references ?? [], t), t) };
     }
     case 'challenged':
       return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
@@ -217,7 +223,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
       // A line that lost it as a premise keeps its description (#929).
       if (state.described.length > 0) said.push(t('removedKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
+      return { text: withReferences(said.join(t('sentenceJoin')), citerNames(state.references ?? [], t), t) };
     }
     case 'moved': {
       const said = [
@@ -468,7 +474,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'changesClosed':
       return { text: t('changesClosed') };
     case 'restored':
-      return { text: t('restored') };
+      return withUnread({ text: t('restored') }, state.unread, t);
     case 'findingsRestored':
       return { text: t('findingsRestored') };
     case 'proposalShown': {
@@ -601,11 +607,15 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'reviewRequestRefused':
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
-      return { text: t('recoveryDiscarded') };
+      return withUnread({ text: t('recoveryDiscarded') }, state.unread, t);
     case 'recoveryNotDiscarded':
-      return { text: t('recoveryNotDiscarded'), tone: 'error' };
+      return withUnread({ text: t('recoveryNotDiscarded'), tone: 'error' }, state.unread, t);
+    case 'unreadCopyKept':
+      return withUnread({ text: t('unreadCopyKept') }, state.unread, t);
     case 'reportDiscarded':
-      return { text: t('reportDiscarded') };
+      return withUnread({ text: t('reportDiscarded') }, state.unread, t);
+    case 'reportNotDiscarded':
+      return { text: t('reportNotDiscarded'), tone: 'error' };
     case 'recoverySetAside':
       return { text: unreadableSaid(state.codes, t) ?? '', tone: 'error' };
     case 'recoveryNotKept':

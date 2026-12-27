@@ -424,6 +424,23 @@ fn w37_w19_a_meta_claim_the_diagram_does_not_draw_refuses() {
 }
 
 #[test]
+fn w37_a_source_in_another_file_does_not_go_with_the_line() {
+    // #1830: the relationship has one source here and one in another file;
+    // removing the line from here took both.
+    for end in [
+        r#"<source href="other.xmi#g9"/>"#,
+        r#"<reasoning href="other.xmi#s9"/>"#,
+    ] {
+        let mut body = argument_body();
+        body.push(format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ext" target="top"><name content="ext"/><source xmi:idref="lone"/>{end}</argumentElement>"#
+        ));
+        let document = case(&body.concat());
+        refused(&document, line("ext", "top", "lone"), Refusal::Entangled);
+    }
+}
+
+#[test]
 fn w37_w25_a_premise_is_not_taken_out_of_a_relationship_that_says_something_of_them() {
     // "m1 and m2 together show g" would describe "m2 supports g".
     let described = case(

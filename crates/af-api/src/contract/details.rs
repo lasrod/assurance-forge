@@ -220,6 +220,9 @@ pub struct PublicModule {
     /// The identifier of each module that shares everything again when the
     /// node is no longer public here, as `publicWidening`.
     pub widening: Vec<String>,
+    /// The away elements that cite what is not public once the node is no
+    /// longer public here, and did not before (AF-GSN-016).
+    pub unpublished: Vec<RemovalCiter>,
     /// The identifiers of the goal's context promoted, or no longer
     /// promoted, with it.
     pub with: Vec<String>,

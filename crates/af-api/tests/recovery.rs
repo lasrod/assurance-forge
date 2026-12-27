@@ -218,6 +218,36 @@ fn a_write_not_saved_does_not_change_the_base() {
     ));
 }
 
+/// A copy the version before this one wrote opens as one of this version does.
+#[test]
+fn a_recovery_copy_of_version_19_still_opens() {
+    let (_, mut source) = core_sample();
+    assert!(edit(&mut source));
+    let mut envelope: serde_json::Value =
+        serde_json::from_str(&copy(&source)).unwrap_or_else(|error| panic!("setup: {error}"));
+    assert_ne!(envelope["version"], 19, "setup");
+    envelope["version"] = serde_json::json!(19);
+    let earlier = envelope.to_string();
+    let (_, mut core) = core_sample();
+    let found = core.read_recovery(earlier.as_bytes());
+    assert!(
+        matches!(
+            found,
+            FoundRecovery::Found {
+                base_matches: true,
+                ..
+            }
+        ),
+        "{found:?}"
+    );
+    let restored = core.restore(earlier.as_bytes());
+    assert!(
+        matches!(restored, EditResult::Applied { .. }),
+        "{restored:?}"
+    );
+    assert_eq!(xmi(&mut core), xmi(&mut source));
+}
+
 #[test]
 fn a_copy_that_cannot_be_read_is_told_apart_and_changes_nothing() {
     let (_, mut source) = core_sample();

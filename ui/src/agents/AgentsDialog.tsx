@@ -635,6 +635,8 @@ export function AgentsDialog({
                   ) : (
                     t(client.files ? 'agentsFiles' : 'agentsFilesNot')
                   )}
+                  {client.saves && ` · ${t('agentsSaves')}`}
+                  {client.citedFiles && ` · ${t('agentsCited')}`}
                   {client.library && <span data-testid="agents-client-library"> · {t('agentsLibrary')}</span>}
                 </span>
                 {client.library && (

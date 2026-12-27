@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { opensOnModules } from '../diagram/outline';
 import type {
+  KeptReview,
   ReviewOpened,
   ChangesOpened,
   SaveResult,
@@ -36,7 +37,7 @@ import { DROPPED, withLanes, type Laned } from '../core/lanes';
 import { reportSent } from '../testHook';
 import { fileShown } from '../properties/keptDraft';
 import type { OfferedRecovery } from '../shell/RecoveryDialog';
-import { keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN, REPORT_NOT_READ } from '../shell/recoveryOffers';
+import { asksToDiscard, keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN, REPORT_NOT_READ } from '../shell/recoveryOffers';
 import { newerDiagram } from '../review/freshness';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { besideEdit } from '../shell/statusUndo';
@@ -152,8 +153,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The browser's report kept from the case's Save (SG5 of the agent save
   // plan), found when the file opened: offered until opened or discarded,
   // after the recovery copy, and not once that is restored.
-  /** When the review kept from a Save that is asked about was saved; null for none. */
-  const [reportWaiting, setReportWaiting] = useState<number | null>(null);
+  const [reportsWaiting, setReportsWaiting] = useState<KeptReview[]>([]);
+  // How many of their Discards have failed, each said in their question (#1821).
+  const [reportDiscardsFailed, setReportDiscardsFailed] = useState(0);
+  // A copy that cannot be read, by its code, asked about: to keep or to
+  // discard (#1783). `another` when one was asked about before it.
+  const [unreadCopy, setUnreadCopy] = useState<{ code: string; another: boolean } | null>(null);
+  const unreadAsked = useRef(false);
+  // The next copy is being looked for, or one is being answered: no other
+  // question of the opening is asked before it is known (I5, RR11).
+  const [copiesSought, setCopiesSought] = useState(false);
+  const seeking = useRef<object | null>(null);
+  // What could not be read as the file opened, by its codes: said with what
+  // is answered of the others, not lost to it.
+  const openingUnread = useRef<string[]>([]);
+  // The report being discarded, until it is gone or could not be.
+  const reportGoing = useRef<string | null>(null);
 
   // A file given before the core is ready waits for it.
   // A file read, or one refused by its size (`bytes` null), before the core started.
@@ -258,7 +273,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setOpening(null);
     setHistory(null);
     setRecovery(null);
-    setReportWaiting(null);
+    setUnreadCopy(null);
+    setReportsWaiting([]);
+    seeking.current = null;
+    setCopiesSought(false);
+    openingUnread.current = [];
+    unreadAsked.current = false;
+    reportGoing.current = null;
+    setReportDiscardsFailed(0);
   }, [setOutline, notAhead]);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
@@ -330,20 +352,36 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Offers the desktop's next copy set aside beside the file (#1088), once
    * the one before it is answered or there was none, unless a later request
-   * has started. One that cannot be read is said, as the file's own is (R7),
-   * with the file's own when that could not be read either (`said`): every
-   * one, not the last alone (#1106).
+   * has started. One this version cannot read is asked about, to keep or to
+   * discard (#1783). One not read now is said, as the file's own is (R7),
+   * with what could not be read before it: every one, not the last alone
+   * (#1106).
    */
-  const offerNext = useCallback((on: Core, request: number, said: readonly string[] = []) => {
-    nextOffer(on.recovery).then(
-      ({ offered, unreadable }) => {
-        if (request !== latest.current) return;
-        if (unreadable.length > 0) setState({ kind: 'recoverySetAside', codes: [...said, ...unreadable] });
-        if (offered) setRecovery(offered);
-      },
-      () => undefined,
-    );
+  const offerNext = useCallback((on: Core, request: number) => {
+    const search = {};
+    seeking.current = search;
+    setCopiesSought(true);
+    const over = () => {
+      if (seeking.current === search) setCopiesSought(false);
+    };
+    nextOffer(on.recovery).then(({ offered, refused, unreadable }) => {
+      over();
+      if (request !== latest.current) return;
+      if (unreadable.length > 0) {
+        openingUnread.current = [...openingUnread.current, ...unreadable];
+        const codes = openingUnread.current;
+        // After what was answered just before, which stands.
+        setState((said) => (said.kind === 'recoveryDiscarded' || said.kind === 'recoveryNotDiscarded' || said.kind === 'unreadCopyKept' ? { ...said, unread: codes } : { kind: 'recoverySetAside', codes }));
+      }
+      if (offered) setRecovery(offered);
+      if (refused !== null) {
+        setUnreadCopy({ code: refused, another: unreadAsked.current });
+        unreadAsked.current = true;
+      }
+    }, over);
   }, []);
+  /** `state`, with what could not be read as the file opened, if anything. */
+  const withNotRead = useCallback(<S extends DocumentState>(state: S): S => (openingUnread.current.length > 0 ? { ...state, unread: openingUnread.current } : state), []);
   const refreshRecent = useCallback((on: Core) => {
     // A list that is slow, or never comes, does not keep the welcome page's
     // actions from the user: they show, and the list when it does (#1486).
@@ -401,14 +439,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
         // What could not be read, each said: a copy, a review kept (#1821).
-        const unread = [...(found?.result === 'unreadable' ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
+        const asks = found?.result === 'unreadable' && asksToDiscard(found.code);
+        const unread = [...(found?.result === 'unreadable' && !asks ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
         if (found?.result === 'found') setRecovery(offeredOf(found, false));
+        if (asks) {
+          setUnreadCopy({ code: found.code, another: false });
+          unreadAsked.current = true;
+        }
+        openingUnread.current = unread;
         if (unread.length > 0) setState({ kind: 'recoverySetAside', codes: unread });
-        setReportWaiting(waiting === 'notRead' ? null : waiting);
+        setReportsWaiting(waiting === 'notRead' || waiting === null ? [] : waiting);
         refreshRecent(on);
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
-        if (isOpen && found?.result !== 'found') offerNext(on, request, unread);
+        if (isOpen && found?.result !== 'found' && !asks) offerNext(on, request);
       } catch (error) {
         // The Japanese faces a case needs, not fetched, are said as such (#1124).
         unreadable(request, error);
@@ -1575,70 +1619,109 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const restoreRecovery = useCallback(
     (onShown: EditShown) => {
       setRecovery(null);
-      // Its review is later than a report kept from an earlier Save: that
-      // one is not offered over it now, and stays kept (SG5).
-      setReportWaiting(null);
+      // Its review is later than those kept from an earlier Save: none is
+      // offered over it now, and they stay kept (SG5).
+      setReportsWaiting([]);
       const on = coreRef.current;
       const request = latest.current;
-      void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, { kind: 'restored' }).then(
+      // The next is asked about once this is answered: no other question before (RR11).
+      const answering = {};
+      seeking.current = answering;
+      setCopiesSought(true);
+      const over = () => {
+        if (seeking.current === answering) setCopiesSought(false);
+      };
+      void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, withNotRead({ kind: 'restored' })).then(
         // One restored, the desktop offers no other; one that held what the
         // file holds went, and the next is offered (#1088).
         () => {
-          if (on) offerNext(on, request);
+          if (on && seeking.current === answering) offerNext(on, request);
+          else over();
         },
-        () => undefined,
+        over,
       );
     },
-    [edit, offerNext],
+    [edit, offerNext, withNotRead],
   );
-  /** Discards the copy offered: the only way one is deleted. */
+  /** Keeps the copy asked about that cannot be read, set aside, and says so (R7). */
+  const keepUnreadCopy = useCallback(() => {
+    const on = coreRef.current;
+    if (!on || unreadCopy === null) return;
+    setUnreadCopy(null);
+    setState(withNotRead({ kind: 'unreadCopyKept' }));
+    offerNext(on, latest.current);
+  }, [offerNext, unreadCopy, withNotRead]);
+  /** Discards the copy offered, or the one asked about that cannot be read: the only way one is deleted. */
   const discardRecovery = useCallback(() => {
     const on = coreRef.current;
+    // Answered already: the shell may have the next by now, which was not shown.
+    if (!on || (recovery === null && unreadCopy === null)) return;
     setRecovery(null);
-    if (!on) return;
+    setUnreadCopy(null);
+    const answering = {};
+    seeking.current = answering;
+    setCopiesSought(true);
     const request = latest.current;
-    void on.recovery.discard().then(
-      () => {
-        if (request !== latest.current) return;
-        setState({ kind: 'recoveryDiscarded' });
-        // The desktop's next copy set aside beside the file (#1088).
-        offerNext(on, request);
-      },
-      () => {
-        // There still, and offered when the file is next opened (#1783).
-        if (request !== latest.current) return;
-        setState({ kind: 'recoveryNotDiscarded' });
-        offerNext(on, request);
-      },
-    );
-  }, [offerNext]);
+    const then = (kind: 'recoveryDiscarded' | 'recoveryNotDiscarded') => () => {
+      if (request !== latest.current) {
+        if (seeking.current === answering) setCopiesSought(false);
+        return;
+      }
+      setState(withNotRead({ kind }));
+      // The desktop's next copy set aside beside the file (#1088).
+      offerNext(on, request);
+    };
+    // One not deleted is there still, and offered when the file is next opened (#1783).
+    void on.recovery.discard().then(then('recoveryDiscarded'), then('recoveryNotDiscarded'));
+  }, [offerNext, recovery, unreadCopy, withNotRead]);
 
   /**
-   * Brings back the review of the report kept from the case's Save (SG5),
+   * Brings back the review of the report kept as `id` from a Save of the
+   * case (SG5), the others left for the next opening (#1821),
    * in place of the review as Open Review… puts one, with changes not
    * saved; the case stays as it opened.
    */
   const openWaitingReport = useCallback(
-    (onShown: EditShown) => {
-      setReportWaiting(null);
-      void openReview(async (on) => (on.handedOver ? on.handedOver.open(Date.now()) : null), onShown);
+    (id: string, onShown: EditShown) => {
+      setReportsWaiting([]);
+      void openReview(async (on) => (on.handedOver ? on.handedOver.open(id, Date.now()) : null), onShown);
     },
     [openReview],
   );
-  /** Discards the report kept from the case's Save. */
-  const discardWaitingReport = useCallback(() => {
-    const on = coreRef.current;
-    setReportWaiting(null);
-    if (!on?.handedOver) return;
-    const request = latest.current;
-    // Said once it is gone: a discard that failed leaves it, asked about again.
-    void on.handedOver.discard().then(
-      () => {
-        if (request === latest.current) setState({ kind: 'reportDiscarded' });
-      },
-      () => undefined,
-    );
-  }, []);
+  // The reviews asked about, as they are on screen now.
+  const reportsAsked = useRef(reportsWaiting);
+  reportsAsked.current = reportsWaiting;
+  /**
+   * Discards the report kept as `id`; the others are asked about still
+   * (#1821). It is in the question until it is gone, and one not deleted
+   * stays there, which the question says; the status line where the question
+   * has been answered since. One at a time.
+   */
+  const discardWaitingReport = useCallback(
+    (id: string) => {
+      const on = coreRef.current;
+      if (!on?.handedOver || reportGoing.current !== null) return;
+      reportGoing.current = id;
+      setReportDiscardsFailed(0);
+      const file = gone.current;
+      const request = latest.current;
+      void on.handedOver.discard(id).then(
+        () => {
+          if (gone.current !== file) return;
+          reportGoing.current = null;
+          setReportsWaiting((those) => those.filter((each) => each.id !== id));
+          if (request === latest.current) setState(withNotRead({ kind: 'reportDiscarded' }));
+        },
+        () => {
+          if (gone.current !== file) return;
+          reportGoing.current = null;
+          if (reportsAsked.current.some((each) => each.id === id)) setReportDiscardsFailed((count) => count + 1);
+          else setState({ kind: 'reportNotDiscarded' });
+        },
+      );
+    },
+    [withNotRead],
+  );
 
   // A copy of the changes not saved, about a second after the last one, and
   // removed at once when there are none (R2, R3). A change to the review
@@ -2029,7 +2112,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     recovery,
     restoreRecovery,
     discardRecovery,
-    reportWaiting,
+    reportsWaiting,
+    unreadCopy,
+    keepUnreadCopy,
+    copiesSought,
+    reportDiscardsFailed,
     openWaitingReport,
     discardWaitingReport,
   };

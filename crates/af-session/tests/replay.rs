@@ -73,6 +73,7 @@ fn edits(session: &mut Session) {
     let place = Place {
         package: None,
         new_package_name: "Glossary",
+        new_package_language: None,
     };
     let term = match session.add_term(
         place,
@@ -100,6 +101,7 @@ fn edits(session: &mut Session) {
     let place = Place {
         package: Some(&glossary),
         new_package_name: "Glossary",
+        new_package_language: None,
     };
     let category = match session.add_category(place, "Parts", None) {
         Ok((made, _)) => made.element,
@@ -493,4 +495,61 @@ fn a_kept_tag_that_is_now_a_third_language_is_refused_when_made_again() {
     assert_eq!(made("fr", "en"), third);
     assert_eq!(made("fr", "fr"), Ok(()));
     assert_eq!(made("de", "fr"), third);
+}
+
+/// The same of the name of a package a kept step makes (#1772): in German on
+/// a case in English and Japanese it is refused when made again, as when it
+/// was proposed; and where the case has the package by then, none is made and
+/// its language is of nothing.
+#[test]
+fn issue_1772_a_kept_package_name_in_a_language_not_of_the_two_is_refused() {
+    let case = |glossary: &str| {
+        let text = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name lang="en" content="Case"/>{glossary}
+  <argumentPackage xmi:id="p"><name lang="en" content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="en" content="Safe"/>
+      <description xmi:id="d1"><content><value lang="en" content="Safe"/><value lang="ja" content="安全"/></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+        );
+        match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+            Ok(output) => output.into_document(),
+            Err(error) => panic!("setup: {error:?}"),
+        }
+    };
+    let step = |name: &str, language: Option<&str>| Step {
+        command: Command::AddCategory {
+            package: None,
+            new_package_name: "Glossar".to_owned(),
+            new_package_language: language.map(str::to_owned),
+            name: name.to_owned(),
+            language: Some("en".to_owned()),
+        },
+        created: Vec::new(),
+    };
+    let made = |glossary: &str, steps: &[Step], interface: &str| {
+        Session::replayed(case(glossary), 0, steps, interface).map(|_| ())
+    };
+    assert_eq!(
+        made("", &[step("Risk", Some("de"))], "ja"),
+        Err(Replayed {
+            index: 0,
+            error: Some(RunError::Refused("AF-EDIT-127")),
+        })
+    );
+    for language in [None, Some("en"), Some("ja-JP")] {
+        assert_eq!(made("", &[step("Risk", language)], "ja"), Ok(()));
+    }
+    // In the interface's language, as the page writes (LG2).
+    assert_eq!(made("", &[step("Risk", Some("de"))], "de-AT"), Ok(()));
+    let glossary =
+        r#"<terminologyPackage xmi:id="t"><name lang="en" content="Terms"/></terminologyPackage>"#;
+    assert_eq!(made(glossary, &[step("Risk", Some("de"))], "ja"), Ok(()));
+    // Or a step before it made it.
+    let both = [step("Risk", None), step("Scope", Some("de"))];
+    assert_eq!(made("", &both, "ja"), Ok(()));
 }

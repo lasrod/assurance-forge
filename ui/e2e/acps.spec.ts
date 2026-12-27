@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
+import { consequence } from './patterns';
 import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'acps.sacm.xmi';
@@ -455,6 +456,23 @@ test('an ACP whose goal is in this module is removed alone, or with the goal it 
   await expect(status(page)).toHaveText('ACP5 removed.');
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
   expect(await drawn(page, goal)).toBe(true);
+});
+
+test('removing an ACP alone names the module references that then stand for its goal, in a popup too (#1827)', async ({ page }) => {
+  // Another module refers to the one the line is in, which has no interface.
+  const sample = readFileSync('../testdata/sacm/acps.sacm.xmi', 'utf8');
+  const referring = `<argumentPackage xmi:id="argpkg_other"><name content="Other"/><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_main" referencedArtifactElement="argpkg_main"/></argumentPackage></sacm:AssuranceCasePackage>`;
+  await page.goto('/');
+  await page.getByTestId('open-file').setInputFiles({ name: 'referred.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(sample.replace('</sacm:AssuranceCasePackage>', referring)) });
+  await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
+  await wholeCase(page, { ifModules: true });
+  await localGoal(page);
+  const at = await onLine(page, 'E2', 'Sn2');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Remove ACP5', exact: true }).click();
+  const words = /^ACP5 removed\. Module references whose goals changed: .+ \(Other\)\.$/;
+  await expect(status(page)).toHaveText(words);
+  await expect(consequence(page)).toContainText('Module references whose goals changed');
 });
 
 test('a goal linked from the line’s own module stays when its ACP is removed', async ({ page }) => {

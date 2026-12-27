@@ -791,6 +791,7 @@ fn sf4_a_recorded_citation_of_a_linked_file_is_made_again_by_href() {
             kind: af_gsn::ElementKind::Goal,
             cites: cites.to_owned(),
             as_context: false,
+            module: None,
         },
         created: Vec::new(),
     };

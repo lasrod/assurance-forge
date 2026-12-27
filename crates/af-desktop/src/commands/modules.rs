@@ -16,12 +16,18 @@ pub(crate) fn add_away(
     kind: af_api::contract::ElementKind,
     cites: String,
     as_context: bool,
+    module: Option<String>,
     revision: u32,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?
-        .core
-        .add_away(&parent, kind, &cites, as_context, revision))
+    Ok(lock(&state)?.core.add_away(
+        &parent,
+        kind,
+        &cites,
+        as_context,
+        module.as_deref(),
+        revision,
+    ))
 }
 
 #[tauri::command]

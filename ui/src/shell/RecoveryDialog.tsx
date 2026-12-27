@@ -1,5 +1,7 @@
 import { Button, Dialog, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
+import { useDiscardOnce } from './discardOnce';
+import { recoveryReason } from './recoveryOffers';
 import { heldCounts, type ListOf } from './UnsavedDialog';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -25,7 +27,7 @@ export interface OfferedRecovery {
   suggestions: number;
   /** It holds a review alone, of a file of this name open read-only with other content (#1027). */
   reviewOfOtherFile: boolean;
-  /** An earlier session's, set aside beside the file by the desktop (#1062), offered after the file's own (#1088). */
+  /** One of another session's, kept beside the file's own (#1062, #1828) and offered after it (#1088). */
   earlier?: boolean;
 }
 
@@ -58,6 +60,7 @@ export function RecoveryDialog({
 }) {
   const name = offered?.name ?? '';
   const also = offered ? heldCounts(offered, t, list) : '';
+  const once = useDiscardOnce(offered);
   return (
     <Dialog
       role="alertdialog"
@@ -70,7 +73,7 @@ export function RecoveryDialog({
       }}
       actions={() => (
         <>
-          <Button variant="danger" data-testid="recovery-discard" onClick={onDiscard}>
+          <Button variant="danger" data-testid="recovery-discard" {...once(onDiscard)}>
             {t('discard')}
           </Button>
           {/* A destructive confirmation starts on the safe choice (DATUM's component contract, Overlays; #1059): DATUM's alert dialog starts on its first action that is not danger. */}
@@ -109,6 +112,53 @@ export function RecoveryDialog({
       )}
       {/* What else comes back with it, counted (DRc3). */}
       {also !== '' && <p data-testid="recovery-also">{t('recoveryAlso', { counts: also })}</p>}
+    </Dialog>
+  );
+}
+
+/**
+ * Asks whether to discard a copy of changes this version cannot read, which
+ * was set aside (R7; decided by the maintainer on 27 December 2026, #1783).
+ * It is kept unless the user chooses Discard: a later version may read it,
+ * so the question starts on Keep it, and Escape keeps it.
+ */
+export function UnreadCopyDialog({
+  name,
+  asked,
+  t,
+  onKeep,
+  onDiscard,
+}: {
+  name: string;
+  /** Why it cannot be read, an `AF-RECOVER-*` code, and whether it is `another` than one asked about before; null while none is asked about. */
+  asked: { code: string; another: boolean } | null;
+  t: T;
+  onKeep: () => void;
+  onDiscard: () => void;
+}) {
+  const once = useDiscardOnce(asked);
+  return (
+    <Dialog
+      role="alertdialog"
+      // As the recovery question: what is asked after it waits until it has gone.
+      className="af-recovery-question"
+      title={t(asked?.another ? 'unreadCopyTitleAnother' : 'unreadCopyTitle', { name })}
+      open={asked !== null}
+      onOpenChange={(next) => {
+        if (!next) onKeep();
+      }}
+      actions={() => (
+        <>
+          <Button variant="danger" data-testid="unread-copy-discard" {...once(onDiscard)}>
+            {t('discard')}
+          </Button>
+          <Button variant="primary" data-testid="unread-copy-keep" onClick={onKeep}>
+            {t('unreadCopyKeep')}
+          </Button>
+        </>
+      )}
+    >
+      <p data-testid="unread-copy">{t('unreadCopyText', { reason: asked === null ? '' : recoveryReason(asked.code, t) })}</p>
     </Dialog>
   );
 }

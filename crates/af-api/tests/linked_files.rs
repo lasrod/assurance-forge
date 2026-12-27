@@ -289,6 +289,7 @@ fn sf4_the_away_dialog_offers_a_linked_files_module_and_cites_it_by_href_as_one_
         ElementKind::Goal,
         "linked-steering.sacm.xmi#SG2",
         false,
+        None,
         revision,
     )
     else {

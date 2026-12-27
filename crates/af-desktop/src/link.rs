@@ -288,8 +288,8 @@ impl Desktop {
     }
 
     /// af-mcp's session `session` ended, as the link of `instance` heard
-    /// (#1761): what it asked and the user has not answered is withdrawn,
-    /// unless that link was stopped since, as the session may have asked over
+    /// (#1761): what it asked and the user has not answered is withdrawn, and
+    /// what was allowed it alone ends (#1815), unless that link was stopped since, as the session may have asked over
     /// the one that listens now.
     pub fn agent_session_ended(&mut self, instance: &str, session: &str) {
         if self.agents.listens_as(instance) {

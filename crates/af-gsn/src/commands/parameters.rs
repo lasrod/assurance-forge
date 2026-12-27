@@ -26,7 +26,7 @@ use super::{AddError, Refusal, Repair, uninstantiated_change};
 use crate::parameters::{PatternFinding, PatternRule, tokens_used};
 use crate::pattern::is_pattern;
 use crate::view::View;
-use af_terms::text::DEFAULT_LANGUAGE;
+use af_terms::text::{DEFAULT_LANGUAGE, new_name};
 use af_terms::tokens::is_token;
 
 /// What a declaration made: the abstract term, and the batch.
@@ -90,7 +90,8 @@ impl<'a> Declarations<'a> {
 /// new element (SACM 2.3 §8.6 gives every element a name), its
 /// `definition`, when not empty, its first description as W41 makes one, in
 /// the file's first `TerminologyPackage`; with none, in one made in its
-/// first root, named `new_package_name` as W40 names one. A definition
+/// first root, named `new_package_name` as W40 names one, in
+/// `new_package_language`, the interface's (English for none). A definition
 /// first written is tagged `en`, as W17 tags a first text.
 ///
 /// # Errors
@@ -102,6 +103,7 @@ pub fn declare_parameter(
     token: &str,
     definition: &str,
     new_package_name: &str,
+    new_package_language: Option<&str>,
 ) -> Result<Declared, AddError> {
     if let Some(refusal) = declaration_refusal(document, token) {
         return Err(AddError::Refused(refusal));
@@ -120,12 +122,7 @@ pub fn declare_parameter(
         let package = match package {
             Some(package) => package,
             None => {
-                let name = new_package_name.trim();
-                let name = if name.is_empty() {
-                    LangString::default()
-                } else {
-                    LangString::new(name).with_lang(DEFAULT_LANGUAGE)
-                };
+                let name = new_name(new_package_name, new_package_language);
                 let created = tx.apply(match root {
                     Some(root) => CreateTerminologyPackage::new(root, name),
                     None => CreateTerminologyPackage::root(name),

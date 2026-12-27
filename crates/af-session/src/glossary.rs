@@ -59,6 +59,7 @@ impl Session {
         let command = Command::AddTerm {
             package: place.package.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
+            new_package_language: place.new_package_language.map(str::to_owned),
             name: name.to_owned(),
             text: text.to_owned(),
             definition: definition.map_or_else(String::new, |given| given.text.to_owned()),
@@ -197,6 +198,7 @@ impl Session {
         let command = Command::AddCategory {
             package: place.package.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
+            new_package_language: place.new_package_language.map(str::to_owned),
             name: name.to_owned(),
             language: language.map(str::to_owned),
         };

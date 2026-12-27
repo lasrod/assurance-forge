@@ -1397,7 +1397,12 @@ label: string,
  * Why the line's ACP cannot name it (`AF-EDIT-033`, `AF-EDIT-034`, or
  * what refuses the line), or null when it can.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * The module references that would stand for a goal more once it is
+ * linked: it is then no longer an ACP's own (W36, V16, #1827).
+ */
+references: Array<RemovalCiter>, };
 
 export type AcpChoices = { revision: number, 
 /**
@@ -2054,6 +2059,11 @@ narrowing: Array<PublicNarrowing>,
  */
 widening: Array<string>, 
 /**
+ * The away elements that cite what is not public once the node is no
+ * longer public here, and did not before (AF-GSN-016).
+ */
+unpublished: Array<RemovalCiter>, 
+/**
  * The identifiers of the goal's context promoted, or no longer
  * promoted, with it.
  */
@@ -2192,6 +2202,11 @@ sharedAgain: Array<string>,
  */
 described: Array<string>, 
 /**
+ * The module references that would stand for a goal more: one
+ * made for an ACP that goes, which stays (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
+/**
  * With `AF-EDIT-015`, the line it is refused for when that is what the
  * line holds (#940); null otherwise.
  */
@@ -2254,6 +2269,12 @@ description: RemovalNode | null,
  */
 argument: ConfidenceArgument | null, 
 /**
+ * The module references that would stand for a goal more were the ACP
+ * removed and its goal kept: one made for the ACP, and no longer an
+ * ACP's own (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
+/**
  * Why it cannot be removed (`AF-EDIT-031`), or null when it can. The
  * frontend words it.
  */
@@ -2266,6 +2287,11 @@ export type LineRemoval = { revision: number,
  * argument in a package of its own stays.
  */
 acps: Array<string>, 
+/**
+ * The module references that would stand for a goal more: one
+ * made for an ACP that goes with the line, which stays (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
 /**
  * Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
  * to `AF-EDIT-039`), or null when it can. The frontend words it.
@@ -2400,7 +2426,14 @@ away: string | null,
  * With `AF-EDIT-143`: the identifier of a module reference that would
  * stand for other goals, which the reason names; null otherwise.
  */
-reference: string | null, };
+reference: string | null, 
+/**
+ * The away elements the move would leave citing what is not public,
+ * which AF-GSN-016 then reports, in the order the diagram draws them:
+ * the user is asked before the move is made (W105, #1771). Empty when
+ * it cannot be made.
+ */
+unpublished: Array<RemovalCiter>, };
 
 export type ModuleTargets = { revision: number, 
 /**
@@ -4237,6 +4270,14 @@ reads: boolean,
  * It may file in the case's review.
  */
 files: boolean, 
+/**
+ * It may save the case and its review, in some session (SG7).
+ */
+saves: boolean, 
+/**
+ * It may read the files the case cites, in some session (#1025).
+ */
+citedFiles: boolean, 
 /**
  * It may read the user's pattern library, in some session: the user
  * included it when they allowed reading (TP15, #900).

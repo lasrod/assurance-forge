@@ -622,6 +622,10 @@ pub const ACP_DESCRIPTION: &str = "description";
 /// removing the ACP may delete with it (W35, A10). The view draws it as any
 /// Goal: only `description` makes a Claim a description.
 pub const ACP_GOAL: &str = "goal";
+/// The same tag's value on a goal made as an ACP's confidence argument in a
+/// module of its own (W34's "goal in a separate module"; #1827). The view
+/// draws it as any Goal.
+pub const ACP_ARGUMENT: &str = "argument";
 /// R18: the tag of an element at the lower end of a line with a ball, and
 /// its two values.
 pub const MULTIPLICITY_KEY: &str = "assuranceForge.gsn.multiplicity";
@@ -1543,6 +1547,51 @@ pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
         .collect()
 }
 
+/// The top goals that are an ACP's own, and so none of the goals a module
+/// reference stands for (V16; decided by the maintainer on 27 December 2026,
+/// #1827): a goal W34 made for its ACP, by the tag it gives it, for as long
+/// as an ACP names it. A goal linked to an ACP is the module's as before
+/// (W36), and so is one made in a module of its own before W34 marked those.
+pub(crate) struct AcpsOwn<'v> {
+    named: HashSet<&'v str>,
+}
+
+impl<'v> AcpsOwn<'v> {
+    /// As `whole` draws the ACPs, but with the goals `released` named by
+    /// none: as they would be read once those ACPs, or their marks, go.
+    pub(crate) fn of(whole: &'v View, released: &HashSet<&str>) -> Self {
+        AcpsOwn {
+            named: whole
+                .acps
+                .iter()
+                .map(|acp| acp.claim.as_str())
+                .filter(|claim| !released.contains(claim))
+                .collect(),
+        }
+    }
+
+    /// Whether the top goal `goal`, held in `package`, is not one of
+    /// `module`'s. A reference to the confidence argument's own module
+    /// stands for its goal.
+    pub(crate) fn excludes(
+        &self,
+        document: &Document,
+        goal: &Node,
+        package: Option<&str>,
+        module: &str,
+    ) -> bool {
+        self.named.contains(goal.id.as_str())
+            && match document
+                .get(goal.id.as_str())
+                .and_then(|goal| tagged_value(goal, ACP_KEY))
+            {
+                Some(ACP_GOAL) => true,
+                Some(ACP_ARGUMENT) => package != Some(module),
+                _ => false,
+            }
+    }
+}
+
 /// Draws one relationship that is not hidden (E1 to E11).
 #[allow(clippy::too_many_arguments)]
 fn relationship<'a>(
@@ -1989,9 +2038,10 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 /// case's view of `document`: with an interface of its own (MX6 c, M7), the
 /// goals that one publishes, those it promotes from a module inside among
 /// them (W107), and not a goal only a module inside publishes; with none
-/// but held in a module that has one, the goals of it an interface
-/// publishes; otherwise its top goals, those held in it at any
-/// depth that no `SupportedBy` line from another of its nodes reaches. A
+/// but held in a module that has one, the goals of it that an interface of a
+/// module around it publishes (#1755); otherwise its top goals, those held in it at any
+/// depth that no `SupportedBy` line from another of its nodes reaches, but
+/// not an ACP's own goal ([`AcpsOwn`], #1827). A
 /// counter goal is neither, and nor is a goal of a contract module held in
 /// it, which is a module of its own. For a contract module (R30) that a contract
 /// reference names, its top goals alike: the away goals that no node of it
@@ -2343,11 +2393,11 @@ fn away(
     });
     if let Some((_, read)) = &file {
         let differs = crate::wellformed::differing(document, element, read.document, cited, node);
-        // Cited through an interface, it is published by it (R20), and so
-        // public in the linked file's own view.
+        // Cited through an interface, it is published by it (R20).
         let (interfaced, names) = read.modules();
-        let unpublished = (!repeated.public)
-            .then(|| interfaced.module(read.document, cited_id))
+        let unpublished = interface
+            .is_none()
+            .then(|| interfaced.withholds(read.document, cited_id, None))
             .flatten()
             .and_then(|module| read.document.get(module.as_str()))
             .map(|module| names.identifier(module));

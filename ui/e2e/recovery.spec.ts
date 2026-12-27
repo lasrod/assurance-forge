@@ -268,18 +268,18 @@ test('a copy that cannot be read is said and kept, and offered after what is cha
   await expect(dialog(again)).toBeHidden();
   expect(await copies(again)).toEqual([SAMPLE]);
   await change(again);
-  await expect(status(again)).toHaveText('An unsaved copy from an earlier session was set aside in this browser. It is offered when the file is next opened.');
+  await expect(status(again)).toHaveText('Another copy of unsaved changes to this file is kept in this browser. It is offered when the file is next opened.');
   await again.close({ runBeforeUnload: false });
 
   const last = await context.newPage();
   await opened(last);
   await expect(dialog(last)).toBeVisible();
   await last.getByTestId('recovery-discard').click();
-  await expect(dialog(last)).toContainText('from an earlier session');
+  await expect(dialog(last)).toContainText('from another session');
   await last.getByTestId('recovery-restore').click();
   await expect(modified(last)).toBeVisible();
   // The session's copy from then on, and nothing more to offer once given up.
-  await expect.poll(() => copies(last)).toEqual([SAMPLE]);
+  await expect.poll(async () => (await setAside(last)).length).toBe(1);
   await (await fileMenu(last)).getByRole('menuitem', { name: 'Close' }).click();
   await last.getByTestId('unsaved-discard').click();
   await opened(last);
@@ -315,7 +315,7 @@ const setAside = (page: Page, change: { copy?: { name: string; copy: string }; a
     change,
   );
 
-test('a copy set aside is restored without replacing one there by then, and stays (#1747)', async ({ page, context }) => {
+test('a copy set aside is restored without replacing one there by then (#1747)', async ({ page, context }) => {
   // One this version reads: what a keep writes.
   await opened(page);
   await change(page);
@@ -339,26 +339,93 @@ test('a copy set aside is restored without replacing one there by then, and stay
   await again.goto('/');
   await setAside(again, { clear: true, aside: { name: SAMPLE, copy } });
   await opened(again);
-  await expect(dialog(again)).toContainText('from an earlier session');
+  await expect(dialog(again)).toContainText('from another session');
   await setAside(again, { copy: { name: SAMPLE, copy: 'another tab’s' } });
   await again.getByTestId('recovery-restore').click();
   await expect(modified(again)).toBeVisible();
   expect(await setAside(again)).toHaveLength(1);
 });
 
-test('a copy set aside that is damaged is said once, and kept (#1747)', async ({ page }) => {
+test('a copy that cannot be read is asked about: kept unless Discard is chosen (#1747, #1783)', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeVisible();
-  // Its SACM is not SACM: no later version reads it either.
+  // One of a later version; and one whose SACM is not SACM, which no later version reads either.
+  const later = JSON.stringify({ format: 'assurance-forge-recovery', version: 999 });
   const damaged = JSON.stringify({ format: 'assurance-forge-recovery', version: 1, name: SAMPLE, base: '', writtenAt: 1, xmi: 'not SACM' });
-  expect(await setAside(page, { aside: { name: SAMPLE, copy: damaged } })).toHaveLength(1);
+  expect(await setAside(page, { copy: { name: SAMPLE, copy: later }, aside: { name: SAMPLE, copy: damaged } })).toHaveLength(1);
+  const asked = page.getByRole('alertdialog');
+  // What is kept, to the letter.
+  const kept = async () => (await setAside(page)).map((each) => each.copy).sort();
   await opened(page);
-  await expect(status(page)).toContainText('was found but cannot be read, and was set aside.');
-  await expect(dialog(page)).toBeHidden();
+  await expect(asked).toHaveAccessibleName(`Discard the copy of changes to ${SAMPLE}?`);
+  await expect(page.getByTestId('unread-copy')).toContainText('a later version may.');
+  await expect(page.getByTestId('unread-copy-keep')).toBeFocused();
+  await page.keyboard.press('Escape');
+  // The next, kept too: neither is gone.
+  await expect(page.getByTestId('unread-copy')).toContainText('not SACM 2.3');
+  await expect(asked).toHaveAccessibleName(`Discard another copy of changes to ${SAMPLE}?`);
+  await expect(page.getByTestId('unread-copy-keep')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(asked).toHaveCount(0);
+  await expect(status(page)).toHaveText('The copy that cannot be read was kept.');
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
+  expect(await kept()).toEqual([later, damaged].sort());
+  // The one a later version may read is asked about at each opening, and goes once Discard is chosen.
+  await opened(page);
+  await expect(page.getByTestId('unread-copy')).toContainText('a later version may.');
+  await page.getByTestId('unread-copy-discard').click();
+  await expect(status(page)).toHaveText('The copy of the changes was discarded.');
+  await expect(asked).toHaveCount(0);
+  expect(await kept()).toEqual([damaged]);
   await opened(page);
   await expect(canvas(page)).toBeVisible();
   await expect(status(page)).not.toContainText('cannot be read');
-  expect(await setAside(page)).toMatchObject([{ copy: damaged }]);
+  await expect(asked).toHaveCount(0);
+});
+
+test('a double click on Discard deletes the one copy shown, and not the next (#1783)', async ({ page, context }) => {
+  // The changes a crash left, kept beside a copy that cannot be read.
+  const again = await crashAfterAChange(page, context);
+  const damaged = JSON.stringify({ format: 'assurance-forge-recovery', version: 1, name: SAMPLE, base: '', writtenAt: 1, xmi: 'not SACM' });
+  await again.goto('/');
+  await expect(again.getByRole('menuitem', { name: 'File', exact: true })).toBeVisible();
+  const work = await again.evaluate(
+    (name) =>
+      new Promise<string>((resolve) => {
+        const opening = indexedDB.open('assurance-forge-recovery');
+        opening.onsuccess = () => {
+          const kept = opening.result.transaction('copies').objectStore('copies').get(name);
+          kept.onsuccess = () => {
+            opening.result.close();
+            resolve(kept.result.copy);
+          };
+        };
+      }),
+    SAMPLE,
+  );
+  for (const between of [60, 200, 350]) {
+    const there = await setAside(again);
+    await setAside(again, { clear: true, copy: { name: SAMPLE, copy: damaged }, ...(there.length === 0 && { aside: { name: SAMPLE, copy: work } }) });
+    await opened(again);
+    const discard = (await again.getByTestId('unread-copy-discard').boundingBox())!;
+    await again.mouse.move(discard.x + discard.width / 2, discard.y + discard.height / 2);
+    await again.mouse.down();
+    await again.mouse.up();
+    await again.waitForTimeout(between);
+    await again.mouse.down();
+    await again.mouse.up();
+    await expect(again.getByTestId('recovery-intro')).toBeVisible();
+    await again.waitForTimeout(300);
+    await expect(again.getByTestId('recovery-intro')).toBeVisible();
+    // The focus stays on the answer that loses nothing, for the key pressed next.
+    await expect(again.getByTestId('recovery-restore')).toBeFocused();
+    expect((await setAside(again)).map((each) => each.copy)).toEqual([work]);
+  }
+  // Pressed once it has been seen, it does what it says.
+  await again.waitForTimeout(700);
+  await again.getByTestId('recovery-discard').click();
+  await expect(status(again)).toHaveText('The copy of the changes was discarded.');
+  expect(await setAside(again)).toEqual([]);
 });
 
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
