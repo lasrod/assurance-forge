@@ -248,6 +248,17 @@ impl Core {
         relink_blocked(open.session.document(), &relinked_of(documents))
     }
 
+    /// The document part of each file the case open names by an `href`, in
+    /// the order first written, each once: of every end, proxy and
+    /// expression, as [`crate::href_documents`] reads them of what a save
+    /// writes.
+    pub fn cited_documents(&self) -> Vec<String> {
+        self.open
+            .as_ref()
+            .map(|open| linked::parts_in(open.case().document()))
+            .unwrap_or_default()
+    }
+
     /// The document part of each file named by what is kept beside the case
     /// open (#1765): by the documents Undo and Redo return to, the proposals
     /// and the linked files read. Each once, whether the case names it too

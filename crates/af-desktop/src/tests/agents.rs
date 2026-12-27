@@ -174,6 +174,35 @@ fn an_import_over_its_own_file_or_of_another_is_refused() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// SF8, #1823: a reference that is neither absolute nor read as a path names
+/// another file from another folder too: the import is written beside it only.
+#[test]
+fn an_import_with_a_reference_not_read_as_a_path_stays_in_its_folder() {
+    let (directory, _) = scratch("import-colon");
+    let file = directory.join("argument.xmi");
+    let text = std::fs::read_to_string(testdata("sacm/gsn-metamodel-import.xmi"))
+        .unwrap_or_default()
+        .replace(
+            r#"source="G1" target="A1">"#,
+            r#"source="G1"><target href="a%3Ab.xmi#G9"/>"#,
+        );
+    assert!(std::fs::write(&file, text).is_ok());
+    let mut desktop = opened(&file);
+    let made = made(&desktop);
+    assert!(made.contains("a%3Ab.xmi#G9"), "setup");
+    let elsewhere = directory.join("dst");
+    assert!(std::fs::create_dir_all(&elsewhere).is_ok());
+    let path = elsewhere.join("argument.sacm");
+    let refused = desktop.import_to(&path, &made, &mut Unwatched);
+    assert_eq!(
+        import_refusal(&refused),
+        Some("AF-IMPORT-010"),
+        "{refused:?}"
+    );
+    assert!(!path.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// A case with no file whose review was saved to a report: the review
 /// is saved there, and the case refused in the same answer.
 #[test]

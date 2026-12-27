@@ -65,18 +65,27 @@ pub(crate) fn cited(document: &Document) -> Vec<(String, u32)> {
 /// from that folder. Only such a file is read; any other is kept as it is
 /// and never read, and nothing is fetched over a network.
 pub fn is_relative(document: &str) -> bool {
-    if document.is_empty() || document.starts_with(['/', '\\']) {
-        return false;
+    !document.is_empty()
+        && !is_absolute(document)
+        && segments(document).is_some_and(|segments| !segments.is_empty())
+}
+
+/// Whether `document`, an `href`'s document part, names the same file from
+/// any folder: rooted, or with a scheme or a drive. One that is neither this
+/// nor [`is_relative`], as `a%3Ab.sacm`, names a file from the case's folder
+/// that is not read here, and another from another folder (SF8, #1823).
+pub fn is_absolute(document: &str) -> bool {
+    if document.starts_with(['/', '\\']) {
+        return true;
     }
     // RFC 3986 §3.1: a scheme is a letter, then letters, digits, `+`, `-`
     // or `.`, before the first `:`. A drive letter reads as one too.
     let before = document.split(['/', '\\', '?', '#']).next().unwrap_or("");
-    let scheme = before.split_once(':').is_some_and(|(scheme, _)| {
+    before.split_once(':').is_some_and(|(scheme, _)| {
         let mut chars = scheme.chars();
         chars.next().is_some_and(|c| c.is_ascii_alphabetic())
             && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-    });
-    !scheme && segments(document).is_some_and(|segments| !segments.is_empty())
+    })
 }
 
 /// The segments of the document part `document`, as names on disk: split at
@@ -175,15 +184,15 @@ pub(crate) fn parts_in(document: &Document) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether every relative `href` `document` holds is told a name from
-/// another folder by `documents` (SF8): one named anew in an end alone,
+/// Whether every `href` `document` holds that is not absolute is told a name
+/// from another folder by `documents` (SF8): one named anew in an end alone,
 /// where an edit can rewrite it.
 pub(crate) fn follows(document: &Document, documents: &[af_session::Relinked]) -> bool {
     let Ok(xmi) = af_review::report::written(document) else {
         return false;
     };
     href_counts(&xmi).into_iter().all(|(part, count)| {
-        !is_relative(&part)
+        is_absolute(&part)
             || documents
                 .iter()
                 .find(|each| each.from == part)
@@ -309,11 +318,14 @@ impl LinkedFiles {
     /// The files read or tried kept under the document parts a save to
     /// another folder rewrote them to (SF8): each is the same file. One
     /// `documents` does not tell of has no name from there, where its old
-    /// one would be another file's: it is as not read. Whether any is now
+    /// one would be another file's: it is as not read. So are two readings of
+    /// one file that differ and come to one name: which of them the file
+    /// holds is not known (#1823). Whether any is now
     /// read or tried under another name than before, or not at all.
     pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) -> bool {
         let known: Vec<String> = self.files.keys().cloned().collect();
         let mut renamed = BTreeMap::new();
+        let mut differ: Vec<String> = Vec::new();
         // Taken from the old names into a map of the new, so that a new
         // name that is another file's old one takes nothing of that file's.
         let mut digests = std::mem::take(&mut self.digests);
@@ -325,6 +337,11 @@ impl LinkedFiles {
             else {
                 continue;
             };
+            if let (Some(one), Some(other)) = (self.digests.get(&to), digests.get(&part))
+                && one != other
+            {
+                differ.push(to.clone());
+            }
             // Two spellings of one file named anew alike: the one read is
             // kept.
             if !matches!(
@@ -341,6 +358,10 @@ impl LinkedFiles {
                 }
                 renamed.insert(to, file);
             }
+        }
+        for to in &differ {
+            renamed.remove(to);
+            self.digests.remove(to);
         }
         self.files = renamed;
         !self.files.keys().eq(known.iter())

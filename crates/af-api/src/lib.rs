@@ -89,7 +89,10 @@ pub use af_agent::ChallengeSetting;
 use contract::EditResult;
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
-pub use linked::{href_documents, is_relative as linked_is_relative, linked_path, uri_of};
+pub use linked::{
+    href_documents, is_absolute as linked_is_absolute, is_relative as linked_is_relative,
+    linked_path, uri_of,
+};
 // The bench's generator, which the tests of P3 make cases with, names this
 // crate as the examples do.
 #[cfg(test)]

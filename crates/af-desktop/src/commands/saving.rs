@@ -2,10 +2,9 @@
 //! itself says.
 
 use crate::commands::{header, raw};
-use crate::saving::{NOT_WRITABLE, SHELL_FAILED, SavedThenReview, with_review};
+use crate::saving::{SHELL_FAILED, SavedThenReview, with_review};
 use crate::{CASE_EXTENSIONS, Shared, face_index, file_name, lock, recent};
 use af_api::contract::{ReviewOpened, SaveResult, SvgExport};
-use af_files::write_whole;
 use af_layout::FaceName;
 use std::path::{Path, PathBuf};
 use tauri::ipc::Request;
@@ -300,15 +299,7 @@ pub(crate) async fn save_findings(
     let Some(path) = choose_path(&app, &window, start, &name, (kind, &[extension])) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, text.as_bytes()).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(&state)?.export_to(&path, text.as_bytes()))
 }
 
 /// Export as CSV… of the Claims and evidence tab (CA-5 of
@@ -332,15 +323,7 @@ pub(crate) async fn save_claims_evidence(
     ) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, text.as_bytes()).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(&state)?.export_to(&path, text.as_bytes()))
 }
 
 /// File ▸ Export Review as Markdown…: `text`, which the page made, to a
@@ -357,15 +340,7 @@ pub(crate) async fn save_review_markdown(
     let Some(path) = choose_path(&app, &window, start, "review.md", ("Markdown", &["md"])) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, text.as_bytes()).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(&state)?.export_to(&path, text.as_bytes()))
 }
 
 /// What the export dialog offers to split the diagram shown at (X2).
@@ -447,15 +422,7 @@ fn export_with(
     let Some(path) = choose_path(app, window, start, name, filter) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, &bytes).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(state)?.export_to(&path, &bytes))
 }
 
 /// File ▸ Save As… of the document at `revision`: to a file the user names

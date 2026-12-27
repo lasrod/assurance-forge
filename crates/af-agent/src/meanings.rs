@@ -558,6 +558,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-017",
         "The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….",
     ),
+    (
+        "AF-REPORT-018",
+        "The user chose the case, or a file it cites, as the file for the review's report or an export: it was not written over. The user chooses another name.",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),
@@ -581,11 +585,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A save to another folder (modular-files plan SF8), in the desktop.
     (
         "AF-SAVE-008",
-        "The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, so the reference cannot be rewritten to name it from the new folder. Nothing was written.",
+        "The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, or cannot be read, so the reference cannot be rewritten to name it from the new folder. Nothing was written.",
     ),
     (
         "AF-SAVE-009",
-        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive). Nothing was written.",
+        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive, or a reference Assurance Forge does not read as a path). Nothing was written.",
     ),
     (
         "AF-SAVE-010",
