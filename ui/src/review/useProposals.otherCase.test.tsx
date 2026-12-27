@@ -513,6 +513,24 @@ describe('a preview waits for every decision on its way (#1803)', () => {
     }
   });
 
+  it('an accept of the one shown, asked while it reads what is open, which closes it itself', async () => {
+    await preview('P1');
+    told = [];
+    const read = held('history');
+    await asks(() => hook.proposalActions.preview('P2', null));
+    const answer = held('element');
+    let accepted: unknown = null;
+    await act(async () => {
+      void hook.proposalActions.acceptNow('P1').then((said) => (accepted = said));
+      await read();
+    });
+    await settle();
+    await answer();
+    await settle();
+    expect(told).toEqual(['first.sacm: close', 'first.sacm: accept P1', 'first.sacm: open P2']);
+    expect(accepted).not.toBeNull();
+  });
+
   it('one asked while another preview is on its way', async () => {
     await preview('P2');
     const drawn = held('diagram');
