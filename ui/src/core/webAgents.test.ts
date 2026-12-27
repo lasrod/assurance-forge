@@ -387,6 +387,77 @@ describe('the web link', () => {
     expect(before.kept.get('assurance-forge.agents.pairing.v1')).toBe(CODE);
   });
 
+  it('tells the page what an agent filed though af-mcp was gone before the reply (#1815)', async () => {
+    const { link, sockets, worker } = setUp();
+    const filed: AgentFiled[] = [];
+    let changes = 0;
+    await link.listen(
+      () => void (changes += 1),
+      (what) => void filed.push(what),
+    );
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE)).toBe(true);
+    const reply = worker.reply;
+    let done = () => undefined as void;
+    worker.reply = async (instance, call) => {
+      await new Promise<void>((resolve) => void (done = resolve));
+      return reply(instance, call);
+    };
+    sockets[0].say({ tool: 'file_finding', arguments: {}, client: 'c', title: null, session: 'af-mcp-1', at: 1 });
+    await settle();
+    sockets[0].drop();
+    const sent = sockets[0].sent.length;
+    changes = 0;
+    done();
+    await expect.poll(() => filed.map((each) => each.id)).toEqual(['F1']);
+    expect(changes).toBe(1);
+    expect(sockets[0].sent).toHaveLength(sent);
+  });
+
+  it('refuses a call that names another session than the one it paired with (#1815)', async () => {
+    const { link, sockets, asked } = setUp();
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE, 'one')).toBe(true);
+    const call = { tool: 'case_overview', arguments: {}, client: 'c', title: null, at: 1 };
+    for (const other of [{ ...call, session: 'two' }, { ...call, session: null }, call, null]) {
+      const before = sockets[0].sent.length;
+      sockets[0].say(other);
+      await expect.poll(() => sockets[0].sent.length).toBe(before + 1);
+      expect(JSON.parse(sockets[0].sent.at(-1)!)).toEqual({ reply: 'refused', code: 'AF-MCP-011', arguments: ['session'] });
+    }
+    expect(asked.filter((each) => each.method === 'reply')).toEqual([]);
+    // The connection stays: af-mcp's own calls go on.
+    sockets[0].say({ ...call, session: 'one' });
+    await expect.poll(() => asked.filter((each) => each.method === 'reply').length).toBe(1);
+  });
+
+  it('takes an old refusal back once nothing refuses it for a minute (#1815)', async () => {
+    for (const silent of [false, true]) {
+      const { link, sockets, tick, pass } = setUp();
+      const shown = async () => (await link.state()).pairing;
+      await link.set(true, []);
+      // Refused at each dial, for longer than the wait: it stays, as it is still so.
+      for (let at = 0; at * DIAL_EVERY <= UNANSWERED_AFTER + DIAL_EVERY; at += 1) {
+        sockets.at(-1)!.open();
+        sockets.at(-1)!.say({ refused: { code: 'AF-MCP-020' } });
+        await vi.waitFor(() => expect(sockets.at(-1)!.closed()).toBe(true));
+        expect((await shown())?.refused).toBe('AF-MCP-020');
+        tick();
+      }
+      // Nothing there any more, or a program that says nothing.
+      for (let at = 0; !silent && (at + 1) * DIAL_EVERY < UNANSWERED_AFTER; at += 1) {
+        expect((await shown())?.state).toBe('refused');
+        sockets.at(-1)!.drop();
+        tick();
+      }
+      if (silent) {
+        sockets.at(-1)!.open();
+        pass(UNANSWERED_AFTER);
+      }
+      expect(await shown()).toEqual({ code: CODE, state: 'unanswered', refused: null });
+    }
+  });
+
   it('proves nothing to a program that cannot prove the code first', async () => {
     const { link, sockets } = setUp();
     await link.set(true, []);
@@ -549,7 +620,7 @@ describe('the web link', () => {
     // The worker takes a while to take the setting, as it does behind a long call.
     worker.set = () => new Promise((done) => setTimeout(done, 50));
     const off = link.set(false, []);
-    sockets[0].say({ tool: 'case_overview', arguments: {}, client: 'c', title: null, session: 's', at: 1 });
+    sockets[0].say({ tool: 'case_overview', arguments: {}, client: 'c', title: null, session: 'af-mcp-1', at: 1 });
     await off;
     await settle();
     expect(asked.filter((each) => each.method === 'reply')).toEqual([]);
@@ -564,7 +635,7 @@ describe('the web link', () => {
     worker.reply = async () => {
       throw new Error(WORKER_DISPOSED);
     };
-    sockets[0].say({ tool: 'status', arguments: {}, client: 'c', title: null, session: 's', at: 1 });
+    sockets[0].say({ tool: 'status', arguments: {}, client: 'c', title: null, session: 'af-mcp-1', at: 1 });
     await expect.poll(() => sockets[0].closed()).toBe(true);
     const state = await link.state();
     expect(state.pairing?.state).toBe('dialing');
@@ -583,7 +654,7 @@ describe('the web link', () => {
     const stopped = { reply: 'refused', code: 'AF-MCP-047', arguments: ['application'] };
     for (const tool of ['status', 'case_overview']) {
       const before = sockets[0].sent.length;
-      sockets[0].say({ tool, arguments: {}, client: 'c', title: null, session: 's', at: 1 });
+      sockets[0].say({ tool, arguments: {}, client: 'c', title: null, session: 'af-mcp-1', at: 1 });
       await expect.poll(() => sockets[0].sent.length).toBe(before + 1);
       expect(JSON.parse(sockets[0].sent.at(-1)!)).toEqual(stopped);
     }

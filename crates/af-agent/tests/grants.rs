@@ -2,7 +2,10 @@
 //! asked once, answered once, for a session or a client, refused until the
 //! case is opened again, and each client's latest requests kept.
 
-use af_agent::grants::{Answer, Grants, LOGGED, Need, Outcome, WAITING_PER_CLIENT};
+use af_agent::grants::{
+    Answer, ENDED_PER_CLIENT, Grants, LOGGED, Need, Outcome, SESSIONS_PER_QUESTION,
+    WAITING_PER_CLIENT,
+};
 
 fn code<T>(result: Result<T, af_agent::Refusal>) -> (String, Vec<String>) {
     let refusal = result.err().unwrap_or_else(|| panic!("allowed"));
@@ -647,6 +650,92 @@ fn one_clients_waiting_questions_are_limited_and_the_oldest_goes() {
     );
     // Another client's is not counted.
     assert_eq!(grants.outcome("A1", "Codex", "c1"), Ok(Outcome::Waiting));
+}
+
+#[test]
+fn how_a_question_ended_goes_with_the_last_session_that_can_ask() {
+    // #1815: every question was kept while the application ran.
+    let mut grants = Grants::new([]);
+    let _ = grants.check("claude", "s1", Need::Read);
+    let _ = grants.check("claude", "s2", Need::Read);
+    grants.set_findings_cap(1);
+    grants.filed_finding("claude");
+    for session in ["s1", "s2"] {
+        let _ = grants.may_file_finding("claude", session);
+    }
+    for (id, answer) in [
+        ("A1", Answer::Once),
+        ("A2", Answer::Once),
+        ("A3", Answer::NotNow),
+    ] {
+        assert!(grants.answer(id, answer).is_ok(), "{id}");
+    }
+    let ids = |grants: &Grants| -> Vec<String> {
+        grants.asks().iter().map(|ask| ask.id.clone()).collect()
+    };
+    // Nothing waits: nothing for the user to be told.
+    assert!(!grants.session_ended("s1"));
+    assert_eq!(ids(&grants), ["A2", "A3"]);
+    assert_eq!(grants.outcome("A3", "claude", "s2"), Ok(Outcome::Refused));
+    assert!(!grants.session_ended("s2"));
+    assert!(grants.asks().is_empty());
+    // Its ids are not given again.
+    assert_eq!(code(grants.check("claude", "s3", Need::Read)).1, ["A4"]);
+}
+
+#[test]
+fn the_outcomes_of_one_client_are_limited_and_the_one_that_ended_first_goes() {
+    // #1815: of sessions that ended unheard.
+    let mut grants = Grants::new([]);
+    assert_eq!(code(grants.check("Codex", "c1", Need::Read)).1, ["A1"]);
+    assert!(grants.answer("A1", Answer::Once).is_ok());
+    // Asked first and answered last.
+    assert_eq!(
+        code(grants.check("claude", "patient", Need::Read)).1,
+        ["A2"]
+    );
+    let once = |grants: &mut Grants, session: String| {
+        let id = code(grants.check("claude", &session, Need::Read)).1[0].clone();
+        assert!(grants.answer(&id, Answer::Once).is_ok());
+        assert_eq!(
+            grants.outcome(&id, "claude", &session),
+            Ok(Outcome::Allowed)
+        );
+    };
+    for n in 0..ENDED_PER_CLIENT + 5 {
+        once(&mut grants, format!("s{n}"));
+    }
+    // Codex's, the one that waits, and the latest that ended.
+    assert_eq!(grants.asks().len(), ENDED_PER_CLIENT + 2);
+    assert_eq!(code(grants.outcome("A3", "claude", "s0")).0, "AF-MCP-011");
+    assert!(grants.outcome("A8", "claude", "s5").is_ok());
+    assert!(grants.answer("A2", Answer::Once).is_ok());
+    assert_eq!(
+        grants.outcome("A2", "claude", "patient"),
+        Ok(Outcome::Allowed)
+    );
+    assert!(grants.outcome("A8", "claude", "s5").is_err());
+    // Those the case ends are counted too, and another client's are not.
+    for n in 0..WAITING_PER_CLIENT + 5 {
+        let _ = grants.check("claude", &format!("later{n}"), Need::Read);
+    }
+    grants.case_changed();
+    assert_eq!(grants.asks().len(), ENDED_PER_CLIENT + 1);
+    assert_eq!(grants.outcome("A1", "Codex", "c1"), Ok(Outcome::Allowed));
+}
+
+#[test]
+fn a_question_names_the_latest_sessions_that_asked_it() {
+    // #1815: those of the client whose end was not heard stayed in it.
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(1);
+    grants.filed_finding("claude");
+    for n in 0..=SESSIONS_PER_QUESTION {
+        let _ = grants.may_file_finding("claude", &format!("s{n}"));
+    }
+    let sessions = &grants.asks()[0].sessions;
+    assert_eq!(sessions.len(), SESSIONS_PER_QUESTION);
+    assert_eq!((sessions[0].as_str(), grants.asks().len()), ("s1", 1));
 }
 
 #[test]

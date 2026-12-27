@@ -46,6 +46,9 @@ export const CODE_MISMATCH = 'AF-MCP-021';
 /** AF-MCP-022: af-mcp has a page already, which may be this one, its last connection not yet known to be gone. */
 const ANOTHER_PAGE = 'AF-MCP-022';
 
+/** AF-MCP-011 (`af_agent::codes::ARGUMENT`): a call that names another session than af-mcp's welcome did (#1815). */
+const ANOTHER_SESSION = { reply: 'refused', code: 'AF-MCP-011', arguments: ['session'] };
+
 /**
  * af-mcp's call refused once the core trapped (`af_agent::codes::STOPPED`,
  * AF-MCP-047): what stopped is the application, `af_agent::stopped::APPLICATION`,
@@ -186,6 +189,16 @@ function sessionStore(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | n
   }
 }
 
+/** The session af-mcp's call names; null where it names none, or is no call. */
+function sessionOf(call: string): string | null {
+  try {
+    const { session } = (JSON.parse(call) ?? {}) as Record<string, unknown>;
+    return typeof session === 'string' ? session : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What af-mcp sends before the pairing is done (af-mcp's `web` messages). */
 type Greeting = { challenge: { mcp: string; proof: string } } | { welcome: { session: string } } | { refused: { code: string } };
 
@@ -247,14 +260,14 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     changed();
   };
 
-  /** Waits for af-mcp from now, and says so when nothing has answered. */
+  /** Waits for af-mcp from now, and says so when nothing has answered: also in place of an old refusal, as each new one starts the wait again (#1815). */
   const watch = () => {
     unwatch?.();
     unwatch = null;
     if (!on) return;
     unwatch = later(() => {
       unwatch = null;
-      if (pairing?.state === 'dialing') say('unanswered');
+      if (pairing?.state === 'dialing' || pairing?.state === 'refused') say('unanswered');
     }, UNANSWERED_AFTER);
   };
   const answered = () => {
@@ -299,7 +312,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     let opened = false;
     // Whether anything was said on it: a program that takes the connection and says nothing has not answered (#1737).
     let heard = false;
-    let paired = false;
+    // The session af-mcp's welcome named: every call is of it.
+    let paired: string | null = null;
     // Whether what this connection came to is already told, or af-mcp spoke as this page does.
     let understood = false;
     let mcpNonce = '';
@@ -319,7 +333,12 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     };
     const handle = async (text: string) => {
       if (socket !== ws) return;
-      if (paired) {
+      if (paired !== null) {
+        // That session's end takes its questions away: another's would stay (#1815).
+        if (sessionOf(text) !== paired) {
+          ws.send(JSON.stringify(ANOTHER_SESSION));
+          return;
+        }
         // af-mcp's call, answered on the core as the desktop answers it.
         let replied: AgentReplied;
         try {
@@ -331,8 +350,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
           if (socket === ws) ws.send(JSON.stringify(STOPPED_REPLY));
           return;
         }
-        if (socket !== ws) return;
-        ws.send(JSON.stringify(replied.reply));
+        // Done on the core, whether or not af-mcp is still there to be told (#1815).
+        if (socket === ws) ws.send(JSON.stringify(replied.reply));
         if (replied.changed) changed();
         for (const what of replied.filed) filings.forEach((listener) => listener(what));
         return;
@@ -371,7 +390,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         const now = String(greeting.welcome.session);
         if (session !== now) sessionEnded();
         session = now;
-        paired = true;
+        paired = now;
         connected = true;
         say('connected');
         return;
@@ -422,7 +441,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       if (connected && wasOurs) {
         connected = false;
         say('dialing');
-      } else if (!paired && (pairing?.state === 'dialing' || pairing?.state === 'unanswered')) {
+      } else if (paired === null && (pairing?.state === 'dialing' || pairing?.state === 'unanswered')) {
         // Nothing answered: the browser may be what refused (WL10).
         void blocked().then((refused) => {
           if (refused && on && !connected) say('blocked');

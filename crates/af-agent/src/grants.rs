@@ -55,6 +55,19 @@ pub const LOGGED: usize = 20;
 /// told `refused`, and asks again at its next call.
 pub const WAITING_PER_CLIENT: usize = 16;
 
+/// How many ended questions of one client are kept, the latest to end, for
+/// `outcome` and `review_changes` (#1815). One goes sooner when the last of
+/// its sessions is heard to end, as no other is told of it: these are most
+/// often of sessions that ended unheard. More than can end at once, so an
+/// answer just given is not lost before its agent asks.
+pub const ENDED_PER_CLIENT: usize = 64;
+const _: () = assert!(ENDED_PER_CLIENT > WAITING_PER_CLIENT);
+
+/// How many sessions one question names, the latest to ask: only
+/// [`Need::MoreFindings`] has several, and one whose end was not heard would
+/// stay among them (#1815).
+pub const SESSIONS_PER_QUESTION: usize = 64;
+
 /// How many findings an agent files on a case before the user is
 /// asked whether it may file more, unless the user set another (#1151).
 pub const FINDINGS_CAP: u32 = 50;
@@ -195,7 +208,11 @@ pub struct Grants {
     findings_cap: Option<u32>,
     /// What each client filed on the case open, by its name (#1151).
     batches: BTreeMap<String, Batch>,
+    /// The questions that wait, and those that ended, as long as they are
+    /// kept ([`ENDED_PER_CLIENT`]).
     asks: Vec<Ask>,
+    /// The ids of those that ended, per client, in the order they did.
+    ended: BTreeMap<String, VecDeque<String>>,
     last_ask: u32,
     log: BTreeMap<String, VecDeque<Logged>>,
 }
@@ -317,29 +334,51 @@ impl Grants {
         for ask in waiting.iter_mut().take(over) {
             ask.outcome = Outcome::Refused;
         }
+        self.forget_old();
+    }
+
+    /// Drops the questions that ended longest ago, but for the last
+    /// [`ENDED_PER_CLIENT`] of each client: called wherever one ends.
+    fn forget_old(&mut self) {
+        for ask in &self.asks {
+            if ask.outcome == Outcome::Waiting {
+                continue;
+            }
+            let ended = self.ended.entry(ask.client.clone()).or_default();
+            if !ended.contains(&ask.id) {
+                ended.push_back(ask.id.clone());
+            }
+        }
+        for ended in self.ended.values_mut() {
+            while ended.len() > ENDED_PER_CLIENT {
+                let oldest = ended.pop_front();
+                self.asks.retain(|ask| Some(&ask.id) != oldest.as_ref());
+            }
+        }
     }
 
     /// The session `session` ended (#1761): the questions it alone waited on
-    /// are withdrawn, as no one is there for the answer. One that other
-    /// sessions wait on too, [`Need::MoreFindings`], stays for them. What the
-    /// user granted or refused stays. Whether a question changed.
+    /// are withdrawn, as no one is there for the answer, and how those that
+    /// ended did is dropped (#1815). One that other sessions asked too,
+    /// [`Need::MoreFindings`], stays for them. What the user granted or
+    /// refused stays. Whether a question that waits changed.
     pub fn session_ended(&mut self, session: &str) -> bool {
         let mut changed = false;
-        for ask in self
-            .asks
-            .iter_mut()
-            .filter(|ask| ask.outcome == Outcome::Waiting)
-        {
+        let ended = &mut self.ended;
+        self.asks.retain_mut(|ask| {
             if !ask.sessions.iter().any(|given| given == session) {
-                continue;
+                return true;
             }
-            changed = true;
-            if ask.sessions.len() == 1 {
-                ask.outcome = Outcome::Refused;
-            } else {
-                ask.sessions.retain(|given| given != session);
+            changed |= ask.outcome == Outcome::Waiting;
+            ask.sessions.retain(|given| given != session);
+            if ask.sessions.is_empty()
+                && let Some(ended) = ended.get_mut(&ask.client)
+            {
+                ended.retain(|id| *id != ask.id);
             }
-        }
+            !ask.sessions.is_empty()
+        });
+        self.ended.retain(|_, ended| !ended.is_empty());
         changed
     }
 
@@ -365,6 +404,7 @@ impl Grants {
                 answered.push(ask.clone());
             }
         }
+        self.forget_old();
         answered
     }
 
@@ -402,6 +442,9 @@ impl Grants {
                 && ask.client == client
         }) {
             if !waiting.sessions.iter().any(|given| given == session) {
+                if waiting.sessions.len() == SESSIONS_PER_QUESTION {
+                    waiting.sessions.remove(0);
+                }
                 waiting.sessions.push(session.to_owned());
             }
             return Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&waiting.id)));
@@ -451,6 +494,17 @@ impl Grants {
     ///
     /// AF-MCP-011 (`request`) for an ask there is not, or answered already.
     pub fn answer_with_library(
+        &mut self,
+        id: &str,
+        answer: Answer,
+        library: bool,
+    ) -> Result<Vec<Ask>, Refusal> {
+        let answered = self.take_answer(id, answer, library);
+        self.forget_old();
+        answered
+    }
+
+    fn take_answer(
         &mut self,
         id: &str,
         answer: Answer,
@@ -531,7 +585,8 @@ impl Grants {
     ///
     /// # Errors
     ///
-    /// AF-MCP-011 (`request`) for an ask there is not, or not this one's.
+    /// AF-MCP-011 (`request`) for an ask there is not, or not this one's, or
+    /// one that ended too long ago ([`ENDED_PER_CLIENT`]).
     pub fn outcome(&self, id: &str, client: &str, session: &str) -> Result<Outcome, Refusal> {
         self.asks
             .iter()
@@ -544,7 +599,7 @@ impl Grants {
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))
     }
 
-    /// Every ask, answered or not, oldest first: what `review_changes`
+    /// Every ask kept, answered or not, oldest first: what `review_changes`
     /// reads for the questions answered since (AU7).
     pub fn asks(&self) -> &[Ask] {
         &self.asks
@@ -667,6 +722,7 @@ impl Grants {
                 ask.outcome = Outcome::Refused;
             }
         }
+        self.forget_old();
     }
 
     /// Agents (MCP) turned off (DL5): everything granted for the case goes,
