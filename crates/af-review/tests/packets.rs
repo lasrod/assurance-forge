@@ -279,10 +279,8 @@ fn g5_every_packet_carries_the_review_result_instruction_and_the_four_assessment
     assert!(
         published
             .instruction
-            .starts_with("Return one assessment for every guideline in this request")
-            && published
-                .instruction
-                .contains("A finding cites one guideline"),
+            .starts_with("Return one assessment per requested guideline")
+            && published.instruction.contains("Cite the guideline ID"),
         "{}",
         published.instruction
     );

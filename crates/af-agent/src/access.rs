@@ -377,7 +377,11 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::REVIEW_STOPPED, codes::LINKED_ELEMENT],
+        particular: &[
+            codes::REVIEW_STOPPED,
+            codes::LINKED_ELEMENT,
+            codes::PACKET_TOO_LARGE,
+        ],
     },
     Access {
         tool: "file_finding",

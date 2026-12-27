@@ -407,9 +407,10 @@ pub type Added = (&'static str, Option<&'static str>, &'static str);
 /// assumption, justification and context profiles is not here: under
 /// 0.11.0 the application added SU.1 to them itself (#1024), so their pass
 /// is as it was. SCCG 0.12.1 through 0.14.0 changed packages and text,
-/// not a pass's guidelines. A mark of a version not here is of a pass not
+/// not a pass's guidelines; 0.15.0 moved LF.5 and LF.7 from the claim's
+/// reasoning pass, which lost guidelines and so stays marked. A mark of a version not here is of a pass not
 /// known, so stale.
-pub const PASS_HISTORY: [(&str, &[Added]); 5] = [
+pub const PASS_HISTORY: [(&str, &[Added]); 6] = [
     ("0.11.0", &[]),
     (
         "0.12.0",
@@ -423,6 +424,13 @@ pub const PASS_HISTORY: [(&str, &[Added]); 5] = [
     ("0.12.1", &[]),
     ("0.12.2", &[]),
     ("0.14.0", &[]),
+    (
+        "0.15.0",
+        &[
+            ("claim_review", Some("sufficiency"), "LF.5"),
+            ("claim_review", Some("sufficiency"), "LF.7"),
+        ],
+    ),
 ];
 
 /// Whether the pass `pass` of `profile` holds guidelines now, in the

@@ -3243,12 +3243,30 @@ impl Core {
                         profile.remove("data_rationale");
                     }
                 }
-                Ok(Answer::Packet(Packet {
+                let whole_asked = asked.pass.is_none() && asked.passes_only != Some(true);
+                let passes: Vec<String> = whole["passes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|pass| pass["id"].as_str().map(str::to_owned))
+                    .collect();
+                let answer = Answer::Packet(Packet {
                     packet_ref: serde_json::to_string(&reference).unwrap_or_default(),
                     packet: whole,
                     guideline_fields: packet_guideline_fields(),
                     of,
-                }))
+                });
+                // One pass is never refused: it has no smaller part to ask
+                // for.
+                if whole_asked && passes.len() > 1 {
+                    let size = answer.to_value().to_string().len();
+                    if size > af_agent::PACKET_BYTES_MAX {
+                        let mut arguments = vec![size.to_string()];
+                        arguments.extend(passes);
+                        return Err(refused(codes::PACKET_TOO_LARGE, arguments));
+                    }
+                }
+                Ok(answer)
             }
             contract::PacketResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }

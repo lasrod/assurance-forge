@@ -154,6 +154,35 @@ fn platform_gates_exercises_the_contract_five_profiles() {
     let claims = package(packet("Sn1"), "SUPPORTED_CLAIMS");
     assert_eq!(claims["supported_claims"][0]["element_id"], "G2");
     assert_eq!(claims["supported_claims"][1]["element_id"], "G3");
+    // SCCG #107: each claim's other evidence, or that there is none.
+    assert_eq!(
+        claims["supported_claims"][0]["other_evidence_ids"],
+        serde_json::json!([])
+    );
+    let trace = package(packet("Sn2"), "SUPPORTED_CLAIMS");
+    assert_eq!(trace["supported_claims"][0]["element_id"], "G3");
+    assert_eq!(
+        trace["supported_claims"][0]["other_evidence_ids"],
+        serde_json::json!(["Sn1"])
+    );
+    let count = package(packet("Sn3"), "SUPPORTED_CLAIMS");
+    assert_eq!(count["supported_claims"][0]["element_id"], "G5");
+    assert_eq!(
+        count["supported_claims"][0]["other_evidence_ids"],
+        serde_json::json!(["Sn4"])
+    );
+    // SCCG #108: the claim that covers the restart is beside G2.
+    let siblings = package(packet("G2"), "SIBLING_CLAIMS");
+    let siblings: Vec<&str> = siblings["siblings"]
+        .as_array()
+        .expect("siblings")
+        .iter()
+        .filter_map(|each| each["element_id"].as_str())
+        .collect();
+    assert!(
+        siblings.contains(&"G3") && siblings.contains(&"G4") && !siblings.contains(&"G2"),
+        "{siblings:?}"
+    );
     let support = package(packet("J1"), "EVIDENCE_PATH");
     assert_eq!(
         support["evidence_items"][0]["support_origins"],

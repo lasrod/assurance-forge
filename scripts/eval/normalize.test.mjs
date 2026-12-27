@@ -156,7 +156,7 @@ test('a report missing what the eval counts by is refused, never defaulted', () 
 test('contract 5 blockers retain the explanation and reject duplicate assessments or supplied states', () => {
   const cannotJudge = { package: 'EVIDENCE_PATH', reason: 'The supplier argument is missing.' };
   const blocked = { node: 'n2', pass: 'wording', guideline: 'CL.3', code: 'cannot_judge', cannotJudge };
-  const read = (...assessments) => normalizeReport({ ...after, sccgVersion: '0.14.0', assessments });
+  const read = (...assessments) => normalizeReport({ ...after, sccgVersion: '0.15.0', assessments });
   assert.deepEqual(read(blocked).coverage[0].cannotJudge, cannotJudge);
   assert.throws(() => read(blocked, blocked), /repeated assessment/);
   for (const change of [{ reason: ' ' }, { state: 'available' }]) {

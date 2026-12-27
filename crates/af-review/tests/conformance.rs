@@ -226,7 +226,7 @@ impl<'a> Writer<'a> {
 
     fn fresh(&mut self, prefix: &str) -> String {
         self.next += 1;
-        format!("{prefix}{}", self.next)
+        format!("_{prefix}{}", self.next)
     }
 
     /// The modules a contract reference names: written as bindings.
@@ -585,6 +585,38 @@ fn gsn_only(mut file: Value) -> (Value, usize) {
     (file, dropped.len())
 }
 
+/// A case about siblings whose strategies are at the top: each gets a goal,
+/// at the end of the order. SACM holds a strategy's line as an inference,
+/// which needs a conclusion; a goal above adds no sibling.
+fn with_goals_above(mut file: Value) -> Value {
+    if !list(&file["expect"], "packets")
+        .iter()
+        .any(|each| text_of(each, "package") == "SIBLING_CLAIMS")
+    {
+        return file;
+    }
+    let tops: Vec<String> = list(&file["case"], "nodes")
+        .iter()
+        .filter(|node| text_of(node, "type") == "GSN Strategy")
+        .map(|node| text_of(node, "id").to_owned())
+        .filter(|id| {
+            !list(&file["case"], "links")
+                .iter()
+                .any(|link| text_of(link, "to") == id)
+        })
+        .collect();
+    for id in tops {
+        let goal = format!("Above{id}");
+        if let Some(nodes) = file["case"]["nodes"].as_array_mut() {
+            nodes.push(serde_json::json!({"id": goal, "type": "GSN Goal", "text": goal}));
+        }
+        if let Some(links) = file["case"]["links"].as_array_mut() {
+            links.push(serde_json::json!({"from": goal, "to": id, "type": "supported_by"}));
+        }
+    }
+    file
+}
+
 // Comparing --------------------------------------------------------------
 
 /// An item of a case compared, and what is wrong with it, if anything.
@@ -838,6 +870,16 @@ fn packet_compared(expected: &Value, built: &Result<Packet, String>) -> Option<S
     }
     let data = package.data.clone().unwrap_or_default();
     compare_paths(expected, &data, &mut wrong);
+    // The whole data as a tool sends it (contract 5.1.0's cases).
+    if let Some(want) = expected["payload"].as_object()
+        && *want != data
+    {
+        wrong.push(format!(
+            "payload {}, expected {}",
+            serde_json::json!(data),
+            expected["payload"]
+        ));
+    }
     let exact = text_of(expected, "order") == "exact";
     if let Some(fields) = expected["ids"].as_object() {
         for (field, want) in fields {
@@ -936,6 +978,7 @@ fn packets_compared(file: &Value, held: &Read) -> Vec<Outcome> {
 /// Every item of a fixture, compared.
 fn compared(file: Value) -> Vec<Outcome> {
     let (file, cae) = gsn_only(file);
+    let file = with_goals_above(file);
     let mut outcomes = Vec::new();
     if cae > 0 {
         outcomes.push(Outcome {

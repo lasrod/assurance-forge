@@ -220,6 +220,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-051",
         "Only the Assurance Forge the user has open answers this tool, and none is reached, or this session holds a review of a file that is not saved yet: opening a file with open_case does not help. Save or finish the review of the file first, if there is one. Then ask the user to open the case in Assurance Forge, or, in a web browser, to give you a pairing code for pair, and call again.",
     ),
+    (
+        "AF-MCP-052",
+        "This node's whole packet is too large for one answer, which some clients would cut or not show: nothing of it was sent. The first argument is its size in bytes, and the others are its passes. Call review_packet with pass once for each pass you review, and judge that pass from the packet you get: it holds all the node's data and the same reference to file from. With passes_only it says which guidelines each pass has.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

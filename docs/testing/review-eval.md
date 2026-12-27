@@ -34,7 +34,7 @@ folder outside any project for each experiment.
 ```bash
 node scripts/eval/review-eval.mjs all ../review-1788-live \
   --baseline "$(git rev-parse 347e33e3)" --candidate "$(git rev-parse HEAD)" \
-  --expect-sccg 0.12.2,0.14.0 --model claude-sonnet-5-5 \
+  --expect-sccg 0.12.2,0.15.0 --model claude-sonnet-5-5 \
   --cases testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi --runs 5 --concurrency 2 --seed 1788
 ```
 

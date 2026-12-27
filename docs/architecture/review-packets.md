@@ -27,6 +27,16 @@ their numbers.
 ## Packets across passes (#1788)
 
 The reviewer receives the catalogue's profile rationales and result instruction.
+A claim's packet, the largest, carries only the rationales of `SIBLING_CLAIMS`
+and `PARENT`, which say how to use them: a case a sibling covers is no gap in
+the claim. The others only say which guideline needs which package.
+
+A whole packet of more than 64,000 bytes is not sent to an agent when its
+profile has passes: AF-MCP-052 names the passes, to be asked for one at a time
+(`af_agent::PACKET_BYTES_MAX`). A single pass, and a packet of a profile without
+passes, is sent whatever its size, as nothing smaller can be asked for. The limit
+is on what an agent is given; the packet dialog shows every packet whole.
+
 A packet whose selected element is unavailable reports `not_performed` with a
 reason and no passes. For each performed review the first successful MCP filing
 records the state of every required and optional profile package, including

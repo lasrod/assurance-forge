@@ -150,7 +150,7 @@ Built:
 
 ## af-sccg
 
-The Safety Case Core Guidelines catalogue, SCCG 0.14.0 (contract 5.0.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
+The Safety Case Core Guidelines catalogue, SCCG 0.15.0 (contract 5.1.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
 
 Built:
 
@@ -172,7 +172,7 @@ Built:
 - held by `af-api` beside the open document, kept in the recovery copy (FI6, FI12)
 - proposals: started, recorded, closed, opened, accepted, rejected, removed, made again, current or stale, kept in a review read back (step 2, PP1 to PP7)
 - the packet, the marks and their states, the checks of a finding filed from a packet (step 3, PK1 to PK5, PK7, PK9)
-- SCCG 0.14.0 evidence routes, supported claims, inherited challenge context and package availability across passes ([review packets](review-packets.md), #1788)
+- SCCG 0.15.0 evidence routes, supported claims with each one's other evidence, sibling claims, inherited challenge context and package availability across passes ([review packets](review-packets.md), #1788)
 - every package of every packet of every node of the samples and of SCCG's conformance cases matching SCCG's published payload schema (D6, #1397 L2b)
 - the review report written and read strictly, its format and every command's shape held by fixtures, a proposal checked against the case by the digest of the one it was made on (`report`, step 4, RR1 to RR5)
 - the client that filed a finding, mark or proposal, and the report's version 2 (milestone 5, step 1, MF8), one with no name stamped as `UNNAMED_CLIENT` (#965)

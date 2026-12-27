@@ -36,6 +36,11 @@ const GLOSSARY: &str = "PROJECT_GLOSSARY";
 /// what an agent cites or says no longer apply, and a pass with one open is
 /// not marked nothing found (AF-REVIEW-022).
 pub(crate) const HISTORY: &str = "CHANGE_HISTORY";
+/// The other claims under the selected claim's strategies (contract 5.1.0).
+/// They only say which claim covers which case.
+const SIBLINGS: &str = "SIBLING_CLAIMS";
+/// The field of a supported claim that names its other direct evidence.
+const OTHER_EVIDENCE: &str = "other_evidence_ids";
 /// Filed from a packet: the finding's node is not the packet's (PK9).
 pub const NOT_THE_PACKETS_NODE: &str = "AF-REVIEW-024";
 /// Filed from a packet: a guideline is not in the pass named (PK9).
@@ -224,6 +229,26 @@ pub struct Sources<'a> {
     pub current: &'a BTreeSet<String>,
 }
 
+/// The profile whose packets are the largest, and the packages it says why
+/// it sends: what a reviewer must know to use them. A sibling's case is no
+/// gap in the claim, and a claim is judged against its own assignment (SCCG
+/// #108). The rest say which guideline needs which package, which the
+/// guidelines given already do.
+const SAID_FOR_CLAIMS: (&str, [&str; 2]) = ("claim_review", [SIBLINGS, "PARENT"]);
+
+/// The catalogue's words on why `profile` sends each package, verbatim: all
+/// of them, but for a claim [`SAID_FOR_CLAIMS`] alone (#1788).
+fn rationales(profile: &af_sccg::catalogue::Profile) -> af_sccg::catalogue::DataRationale {
+    let mut said = profile.data_rationale.clone();
+    let (claims, packages) = SAID_FOR_CLAIMS;
+    if profile.id == claims {
+        for each in [&mut said.required, &mut said.optional] {
+            each.retain(|rationale| packages.contains(&rationale.id.as_str()));
+        }
+    }
+    said
+}
+
 /// The packet of `node` in `case` (PK1), with the user's `intent`, if any.
 /// `case.view` is the whole case's view in the packet's language: its texts
 /// are the packet's.
@@ -274,7 +299,7 @@ pub fn packet(
             defeated: at.defeated,
         },
         profile: PacketProfile {
-            data_rationale: profile.data_rationale.clone(),
+            data_rationale: rationales(profile),
             id: profile.id.clone(),
             display_name: profile.display_name.clone(),
         },
@@ -502,7 +527,9 @@ impl<'a> Builder<'a> {
             let built = self.build(id);
             out.push(self.package(profile, id, required, built));
         }
-        let mut named = named_elements(&self.node.id, &out);
+        let (siblings, others): (Vec<PacketPackage>, Vec<PacketPackage>) =
+            out.iter().cloned().partition(|each| each.id == SIBLINGS);
+        let mut named = named_elements(&self.node.id, &others);
         // The ends of the lines whose ACPs the packet names are its
         // elements too (V33): their terms and findings with the rest.
         for acp in acp_of {
@@ -514,11 +541,19 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        // A sibling is not under review: its terms are looked up, as its
+        // text is in the packet, and its findings are not sent.
+        let reviewed = named.clone();
+        for id in named_elements(&self.node.id, &siblings) {
+            if !named.contains(&id) {
+                named.push(id);
+            }
+        }
         for (id, required) in later {
             let built = if id == GLOSSARY {
                 self.glossary(&named)
             } else {
-                self.history(&named)
+                self.history(&reviewed)
             };
             let package = self.package(profile, id, required, built);
             if let Some(slot) = out.iter_mut().find(|each| each.id == *id) {
@@ -571,6 +606,11 @@ impl<'a> Builder<'a> {
                                 items.truncate(most);
                             }
                         }
+                    }
+                    // Counted only for the claims that are sent.
+                    let cut = self.cut_other_evidence(&mut fields);
+                    if cut > 0 {
+                        omitted.insert(OTHER_EVIDENCE.to_owned(), cut);
                     }
                     let unsought = if id == GLOSSARY {
                         self.sources.glossary.not_looked_for().count()
@@ -628,6 +668,7 @@ impl<'a> Builder<'a> {
             return self.selected(definition);
         }
         match id {
+            SIBLINGS => self.sibling_claims(),
             "PARENT" => self.parent(),
             "CHILDREN" => self.children(),
             "DIRECT_CONTEXT" => self.direct_context(),
@@ -1216,6 +1257,11 @@ impl<'a> Builder<'a> {
                         .collect::<Vec<_>>()
                 );
                 if ends(i) {
+                    if let Some(others) = self.other_evidence(&view.nodes[i], |id| {
+                        walk.via[i].iter().any(|&j| view.nodes[j].id == id)
+                    }) {
+                        item[OTHER_EVIDENCE] = json!(others);
+                    }
                     claims.push(item);
                 } else {
                     intermediates.push(item);
@@ -1236,6 +1282,103 @@ impl<'a> Builder<'a> {
                 Value::Array(unresolved.into_iter().collect()),
             ),
         ])
+    }
+
+    /// The evidence directly under `claim` but for what `on_route` says
+    /// leads to the selected evidence, whole and in argument order. None
+    /// when `claim` stands for an element developed elsewhere: what supports
+    /// it is not known here, which is not the same as none.
+    fn other_evidence(&self, claim: &Node, on_route: impl Fn(&str) -> bool) -> Option<Vec<&str>> {
+        if claim.away.is_some() || claim.reference.is_some() || self.unavailable(claim).is_some() {
+            return None;
+        }
+        let view = self.case.view;
+        let under: HashSet<&str> = view
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::SupportedBy
+                    && !edge.defeated
+                    && !edge.to_relationship
+                    && edge.from == claim.id
+                    && !on_route(&edge.to)
+            })
+            .map(|edge| edge.to.as_str())
+            .collect();
+        Some(
+            view.nodes
+                .iter()
+                .filter(|node| {
+                    node.kind == NodeKind::Solution
+                        && node.id != self.node.id
+                        && under.contains(node.id.as_str())
+                })
+                .map(|node| node.id.as_str())
+                .collect(),
+        )
+    }
+
+    /// Each supported claim's other evidence cut at the catalogue's most for
+    /// it, with the number left out beside it; the sum of those numbers.
+    fn cut_other_evidence(&self, fields: &mut Map<String, Value>) -> usize {
+        let most = self
+            .case
+            .catalogue
+            .item_type("support_node")
+            .and_then(|item| item.fields.get(OTHER_EVIDENCE))
+            .and_then(|field| field.max_items);
+        let (Some(most), Some(Value::Array(claims))) = (most, fields.get_mut("supported_claims"))
+        else {
+            return 0;
+        };
+        let most = most as usize;
+        let mut cut = 0;
+        for claim in claims {
+            if let Some(Value::Array(ids)) = claim.get_mut(OTHER_EVIDENCE)
+                && ids.len() > most
+            {
+                let left = ids.len() - most;
+                ids.truncate(most);
+                claim["other_evidence_omitted"] = json!(left);
+                cut += left;
+            }
+        }
+        cut
+    }
+
+    /// The other claims under each strategy the selected claim supports, by
+    /// strategy and then claim in argument order. A defeated line supports
+    /// nothing, so it makes no sibling (DF10).
+    fn sibling_claims(&self) -> Built {
+        let view = self.case.view;
+        let lines: HashSet<(&str, &str)> = view
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::SupportedBy && !edge.defeated && !edge.to_relationship
+            })
+            .map(|edge| (edge.from.as_str(), edge.to.as_str()))
+            .collect();
+        let roles = af_sccg::roles(view);
+        let mut siblings = Vec::new();
+        for strategy in view.nodes.iter().filter(|node| {
+            node.kind == NodeKind::Strategy
+                && lines.contains(&(node.id.as_str(), self.node.id.as_str()))
+        }) {
+            for claim in view.nodes.iter().filter(|node| {
+                node.id != self.node.id
+                    && lines.contains(&(strategy.id.as_str(), node.id.as_str()))
+                    && (roles.get(node.id.as_str()) == Some(&Role::Claim)
+                        || (node.kind == NodeKind::Goal && node.away.is_some()))
+            }) {
+                siblings.push(json!({
+                    "strategy_id": strategy.id,
+                    "element_id": claim.id,
+                    "text": text(claim),
+                }));
+            }
+        }
+        fields([("siblings", Value::Array(siblings))])
     }
 
     /// A citation into an unloaded file can be drawn neutral. Preserve the

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The catalogue built in: SCCG 0.14.0, the submodule at its release (SG1).
+/// The catalogue built in: SCCG 0.15.0, the submodule at its release (SG1).
 const BUILT_IN: &str =
     include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
 
@@ -84,6 +84,10 @@ pub struct ItemField {
     pub required: bool,
     #[serde(rename = "type")]
     pub field_type: String,
+    /// The most items a list field is sent with, for each item (contract
+    /// 5.1.0); the item says how many were left out.
+    #[serde(default)]
+    pub max_items: Option<u32>,
 }
 
 /// `review_result`: the instruction, and the ids a result uses.

@@ -1,4 +1,4 @@
-# What Forge does not yet answer as SCCG 0.14.0's conformance cases expect
+# What Forge does not yet answer as SCCG 0.15.0's conformance cases expect
 # (G6 of docs/roadmap/sccg-0.12.md, lane L4 of #1397).
 #
 # The test (crates/af-review/tests/conformance.rs) writes every case of
@@ -58,3 +58,9 @@ case = "supported-claims-other-elements"
 item = "cae"
 lane = "out-of-scope"
 reason = "Forge reads the GSN portion only. CAE side-claims and defeaters have no GSN nodes in this case."
+
+[[gap]]
+case = "other-evidence-unknown"
+item = "SUPPORTED_CLAIMS of E0"
+lane = "out-of-scope"
+reason = "Forge holds every line of a goal in the case, so its direct evidence is always known. An element developed elsewhere leaves the list out."
