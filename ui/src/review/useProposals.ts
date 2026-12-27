@@ -436,10 +436,18 @@ export function useProposals({
     const running = (async () => {
       try {
         for (;;) {
-          await decideRun.current;
+          const decisions = decideRun.current;
+          await decisions;
           const next = previewWanted.current;
           if (next === null || mine !== previewRuns.current) break;
           previewWanted.current = null;
+          // Asked before the core is told anything: a decision asked since, the
+          // wait for the others among it, goes first, and this is begun again.
+          const decidedSince = () => {
+            if (decisions === decideRun.current) return false;
+            previewWanted.current ??= next;
+            return true;
+          };
           const { here } = next;
           if (!(await here())) continue;
           const on = core;
@@ -466,6 +474,10 @@ export function useProposals({
           const forget = () => {
             if (wantedNode.current === wanted) wantedNode.current = null;
           };
+          if (decidedSince()) {
+            forget();
+            continue;
+          }
           if (shown !== null) {
             const closed = await proposal(heldTo(here, (each) => each.closeProposal(Date.now())), { kind: 'proposalClosed', id: shown }, followEdit);
             if (closed !== 'applied' || !(await here())) {
@@ -479,6 +491,10 @@ export function useProposals({
             continue;
           }
           if (next.id === null) continue;
+          if (decidedSince()) {
+            forget();
+            continue;
+          }
           // Opened after a decision, what was decided is still said (RT9).
           const { decided } = next;
           const said: DocumentState | undefined = decided ? { kind: 'proposalShown', id: next.id, decided } : undefined;

@@ -107,6 +107,8 @@ const core = {
   },
   rejectProposal: async (id: string) => {
     say(`reject ${id}`);
+    if (proposal !== null) return { result: 'refused', code: 'AF-REVIEW-016', arguments: [] };
+    await waited(`reject ${id}`);
     await waited('reject');
     return done;
   },
@@ -117,6 +119,7 @@ const core = {
   acceptPatternProposal: async (id: string) => {
     say(`accept pattern ${id}`);
     await waited('pattern');
+    if (refuses) return { result: 'refused', code: 'AF-REVIEW-014', arguments: [] };
     return done;
   },
   openProposedPattern: async (_name: string, id: string) => {
@@ -464,18 +467,56 @@ describe('a preview waits for every decision on its way (#1803)', () => {
     expect(told.at(-1)).toBe('first.sacm: open P2');
   });
 
-  it('the accept of a pattern', async () => {
-    const answer = held('pattern');
-    await asks(() => hook.acceptProposal('P3', false));
+  for (const taken of [true, false]) {
+    it(`the accept of a pattern, which is ${taken ? 'opened in place of the case' : 'refused'}`, async () => {
+      refuses = !taken;
+      const answer = held('pattern');
+      await asks(() => hook.acceptProposal('P3', false));
+      await asks(() => hook.proposalActions.preview('P2', null));
+      expect(told).toEqual(['first.sacm: accept pattern P3']);
+      await answer();
+      await settle();
+      expect(told.slice(1)).toEqual([taken ? 'first.sacm: open pattern P3' : 'first.sacm: open P2']);
+    });
+  }
+
+  it('one asked while it waits for another', async () => {
+    const first = held('reject P1');
+    await asks(() => hook.proposalActions.rejectNow('P1'));
     await asks(() => hook.proposalActions.preview('P2', null));
-    expect(told).toEqual(['first.sacm: accept pattern P3']);
-    await answer();
+    const second = held('reject P3');
+    await asks(() => hook.proposalActions.rejectNow('P3'));
+    await first();
     await settle();
+    expect(told).toEqual(['first.sacm: reject P1', 'first.sacm: reject P3']);
+    await second();
+    await settle();
+    expect(told.at(-1)).toBe('first.sacm: open P2');
+  });
+
+  it('one asked while it reads what is open, or closes that', async () => {
+    for (const call of ['history', 'diagram']) {
+      if (call === 'diagram') await preview('P1');
+      told = [];
+      const read = held(call);
+      await asks(() => hook.proposalActions.preview('P2', null));
+      expect(told).toEqual(call === 'history' ? [] : ['first.sacm: close']);
+      const answer = held('reject');
+      await asks(() => hook.proposalActions.rejectNow('P3'));
+      await read();
+      await settle();
+      expect(told.at(-1)).toBe('first.sacm: reject P3');
+      await answer();
+      await settle();
+      expect(told.at(-1)).toBe('first.sacm: open P2');
+      await asks(() => hook.proposalActions.preview(null, null));
+    }
   });
 
   it('one asked while another preview is on its way', async () => {
+    await preview('P2');
     const drawn = held('diagram');
-    await asks(() => hook.proposalActions.preview('P2', null));
+    await asks(() => hook.proposalActions.preview(null, null));
     const answer = held('reject');
     await asks(() => hook.proposalActions.rejectNow('P1'));
     await asks(() => hook.proposalActions.preview('P3', null));

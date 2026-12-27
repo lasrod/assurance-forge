@@ -156,7 +156,10 @@ are only in the recovery copy is an unsaved review.
   with a Save (SG5) is removed as a copy is: only while it is, to the letter,
   the one this tab handed over or found, compared in the step that removes it
   (#1803). One handed over takes the place of the one kept for the same file,
-  which is put back where the review is then not marked saved.
+  which is put back where the review is then not marked saved. One that
+  follows its case to a later save is moved in one step, and not over another
+  saved later. Left: two tabs whose saves overlap and are both refused can put
+  the first one's refused report back.
 
 **The questions the user answered** on 11 December 2026, each with the
 option proposed: (1) the save state's names, kept as built in #1056 (SG4);

@@ -12,7 +12,7 @@ const reviewSaves: number[] = [];
 // `writes`: each copy written, removed or set aside, by its name.
 const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false, onPut: () => undefined as void, writes: [] as string[] }));
 // The review's revision in the stood-in core: an agent's finding moves it.
-const review = vi.hoisted(() => ({ revision: 1 }));
+const review = vi.hoisted(() => ({ revision: 1, fails: false }));
 /** The case's file as it is written. */
 const written = { xmi: '<xmi/>' };
 vi.mock('./webRecovery', async (original) => {
@@ -86,6 +86,7 @@ class StandIn {
     return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: '{}' });
   }
   markReviewSaved(revision: number): boolean {
+    if (review.fails) throw new Error('unwritable');
     if (revision !== review.revision) return false;
     reviewSaves.push(revision);
     return true;
@@ -292,6 +293,32 @@ describe('the core in its worker', () => {
     expect([...store.reports.values()]).toMatchObject([{ savedAt: 900 }]);
     written.xmi = '<xmi/>';
     review.revision = 1;
+  });
+
+  it('a save whose review cannot be marked saved puts the report before it back (#1803)', async () => {
+    reviewSaves.length = 0;
+    store.reports.clear();
+    review.revision = 1;
+    expect(await send(250, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    expect(await send(251, 'recoveryFound', ['case.sacm'])).toMatchObject({ ok: true });
+    const hand = async (id: number, at: number) => {
+      const made = (await send(id, 'writeReview', ['case.sacm', 1, 1, at])) as { value: { opening: number } };
+      return send(id + 1, 'reviewSaved', ['case.sacm', 1, made.value.opening, at]);
+    };
+    expect(await hand(252, 500)).toMatchObject({ value: { result: 'saved' } });
+    review.fails = true;
+    expect(await hand(254, 600)).toMatchObject({ ok: false });
+    review.fails = false;
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 500 }]);
+    // Another case opened while the report is kept: nothing of that one is marked saved, and the report stays.
+    reviewSaves.length = 0;
+    let opened: Promise<unknown> = Promise.resolve();
+    store.onPut = () => void (opened = send(256, 'open', [new Uint8Array([1]), 'case.sacm']));
+    expect(await hand(257, 700)).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-009' } });
+    await opened;
+    store.onPut = () => undefined;
+    expect(reviewSaves).toEqual([]);
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 700 }]);
   });
 
   it('says the review kept is no longer kept when Open it finds none, not that a file could not be read', async () => {
