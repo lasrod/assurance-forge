@@ -122,15 +122,22 @@ are only in the recovery copy is an unsaved review.
   has the copy by then or has written over it (AF-RECOVER-012: what is there
   now is said or offered when the file is next opened), and where it is gone
   (AF-RECOVER-001); on the desktop it is read again under the lock, and one
-  that cannot be read just then is not known to have changed. A Discard asks
-  again whether another is at work on it: then the copy stays, and the
-  Discard is said to have failed. In the browser that question and the
+  that cannot be read just then is not known to have changed. One gone whose
+  lock this window has held since before it was offered was deleted by hand or
+  by a program that tidies up, by no other window: it is restored from what
+  was read, the last there is of that work. In the browser, a copy that could
+  not be taken is asked about once more by a read alone, and restored, and
+  left, where that fails too. A Discard asks
+  again whether another is at work on it, or has changed it: then the copy
+  stays, and the Discard is said to have failed; one gone by then is
+  discarded. In the browser the question whose it is and the
   removal are two steps: a page brought back between the two loses the copy,
   which its next keep writes again. A copy taken by a Restore that is then
-  refused is given back, tried twice. Whether an earlier copy is of a tab at
+  refused is given back as it was, tried twice. Whether a copy is of a tab at
   work, or changed since it was read, is asked as it is offered: one that
-  changed is listed again, three times at most, and one that cannot be asked
-  of is passed, with AF-RECOVER-010 once.
+  changed is read again, three times at most, and one that cannot be asked
+  of, or changed each time, is passed, with AF-RECOVER-010 once; the file's
+  own is then held as one that could not be read.
   **Where it cannot be told** (a drive without locks, a folder that cannot be
   written, a page served without https; on Unix a shared folder where another
   user's lock file cannot be opened, or a network drive that gives no lock on
@@ -185,7 +192,8 @@ are only in the recovery copy is an unsaved review.
   said with each answer. One press discards one thing: the question, or the
   row, that comes after a Discard takes no other for 0.7 seconds, nor any the
   second press of a double click, and neither does Not now, which comes at the
-  same place (`ui/src/shell/discardOnce.ts`); the keyboard
+  same place; a press is of the time and of the question it began in, however
+  late it is let go of (`ui/src/shell/discardOnce.ts`); the keyboard
   waits for nothing, as each starts on the answer that loses nothing, and a
   press not taken leaves the focus there.
   While one is offered nothing is kept over it and a close leaves it, as

@@ -887,6 +887,25 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(keep).toHaveBeenLastCalledWith('case.sacm', 2);
   });
 
+  it('a recovery copy that could not be written is asked for again by itself, and said once', async () => {
+    keep.mockClear();
+    const refused = { result: 'refused', code: 'AF-RECOVER-004' } as { result: string };
+    keep.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused);
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledOnce();
+    const said = doc.state;
+    expect(said).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
+    await kept();
+    expect(keep).toHaveBeenCalledTimes(2);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2 * RECOVERY_DELAY)));
+    expect(keep).toHaveBeenCalledTimes(3);
+    expect(doc.state).toBe(said);
+    // Written: no more is asked for until something changes.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 1.5 * RECOVERY_DELAY)));
+    expect(keep).toHaveBeenCalledTimes(3);
+  }, 10_000);
+
   for (const [how, change] of [
     ['the interface’s language', () => root.render(<Page language="ja" />)],
     ['the case’s language', () => void doc.readIn('ja', nothing)],

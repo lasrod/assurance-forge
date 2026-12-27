@@ -28,9 +28,7 @@ pub(crate) const RECOVER_CHANGED: &str = "AF-RECOVER-012";
 
 /// The longest a keep tries again a replacement of its copy that the system
 /// refuses: the page asks for the next keep by itself (#1767).
-/// A test keeps once and has no page, so it waits as long as a scanner was
-/// seen to hold a file, and does not fail by one on the machine it runs on.
-const KEEP_WAITS: Duration = Duration::from_millis(if cfg!(test) { 2000 } else { 300 });
+pub(crate) const KEEP_WAITS: Duration = Duration::from_millis(300);
 
 /// A copy that could not be deleted (#1795).
 pub(crate) struct Unremoved {
@@ -48,18 +46,29 @@ fn name_of(copy: &Path) -> String {
         .unwrap_or(folder)
 }
 
+/// What removing a copy came to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Removal {
+    /// It is not there any more, removed now or before.
+    Gone,
+    /// What is there is another session's, or its lock is, and stays.
+    Anothers,
+    /// It could not be deleted, which was said before.
+    There,
+}
+
 /// Deletes the copy at `copy`, with its folder if that is empty then, but
 /// only while it holds what `content` tells: anything else there is another
 /// session's work (#1062), and stays.
-fn delete(copy: &Path, content: u64) -> std::io::Result<()> {
+fn delete(copy: &Path, content: u64) -> std::io::Result<Removal> {
     match recovery::read_earlier(copy) {
         recovery::Reading::Read(Capped::Bytes(bytes)) if digest(&bytes) == content => {
-            recovery::remove_copy(copy)
+            recovery::remove_copy(copy).map(|()| Removal::Gone)
         }
-        recovery::Reading::Read(_) => Ok(()),
+        recovery::Reading::Read(_) => Ok(Removal::Anothers),
         recovery::Reading::Gone => {
             recovery::remove_folder(copy);
-            Ok(())
+            Ok(Removal::Gone)
         }
         recovery::Reading::NotRead | recovery::Reading::Unreadable => {
             Err(std::io::ErrorKind::PermissionDenied.into())
@@ -123,12 +132,12 @@ impl Desktop {
 
     /// [`delete`], but for a copy another window is at work on by now, which
     /// stays: it took over what a crash or a failed removal left.
-    pub(crate) fn delete_ours(&mut self, copy: &Path, content: u64) -> std::io::Result<()> {
+    pub(crate) fn delete_ours(&mut self, copy: &Path, content: u64) -> std::io::Result<Removal> {
         // One set aside as unreadable is under a name no window looks for.
         // Asked though none is there: a window that has the lock may be about
         // to write one.
         if recovery::is_looked_for(copy) && self.hold(copy) == Whose::Theirs {
-            return Ok(());
+            return Ok(Removal::Anothers);
         }
         delete(copy, content)
     }
@@ -182,9 +191,9 @@ impl Desktop {
     ///
     /// # Errors
     ///
-    /// What the system refused; `Ok` for one said already, which is tried
-    /// again all the same.
-    fn removed(&mut self, copy: &Path, content: u64) -> std::io::Result<()> {
+    /// What the system refused; [`Removal::There`] for one said already,
+    /// which is tried again all the same.
+    fn removed(&mut self, copy: &Path, content: u64) -> std::io::Result<Removal> {
         let removed = self.delete_ours(copy, content);
         // One of other content there before is another copy.
         let same = |left: &Unremoved| left.copy == copy && left.content == content;
@@ -192,7 +201,7 @@ impl Desktop {
             self.unremoved.retain(|left| !same(left));
         } else if self.unremoved.iter().any(same) {
             self.release();
-            return Ok(());
+            return Ok(Removal::There);
         } else {
             self.unremoved.push(Unremoved {
                 copy: copy.to_owned(),
@@ -393,6 +402,13 @@ impl Desktop {
     fn restore_found(&mut self) -> EditResult {
         // Asked again now, as the question may have been open for long.
         let copy = self.found.as_ref().and_then(|_| self.found_copy());
+        // The lock taken before it was offered, and never lost: no window can
+        // have taken or discarded the copy. One that is gone was deleted by
+        // hand or by another program, and what was read of it is the last.
+        let held_since = copy.as_deref().is_some_and(|copy| {
+            let mut locks = self.locks.iter();
+            locks.any(|lock| lock.is_of(copy) && lock.holds())
+        });
         let whose = copy.as_deref().map(|copy| self.hold(copy));
         // Read again, under the lock where there is one: another window may
         // have taken it, written over it or discarded it, this one's lock being
@@ -403,7 +419,7 @@ impl Desktop {
             Some(recovery::Reading::Read(Capped::Bytes(now))) => {
                 (Some(now) != self.found).then_some(RECOVER_CHANGED)
             }
-            Some(recovery::Reading::Gone) => Some(NOTHING_FOUND),
+            Some(recovery::Reading::Gone) => (!held_since).then_some(NOTHING_FOUND),
             Some(recovery::Reading::NotRead) | None => None,
             Some(_) => Some(RECOVER_CHANGED),
         };
@@ -430,7 +446,7 @@ impl Desktop {
             // The copy holds what the file holds: nothing to keep it for.
             // One that could not be deleted is said by the next keep.
             let copy = self.found_copy();
-            if self.discard_recovery().is_err() {
+            if self.discard().is_err() {
                 self.unremoved_unsaid = copy.as_deref().map(name_of);
             }
         } else if !matches!(result, EditResult::Refused { .. }) {
@@ -471,29 +487,30 @@ impl Desktop {
     ///
     /// What the system refused: the copy is there still, and may be offered
     /// again in a later run (#1783). It is answered all the same, and each
-    /// keep tries to delete it again (#1795).
+    /// keep tries to delete it again (#1795). `ResourceBusy` where another
+    /// window took it or wrote over it since: what is there stays (#1828).
     pub fn discard_recovery(&mut self) -> std::io::Result<()> {
+        match self.discard()? {
+            Removal::Gone => Ok(()),
+            Removal::Anothers | Removal::There => Err(std::io::ErrorKind::ResourceBusy.into()),
+        }
+    }
+
+    /// [`Desktop::discard_recovery`], and what it came to.
+    fn discard(&mut self) -> std::io::Result<Removal> {
         match self.unread.take() {
             Some((copy, Some(content))) => return self.removed(&copy, content),
             // Known by its name alone, which is new for each set aside.
-            Some((copy, None)) => return recovery::remove_copy(&copy),
+            Some((copy, None)) => return recovery::remove_copy(&copy).map(|()| Removal::Gone),
             None => {}
         }
         let copy = self.found_copy();
-        let theirs = self.found.is_some()
-            && copy
-                .as_deref()
-                .is_some_and(|copy| self.hold(copy) == Whose::Theirs);
         let content = self.found.take().map(|bytes| digest(&bytes));
         self.found_at = None;
         self.found_said = None;
-        if theirs {
-            // Another window took it since: it stays, which is said.
-            return Err(std::io::ErrorKind::ResourceBusy.into());
-        }
         match (copy, content) {
             (Some(copy), Some(content)) => self.removed(&copy, content),
-            _ => Ok(()),
+            _ => Ok(Removal::Gone),
         }
     }
 
@@ -720,7 +737,10 @@ impl Desktop {
                 )
             {
                 let lock = self.locks.iter().find(|lock| lock.is_of(&copy));
+                #[cfg(not(test))]
                 let mut within = KEEP_WAITS;
+                #[cfg(test)]
+                let mut within = crate::saving::between::keep_waits();
                 af_files::write_whole_again(&copy, bytes, &mut within, || {
                     #[cfg(test)]
                     crate::saving::between::before_a_try(&copy);

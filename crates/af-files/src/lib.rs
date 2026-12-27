@@ -98,20 +98,37 @@ fn replace_again(
     mut look: impl FnMut() -> There,
     mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
-    let Err(mut refused) = rename(temporary, path) else {
+    // One deadline for all of it, the refused tries' own time counted.
+    let until = Instant::now() + *within;
+    let left = || until.saturating_duration_since(Instant::now());
+    let Err(refused) = rename(temporary, path) else {
         return Ok(());
     };
-    let since = Instant::now();
-    let most = *within;
+    let done = again_until(temporary, path, left, refused, &mut look, &mut rename);
+    *within = left();
+    done
+}
+
+/// The further tries of [`replace_again`], after `refused`, while any time is
+/// `left`.
+fn again_until(
+    temporary: &Path,
+    path: &Path,
+    left: impl Fn() -> Duration,
+    mut refused: std::io::Error,
+    look: &mut impl FnMut() -> There,
+    rename: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let mut pause = PAUSES.0;
-    while may_pass(&refused) && !within.is_zero() {
-        std::thread::sleep(pause.min(*within));
+    while may_pass(&refused) && !left().is_zero() {
+        std::thread::sleep(pause.min(left()));
         pause = (pause * 2).min(PAUSES.1);
         let there = look();
-        *within = most.saturating_sub(since.elapsed());
         let named = match there {
-            There::NotKnown => continue,
             There::Changed => return Err(std::io::ErrorKind::AlreadyExists.into()),
+            There::NotKnown => continue,
+            // The look itself may have taken long.
+            _ if left().is_zero() => break,
             There::Gone => name_new(temporary, path),
             // No other try takes the place of a folder or a read-only file.
             There::AsBefore if !replaceable(path) => break,
@@ -822,7 +839,11 @@ mod tests {
     fn a_replacement_refused_to_the_end_or_for_good_is_refused() {
         let (done, tries, looks, folder) = tried_again("to-the-end", 150, &[5; 99], &[]);
         assert_eq!(done.err().and_then(|error| error.raw_os_error()), Some(5));
-        assert!((3..=6).contains(&tries) && looks == tries - 1, "{tries}");
+        // The time is over at the last look, with no try after it, or before.
+        assert!(
+            (3..=6).contains(&tries) && (looks == tries || looks + 1 == tries),
+            "{tries}"
+        );
         assert_eq!(names(&folder), ["case.sacm", "temporary"]);
         // Not a refusal that passes: 112 is a full disk.
         let (done, tries, looks, folder) = tried_again("to-the-end", 2000, &[112], &[]);
@@ -863,6 +884,53 @@ mod tests {
             .permissions();
         permissions.set_readonly(read_only);
         assert!(std::fs::set_permissions(path, permissions).is_ok());
+    }
+
+    /// One deadline (#1828): a look that takes the rest of the time is
+    /// followed by no other try, and the time of each try counts for what
+    /// comes after, a report's say.
+    #[cfg(windows)]
+    #[test]
+    fn a_replacement_is_not_tried_past_its_time_and_its_tries_count() {
+        use std::time::Duration;
+        let folder = scratch("deadline");
+        let (file, temporary) = (folder.join("case.sacm"), folder.join("temporary"));
+        assert!(std::fs::write(&file, b"before").is_ok());
+        assert!(std::fs::write(&temporary, b"ours").is_ok());
+        let refused = || Err(std::io::Error::from_raw_os_error(5));
+        let mut tries = 0;
+        let mut left = Duration::from_millis(100);
+        let done = replace_again(
+            &temporary,
+            &file,
+            &mut left,
+            || {
+                std::thread::sleep(Duration::from_millis(120));
+                There::AsBefore
+            },
+            |_, _| {
+                tries += 1;
+                refused()
+            },
+        );
+        assert!(done.is_err() && tries == 1 && left.is_zero(), "{tries}");
+        // Each try, refused and made, takes 300 ms.
+        let mut tries = 0;
+        let mut left = Duration::from_secs(20);
+        let done = replace_again(
+            &temporary,
+            &file,
+            &mut left,
+            || There::AsBefore,
+            |_, _| {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(300));
+                if tries == 1 { refused() } else { Ok(()) }
+            },
+        );
+        assert!(done.is_ok());
+        assert!(left <= Duration::from_millis(19_400), "{left:?}");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[cfg(windows)]

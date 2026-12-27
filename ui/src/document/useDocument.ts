@@ -1836,10 +1836,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const changed = modified || history.reviewModified;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let over = false;
+    // One not written is asked for again by itself, an answer or none (#1767).
+    const again = () => {
+      keepsFailed.current += 1;
+      timer = setTimeout(keep, Math.min(RECOVERY_DELAY * 2 ** (keepsFailed.current - 1), RECOVERY_LATEST));
+    };
     const keep = () => {
       core.recovery.keep(name, revision).then(
         (kept) => {
-          if (!over) keepsFailed.current = 0;
+          if (!over) {
+            if (kept.result === 'refused' && kept.code === RECOVER_NOT_WRITTEN) again();
+            else keepsFailed.current = 0;
+          }
           const said = keepSaid(kept, notKeptSaid.current, request === latest.current);
           if (said === null) return;
           if (said.kind === 'recoveryNotKept') notKeptSaid.current = true;
@@ -1847,12 +1855,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         },
         () => {
           if (over) return;
-          keepsFailed.current += 1;
+          again();
           if (keepsFailed.current > 1 && changed && !notKeptSaid.current && request === latest.current) {
             notKeptSaid.current = true;
             setState({ kind: 'recoveryNotKept', code: RECOVER_NOT_WRITTEN });
           }
-          timer = setTimeout(keep, Math.min(RECOVERY_DELAY * 2 ** (keepsFailed.current - 1), RECOVERY_LATEST));
         },
       );
     };

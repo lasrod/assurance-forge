@@ -207,6 +207,35 @@ fn a_keep_refused_for_a_moment_is_made_and_a_copy_changed_meanwhile_left() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// With the time the application ships with, and not that of the other tests:
+/// held to the end, as a keep made within it could meet a scanner here.
+#[test]
+fn a_keep_refused_for_as_long_as_the_application_waits_is_said() {
+    let (directory, file) = scratch("moment-shipped");
+    let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    change(&mut desktop);
+    let before = std::fs::read(&copy).ok();
+    crate::saving::between::keep_as_shipped();
+    let holds = held(&copy);
+    let looks = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&looks);
+    between_tries(move |_| seen.set(seen.get() + 1));
+    assert_eq!(
+        keep(&mut desktop),
+        KeepResult::Refused {
+            code: "AF-RECOVER-004".to_owned()
+        }
+    );
+    // 0.3 s hold the pauses of 20, 40, 80 and 160 ms, and 2 s hold more.
+    assert!((1..=4).contains(&looks.get()), "{}", looks.get());
+    drop(holds);
+    assert_eq!(std::fs::read(&copy).ok(), before);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// The case is the save's until it is answered: no other save, keep or close
 /// writes or removes anything between two tries, as each takes the lock.
 #[test]

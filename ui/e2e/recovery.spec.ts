@@ -460,17 +460,38 @@ test('a double click on Discard deletes the one copy shown, and not the next (#1
       }),
     SAMPLE,
   );
-  for (const between of [60, 200, 350]) {
+  // `held`: how long the second press is held; past the 0.7 s in which no other is taken, it began too early still.
+  for (const [between, held] of [[60, 0], [200, 0], [350, 0], [200, 900]] as const) {
     const there = await setAside(again);
     await setAside(again, { clear: true, copy: { name: SAMPLE, copy: damaged }, ...(there.length === 0 && { aside: { name: SAMPLE, copy: work } }) });
     await opened(again);
-    const discard = (await again.getByTestId('unread-copy-discard').boundingBox())!;
-    await again.mouse.move(discard.x + discard.width / 2, discard.y + discard.height / 2);
-    await again.mouse.down();
-    await again.mouse.up();
-    await again.waitForTimeout(between);
-    await again.mouse.down();
-    await again.mouse.up();
+    await expect(again.getByTestId('unread-copy-discard')).toBeVisible();
+    // Both presses from inside the page, so that a busy machine does not
+    // stretch the pause between them, at one place, as a hand leaves it.
+    const second = await again.evaluate(
+      async ({ between, held }) => {
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const place = document.querySelector('[data-testid="unread-copy-discard"]')!.getBoundingClientRect();
+        const at = { clientX: place.x + place.width / 2, clientY: place.y + place.height / 2, bubbles: true, cancelable: true, detail: 1 };
+        const press = async (held: number) => {
+          const on = document.elementFromPoint(at.clientX, at.clientY)?.closest('button');
+          if (!on) return null;
+          on.dispatchEvent(new PointerEvent('pointerdown', { ...at, detail: 0 }));
+          // What the browser does by itself with a press of the user's.
+          if (on.dispatchEvent(new MouseEvent('mousedown', at))) on.focus();
+          if (held > 0) await wait(held);
+          on.dispatchEvent(new MouseEvent('mouseup', at));
+          if (on.isConnected) on.dispatchEvent(new MouseEvent('click', at));
+          return on.dataset.testid;
+        };
+        await press(0);
+        await wait(between);
+        return press(held);
+      },
+      { between, held },
+    );
+    // Held, it is on the next question for certain; else that may not be there yet.
+    if (held > 0) expect(second).toBe('recovery-discard');
     await expect(again.getByTestId('recovery-intro')).toBeVisible();
     await again.waitForTimeout(300);
     await expect(again.getByTestId('recovery-intro')).toBeVisible();

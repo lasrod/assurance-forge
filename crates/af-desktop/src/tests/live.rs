@@ -457,6 +457,60 @@ fn issue_1828_a_copy_changed_since_it_was_offered_is_not_restored() {
     }
 }
 
+/// A copy deleted by hand, or by a program that tidies up, while the question
+/// is open is restored from what was read: with the lock held since, it is no
+/// other window's doing, and the last holder of the work is this one.
+#[test]
+fn issue_1828_a_copy_deleted_while_the_question_is_open_is_restored() {
+    let (directory, file) = scratch("live-tidied");
+    let folder = directory.join("case.sacm.xmi.af");
+    crate::tests::copies::crash_after_a_change(&file);
+    let mut desktop = opened(&file);
+    assert!(desktop.recovery_found().is_some());
+    let before = held(&mut desktop);
+    assert!(std::fs::remove_file(folder.join("recovery.json")).is_ok());
+    assert!(matches!(
+        desktop.restore_recovery(),
+        EditResult::Applied { .. }
+    ));
+    assert_ne!(held(&mut desktop), before);
+    // It is kept again, as the file's own.
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    assert!(folder.join("recovery.json").exists());
+    assert_eq!(all_in(&folder).len(), 1);
+    desktop.close();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Discard of a copy written over since it was shown leaves it, and says so;
+/// one that is gone is discarded.
+#[test]
+fn issue_1828_a_copy_changed_since_it_was_shown_is_not_said_to_be_discarded() {
+    let (directory, file) = scratch("live-discard-changed");
+    let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+    for gone in [false, true] {
+        crate::tests::copies::crash_after_a_change(&file);
+        let mut desktop = opened(&file);
+        assert!(desktop.recovery_found().is_some());
+        if gone {
+            assert!(std::fs::remove_file(&copy).is_ok());
+            assert!(desktop.discard_recovery().is_ok());
+        } else {
+            assert!(std::fs::write(&copy, b"another's").is_ok());
+            assert!(desktop.discard_recovery().is_err());
+            assert_eq!(
+                std::fs::read(&copy).ok().as_deref(),
+                Some(&b"another's"[..])
+            );
+            assert!(std::fs::remove_file(&copy).is_ok());
+        }
+        // It was answered: no keep says that it could not be removed.
+        assert!(!matches!(keep(&mut desktop), KeepResult::NotRemoved { .. }));
+        desktop.close();
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// Discard of a copy another window has taken since leaves it, and says so.
 #[test]
 fn issue_1828_a_copy_taken_by_another_is_not_discarded() {
@@ -578,8 +632,12 @@ fn another_process(file: &Path) -> Child {
 }
 
 #[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release build reads no variable of the tests (TM3), so the process started would start another"
+)]
 fn issue_1828_a_window_of_another_process_keeps_its_copy_until_it_ends() {
-    if let Some(file) = std::env::var_os(WINDOW) {
+    if let Some(file) = af_link::test_variable(WINDOW) {
         return be_the_other_window(Path::new(&file));
     }
     let (directory, file) = scratch("live-process");

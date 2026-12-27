@@ -1231,11 +1231,25 @@ fn made_since(error: &std::io::Error) -> bool {
 /// What a test does as another program would, between two tries of a save.
 #[cfg(test)]
 pub(crate) mod between {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::path::Path;
+    use std::time::Duration;
 
     type Between = Box<dyn FnMut(&Path)>;
     thread_local!(static BETWEEN: RefCell<Option<Between>> = const { RefCell::new(None) });
+    // A test keeps once and has no page to ask again, so it waits as long as
+    // a scanner was seen to hold a file, and does not fail by one here.
+    thread_local!(static KEEPS: Cell<Duration> = const { Cell::new(Duration::from_secs(2)) });
+
+    /// The longest this thread's keeps try again.
+    pub(crate) fn keep_waits() -> Duration {
+        KEEPS.get()
+    }
+
+    /// This thread's keeps try again for as long as those of the application.
+    pub(crate) fn keep_as_shipped() {
+        KEEPS.set(crate::copies::KEEP_WAITS);
+    }
 
     /// `does` is called before each further try of this thread's saves and
     /// keeps, with the file to be written.
