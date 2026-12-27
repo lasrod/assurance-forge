@@ -603,6 +603,7 @@ function Choice({
       <div className="af-use-pattern-count-row">
         <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-chosen-${choice.goal}`}>
           {t('usePatternChosenCount', { count })}
+          {chosen.length > count && ` · ${t('usePatternChosenLeftOut', { count: chosen.length - count })}`}
           {choice.label && (
             <>
               {' · '}

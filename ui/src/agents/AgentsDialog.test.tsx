@@ -298,6 +298,13 @@ describe('Always for this client, withdrawn in the dialog (#1280)', () => {
     ]);
   });
 
+  it('says of one always allowed that may not read only that, and never that it may not file (#1815)', () => {
+    withdrawing(agentsWith([{ ...filing('claude-code', false), reads: false }, { ...filing('codex', false), reads: false }], ['claude-code']));
+    expect(of('claude-code').textContent).toBe('claude-code may not read the case');
+    expect(listed()).toEqual(['claude-code']);
+    expect(of('codex').textContent).toBe('codex may not read the case · may not file');
+  });
+
   it('is not shown while no client is always allowed', () => {
     withdrawing(agentsWith([filing('claude-code', true)], []));
     expect(document.querySelector('[data-testid="agents-always"]')).toBeNull();
