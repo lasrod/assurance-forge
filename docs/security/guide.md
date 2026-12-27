@@ -189,7 +189,7 @@ it is kept: your account, your folders, your browser profile.
 | The review report | `<case>.review.json` beside the case, or where you save it. It names the reviewers and the agents' clients | You remove it |
 | The recovery copy: the case and its review while changes are not saved | `<case file name>.af/recovery.json` beside the case | You save, undo to the saved state, or close and choose not to keep the changes. The folder goes with it when it is empty |
 | An unsaved copy another session left, set aside | `<case file name>.af/recovery.earlier-<time>.json` | You restore or discard it: the application offers it when the file is next opened |
-| A copy that could not be read, set aside | `<case file name>.af/recovery.unreadable-<time>.json` | You remove it. The application never deletes it |
+| A copy that could not be read, set aside | `<case file name>.af/recovery.unreadable-<time>.json` | Discard, when the application asks as it finds it; otherwise you remove it |
 
 A case that has never been saved to a file has no recovery copy.
 
