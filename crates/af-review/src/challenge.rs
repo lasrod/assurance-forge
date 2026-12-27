@@ -588,6 +588,16 @@ impl Review {
             named.extend(ids.map(|id| stood_in_for(id).to_owned()));
         }
         named.extend(self.told_of().map(|id| stood_in_for(id).to_owned()));
+        for proposal in &self.proposals {
+            if proposal.status == ProposalStatus::Open {
+                for made in proposal.steps.iter().flat_map(|step| &step.created) {
+                    named.remove(made);
+                }
+            }
+        }
+        // After: one an outdated proposal makes too is the user's report or
+        // the counter goal of a challenge recorded (#1817), and that proposal
+        // gives another when it is made again.
         let counter_goals = self
             .findings
             .iter()
@@ -603,15 +613,6 @@ impl Review {
             .flat_map(Outcome::counter_goals)
             .map(str::to_owned);
         named.extend(counter_goals);
-        for proposal in &self.proposals {
-            if proposal.status == ProposalStatus::Open {
-                for made in proposal.steps.iter().flat_map(|step| &step.created) {
-                    named.remove(made);
-                }
-            }
-        }
-        // After: one an outdated proposal makes too is the user's report, and
-        // that proposal gives another when it is made again.
         let decided = self.decisions.iter().map(|decision| &decision.report);
         let suggested = self.suggestions.iter().map(|each| &each.report);
         let reports = decided.chain(suggested);
@@ -682,6 +683,9 @@ impl Review {
     /// longer. Not while a proposal is open, whose case is not the one
     /// shown.
     ///
+    /// One found to be another stays so once the history lets go of the
+    /// change that made it, while it is in `view` (#1817).
+    ///
     /// Which of the counter goals recorded stand in `view` is kept too, for
     /// [`Review::recordable`] (#1753).
     pub fn retake(&mut self, view: &View, base: u32, origin: impl Fn(&str) -> Origin) -> bool {
@@ -697,7 +701,11 @@ impl Review {
                 .get(&(finding.to_owned(), counter_goal.to_owned()))
                 .map(|(revision, _)| revision);
             match origin(counter_goal) {
-                Origin::Base => recorded.is_some_and(|revision| *revision > base),
+                Origin::Base => {
+                    let pair = (finding.to_owned(), counter_goal.to_owned());
+                    recorded.is_some_and(|revision| *revision > base)
+                        || self.impostors.contains(&pair)
+                }
                 Origin::Made { revision, restored } => {
                     recorded.map_or(!restored, |recorded| *recorded != revision)
                 }
@@ -738,7 +746,28 @@ impl Review {
                 take.push(index);
             }
         }
+        let statuses = (self.findings.iter())
+            .map(|finding| (&finding.id, &finding.status))
+            .chain(self.taken.iter().map(|(id, (status, _))| (id, status)));
+        let impostors = statuses
+            .filter_map(|(id, status)| match status {
+                Status::Resolved {
+                    outcome: Some(outcome),
+                    ..
+                } => Some((id, outcome)),
+                _ => None,
+            })
+            .flat_map(|(id, outcome)| {
+                outcome
+                    .counter_goals()
+                    .map(|counter_goal| (id.clone(), counter_goal.to_owned()))
+            })
+            // Whatever the finding says now, as for `standing`.
+            .chain(self.recordings.keys().cloned())
+            .filter(|(id, counter_goal)| impostor(id, counter_goal))
+            .collect();
         self.standing = standing;
+        self.impostors = impostors;
         let changed = take.len() + give_back.iter().filter(|(_, still)| *still).count() > 0;
         for (index, still) in give_back {
             let finding = &mut self.findings[index];

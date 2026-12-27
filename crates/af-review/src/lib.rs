@@ -565,6 +565,11 @@ pub struct Review {
     /// Undo or Redo brought back stands there still (#1753). Not kept.
     #[serde(skip)]
     standing: Vec<(String, String)>,
+    /// Each finding and counter goal it names whose id another node of the
+    /// case has, as [`Review::retake`] last found it: known still once the
+    /// history lets go of what made that node (#1817). Not kept.
+    #[serde(skip)]
+    impostors: std::collections::BTreeSet<(String, String)>,
     /// The findings a node not their counter goal took recorded from
     /// ([`Review::retake`]), with the status and agent's word they had.
     /// Not kept.
@@ -828,6 +833,7 @@ impl Review {
         self.last = kept.last.max(highest).max(self.last).min(ID_MAX);
         self.findings = kept.findings;
         self.taken.clear();
+        self.impostors.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
         self.challenged = kept.challenged;

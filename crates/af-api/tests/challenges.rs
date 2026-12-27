@@ -1414,3 +1414,71 @@ fn issue_1753_a_counter_goal_brought_back_is_its_challenges_still() {
         }
     }
 }
+
+fn applied(result: &EditResult) {
+    assert!(matches!(result, EditResult::Applied { .. }), "{result:?}");
+}
+
+/// A proposal of a statement for G2 and a new Goal, outdated since the user
+/// changed G2: it holds the id its Goal was given, which the case gives
+/// again.
+fn outdated_with_a_goal(core: &mut Core) -> String {
+    assert!(matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Shown { .. }
+    ));
+    applied(&core.set_text("G2", TextField::Statement, "Proposed."));
+    let own = made(&core.add(Some("G3"), ElementKind::Goal, core.revision()));
+    let _ = core.close_proposal(AT);
+    applied(&core.set_text("G2", TextField::Statement, "The user's."));
+    own
+}
+
+#[test]
+fn issue_1817_an_undone_counter_goals_id_is_kept_though_an_outdated_proposal_makes_it() {
+    let mut core = opened();
+    let own = outdated_with_a_goal(&mut core);
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    assert_eq!(counter_goal, own, "setup");
+    applied(&core.undo());
+    let added = made(&core.add(Some("G3"), ElementKind::Goal, core.revision()));
+    assert_ne!(added, counter_goal);
+    assert_eq!(recorded_as(&core, &id), Some(counter_goal));
+    assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+}
+
+#[test]
+fn issue_1817_a_goal_with_the_counter_goals_id_never_becomes_it_as_the_history_lets_go() {
+    // Recorded in another opening, and its report opened here, where a
+    // Strategy's placeholder has the counter goal's id: its first Goal takes
+    // it, reserved or not (W3).
+    let mut other = opened();
+    let (id, counter_goal, _) = recorded_on_g2(&mut other, "A hazard may be missing.", false);
+    let ReviewWrite::Written { json, .. } = other.write_review("prechecks.sacm.xmi", AT) else {
+        panic!("setup: not written");
+    };
+    let mut core = opened();
+    let strategy = made(&core.add(Some("G3"), ElementKind::Strategy, core.revision()));
+    let opened = core.open_review(json.as_bytes(), AT);
+    assert!(
+        !matches!(opened, ReviewOpened::Refused { .. }),
+        "{opened:?}"
+    );
+    assert_eq!(finding(&core, &id).recorded_gone, Some(true), "setup");
+    let EditResult::Applied { element, .. } =
+        core.add(Some(&strategy), ElementKind::Goal, core.revision())
+    else {
+        panic!("setup: not added");
+    };
+    assert_eq!(element.as_ref(), Some(&counter_goal), "setup");
+    assert_eq!(finding(&core, &id).status, FindingStatus::Open);
+    // Undo no longer reaches what made that Goal.
+    for number in 0..=af_session::HISTORY {
+        applied(&core.set_text("G1", TextField::Statement, &format!("Edit {number}.")));
+        assert_eq!(finding(&core, &id).status, FindingStatus::Open, "{number}");
+    }
+    // Once it is gone the record is as it was: its counter goal is gone.
+    applied(&core.remove(&counter_goal, core.revision()));
+    assert_eq!(recorded_as(&core, &id), Some(counter_goal));
+    assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+}
