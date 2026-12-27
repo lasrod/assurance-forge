@@ -100,7 +100,7 @@ export function ContractTableView({
     () => [
       { id: 'element', header: t('contractElement'), cell: (row) => <ElementCell element={row.element} />, share: 2, minWidth: '10rem', rowHeader: true },
       { id: 'kind', header: t('contractKind'), cell: (row) => kindName(row.element.kind, t), share: 1 },
-      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.module.identifier, share: 1 },
+      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.declared.identifier, share: 1 },
       { id: 'for', header: t('contractFor'), cell: (row) => row.of.map((goal) => goal.identifier).join(t('listSeparator')), share: 1, className: 'datum-mono' },
     ],
     [t],
@@ -108,7 +108,7 @@ export function ContractTableView({
   const references = useMemo<TableColumn<ContractTableReference>[]>(
     () => [
       { id: 'element', header: t('contractReferenced'), cell: (row) => <ElementCell element={row.element} />, share: 2, minWidth: '10rem', rowHeader: true },
-      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.module.identifier, share: 1 },
+      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.declared.identifier, share: 1 },
       { id: 'from', header: t('contractReferencedFrom'), cell: (row) => row.referencedFrom.identifier, share: 1 },
       {
         id: 'resolved',

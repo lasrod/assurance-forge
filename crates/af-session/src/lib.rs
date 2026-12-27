@@ -363,6 +363,19 @@ impl Session {
                     .any(|element| gsn_view::holds_place(after, element.id().as_str()))
             })
         };
+        // The mark of the goal of an ACP's own module (#1827) is left out: no
+        // command names it, and a record made before it gives one id fewer.
+        let mark = |id: &str| {
+            matches!(
+                command,
+                Command::AddAcp {
+                    kind: commands::AcpKind::Argument,
+                    ..
+                }
+            ) && after.get(id).is_some_and(|tag| {
+                tag.key().and_then(|key| key.values().first()?.content()) == Some(gsn_view::ACP_KEY)
+            })
+        };
         let given = gsn_view::places_held(&before)
             .into_iter()
             .filter(|id| after.get(id).is_some() && !held(id))
@@ -377,7 +390,9 @@ impl Session {
                 created
                     .iter()
                     .filter(|id| {
-                        !held(id) && af_terms::scope::pattern_package_id(after, id).is_none()
+                        !held(id)
+ && !mark(id)
+ && af_terms::scope::pattern_package_id(after, id).is_none()
                     })
                     .cloned(),
             )

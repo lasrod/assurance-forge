@@ -351,6 +351,8 @@ fn a_goal_two_participants_publish_is_the_one_s_it_is_cited_through() {
         let table = table(&made, &contract);
         assert_eq!(table.matched[0].required.element, "BG1");
         assert_eq!(table.matched[0].required.module.id, chosen);
+        // Braking declares it, whichever it is cited through.
+        assert_eq!(table.matched[0].required.declared.id, "pkg_braking");
     }
 }
 
@@ -485,4 +487,24 @@ fn an_away_solution_whose_module_is_not_known_leaves_the_goal_not_addressed() {
         matched(&table),
         vec![("[A]a_G2".to_owned(), None), ("[A]a_G3".to_owned(), None)]
     );
+}
+
+#[test]
+fn a_goal_that_supports_one_whose_module_is_not_known_is_in_the_table() {
+    // Codex 8: `top` cites what this file does not hold, so it has no row;
+    // `lower`, which supports it and is supported by nothing, has one.
+    let document = read(NESTED_PARTICIPANT.as_bytes(), Mode::Tolerant);
+    let mut whole = view(&document, "en");
+    let top = whole
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == "top")
+        .expect("drawn");
+    let away = top.away.as_mut().expect("an away goal");
+    away.package = "other.sacm.xmi#pkg_a".to_owned();
+    away.cites = "other.sacm.xmi#a_G1".to_owned();
+    let table = contract_table(&document, &whole, "contract").expect("a contract table");
+    assert_eq!(table.matched.len(), 1);
+    assert_eq!(table.matched[0].required.away, "lower");
+    assert_eq!(table.matched[0].addressed, None);
 }

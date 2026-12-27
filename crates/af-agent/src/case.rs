@@ -216,7 +216,8 @@ pub struct TableElement {
     /// The element's GSN kind, such as `goal` or `solution`, as the away
     /// element draws it.
     pub kind: String,
-    /// The module that declares it.
+    /// The participant module it is cited through, or else the one that
+    /// holds it.
     pub module: Names,
 }
 

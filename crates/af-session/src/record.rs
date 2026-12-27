@@ -30,7 +30,9 @@ pub struct ChangeRecord {
     /// does not draw (R16), and its tag; and first, a placeholder that became
     /// a node (W3). So an Add Strategy gives its placeholder to the Add Goal
     /// that takes it, and a Goal added under a Strategy gives its Claim
-    /// either way (issue #669). A use of a pattern gives none of what the
+    /// either way (issue #669). An ACP argued in a module of its own does not
+    /// give the mark of its goal (#1827), which a record made before that
+    /// mark has none of. A use of a pattern gives none of what the
     /// copy holds, and last the copy, the pattern package it made or took
     /// (TP14; #881).
     pub given: Vec<String>,

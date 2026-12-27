@@ -291,7 +291,7 @@ test('a move that leaves away elements citing what is not public names them and 
   await options(page).filter({ hasText: 'Braking' }).click();
   await confirm(page).click();
   // Beside the button, by its sentence; the focus starts on what keeps things as they are.
-  const asked = page.getByRole('dialog', { name: /^After the move, these away elements cite what is not public: \S+ \(Vehicle\)\.$/ });
+  const asked = page.getByRole('dialog', { name: /^Braking would not publish what these cite: \S+ \(Vehicle\)\.$/ });
   await expect(asked).toBeVisible();
   await expect(asked.getByRole('button', { name: 'Do not move' })).toBeFocused();
   await page.keyboard.press('Enter');

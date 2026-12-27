@@ -58,10 +58,16 @@ describe('Move to Module… (W105, #1359)', () => {
   });
 
   it('asks first, naming the away elements the move leaves citing what is not public (#1771)', () => {
-    expect(moveQuestion(module('q'), en)).toBeNull();
-    const asked = { ...module('q'), unpublished: [{ id: 'a2', kind: 'goal' as const, identifier: 'BG2', module: 'Vehicle' }] };
-    expect(moveQuestion(asked, en)).toBe('After the move, these away elements cite what is not public: BG2 (Vehicle).');
-    expect(moveQuestion(asked, ja)).toBe('移動すると、次の外部要素は公開されていない要素を引用することになります: BG2 (Vehicle)。');
+    expect(moveQuestion(module('q'), ['G2'], en)).toBeNull();
+    const citer = (id: string, identifier: string) => ({ id, kind: 'goal' as const, identifier, module: 'Vehicle' });
+    // One that stays cites what moved; one that moves cites what stayed.
+    const stays = { ...module('q'), unpublished: [citer('a2', 'BG2')] };
+    expect(moveQuestion(stays, ['G2'], en)).toBe('Q would not publish what these cite: BG2 (Vehicle).');
+    expect(moveQuestion(stays, ['G2'], ja)).toBe('移動先の Q は、次の外部要素が引用する要素を公開していません: BG2 (Vehicle)。');
+    expect(moveQuestion(stays, ['G2', 'a2'], en)).toBe('From Q, these would cite what is not public: BG2 (Vehicle).');
+    expect(moveQuestion(stays, ['G2', 'a2'], ja)).toBe('移動先の Q では、次の外部要素が引用する要素は公開されていません: BG2 (Vehicle)。');
+    const both = { ...module('q'), unpublished: [citer('a2', 'BG2'), citer('a3', 'BG3')] };
+    expect(moveQuestion(both, ['a3'], en)).toBe('Q would not publish what these cite: BG2 (Vehicle). From Q, these would cite what is not public: BG3 (Vehicle).');
   });
 
   it('gives the menu item a menu’s few words: checking, not checked, or why the node cannot move', () => {
