@@ -379,11 +379,10 @@ pub enum FoundRecovery {
 pub enum KeepResult {
     /// The copy is written.
     Kept,
-    /// The copy is written, after the copy an earlier session left beside
-    /// the file, that file's own unsaved work, was set aside whole as
-    /// `recovery.earlier-<time>.json` (#1062), which the status says
-    /// (#1088). In the browser, after the copy it could not read when the
-    /// file was opened was read and set aside in its storage (#1747).
+    /// The copy is written, aside from another copy of the file: a window
+    /// open on it too, or an earlier session, has unsaved work there, which
+    /// is left as it is (#1062, #1828), which the status says, once while
+    /// the file is open (#1088).
     SetAside,
     /// There are no changes that are not saved: the copy is removed, or there
     /// was none.
@@ -397,8 +396,6 @@ pub enum KeepResult {
     /// for, or a copy found on open is still to be decided (R5).
     Skipped,
     /// No copy could be written (`AF-RECOVER-004`, R8), or the core made
-    /// none; or the copy found on open could not be read and is still held
-    /// open (`AF-RECOVER-009`, I5), so this session's copy is not written
-    /// over it until it can be set aside whole.
+    /// none.
     Refused { code: String },
 }

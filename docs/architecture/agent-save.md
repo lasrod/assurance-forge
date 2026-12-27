@@ -61,12 +61,24 @@ are only in the recovery copy is an unsaved review.
   holds (R5), and in the desktop Save asks where (R6). Nor is the copy beside
   the file before removed by a Save As… until one beside the new file is
   written or the review is saved or answered. No copy of unsaved work is
-  removed before another durable place holds that work, and a copy that is another
-  file's own (a file saved over by Save As…) is never removed by this
-  case's saves or close (#1062 is about the page's keep writing over it).
-  The desktop deletes a copy only while it holds what this session last
-  wrote or restored there, or showed and the user discarded: another session
-  may have written there since. One it cannot delete is said (#1795): a
+  removed before another durable place holds that work.
+  **Each window keeps a copy of its own** (#1828, decided by the maintainer
+  on 27 December 2026, for the desktop's windows and the browser's tabs
+  alike): one that is another window's, an earlier session's, or the file's
+  that Save As… wrote over (#1062) is neither written over, renamed nor
+  removed by a keep, a save, an undo or a close of this one. Where such a
+  copy has the file's own name, `recovery.json`, this window's is kept beside
+  it as `recovery.earlier-<time>.json`, a new file for certain, and written
+  over from then on (in the browser: under a key of its own in the store of
+  those set aside). What two windows leave as they crash is thus offered,
+  each, when the file is next opened (I5). A window writes over and deletes a
+  copy only while it holds what this window last wrote or restored there, or
+  showed and the user discarded; one of its own it cannot read just then it
+  leaves, keeps the next beside it, and deletes it once it can. The look and
+  the write are two steps on the desktop, one in the browser. A window opened
+  while another is at work is offered that one's copy too, as a crash's is not
+  told from it: a Discard there removes it until that window's next change.
+  A copy it cannot delete is said (#1795): a
   Discard that fails in its answer, the others by the next keep, once, as
   `KeepResult::NotRemoved`; each keep tries again, and it is not offered
   again in the same run.
@@ -76,24 +88,23 @@ are only in the recovery copy is an unsaved review.
   saved is the core's when Save is asked, which the page's list may not
   have caught up with.
 - **I5.** A copy set aside is told and offered, never left unfound (#1088,
-  decided by the user on 12 December 2026: both). The keep that sets
-  another session's copy aside (I3, #1062) answers `KeepResult::SetAside`,
-  and the status line says "An unsaved copy from an earlier session was
-  set aside beside the file."; a keep that sets one aside and then cannot
-  write its own answers AF-RECOVER-004 as R8 says, and the next keep that
-  writes beside that file answers `SetAside` (a save's own keep passes it
-  on to the page's; a save to another file drops it, and the copy is
-  offered when its file is opened); the page says it even when another
+  decided by the user on 12 December 2026: both). The first keep made beside
+  another's copy (I3, #1828) answers `KeepResult::SetAside`, once while the
+  file is open, and the status line says "Another copy of unsaved changes is
+  kept beside this file. It is offered when the file is next opened." (a
+  save's own keep leaves it to the page's next; a save to another file drops
+  it, as the copy is offered when its file is opened); the page says it even
+  when another
   request has come since, as the shell says it once. Opening the file in the desktop asks the
   recovery question (R5) of the file's own `recovery.json` first, then of
   each `recovery.earlier-<time>.json` beside it, newest first by the time
   in its name, one at a time (`Desktop::recovery_next`, the page's
   `Recovery.next`, `ui/src/shell/recoveryOffers.ts`), the same question with its
-  intro saying "Unsaved changes from an earlier session, kept at
-  <time> and set aside." (the time the copy was written, from the copy).
+  intro saying "Unsaved changes from another session, kept at <time>." (the
+  time the copy was written, from the copy).
   Restore brings back the case and its review (FI12) as the file's own
-  copy's Restore does, and puts the copy back as `recovery.json`, the
-  session's from then on, written over by the next keep; Discard deletes
+  copy's Restore does, and the copy is the session's from then on where it
+  is, written over by the next keep; Discard deletes
   that copy alone, with no confirmation, as the file's own Discard does.
   While one is offered nothing is kept over it and a close leaves it, as
   R5 says, and asked for again (a page loaded again) the same one is
@@ -115,14 +126,9 @@ are only in the recovery copy is an unsaved review.
   keep, save, discard or close of that session writes over it or removes
   it, and nothing of it is restored. One the core cannot read that cannot be
   moved aside either, in a folder that is read-only say, is said and held in
-  the same way, never said to be set aside (#1748). Each keep while it is held reads it
-  again: still held, the keep is not made, and the status line says so
-  once, "Changes cannot be kept against a crash. An earlier copy of changes
-  to this file is held open by another program." (AF-RECOVER-009, as R8's
-  AF-RECOVER-004 is said); read, it is set aside whole as
-  `recovery.earlier-<time>.json`, as I3 sets another session's copy aside,
-  said as `SetAside` and offered at the next open, and the session's copy
-  is kept from then on, so the session is never left unprotected for good.
+  the same way, never said to be set aside (#1748). This session's copy is kept
+  beside it (I3), so the session is not left unprotected; until #1828 it was
+  not, which AF-RECOVER-009 said.
   A Save As… to another file lets go of it: it stays beside its own file
   for that file's next open, and the new file's copy is kept as any is. The
   copies belong to the file they are beside: after a Save As… to another
@@ -132,9 +138,7 @@ are only in the recovery copy is an unsaved review.
   that session**: restoring a second would replace the first, which would
   then be in Undo alone, so the others stay beside the file and are
   offered when it is opened again; a copy restored that holds what the
-  file holds is discarded, as R5's is, and the next is offered; a copy
-  restored that cannot be put back as `recovery.json` (one is there) stays
-  where it is, offered again at the next open. The browser keeps copies by
+  file holds is discarded, as R5's is, and the next is offered. The browser keeps copies by
   the file's name and saves only under the name the file opened as, so it
   never meets another file's copy. A copy it could not read when the file
   was opened it treats as the desktop does its own (#1747,
@@ -142,19 +146,18 @@ are only in the recovery copy is an unsaved review.
   (AF-RECOVER-010, as the browser cannot tell whether one is there), and no
   keep, save, discard or close writes over it or removes it. Each keep reads
   it again: not read, nothing is written and AF-RECOVER-004 is said once;
-  read, it is set aside in the same store, said as `SetAside`, and offered
-  at the next open by `next`. One set aside that the core cannot read is
+  read, the session's is kept beside it, and it is offered at the next open.
+  One set aside that the core cannot read is
   said and marked in the store, kept and listed no more, but not one a
   later version may read (AF-RECOVER-002), said at each opening; where they cannot be
   listed, after a second try, AF-RECOVER-010 is said. Another tab may write
   a copy of the same file at any time, so what is under the file's name is
-  the session's only while it is, to the letter, what the session last wrote,
-  restored or put back there in this opening (`Session.own`, #1783). A save,
+  the session's only while it is, to the letter, what the session last wrote
+  or restored in this opening (`Session.own`, #1783). A save,
   a close and a keep of nothing remove that text and no other; a write
-  compares, sets another's aside and writes in one step of the store; and one
-  restored from aside is put back only where none but the session's is. So two
-  tabs that both change one file set each other's copies aside as they take
-  turns. Nothing is kept while a copy is still being looked for, those set
+  compares and writes in one step of the store, beside another's where there
+  is one (#1828). So two
+  tabs that both change one file keep a copy each. Nothing is kept while a copy is still being looked for, those set
   aside among them; where the core fails looking, what waited fails too, and
   the copy stays where it is. A copy that cannot be read and could not be set
   aside is not said to have been: AF-RECOVER-010 is said, and the next write

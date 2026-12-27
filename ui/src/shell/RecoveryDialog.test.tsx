@@ -70,10 +70,10 @@ describe('the recovery question', () => {
     expect(text('recovery-intro')).toBe('Unsaved changes, kept at 12:00.');
   });
 
-  it('says a copy set aside is an earlier session’s, with the same answers (#1088)', () => {
+  it('says a copy beside the file’s own is another session’s, with the same answers (#1088)', () => {
     shown(offered(true));
     expect(document.body.textContent).toContain('Restore the changes to brakes.sacm?');
-    expect(text('recovery-intro')).toBe('Unsaved changes from an earlier session, kept at 12:00 and set aside.');
+    expect(text('recovery-intro')).toBe('Unsaved changes from another session, kept at 12:00.');
     expect(text('recovery-also')).toBe('Also 2 findings.');
     click('recovery-discard');
     click('recovery-restore');
@@ -82,6 +82,6 @@ describe('the recovery question', () => {
 
   it('says so in Japanese', () => {
     shown(offered(true), 'ja');
-    expect(text('recovery-intro')).toBe('以前のセッションで 12:00 に残し、別に保管した、保存されていない変更です。');
+    expect(text('recovery-intro')).toBe('別のセッションで 12:00 に残した、保存されていない変更です。');
   });
 });

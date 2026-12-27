@@ -25,7 +25,7 @@ export interface OfferedRecovery {
   suggestions: number;
   /** It holds a review alone, of a file of this name open read-only with other content (#1027). */
   reviewOfOtherFile: boolean;
-  /** An earlier session's, set aside beside the file by the desktop (#1062), offered after the file's own (#1088). */
+  /** One of another session's, kept beside the file's own (#1062, #1828) and offered after it (#1088). */
   earlier?: boolean;
 }
 

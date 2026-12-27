@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { keepSaid, nextOffer, recoveryReason, unreadableSaid } from './recoveryOffers';
+import { keepSaid, nextOffer, unreadableSaid } from './recoveryOffers';
 import { statusWords } from './statusWords';
 
 const found = (writtenAt: number): FoundRecovery => ({
@@ -60,15 +60,14 @@ describe('the copies set aside beside the file, offered after its own (#1088)', 
 });
 
 describe('what the status says of a keep', () => {
-  it('says an earlier session’s copy was set aside beside the file (#1088)', () => {
+  it('says another copy is beside the file (#1088, #1828)', () => {
     expect(keepSaid({ result: 'setAside' }, false)).toEqual({ kind: 'recoveryEarlierSetAside' });
-    // Said each time: each is another copy set aside.
     expect(keepSaid({ result: 'setAside' }, true)).toEqual({ kind: 'recoveryEarlierSetAside' });
-    expect(translate('en', 'recoveryEarlierSetAside')).toBe('An unsaved copy from an earlier session was set aside beside the file.');
-    expect(translate('ja', 'recoveryEarlierSetAside')).toBe('以前のセッションの保存されていないコピーを、ファイルの隣に別に保管しました。');
+    expect(translate('en', 'recoveryEarlierSetAside')).toBe('Another copy of unsaved changes is kept beside this file. It is offered when the file is next opened.');
+    expect(translate('ja', 'recoveryEarlierSetAside')).toBe('保存されていない変更の別のコピーが、このファイルの隣にあります。次にファイルを開いたときに提示します。');
   });
 
-  it('says a setting aside though the request has moved on, as the shell says it once; not a copy not kept', () => {
+  it('says another copy though the request has moved on, as the shell says it once; not a copy not kept', () => {
     expect(keepSaid({ result: 'setAside' }, false, false)).toEqual({ kind: 'recoveryEarlierSetAside' });
     expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, false, false)).toBeNull();
   });
@@ -89,20 +88,6 @@ describe('what the status says of a keep', () => {
     expect(keepSaid({ result: 'kept' }, false)).toBeNull();
     expect(keepSaid({ result: 'removed' }, false)).toBeNull();
     expect(keepSaid({ result: 'skipped' }, false)).toBeNull();
-  });
-});
-
-describe('a keep refused while the file’s own copy is held open (#1116)', () => {
-  it('is said once, with why no copy is kept', () => {
-    const held = { result: 'refused', code: 'AF-RECOVER-009' } as const;
-    expect(keepSaid(held, false)).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-009' });
-    expect(keepSaid(held, true)).toBeNull();
-    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
-    expect(t('recoveryNotKept', { reason: recoveryReason('AF-RECOVER-009', t) })).toBe(
-      'Changes cannot be kept against a crash. An earlier copy of changes to this file is held open by another program. Saving works as before.',
-    );
-    const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
-    expect(recoveryReason('AF-RECOVER-009', ja)).toBe('以前のセッションのこのファイルへの変更のコピーを、別のプログラムが開いています。');
   });
 });
 

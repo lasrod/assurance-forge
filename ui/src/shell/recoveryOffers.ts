@@ -45,7 +45,7 @@ export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, ea
  * now, which {@link unreadableSaid} says in words of its own.
  */
 export function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-689]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-00[1-68]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /**
@@ -107,9 +107,9 @@ export async function nextOffer(recovery: Pick<Recovery, 'next'>): Promise<NextO
 /**
  * What the status says of a keep (R8, #1088): a copy refused, once
  * (`notKeptSaid`), while its request is still the `current` one, or an
- * earlier one set aside, or one that could not be deleted (#1795), whatever
- * request came since: the shell says those once, and the copy was set aside,
- * or is there still, all the same.
+ * another copy there, or one that could not be deleted (#1795), whatever
+ * request came since: the shell says those once, and the copy is there all
+ * the same.
  */
 export function keepSaid(
   kept: KeepResult,

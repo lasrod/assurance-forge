@@ -357,7 +357,7 @@ export type Said =
   | { kind: 'recoveryNotKept'; code: string }
   /** A copy no longer needed that could not be deleted (#1795): of the file `name`. */
   | { kind: 'recoveryNotRemoved'; name: string }
-  /** The shell set aside an earlier session's copy before keeping this one: the desktop's beside the file (#1062, #1088), the browser's in its storage (#1747). */
+  /** This session's copy is kept with another's there: beside the file on the desktop, in the browser's storage (#1062, #1747, #1828). */
   | { kind: 'recoveryEarlierSetAside'; inBrowser?: boolean };
 
 /**

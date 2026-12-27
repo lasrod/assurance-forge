@@ -62,8 +62,8 @@ working folder (drafts, review state).
 
 - The desktop keeps no copy of a file dropped on its window: it has no path,
   and Save is Save As… (S6).
-- Two windows or two copies of the application with one file open write one
-  copy: the last one written wins.
+- Two windows with one file open keep a copy each (#1828), but a window
+  opened while the other is at work is offered that one's copy too.
 - In the browser, leaving the page after `beforeunload` asked keeps the copy:
   the page cannot tell that the user chose to leave. Opening the file again
   offers it, and Discard removes it.
@@ -83,8 +83,8 @@ working folder (drafts, review state).
 | AF-RECOVER-006 | The copy holds changes to a case, and the file open is a GSN Metamodel file, open read-only (GF-1): not restored, and kept; while that file is open no copy of it is written or removed (`RecoveryCopy::Refused`) |
 | AF-RECOVER-007 | A copy is there but could not be read now, and nothing proves it lasting: held by another program (Windows' sharing or lock violation, a busy file) or its access denied (also what a file being deleted gives). Said, and left where it is, offered again when the file is next opened. The file's own copy is held as found meanwhile: nothing that session writes over it or removes it. Desktop only (#1106, #1116); the browser's is AF-RECOVER-010 |
 | AF-RECOVER-008 | A copy is there but no later read will read it either (a folder under its name, data that is not what it says): set aside as unreadable and said, as R7 has it. Desktop only (#1106) |
-| AF-RECOVER-009 | The file's own copy, found on open and not read (AF-RECOVER-007), is still held open at a keep: this session's copy is not written over it, and the keep is not made. Said once, as AF-RECOVER-004 is. Once it reads, it is set aside whole as an earlier copy and the session's copy is kept. Desktop only (#1116) |
-| AF-RECOVER-010 | The browser's storage did not answer, twice, whether it holds a copy of the file opened. Said, unless that storage has never answered, and the copy's place held as AF-RECOVER-007 holds it: each keep reads it again, writes nothing while it cannot (AF-RECOVER-004), and sets one it finds aside, to be offered at the next open. Said too, once while the file is open, when the copies set aside could not be listed. The interface's word; browser only (#1747) |
+| AF-RECOVER-009 | Not given since 27 December 2026, when a window came to keep its copy beside one it could not read (#1828). It said that no copy was kept, as the file's own was held open (#1116) |
+| AF-RECOVER-010 | The browser's storage did not answer, twice, whether it holds a copy of the file opened. Said, unless that storage has never answered, and the copy's place held as AF-RECOVER-007 holds it: each keep reads it again, writes nothing while it cannot (AF-RECOVER-004), and is made beside one it finds, which is offered at the next open. Said too, once while the file is open, when the copies set aside could not be listed. The interface's word; browser only (#1747) |
 
 ## The pieces
 

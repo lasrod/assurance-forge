@@ -268,18 +268,18 @@ test('a copy that cannot be read is said and kept, and offered after what is cha
   await expect(dialog(again)).toBeHidden();
   expect(await copies(again)).toEqual([SAMPLE]);
   await change(again);
-  await expect(status(again)).toHaveText('An unsaved copy from an earlier session was set aside in this browser. It is offered when the file is next opened.');
+  await expect(status(again)).toHaveText('Another copy of unsaved changes to this file is kept in this browser. It is offered when the file is next opened.');
   await again.close({ runBeforeUnload: false });
 
   const last = await context.newPage();
   await opened(last);
   await expect(dialog(last)).toBeVisible();
   await last.getByTestId('recovery-discard').click();
-  await expect(dialog(last)).toContainText('from an earlier session');
+  await expect(dialog(last)).toContainText('from another session');
   await last.getByTestId('recovery-restore').click();
   await expect(modified(last)).toBeVisible();
   // The session's copy from then on, and nothing more to offer once given up.
-  await expect.poll(() => copies(last)).toEqual([SAMPLE]);
+  await expect.poll(async () => (await setAside(last)).length).toBe(1);
   await (await fileMenu(last)).getByRole('menuitem', { name: 'Close' }).click();
   await last.getByTestId('unsaved-discard').click();
   await opened(last);
@@ -315,7 +315,7 @@ const setAside = (page: Page, change: { copy?: { name: string; copy: string }; a
     change,
   );
 
-test('a copy set aside is restored without replacing one there by then, and stays (#1747)', async ({ page, context }) => {
+test('a copy set aside is restored without replacing one there by then (#1747)', async ({ page, context }) => {
   // One this version reads: what a keep writes.
   await opened(page);
   await change(page);
@@ -339,7 +339,7 @@ test('a copy set aside is restored without replacing one there by then, and stay
   await again.goto('/');
   await setAside(again, { clear: true, aside: { name: SAMPLE, copy } });
   await opened(again);
-  await expect(dialog(again)).toContainText('from an earlier session');
+  await expect(dialog(again)).toContainText('from another session');
   await setAside(again, { copy: { name: SAMPLE, copy: 'another tab’s' } });
   await again.getByTestId('recovery-restore').click();
   await expect(modified(again)).toBeVisible();
