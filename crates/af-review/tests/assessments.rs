@@ -90,7 +90,6 @@ fn cannot_judge(guideline: &str) -> Assess {
         guideline: guideline.to_owned(),
         code: "cannot_judge".to_owned(),
         package: Some("DIRECT_CONTEXT".to_owned()),
-        state: Some("partial".to_owned()),
         reason: Some("31 contexts, 20 sent.".to_owned()),
     }
 }
@@ -137,13 +136,13 @@ fn d3_each_code_is_recorded_with_its_package_for_cannot_judge() {
     let stopped = made[2].cannot_judge.as_ref().map(|each| {
         (
             each.package.as_str(),
-            each.state.as_str(),
+            each.state.as_deref(),
             each.reason.as_deref(),
         )
     });
     assert_eq!(
         stopped,
-        Some(("DIRECT_CONTEXT", "partial", Some("31 contexts, 20 sent.")))
+        Some(("DIRECT_CONTEXT", None, Some("31 contexts, 20 sent.")))
     );
     assert!(made[0].cannot_judge.is_none());
     assert_eq!(made[0].client.as_deref(), Some("Claude"));
@@ -196,9 +195,9 @@ fn d3_each_refusal_fires_and_nothing_is_assessed() {
             ("AF-REVIEW-068".to_owned(), vec![code.to_owned()])
         );
     }
-    // cannot_judge names its package and state; no other code does.
+    // cannot_judge names its package and reason; no other code does.
     let mut bare = cannot_judge(&ids[0]);
-    bare.state = None;
+    bare.reason = None;
     assert_eq!(
         code_of(assess(vec![bare])),
         ("AF-REVIEW-069".to_owned(), vec![ids[0].clone()])
@@ -210,13 +209,10 @@ fn d3_each_refusal_fires_and_nothing_is_assessed() {
     unknown.package = Some("NO_SUCH".to_owned());
     assert_eq!(
         code_of(assess(vec![unknown])),
-        (
-            "AF-REVIEW-070".to_owned(),
-            vec!["NO_SUCH".to_owned(), "partial".to_owned()]
-        )
+        ("AF-REVIEW-070".to_owned(), vec!["NO_SUCH".to_owned()])
     );
     let mut state = cannot_judge(&ids[0]);
-    state.state = Some("lost".to_owned());
+    state.package = Some("SELECTED_CLAIM".to_owned());
     assert_eq!(code_of(assess(vec![state])).0, "AF-REVIEW-070");
     // Twice in one call; a guideline not the node's; one unknown.
     assert_eq!(

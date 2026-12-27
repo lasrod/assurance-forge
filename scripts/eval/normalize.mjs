@@ -7,7 +7,7 @@
 // - `per-guideline`, a report with assessments (L6c): a finding cites one
 //   guideline, and a guideline of a pass may have its own assessment
 //   (no_finding, not_applicable, or cannot_judge with the package that
-//   stopped it and its state; D3), beside the pass marks.
+//   stopped it and a reason, or its state in earlier reports; D3), beside the pass marks.
 //
 // The shapes are readers in a list: L6 adds or corrects its own in
 // READERS, and nothing else changes. Each finding comes out with
@@ -83,7 +83,7 @@ const passMarks = {
 // A report with assessments (L6c): a finding with one `guideline` (or a
 // `guidelines` list, as the report writes it), and `assessments`, each a
 // guideline of a node with its `code` and, for cannot_judge, `cannotJudge`
-// with the package that stopped it and its state. A pass mark stays
+// with the package and reason or legacy state. A pass mark stays
 // shorthand for no_finding on each of its guidelines not assessed otherwise
 // (D3) and is read as such. `finding` is never an assessment (a finding is
 // filed), and a code it does not know is refused.
@@ -93,20 +93,29 @@ const perGuideline = {
   read(report) {
     const findings = list(report, 'findings').map((raw) => finding(raw, typeof raw?.guideline === 'string' ? [raw.guideline] : raw?.guidelines));
     const coverage = [];
+    const seen = new Set();
     for (const assessment of list(report, 'assessments')) {
       if (typeof assessment?.node !== 'string' || !isPass(assessment) || typeof assessment.guideline !== 'string') refuse('has an assessment without its node, pass or guideline', assessment);
       const code = assessment.code;
       if (!ASSESSMENTS.has(code) || code === 'finding') refuse(`has an assessment ${JSON.stringify(code)} this reader does not know`, assessment);
+      const key = JSON.stringify([assessment.node, assessment.pass, assessment.guideline]);
+      if (seen.has(key)) refuse('has a repeated assessment', assessment);
+      seen.add(key);
       const stopped = assessment.cannotJudge;
       if ((code === 'cannot_judge') !== (stopped !== undefined)) refuse('has a cannot_judge without its package, or a package on another code', assessment);
-      if (stopped !== undefined && (typeof stopped?.package !== 'string' || typeof stopped?.state !== 'string')) refuse('has a cannot_judge without its package or state', assessment);
+      if (stopped !== undefined) {
+        const version = assessment.sccgVersion ?? report.sccgVersion;
+        const legacy = typeof stopped?.state === 'string' && stopped.state.trim() && (version === undefined || /^0\.(?:[0-9]|1[0-3])\./.test(version));
+        const current = stopped?.state === undefined && typeof stopped?.reason === 'string' && stopped.reason.trim();
+        if (typeof stopped?.package !== 'string' || !stopped.package.trim() || !(legacy || current)) refuse('has a cannot_judge without its package or state (legacy) or reason', assessment);
+      }
       coverage.push({
         node: assessment.node,
         identifier: assessment.filedAgainst?.identifier ?? null,
         pass: assessment.pass,
         guideline: assessment.guideline,
         assessment: code,
-        cannotJudge: stopped === undefined ? null : { package: stopped.package, state: stopped.state },
+        cannotJudge: stopped === undefined ? null : stopped.state === undefined ? { package: stopped.package, reason: stopped.reason } : { package: stopped.package, state: stopped.state },
         via: 'assessment',
       });
     }

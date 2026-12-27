@@ -492,6 +492,7 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
     // Values `outcome` and `status` give (`saved_by`'s too, #1045), and the
     // agent's own name.
     let values = [
+        "not_performed",
         "allowed",
         "refused",
         "file",

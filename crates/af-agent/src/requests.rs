@@ -326,7 +326,7 @@ pub struct PacketRequest {
     pub pass: Option<String>,
     /// When true, the packet holds only the node, its profile, its passes,
     /// `review_pass_merge` and `review_result`: no guidelines, data packages
-    /// or pre-checks. What a review needs to start one reviewer per pass
+    /// or pre-checks, and no `packet_ref`. What a review needs to start one reviewer per pass
     /// (#807).
     pub passes_only: Option<bool>,
 }
@@ -439,11 +439,7 @@ pub struct AssessGuideline {
     /// the packet that stopped the assessment.
     #[serde(default)]
     pub package: Option<String>,
-    /// For `cannot_judge`, and only for it: that package's state in the
-    /// packet, as `partial` or `not_implemented`.
-    #[serde(default)]
-    pub state: Option<String>,
-    /// For `cannot_judge`, optional: why the package stopped it.
+    /// For `cannot_judge`, a non-blank explanation of what stopped judgment.
     #[serde(default)]
     pub reason: Option<String>,
 }

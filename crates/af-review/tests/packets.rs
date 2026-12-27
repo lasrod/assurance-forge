@@ -279,10 +279,8 @@ fn g5_every_packet_carries_the_review_result_instruction_and_the_four_assessment
     assert!(
         published
             .instruction
-            .starts_with("Return one assessment for every guideline in this request")
-            && published
-                .instruction
-                .contains("A finding cites one guideline"),
+            .starts_with("Return one assessment per requested guideline")
+            && published.instruction.contains("Cite the guideline ID"),
         "{}",
         published.instruction
     );
@@ -1823,6 +1821,59 @@ fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways()
     assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
 }
 
+/// An away goal of a contract module whose cited goal is not here is
+/// reported as such, and what supports it in the contract is still on the
+/// path (V27, #1788).
+#[test]
+fn an_unavailable_citation_does_not_hide_the_support_an_away_goal_has_here() {
+    let mut held = Held::new(parse(CONTRACT), "en");
+    for node in &mut held.view.nodes {
+        if node.id == "away_required"
+            && let Some(away) = &mut node.away
+        {
+            away.cites = "not_here".to_owned();
+        }
+    }
+    let g2 = held.built("G2");
+    let path = field(&g2, "EVIDENCE_PATH", "path_elements");
+    assert_eq!(
+        ids(path),
+        ["ref_contract", "away_required", "away_provided", "BG1"]
+    );
+    assert_eq!(item(path, "away_required")["citation_unavailable"], true);
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+}
+
+/// Evidence directly under an away goal supports that claim, whose other
+/// evidence is not known here (V27a, #1788).
+#[test]
+fn an_away_goal_is_a_claim_the_evidence_under_it_supports() {
+    let with = CONTRACT.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_required""#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CSn1"><name content="CSn1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract_test" source="CSn1" target="away_required"><name content="ev_contract_test" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_required""#,
+    );
+    assert_ne!(with, CONTRACT, "setup");
+    let held = Held::new(parse(&with), "en");
+    let packet = held.built("CSn1");
+    let claims = field(&packet, "SUPPORTED_CLAIMS", "supported_claims");
+    assert_eq!(ids(claims), ["away_required"]);
+    let away = item(claims, "away_required");
+    assert_eq!(away["away"]["cites"], "G2");
+    assert!(away.get("other_evidence_ids").is_none(), "{away}");
+}
+
+#[test]
+fn an_away_solution_without_its_target_reports_the_unresolved_citation() {
+    let mut held = Held::new(parse(MODULAR), "en");
+    held.view.nodes.retain(|n| n.id != "BSn1");
+    let packet = held.built("away_solution");
+    let unresolved = field(&packet, "SUPPORTED_CLAIMS", "unresolved_references");
+    assert_eq!(unresolved[0]["cites"], "BSn1");
+    assert_eq!(unresolved[0]["citation_unavailable"], true);
+}
+
 #[test]
 fn pk1_an_away_element_has_no_packet_and_says_what_it_repeats() {
     let held = Held::new(parse(MODULAR), "en");
@@ -2528,6 +2579,199 @@ fn small(elements: &str) -> Held {
     )
 }
 
+/// As in SCCG's challenge-target-scope, the earlier context has the later
+/// link. Its place in the argument determines its place in the packet.
+#[test]
+fn direct_context_follows_argument_order_before_any_cut() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C2" target="G1"><name content="X2"/></argumentElement>"#,
+    );
+    let packet = held.built("G1");
+    assert_eq!(
+        ids(field(&packet, "DIRECT_CONTEXT", "context_elements")),
+        ["C2", "C1"]
+    );
+}
+
+/// Of two lines to one assumption, a defeated one says nothing of the other,
+/// whichever comes first (#1788).
+#[test]
+fn a_context_with_a_line_that_stands_is_not_shown_as_defeated() {
+    for (first, second) in [(true, false), (false, true), (true, true)] {
+        let line = |id: &str, defeated: bool| {
+            format!(
+                r#"    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="{id}" source="A1" target="G1"{}><name content="{id}"/></argumentElement>"#,
+                if defeated {
+                    r#" assertionDeclaration="defeated""#
+                } else {
+                    ""
+                }
+            )
+        };
+        let held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed"><name content="A1"/></argumentElement>
+{}
+{}"#,
+            line("X1", first),
+            line("X2", second)
+        ));
+        let packet = held.built("G1");
+        let assumptions = field(&packet, "DIRECT_CONTEXT", "assumptions");
+        assert_eq!(ids(assumptions), ["A1"]);
+        assert_eq!(
+            item(assumptions, "A1").get("line_defeated") == Some(&json!(true)),
+            first && second,
+            "{first} {second}"
+        );
+    }
+}
+
+/// A node citing several artifacts, one of them here, cites what is here.
+#[test]
+fn evidence_with_one_of_its_artifacts_here_is_not_unavailable() {
+    for (cited, missing) in [("gone Sn2", false), ("gone lost", true)] {
+        let held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="{cited}"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>"#
+        ));
+        let packet = held.built("G1");
+        let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+        assert_eq!(
+            item(evidence, "Sn1").get("cites").is_some(),
+            missing,
+            "{cited}"
+        );
+        // It is evidence reached all the same, not a path cut short.
+        let flag = item(evidence, "Sn1").get("citation_unavailable");
+        assert!(flag.is_none(), "{cited}");
+    }
+}
+
+/// A justification is not given the evidence of a goal it is on a defeated
+/// line to, unless another line to that goal stands (#1788).
+#[test]
+fn a_defeated_context_line_gives_a_justification_no_evidence() {
+    for (second, origins) in [("", None), ("X2", Some(json!(["G1"])))] {
+        let other = if second.is_empty() {
+            String::new()
+        } else {
+            format!(
+                r#"    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="{second}" source="J1" target="G1"><name content="{second}"/></argumentElement>"#
+            )
+        };
+        let mut held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic"><name content="J1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="J1" target="G1" assertionDeclaration="defeated"><name content="X1"/></argumentElement>
+{other}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>"#
+        ));
+        for node in &mut held.view.nodes {
+            if node.id == "J1" {
+                node.kind = af_gsn::view::NodeKind::Justification;
+            }
+        }
+        let packet = held.built("J1");
+        assert_eq!(packet.profile.id, "justification_review", "setup");
+        let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+        let found = evidence
+            .as_array()
+            .and_then(|items| items.first())
+            .map(|sn1| sn1["support_origins"].clone());
+        assert_eq!(found, origins, "{second}");
+    }
+}
+
+/// A goal an assurance claim point names has the evidence under it alone:
+/// what it qualifies is not evidence for it (#1788).
+#[test]
+fn a_confidence_goal_is_not_given_the_evidence_of_what_it_qualifies() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG"><name content="CG"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG2"><name content="CG2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="CG2" target="CG"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1" metaClaim="CG"><name content="E1"/></argumentElement>"#,
+    );
+    let packet = held.built("CG");
+    assert_eq!(packet.profile.id, "claim_review", "setup");
+    assert_eq!(state(&packet, "CONFIDENCE_OF"), Availability::Available);
+    assert_eq!(state(&packet, "EVIDENCE_PATH"), Availability::Empty);
+    // Its own evidence it has, and that alone.
+    let own = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG"><name content="CG"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="CG"><name content="E2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1" metaClaim="CG"><name content="E1"/></argumentElement>"#,
+    );
+    let packet = own.built("CG");
+    let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+    assert_eq!(ids(evidence), ["Sn2"]);
+    assert!(item(evidence, "Sn2").get("support_origins").is_none());
+}
+
+/// A node of no known kind under a claim may be evidence, so the claim's
+/// other evidence is not said to be none (#1788).
+#[test]
+fn other_evidence_is_left_out_when_a_node_beside_it_is_of_no_known_kind() {
+    let mut held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sx"><name content="Sx"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sx" target="G1"><name content="E2"/></argumentElement>"#,
+    );
+    let others = |held: &Held| {
+        let packet = held.built("Sn1");
+        item(field(&packet, "SUPPORTED_CLAIMS", "supported_claims"), "G1")
+            .get("other_evidence_ids")
+            .cloned()
+    };
+    assert_eq!(others(&held), Some(json!(["Sx"])));
+    for node in &mut held.view.nodes {
+        if node.id == "Sx" {
+            node.kind = af_gsn::view::NodeKind::Neutral;
+        }
+    }
+    assert_eq!(others(&held), None);
+    // Nor when the line's other end is not in the view at all.
+    held.view.nodes.retain(|node| node.id != "Sx");
+    assert_eq!(others(&held), None);
+}
+
+/// A sibling that is defeated says so, as an element of any list does
+/// (V34): it covers no case (#1788).
+#[test]
+fn a_defeated_sibling_says_it_is_defeated() {
+    let mut held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4"><name content="G4"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 G4" target="G1" reasoning="S1"><name content="I1"/></argumentElement>"#,
+    );
+    for node in &mut held.view.nodes {
+        node.defeated = node.id == "G3";
+    }
+    let packet = held.built("G2");
+    let siblings = field(&packet, "SIBLING_CLAIMS", "siblings");
+    assert_eq!(ids(siblings), ["G3", "G4"]);
+    assert_eq!(item(siblings, "G3")["defeated"], true);
+    assert!(item(siblings, "G4").get("defeated").is_none());
+}
+
 /// An inherited item's `distance` and `through`, by its id.
 fn reached(items: &Value, id: &str) -> (Value, Value) {
     let found = item(items, id);
@@ -3028,6 +3272,37 @@ fn l3_a_term_too_long_to_find_makes_the_glossary_partial() {
             .iter()
             .any(|finding| finding.text == "SOTIF")
     );
+}
+
+/// Contract 5 (#1788): a checked nonmatch never counts as an omission.
+/// Even with no matches, skipping a term leaves a partial glossary.
+#[test]
+fn glossary_without_matches_is_empty_only_after_a_complete_search() {
+    let held = small(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Braking"/></argumentElement>"#,
+    );
+    for (length, state, omitted) in [
+        (1000, Availability::Empty, json!({})),
+        (1001, Availability::Partial, json!({"terms":1})),
+    ] {
+        let source = with_term(Some(&"x".repeat(length)), None);
+        let terms = glossary(&source.document, source.language);
+        let built = packet(
+            held.case(),
+            Sources {
+                glossary: &terms,
+                review: &Review::new(),
+                current: &BTreeSet::new(),
+            },
+            "G1",
+            None,
+        )
+        .expect("packet of G1");
+        let sent = package(&built, "PROJECT_GLOSSARY");
+        assert_eq!(sent.state, state);
+        assert_eq!(json!(sent.omitted), omitted);
+        assert_eq!(json!(sent.data), json!({"terms":[]}));
+    }
 }
 
 /// A glossary with no term too long to be looked for gives the packets and

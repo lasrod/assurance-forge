@@ -61,7 +61,6 @@ fn assessed(guideline: &str, code: &str) -> AssessGuideline {
         guideline: guideline.to_owned(),
         code: code.to_owned(),
         package: None,
-        state: None,
         reason: None,
     }
 }
@@ -124,7 +123,6 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
         guideline: ids[1].clone(),
         code: "cannot_judge".to_owned(),
         package: Some("DIRECT_CONTEXT".to_owned()),
-        state: Some("partial".to_owned()),
         reason: Some("Cut at its limit.".to_owned()),
     });
     let done = ask(
@@ -171,15 +169,23 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
         panic!("review");
     };
     assert_eq!(listed.assessments.len(), ids.len() - 1);
+    assert_eq!(listed.snapshots.len(), 1);
+    assert_eq!(
+        listed.snapshots[0]["packageAvailability"]["SELECTED_CLAIM"]["state"],
+        "available"
+    );
     let stopped = listed
         .assessments
         .iter()
         .find(|each| each.code == "cannot_judge")
         .and_then(|each| each.cannot_judge.clone())
-        .map(|each| (each.package, each.state));
+        .map(|each| (each.package, each.reason));
     assert_eq!(
         stopped,
-        Some(("DIRECT_CONTEXT".to_owned(), "partial".to_owned()))
+        Some((
+            "DIRECT_CONTEXT".to_owned(),
+            Some("Cut at its limit.".to_owned())
+        ))
     );
     // element leaves out the session's own until its review ends (MF17);
     // another session reads them.
@@ -202,7 +208,7 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
             &mut core,
             "s1",
             Request::Assess(AssessRequest {
-                packet: reference,
+                packet: reference.clone(),
                 assessments: vec![assessed(&ids[1], "finding")],
                 reviewer: None,
             }),
@@ -211,6 +217,18 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
         Err(("AF-REVIEW-068".to_owned(), vec!["finding".to_owned()]))
     );
     assert_eq!(core.review().map(|review| review.revision), before);
+    // Another session's packet of the same case is as good as it was: the
+    // finding changed its history, not the case it judges.
+    let other = ask(
+        &mut core,
+        "s2",
+        Request::Assess(AssessRequest {
+            packet: reference,
+            assessments: vec![assessed(&ids[1], "no_finding")],
+            reviewer: None,
+        }),
+    );
+    assert!(matches!(&other, Ok(Answer::Filed(_))), "{other:?}");
 }
 
 /// V14 (#1397): an ACP's description is assessed as a node is. Its SACM id
@@ -324,4 +342,15 @@ fn an_acps_description_is_assessed_and_named_by_its_identifier() {
         .unwrap_or_else(|| panic!("a problem of the description"));
     assert_eq!(named.identifier.as_deref(), Some("ACP1"));
     assert_eq!(named.kind, None);
+}
+
+#[test]
+fn contract_five_rejects_a_state_even_when_the_reason_is_present() {
+    assert!(
+        serde_json::from_value::<AssessGuideline>(serde_json::json!({
+            "guideline":"EV.1","code":"cannot_judge","package":"EVIDENCE_PATH",
+            "state":"available","reason":"Missing module."
+        }))
+        .is_err()
+    );
 }

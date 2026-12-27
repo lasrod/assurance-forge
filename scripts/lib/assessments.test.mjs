@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { recordsAssessments, reportAssessments } from './assessments.mjs';
+import { recordsAssessments, reportAssessments, stoppingPackages } from './assessments.mjs';
 
 const at = { node: 'n1', pass: 'wording', guidelines: ['CL.1', 'CL.2', 'CL.3', 'CL.5'] };
 const finding = (guideline, state = 'open', more = {}) => ({ node: 'n1', pass: 'wording', guidelines: [guideline], status: { state }, ...more });
@@ -35,4 +35,10 @@ test('a reviewer records assessments when it has assess, under any server', () =
   assert.ok(recordsAssessments(['assess']));
   assert.ok(!recordsAssessments(['mcp__assurance-forge__mark_nothing_found']));
   assert.ok(!recordsAssessments(undefined));
+});
+
+test('available supporting data can still prevent judgment', () => {
+  assert.deepEqual(stoppingPackages([{ id: 'SELECTED_CLAIM', state: 'available' }, { id: 'EVIDENCE_PATH', state: 'available' }, { id: 'USER_REVIEW_INTENT', state: 'available' }]), ['EVIDENCE_PATH']);
+  const cannotJudge = { package: 'EVIDENCE_PATH', reason: 'The cited module is missing.' };
+  assert.deepEqual(reportAssessments({ assessments: [assessed('CL.2', 'cannot_judge', { cannotJudge })] }, at).cannotJudge, [{ guideline: 'CL.2', ...cannotJudge }]);
 });

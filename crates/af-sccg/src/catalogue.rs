@@ -10,12 +10,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The catalogue built in: SCCG 0.12.2, the submodule at its release (SG1).
+/// The catalogue built in: SCCG 0.15.0, the submodule at its release (SG1).
 const BUILT_IN: &str =
     include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
 
-/// The major version of the contract this reads (`schema_version` 4.x.y).
-pub const CONTRACT_MAJOR: u32 = 4;
+/// The major version of the contract this reads (`schema_version` 5.x.y).
+pub const CONTRACT_MAJOR: u32 = 5;
 
 /// The states of a data package the contract defines, which a review
 /// packet uses by these ids.
@@ -84,6 +84,10 @@ pub struct ItemField {
     pub required: bool,
     #[serde(rename = "type")]
     pub field_type: String,
+    /// The most items a list field is sent with, for each item (contract
+    /// 5.1.0); the item says how many were left out.
+    #[serde(default)]
+    pub max_items: Option<u32>,
 }
 
 /// `review_result`: the instruction, and the ids a result uses.
@@ -232,7 +236,7 @@ pub struct Profile {
     pub when_absent: Vec<WhenAbsent>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct DataRationale {
     #[serde(default)]
     pub required: Vec<Rationale>,
@@ -240,7 +244,7 @@ pub struct DataRationale {
     pub optional: Vec<Rationale>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Rationale {
     pub id: String,
     pub rationale: String,
@@ -386,6 +390,19 @@ pub enum CatalogueError {
     FieldType { owner: String, field: String },
     /// A `review_result` without one of the four assessment codes.
     AssessmentCode(String),
+}
+
+impl Profile {
+    /// Only supporting data actually requested by this profile can prevent a judgment.
+    pub fn supports(&self, catalogue: &Catalogue, id: &str) -> bool {
+        self.required_data
+            .iter()
+            .chain(&self.optional_data)
+            .any(|name| name == id)
+            && catalogue
+                .data_package(id)
+                .is_some_and(|package| package.role == "supporting")
+    }
 }
 
 impl Catalogue {

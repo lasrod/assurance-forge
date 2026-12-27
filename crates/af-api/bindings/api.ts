@@ -3448,6 +3448,10 @@ export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "
 
 export type Review = { 
 /**
+ * Data supplied for each packet set in review order.
+ */
+snapshots?: Array<ReviewSnapshot>, 
+/**
  * Goes up with every change to the findings or proposals, or to which
  * proposal is open, and only then.
  */
@@ -3729,6 +3733,10 @@ state: FindingState,
  */
 profile: string | null, };
 
+export type ReviewSnapshot = { node: string, sccgVersion: string, packages: Array<SuppliedPackage>, notPerformed: string | null, };
+
+export type SuppliedPackage = { id: string, state: string, omitted: { [key in string]: number }, };
+
 export type AssessmentCode = "finding" | "no_finding" | "not_applicable" | "cannot_judge";
 
 export type NodeCoverage = { 
@@ -3757,7 +3765,7 @@ guidelines: Array<GuidelineCoverage>, completed: boolean, clean: boolean, };
 
 export type GuidelineCoverage = { guideline: string, assessed: AssessmentCode | null, };
 
-export type AssessGuideline = { guideline: string, code: string, package?: string, packageState?: string, reason?: string, };
+export type AssessGuideline = { guideline: string, code: string, package?: string, reason?: string, };
 
 export type KeptDecision = { 
 /**

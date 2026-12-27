@@ -658,6 +658,29 @@ impl Core {
                     .collect::<Vec<_>>(),
             )
             .filter(|waiting| !waiting.is_empty()),
+            snapshots: (!open.review.snapshots().is_empty()).then(|| {
+                open.review
+                    .snapshots()
+                    .iter()
+                    .map(|snapshot| contract::ReviewSnapshot {
+                        node: snapshot.node.clone(),
+                        sccg_version: snapshot.sccg_version.clone(),
+                        not_performed: snapshot.not_performed.clone(),
+                        packages: snapshot
+                            .package_availability
+                            .iter()
+                            .map(|(id, p)| contract::SuppliedPackage {
+                                id: id.clone(),
+                                state: serde_json::json!(p.state)
+                                    .as_str()
+                                    .unwrap_or_default()
+                                    .to_owned(),
+                                omitted: p.omitted.clone(),
+                            })
+                            .collect(),
+                    })
+                    .collect()
+            }),
             assessments: (!open.review.assessments().is_empty())
                 .then(|| convert::assessments(&open.review, case)),
             coverage: convert::coverage(&open.review, case),
@@ -1068,6 +1091,7 @@ impl Core {
             current,
         };
         let built = af_review::packet(case, sources, node, intent).and_then(|packet| match pass {
+            Some(_) if packet.status.is_some() => Ok(packet),
             Some(pass) => packet.of_pass(pass),
             None => Ok(packet),
         });
@@ -1117,7 +1141,7 @@ impl Core {
 
     /// Assesses guidelines of the node `node` one by one (D3 of the SCCG
     /// 0.12 plan), by `by`, at `at`: each with its code, and for
-    /// `cannot_judge` the package that stopped it and its state. Refused,
+    /// `cannot_judge` the supporting package and reason. Refused,
     /// with nothing assessed, if any one is.
     pub fn assess(
         &mut self,

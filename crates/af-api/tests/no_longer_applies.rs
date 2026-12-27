@@ -7,7 +7,7 @@
 use af_agent::{
     Answer, FileFinding, Filed, NoLongerAppliesRequest, PacketRequest, Request, ReviewRequest,
 };
-use af_api::contract::{FindingStatus, OpenResult, ReviewResult};
+use af_api::contract::{FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewWrite};
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
 
@@ -323,4 +323,226 @@ fn the_page_is_told_an_agent_said_a_finding_no_longer_applies() {
             Some("G3".to_owned())
         )]
     );
+}
+
+/// Assesses `guideline` on G3 from the packet `packet`, in the session
+/// `second`.
+fn assess(core: &mut Core, packet: &str, guideline: &str) -> Result<Filed, (String, Vec<String>)> {
+    ask(
+        core,
+        "second",
+        Request::Assess(af_agent::AssessRequest {
+            packet: packet.to_owned(),
+            assessments: vec![af_agent::AssessGuideline {
+                guideline: guideline.to_owned(),
+                code: "no_finding".to_owned(),
+                package: None,
+                reason: None,
+            }],
+            reviewer: None,
+        }),
+    )
+}
+
+/// A packet is still good after the review went on (#1788): the agent's
+/// word that a finding no longer applies, and its own proposal, change the
+/// history and not the case. What is recorded is the history it was sent.
+#[test]
+fn a_packet_is_good_after_the_agent_said_no_longer_applies_and_proposed() {
+    let mut core = opened();
+    let (pass, ids) = first_pass();
+    let reference = packet(&mut core, "second", "G3");
+    // Filed by another session after this one read its packet, which said
+    // the history was empty.
+    let prior = file(&mut core, "first", "Vague.");
+    ask(
+        &mut core,
+        "second",
+        Request::NoLongerApplies(NoLongerAppliesRequest {
+            packet: reference.clone(),
+            pass: Some(pass),
+            finding: prior,
+            reason: "Reworded since.".to_owned(),
+            reviewer: None,
+        }),
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assess(&mut core, &reference, &ids[1]).unwrap_or_else(|refused| panic!("{refused:?}"));
+    let state = serde_json::from_str::<serde_json::Value>(&reference)
+        .ok()
+        .and_then(|read| read["state"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let command = serde_json::json!({
+        "command": "setText", "element": "G3", "field": "Statement",
+        "text": "The brake stops the car within 40 m.", "language": "en"
+    });
+    let proposed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(
+                command.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context("second"),
+    );
+    assert!(matches!(proposed, Ok(Answer::Proposed(_))), "{proposed:?}");
+    assess(&mut core, &reference, &ids[2]).unwrap_or_else(|refused| panic!("{refused:?}"));
+
+    let history = |core: &Core| -> Vec<String> {
+        core.review()
+            .and_then(|review| review.snapshots)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|snapshot| &snapshot.packages)
+            .filter(|package| package.id == "CHANGE_HISTORY")
+            .map(|package| package.state.clone())
+            .collect()
+    };
+    assert_eq!(history(&core), ["empty"]);
+    // Read again, with a history now, and not reviewed: what is filed from
+    // the packet read first records that one's still.
+    packet(&mut core, "second", "G3");
+    assess(&mut core, &reference, &ids[2]).unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(history(&core), ["empty"]);
+    // A packet read now holds the history, and its review records that.
+    let again = packet(&mut core, "second", "G3");
+    assess(&mut core, &again, &ids[1]).unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(history(&core), ["empty", "available"]);
+}
+
+/// A reference whose history says what no packet does is refused: recorded,
+/// the review could not be read again once saved (#1788).
+#[test]
+fn a_reference_with_a_history_no_packet_has_is_refused() {
+    let mut core = opened();
+    let (_, ids) = first_pass();
+    let reference = packet(&mut core, "second", "G3");
+    let sent: serde_json::Value =
+        serde_json::from_str(&reference).unwrap_or_else(|error| panic!("{error}"));
+    for history in [
+        serde_json::json!({ "state": "partial" }),
+        serde_json::json!({ "state": "partial", "omitted": { "prior_findings": 100 } }),
+        serde_json::json!({ "state": "partial", "omitted": { "no_such_field": 1 } }),
+        serde_json::json!({ "state": "empty", "omitted": { "prior_findings": 1 } }),
+    ] {
+        let mut altered = sent.clone();
+        altered["history"] = history;
+        assert_eq!(
+            assess(&mut core, &altered.to_string(), &ids[1]).err(),
+            Some(("AF-MCP-011".to_owned(), vec!["packet".to_owned()]))
+        );
+    }
+    let mut without = sent;
+    if let Some(fields) = without.as_object_mut() {
+        fields.remove("history");
+    }
+    assert_eq!(
+        assess(&mut core, &without.to_string(), &ids[1]).err(),
+        Some(("AF-MCP-011".to_owned(), vec!["packet".to_owned()]))
+    );
+    assess(&mut core, &reference, &ids[1]).unwrap_or_else(|refused| panic!("{refused:?}"));
+}
+
+/// SCCG 0.15.0 moved LF.5 to another pass: a finding filed before is said to
+/// apply, or not to, in the pass that carries LF.5 now, which it keeps from
+/// being marked as having found nothing (#1788).
+#[test]
+fn a_finding_whose_guideline_moved_is_cited_in_the_pass_that_has_it_now() {
+    let mut core = opened();
+    let sent = packet(&mut core, "first", "G3");
+    let filed = ask(
+        &mut core,
+        "first",
+        Request::FileFinding(FileFinding {
+            packet: sent,
+            pass: Some("sufficiency".to_owned()),
+            guideline: "LF.5".to_owned(),
+            problem: "Tested on dry roads alone.".to_owned(),
+            repair: None,
+            reviewer: None,
+            doubt: None,
+        }),
+    );
+    assert!(filed.is_ok(), "{filed:?}");
+    // As SCCG 0.12.2 had it.
+    let ReviewWrite::Written { json, .. } = core.write_review("prechecks.sacm.xmi", 2.0) else {
+        panic!("setup: not written");
+    };
+    let mut report: serde_json::Value =
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    report["findings"][0]["pass"] = "reasoning".into();
+    report["findings"][0]["sccgVersion"] = "0.12.2".into();
+    let mut core = opened();
+    let read = core.open_review(report.to_string().as_bytes(), 3.0);
+    assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+
+    // One saved citing two guidelines, now of two passes, is open in both.
+    let mut two = report.clone();
+    two["findings"][0]["guidelines"] = serde_json::json!(["LF.1", "LF.5"]);
+    let mut both = opened();
+    let read = both.open_review(two.to_string().as_bytes(), 3.0);
+    assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+    let sent = packet(&mut both, "second", "G3");
+    for pass in ["reasoning", "sufficiency"] {
+        let marked = ask(
+            &mut both,
+            "second",
+            Request::MarkNothingFound(af_agent::MarkRequest {
+                packet: sent.clone(),
+                pass: Some(pass.to_owned()),
+                reviewer: None,
+                challenge: None,
+            }),
+        );
+        assert_eq!(
+            marked.err().map(|(code, _)| code),
+            Some("AF-REVIEW-022".to_owned()),
+            "{pass}"
+        );
+    }
+
+    let reference = packet(&mut core, "second", "G3");
+    let mark = |core: &mut Core, pass: &str| {
+        ask(
+            core,
+            "second",
+            Request::MarkNothingFound(af_agent::MarkRequest {
+                packet: reference.clone(),
+                pass: Some(pass.to_owned()),
+                reviewer: None,
+                challenge: None,
+            }),
+        )
+    };
+    assert_eq!(
+        mark(&mut core, "sufficiency").err().map(|(code, _)| code),
+        Some("AF-REVIEW-022".to_owned())
+    );
+    assert!(mark(&mut core, "reasoning").is_ok());
+    let cite = |core: &mut Core, pass: &str| {
+        ask(
+            core,
+            "second",
+            Request::CiteFinding(af_agent::CiteRequest {
+                packet: reference.clone(),
+                pass: Some(pass.to_owned()),
+                finding: "F1".to_owned(),
+                reviewer: None,
+            }),
+        )
+    };
+    assert_eq!(
+        cite(&mut core, "reasoning").err(),
+        Some((
+            "AF-REVIEW-039".to_owned(),
+            vec!["F1".to_owned(), "sufficiency".to_owned()]
+        ))
+    );
+    assert!(cite(&mut core, "sufficiency").is_ok());
 }
