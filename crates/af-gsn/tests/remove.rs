@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use af_gsn::ElementKind;
 use af_gsn::commands::{AddError, Refusal, Target, add, removal, remove};
 use af_gsn::view::{Code, EdgeKind, NodeKind, View, view};
-use sacm::model::Document;
+use sacm::model::{Document, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 const SAMPLES: [&str; 7] = [
@@ -615,4 +615,68 @@ fn w19_a_relationship_with_a_meta_claim_in_another_file_does_not_go_unseen() {
         Err(AddError::Refused(Refusal::Entangled))
     ));
     assert!(changed == document);
+}
+
+/// `removal` and `remove` of `id` are refused as entangled, and change
+/// nothing.
+fn refused_as_entangled(document: &Document, id: &str) {
+    let shown = view(document, "en");
+    assert_eq!(
+        removal(document, &shown, id),
+        Err(Refusal::Entangled),
+        "{id}"
+    );
+    let mut changed = document.clone();
+    assert!(
+        matches!(
+            remove(&mut changed, &shown, id),
+            Err(AddError::Refused(Refusal::Entangled))
+        ),
+        "{id}"
+    );
+    assert!(changed == *document, "{id}");
+}
+
+#[test]
+fn w19_a_source_in_another_file_does_not_go_unseen() {
+    // #1830: `i` is supported by `g2` here and by `g9` in another file.
+    // Removing `g2`, or `g1` with what is under it, deleted `i` and the
+    // other file's support with it.
+    let inference = |reasoning: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i"{reasoning} target="g1"><name content="i"/><source xmi:idref="g2"/><source href="other.xmi#g9"/></argumentElement>"#
+        )
+    };
+    let goals = [
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+        element("ArgumentReasoning", "s", ""),
+    ]
+    .concat();
+    let direct = case(&format!("{goals}{}", inference("")));
+    refused_as_entangled(&direct, "g2");
+    refused_as_entangled(&direct, "g1");
+    // Under a Strategy the inference would stay, holding the place of a
+    // Goal beside the one it has in the other file (W20, as W37).
+    let argued = case(&format!("{goals}{}", inference(r#" reasoning="s""#)));
+    for id in ["g2", "s", "g1"] {
+        refused_as_entangled(&argued, id);
+    }
+    // One whose reasoning is in another file.
+    let elsewhere = case(&format!(
+        r#"{goals}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="g2" target="g1"><name content="i"/><reasoning href="other.xmi#s9"/></argumentElement>"#
+    ));
+    refused_as_entangled(&elsewhere, "g2");
+    // A premise beside another of this file is taken out: the other file's
+    // stays.
+    let both = case(&format!(
+        r#"{goals}{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" target="g1"><name content="i"/><source xmi:idref="g2"/><source xmi:idref="g3"/><source href="other.xmi#g9"/></argumentElement>"#,
+        element("Claim", "g3", "")
+    ));
+    let mut changed = both.clone();
+    remove(&mut changed, &view(&both, "en"), "g2").unwrap_or_else(|error| panic!("{error:?}"));
+    let kept = changed
+        .get("i")
+        .unwrap_or_else(|| panic!("the inference stays"));
+    assert_eq!(kept.hrefs(ReferenceEnd::Source).len(), 1);
 }

@@ -21,7 +21,7 @@ use sacm::model::{
 };
 
 use super::named::unnamed;
-use super::{AddError, Refusal, package_of, placeholder, plain};
+use super::{AddError, Refusal, joins_another_file, package_of, placeholder, plain};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -427,6 +427,11 @@ impl Plan {
             if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
                 return Err(Refusal::Entangled);
             }
+            // Nor is the source it has in another file, whose support the
+            // removal would end (#1830).
+            if joins_another_file(relationship) {
+                return Err(Refusal::Entangled);
+            }
             for claim in relationship.meta_claims() {
                 let drawn = view
                     .acps
@@ -556,6 +561,11 @@ impl Plan {
         let mut held: Vec<(ElementId, ElementId)> = Vec::new();
         for inference in &relationships.held {
             let element = document.get(inference.as_str()).ok_or(Refusal::Entangled)?;
+            // A premise in another file still supports it: it holds no
+            // place for a first one (#1830), as W37 answers its line.
+            if joins_another_file(element) {
+                return Err(Refusal::Entangled);
+            }
             let package = package_of(element)?;
             held.push((element.id().clone(), package));
         }

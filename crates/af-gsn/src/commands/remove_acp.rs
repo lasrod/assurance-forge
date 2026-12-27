@@ -20,7 +20,7 @@ use sacm::edit::{
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement};
 
 use super::named::unnamed;
-use super::{AddError, Refusal, remove};
+use super::{AddError, Refusal, joins_another_file, remove};
 use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
 /// What removing an ACP deletes, as the diagram draws it.
@@ -255,7 +255,13 @@ fn confidence_argument(
             .get(id.as_str())
             .is_some_and(|inner| !inner.proxies().is_empty() || inner.has_preserved_content())
     });
-    let contents = element.children().all(shown) && !unread;
+    // Nor is what one of its lines joins in another file (#1830).
+    let elsewhere = held.iter().any(|id| {
+        document.get(id.as_str()).is_some_and(|inner| {
+            joins_another_file(inner) || !inner.hrefs(ReferenceEnd::MetaClaim).is_empty()
+        })
+    });
+    let contents = element.children().all(shown) && !unread && !elsewhere;
     let incoming = held.iter().all(|id| {
         document.referrers(id.as_str()).iter().all(|referrer| {
             let holder = referrer.holder().id().as_str();

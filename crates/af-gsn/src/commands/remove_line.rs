@@ -24,7 +24,7 @@ use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::named::unnamed;
-use super::{AddError, Line, Refusal, deletable, package_of, placeholder};
+use super::{AddError, Line, Refusal, deletable, joins_another_file, package_of, placeholder};
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
 /// What removing a line would take with it.
@@ -392,6 +392,10 @@ impl Plan {
         // W19: its ACPs go with it and are listed; a metaClaim the diagram
         // does not draw, as one of a claim in another file, would go unseen.
         if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
+            return Err(Refusal::Entangled);
+        }
+        // Nor is the source it has in another file (#1830).
+        if joins_another_file(relationship) {
             return Err(Refusal::Entangled);
         }
         let mut acps: Vec<(String, String)> = Vec::new();

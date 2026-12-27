@@ -250,8 +250,9 @@ pub enum Refusal {
     /// node other than a Strategy to fold.
     NotANode,
     /// AF-EDIT-015: something the diagram does not draw refers to what a
-    /// removal would delete, or it holds more than its text, so it is not
-    /// removed (W19).
+    /// removal would delete, or it holds more than its text, or a line that
+    /// would go has an end in another file (#1830), so it is not removed
+    /// (W19).
     Entangled,
     /// AF-EDIT-016: the node is drawn under several nodes, so there is no
     /// one line to move (W21).
@@ -1921,17 +1922,23 @@ pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Re
         declaration::note(element, true);
         return Err(Refusal::Entangled);
     }
-    if [
+    if joins_another_file(element) {
+        return Err(Refusal::Entangled);
+    }
+    Ok(())
+}
+
+/// Whether an end of the relationship `element`, or its reasoning, is in
+/// another file (an `href`): the diagram does not draw that part of the
+/// line, so deleting the relationship would take it unseen (#1830).
+pub(crate) fn joins_another_file(element: SacmElement<'_>) -> bool {
+    [
         ReferenceEnd::Source,
         ReferenceEnd::Target,
         ReferenceEnd::Reasoning,
     ]
     .into_iter()
     .any(|end| !element.hrefs(end).is_empty())
-    {
-        return Err(Refusal::Entangled);
-    }
-    Ok(())
 }
 
 /// W25: the relationship `id` may be deleted only when it may be given
