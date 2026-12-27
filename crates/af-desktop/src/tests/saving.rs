@@ -239,7 +239,9 @@ pub(crate) fn link_file(target: &Path, link: &Path) -> bool {
     let linked = std::os::unix::fs::symlink(target, link).is_ok();
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
-    assert!(linked || std::env::var_os("CI").is_none(), "a link");
+    // Not skipped in CI. Looked at as the test is compiled: the shells'
+    // sources read no variable but the platform's (TM3).
+    assert!(linked || option_env!("CI").is_none(), "a link");
     if !linked {
         eprintln!("no link could be made here: this test is skipped");
     }
