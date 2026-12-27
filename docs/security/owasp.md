@@ -163,7 +163,7 @@ which).
 | af-mcp listens when the user did not ask for the web link; the page reaches out, or an agent is answered, when the user did not ask | af-mcp listens only once its agent calls `pair`, on 127.0.0.1 alone (WL4); the page dials only while Agents (MCP) is on, and closes its socket before the core is told it is off; the core's worker answers no agent's call while off (WL2, RA10) | `nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused`; `dials nothing until Agents (MCP) is on, and stops when it is turned off`; `turned off, sends the worker no call af-mcp makes after, even while the worker takes the setting`; `the page dials while on, and stops when turned off` (e2e); `the browser offers Agents (MCP) with its own link, off and dialling nothing until turned on (step 3)` (`ui/e2e/agents.spec.ts`) |
 | An agent paired with the page reads the case or files without the user's leave | The desktop's grants, unchanged: the user is asked before a client reads a case and before it files; nothing an agent files is accepted or applied (DL6, DL7, DL9, WL1) | `the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing`; `an agent pairs with the page, reads once the user lets it, and what it files arrives as it is filed` (e2e) |
 | A change is made twice when the connection drops during it | A read is sent again once the page dials back within 4 s; a change never is (AF-MCP-014, WL8) | `a_read_the_connection_closed_during_goes_on_once_the_page_dials_again`; `a_change_the_connection_closed_during_is_never_sent_again` |
-| Connections held open or messages made huge to wear af-mcp down | 4 handshakes at once, 5 s for each to finish the handshake and pair however slowly it writes, messages at most 16 MiB, a page silent for 45 s dropped (WL8, WL12) | `a_connection_that_never_finishes_its_handshake_is_shut_in_time`; the other limits are constants in `crates/af-mcp/src/web.rs`, not held by a test |
+| Connections held open or messages made huge to wear af-mcp down | 4 handshakes at once, 5 s for each to finish the handshake and pair however slowly it writes, messages at most 16 MiB, a page silent for 45 s dropped (WL8, WL12) | `a_connection_that_never_finishes_its_handshake_is_shut_in_time`, `four_handshakes_are_held_at_once_and_a_fifth_closed_unread`, `a_message_of_the_limit_is_read_and_one_longer_closes_the_connection`, `a_page_silent_past_the_limit_is_taken_as_gone_and_one_that_pings_is_not`, `the_web_links_limits_hold_their_values` (#905) |
 | The traffic is read on the way | It does not leave the computer (127.0.0.1); the code is never sent. `ws://`, not `wss://`: ASVS V4.4.1, accepted in writing by the maintainer on 14 December 2026 (GP13, #1180) | |
 
 ## The bundle and the plugin
@@ -360,7 +360,7 @@ its finding, why it does not reach what is shipped, and its issue. The
 osv-scanner ones lapse on a date, when the check fails again and the
 exception is looked at anew. One in `deny.toml` has no date that cargo-deny
 reads: it holds for the exact version it names, and its issue says when it is
-taken out. There is one, `field-offset` 0.3.6, withdrawn from crates.io on
+taken out; left in once the version is gone, it fails the check. There is one, `field-offset` 0.3.6, withdrawn from crates.io on
 27 December 2026 and agreed by the maintainer that day, until 0.3.8 is a week
 old on 3 January 2027 (#1859).
 
