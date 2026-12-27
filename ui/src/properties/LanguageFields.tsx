@@ -861,11 +861,10 @@ function SwitchedName({
     // One refused and given up since, by Escape, is no name any more.
     if (now.sent?.refused && field()?.getAttribute('aria-invalid') !== 'true') now.sent = null;
     let before = now.sent;
-    let waited = before !== null && !before.answered;
+    const waited = before !== null && !before.answered;
     let answered = await before?.answer.catch((): TextAnswer => 'refused');
     while (before !== now.sent) {
       before = now.sent;
-      waited = true;
       answered = await before?.answer.catch((): TextAnswer => 'refused');
     }
     if (answered !== undefined && typeof answered !== 'string') return;

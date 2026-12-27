@@ -55,7 +55,8 @@ import { useFreshness } from '../shell/checking';
  * marked (PT6), which the status says. `language`, one of the case's two
  * (LG2, LG7), which a name takes (LG6); `onMade` hears the revision an
  * applied edit made, for its Undo; `onRefused`, the code of a refusal as it
- * comes, answering whether the field says it (#1300): if not, the status line does.
+ * comes, or null where the core did not answer (#1812), answering whether
+ * the field says it (#1300): if not, the status line does.
  */
 export type OnText = (
   id: string,
@@ -66,7 +67,7 @@ export type OnText = (
   marks?: string,
   language?: string,
   onMade?: (revision: number) => void,
-  onRefused?: (code: string) => boolean,
+  onRefused?: (code: string | null) => boolean,
 ) => Promise<TextOutcome>;
 
 /** What the core made of a mark: applied, at the revision it made; or not. */
@@ -1718,15 +1719,18 @@ function ElementSection({
   // typed until it is changed or Escape puts the text back (#1300), when the
   // field says, as the refusal comes, that it will (`takes`); otherwise the
   // status line says it.
-  const refusedAt = async (send: (onRefused: (code: string) => boolean) => Promise<TextOutcome>, takes: () => boolean): Promise<TextAnswer> => {
-    let code: string | null = null;
+  const refusedAt = async (send: (onRefused: (code: string | null) => boolean) => Promise<TextOutcome>, takes: () => boolean): Promise<TextAnswer> => {
+    let code: string | null | undefined;
     let taken = false;
     const outcome = await send((refused) => {
       code = refused;
       taken = takes();
       return taken;
     });
-    return outcome === 'refused' && code !== null ? { outcome, reason: refusalText(code, details.kind, t), said: taken } : outcome;
+    // Not heard here, the refusal is the status line's.
+    if (outcome !== 'refused' || code === undefined) return outcome;
+    // With no code, the core did not answer: said at the field, never put back unsaid (#1812).
+    return { outcome, reason: code === null ? t('textNotAnswered') : refusalText(code, details.kind, t), said: taken };
   };
   const setIdentifier = (text: string, takes: () => boolean, onMade: (revision: number) => void) =>
     refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, onMade, onRefused), takes);

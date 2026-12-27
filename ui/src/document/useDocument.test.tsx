@@ -110,6 +110,8 @@ const core = {
   setUndeveloped: undeveloped,
   moveTargets: async () => ({ revision, refusal: null }),
   setText,
+  addDescription: async () => made(),
+  setCovers: async () => made(),
   undo,
   openProposal: showing('P1'),
   closeProposal: showing(null),
@@ -893,5 +895,26 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     await settle();
     expect(setText).not.toHaveBeenCalled();
     expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
+  });
+
+  it('the field of a text the core did not answer for is told so (#1812)', async () => {
+    setText.mockRejectedValueOnce(new Error('core-poisoned'));
+    const heard = vi.fn(() => true);
+    const typed = vi.fn();
+    await act(async () => void doc.setText('G1', 'name', 'new', 'goal', nothing, undefined, 'en', undefined, heard).then(typed));
+    await settle();
+    expect(heard).toHaveBeenCalledExactlyOnceWith(null);
+    expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
+  });
+
+  it('a further description and a covered version hear the revision they made, before their answer (#1812)', async () => {
+    const heard: string[] = [];
+    await act(async () => {
+      await doc.furtherDescription('G1', { kind: 'add', text: 'Scope', language: 'en', place: 1 }, 'goal', nothing, (at) => heard.push(`made ${at}`));
+      heard.push('answered');
+      await doc.setCovers('Sn1', 'A1', { key: 'K', name: null, language: null, version: '2' }, nothing, {} as never, (at) => heard.push(`made ${at}`));
+      heard.push('answered');
+    });
+    expect(heard).toEqual(['made 2', 'answered', 'made 3', 'answered']);
   });
 });

@@ -176,7 +176,8 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
    * Answers what the core made of it: a refusal is also said in the status.
    * `onMade` hears the revision an applied edit made, for its Undo;
    * `onRefused`, the code of a refusal as it comes, answering whether the
-   * field says it, which then marks the status line's as said there (#1300).
+   * field says it, which then marks the status line's as said there (#1300);
+   * null where the core did not answer (#1812).
    */
   const setText = useCallback(
     (
@@ -188,12 +189,15 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
       marks?: string,
       language?: string,
       onMade?: (revision: number) => void,
-      onRefused?: (code: string) => boolean,
+      onRefused?: (code: string | null) => boolean,
     ) => {
       let taken = false;
       return edit(
         async (on) => {
-          const result = await on.setText(id, field, text, language);
+          const result = await on.setText(id, field, text, language).catch((error: unknown) => {
+            onRefused?.(null);
+            throw error;
+          });
           if (result.result === 'applied') onMade?.(result.revision);
           if (result.result === 'refused') taken = onRefused?.(result.code) ?? false;
           return result;

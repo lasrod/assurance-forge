@@ -854,7 +854,7 @@ export function App({
   };
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string) => boolean) =>
+    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string | null) => boolean) =>
       setTextWith(id, field, text, about, followEdit, marks, language, onMade, onRefused),
     [setTextWith, followEdit],
   );

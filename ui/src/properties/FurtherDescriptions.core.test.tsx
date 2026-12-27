@@ -259,6 +259,32 @@ describe('a text undone before its answer is given (#1812)', () => {
     });
   }
 
+  it('typed again in a new description, whose add is undone, is sent', async () => {
+    await press(testid('element-description-add')!);
+    await apply(field('element-description-3'), 'Second');
+    await make();
+    await undo();
+    await answer();
+    await type(field('element-description-3'), 'Second');
+    await key(field('element-description-3'), 'Enter');
+    await settle();
+    expect(texts()).toEqual([{ en: 'Old' }, { en: 'Second' }]);
+  });
+
+  it('emptied in a new description, and the emptying undone, does not go again on Escape', async () => {
+    await press(testid('element-description-add')!);
+    await apply(field('element-description-3'), 'Second');
+    await make();
+    await answer();
+    await apply(field('element-description-3'), '');
+    await make();
+    await undo();
+    await answer();
+    await type(field('element-description-3'), 'x');
+    await key(field('element-description-3'), 'Escape');
+    expect(field('element-description-3').value).toBe('Second');
+  });
+
   it('in a new description, whose add is undone, is an add again', async () => {
     await press(testid('element-description-add')!);
     const at = field('element-description-3');

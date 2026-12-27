@@ -890,6 +890,93 @@ describe('a text sent twice, with another between', () => {
   });
 });
 
+// An error in sending is no refusal: what was typed is kept, not marked, and sent again as the field is left (#1784, #1812).
+describe.each([false, true])('a text whose sending fails (#1784), prose %s', (multiline) => {
+  let fails: boolean;
+  const failing = vi.fn(async (text: string): Promise<TextOutcome> => {
+    commits.push(text);
+    if (fails) throw new Error('no answer');
+    return 'applied';
+  });
+  const draw = (key: string, open = true) =>
+    act(async () =>
+      root.render(
+        <div key={key} {...{ [FIELDS_OF]: 'G1' }}>
+          {open && <TextProperty label="Name" value="Braking is safe" onCommit={failing} hint="" multiline={multiline} data-testid="field" />}
+        </div>,
+      ),
+    );
+  const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement | HTMLTextAreaElement;
+
+  beforeEach(() => {
+    fails = true;
+  });
+
+  it('stays as typed, and is sent again as the field is left', async () => {
+    await draw('wide');
+    field().focus();
+    await type(field(), 'Braking is quick');
+    await press(field(), 'Enter');
+    expect(field().value).toBe('Braking is quick');
+    expect(field().hasAttribute('aria-invalid')).toBe(false);
+    fails = false;
+    await leave(field());
+    expect(commits).toEqual(['Braking is quick', 'Braking is quick']);
+  });
+
+  it('goes back on Escape', async () => {
+    await draw('wide');
+    field().focus();
+    await type(field(), 'Braking is quick');
+    await press(field(), 'Enter');
+    await escape(field());
+    expect(field().value).toBe('Braking is safe');
+    await leave(field());
+    expect(commits).toEqual(['Braking is quick']);
+  });
+
+  it('sent as the panel closed, is shown when it is opened again', async () => {
+    await draw('wide');
+    field().focus();
+    await type(field(), 'Braking is quick');
+    await draw('wide', false);
+    expect(commits).toEqual(['Braking is quick']);
+    await draw('wide');
+    expect(field().value).toBe('Braking is quick');
+    expect(field().hasAttribute('aria-invalid')).toBe(false);
+    fails = false;
+    field().focus();
+    await leave(field());
+    expect(commits).toEqual(['Braking is quick', 'Braking is quick']);
+  });
+
+  it('stays where the panel is drawn anew after it', async () => {
+    await draw('wide');
+    field().focus();
+    await type(field(), 'Braking is quick');
+    await press(field(), 'Enter');
+    await draw('medium');
+    expect(field().value).toBe('Braking is quick');
+    expect(field().hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('on its way as the panel is drawn anew, stays in the new field', async () => {
+    let fail!: () => void;
+    failing.mockImplementationOnce((text) => {
+      commits.push(text);
+      return new Promise((_, reject) => (fail = () => reject(new Error('no answer'))));
+    });
+    await draw('wide');
+    field().focus();
+    await type(field(), 'Braking is quick');
+    await press(field(), 'Enter');
+    await draw('medium');
+    await act(async () => fail());
+    expect(field().value).toBe('Braking is quick');
+    expect(field().hasAttribute('aria-invalid')).toBe(false);
+  });
+});
+
 describe('a single line refused with a reason (#1300)', () => {
   let answers: TextAnswer[];
   // As Element Properties answers: a reason only when the field takes it.
