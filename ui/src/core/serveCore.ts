@@ -209,8 +209,8 @@ export function serveCore(compiled: CompiledCore): void {
     await Promise.all([interrupted, ready]);
   }
 
-  /** Starts the core with the page's fonts, in `language`; `slowTexts`, `slowChecks` and `slowOpen` as the browser tests' build sets them. */
-  async function start(fonts: FontBytes, language: string, slowTexts: number, slowChecks: number, slowOpen = 0): Promise<void> {
+  /** Starts the core with the page's fonts, in `language`; `slowTexts`, `slowChecks` and `slowOpen` as the browser tests' build sets them; `tab`, whose lock the page holds (tabLock.ts). */
+  async function start(fonts: FontBytes, language: string, slowTexts: number, slowChecks: number, slowOpen = 0, tab = ''): Promise<void> {
     if (calls) throw new Error('core-started');
     await load();
     // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
@@ -219,12 +219,12 @@ export function serveCore(compiled: CompiledCore): void {
     // An open's phases are told to the page as each starts, while the open runs (RS9).
     const tell = (phase: string, open: number) => self.postMessage({ phase, open } satisfies Phase);
     const held = guarded(core);
-    calls = createWasmCalls(held, packing(held, async () => compiled.packer), slowTexts, slowChecks, slowOpen, tell);
+    calls = createWasmCalls(held, packing(held, async () => compiled.packer), slowTexts, slowChecks, slowOpen, tell, tab);
   }
 
   async function run({ method, args }: Call): Promise<unknown> {
     if (method === 'load') return load();
-    if (method === 'start') return start(...(args as [FontBytes, string, number, number, number]));
+    if (method === 'start') return start(...(args as [FontBytes, string, number, number, number, string]));
     if (!calls) throw new Error('core-not-started');
     if (poisoned) throw new Error(POISONED);
     // Only the calls' own names: nothing the page sends reaches anything else.

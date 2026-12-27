@@ -1782,7 +1782,9 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
         prechecks_kept += related_len(&one.packet);
         let one_size = size(Answer::Packet(one));
         eprintln!("#807   pass {}: {one_size} bytes", pass.id);
-        assert!(one_size * 2 < whole_size, "{} {one_size}", pass.id);
+        // SCCG 0.15.0's sufficiency pass holds 11 of the 35 guidelines, and
+        // every pass all the data.
+        assert!(one_size * 3 < whole_size * 2, "{} {one_size}", pass.id);
         sizes += one_size;
     }
     // Each pass drops the pre-checks of the others.
@@ -1826,6 +1828,22 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
             "sccg_version",
             "schema_version"
         ]
+    );
+    assert!(passes.packet["profile"].get("data_rationale").is_none());
+    // #1788: a claim's packet says why it sends only what a reviewer must
+    // know to use it, in SCCG's words.
+    let said = |list: &[af_sccg::catalogue::Rationale], id: &str| {
+        let found: Vec<_> = list.iter().filter(|each| each.id == id).collect();
+        assert_eq!(found.len(), 1, "setup: {id}");
+        serde_json::json!(found)
+    };
+    let rationale = &profile.data_rationale;
+    assert_eq!(
+        whole.packet["profile"]["data_rationale"],
+        serde_json::json!({
+            "required": said(&rationale.required, "PARENT"),
+            "optional": said(&rationale.optional, "SIBLING_CLAIMS"),
+        })
     );
     assert_eq!(passes.packet["passes"], whole.packet["passes"]);
     assert_eq!(
@@ -1879,12 +1897,63 @@ fn samples() -> Vec<(String, Core)> {
         .collect()
 }
 
-/// The most an answer that an agent cannot page may be, about 16,000
-/// tokens: Claude Code would not show a packet of 102 KB, and other clients
-/// show less. A packet's evidence path is the case's and grows with it (11
-/// KB for the top goal of the largest sample), so this is not a bound on
-/// every case.
-const AN_ANSWER: usize = 64_000;
+/// The most an answer that an agent cannot page may be. A packet's evidence
+/// path is the case's and grows with it (11 KB for the top goal of the
+/// largest sample), so a case of a user's may hold a larger one: it is
+/// refused whole and read a pass at a time.
+const AN_ANSWER: usize = af_agent::PACKET_BYTES_MAX;
+
+/// #1788: a whole packet too large for an answer is refused with its passes,
+/// and each of those answers, with the reference to file from. A profile
+/// without passes has nothing smaller to ask for, so its packet is sent.
+#[test]
+fn a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time() {
+    let mut core = opened();
+    let asked = |node: &str, pass: Option<&str>, passes_only: Option<bool>| {
+        Request::ReviewPacket(PacketRequest {
+            node: node.to_owned(),
+            intent: Some("Look at the evidence. ".repeat(3_000)),
+            pass: pass.map(str::to_owned),
+            passes_only,
+        })
+    };
+    let refused = refusal(&mut core, asked("G3", None, None));
+    assert_eq!(refused.code, "AF-MCP-052");
+    let (size, passes) = refused.arguments.split_first().expect("arguments");
+    assert!(size.parse::<usize>().expect("a size") > AN_ANSWER);
+    let Answer::Packet(alone) = answer(&mut core, asked("G3", None, Some(true))) else {
+        panic!("the passes alone");
+    };
+    // They hold nothing to review on, so nothing is filed from them.
+    assert_eq!(alone.packet_ref, "");
+    assert!(serde_json::to_value(&alone).is_ok_and(|sent| sent.get("packet_ref").is_none()));
+    let named: Vec<&str> = alone.packet["passes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pass| pass["id"].as_str())
+        .collect();
+    assert_eq!(passes, named);
+    assert_eq!(passes.len(), 4);
+    let mut references = Vec::new();
+    for pass in passes {
+        let Answer::Packet(one) = answer(&mut core, asked("G3", Some(pass), None)) else {
+            panic!("{pass}");
+        };
+        assert!(one.packet["data_packages"].is_array(), "{pass}");
+        references.push(one.packet_ref);
+    }
+    assert!(!references[0].is_empty());
+    assert!(references.iter().all(|each| *each == references[0]));
+    let Answer::Packet(evidence) = answer(&mut core, asked("Sn1", None, None)) else {
+        panic!("a profile without passes");
+    };
+    assert!(size_of_packet(evidence) > AN_ANSWER);
+}
+
+fn size_of_packet(packet: af_agent::Packet) -> usize {
+    Answer::Packet(packet).to_value().to_string().len()
+}
 
 #[test]
 fn every_packet_of_every_sample_fits_an_agents_answer() {

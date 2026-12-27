@@ -188,8 +188,7 @@ fn an_element_assessed_guideline_by_guideline_is_reviewed_unless_one_was_not_jud
         guideline: guideline.clone(),
         code: code.to_owned(),
         package: (code == "cannot_judge").then(|| "DIRECT_CONTEXT".to_owned()),
-        package_state: (code == "cannot_judge").then(|| "partial".to_owned()),
-        reason: None,
+        reason: (code == "cannot_judge").then(|| "Missing context.".to_owned()),
     };
     done(core.assess(&node, &[asked(&ids[0], "no_finding")], None, AT));
     let one = element(&mut core, &node);
@@ -248,7 +247,6 @@ fn an_open_challenge_assesses_its_guideline_where_the_rest_of_the_pass_is_assess
             guideline: id.clone(),
             code: "no_finding".to_owned(),
             package: None,
-            package_state: None,
             reason: None,
         })
         .collect();

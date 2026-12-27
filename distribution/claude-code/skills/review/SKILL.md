@@ -71,10 +71,12 @@ the case's texts as they read them, and you sum up in it.
    node, by its own packet, as the reasons for confidence in the
    relationship its packet names.
 2. Call `review_packet` for the node with `passes_only` set to true to
-   learn its `passes`: each pass's `id` and `display_name`. That packet has
+   learn its `passes`. If the status is `not_performed`, report the reason
+   and skip the node without starting a reviewer. Otherwise read each pass's `id` and `display_name`. That packet has
    no guidelines or data packages: the reviewers read those, each for its
    own pass. A profile with no passes has one pass, with no id. Keep the
-   `review_pass_merge` for the end.
+   `review_pass_merge` for the end. Use one packet set across all passes.
+   If the supplied packages change, start a new review for the node.
 3. For each pass, start a **pass-reviewer** agent
    (`assurance-forge:pass-reviewer`) and wait for its report before you
    start the next. Start one at a time: never several in one message and
@@ -104,11 +106,9 @@ said no longer to apply too; record every other guideline of the pass:
 with `mark_nothing_found` when the node has no open finding in the pass
 and each guideline is `no_finding`, otherwise with one `assess` call
 naming each with its code.
-A `cannot_judge` names the package of the packet that stopped it and
-that package's state (a partial package of the packet, or a required one
-not implemented, can stop a guideline; an optional package not
-implemented, or a cited file that could not be read, stops nothing), and
-you tell the user which. The pass is complete when each of its
+For `cannot_judge`, name the supporting package and give a non-blank
+reason. Even an available package can leave a question unresolved. Forge
+records the state from the packet. The pass is complete when each of its
 guidelines is assessed. An open prior finding of the
 node in that pass that already states a problem is cited with
 `cite_finding`, not filed again; one whose problem the node no longer has
@@ -133,5 +133,5 @@ finding.
 - Tell the user, node by node and pass by pass, what was found (the
   guideline and the problem in a line), the earlier findings cited as still
   applying (by id), or that nothing was; each guideline that could not be
-  judged (`cannot_judge`), with the package that stopped it and its state;
+  judged (`cannot_judge`), with the supporting package that stopped it and the reason;
   and any refusal with its meaning.

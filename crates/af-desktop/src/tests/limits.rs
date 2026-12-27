@@ -125,7 +125,7 @@ fn a_copy_over_its_cap_is_set_aside_unread_and_said_once() {
     // SD14, GP2: AF-RECOVER-005.
     let (directory, file) = scratch("recovery-too-large");
     let folder = directory.join("case.sacm.xmi.af");
-    assert!(recovery::keep_new(&file, b"{}", 0).is_ok());
+    assert!(recovery::keep_new(&file, b"{}", 0, |_| true).is_ok());
     sized(
         &folder.join("recovery.json"),
         af_api::RECOVERY_BYTES_MAX + 1,

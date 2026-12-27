@@ -161,6 +161,29 @@ describe('one press, one copy discarded (#1783, #1821)', () => {
     expect(answers).toEqual(['discard', 'discard']);
   });
 
+  it('a press is of the time and the question it began in, however late it is let go of', () => {
+    const down = (id: string) => act(() => void document.querySelector(`[data-testid="${id}"]`)!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    unread('AF-RECOVER-003');
+    now += SETTLES;
+    press('unread-copy-discard', 1);
+    unread(null);
+    unread('AF-RECOVER-002', true);
+    now += SETTLES - 1;
+    down('unread-copy-discard');
+    now += SETTLES;
+    press('unread-copy-discard', 1);
+    expect(answers).toEqual(['discard']);
+    // Begun in one question and let go of in the next.
+    down('unread-copy-discard');
+    unread('AF-RECOVER-005', true);
+    now += SETTLES;
+    press('unread-copy-discard', 1);
+    expect(answers).toEqual(['discard']);
+    down('unread-copy-discard');
+    press('unread-copy-discard', 1);
+    expect(answers).toEqual(['discard', 'discard']);
+  });
+
   it('the keyboard waits for nothing', () => {
     unread('AF-RECOVER-003');
     press('unread-copy-discard', 0);

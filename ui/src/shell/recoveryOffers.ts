@@ -19,6 +19,9 @@ export const RECOVER_NOT_WRITTEN = 'AF-RECOVER-004';
 /** The browser did not answer whether it holds a copy of the file, or one set aside (#1747): one there is kept, and offered at the next open. */
 export const RECOVER_NOT_KNOWN = 'AF-RECOVER-010';
 
+/** Another window, or tab, at work keeps a copy of changes to the file, which is not offered while it is (#1828). */
+export const RECOVER_AT_WORK = 'AF-RECOVER-011';
+
 /** AF-REPORT-019: the browser did not answer of the reviews it keeps from Save (#1821). */
 export const REPORT_NOT_READ = 'AF-REPORT-019';
 
@@ -45,7 +48,7 @@ export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, ea
  * now, which {@link unreadableSaid} says in words of its own.
  */
 export function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-68]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-0(0[1-68]|12)$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /**
@@ -54,13 +57,16 @@ export function recoveryReason(code: string, t: T): string {
  * one's reason; then those not read just now (AF-RECOVER-007), how many,
  * kept to be offered again, wherever they came among the codes; or, in the
  * browser, that it did not answer of any more (AF-RECOVER-010); last, that
- * it did not of the reviews it keeps (AF-REPORT-019). Null for none.
+ * it did not of the reviews it keeps (AF-REPORT-019); and that another
+ * window has changes not saved (AF-RECOVER-011). Null for none.
  */
 export function unreadableSaid(codes: readonly string[], t: T): string | null {
-  const copies = copiesSaid(codes.filter((code) => code !== REPORT_NOT_READ), t);
-  if (!codes.includes(REPORT_NOT_READ)) return copies;
-  const reviews = t('reviewNotKnown');
-  return copies === null ? reviews : t('recoveryUnreadableBoth', { setAside: copies, notRead: reviews });
+  const said = [
+    copiesSaid(codes.filter((code) => code !== REPORT_NOT_READ && code !== RECOVER_AT_WORK), t),
+    codes.includes(REPORT_NOT_READ) ? t('reviewNotKnown') : null,
+    codes.includes(RECOVER_AT_WORK) ? t('recoveryAtWork') : null,
+  ];
+  return said.reduce((before, next) => (before === null || next === null ? before ?? next : t('recoveryUnreadableBoth', { setAside: before, notRead: next })), null);
 }
 
 function copiesSaid(codes: readonly string[], t: T): string | null {

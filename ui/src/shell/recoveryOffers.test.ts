@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { keepSaid, nextOffer, unreadableSaid } from './recoveryOffers';
+import { keepSaid, nextOffer, recoveryReason, unreadableSaid } from './recoveryOffers';
 import { statusWords } from './statusWords';
 
 const found = (writtenAt: number): FoundRecovery => ({
@@ -67,8 +67,8 @@ describe('what the status says of a keep', () => {
   it('says another copy is beside the file (#1088, #1828)', () => {
     expect(keepSaid({ result: 'setAside' }, false)).toEqual({ kind: 'recoveryEarlierSetAside' });
     expect(keepSaid({ result: 'setAside' }, true)).toEqual({ kind: 'recoveryEarlierSetAside' });
-    expect(translate('en', 'recoveryEarlierSetAside')).toBe('Another copy of unsaved changes is kept beside this file. It is offered when the file is next opened.');
-    expect(translate('ja', 'recoveryEarlierSetAside')).toBe('保存されていない変更の別のコピーが、このファイルの隣にあります。次にファイルを開いたときに提示します。');
+    expect(translate('en', 'recoveryEarlierSetAside')).toBe('Another copy of unsaved changes is kept beside this file. It is offered when the file is opened and no other window is using it.');
+    expect(translate('ja', 'recoveryEarlierSetAside')).toBe('保存されていない変更の別のコピーが、このファイルの隣にあります。ほかのウィンドウが使っていないときにファイルを開くと提示します。');
   });
 
   it('says another copy though the request has moved on, as the shell says it once; not a copy not kept', () => {
@@ -123,7 +123,17 @@ describe('what the status says of copies that cannot be read (R7, #1106)', () =>
   const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
   const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
 
+  it('a copy that another window used or changed since the question was asked is said in words', () => {
+    expect(recoveryReason('AF-RECOVER-012', (key, values) => translate('en', key, values))).toContain('used or changed the copy');
+    expect(recoveryReason('AF-RECOVER-012', (key, values) => translate('ja', key, values))).toContain('ファイルを開き直す');
+  });
+
   it('says one set aside with its reason', () => {
+    expect(unreadableSaid(['AF-RECOVER-011'], en)).toBe('Another window has changes to this file that are not saved.');
+    expect(unreadableSaid(['AF-RECOVER-011'], ja)).toBe('別のウィンドウに、このファイルへの保存されていない変更があります。');
+    expect(unreadableSaid(['AF-RECOVER-011', 'AF-RECOVER-007'], en)).toBe(
+      'A copy of changes to this file could not be read just now. It is kept, and offered again when the file is next opened. Another window has changes to this file that are not saved.',
+    );
     expect(unreadableSaid(['AF-RECOVER-005'], en)).toBe('A copy of changes to this file was found but cannot be read, and was set aside. It is larger than Assurance Forge reads.');
   });
 

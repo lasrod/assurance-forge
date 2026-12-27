@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createWasmCore, loadingWorker } from './wasmCore';
 import { StartError, type FontBytes } from './start';
 import { WORKER_DISPOSED, POISONED, createLink, crossing, type Call, type FromWorker, type Lost, type Poisoned, type Port } from './workerLink';
@@ -236,7 +236,7 @@ describe('the browser core on the page', () => {
     const worker = fakePort();
     const starting = createWasmCore(fonts, 'ja', worker.port);
     expect(worker.sent[0].method).toBe('start');
-    expect(worker.sent[0].args).toEqual([fonts, 'ja', 0, 0, 0]);
+    expect(worker.sent[0].args).toEqual([fonts, 'ja', 0, 0, 0, expect.any(String)]);
     worker.answer({ id: worker.sent[0].id, ok: true, value: undefined });
     const core = await starting;
     void core.setText('G1', 'name', 'A name');
@@ -304,6 +304,31 @@ describe('the browser core on the page', () => {
     expect(((await settled(starting)) as { error: StartError }).error.cause).toEqual({ code: 'AF-START-007', status: null, file: null, error: 'RuntimeError' });
   });
 
+  it('holds a lock as long as the core runs, and lets go of it once the core is gone, though the page stays (#1828)', async () => {
+    const held = new Set<string>();
+    const request = async (name: string, work: () => Promise<unknown>) => {
+      held.add(name);
+      await work();
+      held.delete(name);
+    };
+    vi.stubGlobal('navigator', { locks: { request } });
+    try {
+      for (const end of ['trap', 'dispose']) {
+        const worker = fakePort();
+        const starting = createWasmCore(fonts, 'en', worker.port);
+        worker.answer({ id: worker.sent[0].id, ok: true, value: undefined });
+        const core = await starting;
+        expect([...held].map((name) => name.endsWith(String(worker.sent[0].args[5])))).toEqual([true]);
+        if (end === 'trap') worker.answer({ poisoned: true });
+        else core.dispose();
+        await tick();
+        expect(held.size, end).toBe(0);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps a port given for the worker, and starts again in it after a cancel, as a test’s stand-in', async () => {
     const worker = fakePort();
     const starting = createWasmCore(fonts, 'en', worker.port);
@@ -346,7 +371,8 @@ describe('the browser core on the page', () => {
     expect(await opened).toEqual({ result: 'refused', code: 'AF-OPEN-004', template: '', arguments: [], line: null, column: null });
     expect(first.terminated()).toBe(true);
     expect(made).toBe(2);
-    expect(second.sent[0].args).toEqual([fonts, 'en', 0, 0, 0]);
+    // The same tab's still, whose copies are its own (#1828).
+    expect(second.sent[0].args).toEqual([fonts, 'en', 0, 0, 0, first.sent[0].args[5]]);
     second.answer({ id: second.sent[0].id, ok: true, value: undefined });
     await tick();
     // The language set before is set again, and the unanswered setLanguage sent again after it.

@@ -16,6 +16,10 @@ use ts_rs::TS;
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
+    /// Data supplied for each packet set in review order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub snapshots: Option<Vec<ReviewSnapshot>>,
     /// Goes up with every change to the findings or proposals, or to which
     /// proposal is open, and only then.
     pub revision: u32,
@@ -412,7 +416,7 @@ pub struct GuidelineCoverage {
 
 /// One guideline to assess (D3), as the interface asks: `code` one of
 /// `no_finding`, `not_applicable` and `cannot_judge`; for `cannot_judge`,
-/// `package` and `packageState`, and optionally `reason`.
+/// `package` and a non-blank `reason`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -422,9 +426,6 @@ pub struct AssessGuideline {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub package: Option<String>,
-    #[serde(default)]
-    #[cfg_attr(feature = "typescript", ts(optional))]
-    pub package_state: Option<String>,
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub reason: Option<String>,
@@ -759,4 +760,23 @@ pub enum ReviewResult {
         code: String,
         arguments: Vec<String>,
     },
+}
+
+/// Each package in a reviewed packet, including those no assessment cites.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSnapshot {
+    pub node: String,
+    pub sccg_version: String,
+    pub packages: Vec<SuppliedPackage>,
+    pub not_performed: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+pub struct SuppliedPackage {
+    pub id: String,
+    pub state: String,
+    pub omitted: std::collections::BTreeMap<String, usize>,
 }

@@ -126,6 +126,9 @@ impl Current {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions {
     filed: HashMap<String, Filings>,
+    /// The states of the history in the packets sent of each node (#1788),
+    /// each once: a reference comes back with one of them, or was altered.
+    histories: HashMap<String, Vec<af_review::availability::Supplied>>,
     /// What agents were told of the review (AU7).
     told: Told,
     /// The review request the user cancelled, with its nodes, until they
@@ -250,14 +253,36 @@ impl Sessions {
     }
 }
 
+/// The data package of a packet that holds the review's own history.
+const HISTORY: &str = "CHANGE_HISTORY";
+
+/// The state the packet `packet` gives its history, if it has one.
+fn history_sent(packet: &Value) -> Option<af_review::availability::Supplied> {
+    let history = packet["data_packages"]
+        .as_array()?
+        .iter()
+        .find(|package| package["id"] == HISTORY)?;
+    let omitted = history.get("omitted").cloned();
+    serde_json::from_value(serde_json::json!({
+        "state": history["state"],
+        "omitted": omitted.unwrap_or_else(|| serde_json::json!({})),
+    }))
+    .ok()
+}
+
 /// A packet reference: what a finding or mark filed from a packet gives
 /// back, to be checked against the packet built again (PK9, MF7).
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PacketRef {
+    digest: String,
     node: String,
     sccg_version: String,
     state: String,
+    /// The state of the history in the packet sent with it, which a review
+    /// filed from it records (#1788): the digest leaves the history out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history: Option<af_review::availability::Supplied>,
 }
 
 /// The node a packet reference names, to stop a filing on a request the
@@ -1362,7 +1387,16 @@ impl Core {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
-                self.agent_packet(of, &asked, &current)
+                let answer = self.agent_packet(of, &asked, &current)?;
+                if let (Answer::Packet(packet), Some(open)) = (&answer, self.open.as_mut())
+                    && let Some(sent) = history_sent(&packet.packet)
+                {
+                    let of_node = open.sessions.histories.entry(asked.node).or_default();
+                    if !of_node.contains(&sent) {
+                        of_node.push(sent);
+                    }
+                }
+                Ok(answer)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
@@ -3173,6 +3207,7 @@ impl Core {
             Mark(Mark),
             Assessment(Box<Assessment>),
             Proposal(Box<Proposal>),
+            Snapshot(Value),
         }
         let items: Vec<Item> = findings
             .into_iter()
@@ -3187,6 +3222,12 @@ impl Core {
                 proposals
                     .into_iter()
                     .map(|proposal| Item::Proposal(Box::new(proposal))),
+            )
+            .chain(
+                open.review
+                    .snapshots()
+                    .iter()
+                    .map(|s| Item::Snapshot(serde_json::json!(s))),
             )
             .collect();
         // The review moves as findings are filed: its cursor is of the
@@ -3207,6 +3248,7 @@ impl Core {
             findings: Vec::new(),
             marks: Vec::new(),
             assessments: Vec::new(),
+            snapshots: Vec::new(),
             proposals: Vec::new(),
             next,
             since,
@@ -3216,6 +3258,7 @@ impl Core {
                 Item::Finding(finding) => answer.findings.push(*finding),
                 Item::Mark(mark) => answer.marks.push(mark),
                 Item::Assessment(each) => answer.assessments.push(*each),
+                Item::Snapshot(s) => answer.snapshots.push(s),
                 Item::Proposal(proposal) => answer.proposals.push(*proposal),
             }
         }
@@ -3240,24 +3283,56 @@ impl Core {
         }
         match self.packet_for(node, intent, asked.pass.as_deref(), &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
+                let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
                 let reference = PacketRef {
+                    digest: af_review::availability::packet_digest(&whole["data_packages"]),
                     node: node.to_owned(),
                     sccg_version: packet.sccg_version.clone(),
                     state: of.state.clone(),
+                    history: history_sent(&whole),
                 };
-                let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
                 abridge_guidelines(&mut whole);
                 if asked.passes_only == Some(true)
                     && let Value::Object(fields) = &mut whole
                 {
                     fields.retain(|name, _| PASSES_ONLY.contains(&name.as_str()));
+                    // The scheduler reads pass names alone. Each actual
+                    // reviewer receives the rationales with the packages.
+                    if let Some(Value::Object(profile)) = fields.get_mut("profile") {
+                        profile.remove("data_rationale");
+                    }
                 }
-                Ok(Answer::Packet(Packet {
-                    packet_ref: serde_json::to_string(&reference).unwrap_or_default(),
+                let whole_asked = asked.pass.is_none() && asked.passes_only != Some(true);
+                let passes: Vec<String> = whole["passes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|pass| pass["id"].as_str().map(str::to_owned))
+                    .collect();
+                // The passes alone hold no data to review on: nothing is
+                // filed from them, so no reference is given.
+                let packet_ref = if asked.passes_only == Some(true) {
+                    String::new()
+                } else {
+                    serde_json::to_string(&reference).unwrap_or_default()
+                };
+                let answer = Answer::Packet(Packet {
+                    packet_ref,
                     packet: whole,
                     guideline_fields: packet_guideline_fields(),
                     of,
-                }))
+                });
+                // One pass is never refused: it has no smaller part to ask
+                // for.
+                if whole_asked && passes.len() > 1 {
+                    let size = answer.to_value().to_string().len();
+                    if size > af_agent::PACKET_BYTES_MAX {
+                        let mut arguments = vec![size.to_string()];
+                        arguments.extend(passes);
+                        return Err(refused(codes::PACKET_TOO_LARGE, arguments));
+                    }
+                }
+                Ok(answer)
             }
             contract::PacketResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
@@ -3269,6 +3344,7 @@ impl Core {
         &self,
         of: &Of,
         reference: &str,
+        session: &str,
     ) -> Result<(String, af_review::Packet), Refusal> {
         let reference: PacketRef = serde_json::from_str(reference)
             .map_err(|_| refused(codes::ARGUMENT, vec!["packet".to_owned()]))?;
@@ -3288,19 +3364,42 @@ impl Core {
             view: &open.view,
             catalogue,
         };
-        // Checked by its node, pass and guidelines: its history is not read.
-        let none = BTreeSet::new();
+        let current = open
+            .sessions
+            .filed
+            .get(session)
+            .map(Filings::current)
+            .unwrap_or_default();
         let sources = af_review::Sources {
             glossary: &glossary,
             review: &open.review,
-            current: &none,
+            current: &current.findings,
         };
-        let packet = af_review::packet(case, sources, &reference.node, None)
+        let mut packet = af_review::packet(case, sources, &reference.node, None)
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        // A packet with a history was sent with its state.
+        let has_history = packet.data_packages.iter().any(|p| p.id == HISTORY);
+        match reference.history {
+            Some(sent)
+                if (open.sessions.histories.get(&reference.node))
+                    .is_some_and(|each| each.contains(&sent)) =>
+            {
+                packet.history_as_sent(sent);
+            }
+            None if !has_history => {}
+            _ => return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()])),
+        }
         if reference.sccg_version != packet.sccg_version {
             return Err(refused(
                 af_review::ANOTHER_VERSION,
                 vec![reference.sccg_version, packet.sccg_version.clone()],
+            ));
+        }
+        let snapshot = packet.snapshot();
+        if snapshot.digest != reference.digest || snapshot.not_performed.is_some() {
+            return Err(refused(
+                codes::STATE_CHANGED,
+                vec![reference.digest, snapshot.digest],
             ));
         }
         Ok((reference.node, packet))
@@ -3313,7 +3412,7 @@ impl Core {
         context: Context<'_>,
         gate: &mut dyn FnMut() -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
-        let (node, packet) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         {
             let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
                 return Err(refused(codes::NO_CASE, Vec::new()));
@@ -3366,6 +3465,7 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
+                .inspect(|_| review.record_packet(packet.snapshot()))
         });
         let warnings = match &result {
             contract::ReviewResult::Done {
@@ -3469,7 +3569,7 @@ impl Core {
     ) -> Result<Answer, Refusal> {
         // The packet is of this case (MF13); the pass is checked by the
         // core against the node's profile, as a person's mark is (PK7).
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         let reviewer = asked.reviewer;
         let pass = asked.pass;
         if asked.challenge == Some(true) {
@@ -3515,6 +3615,7 @@ impl Core {
                     context.at,
                 )
                 .map(|_| None)
+                .inspect(|_| review.record_packet(packet.snapshot()))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let mark = self.open.as_ref().and_then(|open| {
@@ -3542,7 +3643,7 @@ impl Core {
         asked: af_agent::AssessRequest,
         context: Context<'_>,
     ) -> Result<Answer, Refusal> {
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         let reviewer = asked.reviewer;
         let items: Vec<af_review::Assess> = asked
             .assessments
@@ -3551,7 +3652,6 @@ impl Core {
                 guideline: each.guideline,
                 code: each.code,
                 package: each.package,
-                state: each.state,
                 reason: each.reason,
             })
             .collect();
@@ -3567,6 +3667,7 @@ impl Core {
                     context.at,
                 )
                 .map(|()| None)
+                .inspect(|_| review.record_packet(packet.snapshot()))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let made: Vec<(String, String, u64)> = self
@@ -3599,7 +3700,7 @@ impl Core {
         asked: af_agent::CiteRequest,
         context: &Context<'_>,
     ) -> Result<Answer, Refusal> {
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         if self.filings(context).findings.contains(&asked.finding) {
             return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
         }
@@ -3609,6 +3710,7 @@ impl Core {
         // A challenge recorded whose counter goal is gone is open again,
         // and cited as one (CR7).
         let result = self.reviewed(|review, case| {
+            let pass = review.pass_as_filed(case, &asked.finding, pass.as_deref())?;
             review
                 .still_applies_in(
                     case.view,
@@ -3620,6 +3722,7 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
+                .inspect(|_| review.record_packet(packet.snapshot()))
         });
         filed(of, result)
     }
@@ -3641,7 +3744,7 @@ impl Core {
         asked: af_agent::NoLongerAppliesRequest,
         context: &Context<'_>,
     ) -> Result<Answer, Refusal> {
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         if self.filings(context).findings.contains(&asked.finding) {
             return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
         }
@@ -3651,6 +3754,7 @@ impl Core {
         // A challenge recorded whose counter goal is gone is open again,
         // and said no longer to hold as one (CR7).
         let result = self.reviewed(|review, case| {
+            let pass = review.pass_as_filed(case, &asked.finding, pass.as_deref())?;
             review
                 .no_longer_applies_in(
                     case.view,
@@ -3663,6 +3767,7 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
+                .inspect(|_| review.record_packet(packet.snapshot()))
         });
         filed(of, result)
     }
@@ -3746,6 +3851,8 @@ fn published_catalogue() -> Result<Value, Refusal> {
 /// one reviewer per pass and to merge what they found, and what each
 /// returns (`review_result`, G5 of the SCCG 0.12 plan).
 const PASSES_ONLY: &[&str] = &[
+    "status",
+    "reason",
     "sccg_version",
     "schema_version",
     "element",

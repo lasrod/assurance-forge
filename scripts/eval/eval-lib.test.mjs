@@ -18,6 +18,8 @@ import {
   failedPasses,
   folderName,
   mergedPasses,
+  MANY_PACKETS,
+  onlyDigest,
   isFullModelId,
   parseAgentDefinition,
   parseArguments,
@@ -524,6 +526,14 @@ test('a node is planned with the passes its packet gives, and only a node with n
   await assert.rejects(planNodes({ path: 'c', wanted: ['X9'], rows, packet: packetOf({}) }), /c has no node X9/);
 });
 
+test('an unavailable selection schedules no reviewer and keeps the reason', async () => {
+  const reason = 'SELECTED_CLAIM (withheld)';
+  const plan = (passes) => planNodes({ path: 'c', wanted: ['G1'], rows,
+    packet: packetOf({ g1: { packet: { status: 'not_performed', reason, passes } } }) });
+  assert.deepEqual(await plan([]), { nodes: [], skipped: [{ identifier: 'G1', why: 'not_performed', reason }] });
+  await assert.rejects(plan([{ id: null, guideline_ids: ['CL.1'] }]), /invalid not_performed/);
+});
+
 // A packet with no passes (#1415, fifth review): refused, never planned as
 // "the one pass".
 test('a packet without passes, or a pass without guidelines, is refused, never planned with a default', async () => {
@@ -869,4 +879,11 @@ test('stage 2 runs a picked defect on every planned node that can credit it, nev
   assert.deepEqual(stageTwoNodes({ picks: ['c#D1'], key, plan, above }), ['I-G2', 'I-Sn1'], 'G2 above it, G1 clean');
   assert.deepEqual(stageTwoNodes({ picks: ['c#D2', 'c@I-K1', 'c#D1'], key, plan, above }), ['I-G3', 'I-Sn2', 'I-K1', 'I-G2', 'I-Sn1']);
   assert.throws(() => stageTwoNodes({ picks: ['c#D7'], key, plan, above }), /no defect of/);
+});
+
+test('a pass is of one packet: its digest, none recorded, or several', () => {
+  const of = (digest, node = 'G1') => ({ node, digest });
+  assert.equal(onlyDigest([of('a'), of('b', 'G2'), of('a')], 'G1'), 'a');
+  assert.equal(onlyDigest(undefined, 'G1'), null);
+  assert.equal(onlyDigest([of('a'), of('b')], 'G1'), MANY_PACKETS);
 });

@@ -787,7 +787,7 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
 /// what an agent reads says to assess each guideline with the packet's
 /// codes, to cite one guideline per finding (D1), and to record every
 /// other guideline with `assess`, a `cannot_judge` with its package and
-/// state (D3); nothing says a pass is left unmarked.
+/// reason (#1788); nothing says a pass is left unmarked.
 #[test]
 fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_recorded() {
     let description = |name: &str| tool(name).unwrap_or_else(|| panic!("{name}")).description;
@@ -831,7 +831,7 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
         "as the packet's review_result says",
         "citing one guideline of that pass",
         "record the pass's other guidelines with assess",
-        "cannot_judge with the package of the packet that stopped it and its state there",
+        "cannot_judge with the supporting package that stopped it and a non-blank reason",
         "every guideline of the pass is no_finding, call mark_nothing_found",
         "The pass is completed when each of its guidelines is assessed",
     ] {
@@ -856,11 +856,11 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     );
     assert!(
         description("assess").contains("cannot_judge with package")
-            && description("assess").contains("stops nothing")
+            && description("assess").contains("even when available")
             && description("assess").contains("All are recorded, or none is")
     );
     // assess takes a list of guidelines, each with its code, and package
-    // and state for cannot_judge.
+    // and reason for cannot_judge.
     let input = serde_json::to_value((tool("assess").unwrap_or_else(|| panic!("assess")).input)())
         .unwrap_or_default();
     let item = serde_json::to_string(&input).unwrap_or_default();
@@ -870,11 +870,14 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
         "\"guideline\"",
         "\"code\"",
         "\"package\"",
-        "\"state\"",
         "\"reason\"",
     ] {
         assert!(item.contains(field), "assess: {field} in {item}");
     }
+    assert!(
+        !item.contains("\"state\""),
+        "assess must not request a state"
+    );
     // The field an agent fills is one guideline, a string, in file_finding's
     // schema and amend_finding's (D1 of the SCCG 0.12 plan): no list to give
     // several in.

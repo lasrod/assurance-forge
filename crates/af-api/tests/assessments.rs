@@ -42,7 +42,6 @@ fn asked(guideline: &str, code: &str) -> AssessGuideline {
         guideline: guideline.to_owned(),
         code: code.to_owned(),
         package: None,
-        package_state: None,
         reason: None,
     }
 }
@@ -60,7 +59,7 @@ fn d3_the_review_lists_assessments_and_how_each_pass_stands() {
     let ids = evidence();
     let mut stopped = asked(&ids[1], "cannot_judge");
     stopped.package = Some("EVIDENCE_ITEM".to_owned());
-    stopped.package_state = Some("not_implemented".to_owned());
+    stopped.reason = Some("No report.".to_owned());
     assert_eq!(
         done(core.assess(
             "Sn1",
@@ -76,10 +75,7 @@ fn d3_the_review_lists_assessments_and_how_each_pass_stands() {
     assert_eq!(assessments[0].code, AssessmentCode::NoFinding);
     assert_eq!(assessments[1].code, AssessmentCode::CannotJudge);
     assert_eq!(assessments[1].package.as_deref(), Some("EVIDENCE_ITEM"));
-    assert_eq!(
-        assessments[1].package_state.as_deref(),
-        Some("not_implemented")
-    );
+    assert_eq!(assessments[1].reason.as_deref(), Some("No report."));
     assert_eq!(assessments[0].node.id, "Sn1");
     let coverage = review.coverage.unwrap_or_default();
     let sn1 = coverage

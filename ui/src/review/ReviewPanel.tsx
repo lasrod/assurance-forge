@@ -1543,7 +1543,7 @@ export function ReviewPanel({
                 described={proposalDescribed(proposal, described)}
               />
             ) : checkedNode ? (
-              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} assessments={checkedNode.assessments} passes={review?.coverage?.find((each) => each.node === checkedNode.node)?.passes ?? []} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
+              <CheckedDetail snapshots={review?.snapshots?.filter((snapshot) => snapshot.node === checkedNode.node)} marks={checkedNode.marks} findings={checkedNode.findings} assessments={checkedNode.assessments} passes={review?.coverage?.find((each) => each.node === checkedNode.node)?.passes ?? []} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
             ) : (
               <p className="datum-meta">{t('reviewChoose')}</p>
             )}
@@ -2302,6 +2302,7 @@ function ProposalDetail({
  * finding that counts by being cited again, with who cited it and when.
  */
 function CheckedDetail({
+  snapshots,
   marks,
   findings,
   assessments,
@@ -2312,6 +2313,7 @@ function CheckedDetail({
   words,
   onShow,
 }: {
+  snapshots: Review['snapshots'];
   marks: readonly ReviewMark[];
   /** The findings that count towards its check (RP2). */
   findings: readonly ReviewFinding[];
@@ -2360,6 +2362,22 @@ function CheckedDetail({
       <h3 tabIndex={-1}>
         <ReferenceLink onClick={() => onShow(first.node.id)}>{elementName(first.node, language)}</ReferenceLink>
       </h3>
+      {snapshots?.map((snapshot, index) => (
+        <details key={index} data-testid="review-availability">
+          <summary>{t('mdPackageAvailability')} · SCCG {snapshot.sccgVersion}</summary>
+          {snapshot.notPerformed && <p>{t('mdNotPerformed')} · {snapshot.notPerformed}</p>}
+          <ul>
+            {snapshot.packages.map((item) => (
+              <li key={item.id}>
+                <span lang="en">{words.packages?.find((p) => p.id === item.id)?.displayName ?? item.id}</span>
+                {' · '}{item.state === 'available' ? t('packetAvailable') : item.state === 'partial' ? t('packetPartial')
+                  : item.state === 'empty' ? t('packetEmpty') : item.state === 'not_implemented' ? t('packetNotImplemented') : item.state}
+                {Object.entries(item.omitted).map(([field, count]) => <span key={field}> ({field} × {count})</span>)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
       <ul>
         {marked.map((mark) => (
           <li key={`${mark.profile ?? ''}:${mark.pass ?? ''}`}>

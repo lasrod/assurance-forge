@@ -150,7 +150,7 @@ Built:
 
 ## af-sccg
 
-The Safety Case Core Guidelines catalogue, SCCG 0.12.2 (contract 4.0.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
+The Safety Case Core Guidelines catalogue, SCCG 0.15.0 (contract 5.1.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
 
 Built:
 
@@ -159,6 +159,8 @@ Built:
 - SCCG's pre-checks, as candidates (`prechecks`, V15 to V19, G4; EV.10's `check-evidence-restated`, V36, #1397, L3), EV.1's evidence trace following an away goal to the goal it cites (V16; modular plan M5), and leaving out a goal to be supported by contract as an undeveloped one (M9)
 - the data packages whole, their fields and meanings, the availability states and the profiles' `when_absent`, each checked, and what evidence cites (`cited`) for a review packet (milestone 4, step 3, PK2)
 - contract 4.0.0 (#1397, L1): the `partial` state, `when_partial`, `value_types`, `item_types`, `review_result`, and each package's `field_types` and `max_items`, each checked, and the pre-checks it runs named (`prechecks::IMPLEMENTED`, all six of SCCG 0.12.0's since L3)
+
+- contract 5.0.0 (#1788) checks which supporting packages belong to a profile and supplies the profile's rationales for the review
 
 ## af-review
 
@@ -170,6 +172,7 @@ Built:
 - held by `af-api` beside the open document, kept in the recovery copy (FI6, FI12)
 - proposals: started, recorded, closed, opened, accepted, rejected, removed, made again, current or stale, kept in a review read back (step 2, PP1 to PP7)
 - the packet, the marks and their states, the checks of a finding filed from a packet (step 3, PK1 to PK5, PK7, PK9)
+- SCCG 0.15.0 evidence routes, supported claims with each one's other evidence, sibling claims, inherited challenge context and package availability across passes ([review packets](review-packets.md), #1788)
 - every package of every packet of every node of the samples and of SCCG's conformance cases matching SCCG's published payload schema (D6, #1397 L2b)
 - the review report written and read strictly, its format and every command's shape held by fixtures, a proposal checked against the case by the digest of the one it was made on (`report`, step 4, RR1 to RR5)
 - the client that filed a finding, mark or proposal, and the report's version 2 (milestone 5, step 1, MF8), one with no name stamped as `UNNAMED_CLIENT` (#965)
@@ -470,7 +473,7 @@ Built:
 
 ## af-files
 
-A file written whole or not at all, for the shells with a file system (`write_whole`): the desktop and af-mcp; a new file, where none was found, never over one made there since (`create_whole`, #1783; but for an instant on a file system without hard links, FAT and exFAT); for a path checked just before, written and read at that path itself, never through a link (`replace_whole`, `read_here`: `O_NOFOLLOW` on Unix, the reparse point on Windows).
+A file written whole or not at all, for the shells with a file system (`write_whole`): the desktop and af-mcp; one tried again for a moment where Windows refuses the replacement, after a look at what is there (`write_whole_again`, #1828); a new file, where none was found, never over one made there since (`create_whole`, #1783; but for an instant on a file system without hard links, FAT and exFAT); for a path checked just before, written and read at that path itself, never through a link (`replace_whole`, `read_here`: `O_NOFOLLOW` on Unix, the reparse point on Windows).
 
 Built:
 
@@ -523,7 +526,7 @@ Built:
 
 The Tauri shell: files, the open and save dialogs, a new case with no path (NC3), `.sacm` first in the dialogs and as its file association (NC6), saving (whole or not at all, never over a file changed on disk; a GSN Metamodel file open read-only refused with `AF-SAVE-013` before the save dialog opens, #1027), recent files as paths, the window's close held while changes are not saved, the recovery copy in the working folder beside the file and the copies earlier sessions left there, set aside, offered after it (I5, #1088), review reports saved, opened and offered beside the case, and the review's Markdown written (`<case>.review.json`, `.review.md`, RR7, RR9, RR10), the diagram exported as SVG or every module as a `.zip`, to where the user chooses (X1 of the diagram export plan), and as an interactive page (`export_page`, X3), the command line, `--smoke` for CI; the page's commands run off the main thread, on one thread of their own in the order they arrive, but `close_heard` (`off_main`, RS4 and P4 of the [responsiveness plan](../roadmap/responsiveness.md)); af-mcp's calls answered on its core under the page's lock (by `af_api::agents`, shared with the browser since step 3, WL1), the case open read and never chosen by the agent (`link`, milestone 5, step 2, DL2, DL11), only once the user lets the client read it and file, the setting, the questions and the clients told to the page (`agents`, `set_agents`, `answer_agent`, DL5 to DL10); how many findings an agent files on the case before the user is asked (`set_agent_findings_cap`, DL23, #1151), a question a raised cap answered logged as a grant (AF-SEC-007, `capRaised`) and the page told; the user's review request and the node selected, as the page tells them (`tell_agents`, DL16), for `review_request`; the pattern library the page read, by source, file name and text, never a path (`tell_agents_patterns`, TP15, #900), for `patterns` and `pattern`, read by a client only when the user included it (`answer_agent`'s `library`) and until they stop it (`withdraw_agent_library`, logged as AF-SEC-011); **Always for this client** withdrawn from a client, on or off (`withdraw_agent_always`, logged as AF-SEC-030, #1280); an agent's `save`, written as File ▸ Save writes with no dialog, under the page's lock, the page told by `af-agent-saved`, and logged as AF-SEC-012 or AF-SEC-013 (`agent_save`, DL21); the security event log: a JSON line per event, with its UTC time, a code, the client and its session, never a case's text, in `security-events.jsonl` in the data folder, at most 512 KiB and one older file (`security_log`, SD13, SR5), a page's command or an agent's call that panicked among them, refused and logged with its name, and any other panic without one, where the panic began and its message when it is fixed text (a `panic!` literal, an `unwrap` of `None`, an overflow; never an `expect`'s) (AF-SEC-016, `af_link::panics`, V16.3.4, #920); once such a panic has poisoned the core's lock, the page refused every command (`core-poisoned`) and an agent every call over the link (AF-MCP-047), reads as well as `save`, a save or a filing refused logged as any (#1144), and no command, nor the window's close, writes over or removes the recovery copy kept before the panic, which opening the file again offers (#1154).
 
-Its files: `lib.rs` starts the application and holds what is open, `commands/` the page's commands by what they are for, `saving.rs` the files written, `changes.rs` a change file read, `copies.rs` the recovery copies, `cases.rs` the cases opened and the lists they are opened from, `window.rs` the window and the macOS menu; the tests are in `tests/` beside them.
+Its files: `lib.rs` starts the application and holds what is open, `commands/` the page's commands by what they are for, `saving.rs` the files written, `changes.rs` a change file read, `copies.rs` the recovery copies, `copy_lock.rs` which of them are of a window at work, `cases.rs` the cases opened and the lists they are opened from, `window.rs` the window and the macOS menu; the tests are in `tests/` beside them.
 
 Built:
 

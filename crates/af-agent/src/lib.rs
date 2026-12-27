@@ -268,6 +268,11 @@ pub mod codes {
     /// A tool only the application open answers (MF28), with none open, or
     /// while af-mcp holds a review of a file that is not saved.
     pub const ONLY_OPEN: &str = "AF-MCP-051";
+    /// `review_packet` of a whole packet larger than
+    /// [`super::PACKET_BYTES_MAX`], of a node whose profile has passes: the
+    /// packet's size and then the passes to ask for one by one are the
+    /// arguments (#1788).
+    pub const PACKET_TOO_LARGE: &str = "AF-MCP-052";
 
     /// Whether `code` says that the application asked its user something
     /// and the answer is not given yet: the question's id is its argument.
@@ -289,6 +294,13 @@ pub mod stopped {
     /// af-mcp, the server the agent's client started: its state.
     pub const AF_MCP: &str = "af-mcp";
 }
+
+/// The largest whole packet `review_packet` answers with, about 16,000
+/// tokens: Claude Code would not show one of 102 KB, and other clients show
+/// less. A larger one of a profile with passes is refused (AF-MCP-052), to
+/// be read a pass at a time; a pass, or a packet of a profile without
+/// passes, is sent whatever its size, as nothing smaller can be asked for.
+pub const PACKET_BYTES_MAX: usize = 64_000;
 
 /// The largest file `cited_file` reads (#1025): 1 MiB of text, a long
 /// report, which is about 250,000 tokens, more than an agent's context

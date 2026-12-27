@@ -76,6 +76,7 @@ import type {
 import { reviewName } from './reviewFile';
 import { inOrder } from './inOrder';
 import { JsonText } from './workerLink';
+import { newId, tabsOf } from './tabLock';
 import { createWebRecovery, indexedDbRecovery } from './webRecovery';
 
 /** What the page serves itself, or serves with its own work after the worker's: wasmCore.ts. */
@@ -232,6 +233,7 @@ export function createWasmCalls(
   slowChecks = 0,
   slowOpen = 0,
   tell: (phase: string, open: number) => void = () => undefined,
+  tab = newId(),
 ): WasmCalls {
   // An answer the worker only passes on crosses to the page as the core's
   // JSON text, and the page parses it (wasmCore.ts): a string is copied at
@@ -239,7 +241,7 @@ export function createWasmCalls(
   // list) took longer than the page's own parse of it.
   const answered = <T>(json: string): T => new JsonText(json) as unknown as T;
   const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : answered<T>(json));
-  const recovery = createWebRecovery(core, indexedDbRecovery);
+  const recovery = createWebRecovery(core, indexedDbRecovery, tabsOf(tab));
   // An export af-wasm drew, packed by the export module; or why there is none.
   const packDrawn = async (drawn: { refused?: string | null; unpacked: string; free(): void }): Promise<Exported> => {
     let unpacked: string;

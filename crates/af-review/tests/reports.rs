@@ -1365,10 +1365,11 @@ fn cr3_cr7_a_review_with_challenges_reads_back() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(
-        read_back(&held, case.document()).findings(),
-        review.findings()
-    );
+    let mut expected = review.findings().to_vec();
+    for finding in &mut expected {
+        finding.sccg_version = "0.12.2".to_owned();
+    }
+    assert_eq!(read_back(&held, case.document()).findings(), expected);
 }
 
 #[test]
@@ -1502,10 +1503,11 @@ fn a_review_with_findings_amended_or_withdrawn_reads_back() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(
-        read_back(&held, case.document()).findings(),
-        review.findings()
-    );
+    let mut expected = review.findings().to_vec();
+    for finding in &mut expected {
+        finding.sccg_version = "0.12.2".to_owned();
+    }
+    assert_eq!(read_back(&held, case.document()).findings(), expected);
 }
 
 /// [`amended`], with an agent of a later review saying F1 on G2 no longer
@@ -1564,10 +1566,11 @@ fn a_review_with_a_finding_said_no_longer_to_apply_reads_back() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(
-        read_back(&held, case.document()).findings(),
-        review.findings()
-    );
+    let mut expected = review.findings().to_vec();
+    for finding in &mut expected {
+        finding.sccg_version = "0.12.2".to_owned();
+    }
+    assert_eq!(read_back(&held, case.document()).findings(), expected);
 }
 
 #[test]
@@ -1694,7 +1697,6 @@ fn assessed() -> (Review, Session) {
                     guideline: ids[1].clone(),
                     code: "cannot_judge".to_owned(),
                     package: Some("EVIDENCE_ITEM".to_owned()),
-                    state: Some("not_implemented".to_owned()),
                     reason: Some("The report is not readable.".to_owned()),
                 },
             ],
@@ -1718,7 +1720,7 @@ fn d3_a_review_with_assessments_reads_back() {
     assert!(assessments[0].get("cannotJudge").is_none());
     assert_eq!(assessments[1]["code"], "cannot_judge");
     assert_eq!(assessments[1]["cannotJudge"]["package"], "EVIDENCE_ITEM");
-    assert_eq!(assessments[1]["cannotJudge"]["state"], "not_implemented");
+    assert!(assessments[1]["cannotJudge"].get("state").is_none());
     assert_eq!(assessments[1]["client"], "Claude Code");
     assert!(
         value["reviewers"]
@@ -1809,7 +1811,8 @@ fn d3_a_malformed_assessment_is_refused() {
     // Of another catalogue, read, and stale.
     let mut older = held.clone();
     older["assessments"][1]["sccgVersion"] = "0.11.0".into();
-    older["assessments"][1]["cannotJudge"]["package"] = "SOMETHING_OLD".into();
+    older["assessments"][1]["cannotJudge"] =
+        serde_json::json!({ "package": "SOMETHING_OLD", "state": "empty" });
     assert_eq!(read(&older), Ok(()));
 }
 
@@ -1960,4 +1963,150 @@ fn a_review_at_the_highest_number_read_still_gives_each_id_once() {
         .map(|_| ())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert!(review.active_request().is_none());
+}
+
+#[test]
+fn contract_five_records_all_packages_and_validates_the_selected_element() {
+    let document = parse();
+    let mut review = Review::new();
+    let mut packet = with_case(&document, |case| {
+        af_review::packet(
+            case,
+            af_review::Sources {
+                glossary: &af_terms::glossary(&document, "en"),
+                current: &Default::default(),
+                review: &review,
+            },
+            "G1",
+            None,
+        )
+        .expect("G1 packet")
+    });
+    let snapshot = packet.snapshot();
+    for pass in &packet.passes {
+        let one = packet
+            .clone()
+            .of_pass(pass.id.as_deref().expect("claim pass"))
+            .expect("pass");
+        review.record_packet(one.snapshot());
+    }
+    assert_eq!(review.snapshots(), std::slice::from_ref(&snapshot));
+    let bytes = written(&review, &document);
+    assert_eq!(read_back(&bytes, &document).snapshots(), review.snapshots());
+    let saved: Value = serde_json::from_slice(&bytes).expect("report");
+    for change in [
+        "missing",
+        "empty",
+        "withheld",
+        "not_implemented",
+        "bad_count",
+        "bad_field",
+    ] {
+        let mut value = saved.clone();
+        let packages = &mut value["snapshots"][0]["packageAvailability"];
+        match change {
+            "missing" => {
+                packages
+                    .as_object_mut()
+                    .expect("packages")
+                    .remove("PROJECT_GLOSSARY");
+            }
+            "bad_count" => {
+                packages["PARENT"] =
+                    serde_json::json!({"state":"partial","omitted":{"parent_elements":0}});
+            }
+            "bad_field" => {
+                packages["PARENT"] =
+                    serde_json::json!({"state":"partial","omitted":{"no_such_field":1}});
+            }
+            _ => packages["SELECTED_CLAIM"]["state"] = change.into(),
+        }
+        assert_eq!(
+            refusal(&serde_json::to_vec(&value).expect("json")).0,
+            MALFORMED,
+            "{change}"
+        );
+    }
+    // The count itself is what was wrong.
+    let mut counted = saved.clone();
+    counted["snapshots"][0]["packageAvailability"]["PARENT"] =
+        serde_json::json!({"state":"partial","omitted":{"parent_elements":1}});
+    read_back(&serde_json::to_vec(&counted).expect("json"), &document);
+    // Of another release, whose packages are not known here, a snapshot
+    // still says of what profile and what was supplied.
+    counted["snapshots"][0]["sccgVersion"] = "0.14.0".into();
+    read_back(&serde_json::to_vec(&counted).expect("json"), &document);
+    for (field, blank) in [
+        ("profile", serde_json::json!("")),
+        ("packageAvailability", serde_json::json!({})),
+    ] {
+        let mut value = counted.clone();
+        value["snapshots"][0][field] = blank;
+        assert_eq!(
+            refusal(&serde_json::to_vec(&value).expect("json")).0,
+            MALFORMED,
+            "{field}"
+        );
+    }
+    let selected = packet
+        .data_packages
+        .iter_mut()
+        .find(|p| p.id == "SELECTED_CLAIM")
+        .expect("selected");
+    selected.state = af_review::Availability::Withheld;
+    with_case(&document, |case| packet.check_selected(case.catalogue));
+    assert_eq!(packet.status, Some("not_performed"));
+    assert!(packet.passes.is_empty() && packet.guidelines.is_empty());
+    assert_eq!(packet.reason.as_deref(), Some("SELECTED_CLAIM (withheld)"));
+    let skipped = packet.snapshot();
+    assert!(skipped.not_performed.is_some());
+    review.record_packet(skipped);
+    assert_eq!(
+        read_back(&written(&review, &document), &document)
+            .snapshots()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn contract_five_refuses_reviewer_state_but_preserves_a_legacy_blocker() {
+    let (review, case) = assessed();
+    let mut saved: Value =
+        serde_json::from_slice(&written(&review, case.document())).expect("report");
+    saved["assessments"][1]["cannotJudge"]["state"] = "partial".into();
+    assert_eq!(
+        refusal(&serde_json::to_vec(&saved).expect("json")).0,
+        MALFORMED
+    );
+    // SCCG 0.14.0 has contract 5 too: a reason, and no state.
+    saved["assessments"][1]["sccgVersion"] = "0.14.0".into();
+    assert_eq!(
+        refusal(&serde_json::to_vec(&saved).expect("json")).0,
+        MALFORMED
+    );
+    let mut reasoned = saved.clone();
+    let blocker = reasoned["assessments"][1]["cannotJudge"]
+        .as_object_mut()
+        .expect("blocker");
+    blocker.remove("state");
+    read_back(
+        &serde_json::to_vec(&reasoned).expect("json"),
+        case.document(),
+    );
+    // Contract 4 has the state, and one without it says too little.
+    reasoned["assessments"][1]["sccgVersion"] = "0.12.2".into();
+    assert_eq!(
+        refusal(&serde_json::to_vec(&reasoned).expect("json")).0,
+        MALFORMED
+    );
+    let old = &mut saved["assessments"][1];
+    old["sccgVersion"] = "0.12.2".into();
+    old["cannotJudge"]
+        .as_object_mut()
+        .expect("blocker")
+        .remove("reason");
+    let again = read_back(&serde_json::to_vec(&saved).expect("json"), case.document());
+    let round: Value = serde_json::from_slice(&written(&again, case.document())).expect("report");
+    assert_eq!(saved["assessments"], round["assessments"]);
 }
