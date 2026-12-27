@@ -194,7 +194,7 @@ test('the first public mark of a module with no interface is made at once, and t
   await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(false);
 });
 
-test('the first public mark names the module references that then stand for other goals (#1771)', async ({ page }) => {
+test('the first public mark names the module references whose goals it changes (#1771)', async ({ page }) => {
   // Vehicle names Braking twice, which stands for its top goal, BG1 (V16): with
   // only BSn1 public it stands for none.
   await opened(page, 'en', 'modular-references.sacm.xmi');
@@ -202,7 +202,7 @@ test('the first public mark names the module references that then stand for othe
   await (await menuOf(page, 'BSn1')).getByRole('menuitem', { name: 'Make public' }).click();
   await expect.poll(() => drawnPublic(page, 'BSn1')).toBe(true);
   const said =
-    'BSn1 made public: Braking now shares only its public elements. Module references that now stand for other goals: Braking (Vehicle, SACM ID ref_braking), Braking (Vehicle, SACM ID ref_braking_context).';
+    'BSn1 made public: Braking now shares only its public elements. Module references whose goals changed: Braking (Vehicle, SACM ID ref_braking), Braking (Vehicle, SACM ID ref_braking_context).';
   await expect(status(page)).toHaveText(said);
   await expect(consequence(page)).toContainText(said);
 });

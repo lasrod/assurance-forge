@@ -16,7 +16,7 @@ export function sharingText(sharing: ModuleSharing, t: T): string {
   return withReferences(said, sharing.references, t);
 }
 
-/** `said`, then which module references now stand for other goals (V16, #1771), when any does. */
+/** `said`, then which module references stand for other goals, or for none (V16, #1771), when any does. */
 export function withReferences(said: string, references: string | undefined, t: T): string {
   return references ? [said, t('narrowedReferences', { names: references })].join(t('sentenceJoin')) : said;
 }
@@ -74,14 +74,18 @@ export function narrowedBy(before: ElementDetails, after: ElementDetails): Eleme
   return !before.public && after.public && before.publicNarrowing ? [before.publicNarrowing] : [];
 }
 
-/** The modules that share everything again since the node of `before` is no longer public as `after` has it. */
+/**
+ * The modules that share everything again since the node of `before` is no
+ * longer public as `after` has it: the next mark would narrow them, so they
+ * have no interface now. Not read from what clearing this one mark alone
+ * would do: several cleared together leave an interface with nothing (#1771).
+ */
 function widenedBy(before: ElementDetails, after: ElementDetails): string[] {
   if (before.publicIn.length > 0) {
-    // Narrowed again by the next mark: it has no interface now.
     const shared = new Set(after.publicIn.flatMap((module) => module.narrowing.map((narrowing) => narrowing.module)));
-    return (before.publicIn.find((module, index) => module.public && !after.publicIn[index]?.public)?.widening ?? []).filter((module) => shared.has(module));
+    return before.publicIn.filter((module, index) => module.public && !after.publicIn[index]?.public && shared.has(module.identifier)).map((module) => module.identifier);
   }
-  return before.public && !after.public && before.publicWidening && after.publicNarrowing ? [before.publicWidening] : [];
+  return before.public && !after.public && after.publicNarrowing ? [after.publicNarrowing.module] : [];
 }
 
 /**
@@ -90,7 +94,8 @@ function widenedBy(before: ElementDetails, after: ElementDetails): string[] {
  * given its first interface, with the away elements then reported, or one
  * whose interface went, which shares everything again. `reported` says
  * whether an away element is reported after the accept, and `changedGoals`
- * whether a module reference stands for other goals than before it.
+ * whether a module reference stands for other goals than before it: it is
+ * named once, in the innermost module narrowed that changes it.
  */
 export function sharingChanged(
   marked: readonly { before: ElementDetails | null; after: ElementDetails | null }[],
@@ -98,20 +103,26 @@ export function sharingChanged(
   changedGoals: (reference: RemovalCiter) => boolean,
   t: T,
 ): ModuleSharing[] {
-  const changed = new Map<string, { narrowed: boolean; citers: RemovalCiter[]; references: RemovalCiter[] }>();
+  const changed = new Map<string, { narrowed: boolean; depth: number; citers: RemovalCiter[]; references: RemovalCiter[] }>();
   for (const { before, after } of marked) {
     if (!before || !after) continue;
     for (const { module, affected, references } of narrowedBy(before, after)) {
-      const held = changed.get(module) ?? { narrowed: true, citers: [], references: [] };
+      // A node's modules are listed from its own out.
+      const depth = before.publicIn.length - before.publicIn.findIndex((each) => each.identifier === module);
+      const held = changed.get(module) ?? { narrowed: true, depth, citers: [], references: [] };
       for (const citer of affected) if (!held.citers.some((each) => each.id === citer.id)) held.citers.push(citer);
       for (const reference of references) if (!held.references.some((each) => each.id === reference.id)) held.references.push(reference);
       changed.set(module, held);
     }
-    for (const module of widenedBy(before, after)) if (!changed.has(module)) changed.set(module, { narrowed: false, citers: [], references: [] });
+    for (const module of widenedBy(before, after)) if (!changed.has(module)) changed.set(module, { narrowed: false, depth: 0, citers: [], references: [] });
+  }
+  const innermost = new Map<string, { module: string; depth: number }>();
+  for (const [module, { depth, references }] of changed) {
+    for (const { id } of references) if ((innermost.get(id)?.depth ?? -1) < depth) innermost.set(id, { module, depth });
   }
   return [...changed].map(([module, { narrowed, citers, references }]) => {
     const cited = citerNames(citers.filter(reported), t);
-    const changedReferences = citerNames(references.filter(changedGoals), t);
+    const changedReferences = citerNames(references.filter((reference) => changedGoals(reference) && innermost.get(reference.id)?.module === module), t);
     return narrowed ? { module, narrowed, cited: cited || undefined, references: changedReferences || undefined } : { module, narrowed };
   });
 }

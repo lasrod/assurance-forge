@@ -1537,3 +1537,57 @@ fn mx16_the_first_public_mark_names_the_module_references_it_changes() {
         assert_eq!(differ, narrowing.references, "{node}");
     }
 }
+
+#[test]
+fn mx16_a_reference_to_a_module_between_an_interface_and_the_first_mark_is_named() {
+    // Braking has an interface; Middle in it, and Leaf in Middle, have none.
+    // A reference to Middle stands for the goals of it that are public, so
+    // the first mark in Leaf changes it, though Leaf does not hold Middle.
+    let package = |id: &str, body: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="{id}"><name content="{id}"/>{body}</argumentElement>"#
+        )
+    };
+    let leaf = package("leaf", &[claim("deep"), claim("deep2")].concat());
+    let braking = [
+        claim("bg"),
+        interface("api", "braking", &citation("api_bg", "bg")),
+        package("middle", &leaf),
+    ]
+    .concat();
+    let reference = |id: &str, names: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{names}"><name content=""/></argumentElement>"#
+        )
+    };
+    let vehicle = [
+        claim("g"),
+        reference("m_braking", "braking"),
+        reference("m_middle", "middle"),
+        reference("m_leaf", "leaf"),
+    ]
+    .concat();
+    let document = case(&vehicle, &braking, "");
+    let goals = |document: &Document| -> Vec<Vec<String>> {
+        let shown = view(document, "en");
+        ["braking", "middle", "leaf"]
+            .iter()
+            .map(|module| {
+                referenced_goals(document, &shown, module)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .collect()
+    };
+    let bg = vec!["bg".to_owned()];
+    assert_eq!(goals(&document), [bg.clone(), vec![], vec![]]);
+    let shown = view(&document, "en");
+    let narrowing = public_narrowing(&document, &shown, "deep").expect("a first interface");
+    let mut made = document.clone();
+    set_public(&mut made, &shown, "deep", true).expect("set");
+    let deep = vec!["deep".to_owned()];
+    assert_eq!(goals(&made), [bg, deep.clone(), deep], "what changes");
+    assert_eq!(narrowing.package, "leaf");
+    assert_eq!(narrowing.references, ["m_middle", "m_leaf"]);
+}

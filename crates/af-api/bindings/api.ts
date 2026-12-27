@@ -1986,8 +1986,8 @@ module: string,
  */
 affected: Array<RemovalCiter>, 
 /**
- * The module references that then stand for other goals of it, or of a
- * module in it (V16), in the order the diagram draws them.
+ * The module references whose goals this changes (V16), to it, to a
+ * module in it or to one around it, in the order the diagram draws them.
  */
 references: Array<RemovalCiter>, };
 

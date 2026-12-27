@@ -45,11 +45,51 @@ describe('what a public mark changes in a module’s sharing, said with an accep
     const before = node('SG2', false, { publicNarrowing: { module: 'Steering', affected: [], references: [reference] } });
     const changed = sharingChanged([{ before, after: node('SG2', true) }], everyone, everyone, en);
     expect(changed).toEqual([{ module: 'Steering', narrowed: true, cited: undefined, references: 'Steering (Vehicle)' }]);
-    expect(sharingText(changed[0], en)).toBe('Steering now shares only its public elements. Module references that now stand for other goals: Steering (Vehicle).');
-    expect(sharingText(changed[0], ja)).toBe('Steering は公開要素だけを共有します。別のゴールを表すようになったモジュール参照: Steering (Vehicle)。');
-    // SG1, its top goal, made public with it: the reference stands for the same.
-    const same = sharingChanged([{ before, after: node('SG2', true) }], everyone, () => false, en);
-    expect(sharingText(same[0], en)).toBe('Steering now shares only its public elements.');
+    expect(sharingText(changed[0], en)).toBe('Steering now shares only its public elements. Module references whose goals changed: Steering (Vehicle).');
+    expect(sharingText(changed[0], ja)).toBe('Steering は公開要素だけを共有します。表すゴールが変わったモジュール参照: Steering (Vehicle)。');
+  });
+
+  it('names a reference two marks change once, in the innermost module narrowed (#1771)', () => {
+    const reference: RemovalCiter = { id: 'ref_inner', kind: 'moduleReference', identifier: 'Inner', module: 'Vehicle' };
+    const module = (identifier: string, isPublic: boolean, narrows: boolean) => ({
+      identifier,
+      public: isPublic,
+      widening: [],
+      narrowing: narrows ? [{ module: identifier, affected: [], references: [reference] }] : [],
+    });
+    const publicIn = (...modules: object[]) => ({ publicIn: modules }) as unknown as Partial<ElementDetails>;
+    // One of Other made public in Outer, which holds it and Inner; one of Inner in Inner.
+    const other = {
+      before: node('OG1', true, publicIn(module('Other', true, false), module('Outer', false, true))),
+      after: node('OG1', true, publicIn(module('Other', true, false), module('Outer', true, false))),
+    };
+    const inner = {
+      before: node('ISn1', false, publicIn(module('Inner', false, true), module('Outer', false, false))),
+      after: node('ISn1', true, publicIn(module('Inner', true, false), module('Outer', false, false))),
+    };
+    for (const marks of [
+      [other, inner],
+      [inner, other],
+    ]) {
+      const changed = sharingChanged(marks, everyone, everyone, en);
+      expect(changed.find((each) => each.module === 'Inner')?.references).toBe('Inner (Vehicle)');
+      expect(changed.find((each) => each.module === 'Outer')).toEqual({ module: 'Outer', narrowed: true, cited: undefined, references: undefined });
+    }
+  });
+
+  it('names a module whose last public marks went together (#1771)', () => {
+    // Neither alone would have left its interface with nothing.
+    const cleared = (id: string) => ({
+      before: node(id, true),
+      after: node(id, false, { publicNarrowing: { module: 'Steering', affected: [], references: [] } }),
+    });
+    expect(sharingChanged([cleared('SG1'), cleared('SG2')], everyone, everyone, en)).toEqual([{ module: 'Steering', narrowed: false }]);
+    // The same of a node with a module around its own.
+    const at = (isPublic: boolean, narrows: boolean) =>
+      node('IG1', false, { publicIn: [{ identifier: 'Inner', public: isPublic, widening: [], narrowing: narrows ? [{ module: 'Inner', affected: [], references: [] }] : [] }] } as unknown as Partial<ElementDetails>);
+    expect(sharingChanged([{ before: at(true, false), after: at(false, true) }], everyone, everyone, en)).toEqual([{ module: 'Inner', narrowed: false }]);
+    // Another mark keeps the interface: nothing is shared again.
+    expect(sharingChanged([{ before: at(true, false), after: at(false, false) }], everyone, everyone, en)).toEqual([]);
   });
 
   it('names a module whose last public mark went, which shares everything again', () => {

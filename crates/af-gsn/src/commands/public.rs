@@ -481,8 +481,10 @@ pub struct Narrowing {
     pub affected: Vec<String>,
     /// The module references that then stand for other goals than they did
     /// (V16), in the order the view draws them (#1771): each names the
-    /// module, or one held in it with no interface of its own. They stood
-    /// for its top goals, and stand for those its interface publishes.
+    /// module, or one held in it with no interface of its own, which stood
+    /// for its top goals and stands for those an interface publishes; or one
+    /// that holds the module, with no interface of its own but in a module
+    /// that has one, which stands for the goal made public too.
     pub references: Vec<String>,
 }
 
@@ -542,9 +544,9 @@ impl PublicPlan {
         narrowings
     }
 
-    /// V16: which of `narrowings`, the innermost that holds it, changes the
-    /// goals that a module reference naming `module` stands for, or `None`
-    /// when they stay as they are.
+    /// V16: which of `narrowings`, the innermost that holds it or else the
+    /// innermost it holds, changes the goals that a module reference naming
+    /// `module` stands for, or `None` when they stay as they are.
     fn changes_goals(
         &self,
         document: &Document,
@@ -556,8 +558,18 @@ impl PublicPlan {
         if document.get(module).is_none_or(is_contract_module) {
             return None;
         }
-        let at = narrowings.iter().position(|narrowing| {
+        let around = narrowings.iter().position(|narrowing| {
             narrowing.package == module || within(document, module, &narrowing.package)
+        });
+        // A module that holds the one narrowed: covered by an interface
+        // around it, it stands for what is public in it, at any depth. Not
+        // covered, for its top goals, which no interface in it changes.
+        let at = around.or_else(|| {
+            let holds = |narrowing: &Narrowing| within(document, &narrowing.package, module);
+            Interfaced::of(document)
+                .covers(document, module)
+                .then(|| narrowings.iter().position(holds))
+                .flatten()
         })?;
         let itself = narrowings[at].package == module;
         if !itself && !package_interfaces(document, module).is_empty() {
@@ -573,7 +585,7 @@ impl PublicPlan {
                             each.id == *goal.id && place.is_some_and(|place| each.from <= place)
                         })
                 } else {
-                    goal.public
+                    goal.public || self.publications.iter().any(|each| each.id == *goal.id)
                 }
             })
             .map(|goal| goal.id.as_str())

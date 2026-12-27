@@ -291,17 +291,17 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
         // As W18 and W37 take a premise out (#937).
         narrowable(document, held.id())?;
     }
-    // The node may already be context of the target as well: a context line
+    // The node may already be context of the target as well: context lines
     // the diagram draws, so that the node stays joined where it is seen. One
     // it does not draw (cited, abstract, hidden, or not plain) is not leaned on.
-    let joined = view
+    let lines: Vec<SacmElement<'_>> = view
         .edges
         .iter()
         .filter(|line| {
             line.kind == EdgeKind::InContextOf && line.from == edge.from && line.to == id
         })
         .filter_map(|line| document.get(&line.relationship))
-        .find(|other| {
+        .filter(|other| {
             other.kind() == SacmKind::AssertedContext
                 && other.target() == Some(target)
                 && other.reasoning().is_none()
@@ -311,26 +311,28 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
                     .assertion_declaration()
                     .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
         })
-        .map(|other| other.id().clone());
+        .collect();
     // The support line's name is kept (W27): by the context line that takes
-    // its place, which is given it when it has none. Two names cannot both
-    // be kept, and neither is dropped unseen (#1771).
+    // its place, which has the same one or is given it when it has none. Only
+    // one of the node alone: a name says what the line joins, so one it
+    // shares would say it of the others too. Where none can take the name, it
+    // is not dropped unseen (#1771).
     let name = held.name().cloned().unwrap_or_default();
-    let rename = match joined.as_ref().filter(|_| sole && says(&name)) {
-        None => false,
-        Some(other) => {
-            let kept = document
-                .get(other.as_str())
-                .and_then(|line| line.name())
-                .filter(|name| says(name));
-            if kept
-                .is_some_and(|kept| (kept.lang(), kept.content()) != (name.lang(), name.content()))
-            {
-                return Err(Refusal::Entangled);
-            }
-            kept.is_none()
+    let (joined, rename) = if lines.is_empty() || !sole || !says(&name) {
+        (lines.first(), false)
+    } else {
+        let mut own = lines.iter().filter(|line| {
+            line.sources().len() == 1 && line.hrefs(ReferenceEnd::Source).is_empty()
+        });
+        let same = own.clone().find(|line| line.name() == Some(&name));
+        let unnamed = own.find(|line| !line.name().is_some_and(says));
+        match (same, unnamed) {
+            (Some(line), _) => (Some(line), false),
+            (None, Some(line)) => (Some(line), true),
+            (None, None) => return Err(Refusal::Entangled),
         }
     };
+    let joined = joined.map(|line| line.id().clone());
     Ok(Plan {
         node: element.id().clone(),
         relationship: held.id().clone(),
@@ -350,9 +352,12 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
     })
 }
 
-/// Whether a relationship's name says anything.
+/// Whether a relationship's name says anything: a text, or a terminology
+/// expression, whose text is the term's.
 fn says(name: &LangString) -> bool {
-    name.content().is_some_and(|name| !name.trim().is_empty())
+    name.expression().is_some()
+        || name.expression_href().is_some()
+        || name.content().is_some_and(|name| !name.trim().is_empty())
 }
 
 /// Whether the join of the node `id` that `relationship` draws can be

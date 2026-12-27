@@ -1820,32 +1820,47 @@ fn af_gsn_035_a_chain_of_acps_is_followed_and_each_line_on_it_reported() {
 
 #[test]
 fn w34_w36_an_acp_keeps_a_meta_claim_of_another_file() {
-    let elsewhere = r#"href="other.sacm.xmi#oc""#;
+    let elsewhere = "other.sacm.xmi#oc";
     let original = changed(&[(
         r#"xmi:id="X1" source="C1" target="G1" metaClaim="ACP4">
       <name content="X1" />"#,
         r#"xmi:id="X1" source="C1" target="G1">
       <name content="X1" />
+      <metaClaim xmi:idref="ACP4" />
       <metaClaim href="other.sacm.xmi#oc" />"#,
     )]);
-    let written = |document: &Document| {
-        xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
-            .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"))
+    // What X1 itself names, in order, in the file written.
+    let named = |document: &Document| -> Vec<String> {
+        let text = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
+            .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"));
+        let from = text.find(r#"xmi:id="X1""#).expect("X1 is written");
+        let line = &text[from..];
+        let line = &line[..line.find("</argumentElement>").expect("X1 ends")];
+        line.split("<metaClaim ")
+            .skip(1)
+            .map(|each| {
+                let value = each.split('"').nth(1).expect("a value");
+                value.trim_start_matches('#').to_owned()
+            })
+            .collect()
     };
-    assert!(written(&original).contains(elsewhere), "setup: it is read");
+    // libSACM writes the elements of this file before those of another.
+    assert_eq!(named(&original), ["ACP4", elsewhere], "setup: it is read");
     let shown = view(&original, "en");
     let at = line("X1", "G1", "C1");
     for kind in [AcpKind::Description, AcpKind::LocalGoal, AcpKind::Argument] {
         let mut document = original.clone();
         let added = add_acp(&mut document, &shown, at, kind, "Confidence ACP5")
             .unwrap_or_else(|error| panic!("{kind:?}: {error}"));
-        assert_eq!(meta_claims(&document, "X1"), [added.element], "{kind:?}");
-        assert!(written(&document).contains(elsewhere), "{kind:?}");
+        assert_eq!(
+            named(&document),
+            ["ACP4", &added.element, elsewhere],
+            "{kind:?}"
+        );
     }
     let mut document = original.clone();
     link_acp(&mut document, &shown, at, "ACP2").unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(meta_claims(&document, "X1"), ["ACP2".to_owned()]);
-    assert!(written(&document).contains(elsewhere), "linked");
+    assert_eq!(named(&document), ["ACP4", "ACP2", elsewhere], "linked");
 }
 
 #[test]
@@ -1923,4 +1938,42 @@ fn w34_the_name_of_a_confidence_arguments_module_is_checked_as_any_modules() {
     let mut document = original.clone();
     add_acp(&mut document, &shown, at, AcpKind::Description, "")
         .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// The name of the module that holds the Claim `claim`.
+fn module_name(document: &Document, claim: &str) -> String {
+    let package = argument_package_of(document, claim).expect("held in a module");
+    document
+        .get(package.as_str())
+        .and_then(|package| package.name())
+        .and_then(|name| name.content())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn w34_a_name_made_of_the_number_gives_way_to_the_next_free_one() {
+    // The interface names the module after the ACP it is about to add, and
+    // the user has no field for it. A module kept from an ACP since removed
+    // or renamed may have that name (#1771).
+    for (taken, free, next) in [
+        ("Confidence ACP5", "Confidence ACP5-2", "Confidence ACP6"),
+        ("確信 ACP5", "確信 ACP5-2", "確信 ACP6"),
+    ] {
+        let mut document = changed(&[(
+            r#"<name content="Confidence" />"#,
+            &format!(r#"<name content="{taken}" />"#),
+        )]);
+        let shown = view(&document, "en");
+        let at = line("X1", "G1", "C1");
+        let first = add_acp(&mut document, &shown, at, AcpKind::Argument, taken)
+            .unwrap_or_else(|error| panic!("{taken}: {error}"));
+        assert_eq!(module_name(&document, &first.element), free);
+        // A second made with the name of the first, as two proposals made on
+        // one case are: it is named after its own number.
+        let shown = view(&document, "en");
+        let second = add_acp(&mut document, &shown, at, AcpKind::Argument, taken)
+            .unwrap_or_else(|error| panic!("{taken}: {error}"));
+        assert_eq!(module_name(&document, &second.element), next);
+    }
 }

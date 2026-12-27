@@ -435,7 +435,9 @@ pub enum Command {
     TagUntagged { language: String },
     /// Add an assurance claim point of `kind` to the line from `from` to
     /// `to` of `relationship`; a confidence argument's package is named
-    /// `packageName`.
+    /// `packageName`. Where another module has that name, it is refused with
+    /// AF-EDIT-059, but one that ends in the number of an assurance claim
+    /// point, such as `Confidence ACP1`, gives way to the next free one.
     AddAcp {
         relationship: String,
         from: String,

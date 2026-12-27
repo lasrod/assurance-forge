@@ -318,10 +318,43 @@ fn holder_refusal(document: &Document, plan: &Plan, kind: AcpKind) -> Option<Ref
     }
 }
 
+/// W34, W57: the name of the module made for the ACP `identifier`: `name`,
+/// or [`Refusal::ModuleNameTaken`] when another module has it. One whose
+/// last word is an ACP's number ("Confidence ACP1") is the interface's own,
+/// which no one chose: a module kept from an ACP since removed or renamed,
+/// or a proposal accepted before this one, may have it. It then ends in
+/// `identifier`, or in that and `-2`, `-3` …, as W108 names one: the first
+/// that is free (#1771).
+fn module_name_for(document: &Document, name: &str, identifier: &str) -> Result<String, Refusal> {
+    let checked = |name: &str| super::module::checked_name(document, None, name).map(str::to_owned);
+    let refusal = match checked(name) {
+        Err(refusal @ Refusal::ModuleNameTaken) => refusal,
+        decided => return decided,
+    };
+    let numbered = |word: &str| {
+        word.strip_prefix(ACP_PREFIX).is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
+        })
+    };
+    let Some((words, _)) = name
+        .trim()
+        .rsplit_once(' ')
+        .filter(|(_, last)| numbered(last))
+    else {
+        return Err(refusal);
+    };
+    let own = format!("{words} {identifier}");
+    std::iter::once(own.clone())
+        .chain((2..).map(|n: u32| format!("{own}-{n}")))
+        .find_map(|name| checked(&name).ok())
+        .ok_or(refusal)
+}
+
 /// W34: adds an ACP of `kind` to `line`, as one batch. The confidence
 /// `Claim` is the element answered. A confidence argument's package is named
-/// `package_name`, which the interface words; a description and a local
-/// goal make none.
+/// `package_name`, which the interface words, or, when another module has
+/// that name and it ends in an ACP's number, the next free one
+/// ([`module_name_for`]); a description and a local goal make none.
 ///
 /// # Errors
 ///
@@ -341,14 +374,14 @@ pub fn add_acp(
     if let Some(refusal) = holder_refusal(document, &plan, kind) {
         return Err(AddError::Refused(refusal));
     }
+    let identifier = Identifiers::of(document, view).next_prefixed(ACP_PREFIX);
     // W57: the name of a module made here is checked as any other's.
     let package_name = match kind {
         AcpKind::Argument => {
-            super::module::checked_name(document, None, package_name).map_err(AddError::Refused)?
+            module_name_for(document, package_name, &identifier).map_err(AddError::Refused)?
         }
-        AcpKind::Description | AcpKind::LocalGoal => package_name,
+        AcpKind::Description | AcpKind::LocalGoal => String::new(),
     };
-    let identifier = Identifiers::of(document, view).next_prefixed(ACP_PREFIX);
     // A confidence argument's package goes beside the line's, under what
     // holds it, or at the top of the file.
     let holder = document
@@ -360,7 +393,7 @@ pub fn add_acp(
         let package = match kind {
             AcpKind::Description | AcpKind::LocalGoal => plan.package.clone(),
             AcpKind::Argument => {
-                let name = LangString::new(package_name);
+                let name = LangString::new(&package_name);
                 let created = tx.apply(match holder.clone() {
                     Some(parent) => CreateArgumentPackage::new(parent, name),
                     None => CreateArgumentPackage::root(name),

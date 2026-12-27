@@ -762,4 +762,40 @@ fn a_line_one_source_of_which_stays_stays_when_its_target_moves() {
     assert_eq!(module(&document, "g4"), "p");
     assert_eq!(module(&document, "j"), "p");
     reads_back(&document);
+    // `g4` follows: nothing of `j` is left in `p`.
+    let shown = view(&document, "en");
+    move_to_module(&mut document, &shown, "g4", "q").expect("moved");
+    assert_eq!(module(&document, "j"), "q");
+    reads_back(&document);
+}
+
+#[test]
+fn a_line_goes_with_the_last_of_its_ends_to_leave() {
+    // `g3` and `g4` support `g1` too, so each moves only when it is chosen:
+    // the target first, then the sources one by one.
+    let p = [
+        element("Claim", "g3", ""),
+        element("Claim", "g4", ""),
+        element("AssertedInference", "j", r#" source="g3 g4" target="g2""#),
+        element("AssertedInference", "k", r#" source="g3 g4" target="g1""#),
+    ]
+    .concat();
+    let mut document = modules_with(&p, &element("Claim", "h1", ""), "");
+    for (id, held) in [("g2", "p"), ("g3", "p"), ("g4", "q")] {
+        let shown = view(&document, "en");
+        move_to_module(&mut document, &shown, id, "q").expect("moved");
+        assert_eq!(module(&document, "j"), held, "after {id}");
+        reads_back(&document);
+    }
+    assert_eq!(module(&document, "k"), "p", "k is still g1's");
+}
+
+#[test]
+fn a_line_whose_only_source_is_in_another_file_goes_with_its_target() {
+    let p = r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="j" target="g2"><name content="j"/><source href="other.sacm.xmi#o"/></argumentElement>"#;
+    let mut document = modules_with(p, &element("Claim", "h1", ""), "");
+    let shown = view(&document, "en");
+    move_to_module(&mut document, &shown, "g2", "q").expect("moved");
+    assert_eq!(module(&document, "j"), "q");
+    reads_back(&document);
 }
