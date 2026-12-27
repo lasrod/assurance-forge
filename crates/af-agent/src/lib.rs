@@ -268,6 +268,16 @@ pub mod codes {
     /// A tool only the application open answers (MF28), with none open, or
     /// while af-mcp holds a review of a file that is not saved.
     pub const ONLY_OPEN: &str = "AF-MCP-051";
+
+    /// Whether `code` says that the application asked its user something
+    /// and the answer is not given yet: the question's id is its argument.
+    #[must_use]
+    pub fn asks(code: &str) -> bool {
+        matches!(
+            code,
+            ASKED_TO_READ | ASKED_TO_FILE | ASKED_TO_SAVE | ASKED_TO_READ_FILES | FINDINGS_BATCH
+        )
+    }
 }
 
 /// What stopped, AF-MCP-047's argument (#1144): the part the user starts

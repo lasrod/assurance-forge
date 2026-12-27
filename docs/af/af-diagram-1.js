@@ -261,6 +261,7 @@ const yi = {
   "AF-GSN-013": "The line from {a} to {b} has a hollow ball (optional) with a label, but only a solid ball takes a label.",
   "AF-GSN-014": "{a} is an away element with a line from it to {b}, but an away element is not developed where it is repeated.",
   "AF-GSN-016": "{a} is an away element citing an element that the interface of {module} does not publish.",
+  "AF-GSN-016-file": "{a} is an away element citing an element that the interface of {module}, in {file}, does not publish.",
   "AF-GSN-015": "{a} is an away element whose own text in the file does not match the element it cites ({differs}). The diagram draws what it cites.",
   "AF-GSN-017": "{a} has a line from it to {b}, but in GSN nothing is joined under a module or contract reference.",
   "AF-GSN-018": "{a} has {b} as its context, but in GSN a contract reference only supports a goal.",
@@ -372,6 +373,7 @@ const yi = {
   "AF-GSN-013": "{a} から {b} への線の白丸（任意）にラベルがありますが、ラベルを付けられるのは黒丸だけです。",
   "AF-GSN-014": "{a} は外部要素ですが、{b} への線が出ています。外部要素は繰り返した場所では展開しません。",
   "AF-GSN-016": "{a} は、{module} のインターフェースが公開していない要素を引用する外部要素です。",
+  "AF-GSN-016-file": "{a} は、{file} の {module} のインターフェースが公開していない要素を引用する外部要素です。",
   "AF-GSN-017": "{a} から {b} への線がありますが、GSN ではモジュール参照や契約参照の下には何もつなぎません。",
   "AF-GSN-018": "{a} は {b} をコンテキストとしていますが、GSN では契約参照はゴールを支持するだけです。",
   "AF-GSN-019": "{a} は、自身のモジュール、それを含むモジュール、またはモジュール参照でそれらに戻るモジュールを参照しています。論証が自分自身を支持することになります。",
@@ -547,6 +549,8 @@ function Fi(e, t) {
       differs: xi(String(h("differs") ?? ""), t),
       // The module that does not publish what an away element cites (AF-GSN-016).
       module: String(h("module") ?? ""),
+      // The linked file that module is in (SF4), as Element Properties names it.
+      file: String(h("file") ?? ""),
       // The contract module whose top away goal cites a supported goal (AF-GSN-026).
       contract: String(h("contract") ?? ""),
       // A pattern's token, and the tokens a concrete node uses (AF-GSN-027 to 029).
@@ -563,7 +567,7 @@ function Fi(e, t) {
 }
 function Ci(e, t) {
   const n = e.elements.length > 1;
-  return (e.code === "AF-GSN-001" || e.code === "AF-GSN-025") && !n ? `${e.code}-self` : e.code === "AF-GSN-007" && n ? "AF-GSN-007-many" : e.code === "AF-GSN-027" && n ? "AF-GSN-027-many" : e.code === "AF-GSN-033" && e.arguments.some((i) => i.name === "tokens" && String(i.value.value).includes(" {")) ? "AF-GSN-033-many" : e.code === "AF-GSN-030" ? e.elements.length === 0 ? "AF-GSN-030-none" : n ? "AF-GSN-030-many" : e.code : e.code === "AF-GSN-034" && e.arguments.some((i) => i.name === "line") ? n ? "AF-GSN-034-line" : "AF-GSN-034-challenge" : e.code === "AF-VIEW-009" && t ? "AF-VIEW-009-end" : (e.code === "AF-REG-003" || e.code === "AF-REG-005") && !e.arguments.some((i) => i.name === "name") ? `${e.code}-id` : e.code === "check-evidence-state-fixed" && e.arguments.some((i) => i.name === "branch") ? "check-evidence-state-fixed-branch" : (e.code === "AF-REVIEW-101" || e.code === "AF-REVIEW-102") && e.arguments.some((i) => i.name === "client") ? `${e.code}-agent` : e.code;
+  return (e.code === "AF-GSN-001" || e.code === "AF-GSN-025") && !n ? `${e.code}-self` : e.code === "AF-GSN-016" && e.arguments.some((i) => i.name === "file") ? "AF-GSN-016-file" : e.code === "AF-GSN-007" && n ? "AF-GSN-007-many" : e.code === "AF-GSN-027" && n ? "AF-GSN-027-many" : e.code === "AF-GSN-033" && e.arguments.some((i) => i.name === "tokens" && String(i.value.value).includes(" {")) ? "AF-GSN-033-many" : e.code === "AF-GSN-030" ? e.elements.length === 0 ? "AF-GSN-030-none" : n ? "AF-GSN-030-many" : e.code : e.code === "AF-GSN-034" && e.arguments.some((i) => i.name === "line") ? n ? "AF-GSN-034-line" : "AF-GSN-034-challenge" : e.code === "AF-VIEW-009" && t ? "AF-VIEW-009-end" : (e.code === "AF-REG-003" || e.code === "AF-REG-005") && !e.arguments.some((i) => i.name === "name") ? `${e.code}-id` : e.code === "check-evidence-state-fixed" && e.arguments.some((i) => i.name === "branch") ? "check-evidence-state-fixed-branch" : (e.code === "AF-REVIEW-101" || e.code === "AF-REVIEW-102") && e.arguments.some((i) => i.name === "client") ? `${e.code}-agent` : e.code;
 }
 function dn(e, t) {
   const n = t.arguments.filter((i) => !Ni.has(i.name)).filter((i) => i.value.type === "count" || i.value.value.length <= 80).map((i) => `${i.name}: ${String(i.value.value)}`);

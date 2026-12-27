@@ -1063,6 +1063,70 @@ describe('a single line refused with a reason (#1300)', () => {
   });
 });
 
+describe('a text taken back before it was shown (#1769)', () => {
+  /** Sends "New" at revision 1, which makes revision 2, and shows revision `at` with the old text before its answer. */
+  async function answered(at: number, multiline: boolean, typed?: string) {
+    let answer: (outcome: TextOutcome) => void = () => {};
+    const sent: string[] = [];
+    const draw = (of: number, value = 'Old') =>
+      act(async () =>
+        root.render(
+          <TextProperty
+            label="Statement"
+            value={value}
+            of={of}
+            onCommit={(text, _takes, onMade) => {
+              sent.push(text);
+              if (sent.length === 1) onMade(2);
+              return new Promise((resolve) => (answer = resolve));
+            }}
+            hint=""
+            multiline={multiline}
+            data-testid="field"
+          />,
+        ),
+      );
+    await draw(1);
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement | HTMLTextAreaElement;
+    act(() => field.focus());
+    await type(field, 'New');
+    await leave(field);
+    act(() => field.focus());
+    if (at !== 1) await draw(at);
+    if (typed !== undefined) await type(field, typed);
+    await act(async () => answer('applied'));
+    return { field, sent, draw };
+  }
+
+  for (const multiline of [true, false]) {
+    it(`is not left in the field, ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, sent } = await answered(3, multiline);
+      expect(field.value).toBe('Old');
+      // Typed once more, it is sent.
+      act(() => field.focus());
+      await type(field, 'New');
+      await leave(field);
+      expect(sent).toEqual(['New', 'New']);
+    });
+
+    it(`stays while what is shown is older than it, ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, sent, draw } = await answered(1, multiline);
+      expect(field.value).toBe('New');
+      await leave(field);
+      expect(sent).toEqual(['New']);
+      await draw(2, 'New');
+      expect(field.value).toBe('New');
+    });
+
+    it(`leaves what is typed since, ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, sent } = await answered(3, multiline, 'Newer');
+      expect(field.value).toBe('Newer');
+      await leave(field);
+      expect(sent).toEqual(['New', 'Newer']);
+    });
+  }
+});
+
 describe('a field seen, for a refusal said beside it (#1300)', () => {
   /** An input two levels inside a box with `name`=`value`, on the page. */
   function inside(name: string | null, value = '') {

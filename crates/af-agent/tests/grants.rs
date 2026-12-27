@@ -2,7 +2,7 @@
 //! asked once, answered once, for a session or a client, refused until the
 //! case is opened again, and each client's latest requests kept.
 
-use af_agent::grants::{Answer, Grants, LOGGED, Need, Outcome};
+use af_agent::grants::{Answer, Grants, LOGGED, Need, Outcome, WAITING_PER_CLIENT};
 
 fn code<T>(result: Result<T, af_agent::Refusal>) -> (String, Vec<String>) {
     let refusal = result.err().unwrap_or_else(|| panic!("allowed"));
@@ -574,4 +574,153 @@ fn a_raised_cap_answers_a_question_waiting_below_it() {
         code(grants.may_file_finding("Claude Code", "s1")).0,
         "AF-MCP-048"
     );
+}
+
+#[test]
+fn a_session_that_ended_leaves_no_question_and_no_other_sessions_is_touched() {
+    // #1761: its question stayed until answered, and let in nobody.
+    let mut grants = Grants::new([]);
+    assert_eq!(code(grants.check("claude", "s1", Need::Read)).1, ["A1"]);
+    assert_eq!(code(grants.check("claude", "s2", Need::Read)).1, ["A2"]);
+    assert!(grants.session_ended("s1"));
+    let waiting: Vec<&str> = grants.waiting().map(|ask| ask.id.as_str()).collect();
+    assert_eq!(waiting, ["A2"]);
+    // Nothing of it is left to withdraw, and there is nothing to answer.
+    assert!(!grants.session_ended("s1"));
+    assert_eq!(code(grants.answer("A1", Answer::Once)).0, "AF-MCP-011");
+    assert_eq!(grants.outcome("A2", "claude", "s2"), Ok(Outcome::Waiting));
+    // No Not now came of it: the client is asked for again.
+    assert_eq!(code(grants.check("claude", "s3", Need::Read)).1, ["A3"]);
+}
+
+#[test]
+fn a_question_of_several_sessions_ends_with_the_last_of_them() {
+    // #1761: the question about more findings is the client's (#1151).
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(1);
+    grants.filed_finding("claude");
+    assert_eq!(code(grants.may_file_finding("claude", "s1")).1[0], "A1");
+    assert_eq!(code(grants.may_file_finding("claude", "s2")).1[0], "A1");
+    assert!(grants.session_ended("s1"));
+    assert_eq!(grants.outcome("A1", "claude", "s2"), Ok(Outcome::Waiting));
+    assert!(grants.session_ended("s2"));
+    assert_eq!(grants.waiting().count(), 0);
+    // Not the user's Not now: the next session's finding asks.
+    assert_eq!(
+        code(grants.may_file_finding("claude", "s3")),
+        (
+            "AF-MCP-048".to_owned(),
+            vec!["A2".to_owned(), "1".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn one_clients_waiting_questions_are_limited_and_the_oldest_goes() {
+    // #1761: sessions that ended unheard do not pile up.
+    let mut grants = Grants::new([]);
+    assert_eq!(code(grants.check("Codex", "c1", Need::Read)).1, ["A1"]);
+    for n in 0..WAITING_PER_CLIENT {
+        let _ = grants.check("claude", &format!("s{n}"), Need::Read);
+    }
+    assert_eq!(grants.waiting().count(), WAITING_PER_CLIENT + 1);
+    let _ = grants.check("claude", "one more", Need::Read);
+    assert_eq!(grants.waiting().count(), WAITING_PER_CLIENT + 1);
+    assert_eq!(grants.outcome("A2", "claude", "s0"), Ok(Outcome::Refused));
+    assert_eq!(grants.outcome("A3", "claude", "s1"), Ok(Outcome::Waiting));
+    // The question about more findings is one of them, whichever is first.
+    grants.set_findings_cap(1);
+    grants.filed_finding("claude");
+    let more = code(grants.may_file_finding("claude", "s2")).1[0].clone();
+    assert_eq!(grants.waiting().count(), WAITING_PER_CLIENT + 1);
+    assert_eq!(grants.outcome("A3", "claude", "s1"), Ok(Outcome::Refused));
+    for n in 0..WAITING_PER_CLIENT {
+        assert_eq!(grants.outcome(&more, "claude", "s2"), Ok(Outcome::Waiting));
+        let _ = grants.check("claude", &format!("later {n}"), Need::Read);
+        assert_eq!(grants.waiting().count(), WAITING_PER_CLIENT + 1);
+    }
+    // Withdrawn and not answered: asked again at the next finding.
+    assert_eq!(grants.outcome(&more, "claude", "s2"), Ok(Outcome::Refused));
+    assert_eq!(
+        code(grants.may_file_finding("claude", "s2")).0,
+        "AF-MCP-048"
+    );
+    // Another client's is not counted.
+    assert_eq!(grants.outcome("A1", "Codex", "c1"), Ok(Outcome::Waiting));
+}
+
+#[test]
+fn turned_off_every_grant_goes_and_not_now_and_the_count_stay() {
+    // #1761: both last until the case is closed or opened again (DL23).
+    let mut grants = Grants::new(["always".to_owned()]);
+    grants.set_findings_cap(1);
+    for (client, answer) in [("in", Answer::WhileOpen), ("out", Answer::NotNow)] {
+        for need in [Need::Read, Need::File, Need::Save, Need::CitedFiles] {
+            let id = code(grants.check(client, "s1", need)).1[0].clone();
+            assert!(grants.answer_with_library(&id, answer, true).is_ok());
+        }
+    }
+    // One filed its batch and was let go on; one was not.
+    for (client, answer) in [("in", Answer::Once), ("out", Answer::NotNow)] {
+        grants.filed_finding(client);
+        let id = code(grants.may_file_finding(client, "s1")).1[0].clone();
+        assert!(grants.answer(&id, answer).is_ok());
+    }
+    assert!(grants.may_file_finding("in", "s1").is_ok());
+    let _ = grants.check("waits", "s1", Need::Read);
+
+    grants.turned_off();
+    assert_eq!(grants.waiting().count(), 0);
+    assert_eq!(grants.granted("in"), (false, false));
+    assert!(!grants.saves("in") && !grants.shares_library("in"));
+    for (need, asked, refused) in [
+        (Need::Read, "AF-MCP-004", "AF-MCP-005"),
+        (Need::File, "AF-MCP-009", "AF-MCP-005"),
+        (Need::Save, "AF-MCP-032", "AF-MCP-005"),
+        (Need::CitedFiles, "AF-MCP-036", "AF-MCP-045"),
+    ] {
+        assert_eq!(code(grants.check("in", "s1", need)).0, asked, "{need:?}");
+        assert_eq!(code(grants.check("out", "s1", need)).0, refused, "{need:?}");
+    }
+    // The batch let go on was granted; what it filed is counted still.
+    assert_eq!(
+        code(grants.may_file_finding("in", "s1")).0,
+        "AF-MCP-048",
+        "asked again"
+    );
+    assert_eq!(code(grants.may_file_finding("out", "s1")).0, "AF-MCP-049");
+    assert!(grants.check("always", "s1", Need::File).is_ok());
+    // Let in again without the library, it is not shared again.
+    let id = code(grants.check("in", "s2", Need::Read)).1[0].clone();
+    assert!(grants.answer(&id, Answer::WhileOpen).is_ok());
+    assert!(!grants.reads_library("in", "s2") && !grants.shares_library("in"));
+
+    // Opened again: all of it anew.
+    grants.case_changed();
+    assert_eq!(code(grants.check("out", "s1", Need::Read)).0, "AF-MCP-004");
+    assert!(grants.may_file_finding("out", "s1").is_ok());
+}
+
+#[test]
+fn a_client_taken_out_of_the_always_list_is_asked_at_its_next_filing() {
+    // #1761: as `withdraw_always` takes its grants to file with it.
+    let mut grants = Grants::new(["Codex".to_owned()]);
+    let id = code(grants.check("claude", "s1", Need::File)).1[0].clone();
+    assert!(grants.answer(&id, Answer::Always).is_ok());
+    assert!(grants.check("claude", "s2", Need::File).is_ok());
+    assert_eq!(grants.set_always(["Codex".to_owned()]), ["claude"]);
+    assert_eq!(
+        code(grants.check("claude", "s1", Need::File)).0,
+        "AF-MCP-009"
+    );
+    assert_eq!(
+        code(grants.check("claude", "s2", Need::File)).0,
+        "AF-MCP-009"
+    );
+    assert!(grants.check("Codex", "s1", Need::File).is_ok());
+    // One allowed for its session, never always, is not one taken out.
+    let id = code(grants.check("other", "s1", Need::File)).1[0].clone();
+    assert!(grants.answer(&id, Answer::Once).is_ok());
+    assert!(grants.set_always(["Codex".to_owned()]).is_empty());
+    assert!(grants.check("other", "s1", Need::File).is_ok());
 }

@@ -1190,7 +1190,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 
 Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-MCP-011; over a link: yes.
 
-> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed.
+> How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed. Refused can also mean that the question was withdrawn, as when the case was closed or opened again or too many questions waited: try the call once more, and AF-MCP-005 (for more findings AF-MCP-049, for cited files AF-MCP-045) means the user answered Not now.
 
 **Arguments**
 
@@ -2932,7 +2932,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GSN-013 | The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label. Repaired in a pattern file by setting the hollow ball again, and in a case by removing the label alone. |
 | AF-GSN-014 | The first element is an away element with a line from it to the second, outside a contract module: in GSN an away element is developed in the module that holds the element it cites, never where it is repeated (GSN v3 1:4.3.2). A line from an away solution, context, assumption or justification is AF-GSN-002 or 003 instead. Repaired by removing the line. |
 | AF-GSN-015 | The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. Repaired by clearing the away element's own text, which leaves the cited element's as the only one: propose clearAwayText naming the away element. What the diagram draws does not change. |
-| AF-GSN-016 | The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes. |
+| AF-GSN-016 | The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic; in its own file, for a module of a linked file) or the citing argument cites something the module publishes. |
 | AF-GSN-017 | The first element is a module or contract reference with a line from it to the second: in GSN nothing is joined under a reference, which stands for the whole argument of the module it names, developed there (GSN v3 Table 1:4-1, Table 1:4-2). Repaired by removing the line. |
 | AF-GSN-018 | The first element has the second, a contract reference, as its context: in GSN a contract reference only supports a goal (GSN v3 Table 1:4-2, goal-to-contract\_reference under SupportedBy). Repaired by removing the line. |
 | AF-GSN-019 | The module reference names the module that holds it, or one that holds that module, or one whose own module references lead back to one of those: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's. |
@@ -2983,7 +2983,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-TERM-013 | Another glossary of the case has that name, and a glossary is shown and chosen by its name. Give another name, or add the terms to the glossary that has it. |
 | AF-TERM-014 | A glossary's name cannot be empty: it is shown and chosen by it. |
 
-### AF-EVID (23)
+### AF-EVID (24)
 
 | Code | Meaning |
 |---|---|
@@ -3010,6 +3010,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-021 | The case has no input with that key: give name, and the language it is written in, to add it; or use the key it has, as element gives it for a report that covers it. |
 | AF-EVID-022 | The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing. |
 | AF-EVID-023 | The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone. |
+| AF-EVID-024 | The case says another report covers this artifact, so its version is not given, changed or cleared: that would change what the other report examined. For evidence of a new version, cite a new artifact. When the Solution cites no other Artifact: stopCiting for this one, then setEvidenceArtifact with no artifact, which makes one; give its name, date, owner and status again. When it cites others, that would change one of them: stopCiting for each, setEvidenceArtifact for the new one, then citeEvidence for each of the others. |
 
 ### AF-GLOS (3)
 

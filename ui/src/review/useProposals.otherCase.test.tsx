@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Core, OpenedFile, Proposing, Review } from '../core/Core';
+import { useReview } from '../document/reads';
 import { useDocument, type CaseDocument } from '../document/useDocument';
 import { useProposals } from './useProposals';
 
@@ -74,7 +75,10 @@ const core = {
     await waited('element');
     return { public: false, publicIn: [] };
   },
-  review: async () => review,
+  review: async () => {
+    await waited('review');
+    return review;
+  },
   startProposal: async () => {
     say('start');
     return showing('P9');
@@ -119,6 +123,10 @@ const core = {
     say(`open pattern ${id}`);
     return { result: 'opened', revision };
   },
+  removeProposal: async (id: string) => {
+    say(`remove ${id}`);
+    return showing(proposal);
+  },
   setProposalWhy: async (id: string) => {
     say(`why ${id}`);
     return done;
@@ -149,7 +157,10 @@ let hook: ReturnType<typeof useProposals>;
 function Page() {
   doc = useDocument(start, 'en', 'en');
   const { diagram, history, opened } = doc;
+  // Which review the page shows: the one read last, as in the application.
+  const { reviews } = useReview(doc.core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased, doc.reviewsNow);
   hook = useProposals({
+    reviews,
     core: doc.core,
     opened,
     diagram,
@@ -281,6 +292,154 @@ it('undoes no decision, nor anything else, in the case opened meanwhile', async 
   expect(told).toEqual(['first.sacm: close']);
   // True: the page undoes nothing itself.
   expect(undone).toBe(true);
+});
+
+describe('while another review of the case is being opened (#1783)', () => {
+  let answer: (opened: object | null) => void;
+  const opens = () =>
+    doc.openReview(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve as typeof answer;
+        }) as never,
+      () => undefined,
+    );
+  const another = { result: 'opened', revision: 2, findings: 0, marks: 0, proposals: 1, stale: 0, orphaned: 0 };
+  for (const [name, decide, made] of [
+    ['an accept', () => void hook.proposalActions.acceptNow('P1'), 'accept P1'],
+    ['a rejection', () => void hook.proposalActions.rejectNow('P1'), 'reject P1'],
+    ['a pattern’s accept', () => hook.acceptProposal('P3', false), 'accept pattern P3'],
+  ] as const) {
+    it(`${name} does not reach the proposal of that id in the one opened`, async () => {
+      await act(async () => void opens());
+      told = [];
+      await act(async () => decide());
+      await settle();
+      revision = 2;
+      await act(async () => answer(another));
+      await settle();
+      expect(doc.state.kind).toBe('reviewOpened');
+      expect(told).toEqual([]);
+    });
+
+    it(`${name} is made once, and nothing before, when none is opened`, async () => {
+      await act(async () => void opens());
+      told = [];
+      await act(async () => decide());
+      await settle();
+      expect(told).toEqual([]);
+      await act(async () => answer(null));
+      await settle();
+      expect(told).toEqual([`first.sacm: ${made}`, ...(made === 'accept pattern P3' ? ['first.sacm: open pattern P3'] : [])]);
+    });
+  }
+
+  const opened = () => act(async () => void doc.openReview(async () => ((revision += 1), { ...another, revision }) as never, () => undefined));
+
+  it('an accept that reads its elements as a review is asked for ends, and so does the opening', async () => {
+    let answered: () => void = () => undefined;
+    waits = { call: 'element', until: new Promise((resolve) => (answered = resolve)) };
+    let accepted: unknown = 'not answered';
+    await act(async () => void hook.proposalActions.acceptNow('P1').then((said) => (accepted = said)));
+    await settle();
+    expect(waits, 'its elements are read').toBeNull();
+    told = [];
+    await act(async () => void opens());
+    await act(async () => answered());
+    await settle();
+    expect(told).toEqual(['first.sacm: accept P1']);
+    await act(async () => answer({ ...another, revision }));
+    await settle();
+    expect(accepted).not.toBe('not answered');
+    expect(doc.state.kind).toBe('reviewOpened');
+  });
+
+  it('one never answered in a case holds up no decision in the next', async () => {
+    await act(async () => void opens());
+    await open('other.sacm');
+    told = [];
+    await act(async () => void hook.proposalActions.acceptNow('P1'));
+    await settle();
+    expect(told).toEqual(['other.sacm: accept P1']);
+  });
+
+  for (const [name, ask, confirm] of [
+    ['accept', 'accept', () => hook.acceptProposal('P1', false)],
+    ['pattern’s accept', 'accept', () => hook.acceptProposal('P3', false)],
+    ['chain', 'acceptChain', () => hook.acceptChain(['P1', 'P2'], false)],
+    ['rejection', 'reject', () => void hook.rejectProposal('P1', '')],
+  ] as const) {
+    it(`the ${name} confirmed for the review before is not of the one opened since`, async () => {
+      await act(async () => hook.proposalActions[ask](name === 'pattern’s accept' ? 'P3' : 'P1'));
+      expect(hook.deciding).not.toBeNull();
+      const asked = confirm;
+      // The new review is not read yet: the page still shows the one before.
+      let read: () => void = () => undefined;
+      waits = { call: 'review', until: new Promise((resolve) => (read = resolve)) };
+      await opened();
+      await settle();
+      told = [];
+      await act(async () => asked());
+      await settle();
+      expect(told).toEqual([]);
+      await act(async () => read());
+      await settle();
+      expect(told).toEqual([]);
+      // Of the one shown now, it is made.
+      await act(async () => void hook.proposalActions.rejectNow('P1'));
+      await settle();
+      expect(told).toEqual(['first.sacm: reject P1']);
+    });
+  }
+
+  it('a question about a proposal of the review before closes once the one opened is shown', async () => {
+    await act(async () => hook.proposalActions.accept('P1'));
+    await opened();
+    await settle();
+    expect(hook.deciding).toBeNull();
+  });
+
+  for (const [name, does] of [
+    ['a proposal started', () => hook.startProposal('F1', null)],
+    ['a proposal closed', () => hook.closeProposal('P1')],
+    ['a reason', () => void hook.proposalActions.setWhy('P1', 'why')],
+    ['a proposal made again', () => void hook.proposalActions.remake('P1')],
+    ['a removal', () => void hook.proposalActions.remove('P1')],
+  ] as const) {
+    it(`${name} from the review before does not reach the one opened`, async () => {
+      waits = { call: 'review', until: new Promise(() => undefined) };
+      await opened();
+      await settle();
+      told = [];
+      await act(async () => does());
+      await settle();
+      expect(told).toEqual([]);
+    });
+  }
+});
+
+it('a proposal decided twice while another file may be opening is decided once, as first asked (#1783)', async () => {
+  for (const [first, second, made] of [
+    [() => hook.acceptProposal('P1', false), () => hook.acceptProposal('P1', false), 'accept P1'],
+    [() => void hook.rejectProposal('P1', ''), () => hook.acceptChain(['P2', 'P1'], false), 'reject P1'],
+    [() => hook.acceptProposal('P3', false), () => void hook.rejectProposal('P3', ''), 'accept pattern P3'],
+  ] as const) {
+    if (doc.fileName !== 'first.sacm') await open('first.sacm');
+    told = [];
+    await act(async () => doc.chooseFile(() => undefined));
+    await act(async () => {
+      first();
+      second();
+    });
+    await act(async () => chosen(null));
+    await settle();
+    expect(told.filter((each) => !each.includes('open pattern'))).toEqual([`first.sacm: ${made}`]);
+    // Answered, it can be asked again.
+    told = [];
+    await act(async () => first());
+    await settle();
+    expect(told.filter((each) => !each.includes('open pattern'))).toEqual([`first.sacm: ${made}`]);
+  }
 });
 
 for (const [what, begun] of [

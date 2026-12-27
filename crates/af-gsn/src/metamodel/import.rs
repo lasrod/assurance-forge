@@ -217,7 +217,7 @@ pub fn refusals(document: &Document) -> Vec<Refused> {
 
 /// What a Context, choice or away context holds that the import does not
 /// carry: an attribute not its class's, one not a boolean, or a child other
-/// than its `name` and its `description`s.
+/// than its one `name` and its `description`s.
 fn kept_refusals(element: &PreservedElement<'_>, class: &str, found: &mut Vec<Refused>) {
     let id = element.id().unwrap_or_default();
     for attribute in element.attributes() {
@@ -230,10 +230,15 @@ fn kept_refusals(element: &PreservedElement<'_>, class: &str, found: &mut Vec<Re
             found.push(refused(ATTRIBUTE_NOT_MAPPED, id, Some(name)));
         }
     }
+    let mut named = false;
     for child in element.children() {
         match child {
+            // One name (SACM 2.3 §8.6, `name [1]`): a second would go unseen.
             PreservedChild::Element(child)
-                if child.local_name() == "name" && name_of(&child).is_some() => {}
+                if child.local_name() == "name" && !named && name_of(&child).is_some() =>
+            {
+                named = true;
+            }
             PreservedChild::Element(child)
                 if child.local_name() == "description" && values_of(&child).is_some() => {}
             PreservedChild::Element(child) => {

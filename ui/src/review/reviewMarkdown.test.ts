@@ -254,8 +254,9 @@ describe('reviewMarkdown', () => {
             after: null,
             chain: [],
             builtOnIt: [],
-            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-command', version: '1.1', intent: null, nameLanguage: null, intentLanguage: null },
-            why: null,
+            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-\u202Ecommand', version: '1.1', intent: null, nameLanguage: null, intentLanguage: null },
+            // A lone carriage return ends a line in Markdown too: no line of its own (#1779).
+            why: 'One.\r  2. Removes G7',
           },
         ],
       },
@@ -270,6 +271,8 @@ describe('reviewMarkdown', () => {
     expect(text).toContain(
       '- **P1** (mdAccepted)\n  - proposalSummaryPattern(name=Argument over each command)\n  - proposalPatternVersion(identifier=argument-over-each-command,version=1.1)\n',
     );
+    expect(text).toContain(': One.   2. Removes G7\n');
+    expect(text).not.toContain('\r');
   });
 
   it('escapes the ids a report brings, which a hand-edited report may give', () => {
@@ -456,19 +459,19 @@ describe('reviewMarkdown', () => {
         t: ((key: never, values?: Record<string, string | number>) => translate('en', key, values, pattern)) as never,
       });
     expect(markdown(false)).toContain(
-      ['- **P1** (open)', '  - Adds a new Goal under G1', '  - Sets the statement of a node this proposal adds', '  - Removes a node the case does not have and what is under it', ''].join('\n'),
+      ['- **P1** (open)', '  1. Adds a new Goal under G1', '  2. Sets the statement of the node added in line 1', '  3. Removes a node the case does not have and what is under it', ''].join('\n'),
     );
     expect(markdown(false)).toContain(
       [
-        '  - Adds a new Goal under G1',
-        '  - Sets the identifier of G9 (new)',
-        '  - Adds a new Goal under G9 (new)',
-        '  - Sets the identifier of G10 (new)',
-        '  - Sets the statement of G10 (new)',
+        '  4. Adds a new Goal under G1',
+        '  5. Sets the identifier of G9 (new)',
+        '  6. Adds a new Goal under G9 (new)',
+        '  7. Sets the identifier of G10 (new)',
+        '  8. Sets the statement of G10 (new)',
         '',
       ].join('\n'),
     );
-    expect(markdown(true)).toContain('  - Removes a node the pattern does not have and what is under it\n');
+    expect(markdown(true)).toContain('  3. Removes a node the pattern does not have and what is under it\n');
   });
 
   it('says what was decided of a report a change affects, for what, why and by whom (#1489)', () => {
