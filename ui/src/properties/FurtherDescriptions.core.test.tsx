@@ -371,4 +371,50 @@ describe('a description there is, emptied and typed in again before it is drawn 
     await settle();
     expect(held).toEqual([{ key: 'D2', texts: { en: 'Replacement' } }]);
   });
+
+  it('with one of its languages not emptied after all, is the same one', async () => {
+    const at = await show({ en: 'Old', ja: '古い' });
+    const second = field('element-description-2-second');
+    await apply(at, '');
+    await apply(second, '');
+    await apply(second, '新しい');
+    refuses = true;
+    await settle();
+    expect(held).toEqual([{ key: 'D2', texts: { en: 'Old', ja: '新しい' } }]);
+  });
+
+  it('emptied and typed in twice, is one with the last text', async () => {
+    const at = await show({ en: 'Old' });
+    for (const text of ['', 'First', '', 'Last']) await apply(at, text);
+    await settle();
+    expect(texts()).toEqual([{ en: 'Last' }]);
+  });
+
+  it('removed after it, is not there', async () => {
+    const at = await show({ en: 'Old' });
+    await apply(at, '');
+    await apply(at, 'Replacement');
+    await removeFirst();
+    await settle();
+    expect(texts()).toEqual([]);
+  });
+});
+
+it('a description emptied and brought back does not take the place of one added after it (#1812)', async () => {
+  await press(testid('element-description-add')!);
+  const at = field('element-description-2');
+  await apply(at, 'Scope');
+  await make();
+  await answer();
+  await apply(at, '');
+  await make();
+  await answer();
+  await draw();
+  await act(async () => at.blur());
+  expect(testid('element-description-new')).toBeNull();
+  await undo();
+  expect(texts()).toEqual([{ en: 'Scope' }]);
+  await press(testid('element-description-add')!);
+  expect(testid('element-description-new')).not.toBeNull();
+  expect(field('element-description-3').value).toBe('');
 });

@@ -919,7 +919,7 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(doc.state.kind).toBe('relayoutFailed');
     await act(async () => field().blur());
     await settle();
-    expect(setText).toHaveBeenCalledTimes(2);
+    expect(setText.mock.calls).toEqual([['G1', 'statement', 'New', 'en'], ['G1', 'statement', 'New', 'en']]);
     await act(async () => page.unmount());
     host.remove();
   });
@@ -961,7 +961,10 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
       heard.push('answered');
     });
     expect(heard).toEqual(['made 2', 'answered', 'made 3', 'answered']);
-    await act(async () => void (await doc.setLocation('Sn1', 'R1', 'Evidence', 'a.pdf', nothing, undefined, 'en', (at) => heard.push(`made ${at}`))));
-    expect(heard.at(-1)).toBe('made 4');
+    await act(async () => {
+      await doc.setLocation('Sn1', 'R1', 'Evidence', 'a.pdf', nothing, undefined, 'en', (at) => heard.push(`made ${at}`));
+      heard.push('answered');
+    });
+    expect(heard.slice(4)).toEqual(['made 4', 'answered']);
   });
 });

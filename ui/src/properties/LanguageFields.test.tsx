@@ -984,6 +984,19 @@ describe('under the language switch (#1454)', () => {
     expect(sent).toEqual(['en:B', 'en:C', 'ja:B']);
   });
 
+  it('a name made between two refused while a mark waits is marked (#1812)', async () => {
+    const { sent, answers, onName, send } = sentNames();
+    named('english', 'A', 'en', onName);
+    await send('B');
+    await markJapanese();
+    await send('C');
+    await send('D');
+    await answers[0]!('refused');
+    await answers[1]!('applied');
+    await answers[2]!('refused');
+    expect(sent).toEqual(['en:B', 'en:C', 'en:D', 'ja:C']);
+  });
+
   it('a mark that waits is not made of the file opened next (#1812)', async () => {
     const { sent, answers, onName, send } = sentNames();
     named('english', 'A', 'en', onName);
