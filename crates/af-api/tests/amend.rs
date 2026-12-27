@@ -218,7 +218,7 @@ fn once_the_person_acted_on_a_finding_it_is_not_amended() {
     let mut core = opened();
     let id = file(&mut core, "s1", "Vague.").finding.unwrap_or_default();
     assert!(matches!(
-        core.resolve_finding(&id, Some("Bo"), Some("Done."), AT),
+        core.resolve_finding(&id, None, Some("Bo"), Some("Done."), AT),
         ReviewResult::Done { .. }
     ));
     assert_eq!(
@@ -384,5 +384,114 @@ fn the_page_is_told_of_what_changed_and_not_of_an_amendment_of_nothing() {
     assert_eq!(
         told(&mut side),
         [("withdrawn".to_owned(), Some("F1".to_owned()))]
+    );
+}
+
+/// What `finding` says, as the form deciding on it showed it.
+fn as_shown(finding: &af_api::contract::ReviewFinding) -> af_api::contract::FindingShown {
+    af_api::contract::FindingShown {
+        node: finding.node.id.clone(),
+        guidelines: finding.guidelines.clone(),
+        problem: finding.problem.clone(),
+        repair: finding.repair.clone(),
+        doubt: finding.doubt,
+    }
+}
+
+/// #1800: the form showed the finding before its agent amended it, so what
+/// was typed is not taken for the finding as it is now.
+#[test]
+fn issue_1800_a_finding_amended_while_its_form_was_open_is_not_resolved() {
+    let mut core = opened();
+    let id = file(&mut core, "s1", "Vague.").finding.unwrap_or_default();
+    let before = as_shown(&finding(&core, &id));
+    ask(&mut core, "s1", amend(&id, "Cites a file there is not."))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let ReviewResult::Refused { code, arguments } =
+        core.resolve_finding(&id, Some(&before), Some("Bo"), Some("Reworded."), AT)
+    else {
+        panic!("resolved");
+    };
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-REVIEW-076", vec![id.clone()])
+    );
+    let now = finding(&core, &id);
+    assert!(matches!(now.status, FindingStatus::Open));
+    // As it is now, it is resolved.
+    assert!(matches!(
+        core.resolve_finding(&id, Some(&as_shown(&now)), Some("Bo"), None, AT),
+        ReviewResult::Done { .. }
+    ));
+}
+
+/// #1800: the same of a challenge, and nothing is recorded in the case.
+#[test]
+fn issue_1800_a_challenge_changed_while_its_form_was_open_is_not_ended() {
+    use af_api::contract::{ChallengeEnding, Doubt, RecordResult};
+    let mut core = opened();
+    let filed = core.file_challenge(
+        "G4",
+        &["CL.5".to_owned()],
+        "It may not hold in rain.",
+        None,
+        Doubt::Rebutting,
+        None,
+        AT,
+    );
+    let ReviewResult::Done {
+        finding: Some(id), ..
+    } = filed
+    else {
+        panic!("{filed:?}");
+    };
+    let first = as_shown(&finding(&core, &id));
+    let edited = core.edit_finding(
+        &id,
+        &["CL.5".to_owned()],
+        "It may not hold in snow.",
+        None,
+        AT,
+    );
+    assert!(matches!(edited, ReviewResult::Done { .. }), "{edited:?}");
+    let of_another_kind = af_api::contract::FindingShown {
+        doubt: Some(Doubt::Undermining),
+        ..as_shown(&finding(&core, &id))
+    };
+    let on_another_node = af_api::contract::FindingShown {
+        node: "G3".to_owned(),
+        ..as_shown(&finding(&core, &id))
+    };
+    let revision = core.revision();
+    for shown in [&first, &of_another_kind, &on_another_node] {
+        let resolved = core.resolve_challenge(
+            &id,
+            Some(shown),
+            ChallengeEnding::Refuted,
+            None,
+            Some("It does."),
+            AT,
+        );
+        assert!(
+            matches!(&resolved, ReviewResult::Refused { code, .. } if code == "AF-REVIEW-076"),
+            "{resolved:?}"
+        );
+        for recorded in [
+            core.record_challenge(&id, Some(shown), None, None, AT, revision),
+            core.record_refutation(&id, Some(shown), None, Some("It does."), AT, revision),
+        ] {
+            assert!(
+                matches!(&recorded, RecordResult::Refused { code, .. } if code == "AF-REVIEW-076"),
+                "{recorded:?}"
+            );
+        }
+    }
+    assert_eq!(core.revision(), revision);
+    assert!(matches!(finding(&core, &id).status, FindingStatus::Open));
+    let now = as_shown(&finding(&core, &id));
+    let recorded = core.record_challenge(&id, Some(&now), None, None, AT, revision);
+    assert!(
+        matches!(recorded, RecordResult::Recorded { .. }),
+        "{recorded:?}"
     );
 }

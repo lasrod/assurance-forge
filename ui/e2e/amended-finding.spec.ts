@@ -113,3 +113,22 @@ test('a finding the person resolved is not amended by its agent', async ({ page 
   await page.getByTestId('review-resolve').click();
   await expect.poll(async () => (await call(page, 'amend_finding', { finding: id, problem: 'Too late.' })).code).toBe('AF-REVIEW-055');
 });
+
+test('a finding amended while its Resolve form is open is not resolved until it is read as it is (#1800)', async ({ page }) => {
+  await opened(page, 'en');
+  const id = await filed(page, 'Cites crates/sacm/clippy.toml.');
+  await reviewTab(page);
+  await reviewRow(panel(page), id).click();
+  await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Cited.');
+  const amended = await call(page, 'amend_finding', { finding: id, problem: 'Cites a file there is not.' });
+  expect(amended.code).toBeNull();
+  await expect(page.getByTestId('review-finding-problem')).toHaveText('Cites a file there is not.');
+  await page.getByTestId('review-resolve').click();
+  await expect(panel(page).getByRole('alert')).toHaveText(`${id} has changed since you opened this form. Read it again before you decide.`);
+  // What was typed is kept, and pressing again resolves it as it is now.
+  await expect(page.getByTestId('review-resolve-note')).toHaveValue('Cited.');
+  await page.getByTestId('review-resolve').click();
+  await expect(page.getByTestId('review-resolve')).toHaveCount(0);
+  await expect(panel(page).getByRole('alert')).toHaveCount(0);
+});

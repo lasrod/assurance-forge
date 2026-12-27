@@ -205,7 +205,9 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
         Action::EditFinding(id) => {
             reviewed(&core.edit_finding(id, &guideline, "Still vague.", Some("Say how."), AT))
         }
-        Action::Resolve(id) => reviewed(&core.resolve_finding(id, Some("Bo"), Some("Fixed."), AT)),
+        Action::Resolve(id) => {
+            reviewed(&core.resolve_finding(id, None, Some("Bo"), Some("Fixed."), AT))
+        }
         Action::Reopen(id) => reviewed(&core.reopen_finding(id)),
         Action::Confirm(id) => reviewed(&core.confirm_finding(id)),
         Action::RemoveFinding(id) => reviewed(&core.remove_finding(id)),

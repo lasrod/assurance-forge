@@ -1141,7 +1141,7 @@ impl Review {
                 .finding(&answers)
                 .is_some_and(|finding| finding.status == crate::Status::Open)
         {
-            self.resolve_answered(&answers, by, Some(note), at)?;
+            self.resolve_answered(&answers, id, by, Some(note), at)?;
         }
         Ok(text)
     }
@@ -1368,7 +1368,7 @@ impl Review {
                 && waits
                 && !resolved.contains(&answers)
             {
-                self.resolve_answered(&answers, by, Some(note), at)?;
+                self.resolve_answered(&answers, id, by, Some(note), at)?;
                 resolved.push(answers);
             }
         }
@@ -1656,7 +1656,7 @@ impl Review {
             return Err(Refusal::new(PROPOSAL_IN_CASE, vec![id.to_owned()]));
         }
         let accepted = match proposal.status {
-            ProposalStatus::Accepted { at, revision, .. } => revision.map(|made| (made, at)),
+            ProposalStatus::Accepted { revision, .. } => revision,
             _ => None,
         };
         // Those that wait are made again first: a rebase starts anew.
@@ -1665,9 +1665,7 @@ impl Review {
             .proposals
             .iter()
             .filter(|each| match (&each.status, accepted) {
-                (ProposalStatus::Accepted { revision, .. }, Some((made, _))) => {
-                    *revision == Some(made)
-                }
+                (ProposalStatus::Accepted { revision, .. }, Some(made)) => *revision == Some(made),
                 _ => each.id == id,
             })
             .map(|each| each.id.clone())
@@ -1692,13 +1690,12 @@ impl Review {
             } else if proposal.against.is_some() {
                 proposal.held = None;
             }
-            let answers = proposal.answers.clone();
-            if let (Some(answers), Some((_, accepted_at))) = (answers, accepted)
-                && self.finding(&answers).is_some_and(|finding| {
-                    // A challenge is resolved as fixed ([`Review::resolve_answered`]).
-                    matches!(finding.status, crate::Status::Resolved { at, outcome: None | Some(crate::Outcome::Fixed), .. }
-                        if at.to_bits() == accepted_at.to_bits())
-                })
+            // Only what this accept resolved: another resolution since, also
+            // of the same time, is the person's own (#1800).
+            if let Some(answers) = proposal.answers.clone()
+                && self.resolved_with.get(&answers) == Some(each)
+                && (self.finding(&answers))
+                    .is_some_and(|finding| matches!(finding.status, crate::Status::Resolved { .. }))
             {
                 self.reopen(&answers)?;
             }
@@ -1747,7 +1744,7 @@ impl Review {
                 proposal.held = None;
             }
         }
-        Ok((ids, accepted.map(|(made, _)| made)))
+        Ok((ids, accepted))
     }
 
     /// Runs the current proposal `id`, opened again, once more on `case`,

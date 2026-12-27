@@ -2,7 +2,7 @@
 // found nothing (PK7), and deciding what a change affects (WC8).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ElementDetails, Guidelines, Review, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
+import type { ElementDetails, FindingShown, Guidelines, Review, ReviewFinding, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
 import { useViewport } from '../canvas/useViewport';
 import type { Language, MessageKey } from '../i18n/messages';
 import { reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
@@ -12,6 +12,15 @@ import { elementName } from '../i18n/problems';
 import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What `finding` says, for the core to know it is still that one a person decides on (#1800). */
+export const findingShown = (finding: ReviewFinding): FindingShown => ({
+  node: finding.node.id,
+  guidelines: finding.guidelines,
+  problem: finding.problem,
+  repair: finding.repair,
+  doubt: finding.doubt ?? null,
+});
 
 export function useFindings({
   core,
@@ -80,6 +89,11 @@ export function useFindings({
     if (result.result !== 'done') return;
     const [taken] = result.unmarked;
     if (!taken) return;
+    // The mark of a node challenged with nothing found (CR6) is no check's (#1800).
+    if (taken.challenge) {
+      doc.say({ kind: 'challengeMarkTaken', node: nodeName(taken.node) });
+      return;
+    }
     const mark = review?.marks.find((each) => each.node.id === taken.node && each.pass === taken.pass);
     const name = mark ? elementName(mark.node, language) : taken.node;
     const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
@@ -191,16 +205,15 @@ export function useFindings({
       });
       return null;
     },
-    resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
+    resolve: (finding, note) => answered((on) => on.resolveFinding(finding.id, findingShown(finding), named, note.trim() === '' ? null : note, Date.now())),
     // A challenge's three endings (CR7 of the challenge round): fixed or
     // refuted in the review, recorded as a counter goal in the case, one
     // undo step, which the diagram then shows selected.
-    resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
+    resolveChallenge: (finding, ending, note) => answered((on) => on.resolveChallenge(finding.id, findingShown(finding), ending, named, note.trim() === '' ? null : note, Date.now())),
     // Refuted and also recorded in the case (CR8): the same, refuted with its note.
-    recordChallenge: async (id, note, refuted) => {
+    recordChallenge: async (finding, note, refuted) => {
       if (!diagram) return t('reviewRefusedUnavailable');
-      const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
-      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
+      const refused = await doc.recordChallenge(finding.id, findingShown(finding), named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
       return refused ? refusal(refused.code, refused.arguments) : null;
     },
     reopen: (id) => answered((on) => on.reopenFinding(id)),

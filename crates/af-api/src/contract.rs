@@ -109,12 +109,12 @@ pub use registers::{
 };
 pub use review::{
     Amendment, AssessGuideline, AssessmentCode, ChallengeEnding, ChallengeOutcome, DecidedInput,
-    Doubt, FiledAgainst, FiledText, FindingChange, FindingState, FindingStatus, GuidelineCoverage,
-    KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage, PacketPackageShown,
-    PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult, PassCoverage, RecordResult,
-    RequestKind, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewPacket,
-    ReviewRequestKept, ReviewRequestNode, ReviewRequestStatus, ReviewResult, StillApplies,
-    Unmarked,
+    Doubt, FiledAgainst, FiledText, FindingChange, FindingShown, FindingState, FindingStatus,
+    GuidelineCoverage, KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage,
+    PacketPackageShown, PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult,
+    PassCoverage, RecordResult, RequestKind, Review, ReviewAssessment, ReviewFinding, ReviewMark,
+    ReviewPacket, ReviewRequestKept, ReviewRequestNode, ReviewRequestStatus, ReviewResult,
+    StillApplies, Unmarked,
 };
 
 #[cfg(feature = "typescript")]
@@ -339,6 +339,7 @@ pub fn typescript() -> String {
         FiledAgainst::decl(&cfg),
         FiledText::decl(&cfg),
         FindingStatus::decl(&cfg),
+        FindingShown::decl(&cfg),
         StillApplies::decl(&cfg),
         NoLongerApplies::decl(&cfg),
         Amendment::decl(&cfg),

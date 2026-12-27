@@ -199,6 +199,22 @@ impl From<af_review::Doubt> for Doubt {
     }
 }
 
+/// What a finding said as it was shown to the person who now resolves it or
+/// records it in the case: refused with `AF-REVIEW-076` when it says
+/// something else since, as its agent amended it, or is another review's
+/// (#1800).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FindingShown {
+    /// The node's SACM id.
+    pub node: String,
+    pub guidelines: Vec<String>,
+    pub problem: String,
+    pub repair: Option<String>,
+    pub doubt: Option<Doubt>,
+}
+
 /// How a challenge ended (CR7 of the challenge round).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]

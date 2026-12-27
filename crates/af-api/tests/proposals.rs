@@ -758,7 +758,7 @@ fn issue_1655_the_finding_the_accept_resolved_is_open_again_with_it() {
         applied(&core.undo());
         if resolved_since {
             assert!(matches!(
-                core.resolve_finding("F1", Some("Bo"), Some("Not so."), AT + 1.0),
+                core.resolve_finding("F1", None, Some("Bo"), Some("Not so."), AT + 1.0),
                 ReviewResult::Done { .. }
             ));
         }
@@ -777,5 +777,32 @@ fn issue_1655_the_finding_the_accept_resolved_is_open_again_with_it() {
         );
         applied(&core.accept_proposal("P1", None, None, AT));
         assert_eq!(statement(&core, "G3").as_deref(), Some(PROPOSED));
+    }
+}
+
+/// #1800: a person's own resolution is theirs, also when it is given the
+/// time of the accept that was undone: which one resolved the finding is not
+/// told by the time.
+#[test]
+fn issue_1800_a_persons_resolution_at_the_time_of_the_accept_stays() {
+    for note in ["Not so.", "Proposal P1 accepted"] {
+        let mut core = proposing();
+        applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
+        applied(&core.undo());
+        assert!(matches!(
+            core.resolve_finding("F1", None, Some("Bo"), Some(note), AT),
+            ReviewResult::Done { .. }
+        ));
+        assert!(matches!(
+            core.reopen_proposal("P1"),
+            ReviewResult::Done { .. }
+        ));
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        assert!(
+            matches!(&review.findings[0].status,
+                af_api::contract::FindingStatus::Resolved { note: Some(kept), .. } if kept == note),
+            "{:?}",
+            review.findings[0].status
+        );
     }
 }

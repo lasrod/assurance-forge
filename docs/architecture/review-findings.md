@@ -41,6 +41,7 @@ by their numbers.
 | AF-REVIEW-008 | The problem is blank |
 | AF-REVIEW-009 | No finding with this id (edit, resolve, reopen, remove) |
 | AF-REVIEW-056 | Withdrawn by the agent that filed it (#997): not resolved, recorded or opened again (#1753); the finding is the argument |
+| AF-REVIEW-076 | The finding is not as it was shown to the person who resolves or records it (`Review::as_shown`, #1800): its node, guidelines, problem, repair or kind of doubt is another, as when its agent amended it or another review was opened while the form was open. Nothing is decided, the form keeps what was typed, and pressing again decides on the finding as it is shown then; the finding is the argument |
 | AF-REVIEW-010 | Nothing is open to review, or the catalogue built in is not there |
 | AF-REVIEW-011 | The frontend's own: a review call the shell or the core did not answer |
 | AF-REVIEW-060 | More than one guideline, given to a filing, an edit or an amendment, or kept by an edit or amendment of a finding saved citing several (FI16); the guidelines given, each once, are the arguments |

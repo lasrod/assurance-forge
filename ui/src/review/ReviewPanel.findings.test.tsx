@@ -587,3 +587,25 @@ describe('Accept and open next (RT9)', () => {
     expect(host.querySelector('[data-testid="review-proposal-accept"]')).not.toBeNull();
   });
 });
+
+describe('a finding that changed while its form was open (#1800)', () => {
+  it('is resolved as the form showed it, and as it is now once that was refused', async () => {
+    const of: string[] = [];
+    let refused: string | null = 'It has changed.';
+    const resolving: ReviewActions = { ...actions, resolve: async (each) => (of.push(each.problem), refused) };
+    const amended = { ...review, findings: [findings[0], { ...findings[1], problem: 'The evidence is of G3.' }] } as Review;
+    show({ actions: resolving });
+    act(() => findingRow('F2').click());
+    act(() => host.querySelector<HTMLElement>('[data-testid="review-resolve-start"]')!.click());
+    show({ actions: resolving }, amended);
+    const press = () => act(async () => host.querySelector<HTMLElement>('[data-testid="review-resolve"]')!.click());
+    await press();
+    expect(of).toEqual(['No evidence for G1']);
+    // The form is still there, with why.
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('It has changed.');
+    refused = null;
+    await press();
+    expect(of).toEqual(['No evidence for G1', 'The evidence is of G3.']);
+    expect(host.querySelector('[data-testid="review-resolve"]')).toBeNull();
+  });
+});

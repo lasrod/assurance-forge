@@ -789,19 +789,24 @@ impl Review {
         changed
     }
 
-    /// Resolves the finding `id` that an accepted proposal answers: a
-    /// challenge as fixed (CR7), any other as [`Review::resolve`] does.
+    /// Resolves the finding `id` that the accepted proposal `proposal`
+    /// answers: a challenge as fixed (CR7), any other as
+    /// [`Review::resolve`] does.
     pub(crate) fn resolve_answered(
         &mut self,
         id: &str,
+        proposal: &str,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
-    ) -> Result<&Finding, Refusal> {
+    ) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         let outcome = self.findings[index].doubt.map(|_| Outcome::Fixed);
-        Ok(self.resolve_at(index, by, note, outcome, at))
+        self.resolve_at(index, by, note, outcome, at);
+        self.resolved_with
+            .insert(id.to_owned(), proposal.to_owned());
+        Ok(())
     }
 
     /// CR4: refused when `node` is a node of the challenge request active,

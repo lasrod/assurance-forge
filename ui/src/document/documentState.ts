@@ -298,6 +298,7 @@ export type Said =
   | { kind: 'changeDecided'; name: string | null; verdict: ChangeVerdict | null }
   | { kind: 'suggestionDismissed'; name: string | null }
   | { kind: 'markTaken'; node: string; pass: string }
+  | { kind: 'challengeMarkTaken'; node: string }
   /** A linked file read, or not, by the user's choice (SF2 of docs/roadmap/modular-files.md). */
   | { kind: 'linkedRead'; document: string }
   | { kind: 'linkedNotRead'; document: string; code: string; cause: string | null }

@@ -781,15 +781,19 @@ impl Core {
         })
     }
 
-    /// Resolves the finding `id`, by `by`, with an optional note.
+    /// Resolves the finding `id`, by `by`, with an optional note. `shown` is
+    /// what it said to them, and it is refused with `AF-REVIEW-076` when it
+    /// says something else (#1800); `None` where nothing was shown.
     pub fn resolve_finding(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
         self.reviewed(|review, _| {
+            as_shown(review, id, shown)?;
             review
                 .resolve(id, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -799,10 +803,12 @@ impl Core {
     /// Resolves the challenge `id` as fixed or refuted (CR7 of the
     /// challenge round), by `by`, with a note: a refutation's is required
     /// (`AF-REVIEW-046`). A finding with no kind of doubt is refused
-    /// (`AF-REVIEW-050`): it is resolved with [`Core::resolve_finding`].
+    /// (`AF-REVIEW-050`): it is resolved with [`Core::resolve_finding`],
+    /// whose `shown` this has.
     pub fn resolve_challenge(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         ending: contract::ChallengeEnding,
         by: Option<&str>,
         note: Option<&str>,
@@ -813,6 +819,7 @@ impl Core {
             contract::ChallengeEnding::Refuted => af_review::challenge::Ending::Refuted,
         };
         self.reviewed(|review, case| {
+            as_shown(review, id, shown)?;
             review
                 .resolve_challenge(case.view, id, ending, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -826,16 +833,17 @@ impl Core {
     /// problem for the user to edit, as one change Undo takes back; the
     /// finding is resolved as recorded, naming it. Undone, the finding is
     /// open again until it is redone (FI6): that is worked out from the
-    /// case, not kept.
+    /// case, not kept. `shown` as for [`Core::resolve_finding`].
     pub fn record_challenge(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
         revision: u32,
     ) -> contract::RecordResult {
-        self.record_in_case(id, by, note, at, revision, false)
+        self.record_in_case(id, shown, by, note, at, revision, false)
     }
 
     /// Refutes the challenge `id`, by `by`, with `note`, its reason, and
@@ -852,19 +860,22 @@ impl Core {
     pub fn record_refutation(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
         revision: u32,
     ) -> contract::RecordResult {
-        self.record_in_case(id, by, note, at, revision, true)
+        self.record_in_case(id, shown, by, note, at, revision, true)
     }
 
     /// [`Core::record_challenge`], or with `refuted`,
     /// [`Core::record_refutation`].
+    #[allow(clippy::too_many_arguments)]
     fn record_in_case(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
@@ -881,11 +892,13 @@ impl Core {
         if revision != self.revision {
             return refused(OUT_OF_DATE, Vec::new());
         }
-        let checked = if refuted {
-            open.review.refutable(&open.view, id, note)
-        } else {
-            open.review.recordable(&open.view, id)
-        };
+        let checked = as_shown(&open.review, id, shown).and_then(|()| {
+            if refuted {
+                open.review.refutable(&open.view, id, note)
+            } else {
+                open.review.recordable(&open.view, id)
+            }
+        });
         let (node, problem) = match checked {
             Ok(finding) => (finding.node.clone(), finding.problem.clone()),
             Err(refusal) => return refused(refusal.code, refusal.arguments),
@@ -1288,4 +1301,23 @@ impl Core {
             },
         }
     }
+}
+
+/// Whether the finding `id` is as `shown`, where the caller says what was
+/// shown (#1800).
+fn as_shown(
+    review: &af_review::Review,
+    id: &str,
+    shown: Option<&contract::FindingShown>,
+) -> Result<(), af_review::Refusal> {
+    let Some(shown) = shown else {
+        return Ok(());
+    };
+    let content = af_review::Content {
+        guidelines: shown.guidelines.clone(),
+        problem: shown.problem.clone(),
+        repair: shown.repair.clone(),
+        doubt: shown.doubt.map(Into::into),
+    };
+    review.as_shown(id, &shown.node, &content)
 }

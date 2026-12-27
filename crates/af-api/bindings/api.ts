@@ -3532,6 +3532,12 @@ counterGoal?: string,
  */
 counteredBy?: string, };
 
+export type FindingShown = { 
+/**
+ * The node's SACM id.
+ */
+node: string, guidelines: Array<string>, problem: string, repair: string | null, doubt: Doubt | null, };
+
 export type StillApplies = { 
 /**
  * Milliseconds since 1970, by the shell's clock.
