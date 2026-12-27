@@ -349,21 +349,26 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             .and_then(serde_json::Value::as_str)
         {
             Some("usePattern") => &["pattern", "copy"],
-            Some(
-                "setCategoryName"
-                | "setCaseName"
-                | "setEvidenceArtifact"
-                | "addGlossary"
-                | "addCategory"
-                | "setGlossaryName",
-            ) => &["language"],
+            Some("setCategoryName" | "setCaseName" | "addGlossary" | "setGlossaryName") => {
+                &["language"]
+            }
+            // The name of a package made is English when it does not say
+            // (#1772).
+            Some("setEvidenceArtifact" | "addCategory") => &["language", "newPackageLanguage"],
+            Some("declareParameter" | "setEvidenceLocation") => &["newPackageLanguage"],
             Some("setCovers") => &["name", "language", "version"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
             // The node's own module when none is named (W107, #1361).
             Some("setPublic") => &["module"],
             // A term needs its text alone (#1586).
-            Some("addTerm") => &["name", "definition", "language", "categories"],
+            Some("addTerm") => &[
+                "name",
+                "definition",
+                "language",
+                "categories",
+                "newPackageLanguage",
+            ],
             _ => &[],
         };
         for field in left_out {

@@ -2143,7 +2143,7 @@ const en = {
   usePatternMissingHollowFor: 'Choose whether to include {identifier} for {instance}',
   usePatternChoiceLegend: '{identifier}’s alternatives',
   usePatternChoiceAbout: 'About {identifier}’s choice',
-  usePatternChoiceTip: 'Chosen alternatives are built with all below them; the rest are left out. “m of n” asks exactly m; other labels, one or more.',
+  usePatternChoiceTip: 'Chosen alternatives are built with their branches. “m of n” asks exactly m; others, one or more. A chosen one left out does not count.',
   usePatternChoiceLabel: 'Choice',
   choiceName: '{identifier}’s choice',
   usePatternChoiceFor: '{identifier}’s choice for {instance}',
@@ -5086,7 +5086,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   usePatternChoiceLegend: '{identifier} の選択肢',
   usePatternChoiceAbout: '{identifier} の選択について',
   usePatternChoiceTip:
-    '選んだ選択肢はその下のすべてとともに作られ、ほかの選択肢は含めず、選択は描かれません。ラベル「m of n」はちょうど m 個を、それ以外のラベルやラベルなしは 1 個以上を求めます。',
+    '選んだ選択肢はその下のすべてとともに作られ、ほかの選択肢は含めず、選択は描かれません。ラベル「m of n」はちょうど m 個を、それ以外のラベルやラベルなしは 1 個以上を求めます。選んでも「含めない」とした選択肢は数えません。',
   usePatternChoiceLabel: '選択',
   choiceName: '{identifier} の選択',
   usePatternChoiceFor: '{instance} についての {identifier} の選択',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from '../core/Core';
-import { answerKey, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, listEdited, missingPerLine, pathTo, readList, scopeValues, selectionCarriedOver, tokensOf, type ListDeletion, type PatternAnswers } from './patternUse';
+import { answerKey, chosenCount, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, listEdited, missingPerLine, pathTo, readList, scopeValues, selectionCarriedOver, tokensOf, type ListDeletion, type PatternAnswers } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -356,6 +356,29 @@ describe('a choice (T9)', () => {
     // G3 chosen for lock-up instead: Ch2 is no longer asked or sent.
     answers.chosen[answerKey('Ch1', ['1:lock-up'])] = ['G3'];
     expect(askOf(choices, answers, 'g1')?.choices.map((each) => each.element)).toEqual(['Ch1', 'Ch1']);
+  });
+
+  it('does not count an alternative chosen and then left out (#1770)', () => {
+    const [first] = choices.choices;
+    const [ball] = choices.balls;
+    if (!first || !ball) throw new Error('setup');
+    const form: PatternForm = {
+      ...choices,
+      balls: [...choices.balls, { ...ball, element: 'G3', kind: 'optional', parameters: [], within: 'Ch1', alternative: 'G3' }],
+    };
+    const answers = emptyAnswers(form);
+    answers.values['{system}'] = 'the brake';
+    answers.lists.G2 = 'overheating';
+    const scope = ['1:overheating'];
+    answers.chosen[answerKey('Ch1', scope)] = ['G3'];
+    // Not answered yet: it still counts, and its own answer is what is missing.
+    expect(firstMissing(form, answers)?.kind).toBe('hollow');
+    answers.hollow[answerKey('G3', scope)] = 'include';
+    expect(firstMissing(form, answers)).toBeNull();
+    answers.hollow[answerKey('G3', scope)] = 'leave';
+    expect(chosenCount(form, first, answers, scope)).toBe(0);
+    expect(firstMissing(form, answers)?.kind).toBe('choice');
+    expect(askOf(form, answers, 'g1')).toBeNull();
   });
 
   it('carries a choice’s answer over when its line’s text alone changes', () => {
