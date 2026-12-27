@@ -68,7 +68,8 @@ import { useSaveGuard } from './shell/useSaveGuard';
 import { NewVersion, RELOAD_CLOSE_MS, ReloadDialog } from './shell/NewVersion';
 import { useSiteUpdate } from './shell/useSiteUpdate';
 import { ImportDialog } from './modules/ImportDialog';
-import { RecoveryDialog } from './shell/RecoveryDialog';
+import { RecoveryDialog, UnreadCopyDialog } from './shell/RecoveryDialog';
+import { keptTimes } from './review/keptTimes';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
 import { reviewMarkdown } from './review/reviewMarkdown';
@@ -2386,7 +2387,7 @@ export function App({
   const [besideLeft, setBesideLeft] = useState<{ name: string; of: typeof opened } | null>(null);
   useEffect(() => {
     const look = core?.reviewBeside;
-    if (!core || !look || diagram === null || doc.recovery !== null || besideAsked.current === opened || fileName === null) return;
+    if (!core || !look || diagram === null || doc.recovery !== null || doc.unreadCopy !== null || doc.copiesSought || besideAsked.current === opened || fileName === null) return;
     besideAsked.current = opened;
     const name = reviewName(fileName, 'json');
     void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
@@ -2396,7 +2397,7 @@ export function App({
       if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
       setBeside(name);
     });
-  }, [core, diagram, doc.recovery, opened, fileName]);
+  }, [core, diagram, doc.recovery, doc.unreadCopy, doc.copiesSought, opened, fileName]);
   // Said no longer once a review is opened, by whichever way; still when one is refused.
   useEffect(() => {
     if (state.kind === 'reviewOpened') setBesideLeft(null);
@@ -2871,7 +2872,7 @@ export function App({
   useLayoutEffect(() => {
     if ((reading || doc.opening !== null) && fromWelcome.current && !hasFile) welcomeChosen.current ??= { start: 'open' };
   }, [reading, doc.opening, hasFile]);
-  const asksOnOpen = doc.recovery !== null || doc.reportWaiting !== null;
+  const asksOnOpen = doc.recovery !== null || doc.unreadCopy !== null || doc.reportsWaiting.length > 0;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -2894,7 +2895,11 @@ export function App({
   // Answered just before, the recovery copy's question is still going: this
   // one waits until it has gone, frame by frame, or it would open with focus
   // on the page, behind that question, and return it there (#1071).
-  const reportAsks = questionsMayOpen && doc.reportWaiting !== null && doc.recovery === null;
+  const reportAsks = questionsMayOpen && doc.reportsWaiting.length > 0 && doc.recovery === null && doc.unreadCopy === null && !doc.copiesSought;
+  const reportTimes = keptTimes(
+    doc.reportsWaiting.map((each) => each.savedAt),
+    language,
+  );
   const [reportAskedFor, setReportAskedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!reportAsks || reportAskedFor === opened) return;
@@ -4155,12 +4160,22 @@ export function App({
           />
         )}
         {hasFile && (
+          <UnreadCopyDialog
+            name={doc.fileName ?? ''}
+            asked={questionsMayOpen ? doc.unreadCopy : null}
+            t={t}
+            onKeep={doc.keepUnreadCopy}
+            onDiscard={doc.discardRecovery}
+          />
+        )}
+        {hasFile && (
           // The browser's report kept from the case's Save (SG5), after the recovery copy's question.
           <ReportWaitingDialog
             name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
             t={t}
-            time={doc.reportWaiting === null ? '' : new Date(doc.reportWaiting).toLocaleString(language)}
-            onOpen={() => doc.openWaitingReport(followEdit)}
+            kept={reportTimes.map((time, n) => ({ id: doc.reportsWaiting[n]!.id, time }))}
+            failed={doc.reportDiscardsFailed}
+            onOpen={(id) => doc.openWaitingReport(id, followEdit)}
             onDiscard={doc.discardWaitingReport}
           />
         )}

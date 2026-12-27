@@ -440,38 +440,69 @@ test('a report kept from File ▸ Save is offered for its case downloaded again 
   await expect.poll(() => reports(again)).toEqual([]);
 });
 
-test('the reports two tabs keep for one case are both offered, one at each opening (#1821)', async ({ page }) => {
-  test.setTimeout(testTime(60_000));
+test('the reports several tabs keep for one case are listed in one question, to open one or discard any (#1821)', async ({ page }) => {
+  test.setTimeout(testTime(90_000));
   await opened(page);
   await changeCase(page);
   const [saved] = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
-  const other = await page.context().newPage();
-  await other.setViewportSize({ width: 1280, height: 900 });
-  await other.goto('/?lang=en');
+  const tabs = [page];
+  for (let more = 0; more < 2; more += 1) {
+    const other = await page.context().newPage();
+    await other.setViewportSize({ width: 1280, height: 900 });
+    await other.goto('/?lang=en');
+    tabs.push(other);
+  }
   let text = '';
-  // Both open it before either saves.
-  for (const tab of [page, other]) await openCase(tab, saved!.text);
-  for (const [tab, what] of [[page, 'First.'], [other, 'Second.']] as const) {
+  // Each opens it before any saves.
+  for (const tab of tabs) await openCase(tab, saved!.text);
+  for (const [n, what] of ['First.', 'Second.', 'Third.'].entries()) {
+    const tab = tabs[n]!;
     await select(tab, /\bG3( ?[,、]|$)/, 'G3');
     await file(tab, 'CL.1', what);
+    // Their times are told apart by the second.
+    if (n > 0) await tab.waitForTimeout(1100);
     const files = await downloads(tab, () => fileMenu(tab, 'Save'), 2, () => expect(status(tab)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
     text = files.find((each) => each.name === SAMPLE)!.text;
-    // The same file of the case from both.
+    // The same file of the case from each.
     expect(text).toBe(saved!.text);
   }
-  await expect.poll(() => reports(page)).toEqual([SAMPLE, SAMPLE]);
-  await other.close({ runBeforeUnload: false });
+  await expect.poll(() => reports(page)).toEqual([SAMPLE, SAMPLE, SAMPLE]);
+  for (const other of tabs.slice(1)) await other.close({ runBeforeUnload: false });
   let again = await crashed(page);
   const asked = () => again.getByRole('alertdialog');
-  // The newest, the second tab's, then the first tab's: each opened, and seen to be that one.
-  for (const [what, left] of [['Second.', 1], ['First.', 0]] as const) {
-    await openCase(again, text);
+  await openCase(again, text);
+  await expect(asked()).toHaveAccessibleName('Open a review of prechecks.sacm.xmi?');
+  const list = () => asked().getByRole('radio');
+  await expect(list()).toHaveCount(3);
+  const times = await asked().getByTestId('report-waiting-list').locator('label').allTextContents();
+  expect(new Set(times).size).toBe(3);
+  // The newest is chosen, and the answer that loses nothing has the focus.
+  await expect(list().first()).toBeChecked();
+  await expect(asked().getByTestId('report-waiting-open')).toBeFocused();
+  // By the keyboard: to the list, down to the second, and Discard of it.
+  await list().first().focus();
+  await again.keyboard.press('ArrowDown');
+  await expect(list().nth(1)).toBeChecked();
+  await asked().getByTestId('report-waiting-discard').focus();
+  await again.keyboard.press('Enter');
+  await expect(list()).toHaveCount(2);
+  await expect.poll(async () => (await reports(again)).length).toBe(2);
+  // The next is chosen and has the focus, so a second Enter discards nothing.
+  await expect(list().nth(1)).toBeFocused();
+  await expect(list().nth(1)).toBeChecked();
+  await again.keyboard.press('Enter');
+  await expect(list()).toHaveCount(2);
+  // The newest, the third tab's, then the first tab's: each opened, and seen to be that one.
+  await again.keyboard.press('ArrowUp');
+  for (const [what, left] of [['Third.', 1], ['First.', 0]] as const) {
     if (left === 0) {
+      await openCase(again, text);
       // The review brought back before was not saved: given up in its question.
       await expect(asked()).toHaveAccessibleName('Restore the changes to prechecks.sacm.xmi?');
       await asked().getByTestId('recovery-discard').click();
+      await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+      await expect(list()).toHaveCount(0);
     }
-    await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
     await asked().getByTestId('report-waiting-open').click();
     await expect(status(again)).toHaveText(/^Review opened: 1 finding/);
     await expect(asked()).toHaveCount(0);
@@ -537,6 +568,8 @@ for (const [answer, after] of [
     // Written while the report's question hides the status line: shown there, and heard.
     await expect(status(again)).toHaveText('The copy of the changes was discarded.');
     await expect.poll(() => statusHeard(again)).toContain('The copy of the changes was discarded.');
+    // A Discard right after another is taken for its second press.
+    if (answer === 'report-waiting-discard') await again.waitForTimeout(700);
     await asked.getByTestId(answer).click();
     await expect(asked).toHaveCount(0);
     await expect(status(again)).toHaveText(after);

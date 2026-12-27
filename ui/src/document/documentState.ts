@@ -287,7 +287,7 @@ export type Said =
   | { kind: 'changesOpened'; name: string; again: number; unknown: { reports: number; others: number } }
   | { kind: 'changesRefused'; code: string; arguments: string[] }
   | { kind: 'changesClosed' }
-  | { kind: 'restored' }
+  | { kind: 'restored'; unread?: string[] }
   | { kind: 'findingsRestored' }
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `decided`, what was accepted or rejected just before the one shown was opened (RT9), or opened again with it (#1655). */
   | { kind: 'proposalShown'; id: string; decided?: ProposalDecided | ProposalReopened }
@@ -349,15 +349,18 @@ export type Said =
   | { kind: 'reviewCancelled'; id: string; findings: number; challenge?: boolean }
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
   | { kind: 'reviewRequestRefused'; text: string }
-  | { kind: 'recoveryDiscarded' }
-  | { kind: 'recoveryNotDiscarded' }
-  | { kind: 'reportDiscarded' }
+  /** What was answered of a copy or a review kept; `unread`, what could not be read as the file opened, said with it still. */
+  | { kind: 'recoveryDiscarded'; unread?: string[] }
+  | { kind: 'recoveryNotDiscarded'; unread?: string[] }
+  | { kind: 'unreadCopyKept'; unread?: string[] }
+  | { kind: 'reportDiscarded'; unread?: string[] }
+  | { kind: 'reportNotDiscarded' }
   /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
   | { kind: 'recoverySetAside'; codes: string[] }
   | { kind: 'recoveryNotKept'; code: string }
   /** A copy no longer needed that could not be deleted (#1795): of the file `name`. */
   | { kind: 'recoveryNotRemoved'; name: string }
-  /** The shell set aside an earlier session's copy before keeping this one: the desktop's beside the file (#1062, #1088), the browser's in its storage (#1747). */
+  /** This session's copy is kept with another's there: beside the file on the desktop, in the browser's storage (#1062, #1747, #1828). */
   | { kind: 'recoveryEarlierSetAside'; inBrowser?: boolean };
 
 /**

@@ -52,18 +52,43 @@ impl Desktop {
     /// there. One that could not be deleted is said by the next keep, once,
     /// and tried again by each (#1795).
     pub(crate) fn remove_own(&mut self, path: &Path) {
-        let Some(copy) = recovery::copy_path(path) else {
+        let Some(folder) = recovery::working_folder(path) else {
             return;
         };
         // Its own no more: what is there after this is another's, or one
         // tried again by what it held.
-        let Some((copy, content)) = self.own_copy.take_if(|(own, _)| *own == copy) else {
+        let beside = |own: &mut (PathBuf, u64)| own.0.parent() == Some(&folder);
+        let Some((copy, content)) = self.own_copy.take_if(beside) else {
             // The folder a keep made for a copy it then could not write.
-            recovery::remove_folder(&copy);
+            recovery::remove_folder(&folder.join("copy"));
             return;
         };
-        if self.removed(&copy, content).is_err() {
-            self.unremoved_unsaid = Some(name_of(&copy));
+        self.remove_said(&copy, content);
+    }
+
+    /// Removes the copy at `copy`, which held `content`; one that could not
+    /// be is said by the next keep.
+    fn remove_said(&mut self, copy: &Path, content: u64) {
+        if self.removed(copy, content).is_err() {
+            self.unremoved_unsaid = Some(name_of(copy));
+        }
+    }
+
+    /// Leaves this session's copy where it is as the case is saved to another
+    /// file, until a copy beside that one holds what it does (#1795).
+    pub(crate) fn supersede_own(&mut self) {
+        let own = self.own_copy.take();
+        if own.is_some() {
+            self.remove_superseded();
+            self.superseded = own;
+        }
+    }
+
+    /// Removes the copy left by [`Desktop::supersede_own`]: what it held is
+    /// kept elsewhere now, saved, or given up.
+    pub(crate) fn remove_superseded(&mut self) {
+        if let Some((copy, content)) = self.superseded.take() {
+            self.remove_said(&copy, content);
         }
     }
 
@@ -105,9 +130,10 @@ impl Desktop {
         self.found_said = None;
         self.found_unread = false;
         self.found_at = None;
+        self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
-        self.set_aside_unsaid = false;
+        self.other_said = false;
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return;
         };
@@ -149,26 +175,29 @@ impl Desktop {
                 FoundRecovery::Unreadable {
                     code: af_api::RECOVER_NOT_READABLE.to_owned(),
                 },
-                Vec::new(),
+                None,
             ),
             recovery::Reading::Read(Capped::Bytes(bytes)) => {
-                (self.core.read_recovery(&bytes), bytes)
+                (self.core.read_recovery(&bytes), Some(bytes))
             }
             // Set aside unread, as the core refuses a copy that large.
             recovery::Reading::Read(Capped::TooLarge(_)) => (
                 FoundRecovery::Unreadable {
                     code: af_api::RECOVER_TOO_LARGE.to_owned(),
                 },
-                Vec::new(),
+                None,
             ),
         };
+        let content = bytes.as_deref().map(digest);
         match said {
-            FoundRecovery::Found { .. } => self.found = Some(bytes),
+            FoundRecovery::Found { .. } => self.found = bytes,
             FoundRecovery::Unreadable { .. } => {
                 // A copy that could not be set aside stays where it is, and
                 // that is said: held as one not read, so that nothing is
-                // written over it and each keep tries again (#1748).
-                if recovery::set_aside(&path, recent::now()).is_none() {
+                // written over it (#1748).
+                self.unread =
+                    recovery::set_aside(&path, recent::now()).map(|aside| (aside, content));
+                if self.unread.is_none() {
                     self.found = Some(Vec::new());
                     self.found_unread = true;
                     self.found_said = Some(FoundRecovery::Unreadable {
@@ -185,20 +214,19 @@ impl Desktop {
     /// another, the window's end): its recovery copy goes, unless it is one
     /// found on open and not yet decided on (R3, R5).
     pub(crate) fn give_up_recovery(&mut self) {
-        if self.found.take().is_none()
-            && !self.foreign_copy
-            && let Some(path) = self.file.as_ref().map(|file| file.path.clone())
-        {
+        self.found = None;
+        if let Some(path) = self.file.as_ref().map(|file| file.path.clone()) {
             self.remove_own(&path);
         }
         self.own_copy = None;
-        self.foreign_copy = false;
+        self.remove_superseded();
         self.found_said = None;
         self.found_unread = false;
         self.found_at = None;
+        self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
-        self.set_aside_unsaid = false;
+        self.other_said = false;
         self.save_as_only = false;
     }
 
@@ -249,20 +277,13 @@ impl Desktop {
             ) {
                 self.save_as_only = true;
             }
-            // The copy is the session's now: the next one is written over it.
-            // One set aside is put back as the file's copy for that, and
-            // stays where it is when it cannot be (#1088).
-            // Beside another file since (a Save As…), it stays where it
-            // is, that file's, offered when it is opened again.
-            let beside = self.beside_earlier();
-            let content = digest(bytes);
-            if let (Some(file), true) = (&self.file, beside)
-                && self
-                    .found_at
-                    .take()
-                    .is_none_or(|aside| recovery::put_back(&file.path, &aside))
-            {
-                self.own_copy = recovery::copy_path(&file.path).map(|copy| (copy, content));
+            // The copy is the session's now, where it is: the next one is
+            // written over it. Beside another file since (a Save As…), it is
+            // that file's, offered when it is opened again.
+            if self.beside_earlier() {
+                let content = digest(bytes);
+                let copy = self.found_copy().map(|copy| (copy, content));
+                self.own_is(copy);
             }
             self.found_at = None;
             self.found = None;
@@ -275,9 +296,10 @@ impl Desktop {
         result
     }
 
-    /// Discards the recovery copy found on open: the only way one is deleted.
-    /// Not one held as found unread (#1116): nothing of it was shown to be
-    /// discarded.
+    /// Discards the recovery copy found on open, or the one told last as one
+    /// the core cannot read (decided by the maintainer on 27 December 2026,
+    /// #1783): the only way one is deleted. Not one held as found unread
+    /// (#1116), which a later read may give.
     ///
     /// # Errors
     ///
@@ -285,6 +307,12 @@ impl Desktop {
     /// again in a later run (#1783). It is answered all the same, and each
     /// keep tries to delete it again (#1795).
     pub fn discard_recovery(&mut self) -> std::io::Result<()> {
+        match self.unread.take() {
+            Some((copy, Some(content))) => return self.removed(&copy, content),
+            // Known by its name alone, which is new for each set aside.
+            Some((copy, None)) => return recovery::remove_copy(&copy),
+            None => {}
+        }
         if self.found_unread {
             return Ok(());
         }
@@ -319,6 +347,7 @@ impl Desktop {
     /// left to be offered when the file is next opened; only one gone since
     /// the file opened is passed unsaid (#1106).
     pub fn recovery_next(&mut self) -> Option<FoundRecovery> {
+        self.unread = None;
         if self.found.is_some() {
             return if self.found_at.is_some() {
                 self.found_said.clone()
@@ -332,6 +361,7 @@ impl Desktop {
         let path = self.file.as_ref()?.path.clone();
         while !self.earlier.is_empty() {
             let aside = self.earlier.remove(0);
+            let mut content = None;
             let said = match recovery::read_earlier(&aside) {
                 // Gone since the file opened: nothing to offer.
                 recovery::Reading::Gone => continue,
@@ -350,6 +380,7 @@ impl Desktop {
                         self.found_said = Some(said.clone());
                         return Some(said);
                     }
+                    content = Some(digest(&bytes));
                     said
                 }
                 recovery::Reading::Read(Capped::TooLarge(_)) => FoundRecovery::Unreadable {
@@ -363,13 +394,13 @@ impl Desktop {
             // One that cannot be moved stays where it is, which is said, and
             // said again when the file is next opened (#1748).
             let moved = recovery::set_aside_unreadable(&path, &aside, recent::now());
-            return Some(if moved.is_some() {
-                said
-            } else {
-                FoundRecovery::Unreadable {
+            let Some(moved) = moved else {
+                return Some(FoundRecovery::Unreadable {
                     code: af_api::RECOVER_NOT_READ.to_owned(),
-                }
-            });
+                });
+            };
+            self.unread = Some((moved, content));
+            return Some(said);
         }
         None
     }
@@ -388,6 +419,11 @@ impl Desktop {
         if !matches!(kept, KeepResult::Kept | KeepResult::Removed) {
             return kept;
         }
+        self.remove_superseded();
+        if kept == KeepResult::Kept && !self.other_said && self.another_there() {
+            self.other_said = true;
+            return KeepResult::SetAside;
+        }
         match self.unremoved_unsaid.take() {
             Some(name)
                 if self
@@ -401,15 +437,15 @@ impl Desktop {
         }
     }
 
-    /// [`Desktop::keep_recovery`], with nothing said of a copy not deleted: a
-    /// save's own, whose answer leaves that to the page's next keep.
+    /// [`Desktop::keep_recovery`], with nothing said of a copy not deleted or
+    /// of another's there: a save's own, whose answer leaves that to the
+    /// page's next keep.
     pub(crate) fn keep_copy(&mut self, revision: u32) -> KeepResult {
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return KeepResult::Skipped;
         };
-        // The file's own copy held unread is no copy decided on: this
-        // session is kept against a crash all the same, once it is set
-        // aside (#1116).
+        // The file's own copy held unread is no copy to decide on: this
+        // session is kept against a crash all the same, beside it (#1116).
         if self.ended
             || (self.found.is_some() && !self.found_unread)
             || revision != self.core.revision()
@@ -421,89 +457,94 @@ impl Desktop {
             .recovery_copy(&file_name(&path), recent::now() as f64)
         {
             RecoveryCopy::Keep { copy, .. } => {
-                if self.found_unread
-                    && let Some(refused) = self.set_aside_held(&path)
-                {
-                    return refused;
-                }
-                // A copy another session left beside the file this one was
-                // saved to is that file's own unsaved work (#1062): set
-                // aside whole before this session's is kept there, never
-                // written over. One that cannot be set aside keeps this
-                // copy out. Set aside, it stays so though this copy then
-                // fails to be written: the next keep writes it.
-                let theirs = self.foreign_copy && recovery::copy_there(&path);
-                if theirs {
-                    if recovery::set_aside_earlier(&path, recent::now()).is_none() {
-                        return KeepResult::Refused {
-                            code: RECOVER_NOT_WRITTEN.to_owned(),
-                        };
-                    }
-                    self.set_aside_unsaid = true;
-                }
-                match recovery::keep(&path, copy.as_bytes()) {
-                    Ok(()) => {
-                        self.foreign_copy = false;
-                        if let Some(own) = recovery::copy_path(&path) {
-                            self.unremoved.retain(|left| left.copy != own);
-                            self.own_copy = Some((own, digest(copy.as_bytes())));
-                        }
-                        // The status says so, though a keep between failed
-                        // to write this one (#1088).
-                        if std::mem::take(&mut self.set_aside_unsaid) {
-                            KeepResult::SetAside
-                        } else {
-                            KeepResult::Kept
-                        }
-                    }
-                    Err(_) => KeepResult::Refused {
+                let Ok(at) = self.write_own(&path, copy.as_bytes()) else {
+                    return KeepResult::Refused {
                         code: RECOVER_NOT_WRITTEN.to_owned(),
-                    },
-                }
+                    };
+                };
+                self.unremoved.retain(|left| left.copy != at);
+                self.own_is(Some((at, digest(copy.as_bytes()))));
+                KeepResult::Kept
             }
-            // Nothing to keep; the copy held is no copy of this session's
-            // to remove (#1116).
-            RecoveryCopy::Remove { .. } if self.found_unread => KeepResult::Skipped,
             RecoveryCopy::Remove { .. } => {
-                if !self.foreign_copy {
-                    self.remove_own(&path);
+                self.remove_own(&path);
+                // The copy held unread is not this session's (#1116).
+                if self.found_unread {
+                    KeepResult::Skipped
+                } else {
+                    KeepResult::Removed
                 }
-                KeepResult::Removed
             }
             RecoveryCopy::Refused { code } => KeepResult::Refused { code },
         }
     }
 
-    /// Tries again to read the file's own copy held unread since the file
-    /// opened (#1116): still held, the keep is not made, and says so
-    /// (AF-RECOVER-009); read now, or never to be, it is set aside whole as
-    /// an earlier session's (#1088), offered at the next open and said with
-    /// the keep that follows; gone, nothing is left to protect. `None` once
-    /// the keep may go on.
-    fn set_aside_held(&mut self, path: &Path) -> Option<KeepResult> {
-        match recovery::find(path) {
-            recovery::Reading::NotRead => {
-                return Some(KeepResult::Refused {
-                    code: af_api::RECOVER_HELD.to_owned(),
-                });
-            }
-            recovery::Reading::Gone => {}
-            recovery::Reading::Read(_) | recovery::Reading::Unreadable => {
-                if recovery::set_aside_earlier(path, recent::now()).is_none() {
-                    return Some(KeepResult::Refused {
-                        code: RECOVER_NOT_WRITTEN.to_owned(),
-                    });
-                }
-                self.set_aside_unsaid = true;
-            }
+    /// This session's copy is `own` from now on. One it had elsewhere, not
+    /// read when it was to be written over or replaced by one restored, goes
+    /// with the next keep, if it is its own still.
+    fn own_is(&mut self, own: Option<(PathBuf, u64)>) {
+        let before = std::mem::replace(&mut self.own_copy, own);
+        if let Some((copy, content)) = before
+            && self.own_copy.as_ref().is_none_or(|(at, _)| *at != copy)
+        {
+            self.unremoved.push(Unremoved { copy, content });
         }
-        self.let_go_of_held();
-        None
     }
 
-    /// The file's own copy held unread is this session's no more (#1116):
-    /// set aside, gone, or the case saved to another file, whose copy it
-    /// is not.
+    /// Writes `bytes` as this session's copy of the file at `path`: over its
+    /// own there, while that holds what this session wrote, else as a new
+    /// one. Another's, an earlier session's or another window's, is left as
+    /// it is (decided by the maintainer on 27 December 2026, #1828; #1062),
+    /// and [`Desktop::keep_recovery`] tells that once.
+    fn write_own(&mut self, path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+        let folder = recovery::working_folder(path);
+        let own = self.own_copy.iter().map(|(copy, content)| (copy, *content));
+        // One given up or discarded and not deleted is written over too.
+        // Not one set aside as unreadable, under a name nothing looks for.
+        let left = self
+            .unremoved
+            .iter()
+            .filter(|left| recovery::is_looked_for(&left.copy))
+            .map(|left| (&left.copy, left.content));
+        let own = own.chain(left).find(|(copy, content)| {
+            copy.parent() == folder.as_deref()
+                && matches!(
+                    recovery::read_earlier(copy),
+                    recovery::Reading::Read(Capped::Bytes(there)) if digest(&there) == *content
+                )
+        });
+        if let Some((copy, _)) = own {
+            crate::write_whole(copy, bytes)?;
+            return Ok(copy.clone());
+        }
+        recovery::keep_new(path, bytes, recent::now())
+    }
+
+    /// Whether this session's copy is beside another's, which is there now:
+    /// one of its own that could not be deleted yet is not another's.
+    fn another_there(&self) -> bool {
+        let Some(path) = self.file.as_ref().map(|file| &file.path) else {
+            return false;
+        };
+        let named = recovery::copy_path(path);
+        let Some((own, _)) = self.own_copy.as_ref() else {
+            return false;
+        };
+        // The file's own held as not read is not known to be this session's.
+        let held = named.clone().filter(|_| self.found_unread);
+        let its = |copy: &PathBuf| {
+            held.as_ref() != Some(copy) && self.unremoved.iter().any(|left| left.copy == *copy)
+        };
+        named.as_ref() != Some(own)
+            && named
+                .into_iter()
+                .filter(|copy| std::fs::symlink_metadata(copy).is_ok())
+                .chain(recovery::earlier_copies(path))
+                .any(|copy| copy != *own && !its(&copy))
+    }
+
+    /// The file's own copy held unread is this session's no more (#1116): the
+    /// case is saved to another file, whose copy it is not.
     pub(crate) fn let_go_of_held(&mut self) {
         if std::mem::take(&mut self.found_unread) {
             self.found = None;
