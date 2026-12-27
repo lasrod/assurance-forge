@@ -62,8 +62,10 @@ working folder (drafts, review state).
 
 - The desktop keeps no copy of a file dropped on its window: it has no path,
   and Save is Save As… (S6).
-- Two windows with one file open keep a copy each (#1828), but a window
-  opened while the other is at work is offered that one's copy too.
+- Two windows with one file open keep a copy each, and neither is offered the
+  other's while it is at work (#1828). Where the drive has no locks, or the
+  folder cannot be written, that cannot be told: a copy is offered then, and
+  one restored is offered again until it is discarded.
 - In the browser, leaving the page after `beforeunload` asked keeps the copy:
   the page cannot tell that the user chose to leave. Opening the file again
   offers it, and Discard removes it.

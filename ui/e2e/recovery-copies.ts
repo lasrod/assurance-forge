@@ -1,6 +1,6 @@
 // The browser's recovery copies, read from its IndexedDB: shared by the specs.
 
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /** The names the browser keeps a copy for. */
 export function copies(page: Page): Promise<string[]> {
@@ -68,4 +68,21 @@ function kept(page: Page, database: string, store: string): Promise<string[]> {
       }),
     { database, store },
   );
+}
+
+/**
+ * Ends `page` as a crash ends it: no `beforeunload`, nothing given up, and
+ * its lock, which tells other tabs that it is at work (#1828), let go of. A
+ * page closed by the test may hold that for some seconds more on a busy
+ * machine; a process that ended does not.
+ */
+export async function crash(page: Page): Promise<void> {
+  const watcher = await page.context().newPage();
+  await watcher.route('**/locks-held', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await watcher.goto('/locks-held');
+  const held = () => watcher.evaluate(async () => (await navigator.locks.query()).held?.length ?? 0);
+  const before = await held();
+  await page.close({ runBeforeUnload: false });
+  if (before > 0) await expect.poll(held, { timeout: 20_000 }).toBeLessThan(before);
+  await watcher.close();
 }

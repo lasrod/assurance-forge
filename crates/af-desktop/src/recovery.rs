@@ -5,7 +5,8 @@
 //! them on disk whole or not at all, finds them again, removes them, and
 //! sets aside a copy the core cannot read (R7). A window whose file has
 //! another's copy keeps its own beside that (#1828), and each is listed when
-//! the file is opened again (#1088). The folder is made with the first copy and removed when it is empty again,
+//! the file is opened again (#1088); a lock beside each tells whether its
+//! window is at work (`copy_lock.rs`). The folder is made with the first copy and removed when it is empty again,
 //! so ordinary use leaves nothing beside the file; a copy set aside stays
 //! in it.
 

@@ -13,6 +13,7 @@ import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
 import { errorOf, startCause, type StartCause } from './startCause';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
+import { holdTab } from './tabLock';
 import { createLink, type CoreDownload, type Port } from './workerLink';
 import { facesOnDemand, type createFacesWait } from './facesOnDemand';
 
@@ -351,6 +352,9 @@ export async function createWasmCore(
   // given up for another (RS9).
   let opens = 0;
   const starting = ports();
+  // Held for as long as this core runs, in whichever worker: a copy it keeps
+  // is not offered in another tab meanwhile (#1828).
+  const tab = holdTab();
   const link = createLink(
     starting,
     (phase, open) => {
@@ -361,6 +365,7 @@ export async function createWasmCore(
       spoke.add(starting);
       heard?.(download);
     },
+    tab.letGo,
   );
   // The link hears that its worker failed; how, where the worker never spoke, is kept here.
   let silent: StartCause | null = null;
@@ -370,7 +375,7 @@ export async function createWasmCore(
     linked?.(event);
   };
   // The fonts are copied to the worker: the page draws with the same bytes.
-  const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen] };
+  const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen, tab.id] };
   try {
     await link.call(start.method, start.args);
   } catch (error) {

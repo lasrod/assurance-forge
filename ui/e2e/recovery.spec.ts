@@ -7,7 +7,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toggletipSaid } from './patterns';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 import { listenToStatus, statusHeard } from './status-said';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
@@ -47,7 +47,7 @@ async function crashAfterAChange(page: Page, context: BrowserContext, query = ''
   await opened(page, query);
   await change(page);
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   return context.newPage();
 }
 
@@ -251,6 +251,59 @@ async function openedFailing(page: Page, reads: number) {
   await expect.poll(async () => (await hook(page))?.revision).toBeGreaterThanOrEqual(1);
 }
 
+test('the copy of a tab still open is not offered in another, nor removed by it, and is offered once that tab is gone (#1828)', async ({ page, context }) => {
+  await opened(page);
+  await change(page);
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  const second = await context.newPage();
+  await opened(second);
+  await change(second);
+  // Kept beside the first's, which was not asked about.
+  await expect(status(second)).toHaveText('Another copy of unsaved changes to this file is kept in this browser. It is offered when the file is next opened.');
+  await expect(dialog(second)).toBeHidden();
+  expect(await setAside(second)).toHaveLength(1);
+  await (await fileMenu(second)).getByRole('menuitem', { name: 'Close' }).click();
+  await second.getByTestId('unsaved-discard').click();
+  await expect.poll(async () => (await setAside(second)).length).toBe(0);
+  expect(await copies(second)).toEqual([SAMPLE]);
+
+  await crash(page);
+  await opened(second);
+  await expect(dialog(second)).toBeVisible();
+  await second.getByTestId('recovery-restore').click();
+  await expect(modified(second)).toBeVisible();
+  const third = await context.newPage();
+  await opened(third);
+  await expect(canvas(third)).toBeVisible();
+  // Longer than a tab asks again whether another is at work.
+  await third.waitForTimeout(600);
+  await expect(dialog(third)).toBeHidden();
+});
+
+test('a copy offered in two tabs is taken by one, and the other keeps its own (#1828)', async ({ page, context }) => {
+  const first = await crashAfterAChange(page, context);
+  const second = await context.newPage();
+  for (const tab of [first, second]) {
+    await opened(tab);
+    await expect(dialog(tab)).toBeVisible();
+  }
+  for (const tab of [first, second]) {
+    await tab.getByTestId('recovery-restore').click();
+    await expect(modified(tab)).toBeVisible();
+  }
+  await expect.poll(async () => (await setAside(second)).length).toBe(1);
+  expect(await copies(second)).toEqual([SAMPLE]);
+});
+
+test('a page loaded again is offered the copy it kept itself (#1828)', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  page.on('dialog', (leave) => void leave.accept());
+  await opened(page);
+  await expect(dialog(page)).toBeVisible();
+});
+
 test('a copy the storage does not give the first time is still offered (#1747)', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await openedFailing(again, 1);
@@ -269,7 +322,7 @@ test('a copy that cannot be read is said and kept, and offered after what is cha
   expect(await copies(again)).toEqual([SAMPLE]);
   await change(again);
   await expect(status(again)).toHaveText('Another copy of unsaved changes to this file is kept in this browser. It is offered when the file is next opened.');
-  await again.close({ runBeforeUnload: false });
+  await crash(again);
 
   const last = await context.newPage();
   await opened(last);
@@ -334,7 +387,7 @@ test('a copy set aside is restored without replacing one there by then (#1747)',
       }),
     SAMPLE,
   );
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   const again = await context.newPage();
   await again.goto('/');
   await setAside(again, { clear: true, aside: { name: SAMPLE, copy } });

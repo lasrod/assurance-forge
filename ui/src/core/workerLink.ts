@@ -135,9 +135,9 @@ interface Waiting {
 /**
  * `port`, the worker, linked to the page. `phase` hears each phase of an
  * open the worker tells (RS9), with the open's number; `loading`, the core's
- * download (#1110).
+ * download (#1110); `over`, that the link has ended, once.
  */
-export function createLink(port: Port, phase: (code: string, open: number) => void = () => undefined, loading: (download: CoreDownload) => void = () => undefined): Link {
+export function createLink(port: Port, phase: (code: string, open: number) => void = () => undefined, loading: (download: CoreDownload) => void = () => undefined, over: () => void = () => undefined): Link {
   const waiting = new Map<number, Waiting>();
   // The ids of the calls a restart makes of its own (the new worker's start and settings).
   const own = new Set<number>();
@@ -165,6 +165,7 @@ export function createLink(port: Port, phase: (code: string, open: number) => vo
     waiting.clear();
     held = null;
     stop(worker);
+    over();
   };
   const listen = (to: Port) => {
     to.onmessage = (event) => {

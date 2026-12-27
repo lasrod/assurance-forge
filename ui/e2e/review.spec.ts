@@ -6,7 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -561,7 +561,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
 
   // A crash instead: the copy offers the findings, and they come back.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   const again = await context.newPage();
   await opened(again);
   await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 finding.');
