@@ -802,7 +802,7 @@ impl Desktop {
         // When, by this computer's clock: what an agent is told (#1045).
         let at = recent::now() as f64;
         let marked = match &moved_to {
-            Some(named) if !in_proposal => {
+            Some(named) if !in_proposal || !named.anew => {
                 self.core
                     .mark_saved_relinked(revision, &named.documents, at)
             }
@@ -909,18 +909,36 @@ impl Desktop {
         let parts = af_api::href_documents(xmi);
         // SF5: the file chosen is never one the case cites, unless it is
         // the case's own file, which a reference may name (#970).
-        if chosen {
-            let target = resolved(path);
-            let own = self.file.as_ref().and_then(|file| resolved(&file.path));
-            for part in &parts {
-                let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
-                if target.is_some() && cited == target && cited != own {
-                    return Err((af_api::SAVE_OVER_LINKED, part.clone()));
-                }
-            }
+        let target = resolved(path).filter(|_| chosen);
+        let own = self.file.as_ref().and_then(|file| resolved(&file.path));
+        let over = |part: &str| {
+            let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
+            target.is_some() && cited == target && cited != own
+        };
+        if let Some(part) = parts.iter().find(|part| over(part)) {
+            return Err((af_api::SAVE_OVER_LINKED, part.clone()));
         }
+        // One that only what is kept beside the case names has no name once
+        // the case is written over it: what names it is forgotten (#1765).
+        let kept = |part: &String| !parts.contains(part) && !over(part);
         if !moved {
-            return Ok(None);
+            if target.is_none() || target == own {
+                return Ok(None);
+            }
+            let beside = self.core.kept_documents();
+            if !beside.iter().any(|part| over(part)) {
+                return Ok(None);
+            }
+            let documents = parts.iter().chain(beside.iter().filter(|part| kept(part)));
+            let documents = documents.map(|part| af_api::contract::Relinked {
+                from: part.clone(),
+                to: part.clone(),
+            });
+            return Ok(Some(Named {
+                relinked: Vec::new(),
+                documents: documents.collect(),
+                anew: false,
+            }));
         }
         // The folder is not there: the write that follows is refused. Asked
         // of the folder itself: Windows gives the same error for one that is
@@ -937,7 +955,9 @@ impl Desktop {
             .collect();
         let mut anew = !relinked.is_empty();
         for part in self.core.kept_documents() {
-            if parts.contains(&part) {
+            if !kept(&part) {
+                // Forgotten, or with the case's own already.
+                anew |= !parts.contains(&part);
                 continue;
             }
             let part = [part];

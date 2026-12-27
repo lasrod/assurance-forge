@@ -228,6 +228,15 @@ fn saved_in(desktop: &mut Desktop, folder: &std::path::Path) -> std::path::PathB
     target
 }
 
+/// The case open, as a save writes it.
+#[track_caller]
+fn written(desktop: &mut Desktop) -> String {
+    match desktop.core_mut().write() {
+        af_api::contract::WriteResult::Written { xmi, .. } => xmi,
+        refused => panic!("{refused:?}"),
+    }
+}
+
 const STEERING: &str = "../../src/linked-steering.sacm.xmi";
 const ABSENT: &str = "../../src/linked-absent.sacm.xmi";
 
@@ -322,14 +331,13 @@ fn sf8_a_link_added_after_a_save_elsewhere_is_undone_to_the_links_saved() {
             at,
         )
     });
+    let added = written(&mut desktop);
+    assert_ne!(added, saved);
     edited(&mut desktop, |core, _| core.undo());
     assert!(!desktop.is_modified());
-    assert!(matches!(
-        desktop.core_mut().write(),
-        af_api::contract::WriteResult::Written { xmi, .. } if xmi == saved
-    ));
+    assert_eq!(written(&mut desktop), saved);
     edited(&mut desktop, |core, _| core.redo());
-    assert_eq!(hrefs_now(&mut desktop), [STEERING, ABSENT]);
+    assert_eq!(written(&mut desktop), added);
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -363,7 +371,7 @@ fn sf8_undo_stops_at_a_state_whose_links_cannot_follow() {
 
 /// #1765: a proposal made before the save is still current after it, and
 /// after an undo, with its citation and its linked file named from the new
-/// folder; and accepted, so is what it adds.
+/// folder.
 #[test]
 fn sf8_a_proposal_follows_the_case_through_a_save_elsewhere_and_an_undo() {
     use af_api::contract::{EditResult, ElementKind, ProposalState};
@@ -413,6 +421,143 @@ fn sf8_a_proposal_follows_the_case_through_a_save_elsewhere_and_an_undo() {
     assert_eq!(state(&mut desktop), (ProposalState::Current, None));
     assert_eq!(desktop.linked_files()[0].document, STEERING);
     assert_eq!(desktop.linked_files()[0].state, LinkedState::Read);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1765: a proposal made before the save, accepted after it and an undo,
+/// adds the citation with the name its file has from the new folder.
+#[test]
+fn sf8_a_proposal_accepted_after_a_save_elsewhere_cites_the_file_from_there() {
+    use af_api::contract::{EditResult, ElementKind};
+    let folder = scratch("accepted");
+    let mut desktop = linked_case(&folder);
+    assert!(matches!(
+        desktop.read_linked_file("linked-steering.sacm.xmi"),
+        LinkResult::Read { .. }
+    ));
+    let core = desktop.core_mut();
+    assert!(matches!(
+        core.start_proposal(None, None, 1.0),
+        EditResult::Shown { .. }
+    ));
+    edited(&mut desktop, |core, at| {
+        let cites = "linked-steering.sacm.xmi#SG2";
+        core.add_away("G1", ElementKind::Goal, cites, false, at)
+    });
+    assert!(matches!(
+        desktop.core_mut().close_proposal(2.0),
+        EditResult::Shown { .. }
+    ));
+    // Nothing the proposal names: undo takes it back.
+    edited(&mut desktop, |core, at| {
+        core.add(None, ElementKind::Goal, at)
+    });
+    let _ = saved_in(&mut desktop, &folder.join("dst").join("deeper"));
+    edited(&mut desktop, |core, _| core.undo());
+    let cited = format!("<citedElement href=\"{STEERING}#SG2\" />");
+    assert_eq!(written(&mut desktop).matches(&cited).count(), 0);
+    edited(&mut desktop, |core, _| {
+        core.accept_proposal("P1", None, None, 3.0)
+    });
+    let accepted = written(&mut desktop);
+    assert_eq!(accepted.matches(&cited).count(), 1);
+    // Saved and opened again, it reads through to the file.
+    let target = saved_in(&mut desktop, &folder.join("dst").join("deeper"));
+    let (mut again, _) = Desktop::start(&Args::default());
+    assert!(again.open_path(&target).is_ok());
+    assert_eq!(written(&mut again), accepted);
+    let read = again.read_linked_file(STEERING);
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1765: the case saved over a file that only undo or a proposal names: no
+/// state naming it is kept, whichever folder it is in, and none names the
+/// case itself instead. The save is not refused for it.
+#[test]
+fn sf8_a_save_over_a_file_only_undo_names_forgets_those_states() {
+    for elsewhere in [false, true] {
+        let folder = scratch("over-kept");
+        let src = folder.join("src");
+        let there = folder.join("dst");
+        assert!(std::fs::create_dir_all(&there).is_ok(), "setup");
+        let mut target = src.join("linked-absent.sacm.xmi");
+        if elsewhere {
+            target = there.join("linked-absent.sacm.xmi");
+            let case = src.join("linked-case.sacm.xmi");
+            let text = std::fs::read_to_string(&case).unwrap_or_default();
+            let text = text.replace("linked-absent.sacm.xmi#", "../dst/linked-absent.sacm.xmi#");
+            assert!(std::fs::write(&case, text).is_ok(), "setup");
+            assert!(std::fs::copy(src.join("linked-absent.sacm.xmi"), &target).is_ok());
+        }
+        let mut desktop = linked_case(&folder);
+        edited(&mut desktop, |core, at| core.remove("cites_no_file", at));
+        edited(&mut desktop, |core, at| {
+            core.add(Some("G1"), af_api::contract::ElementKind::Goal, at)
+        });
+        let revision = desktop.core_mut().revision();
+        let saved = desktop.save_to(&target, revision, true);
+        assert!(
+            matches!(saved, af_api::contract::SaveResult::Saved { .. }),
+            "{saved:?}"
+        );
+        edited(&mut desktop, |core, _| core.undo());
+        assert!(!desktop.core_mut().history().can_undo, "{elsewhere}");
+        assert_eq!(hrefs_now(&mut desktop).len(), 1, "{elsewhere}");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}
+
+/// #1765: saved to another folder and back to the first, the case and each
+/// state undo gives are as they were before.
+#[test]
+fn sf8_saved_elsewhere_and_back_every_state_is_as_it_was() {
+    let folder = scratch("back");
+    let mut desktop = linked_case(&folder);
+    let first = written(&mut desktop);
+    edited(&mut desktop, |core, at| core.remove("cites_no_file", at));
+    let second = written(&mut desktop);
+    let _ = saved_in(&mut desktop, &folder.join("dst").join("deeper"));
+    assert_ne!(written(&mut desktop), second);
+    let _ = saved_in(&mut desktop, &folder.join("src"));
+    assert_eq!(written(&mut desktop), second);
+    edited(&mut desktop, |core, _| core.undo());
+    assert_eq!(written(&mut desktop), first);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1765: two files whose old and new names cross, `m.sacm` beside the case
+/// and one of the same name where it is saved: each reference follows its own.
+#[test]
+fn sf8_two_files_whose_names_cross_each_keep_their_references() {
+    let folder = scratch("crossed");
+    let (a, b) = (folder.join("a"), folder.join("b"));
+    for each in [&a, &b] {
+        assert!(std::fs::create_dir_all(each).is_ok(), "setup");
+        let from = samples().join("linked-steering.sacm.xmi");
+        assert!(std::fs::copy(from, each.join("m.sacm")).is_ok(), "setup");
+    }
+    let text = std::fs::read_to_string(samples().join("linked-case.sacm.xmi"));
+    // From `a`, the module is beside the case and the other one level over;
+    // from `b`, the other way round.
+    let case = text
+        .unwrap_or_default()
+        .replace("linked-steering.sacm.xmi#", "m.sacm#")
+        .replace("linked-absent.sacm.xmi#", "../b/m.sacm#");
+    assert!(std::fs::write(a.join("linked-case.sacm.xmi"), case).is_ok());
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&a.join("linked-case.sacm.xmi")).is_ok());
+    let first = written(&mut desktop);
+    edited(&mut desktop, |core, at| {
+        core.add(Some("G1"), af_api::contract::ElementKind::Goal, at)
+    });
+    let _ = saved_in(&mut desktop, &b);
+    let crossed = |text: &str| {
+        text.replace("\"m.sacm#", "\"../a/m.sacm#")
+            .replace("\"../b/m.sacm#", "\"m.sacm#")
+    };
+    edited(&mut desktop, |core, _| core.undo());
+    assert_eq!(written(&mut desktop), crossed(&first));
     let _ = std::fs::remove_dir_all(&folder);
 }
 

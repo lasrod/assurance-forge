@@ -366,6 +366,19 @@ pub enum ProposalState {
     Stale,
 }
 
+/// The file a command of `step` cites, by the name `to` gives it (SF8), and
+/// whether it had to be named anew.
+fn name_anew(step: &mut Step, to: &impl Fn(&str) -> Option<String>) -> bool {
+    if let af_session::Command::AddAway { cites, .. } = &mut step.command
+        && let Some((part, id)) = cites.split_once('#')
+        && let Some(to) = to(part)
+    {
+        *cites = format!("{to}#{id}");
+        return true;
+    }
+    false
+}
+
 impl Review {
     /// The proposals, in the order they were made.
     pub fn proposals(&self) -> &[Proposal] {
@@ -497,27 +510,53 @@ impl Review {
         self.proposals
             .iter()
             .flat_map(|proposal| {
-                let cited = proposal
-                    .steps
-                    .iter()
-                    .filter_map(|step| match &step.command {
-                        af_session::Command::AddAway { cites, .. } => {
-                            cites.split_once('#').map(|(part, _)| part.to_owned())
-                        }
-                        _ => None,
-                    });
+                let handed = proposal.handed.iter().flat_map(|handed| &handed.steps);
+                let cited =
+                    proposal
+                        .steps
+                        .iter()
+                        .chain(handed)
+                        .filter_map(|step| match &step.command {
+                            af_session::Command::AddAway { cites, .. } => {
+                                cites.split_once('#').map(|(part, _)| part.to_owned())
+                            }
+                            _ => None,
+                        });
                 let read = proposal.linked.iter().map(|linked| linked.document.clone());
                 read.chain(cited)
             })
             .collect()
     }
 
+    /// Each case a proposal was made against, once for those that share it.
+    pub fn cases(&self) -> impl Iterator<Item = &Document> {
+        let mut seen: Vec<*const Document> = Vec::new();
+        self.proposals
+            .iter()
+            .filter_map(|proposal| proposal.against.as_ref())
+            .filter(move |against| {
+                let at = Arc::as_ptr(against);
+                let new = !seen.contains(&at);
+                if new {
+                    seen.push(at);
+                }
+                new
+            })
+            .map(AsRef::as_ref)
+    }
+
     /// The proposals' linked files, the elements of a linked file their
     /// commands cite (`part#id`), and the cases they were made against,
     /// under the document parts a save to another folder rewrote them to
     /// (SF8): each names the same file, so a proposal is as current after it
-    /// as before.
-    pub fn rename_linked(&mut self, documents: &[af_session::Relinked]) {
+    /// as before. A case `follows` says is not true of holds a reference that
+    /// would name another file from there, as a state undo would return to: a
+    /// proposal made against it is stale until made again (PP2).
+    pub fn rename_linked(
+        &mut self,
+        documents: &[af_session::Relinked],
+        follows: impl Fn(&Document) -> bool,
+    ) {
         let to = |part: &str| {
             documents
                 .iter()
@@ -525,27 +564,37 @@ impl Review {
                 .map(|each| each.to.clone())
         };
         // Proposals made against one case still share it.
-        let mut cases: Vec<(Arc<Document>, Arc<Document>)> = Vec::new();
-        for against in self
-            .proposals
-            .iter_mut()
-            .filter_map(|proposal| proposal.against.as_mut())
-        {
+        let mut cases: Vec<(Arc<Document>, Option<Arc<Document>>)> = Vec::new();
+        for proposal in &mut self.proposals {
+            let Some(against) = &proposal.against else {
+                continue;
+            };
             let known = cases.iter().find(|(was, _)| Arc::ptr_eq(was, against));
-            let now = known.map(|(_, now)| Arc::clone(now)).unwrap_or_else(|| {
+            let now = known.map(|(_, now)| now.clone()).unwrap_or_else(|| {
                 let mut now = (**against).clone();
-                let now = match af_session::relinked(&mut now, documents) {
-                    Ok(Some(_)) => Arc::new(now),
-                    // As it was: made again on the case, if it differs.
-                    Ok(None) | Err(_) => Arc::clone(against),
-                };
-                cases.push((Arc::clone(against), Arc::clone(&now)));
+                let now = follows(&now)
+                    .then(|| match af_session::relinked(&mut now, documents) {
+                        Ok(Some(_)) => Some(Arc::new(now)),
+                        Ok(None) => Some(Arc::clone(against)),
+                        Err(_) => None,
+                    })
+                    .flatten();
+                cases.push((Arc::clone(against), now.clone()));
                 now
             });
-            *against = now;
+            proposal.against = now;
         }
         let mut renamed = false;
         for proposal in &mut self.proposals {
+            // What it was as the one it was built on was accepted: compared
+            // with what it is once that is open again (#1655).
+            for step in proposal
+                .handed
+                .iter_mut()
+                .flat_map(|handed| &mut handed.steps)
+            {
+                name_anew(step, &to);
+            }
             for linked in &mut proposal.linked {
                 if let Some(to) = to(&linked.document) {
                     linked.document = to;
@@ -553,13 +602,7 @@ impl Review {
                 }
             }
             for step in &mut proposal.steps {
-                if let af_session::Command::AddAway { cites, .. } = &mut step.command
-                    && let Some((part, id)) = cites.split_once('#')
-                    && let Some(to) = to(part)
-                {
-                    *cites = format!("{to}#{id}");
-                    renamed = true;
-                }
+                renamed |= name_anew(step, &to);
             }
         }
         for linked in &mut self.linked_recorded {

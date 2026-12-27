@@ -1762,3 +1762,42 @@ fn a_command_forgotten_is_not_made_again_nor_those_made_on_it() {
     assert_eq!(session.can_redo(), None);
     assert!(!session.undone(5) && session.undone(6) && session.undone(7));
 }
+
+/// #1765: a state a save to another folder forgot is not said to be the one
+/// before the last change, though the document itself had nothing to rewrite.
+#[test]
+fn the_state_before_the_last_change_is_none_once_it_is_forgotten() {
+    let original = read_sample("linked-case.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 4);
+    let now = view(session.document(), "en");
+    assert!(
+        session
+            .add(&now, Target::Node("G1"), ElementKind::Goal)
+            .is_ok()
+    );
+    assert!(
+        session
+            .add(&now, Target::Node("G1"), ElementKind::Goal)
+            .is_ok()
+    );
+    assert!(session.undo().is_some());
+    assert_eq!(session.state_before_last(), Some(6), "what redo gives");
+    // Nothing is named anew; what redo gives and the first cannot follow.
+    let kept = session.document().clone();
+    assert!(matches!(
+        session.relink(&[], |document| *document == kept),
+        Ok(None)
+    ));
+    assert_eq!((session.can_undo(), session.can_redo()), (None, None));
+    assert_eq!(session.state_before_last(), None);
+    // Nor of a command itself.
+    let mut session = Session::new(original, 4);
+    assert!(
+        session
+            .add(&now, Target::Node("G1"), ElementKind::Goal)
+            .is_ok()
+    );
+    assert_eq!(session.state_before_last(), Some(4));
+    assert!(matches!(session.relink(&[], |_| false), Ok(None)));
+    assert_eq!(session.state_before_last(), None);
+}

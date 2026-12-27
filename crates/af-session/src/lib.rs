@@ -237,16 +237,19 @@ impl Session {
     /// redo can still give it back ([`Session::document_at`]): what the
     /// last command or redo changed it from, or for an undo, the state it
     /// took back. A save's rewrite of the references (SF8) changes every
-    /// state with the document, so the state before it is the one it is in.
+    /// state with the document, so the state before it is the one it is in;
+    /// one that save forgot is not given ([`Session::relink`]).
     pub fn state_before_last(&self) -> Option<u32> {
-        match self.records.last()?.command {
-            Command::Undo { revision } => Some(revision),
-            Command::Relink { .. } => Some(self.state()),
+        let before = match self.records.last()?.command {
+            Command::Undo { revision } => revision,
+            Command::Relink { .. } => self.state(),
+            _ if self.undo.is_empty() => return None,
             _ => {
                 let before = self.undo.iter().rev().nth(1);
-                Some(before.map_or(self.base, |step| step.record.revision))
+                before.map_or(self.base, |step| step.record.revision)
             }
-        }
+        };
+        self.document_at(before).map(|_| before)
     }
 
     /// Every accepted command, oldest first: the change stream.

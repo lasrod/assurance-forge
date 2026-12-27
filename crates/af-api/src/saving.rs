@@ -127,11 +127,13 @@ pub(crate) fn retake(open: &mut Open) {
 
 /// The linked files read, and the proposals made with them and their
 /// citations, named by `documents`' new names (SF8, SF6): each the same
-/// file.
-fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) {
-    open.linked.rename(documents);
-    open.review.rename_linked(documents);
+/// file. Whether the linked files changed by it.
+fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) -> bool {
+    let changed = open.linked.rename(documents);
+    open.review
+        .rename_linked(documents, |case| linked::follows(case, documents));
     open.review.set_linked(open.linked.digests());
+    changed
 }
 
 /// The first file of `documents` to be named anew that an `href` of a
@@ -142,7 +144,9 @@ fn relink_blocked(document: &Document, documents: &[af_session::Relinked]) -> Op
     linked::href_counts(&xmi)
         .into_iter()
         .find(|(part, count)| {
-            documents.iter().any(|each| each.from == *part)
+            documents
+                .iter()
+                .any(|each| each.from == *part && each.from != each.to)
                 && *count > linked::end_count(document, part)
         })
         .map(|(part, _)| part)
@@ -260,8 +264,10 @@ impl Core {
                 parts.push(part.to_owned());
             }
         };
-        for document in session.past() {
-            linked::parts_in(document).into_iter().for_each(&mut add);
+        for document in session.past().chain(open.review.cases()) {
+            for part in linked::parts_in(document) {
+                add(&part);
+            }
         }
         for part in open.review.linked_parts().iter().chain(open.linked.parts()) {
             add(part);
@@ -280,8 +286,8 @@ impl Core {
     /// file `documents` does not tell is forgotten, with those beyond it. The
     /// linked files read and the proposals are kept under the new document
     /// parts, and the document is saved. `false`, and nothing changed, when
-    /// the document has changed since, a proposal is open or the file is
-    /// open read-only (GF-1). Saved at `at`, as [`Core::mark_saved`].
+    /// the document has changed since, a proposal is open and a name changes,
+    /// or the file is open read-only (GF-1). Saved at `at`, as [`Core::mark_saved`].
     pub fn mark_saved_relinked(
         &mut self,
         revision: u32,
@@ -289,21 +295,25 @@ impl Core {
         at: f64,
     ) -> bool {
         let documents = relinked_of(documents);
-        let record = match self.open.as_mut() {
+        // With no name changed, the case is not touched, nor a proposal open.
+        let same = documents.iter().all(|each| each.from == each.to);
+        let (record, files) = match self.open.as_mut() {
             Some(open)
-                if revision == self.revision && open.proposed.is_none() && !open.read_only =>
+                if revision == self.revision
+                    && (open.proposed.is_none() || same)
+                    && !open.read_only =>
             {
                 let follows = |document: &Document| linked::follows(document, &documents);
-                match open.session.relink(&documents, follows) {
-                    Ok(record) => {
-                        rename_linked(open, &documents);
-                        record
-                    }
+                match open.case_mut().relink(&documents, follows) {
+                    Ok(record) => (record, rename_linked(open, &documents)),
                     Err(_) => return false,
                 }
             }
             _ => return false,
         };
+        if record.is_none() && files {
+            self.read_through();
+        }
         if let Some(record) = record {
             self.changed(&record, None);
             if let Some(open) = self.open.as_mut() {

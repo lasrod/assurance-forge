@@ -167,21 +167,12 @@ pub(crate) fn href_counts(xmi: &str) -> Vec<(String, usize)> {
     found
 }
 
-/// The document part of each `href` of an end or a proxy of `document`,
-/// found without writing it, for each of many documents: [`href_counts`]
-/// finds those of its expressions too, and [`follows`] judges by all.
-pub(crate) fn parts_in(document: &Document) -> Vec<&str> {
-    let mut parts: Vec<&str> = Vec::new();
-    for element in document.elements() {
-        let ends = ReferenceEnd::ALL.iter().flat_map(|end| element.hrefs(*end));
-        let proxies = element.proxies().iter().map(sacm::model::Proxy::href);
-        for href in ends.chain(proxies) {
-            if !href.document().is_empty() && !parts.contains(&href.document()) {
-                parts.push(href.document());
-            }
-        }
-    }
-    parts
+/// [`href_documents`] of `document`, as [`follows`] counts them: those of its
+/// expressions, and of what it keeps of another tool, too.
+pub(crate) fn parts_in(document: &Document) -> Vec<String> {
+    af_review::report::written(document)
+        .map(|xmi| href_documents(&xmi))
+        .unwrap_or_default()
 }
 
 /// Whether every relative `href` `document` holds is told a name from
@@ -318,8 +309,10 @@ impl LinkedFiles {
     /// The files read or tried kept under the document parts a save to
     /// another folder rewrote them to (SF8): each is the same file. One
     /// `documents` does not tell of has no name from there, where its old
-    /// one would be another file's: it is as not read.
-    pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) {
+    /// one would be another file's: it is as not read. Whether any is now
+    /// read or tried under another name than before, or not at all.
+    pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) -> bool {
+        let known: Vec<String> = self.files.keys().cloned().collect();
         let mut renamed = BTreeMap::new();
         // Taken from the old names into a map of the new, so that a new
         // name that is another file's old one takes nothing of that file's.
@@ -350,6 +343,7 @@ impl LinkedFiles {
             }
         }
         self.files = renamed;
+        !self.files.keys().eq(known.iter())
     }
 
     /// Each file read, by its document part, with the SHA-256 digest of its
