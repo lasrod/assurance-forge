@@ -183,10 +183,14 @@ fn filing_is_asked_apart_and_always_is_kept_for_the_client() {
     // Always survives the case changing, and a new set of grants.
     grants.case_changed();
     assert!(grants.check("Claude Code", "s9", Need::File).is_ok());
-    let kept = Grants::new(grants.always().map(str::to_owned));
-    assert_eq!(kept.granted("Claude Code"), (false, true));
+    let mut kept = Grants::new(grants.always().map(str::to_owned));
+    assert_eq!(kept.always().collect::<Vec<_>>(), vec!["Claude Code"]);
+    // Shown as filing once it may read, which each filing needs too (DL10).
+    assert_eq!(kept.granted("Claude Code"), (false, false));
+    let _ = kept.check("Claude Code", "s1", Need::Read);
+    assert!(kept.answer("A1", Answer::Once).is_ok());
+    assert_eq!(kept.granted("Claude Code"), (true, true));
     // Kept for that name only.
-    let mut kept = kept;
     assert_eq!(code(kept.check("Codex", "s1", Need::File)).0, "AF-MCP-009");
 }
 
@@ -962,4 +966,57 @@ fn a_client_taken_out_of_the_always_list_is_asked_at_its_next_filing() {
     assert!(grants.answer(&id, Answer::Once).is_ok());
     assert!(grants.set_always(["Codex".to_owned()]).is_empty());
     assert!(grants.check("other", "s1", Need::File).is_ok());
+}
+
+#[test]
+fn a_client_is_listed_while_it_may_do_anything_called_or_not() {
+    // DL10: whatever it was allowed, in whichever session; refused, it may
+    // do nothing.
+    let mut grants = Grants::new(["always".to_owned()]);
+    let names = |grants: &Grants| -> Vec<String> {
+        let clients = grants.clients();
+        clients.map(|(client, _)| client.to_owned()).collect()
+    };
+    grants.record("called", "review", 1.0, None);
+    for (client, answer) in [("yes", Answer::Once), ("no", Answer::NotNow)] {
+        let id = code(grants.check(client, "s1", Need::Read)).1[0].clone();
+        assert!(grants.answer(&id, answer).is_ok());
+    }
+    assert_eq!(names(&grants), ["called", "yes"]);
+    assert!(!grants.reads_cited("yes"));
+    let id = code(grants.check("yes", "s1", Need::CitedFiles)).1[0].clone();
+    assert!(grants.answer(&id, Answer::Once).is_ok());
+    assert!(grants.reads_cited("yes"));
+    assert!(grants.session_ended("s1"));
+    assert_eq!(names(&grants), ["called"]);
+}
+
+#[test]
+fn a_client_refused_reading_is_shown_as_able_to_do_nothing() {
+    // DL10: every call that does something asks to read first, and a Not now
+    // is for each of the client's sessions, one allowed before among them.
+    let needs = [Need::Read, Need::File, Need::Save, Need::CitedFiles];
+    for filing in [Answer::Once, Answer::Always] {
+        let mut grants = Grants::new([]);
+        let _ = grants.check("c", "s1", Need::Read);
+        let _ = grants.check("c", "s2", Need::Read);
+        assert!(grants.answer("A1", Answer::Once).is_ok());
+        for need in &needs[1..] {
+            let id = code(grants.check("c", "s1", *need)).1[0].clone();
+            let answer = if *need == Need::File {
+                filing
+            } else {
+                Answer::Once
+            };
+            assert!(grants.answer(&id, answer).is_ok());
+        }
+        assert_eq!(grants.granted("c"), (true, true));
+        assert!(grants.saves("c") && grants.reads_cited("c"));
+        assert_eq!(grants.clients().count(), 1);
+        assert!(grants.answer("A2", Answer::NotNow).is_ok());
+        assert_eq!(grants.granted("c"), (false, false), "{filing:?}");
+        assert!(!grants.saves("c"));
+        assert!(!grants.reads_cited("c"));
+        assert_eq!(grants.clients().count(), 0, "{filing:?}");
+    }
 }

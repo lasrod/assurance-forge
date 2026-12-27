@@ -219,6 +219,11 @@ pub struct Grants {
     log: BTreeMap<String, VecDeque<Logged>>,
 }
 
+/// Whether `grants`, a client's of one kind, let it in some session.
+fn holds(grants: Option<&Vec<Grant>>) -> bool {
+    grants.is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
+}
+
 impl Grants {
     /// No grants, with `always` the clients always allowed to file.
     pub fn new(always: impl IntoIterator<Item = String>) -> Self {
@@ -709,23 +714,25 @@ impl Grants {
         true
     }
 
-    /// What `client` holds, in some session: reading, filing.
+    /// What `client` may do, in some session: reading, filing. Filing, as
+    /// saving and reading the cited files, only while it may read, which
+    /// every such call needs first, **Always** too.
     pub fn granted(&self, client: &str) -> (bool, bool) {
-        let holds = |grants: Option<&Vec<Grant>>| {
-            grants.is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
-        };
-        (
-            holds(self.read.get(client)),
-            self.always.contains(client) || holds(self.file.get(client)),
-        )
+        let reads = holds(self.read.get(client));
+        let files = self.always.contains(client) || holds(self.file.get(client));
+        (reads, reads && files)
     }
 
     /// Whether `client`, in some session, may save: what the application
     /// shows of it (DL10).
     pub fn saves(&self, client: &str) -> bool {
-        self.save
-            .get(client)
-            .is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
+        self.granted(client).0 && holds(self.save.get(client))
+    }
+
+    /// Whether `client`, in some session, may read the files the case cites:
+    /// what the application shows of it (DL10).
+    pub fn reads_cited(&self, client: &str) -> bool {
+        self.granted(client).0 && holds(self.cited.get(client))
     }
 
     /// The case open changed: grants and refusals for the case go, the
@@ -790,9 +797,16 @@ impl Grants {
         }
     }
 
-    /// The clients that have called, each with its latest requests, most
-    /// recent last.
+    /// The clients that have called, or may do something with the case open
+    /// (DL10), by name, each with its latest requests, most recent last. One
+    /// whose calls are not recorded, as a poll that asked to read, has none.
+    /// Whatever a client may do, it may read ([`Grants::granted`]).
     pub fn clients(&self) -> impl Iterator<Item = (&str, &VecDeque<Logged>)> {
-        self.log.iter().map(|(client, log)| (client.as_str(), log))
+        static NONE: VecDeque<Logged> = VecDeque::new();
+        let allowed = self.read.keys().filter(|client| self.granted(client).0);
+        let names: BTreeSet<&String> = self.log.keys().chain(allowed).collect();
+        names
+            .into_iter()
+            .map(|client| (client.as_str(), self.log.get(client).unwrap_or(&NONE)))
     }
 }

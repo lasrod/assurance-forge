@@ -41,7 +41,7 @@ afterEach(() => {
   host.remove();
 });
 
-const client = (name: string, library: boolean) => ({ name, title: null, reads: true, files: false, library, requests: [] });
+const client = (name: string, library: boolean) => ({ name, title: null, reads: true, files: false, saves: false, citedFiles: false, library, requests: [] });
 
 function shown(clients: Agents['clients'], language: Language = 'en', challenges?: AgentChallenges, pairing: Agents['pairing'] = null, failed: string | null = null) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -192,6 +192,17 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
     expect(note('agents-setup-copied').textContent).toBe('');
     act(() => radio('claudeCode').click());
     expect(note('agents-setup-copied').textContent).toBe('');
+  });
+});
+
+describe('what a client may do (DL10)', () => {
+  it('says saving and the cited files where they are allowed, and only there', () => {
+    const may = { ...client('claude-code', false), files: true, saves: true, citedFiles: true };
+    shown([may, client('codex', false)]);
+    expect(of('claude-code').textContent).toBe('claude-code may read the case · may file · may save · may read the cited files');
+    expect(of('codex').textContent).toBe('codex may read the case · may not file');
+    shown([may], 'ja');
+    expect(of('claude-code').textContent).toContain('ケースを読み取り可 · 記録可 · 保存可 · 引用されたファイルを読み取り可');
   });
 });
 
