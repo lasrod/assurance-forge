@@ -315,14 +315,16 @@ export function TextProperty({
     const { text: shownNow } = newest.current;
     const typedOver = own.current && shownNow !== standing(sent, done, from);
     const stays = typedOver || (sent !== null && shownNow === sent && before);
-    const text = undone ? value : stays ? shownNow : value !== from ? followValue(shownNow, from, sent, value, done) : followAnswer(shownNow, from, sent, value, done);
+    // Read only by now, and another text: a draft that cannot be sent any more is not shown as the element's.
+    const shut = readOnly && value !== from && sent === null;
+    const text = undone || shut ? value : stays ? shownNow : value !== from ? followValue(shownNow, from, sent, value, done) : followAnswer(shownNow, from, sent, value, done);
     setDraft(text);
     base.current = value;
     applied.current = null;
     // The text refused is the element's now (a Redo, a proposal taken): there
     // is nothing left of the refusal to say. Any other change leaves it, as
     // the text shown is still not applied; Enter asks the core again (#1394).
-    if (newest.current.refused && newest.current.text === value) {
+    if (newest.current.refused && (shut || newest.current.text === value)) {
       newest.current = { text: value, refused: false, reason: null };
       setRefused(false);
       setReason(null);
@@ -334,7 +336,7 @@ export function TextProperty({
     }
     newest.current = { ...newest.current, text };
   };
-  useLayoutEffect(followText, [value, of]);
+  useLayoutEffect(followText, [value, of, readOnly]);
   const latest = useRef(value);
   latest.current = value;
   const ofNow = useRef(of);
@@ -467,7 +469,7 @@ export function TextProperty({
         if (unsaid(last)) return { ...now, sent: on, shows: null };
         // Marked, and the texts sent before it still followed.
         if (multiline || last.reason !== undefined) return { ...now, refused: true, reason: last.reason ?? null, sent: on };
-        const before = on.at(-1);
+        const before = awaited(on);
         return before ? { ...now, text: before.text, sent: on, shows: before } : undefined;
       });
       return { now, then };
@@ -483,7 +485,7 @@ export function TextProperty({
       for (const each of on) follow(each);
       const dropped = !multiline && !left.refused && left.shows?.outcome === 'refused';
       const text = dropped ? standing(pending(), done?.text ?? null, value) : left.text;
-      shows.current = dropped ? (on.at(-1) ?? null) : left.shows;
+      shows.current = dropped ? awaited(on) : left.shows;
       newest.current = { text, refused: left.refused, reason: left.reason };
       own.current = left.typed;
       setDraft(text);
@@ -549,11 +551,12 @@ export function TextProperty({
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,
     'data-testid': testId,
-    // Refused prose was said so as it was sent: left, it is not sent again.
+    // Refused prose was said so as it was sent: left, it is not sent again,
+    // unless the core did not answer, which is no refusal (#1812).
     // What it holds now: a text just followed may not be drawn yet.
     onBlur: () => {
       followText();
-      if (!newest.current.refused) commit(newest.current.text);
+      if (!newest.current.refused || shows.current?.failed) commit(newest.current.text);
     },
     onKeyDown,
   };

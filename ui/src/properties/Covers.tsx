@@ -107,7 +107,7 @@ export function CoversFields({
   // A row stopped: once it is gone, the focus goes to the next row's field,
   // else the one before it, else the button after them; the status is said a
   // frame later, so that a screen reader does not cut it short.
-  const stopped = useRef<{ gone: string; next: string | null; publish: (() => void) | null; moved: boolean } | null>(null);
+  const stopped = useRef<{ artifact: string; gone: string; next: string | null; made?: number; publish: (() => void) | null; moved: boolean } | null>(null);
   const soon = (publish: () => void) => requestAnimationFrame(() => publish());
   // Gone before the answer, another node being selected: it is said all the same.
   useEffect(
@@ -120,7 +120,15 @@ export function CoversFields({
   );
   useEffect(() => {
     const after = stopped.current;
-    if (!after || after.moved || rows.some((row) => row.id === after.gone)) return;
+    if (!after) return;
+    const there = rows.some((row) => row.id === after.gone);
+    // Of another report, or taken back before it was seen: nothing is waited for (#1812).
+    if (after.artifact !== artifact || (there && after.made !== undefined && revision !== null && revision >= after.made)) {
+      stopped.current = null;
+      after.publish?.();
+      return;
+    }
+    if (after.moved || there) return;
     after.moved = true;
     const here = group.current;
     const at = document.activeElement;
@@ -147,12 +155,12 @@ export function CoversFields({
   const stop = (row: CoveredRow) => {
     if (!onCovers || row.key === null || waiting) return;
     // A second press before the answer sends nothing.
-    if (stopped.current?.gone === row.id) return;
+    if (stopped.current?.artifact === artifact && stopped.current.gone === row.id) return;
     const at = rows.findIndex((each) => each.id === row.id);
-    stopped.current = { gone: row.id, next: (rows[at + 1] ?? rows[at - 1])?.id ?? null, publish: null, moved: false };
-    void onCovers(artifact, row.key, null, said(row, 'removed', '')).then((answer) => {
-      const after = stopped.current;
-      if (!after || after.gone !== row.id) {
+    const after: NonNullable<typeof stopped.current> = { artifact, gone: row.id, next: (rows[at + 1] ?? rows[at - 1])?.id ?? null, publish: null, moved: false };
+    stopped.current = after;
+    void onCovers(artifact, row.key, null, said(row, 'removed', ''), (revision) => (after.made = revision)).then((answer) => {
+      if (stopped.current !== after) {
         answer.publish?.();
         return;
       }
@@ -161,6 +169,8 @@ export function CoversFields({
         stopped.current = null;
         soon(answer.publish);
       } else after.publish = answer.publish;
+    }, () => {
+      if (stopped.current === after) stopped.current = null;
     });
   };
   const commit =

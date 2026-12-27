@@ -59,7 +59,7 @@ function unshown(texts: LangText): LangText {
 
 /** What the fields of a description there is have sent: the last text of each language with the revision it made, and what names the description once they leave it none. */
 interface Touched {
-  texts: Map<string, { text: string; made?: number }>;
+  texts: Map<string, { text: string; made?: number; refused?: boolean }>;
   gone?: { key: Promise<string | null>; made?: number };
 }
 
@@ -248,14 +248,17 @@ export function FurtherDescriptions({
       if (of === null && sent.key === last && adding.current === sent) adding.current = null;
     });
   };
+  /** What the fields of the description at `at` have sent, unless it was emptied and what is drawn since holds it all the same: an Undo brought it back. */
+  const touchedAt = (at: number): Touched => {
+    const known = touched.current.get(keyOf(at));
+    return !known || (known.gone?.made !== undefined && revision >= known.gone.made) ? { texts: new Map() } : known;
+  };
   const setTo = (at: number, text: string, language: string, onMade?: (revision: number) => void) => {
     const named = keyOf(at);
-    const known = touched.current.get(named);
-    // Emptied, and held all the same by what is drawn since: an Undo brought it back.
-    const sent: Touched = !known || (known.gone?.made !== undefined && revision >= known.gone.made) ? { texts: new Map() } : known;
+    const sent = touchedAt(at);
     touched.current.set(named, sent);
     const { texts } = sent;
-    const mine: { text: string; made?: number } = { text };
+    const mine: { text: string; made?: number; refused?: boolean } = { text };
     texts.set(language, mine);
     const change = (key: string | Promise<string | null>, made?: (key: string) => void, heard?: (revision: number) => void) => {
       const answer = edits.set(details.id, details.kind, key, at + 2, text, language, made, (revision) => {
@@ -263,18 +266,24 @@ export function FurtherDescriptions({
         heard?.(revision);
         onMade?.(revision);
       });
-      const not = () => void (mine.made === undefined && texts.get(language) === mine && texts.delete(language));
+      const not = () => {
+        if (mine.made !== undefined) return;
+        mine.refused = true;
+        if (texts.get(language) === mine) texts.delete(language);
+      };
       void answer.then(not, not);
       return answer;
     };
+    const others = [...texts].flatMap(([lang, each]) => (lang === language ? [] : [each]));
     const empties = text.trim() === '';
     if (sent.gone) {
       const before = sent.gone.key;
-      if (empties) return change(before);
       const { key, tell } = keyToTell();
+      // Emptied again, what took its place goes, unless its other language has a text.
+      if (empties && others.some((each) => each.text.trim() !== '')) return change(before);
       sent.gone.key = key;
-      void before.then((of) => of !== null && tell(of));
-      const answer = change(before, tell);
+      if (!empties) void before.then((of) => of !== null && tell(of));
+      const answer = empties ? change(before, undefined, () => tell(null)) : change(before, tell);
       const over = () => void before.then(tell);
       void answer.then(over, over);
       return answer;
@@ -286,6 +295,8 @@ export function FurtherDescriptions({
     const gone: NonNullable<Touched['gone']> = { key };
     sent.gone = gone;
     const answer = change(named, undefined, (revision) => {
+      // Its other language was not emptied after all: it is still there.
+      if (others.some((each) => each.refused)) return;
       gone.made = revision;
       tell(null);
     });
@@ -298,7 +309,7 @@ export function FurtherDescriptions({
   };
   const remove = async (index: number) => {
     if (behind) return;
-    const outcome = await edits.remove(details.id, details.kind, keyOf(index - 1), index + 1);
+    const outcome = await edits.remove(details.id, details.kind, touchedAt(index - 1).gone?.key ?? keyOf(index - 1), index + 1);
     if (outcome !== 'applied') return;
     // The next one now has its place; after the last, the add button.
     setFocusAfter({ count: count - 1, testId: index < count ? (view ? firstField(index + 1) : descriptionTestId(index + 1)) : ADD_DESCRIPTION });
@@ -440,6 +451,7 @@ export function FurtherDescriptions({
             if (behind) return;
             adding.current = null;
             setMadeKey(null);
+            setEmptied(null);
             setSetKey((key) => key + 1);
             setPending(true);
             setFocusAfter({ count, testId: firstField(place) });

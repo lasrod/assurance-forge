@@ -94,6 +94,24 @@ describe.each(['en', 'ja'] as const)('a text the application did not answer for 
     expect(field(id).hasAttribute('aria-invalid')).toBe(false);
   });
 
+  it.each(['element-identifier', 'element-name'])('is sent again as %s is left, and still said until it is answered', async (id) => {
+    answer = 'refused';
+    code = null;
+    await send(id);
+    expect(field(id).getAttribute('aria-invalid')).toBe('true');
+    await act(async () => field(id).blur());
+    expect(onText.mock.calls.map((sent) => sent[2])).toEqual(['G2', 'G2']);
+    expect(field(id).getAttribute('aria-invalid')).toBe('true');
+    // A true refusal is not sent again.
+    code = 'AF-EDIT-004';
+    await act(async () => field(id).focus());
+    await act(async () => field(id).blur());
+    expect(onText).toHaveBeenCalledTimes(3);
+    await act(async () => field(id).focus());
+    await act(async () => field(id).blur());
+    expect(onText).toHaveBeenCalledTimes(3);
+  });
+
   it('is kept, and sent again as it is left, where the panel is drawn anew before the answer', async () => {
     let fail: () => void = () => {};
     wait = new Promise((resolve) => (fail = resolve));

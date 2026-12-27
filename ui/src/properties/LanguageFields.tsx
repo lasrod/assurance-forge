@@ -863,17 +863,19 @@ function SwitchedName({
     const file = filesShown();
     let before = now.sent;
     const waited = before !== null && !before.answered;
-    // Whether one it waited for was made: that one is marked, whatever became of those after it (#1812).
-    let named = false;
+    const first = before;
+    const appliedBefore = now.applied;
     let answered = await before?.answer.catch((): TextAnswer => 'refused');
     while (before !== now.sent) {
-      named ||= before !== null && before.made !== null;
       before = now.sent;
       answered = await before?.answer.catch((): TextAnswer => 'refused');
     }
     // Another file was opened meanwhile: the name is not of it (#1812).
     if (file !== filesShown()) return;
     if (answered !== undefined && typeof answered !== 'string') return;
+    // The name asked for, or one sent while it was waited for, was made: the
+    // last made is marked, whatever became of those after it (#1812).
+    const named = (first !== null && first.made !== null) || now.applied !== appliedBefore;
     // Refused, or not answered, while it was waited for: the name asked to be marked was never made (#1812).
     if (answered === 'refused' && before?.made === null && waited && !named) return;
     // Not answered, and its field holds it still: it is seen to first, as one refused is (#1812).

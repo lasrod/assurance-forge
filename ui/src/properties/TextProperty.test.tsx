@@ -1224,6 +1224,7 @@ describe('a text taken back before it was shown (#1769)', () => {
       expect(field.value).toBe('New');
       await answer('applied');
       expect(field.value).toBe('New');
+      act(() => field.focus());
       await type(field, 'x');
       await escape(field);
       expect(field.value).toBe('New');
@@ -1255,12 +1256,34 @@ describe('a text taken back before it was shown (#1769)', () => {
       expect(sent).toEqual(['New']);
     });
 
+    it(`undone, does not come back as the text sent after it is refused with its panel closed (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      for (const reopened of ['after', 'before'] as const) {
+        await act(async () => root.render(<div />));
+        fileShown();
+        const { field, sent, draw, answer } = await sending(multiline);
+        await draw(3);
+        await type(field, 'C');
+        await press(field, 'Enter');
+        await act(async () => root.render(<div />));
+        if (reopened === 'after') await answer('refused', 1);
+        await draw(3);
+        if (reopened === 'before') await answer('refused', 1);
+        const again = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+        // Prose keeps what was refused, marked.
+        expect(again.value, reopened).toBe(multiline ? 'C' : 'Old');
+        act(() => again.focus());
+        await leave(again);
+        expect(sent, reopened).toEqual(['New', 'C']);
+      }
+    });
+
     it(`is not taken for an earlier text that reads the same (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
       const { field, sent, draw, answer } = await sending(multiline, 5);
       await draw(3, 'New');
       await draw(4);
       expect(field.value).toBe('New');
       await answer('applied');
+      act(() => field.focus());
       await type(field, 'x');
       await escape(field);
       expect(field.value).toBe('New');
@@ -1273,9 +1296,11 @@ describe('a text taken back before it was shown (#1769)', () => {
       await type(field, 'Newer');
       await press(field, 'Enter');
       await draw(3, 'New');
+      expect(field.value).toBe('Newer');
       await draw(4);
       await answer('applied');
       await answer('refused');
+      act(() => field.focus());
       await type(field, 'x');
       await escape(field);
       expect(field.value).toBe('New');
@@ -1304,6 +1329,7 @@ describe('a text taken back before it was shown (#1769)', () => {
       await answer('applied');
       await draw(9, 'Third');
       expect(field.value).toBe('New');
+      act(() => field.focus());
       await type(field, 'x');
       await escape(field);
       expect(field.value).toBe('New');
