@@ -554,11 +554,17 @@ pub struct Review {
     #[serde(skip)]
     linked_recorded: Vec<LinkedDigest>,
     /// The session revision of each counter goal's recording in this
-    /// opening, by finding and counter goal ([`Review::recording`], #1092).
-    /// Not kept, and kept across a report opened: the same finding naming
-    /// the same counter goal is the same record.
+    /// opening, by finding and counter goal ([`Review::recording`], #1092),
+    /// and when the finding was filed. Not kept, and kept across a report
+    /// opened: the same finding naming the same counter goal is the same
+    /// record.
     #[serde(skip)]
-    recordings: std::collections::BTreeMap<(String, String), u32>,
+    recordings: std::collections::BTreeMap<(String, String), (u32, f64)>,
+    /// Those of `recordings` whose counter goal is in the case, as
+    /// [`Review::retake`] last found it, whatever the finding says now: one
+    /// Undo or Redo brought back stands there still (#1753). Not kept.
+    #[serde(skip)]
+    standing: Vec<(String, String)>,
     /// The findings a node not their counter goal took recorded from
     /// ([`Review::retake`]), with the status and agent's word they had.
     /// Not kept.
@@ -1019,7 +1025,8 @@ impl Review {
     /// # Errors
     ///
     /// `AF-REVIEW-050` for a challenge, which is resolved one of CR7's
-    /// ways ([`Review::resolve_challenge`], [`Review::recorded`]).
+    /// ways ([`Review::resolve_challenge`], [`Review::recorded`]), and
+    /// `AF-REVIEW-056` for one its reviewer withdrew (#997, #1753).
     pub fn resolve(
         &mut self,
         id: &str,
@@ -1032,6 +1039,7 @@ impl Review {
         if self.findings[index].doubt.is_some() {
             return Err(Refusal::new(OUTCOME_NOT_OF_FINDING, vec![id.to_owned()]));
         }
+        self.not_withdrawn(index)?;
         Ok(self.resolve_at(index, by, note, None, at))
     }
 
@@ -1063,15 +1071,42 @@ impl Review {
         &self.findings[index]
     }
 
-    /// Opens finding `id` again.
-    pub fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
+    /// Refused with [`amend::FINDING_WITHDRAWN`] when the finding at `index`
+    /// was withdrawn by its reviewer (#997): it stays so, and the person
+    /// files their own if they disagree.
+    pub(crate) fn not_withdrawn(&self, index: usize) -> Result<(), Refusal> {
+        let finding = &self.findings[index];
+        match finding.status {
+            Status::Withdrawn { .. } => Err(Refusal::new(
+                amend::FINDING_WITHDRAWN,
+                vec![finding.id.clone()],
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Opens finding `id` again, against `view`, the case as it is: not a
+    /// challenge recorded in it, or refuted and recorded, while its counter
+    /// goal stands there, which would be named by no finding (#1753).
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no such
+    /// finding, `AF-REVIEW-056` for one its reviewer withdrew, and
+    /// `AF-REVIEW-051` as [`Review::recordable`] says.
+    pub fn reopen_in(&mut self, view: &View, id: &str) -> Result<&Finding, Refusal> {
+        if self.findings[self.index(id)?].doubt.is_some() {
+            self.recordable(view, id)?;
+        }
+        self.reopen(id)
+    }
+
+    /// Opens finding `id` again, whatever the case holds of it: outside this
+    /// crate, [`Review::reopen_in`] does.
+    pub(crate) fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
-        // Withdrawn by its reviewer (#997), it stays so: the person files
-        // their own finding if they disagree.
-        if matches!(self.findings[index].status, Status::Withdrawn { .. }) {
-            return Err(Refusal::new(amend::FINDING_WITHDRAWN, vec![id.to_owned()]));
-        }
+        self.not_withdrawn(index)?;
         if self.findings[index].status != Status::Open {
             self.findings[index].status = Status::Open;
             // Said no longer to apply before it was resolved: opened again,
