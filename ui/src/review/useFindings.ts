@@ -164,9 +164,12 @@ export function useFindings({
     return null;
   };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
+  // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
+  const refusal = (code: string, args: readonly string[]) =>
+    reviewRefusal(code, code === 'AF-REVIEW-047' || code === 'AF-REVIEW-051' ? args.map((each, index) => (index === 1 ? nodeName(each) : each)) : args, t);
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
     const result = await doc.changeReview(run);
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    if (result.result === 'refused') return refusal(result.code, result.arguments);
     sayUnmarked(result);
     return null;
   };
@@ -198,10 +201,7 @@ export function useFindings({
       if (!diagram) return t('reviewRefusedUnavailable');
       const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
       const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
-      if (!refused) return null;
-      // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
-      const said = refused.code === 'AF-REVIEW-047' || refused.code === 'AF-REVIEW-051' ? refused.arguments.map((each, index) => (index === 1 ? nodeName(each) : each)) : refused.arguments;
-      return reviewRefusal(refused.code, said, t);
+      return refused ? refusal(refused.code, refused.arguments) : null;
     },
     reopen: (id) => answered((on) => on.reopenFinding(id)),
     // Said once done (RV5 of the UI text plan).
