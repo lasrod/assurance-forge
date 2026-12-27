@@ -486,6 +486,10 @@ test('a double click on Discard deletes the one copy shown, and not the next (#1
         };
         await press(0);
         await wait(between);
+        // The held one begins as soon as the next question is there, however
+        // long the browser takes to draw it.
+        const next = () => document.elementFromPoint(at.clientX, at.clientY)?.closest<HTMLElement>('[data-testid="recovery-discard"]');
+        for (let looks = 0; held > 0 && !next() && looks < 1000; looks += 1) await wait(10);
         return press(held);
       },
       { between, held },
