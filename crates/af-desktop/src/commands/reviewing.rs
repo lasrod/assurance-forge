@@ -40,20 +40,27 @@ pub(crate) fn file_finding(
 #[tauri::command]
 pub(crate) fn edit_finding(
     id: String,
+    shown: af_api::contract::FindingShown,
     guidelines: Vec<String>,
     problem: String,
     repair: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?
-        .core
-        .edit_finding(&id, &guidelines, &problem, repair.as_deref(), at))
+    Ok(lock(&state)?.core.edit_finding(
+        &id,
+        Some(&shown),
+        &guidelines,
+        &problem,
+        repair.as_deref(),
+        at,
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn resolve_finding(
     id: String,
+    shown: af_api::contract::FindingShown,
     by: Option<String>,
     note: Option<String>,
     at: f64,
@@ -61,7 +68,7 @@ pub(crate) fn resolve_finding(
 ) -> Result<af_api::contract::ReviewResult, String> {
     Ok(lock(&state)?
         .core
-        .resolve_finding(&id, by.as_deref(), note.as_deref(), at))
+        .resolve_finding(&id, Some(&shown), by.as_deref(), note.as_deref(), at))
 }
 
 #[tauri::command]
@@ -180,43 +187,61 @@ pub(crate) fn file_challenge(
 #[tauri::command]
 pub(crate) fn resolve_challenge(
     id: String,
+    shown: af_api::contract::FindingShown,
     ending: af_api::contract::ChallengeEnding,
     by: Option<String>,
     note: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?
-        .core
-        .resolve_challenge(&id, ending, by.as_deref(), note.as_deref(), at))
+    Ok(lock(&state)?.core.resolve_challenge(
+        &id,
+        Some(&shown),
+        ending,
+        by.as_deref(),
+        note.as_deref(),
+        at,
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn record_challenge(
     id: String,
+    shown: af_api::contract::FindingShown,
     by: Option<String>,
     note: Option<String>,
     at: f64,
     revision: u32,
     state: Shared<'_>,
 ) -> Result<af_api::contract::RecordResult, String> {
-    Ok(lock(&state)?
-        .core
-        .record_challenge(&id, by.as_deref(), note.as_deref(), at, revision))
+    Ok(lock(&state)?.core.record_challenge(
+        &id,
+        Some(&shown),
+        by.as_deref(),
+        note.as_deref(),
+        at,
+        revision,
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn record_refutation(
     id: String,
+    shown: af_api::contract::FindingShown,
     by: Option<String>,
     note: Option<String>,
     at: f64,
     revision: u32,
     state: Shared<'_>,
 ) -> Result<af_api::contract::RecordResult, String> {
-    Ok(lock(&state)?
-        .core
-        .record_refutation(&id, by.as_deref(), note.as_deref(), at, revision))
+    Ok(lock(&state)?.core.record_refutation(
+        &id,
+        Some(&shown),
+        by.as_deref(),
+        note.as_deref(),
+        at,
+        revision,
+    ))
 }
 
 #[tauri::command]

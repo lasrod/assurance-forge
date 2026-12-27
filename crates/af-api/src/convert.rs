@@ -407,15 +407,7 @@ pub(crate) fn finding(
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
-                outcome: outcome.as_ref().map(|outcome| match outcome {
-                    af_review::Outcome::Fixed => crate::contract::ChallengeOutcome::Fixed,
-                    af_review::Outcome::Refuted { .. } => {
-                        crate::contract::ChallengeOutcome::Refuted
-                    }
-                    af_review::Outcome::Recorded { .. } => {
-                        crate::contract::ChallengeOutcome::Recorded
-                    }
-                }),
+                outcome: outcome.as_ref().map(challenge_outcome),
                 counter_goal: outcome
                     .as_ref()
                     .and_then(af_review::Outcome::counter_goal)
@@ -722,12 +714,64 @@ pub(crate) fn packet(
     }
 }
 
+/// What the line of `relationship` in `view` is named in a problem: the
+/// identifiers of the nodes it joins, its upper one first, as "G1 – G2, G3".
+/// A challenge that points at a line (E5) names that line so, in brackets:
+/// "G5 – (G1 – G2)". `None` for what is no line there.
+fn line_identifier(view: &af_gsn::view::View, relationship: &str) -> Option<String> {
+    line_named(view, relationship, &[])
+}
+
+/// How many lines are named one within another; one deeper is named by its
+/// SACM id. A file may nest them without end, so a name must have one.
+const NESTED_LINES: usize = 4;
+
+/// [`line_identifier`], `within` the lines being named: a file may have one
+/// point at another that points back, which is named by its SACM id.
+fn line_named(view: &af_gsn::view::View, relationship: &str, within: &[&str]) -> Option<String> {
+    if within.len() == NESTED_LINES || within.contains(&relationship) {
+        return None;
+    }
+    let within = [within, &[relationship]].concat();
+    let shown = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(af_gsn::view::Node::shown_identifier)
+    };
+    let mut lines = view
+        .edges
+        .iter()
+        .filter(|edge| edge.relationship == relationship)
+        .peekable();
+    let upper = shown(&lines.peek()?.from)?;
+    let lower: Vec<String> = lines
+        .filter_map(|edge| {
+            if edge.to_relationship {
+                let line = line_named(view, &edge.to, &within);
+                Some(format!("({})", line.as_deref().unwrap_or(&edge.to)))
+            } else {
+                shown(&edge.to)
+            }
+        })
+        .collect();
+    Some(format!("{upper} – {}", lower.join(", ")))
+}
+
+/// The line a use of `pattern` is refused for (AF-EDIT-145), as a problem
+/// names it; `None` when it is not refused for one.
+pub(crate) fn unbuilt_line(pattern: &sacm::model::Document, language: &str) -> Option<String> {
+    let line = af_gsn::commands::unbuilt_line(pattern, language)?;
+    line_identifier(&af_gsn::view::view(pattern, language), &line)
+}
+
 /// A problem of `af-problems`, with each element's identifier and kind when
-/// `view` draws it as a node.
+/// `view` draws it as a node, and a line's by the nodes it joins.
 pub(crate) fn problem(
     problem: af_problems::Problem,
     severity: crate::contract::ProblemSeverity,
     reviewed: &HashMap<&str, (&af_gsn::view::Node, bool)>,
+    view: &af_gsn::view::View,
 ) -> crate::contract::Problem {
     use crate::contract::{ArgumentValue, MessageArgument, ProblemElement, ProblemSource};
     let source = match problem.source {
@@ -740,6 +784,8 @@ pub(crate) fn problem(
         af_problems::Source::Guidelines => ProblemSource::Guidelines,
         af_problems::Source::Review => ProblemSource::Review,
     };
+    // A token in a line's description (W109, #1770).
+    let names_lines = matches!(problem.code.as_str(), "AF-GSN-027" | "AF-GSN-033");
     crate::contract::Problem {
         source,
         severity,
@@ -769,7 +815,9 @@ pub(crate) fn problem(
             .map(|id| {
                 let found = reviewed.get(id.as_str());
                 ProblemElement {
-                    identifier: found.map(|(node, _)| node.shown_identifier()),
+                    identifier: found
+                        .map(|(node, _)| node.shown_identifier())
+                        .or_else(|| names_lines.then(|| line_identifier(view, &id)).flatten()),
                     // An ACP's description is drawn as no node, so has no kind.
                     kind: found
                         .filter(|(_, drawn)| *drawn)
@@ -2381,4 +2429,58 @@ fn held_input(document: &sacm::model::Document, key: &str) -> Option<af_register
     af_registers::covers::inputs(document)
         .into_iter()
         .find(|input| input.key == key.trim())
+}
+
+/// How a challenge ended, as the contract has it.
+pub(crate) fn challenge_outcome(outcome: &af_review::Outcome) -> crate::contract::ChallengeOutcome {
+    use crate::contract::ChallengeOutcome;
+    match outcome {
+        af_review::Outcome::Fixed => ChallengeOutcome::Fixed,
+        af_review::Outcome::Refuted { .. } => ChallengeOutcome::Refuted,
+        af_review::Outcome::Recorded { .. } => ChallengeOutcome::Recorded,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line_identifier;
+
+    /// #1770: a line that points back at one being named, or is nested too
+    /// deep, is named by its SACM id, however many lines the file nests.
+    #[test]
+    fn issue_1770_lines_nested_without_end_are_named_in_short() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/sacm/challenges.sacm.xmi"
+        );
+        let bytes = std::fs::read(file).expect("setup");
+        let read =
+            sacm::xmi::read(&bytes, &sacm::xmi::ReadOptions::default()).expect("setup: read");
+        let mut view = af_gsn::view::view(read.document(), "en");
+        let edge = view.edges[0].clone();
+        let upper = view
+            .nodes
+            .iter()
+            .find(|node| node.id == edge.from)
+            .expect("setup")
+            .shown_identifier();
+        let line = |at: usize, to: usize| af_gsn::view::Edge {
+            relationship: format!("r{at}"),
+            to: format!("r{to}"),
+            to_relationship: true,
+            ..edge.clone()
+        };
+        view.edges = vec![line(0, 1), line(1, 0)];
+        assert_eq!(
+            line_identifier(&view, "r0"),
+            Some(format!("{upper} – ({upper} – (r0))"))
+        );
+        view.edges = (0..20_000).map(|at| line(at, at + 1)).collect();
+        assert_eq!(
+            line_identifier(&view, "r0"),
+            Some(format!(
+                "{upper} – ({upper} – ({upper} – ({upper} – (r4))))"
+            ))
+        );
+    }
 }

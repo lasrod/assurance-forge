@@ -92,7 +92,6 @@ describe('the messages of a pattern file (#838)', () => {
     'importAwayKept',
     'AF-IMPORT-004',
     'AF-IMPORT-008',
-    'AF-IMPORT-010',
     // The Patterns panel's Use pattern… with no file open: a pattern file
     // open says it cannot be used within a pattern instead.
     'patternsNoCase',

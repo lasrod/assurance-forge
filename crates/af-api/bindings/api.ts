@@ -96,7 +96,8 @@ definition: string | null,
 definitionTexts: LangText, 
 /**
  * The SACM ids of the nodes whose names, statements or labels use it,
- * in the diagram's order; empty for a parameter no text uses
+ * of the ACPs' descriptions (R17) and, by their relationships, of the
+ * lines whose descriptions do, in the diagram's order; empty for a parameter no text uses
  * (AF-GSN-028).
  */
 nodes: Array<string>, 
@@ -250,13 +251,22 @@ statement: string | null,
  */
 statementLanguage: string | null, };
 
-export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
+export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, 
+/**
+ * With `AF-EDIT-145`, the line of the pattern it is refused for, by
+ * the nodes it joins, as "G1 – S1, G2".
+ */
+line?: string, };
 
 export type InstantiateFormResult = { "kind": "form", 
 /**
  * The SACM id of the Goal the branch hangs from: the dialog's Goal.
  */
-goal: string, form: PatternForm, } | { "kind": "refused", code: string, };
+goal: string, form: PatternForm, } | { "kind": "refused", code: string, 
+/**
+ * As `PatternFormResult`'s.
+ */
+line?: string, };
 
 export type PatternSummary = { name: string | null, identifier: string | null, version: string | null, 
 /**
@@ -273,7 +283,8 @@ nameLanguage: string | null, intentLanguage: string | null,
  */
 problems: Array<Problem>, counts: DiagnosticCounts, 
 /**
- * Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`; null
+ * Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`, or
+ * `AF-EDIT-145`; null
  * when it can be used.
  */
 unusable: string | null, 
@@ -1758,7 +1769,18 @@ statement: string | null,
  * The `lang` of each, which the dialog's text takes (WCAG 3.1.2,
  * #1190). Null for one in no language.
  */
-nameLanguage: string | null, statementLanguage: string | null, };
+nameLanguage: string | null, statementLanguage: string | null, 
+/**
+ * Why an away goal may not repeat this goal in support, where it may as
+ * context: it would close a circle through another module
+ * (`AF-EDIT-018`) or a confidence argument (`AF-EDIT-122`). Null where
+ * it may.
+ */
+refusal: string | null, 
+/**
+ * The same as context, where it may in support.
+ */
+contextRefusal: string | null, };
 
 export type AwayModule = { 
 /**
@@ -1780,11 +1802,18 @@ elements: Array<AwayCandidate>,
  */
 interface: boolean, 
 /**
- * A module reference under the node may name it (W68): it is not the
- * parent's module, does not hold it, and its module references do not
- * lead back to either (`AF-EDIT-076`).
+ * Why a module reference under the node may not name it in support
+ * (W68), or null: `AF-EDIT-076`, it is the parent's module or holds
+ * it, or its module references lead back to either; `AF-EDIT-018`, it
+ * would support the node through itself (AF-GSN-025); `AF-EDIT-122`,
+ * the node is in the confidence argument of what it stands for
+ * (AF-GSN-035).
  */
-referable: boolean, 
+referenceRefusal: string | null, 
+/**
+ * The same for a module reference joined as context.
+ */
+referenceContextRefusal: string | null, 
 /**
  * It holds modules (MX21 a): a module of modules, whose elements are
  * its contained modules', each listed by itself. The away dialog
@@ -1984,7 +2013,12 @@ module: string,
  * The away elements in other modules that then cite what it does not
  * publish, in the order the diagram draws them.
  */
-affected: Array<RemovalCiter>, };
+affected: Array<RemovalCiter>, 
+/**
+ * The module references whose goals this changes (V16), to it, to a
+ * module in it or to one around it, in the order the diagram draws them.
+ */
+references: Array<RemovalCiter>, };
 
 export type PublicModule = { 
 /**
@@ -2092,7 +2126,12 @@ identifier: string,
  * contract module the view draws; false for a binding R15 keeps out
  * (`AF-VIEW-022`).
  */
-opens: boolean, };
+opens: boolean, 
+/**
+ * The SACM ids of the goals it stands for (V16), in the diagram's
+ * order: those the module's interface publishes, else its top goals.
+ */
+goals: Array<string>, };
 
 export type RemovalNode = { 
 /**
@@ -3304,7 +3343,7 @@ suggestions: number,
  */
 reviewOfOtherFile: boolean, } | { "result": "unreadable", code: string, };
 
-export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
+export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "notRemoved", name: string, } | { "result": "skipped" } | { "result": "refused", code: string, };
 
 export type Problems = { revision: number, 
 /**
@@ -3531,6 +3570,19 @@ counterGoal?: string,
  * `counterGoal`, which is marked defeated; absent for any other.
  */
 counteredBy?: string, };
+
+export type FindingShown = { 
+/**
+ * The node's SACM id.
+ */
+node: string, guidelines: Array<string>, problem: string, repair: string | null, doubt: Doubt | null, 
+/**
+ * How it was resolved, null while it was open: resolved by another
+ * since, it is another's decision that would be written over.
+ */
+resolved: ResolvedShown | null, };
+
+export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
 
 export type StillApplies = { 
 /**

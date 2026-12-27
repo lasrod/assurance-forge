@@ -832,6 +832,48 @@ fn a_copy_is_the_users_alone_to_read_whoever_may_read_the_settings() {
     assert_eq!(kept.map(|copy| mode(&copy)), Ok(0o600));
 }
 
+/// #1819: one folder allowed looked the same as two.
+#[test]
+fn no_two_lists_of_arguments_are_shown_alike() {
+    let shown = |args: &[&str]| {
+        line(
+            "af-mcp",
+            &args.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(
+        shown(&["--allow", "/one a\" --allow \"/two b"]),
+        r#"af-mcp --allow "/one a\" --allow \"/two b""#
+    );
+    assert_eq!(
+        shown(&["--allow", "/one a", "--allow", "/two b"]),
+        r#"af-mcp --allow "/one a" --allow "/two b""#
+    );
+    // A path stays as it is, but for a backslash that would hide the end.
+    assert_eq!(
+        shown(&[r"C:\my cases\new", r"C:\cases\", r"C:\my cases\", ""]),
+        r#"af-mcp "C:\my cases\new" C:\cases\ "C:\my cases\\" """#
+    );
+    // Every word of up to three of the letters that matter, alone and in
+    // twos, and no line twice.
+    let mut words = vec![String::new()];
+    let mut longest = words.clone();
+    for _ in 0..3 {
+        longest = longest
+            .iter()
+            .flat_map(|word| ["a", " ", "\"", "\\"].map(|letter| format!("{word}{letter}")))
+            .collect();
+        words.extend(longest.iter().cloned());
+    }
+    let mut lines = std::collections::HashSet::new();
+    for one in &words {
+        assert!(lines.insert(shown(&[one])), "{one:?}");
+        for two in &words {
+            assert!(lines.insert(shown(&[one, two])), "{one:?} {two:?}");
+        }
+    }
+}
+
 #[test]
 fn a_server_reached_by_an_address_is_no_program_of_ours() {
     let user = User::new("address");

@@ -206,7 +206,7 @@ pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 pub use use_pattern::{
     BallAnswer, ChoiceAnswer, FormAlternative, FormBall, FormChoice, FormParameter, PatternForm,
-    PatternUse, Used, content_key, pattern_form, use_pattern,
+    PatternUse, Used, content_key, pattern_form, unbuilt_line, use_pattern,
 };
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
@@ -562,6 +562,13 @@ pub enum Refusal {
     /// another id, one the case has or reserves (libSACM's `DuplicateId`;
     /// #1136).
     PatternNotBuilt,
+    /// AF-EDIT-145: a line of the pattern has a text a use cannot build
+    /// (#1770): a note, a tag or a description that names an element by
+    /// reference, which would name the pattern's from the case; or a
+    /// description with a token whose value a list below the line gives each
+    /// instance, where the line is made once for all of them and
+    /// AF-GSN-033 would not say it was left. `unbuilt_line` names the line.
+    PatternLine,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing
     /// or empty, a ball not answered, or an answer for what the pattern
     /// does not have (TP11).
@@ -830,6 +837,7 @@ impl Refusal {
             Refusal::PatternGoalSupported => "AF-EDIT-097",
             Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
             Refusal::PatternNotBuilt => "AF-EDIT-100",
+            Refusal::PatternLine => "AF-EDIT-145",
             Refusal::PatternAnswers => "AF-EDIT-101",
             Refusal::PatternChoiceCount => "AF-EDIT-115",
             Refusal::PatternInPattern => "AF-EDIT-102",
@@ -1288,9 +1296,9 @@ fn statement_operation(
     if emptied == Emptied::KeptEmpty && values.is_empty() && element.descriptions().nth(1).is_some()
     {
         let kept = vec![LangString::new("").with_lang(language)];
-        return Ok(Some(description_written(description, &before, kept)));
+        return Ok(Some(description_written(description, &before, kept, None)));
     }
-    statement_written(element, description, &before, values).map(Some)
+    statement_written(element, description, &before, values, None).map(Some)
 }
 
 /// [`description_written`] for a node's first description, its statement:
@@ -1301,11 +1309,12 @@ pub(crate) fn statement_written(
     description: SacmElement<'_>,
     before: &[LangString],
     values: Vec<LangString>,
+    dropped: Option<usize>,
 ) -> Result<edit::Operation, AddError> {
     if values.is_empty() && element.descriptions().nth(1).is_some() {
         return Err(AddError::Refused(Refusal::DescriptionsFollow));
     }
-    Ok(description_written(description, before, values))
+    Ok(description_written(description, before, values, dropped))
 }
 
 /// The description `description` holding `values`: set to them, or, where
@@ -1315,16 +1324,20 @@ pub(crate) fn statement_written(
 /// Where a value is dropped and a value at or after it carries an
 /// `xmi:id`, which `SetContent` keeps by position, the dropped one is kept
 /// in its place with no text instead, so no id moves onto another
-/// language's text (W46's rule for a location).
+/// language's text (W46's rule for a location). `dropped` is its place in
+/// `before`, which a text that takes another's place needs said (#1757);
+/// with `None`, `values` is `before` with one value at most changed or
+/// gone, and its place is where the two first differ.
 pub(crate) fn description_written(
     description: SacmElement<'_>,
     before: &[LangString],
     values: Vec<LangString>,
+    dropped: Option<usize>,
 ) -> edit::Operation {
     if values.is_empty() {
         return DeleteElement::new(description.id().clone()).into();
     }
-    let values = ids_kept(description.content_value_ids(), before, values);
+    let values = ids_kept(description.content_value_ids(), before, values, dropped);
     SetContent::new(
         description.id().clone(),
         values.into_iter().collect::<MultiLangString>(),
@@ -1332,30 +1345,26 @@ pub(crate) fn description_written(
     .into()
 }
 
-/// `after`, which is `before` with one value dropped (and, for a move that
-/// replaces, one other changed), with the dropped value kept in its place
-/// emptied where an id at or after it would otherwise move; else `after`.
+/// `after`, which is `before` with the value at `dropped` gone (and, for a
+/// move that replaces, one other changed), with the dropped value kept in its
+/// place emptied where an id at or after it would otherwise move; else
+/// `after`.
 fn ids_kept(
     ids: &[Option<ElementId>],
     before: &[LangString],
     after: Vec<LangString>,
+    dropped: Option<usize>,
 ) -> Vec<LangString> {
     if after.len() + 1 != before.len() {
         return after;
     }
-    // The value dropped: the place whose removal leaves `before` closest to `after`.
-    let differing = |dropped: usize| {
+    let dropped = dropped.unwrap_or_else(|| {
         before
             .iter()
-            .enumerate()
-            .filter(|(at, _)| *at != dropped)
             .zip(&after)
-            .filter(|((_, was), now)| was != now)
+            .take_while(|(was, now)| was == now)
             .count()
-    };
-    let Some(dropped) = (0..before.len()).min_by_key(|&dropped| differing(dropped)) else {
-        return after;
-    };
+    });
     if !ids.iter().skip(dropped).any(Option::is_some) {
         return after;
     }
@@ -1858,7 +1867,10 @@ fn unclaimed(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     if element.assertion_declaration() == Some(AssertionDeclaration::Defeated) {
         return Err(Refusal::Defeated);
     }
-    if !document.referrers(id.as_str()).is_empty() || !element.meta_claims().is_empty() {
+    if !document.referrers(id.as_str()).is_empty()
+        || !element.meta_claims().is_empty()
+        || !element.hrefs(ReferenceEnd::MetaClaim).is_empty()
+    {
         return Err(Refusal::Entangled);
     }
     Ok(())
@@ -1900,12 +1912,23 @@ pub(crate) fn narrowable(document: &Document, id: &ElementId) -> Result<(), Refu
 /// moving with its sources, only when nothing makes a claim about it and
 /// it holds nothing but its name: a description of "A supports B" is not
 /// carried to "A supports C" unseen, nor is what another tool wrote on it
-/// (#1530). Its declaration goes with it (W25).
+/// (#1530), nor an element of another file it names, which no diagram
+/// draws. Its declaration goes with it (W25).
 pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     unclaimed(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     if element.children().next().is_some() || element.has_preserved_content() {
         declaration::note(element, true);
+        return Err(Refusal::Entangled);
+    }
+    if [
+        ReferenceEnd::Source,
+        ReferenceEnd::Target,
+        ReferenceEnd::Reasoning,
+    ]
+    .into_iter()
+    .any(|end| !element.hrefs(end).is_empty())
+    {
         return Err(Refusal::Entangled);
     }
     Ok(())

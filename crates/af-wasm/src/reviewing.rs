@@ -43,36 +43,45 @@ impl WasmCore {
         ))
     }
 
-    /// Changes what the finding `id` says. `ReviewResult` as JSON.
+    /// Changes what the finding `id` says, which said `shown`, a
+    /// `FindingShown` as JSON. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = editFinding)]
     pub fn edit_finding(
         &mut self,
         id: &str,
+        shown: &str,
         guidelines: Vec<String>,
         problem: &str,
         repair: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .edit_finding(id, &guidelines, problem, repair.as_deref(), at),
-        )
+        let shown = shown_of(shown)?;
+        json(&self.core.edit_finding(
+            id,
+            Some(&shown),
+            &guidelines,
+            problem,
+            repair.as_deref(),
+            at,
+        ))
     }
 
-    /// Resolves the finding `id`. `ReviewResult` as JSON.
+    /// Resolves the finding `id`, which said `shown`, a `FindingShown` as
+    /// JSON. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = resolveFinding)]
     pub fn resolve_finding(
         &mut self,
         id: &str,
+        shown: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
         json(
             &self
                 .core
-                .resolve_finding(id, by.as_deref(), note.as_deref(), at),
+                .resolve_finding(id, Some(&shown), by.as_deref(), note.as_deref(), at),
         )
     }
 
@@ -256,17 +265,22 @@ impl WasmCore {
     pub fn resolve_challenge(
         &mut self,
         id: &str,
+        shown: &str,
         ending: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
         let ending = word(ending)?;
-        json(
-            &self
-                .core
-                .resolve_challenge(id, ending, by.as_deref(), note.as_deref(), at),
-        )
+        json(&self.core.resolve_challenge(
+            id,
+            Some(&shown),
+            ending,
+            by.as_deref(),
+            note.as_deref(),
+            at,
+        ))
     }
 
     /// Records the challenge `id` in the case as a counter goal, one undo
@@ -275,16 +289,21 @@ impl WasmCore {
     pub fn record_challenge(
         &mut self,
         id: &str,
+        shown: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
         revision: u32,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .record_challenge(id, by.as_deref(), note.as_deref(), at, revision),
-        )
+        let shown = shown_of(shown)?;
+        json(&self.core.record_challenge(
+            id,
+            Some(&shown),
+            by.as_deref(),
+            note.as_deref(),
+            at,
+            revision,
+        ))
     }
 
     /// Refutes the challenge `id` with `note` and records it in the case,
@@ -295,16 +314,21 @@ impl WasmCore {
     pub fn record_refutation(
         &mut self,
         id: &str,
+        shown: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
         revision: u32,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .record_refutation(id, by.as_deref(), note.as_deref(), at, revision),
-        )
+        let shown = shown_of(shown)?;
+        json(&self.core.record_refutation(
+            id,
+            Some(&shown),
+            by.as_deref(),
+            note.as_deref(),
+            at,
+            revision,
+        ))
     }
 
     /// Withdraws the active review request `id` (DL16). `ReviewResult` as
@@ -454,4 +478,9 @@ impl WasmCore {
     pub fn proposing(&self) -> Result<Option<String>, JsError> {
         self.core.proposing().as_ref().map(json).transpose()
     }
+}
+
+/// What a finding said as it was shown (#1800), from its JSON.
+fn shown_of(shown: &str) -> Result<af_api::contract::FindingShown, JsError> {
+    serde_json::from_str(shown).map_err(|_| JsError::new("core-serialize"))
 }

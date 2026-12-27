@@ -622,8 +622,10 @@ fn in_module(document: &Document, id: &str, module: &str) -> bool {
 /// Adds to `moved` the relationships of the module `from` that move now
 /// that `id`, a node or a relationship, does, and answers them: one whose
 /// reasoning, a Strategy, moves; one with no reasoning whose every source
-/// moves or is a placeholder (W20), at least one moving; and, as each is
-/// added, one whose sources are such relationships, such as a challenge of
+/// moves or is a placeholder (W20), at least one moving; one with no
+/// reasoning that joins, once they move, nothing of the module: each of its
+/// ends goes now, went before, or is another module's or another file's
+/// (#1771); and, as each is added, one whose sources are such relationships, such as a challenge of
 /// a line that moves. A relationship can only start to move when one of
 /// its ends does, so looking at what refers to each that starts to move,
 /// once, finds them all.
@@ -655,18 +657,20 @@ fn grow_relationships(
                 Some(reasoning) => goes(reasoning),
                 None => {
                     let sources = relationship.sources();
-                    // A line of the module from a node of another module
-                    // to one that moves goes with what it supports, or it
-                    // would join two modules it is in neither of.
-                    let from_elsewhere = relationship.target().is_some_and(goes)
-                        && sources
-                            .iter()
-                            .all(|source| !in_module(document, source.as_str(), from));
-                    from_elsewhere
+                    let placeholder = |end: &ElementId| placeholders.contains(end.as_str());
+                    // The ends it would have left in the module: one in
+                    // another file is no `ElementId` here, and so none. With
+                    // no other, the module would hold a line between modules
+                    // it is neither of.
+                    let mut ends = sources.iter().chain(relationship.target());
+                    let mut left = ends.clone().filter(|end| {
+                        in_module(document, end.as_str(), from) && !goes(end) && !placeholder(end)
+                    });
+                    (ends.any(goes) && left.next().is_none())
                         || (sources.iter().any(goes)
-                            && sources.iter().all(|source| {
-                                goes(source) || placeholders.contains(source.as_str())
-                            }))
+                            && sources
+                                .iter()
+                                .all(|source| goes(source) || placeholder(source)))
                 }
             };
             if takes {

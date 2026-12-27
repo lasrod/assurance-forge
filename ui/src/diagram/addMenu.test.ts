@@ -100,7 +100,7 @@ describe('a node menu’s public item (W67, MX16)', () => {
   });
 
   it('carries what the first mark narrows and what clearing the last shares again (MX16)', () => {
-    const narrowing = { module: 'Steering', affected: [{ id: 'away_steering', kind: 'goal', identifier: 'SG1', module: 'Vehicle' }] };
+    const narrowing = { module: 'Steering', affected: [{ id: 'away_steering', kind: 'goal', identifier: 'SG1', module: 'Vehicle' }], references: [] };
     const offered = publicOffered({ ...details(false, null), publicNarrowing: narrowing } as ElementDetails, 2);
     expect(offered?.narrowing).toEqual(narrowing);
     expect(publicOffered({ ...details(true, null), publicWidening: 'Steering' } as ElementDetails, 2)?.widening).toBe('Steering');

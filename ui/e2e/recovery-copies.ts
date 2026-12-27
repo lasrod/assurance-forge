@@ -9,7 +9,7 @@ export function copies(page: Page): Promise<string[]> {
 
 /**
  * The names of the cases the browser keeps a report for, handed over with
- * their Save (SG5): one for each case of a name, kept by its file's digest.
+ * their Save (SG5): one for each report.
  */
 export function reports(page: Page): Promise<string[]> {
   return kept(page, 'assurance-forge-reports', 'reports');
@@ -60,7 +60,7 @@ function kept(page: Page, database: string, store: string): Promise<string[]> {
           const keys = db.transaction(store).objectStore(store).getAllKeys();
           keys.onsuccess = () => {
             db.close();
-            // A report's key is its case's name and digest.
+            // A report's key starts with its case's name.
             resolve(keys.result.map((key) => String(Array.isArray(key) ? key[0] : key)));
           };
           keys.onerror = () => reject(keys.error);

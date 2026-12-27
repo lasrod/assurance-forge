@@ -1587,6 +1587,14 @@ fn the_retired_counter_code_is_never_sent() {
     assert!(
         view.edges
             .iter()
-            .any(|edge| edge.kind == EdgeKind::Challenge)
+            .any(|edge| edge.kind == EdgeKind::Challenge),
+        "setup: a counter relationship"
     );
+    let sent: Vec<&str> = view
+        .findings
+        .iter()
+        .map(|finding| finding.code.as_str())
+        .chain(view.unplaced.iter().map(|item| item.code.as_str()))
+        .collect();
+    assert!(!sent.contains(&"AF-VIEW-007"), "{sent:?}");
 }

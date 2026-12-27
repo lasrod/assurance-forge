@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Core, History, SaveResult } from '../core/Core';
 import { StartError } from '../core/start';
+import { TextProperty } from '../properties/TextProperty';
 import { RECOVERY_DELAY, useDocument, type CaseDocument } from './useDocument';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,6 +46,8 @@ const answer = async (_name: string, asked: number): Promise<SaveResult> => (ask
 /** The list of packages waits for this. */
 let listing: Promise<void> | null = null;
 const find = vi.fn(async () => copy);
+/** When the review the browser keeps for the file opened was saved. */
+const waiting = vi.fn(async (): Promise<number | null> => null);
 const save = vi.fn(answer);
 const saveAs = vi.fn(answer);
 /** What the page writes of the case, for others to read. */
@@ -112,6 +115,10 @@ const core = {
   setUndeveloped: undeveloped,
   moveTargets: async () => ({ revision, refusal: null }),
   setText,
+  addDescription: async () => made(),
+  setCovers: async () => made(),
+  setEvidenceLocation: async () => made(),
+  setPackageDescription: async () => made(),
   undo,
   openProposal: showing('P1'),
   closeProposal: showing(null),
@@ -123,7 +130,7 @@ const core = {
   saveReviewMarkdown: exported,
   saveFindings: exported,
   saveClaimsEvidence: exported,
-  handedOver: null,
+  handedOver: { waiting },
   // One listed, and no longer there.
   recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
   recovery: { found: find, keep, discard },
@@ -680,8 +687,18 @@ describe('a recovery copy discarded', () => {
   }
 });
 
-it('no recovery copy is looked for once the file is closed as it opens (#1783)', async () => {
+it('the reviews kept that the browser does not answer of are said, and none is asked about (#1821)', async () => {
+  waiting.mockRejectedValueOnce(new Error('unknown'));
+  copy = null;
+  await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+  await settle();
+  expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-REPORT-019'] });
+  expect(doc.reportWaiting).toBeNull();
+});
+
+it('no recovery copy or kept review is looked for once the file is closed as it opens (#1783)', async () => {
   find.mockClear();
+  waiting.mockClear();
   let list: () => void = () => undefined;
   listing = new Promise<void>((resolve) => (list = resolve));
   await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
@@ -690,6 +707,7 @@ it('no recovery copy is looked for once the file is closed as it opens (#1783)',
   await act(async () => list());
   await settle();
   expect(find).not.toHaveBeenCalled();
+  expect(waiting).not.toHaveBeenCalled();
   listing = null;
 });
 
@@ -912,5 +930,116 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     await settle();
     expect(setText).not.toHaveBeenCalled();
     expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
+  });
+
+  it.each([false, true])('any field keeps a text the core did not answer for, and sends it again as it is left (#1784), prose %s', async (multiline) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const page = createRoot(host);
+    const field = () => host.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+    await act(async () => page.render(<TextProperty label="Statement" value="Old" multiline={multiline} hint="" onCommit={(text, _takes, onMade) => doc.setText('G1', 'statement', text, 'goal', nothing, undefined, 'en', onMade)} />));
+    setText.mockImplementationOnce(() => Promise.reject(new Error('core-poisoned')));
+    await act(async () => {
+      field().focus();
+      Object.getOwnPropertyDescriptor(multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(field(), 'New');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: multiline, bubbles: true })));
+    await settle();
+    expect(setText).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe('New');
+    expect(field().hasAttribute('aria-invalid')).toBe(false);
+    expect(doc.state.kind).toBe('relayoutFailed');
+    await act(async () => field().blur());
+    await settle();
+    expect(setText.mock.calls).toEqual([['G1', 'statement', 'New', 'en'], ['G1', 'statement', 'New', 'en']]);
+    await act(async () => page.unmount());
+    host.remove();
+  });
+
+  it('a text decided before a proposal was shown is refused in the status line, its field told of nothing (#1812)', async () => {
+    let shows: () => void = nothing;
+    working = new Promise((resolve) => (shows = resolve));
+    act(() => void doc.proposal((on) => on.openProposal('P1'), undefined, nothing));
+    const heard = vi.fn(() => true);
+    act(() => void doc.setText('G1', 'name', 'new', 'goal', nothing, undefined, 'en', undefined, heard));
+    // The proposal, once drawn, says itself over it.
+    faces = new Promise(nothing);
+    await act(async () => shows());
+    await settle();
+    expect(setText).not.toHaveBeenCalled();
+    expect(heard).not.toHaveBeenCalled();
+    expect(doc.state).toMatchObject({ kind: 'editRefused', code: 'AF-EDIT-009' });
+  });
+
+  it.each([true, false])('the field of a text the core did not answer for is told so (#1812), thrown at once %s', async (atOnce) => {
+    setText.mockImplementationOnce(() => {
+      if (atOnce) throw new Error('core-poisoned');
+      return Promise.reject(new Error('core-poisoned'));
+    });
+    const heard = vi.fn(() => true);
+    const typed = vi.fn();
+    await act(async () => void doc.setText('G1', 'name', 'new', 'goal', nothing, undefined, 'en', undefined, heard).then(typed));
+    await settle();
+    expect(heard).toHaveBeenCalledExactlyOnceWith(null);
+    expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
+  });
+
+  it('a further description, a covered version and a location hear the revision they made, before their answer (#1812)', async () => {
+    const heard: string[] = [];
+    await act(async () => {
+      await doc.furtherDescription('G1', { kind: 'add', text: 'Scope', language: 'en', place: 1 }, 'goal', nothing, (at) => heard.push(`made ${at}`));
+      heard.push('answered');
+      await doc.setCovers('Sn1', 'A1', { key: 'K', name: null, language: null, version: '2' }, nothing, {} as never, (at) => heard.push(`made ${at}`));
+      heard.push('answered');
+    });
+    expect(heard).toEqual(['made 2', 'answered', 'made 3', 'answered']);
+    await act(async () => {
+      await doc.setLocation('Sn1', 'R1', 'Evidence', 'a.pdf', nothing, undefined, 'en', (at) => heard.push(`made ${at}`));
+      heard.push('answered');
+    });
+    expect(heard.slice(4)).toEqual(['made 4', 'answered']);
+  });
+});
+
+describe('a change on its way (#1799)', () => {
+  it('an edit is, until the history that says it is not saved is read', async () => {
+    let give: () => void = () => undefined;
+    working = new Promise((resolve) => (give = resolve));
+    expect(doc.underWay()).toBe(false);
+    await edit();
+    expect(doc.history?.modified).toBe(false);
+    expect(doc.underWay()).toBe(true);
+    await act(async () => give());
+    await settle();
+    expect(doc.history?.modified).toBe(true);
+    expect(doc.underWay()).toBe(false);
+  });
+
+  it('drawn late, a case saved meanwhile is not', async () => {
+    faces = new Promise(() => undefined);
+    await edit();
+    act(() => void doc.save(false));
+    await settle();
+    expect(doc.history?.modified).toBe(false);
+    expect(doc.underWay()).toBe(false);
+  });
+
+  it('a change of the review is, and one refused no longer', async () => {
+    for (const refused of [false, true]) {
+      let give: () => void = () => undefined;
+      const until = new Promise<void>((resolve) => (give = resolve));
+      await act(async () => {
+        void doc.changeReview(async () => {
+          await until;
+          if (!refused) reviewSaved = false;
+          return { result: refused ? 'refused' : 'done', revision: 1, code: 'AF-REVIEW-001', arguments: [] } as never;
+        });
+      });
+      expect(doc.underWay()).toBe(true);
+      await act(async () => give());
+      await settle();
+      expect(doc.history?.reviewModified).toBe(true);
+      expect(doc.underWay()).toBe(false);
+    }
   });
 });

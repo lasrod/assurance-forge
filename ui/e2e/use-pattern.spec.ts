@@ -709,3 +709,37 @@ test('A short outer list stays stacked, a section per line', async ({ page }, in
   // G1, C1, A1, G2, S1; starvation: G3, C3, S2, 3 × G4; exhaustion: G3, S2, 2 × G4.
   await expect.poll(() => counts(page)).toEqual({ nodes: 15, edges: 14 });
 });
+
+test('Of two identical lines, each keeps its own answers when the first is removed (#1770)', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  const list = dialog(page).getByTestId('use-pattern-list-G3');
+  await list.fill('fuel loss\nfuel loss');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4').fill('leak');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss (2)', exact: true }).getByTestId('use-pattern-list-G4').fill('miscount');
+  // The first line, deleted as a person does: from its start, a letter at a time.
+  await list.evaluate((field: HTMLTextAreaElement) => {
+    field.focus();
+    field.setSelectionRange(0, 0);
+  });
+  for (let letter = 0; letter < 'fuel loss\n'.length; letter++) await list.press('Delete');
+  await expect(list).toHaveValue('fuel loss');
+  await expect(dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4')).toHaveValue('miscount');
+});
+
+test('Of two identical lines, the second keeps its answers when the first is taken off with Backspace (#1770)', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  const list = dialog(page).getByTestId('use-pattern-list-G3');
+  await list.fill('fuel loss\nfuel loss');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4').fill('leak');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss (2)', exact: true }).getByTestId('use-pattern-list-G4').fill('miscount');
+  // From the start of the second line: the break between them, then the first.
+  await list.evaluate((field: HTMLTextAreaElement) => {
+    field.focus();
+    field.setSelectionRange('fuel loss\n'.length, 'fuel loss\n'.length);
+  });
+  for (let letter = 0; letter < 'fuel loss\n'.length; letter++) await list.press('Backspace');
+  await expect(list).toHaveValue('fuel loss');
+  await expect(dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4')).toHaveValue('miscount');
+});

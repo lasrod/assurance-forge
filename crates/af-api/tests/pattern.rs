@@ -665,3 +665,31 @@ fn parameters_are_listed_checked_repaired_and_saved_through_the_contract() {
         "{terms:?}"
     );
 }
+
+/// #1770: a token in the description of a challenge that points at a line is
+/// said of that challenge, named with the line it points at in brackets.
+#[test]
+fn issue_1770_a_challenge_of_a_line_is_named_by_the_line_it_points_at() {
+    let mut core = core();
+    let text = String::from_utf8(testdata("challenges.sacm.xmi")).expect("setup");
+    assert!(opened(&mut core, as_pattern(&text).as_bytes()).is_some());
+    assert!(matches!(
+        core.set_text_in(
+            "k_complete",
+            TextField::Statement,
+            "The {hazard} log is not whole.",
+            "en"
+        ),
+        EditResult::Applied { .. }
+    ));
+    let problems = core.problems().expect("open").problems;
+    let undeclared = problems
+        .iter()
+        .find(|problem| problem.code == "AF-GSN-027")
+        .expect("AF-GSN-027");
+    assert_eq!(undeclared.elements[0].id, "k_complete");
+    assert_eq!(
+        undeclared.elements[0].identifier.as_deref(),
+        Some("cg_complete – (g_top – s_hazards, g_trap, g_moving)")
+    );
+}

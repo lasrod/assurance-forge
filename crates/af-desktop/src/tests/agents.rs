@@ -332,6 +332,40 @@ fn a_reference_to_another_computer_is_never_looked_up() {
     }
 }
 
+/// #1795: a file that cites others is not imported through a link to a file
+/// in another folder either, where they would be other files.
+#[test]
+fn issue_1795_an_import_with_references_is_not_written_through_a_link_to_another_folder() {
+    let (directory, _) = scratch("import-link");
+    let sample = std::fs::read_to_string(testdata("sacm/gsn-metamodel-import.xmi"));
+    let sample = sample.unwrap_or_default();
+    let cited = sample.replacen(
+        "  </argumentPackage>\n  <argumentPackage",
+        "    <argumentElement xsi:type=\"sacm:Claim\" href=\"other.xmi#G9\"/>\n  </argumentPackage>\n  <argumentPackage",
+        1,
+    );
+    assert_ne!(cited, sample, "setup");
+    let file = directory.join("argument.xmi");
+    assert!(std::fs::write(&file, cited).is_ok());
+    let real = directory.join("real");
+    assert!(std::fs::create_dir_all(&real).is_ok());
+    let target = real.join("target.sacm");
+    assert!(std::fs::write(&target, b"another case").is_ok());
+    let link = directory.join("link.sacm");
+    if crate::tests::saving::link_file(&target, &link) {
+        let mut desktop = opened(&file);
+        let made = made(&desktop);
+        let through = desktop.import_to(&link, &made, &mut Unwatched);
+        assert_eq!(
+            import_refusal(&through),
+            Some("AF-IMPORT-010"),
+            "{through:?}"
+        );
+        assert_eq!(std::fs::read(&target).ok(), Some(b"another case".to_vec()));
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// A case with no file whose review was saved to a report: the review
 /// is saved there, and the case refused in the same answer.
 #[test]

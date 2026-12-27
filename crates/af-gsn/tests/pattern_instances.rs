@@ -14,8 +14,13 @@ use af_gsn::parameters::{PatternRule, check};
 use af_gsn::pattern::instance_of;
 use af_gsn::view::{View, view};
 use af_terms::scope::{pattern_package_id, pattern_packages};
-use sacm::edit::{self, SetFlag, SetReferences};
-use sacm::model::{Document, Flag, ReferenceEnd};
+use sacm::edit::{
+    self, CreateArgumentReasoning, CreateClaim, CreateDescription, SetAssertionDeclaration,
+    SetFlag, SetReferences,
+};
+use sacm::model::{
+    AssertionDeclaration, Document, ElementKind as SacmKind, Flag, LangString, ReferenceEnd,
+};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 fn strict(bytes: &[u8]) -> Document {
@@ -909,4 +914,185 @@ fn the_away_dialog_lists_no_module_in_the_copy() {
         .collect();
     assert_eq!(listed, [second]);
     assert!(!listed.contains(&inside));
+}
+
+/// #1770: a token left in the description of a line made with an instance is
+/// found, by the line's relationship; one its pattern does not declare is
+/// plain text.
+#[test]
+fn issue_1770_a_token_left_in_a_lines_description_is_found() {
+    let (mut document, _) = used(&["open_case"], true, "the table");
+    let line = document
+        .elements()
+        .find(|element| {
+            element.kind() == SacmKind::AssertedInference
+                && pattern_package_id(&document, element.id().as_str()).is_none()
+        })
+        .map(|line| line.id().clone())
+        .expect("a line");
+    edit::apply(
+        &mut document,
+        CreateDescription::new(line.clone(), LangString::new("By {list} and {other}.")),
+    )
+    .expect("set");
+    assert_eq!(
+        left(&document),
+        [(vec![line.as_str().to_owned()], Some("{list}".to_owned()))]
+    );
+}
+
+/// #1770: a token left in the description an ACP shows (R17) of an instance
+/// is found, as one in a node is.
+#[test]
+fn issue_1770_a_token_left_in_an_acps_description_is_found() {
+    let (mut document, copy) = used(&["open_case"], true, "the table");
+    let line = document
+        .elements()
+        .find(|element| {
+            element.kind() == SacmKind::AssertedInference
+                && pattern_package_id(&document, element.id().as_str()).is_none()
+        })
+        .map(|line| (line.id().clone(), line.parent().expect("held").id().clone()))
+        .expect("a line");
+    let form = document
+        .get(&copy)
+        .into_iter()
+        .flat_map(|copy| copy.descendants())
+        .map(|(element, _)| element)
+        .find(|element| element.kind() == SacmKind::Claim && element.is_abstract())
+        .map(|element| element.id().clone())
+        .expect("an uninstantiated claim");
+    let made = edit::apply(
+        &mut document,
+        CreateClaim::new(line.1, LangString::new("ACP1")),
+    )
+    .expect("setup");
+    let claim = made.created_ids()[0].clone();
+    edit::batch(&mut document, |tx| {
+        tx.apply(CreateDescription::new(
+            claim.clone(),
+            LangString::new("Confidence rests on {list}."),
+        ))?;
+        tx.apply(sacm::edit::CreateTaggedValue::new(
+            claim.clone(),
+            LangString::new(af_gsn::view::ACP_KEY),
+            LangString::new("description"),
+        ))?;
+        tx.apply(SetReferences::new(
+            claim.clone(),
+            ReferenceEnd::AbstractForm,
+            [form],
+        ))?;
+        tx.apply(SetReferences::new(
+            line.0,
+            ReferenceEnd::MetaClaim,
+            [claim.clone()],
+        ))?;
+        Ok::<_, edit::BatchError>(())
+    })
+    .expect("setup");
+    let shown = view(&document, "en");
+    assert_eq!(shown.descriptions.len(), 1, "setup: drawn as a description");
+    assert_eq!(
+        left(&document),
+        [(vec![claim.as_str().to_owned()], Some("{list}".to_owned()))]
+    );
+}
+
+/// `document` with one more element at the top of the argument of the
+/// pattern package `copy`.
+fn with_second_top(
+    document: &Document,
+    copy: &str,
+    kind: SacmKind,
+    uninstantiated: bool,
+) -> Document {
+    let mut document = document.clone();
+    let argument = document
+        .get(copy)
+        .into_iter()
+        .flat_map(|copy| copy.children())
+        .find(|child| child.kind() == SacmKind::ArgumentPackage)
+        .map(|package| package.id().clone())
+        .expect("the copy's argument");
+    let name = LangString::new("SecondTop");
+    let made = if kind == SacmKind::Claim {
+        edit::apply(&mut document, CreateClaim::new(argument, name))
+    } else {
+        edit::apply(&mut document, CreateArgumentReasoning::new(argument, name))
+    }
+    .expect("setup");
+    let second = made.created_ids()[0].clone();
+    if uninstantiated {
+        edit::apply(&mut document, SetFlag::new(second, Flag::IsAbstract, true)).expect("setup");
+    }
+    document
+}
+
+/// #1770: of a pattern package with several tops, uninstantiated or not, a
+/// Goal naming one is an instance as any: the package is kept, and no link
+/// is cleared. With no Goal naming one, it goes.
+#[test]
+fn issue_1770_a_copy_with_several_tops_keeps_the_goals_that_name_one() {
+    let (one, copy) = used_of(&uninstantiated_top(), &[], false, "the table");
+    assert_eq!(pattern_removal(&one, &copy), Ok(()));
+    for (kind, uninstantiated) in [
+        (SacmKind::Claim, true),
+        (SacmKind::Claim, false),
+        (SacmKind::ArgumentReasoning, false),
+    ] {
+        let mut document = with_second_top(&one, &copy, kind, uninstantiated);
+        assert_eq!(
+            pattern_removal(&document, &copy),
+            Err(Refusal::PatternInUse),
+            "{kind:?} {uninstantiated}"
+        );
+        let before = document.clone();
+        assert_eq!(
+            refusal(remove_pattern(&mut document, &copy)),
+            Refusal::PatternInUse
+        );
+        assert_eq!(document, before);
+        // The Goal taken off it.
+        let named: Vec<_> = document
+            .elements()
+            .filter(|element| {
+                pattern_package_id(&document, element.id().as_str()).is_none()
+                    && !element.references(ReferenceEnd::AbstractForm).is_empty()
+            })
+            .map(|element| element.id().clone())
+            .collect();
+        for goal in named {
+            edit::apply(
+                &mut document,
+                SetReferences::clear(goal, ReferenceEnd::AbstractForm),
+            )
+            .expect("setup");
+        }
+        remove_pattern(&mut document, &copy).expect("removed");
+    }
+}
+
+/// #1770: the one top of a package that is no Goal is no top to stand for:
+/// a Goal naming it is an instance as any.
+#[test]
+fn issue_1770_a_top_that_is_no_goal_keeps_the_goal_that_names_it() {
+    let (mut document, copy) = used_of(&uninstantiated_top(), &[], false, "the table");
+    let top = document
+        .elements()
+        .find(|element| {
+            pattern_package_id(&document, element.id().as_str()).is_none()
+                && !element.references(ReferenceEnd::AbstractForm).is_empty()
+        })
+        .map(|goal| goal.references(ReferenceEnd::AbstractForm)[0].clone())
+        .expect("the goal's");
+    edit::apply(
+        &mut document,
+        SetAssertionDeclaration::new(top, AssertionDeclaration::Assumed),
+    )
+    .expect("setup");
+    assert_eq!(
+        pattern_removal(&document, &copy),
+        Err(Refusal::PatternInUse)
+    );
 }

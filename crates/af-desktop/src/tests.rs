@@ -6,7 +6,7 @@ mod limits;
 mod named;
 mod opened_files;
 mod reviews;
-mod saving;
+pub(crate) mod saving;
 
 use crate::Args;
 use crate::Desktop;

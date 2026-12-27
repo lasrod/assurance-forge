@@ -18,12 +18,12 @@ import { useBarFocus } from '../shell/barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, PassCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
 import { Button, Checkbox, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, RadioGroup, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from '../design';
 import { findingOpen, isChallenge } from './challenges';
-import { DOUBT_LABELS } from './FindingDialog';
+import { DOUBT_LABELS, FINDING_CHANGED, type FindingRefusal } from './FindingDialog';
 import { alsoNames, findingSummary, problemParts } from '../shared/findingSummary';
 import { codeList } from '../shared/codeList';
 import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';
-import { newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
+import { changeNumbers, newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
 import { acceptNeededWords } from './ProposalBanner';
 import { RecordedAs } from './ReviewerDialog';
 import { agentName } from '../agents/agentNames';
@@ -120,19 +120,23 @@ export interface Removal {
   refusal: string | null;
 }
 
-/** What the tab can do to a finding; each answers why not, in words, or null. */
+/**
+ * What the tab can do to a finding; each answers why not, in words, or null.
+ * One resolved or recorded is given as it was shown when that was asked, and
+ * the refusal comes with its code: one changed since is then shown as it is (#1800).
+ */
 export interface ReviewActions {
   /** Opens the finding in the dialog; answers why it cannot, in words, or null. */
   edit: (finding: ReviewFinding) => string | null;
-  resolve: (id: string, note: string) => Promise<string | null>;
+  resolve: (finding: ReviewFinding, note: string) => Promise<FindingRefusal | null>;
   /** Resolves a challenge as fixed or refuted, a refutation with its reason (CR7). */
-  resolveChallenge: (id: string, ending: ChallengeEnding, note: string) => Promise<string | null>;
+  resolveChallenge: (finding: ReviewFinding, ending: ChallengeEnding, note: string) => Promise<FindingRefusal | null>;
   /**
    * Records a challenge in the case: a counter goal on its node, one undo step (CR7).
    * With `refuted`, it is refuted with `note` and recorded so (CR8): a second counter goal
    * stating the note challenges the first one's line, which is marked defeated.
    */
-  recordChallenge: (id: string, note: string, refuted?: boolean) => Promise<string | null>;
+  recordChallenge: (finding: ReviewFinding, note: string, refuted?: boolean) => Promise<FindingRefusal | null>;
   reopen: (id: string) => Promise<string | null>;
   confirm: (id: string) => Promise<string | null>;
   remove: (id: string) => Promise<Removal>;
@@ -488,6 +492,7 @@ export function ReviewPanel({
   freshness = 'current',
   proposalsChecking = false,
   caseRevision = null,
+  reviews = 0,
   described = null,
 }: {
   review: Review | null;
@@ -531,6 +536,8 @@ export function ReviewPanel({
   proposalsChecking?: boolean;
   /** The case's revision on screen: an edit or an undo after an accept is seen by it (RT9). */
   caseRevision?: number | null;
+  /** Which review this is, by the count of those opened: what is asked of an item of one is not asked of another's (#1800). */
+  reviews?: number;
   /**
    * The proposal previewed, and the relationships it gives other premises
    * that keep their description, by the identifier of what each is to
@@ -552,15 +559,18 @@ export function ReviewPanel({
   const [chosen, setChosen] = useState<string | null>(open ? itemKey('proposal', open) : null);
   const [pane, setPane] = useState<'list' | 'detail'>('list');
   // What is asked of the item chosen, and why what was done to it was
-  // refused: of that item only, so forgotten as another is chosen.
-  const [asked, setAsked] = useState<{ key: string | null; asking: Asking; refusal: string | null }>({ key: null, asking: null, refusal: null });
+  // refused: of that item only, so forgotten as another is chosen. `of`: the
+  // finding as it was shown when asked, or when last refused as changed
+  // (#1800). `reviews`: the review it is of; another's has the same ids.
+  const [asked, setAsked] = useState<{ key: string | null; asking: Asking; refusal: string | null; of?: ReviewFinding | null; reviews?: number }>({ key: null, asking: null, refusal: null });
+  const findingNow = useRef<ReviewFinding | null>(null);
   const [note, setNote] = useState('');
   // How the challenge chosen ends, while that is asked (CR7).
   const [ending, setEnding] = useState<ChallengeOutcome>('fixed');
   // Whether a refutation is also recorded in the case (CR8): off each time it is asked, kept while the ending changes.
   const [alsoRecord, setAlsoRecord] = useState(false);
-  const asking = asked.key === chosen ? asked.asking : null;
-  const refusal = asked.key === chosen ? asked.refusal : null;
+  const asking = asked.key === chosen && asked.reviews === reviews ? asked.asking : null;
+  const refusal = asked.key === chosen && asked.reviews === reviews ? asked.refusal : null;
   // What opened what is asked, for focus to go back to when it is
   // cancelled (#1043): of the item it was asked of, never another's (#1054),
   // as the bar's buttons are the same from item to item.
@@ -571,7 +581,7 @@ export function ReviewPanel({
       const now = from ?? document.activeElement;
       opener.current = now instanceof HTMLElement && barFocus.bar.current?.contains(now) ? { key: chosen, element: now } : null;
     }
-    setAsked({ key: chosen, asking: what, refusal: null });
+    setAsked({ key: chosen, asking: what, refusal: null, of: findingNow.current, reviews });
     if (what === 'resolve' || what === 'challenge') setNote('');
     if (what === 'challenge') {
       setEnding('fixed');
@@ -582,15 +592,24 @@ export function ReviewPanel({
   };
   /** Runs an action on the item chosen; a refusal is said beside it, and what was asked is done when it is not refused. */
   const chosenNow = useRef(chosen);
+  const running = useRef(new Set<string | null>());
   chosenNow.current = chosen;
-  const run = (action: () => Promise<string | null>, done?: () => void) => {
-    if (!acting) return;
-    barFocus.hold();
+  const run = (action: () => Promise<string | FindingRefusal | null>, done?: () => void) => {
     const key = chosen;
-    void action().then((why) => {
+    // Pressed twice, it is done once: the second would be of a finding decided since (#1800).
+    if (!acting || running.current.has(key)) return;
+    barFocus.hold();
+    running.current.add(key);
+    const over = () => running.current.delete(key);
+    const answer = action();
+    answer.then(over, over);
+    void answer.then((refused) => {
+      const why = typeof refused === 'string' ? refused : (refused?.text ?? null);
+      // Read again as it is: nobody said so with any other refusal.
+      const changed = typeof refused === 'object' && refused?.code === FINDING_CHANGED;
       // Said of the item it was done to, if that is still the one chosen.
       if (chosenNow.current !== key) return;
-      setAsked((before) => ({ key, asking: before.key === key && why !== null ? before.asking : null, refusal: why }));
+      setAsked((before) => ({ key, asking: before.key === key && before.reviews === reviews && why !== null ? before.asking : null, refusal: why, of: changed ? findingNow.current : before.of, reviews }));
       if (why === null) done?.();
     });
   };
@@ -890,6 +909,7 @@ export function ReviewPanel({
   // Unknown while a checked element's passes are not read yet (RP2): not guessed.
   const checkedCount = covered.checked ?? '–';
   const finding = chosen?.startsWith('finding:') ? (findings.find((each) => itemKey('finding', each.id) === chosen) ?? null) : null;
+  findingNow.current = finding;
   const proposal = chosen?.startsWith('proposal:') ? (proposals.find((each) => itemKey('proposal', each.id) === chosen) ?? null) : null;
   const checkedNode = chosen?.startsWith('node:') ? (checked.find((each) => `node:${each.node}` === chosen) ?? null) : null;
   const showFinding = (id: string) => {
@@ -1093,7 +1113,7 @@ export function ReviewPanel({
           trigger={more('review-more', paused)}
           onAction={(id, anchor) => {
             if (!acting) return;
-            if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
+            if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding), reviews });
             if (id === 'remove') ask('remove', anchor as Element | null);
           }}
         >
@@ -1238,7 +1258,7 @@ export function ReviewPanel({
       onResolve={() => {
         if (!finding) return;
         focusAfter.done();
-        run(() => actions.resolve(finding.id, note));
+        run(() => actions.resolve(asked.of ?? finding, note));
       }}
       ending={ending}
       onEnding={setEnding}
@@ -1248,12 +1268,13 @@ export function ReviewPanel({
       onEnd={() => {
         if (!finding) return;
         focusAfter.done();
+        const of = asked.of ?? finding;
         run(() =>
           ending === 'recorded'
-            ? actions.recordChallenge(finding.id, note)
+            ? actions.recordChallenge(of, note)
             : ending === 'refuted' && alsoRecord
-              ? actions.recordChallenge(finding.id, note, true)
-              : actions.resolveChallenge(finding.id, ending, note),
+              ? actions.recordChallenge(of, note, true)
+              : actions.resolveChallenge(of, ending, note),
         );
       }}
       onWhy={() => {
@@ -2108,6 +2129,8 @@ function ProposalDetail({
   const previewing = proposal.id === open;
   const remaking = proposalChecking(proposal, checking) && !previewing;
   const stale = status === 'open' && proposal.state === 'stale' && !previewing && !remaking;
+  const lines = proposal.pattern ? [] : proposalLines(proposal, t, words.termName);
+  const numbers = lines.map((line) => changeNumbers(line, t));
   return (
     <article className="af-finding" data-testid="review-proposal">
       <h3 tabIndex={-1}>
@@ -2223,9 +2246,24 @@ function ProposalDetail({
       {proposal.pattern ? null : proposal.changes.length === 0 ? (
         <p className="datum-meta">{t('proposalNoChanges')}</p>
       ) : (
-        <ol className="af-proposal-changes" data-testid="review-proposal-changes">
-          {proposalLines(proposal, t, words.termName).map((line, index) => (
-            <li key={index}>
+        // Numbered by the changes each line says, as whatever else names one of them counts them; the indent
+        // holds the widest of one run, and a longer number is in the line (#1816).
+        <ol
+          className="af-proposal-changes"
+          data-testid="review-proposal-changes"
+          style={{ paddingInlineStart: `${Math.max(3, ...numbers.map(({ shown, apart }) => (apart ? 0 : shown.length + 2)))}ch` }}
+        >
+          {lines.map((line, index) => (
+            // No marker of the list's for several changes: its words say them, and `""`, unlike none, keeps it a list in Safari.
+            <li key={index} value={line.changes[0]} style={line.changes.length > 1 ? { listStyleType: '""' } : undefined}>
+              {line.changes.length > 1 && (
+                <>
+                  <span className={`af-proposal-number${numbers[index]?.apart ? '' : ' af-proposal-number-before'}`} aria-hidden="true">
+                    {numbers[index]?.shown}.{' '}
+                  </span>
+                  <span className="af-visually-hidden">{t('proposalChangesSaid', { numbers: numbers[index]?.said ?? '' })} </span>
+                </>
+              )}
               {line.parts.map((part, at) =>
                 typeof part === 'string' ? (
                   <span key={at}>{part}</span>

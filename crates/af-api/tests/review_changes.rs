@@ -193,7 +193,7 @@ fn au7_each_decision_since_is_told_once_with_the_proposal_as_it_is_now() {
     assert_eq!(second.of.state, core_state(&mut core));
     // A finding resolved alone is a change.
     assert!(matches!(
-        core.resolve_finding(&finding, Some("Ada"), Some("Reworded."), AT),
+        core.resolve_finding(&finding, None, Some("Ada"), Some("Reworded."), AT),
         ReviewResult::Done { .. }
     ));
     let resolved = changes(&mut core, &second.since);

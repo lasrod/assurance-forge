@@ -21,7 +21,7 @@ import { distinctAddresses } from '../shared/AddressText';
 import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
-import { promotionOf, promotionSaid, promotionText, publicAfter } from '../modules/moduleSharing';
+import { promotionOf, promotionSaid, promotionText, publicAfter, withReferences } from '../modules/moduleSharing';
 import type { Promotion } from '../document/documentState';
 import { definitionOf } from '../panels/terms';
 import { codeList, codePieces } from '../shared/codeList';
@@ -55,7 +55,8 @@ import { useFreshness } from '../shell/checking';
  * marked (PT6), which the status says. `language`, one of the case's two
  * (LG2, LG7), which a name takes (LG6); `onMade` hears the revision an
  * applied edit made, for its Undo; `onRefused`, the code of a refusal as it
- * comes, answering whether the field says it (#1300): if not, the status line does.
+ * comes, or null where the core did not answer (#1812), answering whether
+ * the field says it (#1300): if not, the status line does.
  */
 export type OnText = (
   id: string,
@@ -66,7 +67,7 @@ export type OnText = (
   marks?: string,
   language?: string,
   onMade?: (revision: number) => void,
-  onRefused?: (code: string) => boolean,
+  onRefused?: (code: string | null) => boolean,
 ) => Promise<TextOutcome>;
 
 /** What the core made of a mark: applied, at the revision it made; or not. */
@@ -93,7 +94,7 @@ export type OnContract = (id: string, contract: boolean, revision: number, ident
  * elements, or all of them again (MX16); `cited`, the away elements that
  * narrowing reports, named; `atControl`, as `OnUndeveloped`'s.
  */
-export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean, into?: PublicInto) => Promise<MarkOutcome>;
+export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean, into?: PublicInto, references?: string) => Promise<MarkOutcome>;
 
 /** The module, of a node's `publicIn`, its mark is set in, and what that changes (W107). */
 export interface PublicInto {
@@ -124,6 +125,8 @@ export interface Said {
   made: number;
   text: MessageKey;
   values: Record<string, string>;
+  /** After `text`: the module references it gives other goals, named (V16, #1771). */
+  references?: string;
   /** In place of `text`: its public mark set in one module of several (W107). */
   promotion?: { identifier: string; isPublic: boolean; promotion: Promotion };
 }
@@ -522,7 +525,7 @@ export interface EvidenceShown {
    * what the core made of it. `shared`, when other evidence cites the
    * Resource too: every evidence whose location it is, said with the change (EV8).
    */
-  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string) => Promise<TextOutcome>;
+  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   /**
    * Sets the name, the version or the date of the Artifact `artifact`, or of
    * a new one (W53), as `onLocation` the location: a name in `language`
@@ -814,9 +817,9 @@ export function EvidenceSection({
   const makingResource = made.current;
   if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.before);
   const key = (field: LocationField) => fieldKey(field.resource, makingResource?.made ?? null);
-  const commit = (field: LocationField) => (text: string, language: string) => {
+  const commit = (field: LocationField) => (text: string, language: string, onMade?: (revision: number) => void) => {
     if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
-    return onLocation(row.id, field.resource, text, shared(field.sharedWith), language);
+    return onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
   };
   // Stop citing (W104, #1380): the elements cited, in the order drawn, and
   // where the focus goes once the one stopped is gone from them: the next
@@ -1718,15 +1721,18 @@ function ElementSection({
   // typed until it is changed or Escape puts the text back (#1300), when the
   // field says, as the refusal comes, that it will (`takes`); otherwise the
   // status line says it.
-  const refusedAt = async (send: (onRefused: (code: string) => boolean) => Promise<TextOutcome>, takes: () => boolean): Promise<TextAnswer> => {
-    let code: string | null = null;
+  const refusedAt = async (send: (onRefused: (code: string | null) => boolean) => Promise<TextOutcome>, takes: () => boolean): Promise<TextAnswer> => {
+    let code: string | null | undefined;
     let taken = false;
     const outcome = await send((refused) => {
       code = refused;
       taken = takes();
       return taken;
     });
-    return outcome === 'refused' && code !== null ? { outcome, reason: refusalText(code, details.kind, t), said: taken } : outcome;
+    // Not heard here, the refusal is the status line's.
+    if (outcome !== 'refused' || code === undefined) return outcome;
+    // With no code, the core did not answer: said at the field, never put back unsaid (#1812).
+    return { outcome, reason: code === null ? t('textNotAnswered') : refusalText(code, details.kind, t), said: taken };
   };
   const setIdentifier = (text: string, takes: () => boolean, onMade: (revision: number) => void) =>
     refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, onMade, onRefused), takes);
@@ -1933,6 +1939,7 @@ function ElementSection({
     const pending = isPublic !== details.public;
     const module = (to !== pending ? publicOffer.narrowing?.module : publicOffer.widening) ?? undefined;
     const cited = to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.affected, t) : '';
+    const references = (to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.references, t) : '') || undefined;
     const changed =
       module === undefined
         ? null
@@ -1940,8 +1947,9 @@ function ElementSection({
             at: 'public' as const,
             text: (to ? (cited ? 'madePublicNarrowedCited' : 'madePublicNarrowed') : 'clearedPublicShared') as MessageKey,
             values: { identifier, module, names: cited },
+            references,
           };
-    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null), changed);
+    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null, undefined, references), changed);
   };
   /** Its mark set in the module at `at` of its `publicIn`, and so in those between or around (W107). */
   const setPublicIn = (at: number, to: boolean) => {
@@ -1974,7 +1982,7 @@ function ElementSection({
       action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
       onDismiss={() => setSaid(null)}
     >
-      {said?.at === at && (said.promotion ? promotionText(said.promotion.identifier, said.promotion.isPublic, said.promotion.promotion, t) : t(said.text, said.values))}
+      {said?.at === at && (said.promotion ? promotionText(said.promotion.identifier, said.promotion.isPublic, said.promotion.promotion, t) : withReferences(t(said.text, said.values), said.references, t))}
     </Consequence>
   );
 

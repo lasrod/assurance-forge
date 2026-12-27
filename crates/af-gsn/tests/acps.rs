@@ -1815,3 +1815,224 @@ fn af_gsn_035_a_chain_of_acps_is_followed_and_each_line_on_it_reported() {
     );
     assert!(circular(&document).is_empty());
 }
+
+// ===== #1771: what another tool's file holds is not lost =====
+
+#[test]
+fn w34_w36_an_acp_keeps_a_meta_claim_of_another_file() {
+    let elsewhere = "other.sacm.xmi#oc";
+    let original = changed(&[(
+        r#"xmi:id="X1" source="C1" target="G1" metaClaim="ACP4">
+      <name content="X1" />"#,
+        r#"xmi:id="X1" source="C1" target="G1">
+      <name content="X1" />
+      <metaClaim xmi:idref="ACP4" />
+      <metaClaim href="other.sacm.xmi#oc" />"#,
+    )]);
+    // What X1 itself names, in order, in the file written.
+    let named = |document: &Document| -> Vec<String> {
+        let text = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
+            .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"));
+        let from = text.find(r#"xmi:id="X1""#).expect("X1 is written");
+        let line = &text[from..];
+        let line = &line[..line.find("</argumentElement>").expect("X1 ends")];
+        line.split("<metaClaim ")
+            .skip(1)
+            .map(|each| {
+                let value = each.split('"').nth(1).expect("a value");
+                value.trim_start_matches('#').to_owned()
+            })
+            .collect()
+    };
+    // libSACM writes the elements of this file before those of another.
+    assert_eq!(named(&original), ["ACP4", elsewhere], "setup: it is read");
+    let shown = view(&original, "en");
+    let at = line("X1", "G1", "C1");
+    for kind in [AcpKind::Description, AcpKind::LocalGoal, AcpKind::Argument] {
+        let mut document = original.clone();
+        let added = add_acp(&mut document, &shown, at, kind, "Confidence ACP5")
+            .unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+        assert_eq!(
+            named(&document),
+            ["ACP4", &added.element, elsewhere],
+            "{kind:?}"
+        );
+    }
+    let mut document = original.clone();
+    link_acp(&mut document, &shown, at, "ACP2").unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(named(&document), ["ACP4", "ACP2", elsewhere], "linked");
+}
+
+#[test]
+fn w35_a_confidence_module_with_unread_content_or_a_child_of_another_file_is_not_deleted() {
+    let cases = [
+        // An element of another file is a proxy, not a child.
+        (
+            r#"<argumentPackage xmi:id="argpkg_confidence">
+    <name content="Confidence" />"#,
+            r#"<argumentPackage xmi:id="argpkg_confidence">
+    <name content="Confidence" />
+    <argumentElement href="other.sacm.xmi#g" />"#,
+        ),
+        // Content libSACM keeps without reading it, on the package and on
+        // an element it holds.
+        (
+            r#"<argumentPackage xmi:id="argpkg_confidence">"#,
+            r#"<argumentPackage xmi:id="argpkg_confidence" xmlns:v="urn:v" v:colour="red">"#,
+        ),
+        (
+            r#"xmi:id="Sn3">"#,
+            r#"xmi:id="Sn3" xmlns:v="urn:v" v:colour="red">"#,
+        ),
+    ];
+    for (from, to) in cases {
+        let path = format!(
+            "{}/../../testdata/sacm/acps.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+        assert!(text.contains(from), "setup: {from}");
+        let original = xmi::read(text.replace(from, to).as_bytes(), &ReadOptions::default())
+            .unwrap_or_else(|error| panic!("setup: {to}: {error:?}"))
+            .into_document();
+        let shown = view(&original, "en");
+        let argument = acp_removal(&original, &shown, "E1", "ACP2")
+            .unwrap_or_else(|why| panic!("{to}: {why:?}"))
+            .argument
+            .unwrap_or_else(|| panic!("{to}: ACP2 has a confidence argument"));
+        assert_eq!(argument.refusal, Some(Refusal::Entangled), "{to}");
+        let mut document = original.clone();
+        assert!(
+            matches!(
+                remove_acp(&mut document, &shown, "E1", "ACP2", true),
+                Err(AddError::Refused(Refusal::Entangled))
+            ),
+            "{to}"
+        );
+        assert_eq!(document, original, "{to}");
+        // The ACP alone may still go.
+        remove_acp(&mut document, &shown, "E1", "ACP2", false)
+            .unwrap_or_else(|error| panic!("{to}: {error}"));
+        assert!(document.contains("argpkg_confidence"), "{to}");
+    }
+}
+
+#[test]
+fn w34_the_name_of_a_confidence_arguments_module_is_checked_as_any_modules() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    let at = line("X1", "G1", "C1");
+    for (name, why) in [
+        ("  ", Refusal::ModuleNameEmpty),
+        ("Confidence", Refusal::ModuleNameTaken),
+        ("argpkg_main", Refusal::ModuleNameTaken),
+    ] {
+        let mut document = original.clone();
+        match add_acp(&mut document, &shown, at, AcpKind::Argument, name) {
+            Err(AddError::Refused(refusal)) => assert_eq!(refusal, why, "{name}"),
+            other => panic!("{name}: {other:?}"),
+        }
+        assert_eq!(document, original, "{name}");
+    }
+    // The other two make no module: the name is not used.
+    let mut document = original.clone();
+    add_acp(&mut document, &shown, at, AcpKind::Description, "")
+        .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// The name of the module that holds the Claim `claim`.
+fn module_name(document: &Document, claim: &str) -> String {
+    let package = argument_package_of(document, claim).expect("held in a module");
+    document
+        .get(package.as_str())
+        .and_then(|package| package.name())
+        .and_then(|name| name.content())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn w34_a_name_made_of_the_number_gives_way_to_the_next_free_one() {
+    // The interface names the module after the ACP it is about to add, and
+    // the user has no field for it. A module kept from an ACP since removed
+    // or renamed may have that name (#1771).
+    for (taken, free, next) in [
+        ("Confidence ACP5", "Confidence ACP5-2", "Confidence ACP6"),
+        ("確信 ACP5", "確信 ACP5-2", "確信 ACP6"),
+    ] {
+        let mut document = changed(&[(
+            r#"<name content="Confidence" />"#,
+            &format!(r#"<name content="{taken}" />"#),
+        )]);
+        let shown = view(&document, "en");
+        let at = line("X1", "G1", "C1");
+        let first = add_acp(&mut document, &shown, at, AcpKind::Argument, taken)
+            .unwrap_or_else(|error| panic!("{taken}: {error}"));
+        assert_eq!(module_name(&document, &first.element), free);
+        // A second made with the name of the first, as two proposals made on
+        // one case are: it is named after its own number.
+        let shown = view(&document, "en");
+        let second = add_acp(&mut document, &shown, at, AcpKind::Argument, taken)
+            .unwrap_or_else(|error| panic!("{taken}: {error}"));
+        assert_eq!(module_name(&document, &second.element), next);
+    }
+}
+
+/// Module A: `ga`, supported by what `support` holds, of A. Module B: `gb`,
+/// supported by `s` on the line `i`, and `more`.
+fn two_modules(support: &str, more: &str) -> Document {
+    read(format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case"/>
+<argumentPackage xmi:id="a"><name content="A"/><argumentElement xmi:type="sacm:Claim" xmi:id="ga"><name content="GA"/></argumentElement>{support}</argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"><name content="GB"/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="s"><name content="S"/></argumentElement>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="s" target="gb"{more}><name content="i"/></argumentElement></argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    )
+    .as_bytes())
+}
+
+#[test]
+fn w36_an_acp_of_a_goal_that_rests_on_the_line_through_another_module_is_refused() {
+    // `ga` rests on `gb`: by a module reference to B, whose top goal it is
+    // (V16), or by an away goal citing it. Made the confidence argument of
+    // the line under `gb`, it would be part of its own.
+    for (kind, support) in [
+        (
+            "a module reference",
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="m" referencedArtifactElement="b"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e" source="m" target="ga"><name content="e"/></argumentElement>"#,
+        ),
+        (
+            "an away goal",
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="m" isCitation="true" citedElement="gb" assertionDeclaration="asCited"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedInference" xmi:id="e" source="m" target="ga"><name content="e"/></argumentElement>"#,
+        ),
+    ] {
+        let mut document = two_modules(support, "");
+        let shown = view(&document, "en");
+        let at = line("i", "gb", "s");
+        let offered = acp_choices(&document, &shown, at)
+            .goals
+            .into_iter()
+            .find(|goal| goal.claim == "ga")
+            .and_then(|goal| goal.refusal);
+        assert_eq!(offered, Some(Refusal::AcpOfItself), "{kind}");
+        let before = document.clone();
+        match link_acp(&mut document, &shown, at, "ga") {
+            Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::AcpOfItself, "{kind}"),
+            other => panic!("{kind}: {other:?}"),
+        }
+        assert_eq!(document, before, "{kind}");
+        // One a file holds is reported.
+        let held = two_modules(support, r#" metaClaim="ga""#);
+        assert_eq!(
+            circular(&held),
+            [(ids(&["ga", "gb", "s"]), Some("i".to_owned()))],
+            "{kind}"
+        );
+    }
+    // Resting on nothing of B, it is no part of the line's argument.
+    let mut document = two_modules("", "");
+    let shown = view(&document, "en");
+    link_acp(&mut document, &shown, line("i", "gb", "s"), "ga").expect("linked");
+    assert!(circular(&document).is_empty());
+}
