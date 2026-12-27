@@ -507,7 +507,8 @@ site kept.
 ### Beside your cases, and in your agents
 
 - The `<case file name>.af` folders beside your cases hold only recovery
-  copies; delete them when you no longer need those changes. The
+  copies and their lock files; delete them when you no longer need those
+  changes. The
   `<case>.review.json` reports are your files: keep or delete them as any
   other.
 - Remove af-mcp from each client you set it up in
