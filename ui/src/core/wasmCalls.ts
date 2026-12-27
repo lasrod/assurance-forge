@@ -580,11 +580,13 @@ export function createWasmCalls(
       // Marked saved at the report's own time, when it is the case's Save's.
       if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) {
         // The review moved during the awaits: the report just kept is not
-        // the review's, and is not offered as the last Save's.
+        // the review's, and is not offered as the last Save's: the one kept
+        // before it is.
         if (handedOver !== null) await recovery.withdrawn();
         return { result: 'refused', code: 'AF-REPORT-009' };
       }
       if (handedOver === null) await recovery.confirmed();
+      else await recovery.reviewStands();
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);

@@ -125,10 +125,14 @@ export function useProposals({
     const underway = decisions.current;
     if (ids.some((id) => underway.has(id))) return Promise.resolve(none);
     for (const id of ids) underway.add(id);
-    return run().finally(() => {
+    const running = run().finally(() => {
       for (const id of ids) underway.delete(id);
     });
+    decideRun.current = Promise.allSettled([decideRun.current, running]).then(() => undefined);
+    return running;
   };
+  /** The decisions on their way, all of them (#1803): another proposal is previewed only once they are answered, as one may close the one shown first. */
+  const decideRun = useRef<Promise<unknown> | null>(null);
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
   const starting = useRef<object | null>(null);
   const startProposal = (finding: string | null, node: string | null) => {
@@ -153,14 +157,8 @@ export function useProposals({
    * whether the accept was made, and its case is still the one open.
    */
   const acceptSaying = (ids: readonly string[], said: ProposalAccepted, accept: (on: Core) => Promise<EditResult>, here = sameFile()): Promise<boolean> => {
-    return once(ids, false, () => {
-      const running = accepting(ids, said, accept, here);
-      decideRun.current = running;
-      return running;
-    });
+    return once(ids, false, () => accepting(ids, said, accept, here));
   };
-  /** The accept or the rejection on its way: another proposal is previewed only once it is answered, as it may close the one shown first. */
-  const decideRun = useRef<Promise<unknown> | null>(null);
   const accepting = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>, here: () => Promise<boolean>): Promise<boolean> => {
     if (!(await here())) return false;
     const marked = new Set<string>();
@@ -326,11 +324,7 @@ export function useProposals({
   const rejectProposal = (id: string, note: string, those: readonly string[] = []): Promise<ProposalRejected | null> => {
     const here = asking?.here ?? sameFile();
     setAsking(null);
-    return once([id, ...those], null, () => {
-      const running = rejecting(id, note, those, here);
-      decideRun.current = running;
-      return running;
-    });
+    return once([id, ...those], null, () => rejecting(id, note, those, here));
   };
   /** Rejects `id`, and `those` built on it; answers what was rejected, or null when it was not. */
   const rejecting = async (id: string, note: string, those: readonly string[], here: () => Promise<boolean>): Promise<ProposalRejected | null> => {
@@ -441,8 +435,10 @@ export function useProposals({
     const mine = (previewRuns.current += 1);
     const running = (async () => {
       try {
-        await decideRun.current?.catch(() => undefined);
-        for (let next = previewWanted.current; next !== null && mine === previewRuns.current; next = previewWanted.current) {
+        for (;;) {
+          await decideRun.current;
+          const next = previewWanted.current;
+          if (next === null || mine !== previewRuns.current) break;
           previewWanted.current = null;
           const { here } = next;
           if (!(await here())) continue;

@@ -13,6 +13,8 @@ const reviewSaves: number[] = [];
 const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false, onPut: () => undefined as void, writes: [] as string[] }));
 // The review's revision in the stood-in core: an agent's finding moves it.
 const review = vi.hoisted(() => ({ revision: 1 }));
+/** The case's file as it is written. */
+const written = { xmi: '<xmi/>' };
 vi.mock('./webRecovery', async (original) => {
   const actual = await original<typeof import('./webRecovery')>();
   const refuse = () => {
@@ -32,11 +34,19 @@ vi.mock('./webRecovery', async (original) => {
       getReport: async (name: string, caseDigest: string | null) => store.reports.get(`${name}|${caseDigest ?? ''}`),
       putReport: async (name: string, report: { caseDigest: string | null }) => {
         refuse();
-        store.reports.set(`${name}|${report.caseDigest ?? ''}`, report);
+        const key = `${name}|${report.caseDigest ?? ''}`;
+        const before = store.reports.get(key);
+        store.reports.set(key, report);
         store.onPut();
+        return before;
       },
       reportFor: async () => undefined,
-      deleteReport: async (name: string, caseDigest: string | null) => void store.reports.delete(`${name}|${caseDigest ?? ''}`),
+      deleteReport: async (name: string, caseDigest: string | null, only: string, earlier?: unknown) => {
+        const key = `${name}|${caseDigest ?? ''}`;
+        if ((store.reports.get(key) as { report: string } | undefined)?.report !== only) return;
+        if (earlier) store.reports.set(key, earlier);
+        else store.reports.delete(key);
+      },
     },
   };
 });
@@ -58,7 +68,7 @@ class StandIn {
     return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
   }
   write(): string {
-    return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
+    return JSON.stringify({ result: 'written', revision: 1, xmi: written.xmi });
   }
   // Saved, nothing is left for a recovery copy to keep.
   recoveryCopy(): string {
@@ -264,6 +274,23 @@ describe('the core in its worker', () => {
     store.onPut = () => undefined;
     expect(store.reports.size).toBe(0);
     expect(reviewSaves).toEqual([]);
+    // One an earlier save kept is there again (#1803).
+    const kept = async (id: number, at: number) => {
+      const written = (await send(id, 'writeReview', ['case.sacm', 1, 3, at])) as { value: { opening: number } };
+      return send(id + 1, 'reviewSaved', ['case.sacm', 3, written.value.opening, at]);
+    };
+    expect(await kept(240, 700)).toMatchObject({ value: { result: 'saved' } });
+    store.onPut = () => void (review.revision = 4);
+    expect(await kept(242, 800)).toMatchObject({ value: { result: 'refused' } });
+    store.onPut = () => undefined;
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 700 }]);
+    // One kept for the case as an earlier file goes once a save of the later one is made.
+    review.revision = 3;
+    written.xmi = '<xmi later=""/>';
+    expect(await send(244, 'write', ['case.sacm', 1])).toMatchObject({ ok: true });
+    expect(await kept(245, 900)).toMatchObject({ value: { result: 'saved' } });
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 900 }]);
+    written.xmi = '<xmi/>';
     review.revision = 1;
   });
 

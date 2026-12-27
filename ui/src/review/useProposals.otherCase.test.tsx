@@ -442,6 +442,53 @@ it('a proposal decided twice while another file may be opening is decided once, 
   }
 });
 
+describe('a preview waits for every decision on its way (#1803)', () => {
+  const held = (call: string) => {
+    let answer: () => void = () => undefined;
+    waits = { call, until: new Promise((resolve) => (answer = resolve)) };
+    return () => act(async () => answer());
+  };
+  const asks = async (does: () => unknown) => {
+    await act(async () => void does());
+    await settle();
+  };
+
+  it('one of another proposal, asked before the last', async () => {
+    const answer = held('reject');
+    await asks(() => hook.proposalActions.rejectNow('P1'));
+    await asks(() => hook.proposalActions.rejectNow('P3'));
+    await asks(() => hook.proposalActions.preview('P2', null));
+    expect(told).not.toContain('first.sacm: open P2');
+    await answer();
+    await settle();
+    expect(told.at(-1)).toBe('first.sacm: open P2');
+  });
+
+  it('the accept of a pattern', async () => {
+    const answer = held('pattern');
+    await asks(() => hook.acceptProposal('P3', false));
+    await asks(() => hook.proposalActions.preview('P2', null));
+    expect(told).toEqual(['first.sacm: accept pattern P3']);
+    await answer();
+    await settle();
+  });
+
+  it('one asked while another preview is on its way', async () => {
+    const drawn = held('diagram');
+    await asks(() => hook.proposalActions.preview('P2', null));
+    const answer = held('reject');
+    await asks(() => hook.proposalActions.rejectNow('P1'));
+    await asks(() => hook.proposalActions.preview('P3', null));
+    await drawn();
+    await settle();
+    expect(told).toContain('first.sacm: reject P1');
+    expect(told).not.toContain('first.sacm: open P3');
+    await answer();
+    await settle();
+    expect(told.at(-1)).toBe('first.sacm: open P3');
+  });
+});
+
 for (const [what, begun] of [
   ['a preview', () => void hook.proposalActions.preview('P1', null)],
   ['an accept', () => void hook.proposalActions.acceptNow('P1')],
