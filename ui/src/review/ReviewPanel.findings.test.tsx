@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
 import { findingMarks, ReviewPanel, type ReviewActions } from './ReviewPanel';
+import type { FindingRefusal } from './FindingDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -591,7 +592,7 @@ describe('Accept and open next (RT9)', () => {
 describe('a finding that changed while its form was open (#1800)', () => {
   it('is resolved as the form showed it, and as it is now once that was refused', async () => {
     const of: string[] = [];
-    let refused: string | null = 'It has changed.';
+    let refused: FindingRefusal | null = { code: 'AF-REVIEW-076', text: 'It has changed.' };
     const resolving: ReviewActions = { ...actions, resolve: async (each) => (of.push(each.problem), refused) };
     const amended = { ...review, findings: [findings[0], { ...findings[1], problem: 'The evidence is of G3.' }] } as Review;
     show({ actions: resolving });
@@ -606,6 +607,70 @@ describe('a finding that changed while its form was open (#1800)', () => {
     refused = null;
     await press();
     expect(of).toEqual(['No evidence for G1', 'The evidence is of G3.']);
+    expect(host.querySelector('[data-testid="review-resolve"]')).toBeNull();
+  });
+
+  const press = (id: string) => act(async () => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
+  const amendedIn = (id: string) => ({ ...review, findings: findings.map((each) => (each.id === id ? { ...each, problem: 'As amended.' } : each)) }) as Review;
+  const type = (text: string) =>
+    act(() => {
+      const field = host.querySelector<HTMLInputElement>('input[data-testid="review-resolve-note"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  it('is still the one the form showed after a refusal for another reason', async () => {
+    const of: string[] = [];
+    const resolving: ReviewActions = { ...actions, resolve: async (each) => (of.push(each.problem), { code: 'AF-REVIEW-011', text: 'No answer.' }) };
+    show({ actions: resolving });
+    act(() => findingRow('F2').click());
+    await press('review-resolve-start');
+    show({ actions: resolving }, amendedIn('F2'));
+    await press('review-resolve');
+    await press('review-resolve');
+    expect(of).toEqual(['No evidence for G1', 'No evidence for G1']);
+  });
+
+  it.each([false, true])('is recorded in the case as the form showed it, refuted: %s', async (refuted) => {
+    const of: unknown[] = [];
+    const recording: ReviewActions = { ...actions, recordChallenge: async (each, note, also) => (of.push([each.problem, note, also ?? false]), null) };
+    show({ actions: recording });
+    act(() => findingRow('F1').click());
+    await press('review-resolve-start');
+    show({ actions: recording }, amendedIn('F1'));
+    act(() => host.querySelector<HTMLElement>(`input[type="radio"][value="${refuted ? 'refuted' : 'recorded'}"]`)!.click());
+    type('It holds.');
+    if (refuted) act(() => host.querySelector<HTMLElement>('input[data-testid="review-challenge-also-record"]')!.click());
+    await press('review-challenge-end');
+    expect(of).toEqual([[findings[0].problem, 'It holds.', refuted]]);
+  });
+
+  it('is asked nothing of once another review is shown', async () => {
+    show({ reviews: 1 });
+    act(() => findingRow('F2').click());
+    await press('review-resolve-start');
+    expect(host.querySelector('[data-testid="review-resolve"]')).not.toBeNull();
+    show({ reviews: 2 });
+    expect(host.querySelector('[data-testid="review-resolve"]')).toBeNull();
+  });
+
+  it('is resolved once, though pressed twice before the answer', async () => {
+    let answer: () => void = none;
+    let times = 0;
+    const resolving: ReviewActions = {
+      ...actions,
+      resolve: () => {
+        times += 1;
+        return new Promise((resolve) => (answer = () => resolve(null)));
+      },
+    };
+    show({ actions: resolving });
+    act(() => findingRow('F2').click());
+    await press('review-resolve-start');
+    await press('review-resolve');
+    await press('review-resolve');
+    expect(times).toBe(1);
+    await act(async () => answer());
     expect(host.querySelector('[data-testid="review-resolve"]')).toBeNull();
   });
 });

@@ -43,21 +43,27 @@ impl WasmCore {
         ))
     }
 
-    /// Changes what the finding `id` says. `ReviewResult` as JSON.
+    /// Changes what the finding `id` says, which said `shown`, a
+    /// `FindingShown` as JSON. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = editFinding)]
     pub fn edit_finding(
         &mut self,
         id: &str,
+        shown: &str,
         guidelines: Vec<String>,
         problem: &str,
         repair: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .edit_finding(id, &guidelines, problem, repair.as_deref(), at),
-        )
+        let shown = shown_of(shown)?;
+        json(&self.core.edit_finding(
+            id,
+            Some(&shown),
+            &guidelines,
+            problem,
+            repair.as_deref(),
+            at,
+        ))
     }
 
     /// Resolves the finding `id`, which said `shown`, a `FindingShown` as

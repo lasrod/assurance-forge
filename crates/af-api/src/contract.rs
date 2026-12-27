@@ -112,9 +112,9 @@ pub use review::{
     Doubt, FiledAgainst, FiledText, FindingChange, FindingShown, FindingState, FindingStatus,
     GuidelineCoverage, KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage,
     PacketPackageShown, PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult,
-    PassCoverage, RecordResult, RequestKind, Review, ReviewAssessment, ReviewFinding, ReviewMark,
-    ReviewPacket, ReviewRequestKept, ReviewRequestNode, ReviewRequestStatus, ReviewResult,
-    StillApplies, Unmarked,
+    PassCoverage, RecordResult, RequestKind, ResolvedShown, Review, ReviewAssessment,
+    ReviewFinding, ReviewMark, ReviewPacket, ReviewRequestKept, ReviewRequestNode,
+    ReviewRequestStatus, ReviewResult, StillApplies, Unmarked,
 };
 
 #[cfg(feature = "typescript")]
@@ -340,6 +340,7 @@ pub fn typescript() -> String {
         FiledText::decl(&cfg),
         FindingStatus::decl(&cfg),
         FindingShown::decl(&cfg),
+        ResolvedShown::decl(&cfg),
         StillApplies::decl(&cfg),
         NoLongerApplies::decl(&cfg),
         Amendment::decl(&cfg),

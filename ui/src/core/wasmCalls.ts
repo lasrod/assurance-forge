@@ -356,8 +356,8 @@ export function createWasmCalls(
     rebaseNext: async () => checked(() => parse<Rebasing>(core.rebaseNext())),
     fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
       answered<ReviewResult>(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)),
-    editFinding: async (id, guidelines, problem, repair, at) =>
-      answered<ReviewResult>(core.editFinding(id, guidelines, problem, repair ?? undefined, at)),
+    editFinding: async (id, shown, guidelines, problem, repair, at) =>
+      answered<ReviewResult>(core.editFinding(id, JSON.stringify(shown), guidelines, problem, repair ?? undefined, at)),
     resolveFinding: async (id, shown, by, note, at) => answered<ReviewResult>(core.resolveFinding(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at)),
     reopenFinding: async (id) => answered<ReviewResult>(core.reopenFinding(id)),
     confirmFinding: async (id) => answered<ReviewResult>(core.confirmFinding(id)),

@@ -887,7 +887,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
         })
         .unwrap_or_else(|| panic!("F2"));
     assert!(matches!(
-        core.edit_finding("F2", &cited, "Second, reworded.", None, AT),
+        core.edit_finding("F2", None, &cited, "Second, reworded.", None, AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2"]);
@@ -1333,7 +1333,14 @@ fn a_description_keeps_the_finding_filed_when_it_was_drawn_as_a_node() {
         arguments.last().map(String::as_str),
         Some("justification_review")
     );
-    let edited = core.edit_finding(&id, &["AR.9".to_owned()], "Of another line.", None, AT);
+    let edited = core.edit_finding(
+        &id,
+        None,
+        &["AR.9".to_owned()],
+        "Of another line.",
+        None,
+        AT,
+    );
     assert!(
         matches!(edited, af_api::contract::ReviewResult::Done { .. }),
         "{edited:?}"

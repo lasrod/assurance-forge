@@ -266,7 +266,9 @@ async function edits(core: Core): Promise<void> {
 async function shownOf(core: Core, id: string): Promise<FindingShown> {
   const finding = (await core.review())?.findings.find((each) => each.id === id);
   if (!finding) throw new Error(`no ${id}`);
-  return { node: finding.node.id, guidelines: finding.guidelines, problem: finding.problem, repair: finding.repair, doubt: finding.doubt ?? null };
+  const { node, guidelines, problem, repair, doubt, status } = finding;
+  const resolved = status.status === 'resolved' ? { by: status.by, note: status.note, outcome: status.outcome ?? null } : null;
+  return { node: node.id, guidelines, problem, repair, doubt: doubt ?? null, resolved };
 }
 
 /** A review of a sample: findings, marks, requests, challenges and proposals, to an accept and its undo. */
@@ -276,11 +278,14 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.fileFinding('G3', ['CL.1'], 'Two claims.', 'Split it.', 'Ana', AT);
   await core.fileFinding('G3', ['No.1'], 'Of a guideline there is not.', null, null, AT);
   await core.fileFinding('G4', ['CL.5'], 'Unbounded.', null, null, AT + 1);
-  await core.editFinding('F1', ['CL.2'], 'Two claims in one.', null, AT + 2);
+  await core.editFinding('F1', await shownOf(core, 'F1'), ['CL.2'], 'Two claims in one.', null, AT + 2);
   const shown = await shownOf(core, 'F1');
   // Of what it does not say: refused (#1800).
   await core.resolveFinding('F1', { ...shown, problem: 'Two claims.' }, 'Bo', 'Split.', AT + 3);
   await core.resolveFinding('F1', shown, 'Bo', 'Split.', AT + 3);
+  // Resolved since it was shown: refused, and again as it is now.
+  await core.resolveFinding('F1', shown, 'Bo', 'Split again.', AT + 3);
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split again.', AT + 3);
   await core.reopenFinding('F1');
   await core.confirmFinding('F1');
   await core.removeFinding('F2');

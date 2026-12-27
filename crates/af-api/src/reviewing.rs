@@ -754,10 +754,12 @@ impl Core {
     }
 
     /// Changes what the finding `id` says (FI3). A challenge keeps its
-    /// kind of doubt.
+    /// kind of doubt. `shown` is what it said when the edit began, none when
+    /// it was not shown (#1800).
     pub fn edit_finding(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         guidelines: &[String],
         problem: &str,
         repair: Option<&str>,
@@ -775,6 +777,7 @@ impl Core {
             doubt,
         };
         self.reviewed(|review, case| {
+            as_shown(review, id, shown)?;
             review
                 .edit(case, id, content, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -889,16 +892,18 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN, Vec::new());
         };
+        // First: a finding changed is said also where the case has moved on.
+        if let Err(refusal) = as_shown(&open.review, id, shown) {
+            return refused(refusal.code, refusal.arguments);
+        }
         if revision != self.revision {
             return refused(OUT_OF_DATE, Vec::new());
         }
-        let checked = as_shown(&open.review, id, shown).and_then(|()| {
-            if refuted {
-                open.review.refutable(&open.view, id, note)
-            } else {
-                open.review.recordable(&open.view, id)
-            }
-        });
+        let checked = if refuted {
+            open.review.refutable(&open.view, id, note)
+        } else {
+            open.review.recordable(&open.view, id)
+        };
         let (node, problem) = match checked {
             Ok(finding) => (finding.node.clone(), finding.problem.clone()),
             Err(refusal) => return refused(refusal.code, refusal.arguments),
@@ -1313,11 +1318,34 @@ fn as_shown(
     let Some(shown) = shown else {
         return Ok(());
     };
-    let content = af_review::Content {
-        guidelines: shown.guidelines.clone(),
-        problem: shown.problem.clone(),
-        repair: shown.repair.clone(),
-        doubt: shown.doubt.map(Into::into),
+    let Some(finding) = review.finding(id) else {
+        return Ok(());
     };
-    review.as_shown(id, &shown.node, &content)
+    let resolved = match &finding.status {
+        af_review::Status::Open => None,
+        af_review::Status::Resolved {
+            by, note, outcome, ..
+        } => Some(contract::ResolvedShown {
+            by: by.clone(),
+            note: note.clone(),
+            outcome: outcome.as_ref().map(crate::convert::challenge_outcome),
+        }),
+        // Refused as withdrawn, by what is asked of it.
+        af_review::Status::Withdrawn { .. } => return Ok(()),
+    };
+    let now = contract::FindingShown {
+        node: finding.node.clone(),
+        guidelines: finding.guidelines.clone(),
+        problem: finding.problem.clone(),
+        repair: finding.repair.clone(),
+        doubt: finding.doubt.map(Into::into),
+        resolved,
+    };
+    if now == *shown {
+        return Ok(());
+    }
+    Err(af_review::Refusal {
+        code: af_review::FINDING_CHANGED,
+        arguments: vec![id.to_owned()],
+    })
 }

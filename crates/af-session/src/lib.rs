@@ -116,6 +116,10 @@ pub struct Session {
     /// The ids no command of this session may generate
     /// ([`Session::reserve_ids`]): every document it holds reserves them.
     reserved: BTreeSet<String>,
+    /// What the commands undo no longer reaches created, each id with the
+    /// revision of the last of them and whether it restored a recovery copy
+    /// (#1817).
+    aged: std::collections::BTreeMap<String, (u32, bool)>,
 }
 
 impl Session {
@@ -133,6 +137,7 @@ impl Session {
             saved: Some(revision),
             limit: Some(HISTORY),
             reserved: BTreeSet::new(),
+            aged: std::collections::BTreeMap::new(),
         }
     }
 
@@ -401,6 +406,13 @@ impl Session {
             // The state before the oldest step left is the one it made.
             let dropped = self.undo.remove(0);
             self.base = dropped.record.revision;
+            let made = (
+                dropped.record.revision,
+                matches!(dropped.record.command, Command::Restore),
+            );
+            for id in dropped.record.created {
+                self.aged.insert(id, made);
+            }
         }
         self.redo.clear();
         record
@@ -457,6 +469,17 @@ impl Session {
             .rev()
             .map(|step| &step.record)
             .find(|record| record.created.iter().any(|created| created == id))
+    }
+
+    /// The revision of the latest command that created an element `id` in
+    /// this opening, whether undo still reaches it or not, and whether it
+    /// restored a recovery copy: what made the element of that id the
+    /// document holds, when it holds one (#1817). `None` when the file
+    /// opened held it.
+    pub fn maker(&self, id: &str) -> Option<(u32, bool)> {
+        self.made_by(id)
+            .map(|record| (record.revision, matches!(record.command, Command::Restore)))
+            .or_else(|| self.aged.get(id).copied())
     }
 
     /// Whether the last command made the element `id`: the state it was made

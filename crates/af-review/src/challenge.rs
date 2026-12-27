@@ -146,13 +146,12 @@ impl Outcome {
     }
 }
 
-/// What made an element of the case as it is, as the session's history
-/// holds it ([`Review::retake`], #1092).
+/// What made an element of the case as it is, as the session knows it
+/// ([`Review::retake`], #1092).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// The state before the oldest change in the history: the file as read,
-    /// or what a change no longer in the history made.
-    Base,
+    /// No change of this opening: the file as read held it.
+    File,
     /// The change that made `revision`; `restored` for the restore of a
     /// recovery copy, which brings its own review.
     Made { revision: u32, restored: bool },
@@ -674,21 +673,17 @@ impl Review {
     /// A counter goal is named by its SACM id, and one undone leaves its id
     /// free: libSACM gives it to the next node of its kind, and a case read
     /// again any id removed. `origin` says what made each element of
-    /// `view`, as the session's history holds it; `base` is the revision of
-    /// the state before the oldest change in it. A node is its finding's
-    /// counter goal when the change that recorded it made the node, or the
-    /// node is older than the history and the recording is not later than
-    /// it. A challenge taken is open, as it was shown once its counter goal
+    /// `view` in this opening, undo reaching it still or not (#1817). A node
+    /// is its finding's counter goal when the change that recorded it made
+    /// the node, or the file held it and the finding was not recorded in
+    /// this opening. A challenge taken is open, as it was shown once its counter goal
     /// was gone; a refutation taken stays refuted, recorded in the case no
     /// longer. Not while a proposal is open, whose case is not the one
     /// shown.
     ///
-    /// One found to be another stays so once the history lets go of the
-    /// change that made it, while it is in `view` (#1817).
-    ///
     /// Which of the counter goals recorded stand in `view` is kept too, for
     /// [`Review::recordable`] (#1753).
-    pub fn retake(&mut self, view: &View, base: u32, origin: impl Fn(&str) -> Origin) -> bool {
+    pub fn retake(&mut self, view: &View, origin: impl Fn(&str) -> Origin) -> bool {
         if self.open.is_some() {
             return false;
         }
@@ -701,11 +696,7 @@ impl Review {
                 .get(&(finding.to_owned(), counter_goal.to_owned()))
                 .map(|(revision, _)| revision);
             match origin(counter_goal) {
-                Origin::Base => {
-                    let pair = (finding.to_owned(), counter_goal.to_owned());
-                    recorded.is_some_and(|revision| *revision > base)
-                        || self.impostors.contains(&pair)
-                }
+                Origin::File => recorded.is_some(),
                 Origin::Made { revision, restored } => {
                     recorded.map_or(!restored, |recorded| *recorded != revision)
                 }
@@ -746,28 +737,7 @@ impl Review {
                 take.push(index);
             }
         }
-        let statuses = (self.findings.iter())
-            .map(|finding| (&finding.id, &finding.status))
-            .chain(self.taken.iter().map(|(id, (status, _))| (id, status)));
-        let impostors = statuses
-            .filter_map(|(id, status)| match status {
-                Status::Resolved {
-                    outcome: Some(outcome),
-                    ..
-                } => Some((id, outcome)),
-                _ => None,
-            })
-            .flat_map(|(id, outcome)| {
-                outcome
-                    .counter_goals()
-                    .map(|counter_goal| (id.clone(), counter_goal.to_owned()))
-            })
-            // Whatever the finding says now, as for `standing`.
-            .chain(self.recordings.keys().cloned())
-            .filter(|(id, counter_goal)| impostor(id, counter_goal))
-            .collect();
         self.standing = standing;
-        self.impostors = impostors;
         let changed = take.len() + give_back.iter().filter(|(_, still)| *still).count() > 0;
         for (index, still) in give_back {
             let finding = &mut self.findings[index];

@@ -348,7 +348,15 @@ fn cr3_cr6_cr7_a_challenge_request_its_marks_and_its_endings() {
     ));
     // An edit keeps its kind of doubt.
     assert!(
-        done(core.edit_finding(&id, &su1(), "Wear is not argued at all.", None, AT + 5.0)).is_ok()
+        done(core.edit_finding(
+            &id,
+            None,
+            &su1(),
+            "Wear is not argued at all.",
+            None,
+            AT + 5.0
+        ))
+        .is_ok()
     );
     assert_eq!(finding(&core, &id).doubt, Some(Doubt::Rebutting));
     // Evidence has SU.1: marked, and the mark removed.
@@ -1483,8 +1491,56 @@ fn issue_1817_a_goal_with_the_counter_goals_id_never_becomes_it_as_the_history_l
         applied(&core.set_text("G1", TextField::Statement, &format!("Edit {number}.")));
         assert_eq!(finding(&core, &id).status, FindingStatus::Open, "{number}");
     }
+    // Nor once a report saved before is opened: that Goal is still the user's.
+    let opened = core.open_review(json.as_bytes(), AT);
+    assert!(
+        !matches!(opened, ReviewOpened::Refused { .. }),
+        "{opened:?}"
+    );
+    assert_eq!(finding(&core, &id).status, FindingStatus::Open);
     // Once it is gone the record is as it was: its counter goal is gone.
     applied(&core.remove(&counter_goal, core.revision()));
     assert_eq!(recorded_as(&core, &id), Some(counter_goal));
     assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+    // And no longer once Undo brings that Goal back.
+    applied(&core.undo());
+    assert_eq!(finding(&core, &id).status, FindingStatus::Open);
+}
+
+/// #1817: the counter goal itself stays it, also once the history lets go of
+/// the recording and the report saved then is opened.
+#[test]
+fn issue_1817_a_counter_goal_is_still_it_as_the_history_lets_go_of_the_recording() {
+    let mut core = opened();
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    for number in 0..=af_session::HISTORY {
+        applied(&core.set_text("G1", TextField::Statement, &format!("Edit {number}.")));
+    }
+    let ReviewWrite::Written { json, .. } = core.write_review("prechecks.sacm.xmi", AT) else {
+        panic!("setup: not written");
+    };
+    for _ in 0..2 {
+        assert_eq!(recorded_as(&core, &id), Some(counter_goal.clone()));
+        assert_eq!(finding(&core, &id).recorded_gone, None);
+        let _ = core.open_review(json.as_bytes(), AT);
+    }
+}
+
+/// #1817: nor does a goal the file held, whose id the counter goal had while
+/// that goal was removed.
+#[test]
+fn issue_1817_a_goal_of_the_file_never_becomes_it_as_the_history_lets_go() {
+    let mut first = opened();
+    let own = made(&first.add(Some("G3"), ElementKind::Goal, first.revision()));
+    let mut core = saved_and_opened(&mut first);
+    applied(&core.remove(&own, core.revision()));
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    assert_eq!(counter_goal, own, "setup");
+    applied(&core.undo());
+    applied(&core.undo());
+    for number in 0..=af_session::HISTORY {
+        assert_eq!(finding(&core, &id).status, FindingStatus::Open, "{number}");
+        applied(&core.set_text("G1", TextField::Statement, &format!("Edit {number}.")));
+    }
+    assert_eq!(finding(&core, &id).status, FindingStatus::Open);
 }

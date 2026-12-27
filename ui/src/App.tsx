@@ -425,7 +425,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -3666,6 +3666,7 @@ export function App({
                       freshness={reviewFreshness}
                       proposalsChecking={proposalsFreshness === 'checking'}
                       caseRevision={diagram?.revision ?? null}
+                      reviews={reviews}
                       described={proposingShown ? { id: proposingShown.id, identifiers: proposingShown.described } : null}
                       request={
                         reviewAsk && reviewProgress ? (

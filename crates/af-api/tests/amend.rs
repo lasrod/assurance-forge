@@ -230,7 +230,7 @@ fn once_the_person_acted_on_a_finding_it_is_not_amended() {
     let id = file(&mut core, "s1", "Vague.").finding.unwrap_or_default();
     let shown = finding(&core, &id);
     assert!(matches!(
-        core.edit_finding(&id, &shown.guidelines, "Reworded by Bo.", None, AT),
+        core.edit_finding(&id, None, &shown.guidelines, "Reworded by Bo.", None, AT),
         ReviewResult::Done { .. }
     ));
     assert_eq!(
@@ -395,6 +395,16 @@ fn as_shown(finding: &af_api::contract::ReviewFinding) -> af_api::contract::Find
         problem: finding.problem.clone(),
         repair: finding.repair.clone(),
         doubt: finding.doubt,
+        resolved: match &finding.status {
+            FindingStatus::Resolved {
+                by, note, outcome, ..
+            } => Some(af_api::contract::ResolvedShown {
+                by: by.clone(),
+                note: note.clone(),
+                outcome: *outcome,
+            }),
+            _ => None,
+        },
     }
 }
 
@@ -448,6 +458,7 @@ fn issue_1800_a_challenge_changed_while_its_form_was_open_is_not_ended() {
     let first = as_shown(&finding(&core, &id));
     let edited = core.edit_finding(
         &id,
+        None,
         &["CL.5".to_owned()],
         "It may not hold in snow.",
         None,
@@ -492,6 +503,104 @@ fn issue_1800_a_challenge_changed_while_its_form_was_open_is_not_ended() {
     let recorded = core.record_challenge(&id, Some(&now), None, None, AT, revision);
     assert!(
         matches!(recorded, RecordResult::Recorded { .. }),
+        "{recorded:?}"
+    );
+}
+
+/// #1800: an edit begun on what the finding said before does not write over
+/// its agent's amendment.
+#[test]
+fn issue_1800_a_finding_amended_while_it_was_edited_keeps_the_amendment() {
+    let mut core = opened();
+    let id = file(&mut core, "s1", "Vague.").finding.unwrap_or_default();
+    let before = finding(&core, &id);
+    ask(&mut core, "s1", amend(&id, "Cites a file there is not."))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let edit = |core: &mut Core, shown: &af_api::contract::FindingShown| {
+        core.edit_finding(
+            &id,
+            Some(shown),
+            &before.guidelines,
+            "Vague.",
+            Some("Cite the file."),
+            AT,
+        )
+    };
+    let refused = edit(&mut core, &as_shown(&before));
+    assert!(
+        matches!(&refused, ReviewResult::Refused { code, .. } if code == "AF-REVIEW-076"),
+        "{refused:?}"
+    );
+    let now = finding(&core, &id);
+    assert_eq!(now.problem, "Cites a file there is not.");
+    assert!(matches!(
+        edit(&mut core, &as_shown(&now)),
+        ReviewResult::Done { .. }
+    ));
+}
+
+/// #1800: resolved by somebody else since, it is another's decision, which is
+/// written over only once it was shown.
+#[test]
+fn issue_1800_a_finding_resolved_while_its_form_was_open_is_a_changed_one() {
+    let mut core = opened();
+    let id = file(&mut core, "s1", "Vague.").finding.unwrap_or_default();
+    let before = as_shown(&finding(&core, &id));
+    assert!(matches!(
+        core.resolve_finding(&id, Some(&before), Some("Ann"), Some("Reworded."), AT),
+        ReviewResult::Done { .. }
+    ));
+    let mine = core.resolve_finding(&id, Some(&before), Some("Bo"), Some("Not so."), AT);
+    assert!(
+        matches!(&mine, ReviewResult::Refused { code, .. } if code == "AF-REVIEW-076"),
+        "{mine:?}"
+    );
+    let now = finding(&core, &id);
+    assert!(
+        matches!(&now.status, FindingStatus::Resolved { by: Some(by), .. } if by == "Ann"),
+        "{:?}",
+        now.status
+    );
+    // Asked of it as it is, on purpose.
+    assert!(matches!(
+        core.resolve_finding(&id, Some(&as_shown(&now)), Some("Bo"), Some("Not so."), AT),
+        ReviewResult::Done { .. }
+    ));
+    assert!(matches!(
+        finding(&core, &id).status,
+        FindingStatus::Resolved { by: Some(by), .. } if by == "Bo"
+    ));
+}
+
+/// #1800: a challenge changed is said so also where the case has changed as
+/// well: told of the case alone, the person would send it again unread.
+#[test]
+fn issue_1800_a_challenge_changed_is_said_before_the_case_is() {
+    use af_api::contract::{Doubt, RecordResult};
+    let mut core = opened();
+    let filed = core.file_challenge(
+        "G4",
+        &["CL.5".to_owned()],
+        "It may not hold in rain.",
+        None,
+        Doubt::Rebutting,
+        None,
+        AT,
+    );
+    let ReviewResult::Done {
+        finding: Some(id), ..
+    } = filed
+    else {
+        panic!("{filed:?}");
+    };
+    let shown = af_api::contract::FindingShown {
+        problem: "It may not hold in snow.".to_owned(),
+        ..as_shown(&finding(&core, &id))
+    };
+    let old = core.revision() - 1;
+    let recorded = core.record_challenge(&id, Some(&shown), None, None, AT, old);
+    assert!(
+        matches!(&recorded, RecordResult::Refused { code, .. } if code == "AF-REVIEW-076"),
         "{recorded:?}"
     );
 }

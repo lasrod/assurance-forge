@@ -199,8 +199,8 @@ impl From<af_review::Doubt> for Doubt {
     }
 }
 
-/// What a finding said as it was shown to the person who now resolves it or
-/// records it in the case: refused with `AF-REVIEW-076` when it says
+/// What a finding said as it was shown to the person who now edits it,
+/// resolves it or records it in the case: refused with `AF-REVIEW-076` when it says
 /// something else since, as its agent amended it, or is another review's
 /// (#1800).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -213,10 +213,23 @@ pub struct FindingShown {
     pub problem: String,
     pub repair: Option<String>,
     pub doubt: Option<Doubt>,
+    /// How it was resolved, null while it was open: resolved by another
+    /// since, it is another's decision that would be written over.
+    pub resolved: Option<ResolvedShown>,
+}
+
+/// How a finding was resolved, as it was shown.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedShown {
+    pub by: Option<String>,
+    pub note: Option<String>,
+    pub outcome: Option<ChallengeOutcome>,
 }
 
 /// How a challenge ended (CR7 of the challenge round).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ChallengeOutcome {

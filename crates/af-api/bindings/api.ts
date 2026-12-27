@@ -3536,7 +3536,14 @@ export type FindingShown = {
 /**
  * The node's SACM id.
  */
-node: string, guidelines: Array<string>, problem: string, repair: string | null, doubt: Doubt | null, };
+node: string, guidelines: Array<string>, problem: string, repair: string | null, doubt: Doubt | null, 
+/**
+ * How it was resolved, null while it was open: resolved by another
+ * since, it is another's decision that would be written over.
+ */
+resolved: ResolvedShown | null, };
+
+export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
 
 export type StillApplies = { 
 /**

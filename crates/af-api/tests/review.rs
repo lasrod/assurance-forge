@@ -128,6 +128,7 @@ fn a_finding_is_filed_and_changed_through_the_core() {
     assert_eq!(
         done(core.edit_finding(
             "F1",
+            None,
             &[claim_guideline()],
             "Vaguer.",
             Some("Say how."),
@@ -400,7 +401,7 @@ fn two_guidelines_are_refused_through_the_core() {
     );
     done(file(&mut core, "G3"));
     assert_eq!(
-        code(core.edit_finding("F1", &two, "Vague.", None, AT + 1.0)),
+        code(core.edit_finding("F1", None, &two, "Vague.", None, AT + 1.0)),
         "AF-REVIEW-060"
     );
     let review = core.review().unwrap_or_else(|| panic!("open"));

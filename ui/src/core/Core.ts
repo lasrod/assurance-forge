@@ -568,12 +568,12 @@ export interface Core {
    * (FI3); `at` is the time, milliseconds since 1970 (the core has no clock).
    */
   fileFinding(node: string, guidelines: string[], problem: string, repair: string | null, reviewer: string | null, at: number): Promise<ReviewResult>;
-  /** Changes what the finding `id` says (FI3). */
-  editFinding(id: string, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
+  /** Changes what the finding `id` says (FI3), which said `shown` as the edit began: AF-REVIEW-076 when it says something else now (#1800). */
+  editFinding(id: string, shown: FindingShown, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
   /**
    * Resolves the finding `id`, by `by`, with an optional note. `shown` is what
-   * it said to them: AF-REVIEW-076 when it says something else now (#1800),
-   * for a challenge ended too.
+   * it said to them, and how it was resolved: AF-REVIEW-076 when that is
+   * another now (#1800), for a challenge ended too.
    */
   resolveFinding(id: string, shown: FindingShown, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Opens the finding `id` again. */

@@ -40,15 +40,21 @@ pub(crate) fn file_finding(
 #[tauri::command]
 pub(crate) fn edit_finding(
     id: String,
+    shown: af_api::contract::FindingShown,
     guidelines: Vec<String>,
     problem: String,
     repair: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?
-        .core
-        .edit_finding(&id, &guidelines, &problem, repair.as_deref(), at))
+    Ok(lock(&state)?.core.edit_finding(
+        &id,
+        Some(&shown),
+        &guidelines,
+        &problem,
+        repair.as_deref(),
+        at,
+    ))
 }
 
 #[tauri::command]

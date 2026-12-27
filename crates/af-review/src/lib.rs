@@ -569,11 +569,6 @@ pub struct Review {
     /// Undo or Redo brought back stands there still (#1753). Not kept.
     #[serde(skip)]
     standing: Vec<(String, String)>,
-    /// Each finding and counter goal it names whose id another node of the
-    /// case has, as [`Review::retake`] last found it: known still once the
-    /// history lets go of what made that node (#1817). Not kept.
-    #[serde(skip)]
-    impostors: std::collections::BTreeSet<(String, String)>,
     /// The findings resolved by accepting a proposal, each with that
     /// proposal's id, until anything else resolves them: which of them
     /// [`Review::reopen_proposal`] opens again (#1800). Not kept, as an
@@ -843,7 +838,6 @@ impl Review {
         self.last = kept.last.max(highest).max(self.last).min(ID_MAX);
         self.findings = kept.findings;
         self.taken.clear();
-        self.impostors.clear();
         self.resolved_with.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
@@ -1060,25 +1054,6 @@ impl Review {
         Ok(self.resolve_at(index, by, note, None, at))
     }
 
-    /// Refused with [`FINDING_CHANGED`] when the finding `id` is not on
-    /// `node` or does not say `content`, as it was shown to the person now
-    /// deciding on it (#1800). One there is not, or withdrawn,
-    /// is left to what is asked of it, which says so.
-    pub fn as_shown(&self, id: &str, node: &str, content: &Content) -> Result<(), Refusal> {
-        let Some(finding) = self.finding(id) else {
-            return Ok(());
-        };
-        let same = finding.node == node
-            && finding.guidelines == content.guidelines
-            && finding.problem == content.problem
-            && finding.repair == content.repair
-            && finding.doubt == content.doubt;
-        if same || matches!(finding.status, Status::Withdrawn { .. }) {
-            return Ok(());
-        }
-        Err(Refusal::new(FINDING_CHANGED, vec![id.to_owned()]))
-    }
-
     /// Resolves the finding at `index` with `outcome`, as
     /// [`Review::resolve`] says.
     fn resolve_at(
@@ -1091,10 +1066,12 @@ impl Review {
     ) -> &Finding {
         let (by, note) = (text(by), text(note));
         let finding = &mut self.findings[index];
-        self.resolved_with.remove(&finding.id);
+        // An accept's is the person's own from now, given now (#1800).
+        let accepted = self.resolved_with.remove(&finding.id).is_some();
         // Resolved already, by the same, with the same note and outcome: no
         // change.
-        if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, outcome: was, .. } if *was_by == by && *was_note == note && *was == outcome)
+        if accepted
+            || !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, outcome: was, .. } if *was_by == by && *was_note == note && *was == outcome)
         {
             finding.status = Status::Resolved {
                 at,
