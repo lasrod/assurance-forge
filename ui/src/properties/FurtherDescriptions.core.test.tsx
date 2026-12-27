@@ -37,13 +37,14 @@ let refuses: boolean;
 
 type Made = (revision: number) => void;
 
-/** What a command makes of the case: the descriptions after it, or null for no change. */
-function send(change: () => Promise<Held[] | null>, onMade?: Made): Promise<TextOutcome> {
+/** What a command makes of the case: the descriptions after it, null for no change, or a refusal. */
+function send(change: () => Promise<Held[] | null | 'refused'>, onMade?: Made): Promise<TextOutcome> {
   return new Promise((resolve) =>
     commands.push(async () => {
-      const refused = refuses;
+      const made = refuses ? 'refused' : await change();
       refuses = false;
-      const next = refused ? null : await change();
+      const refused = made === 'refused';
+      const next = made === 'refused' ? null : made;
       if (next !== null) {
         past.push(held);
         held = next;
@@ -65,6 +66,7 @@ const edits: FurtherDescriptionEdits = {
     send(async () => {
       const key = await of;
       if (key === null) return text.trim() === '' ? null : add(text, language, made);
+      if (!held.some((each) => each.key === key)) return 'refused';
       if ((held.find((each) => each.key === key)?.texts[language] ?? '') === text) return null;
       return held
         .map((each) => {
@@ -77,7 +79,8 @@ const edits: FurtherDescriptionEdits = {
   remove: (_id, _about, of) =>
     send(async () => {
       const key = await of;
-      return key === null ? null : held.filter((each) => each.key !== key);
+      if (key === null) return null;
+      return held.some((each) => each.key === key) ? held.filter((each) => each.key !== key) : 'refused';
     }),
 };
 
@@ -271,19 +274,28 @@ describe('a text undone before its answer is given (#1812)', () => {
     expect(texts()).toEqual([{ en: 'Old' }, { en: 'Second' }]);
   });
 
-  it('emptied in a new description, and the emptying undone, does not go again on Escape', async () => {
-    await press(testid('element-description-add')!);
-    await apply(field('element-description-3'), 'Second');
-    await make();
-    await answer();
-    await apply(field('element-description-3'), '');
-    await make();
-    await undo();
-    await answer();
-    await type(field('element-description-3'), 'x');
-    await key(field('element-description-3'), 'Escape');
-    expect(field('element-description-3').value).toBe('Second');
-  });
+  for (const how of ['undone', 'refused'] as const) {
+    it(`emptied in a new description, and the emptying ${how}, is that description again, in its field`, async () => {
+      await press(testid('element-description-add')!);
+      const at = field('element-description-3');
+      await apply(at, 'Second');
+      await make();
+      await answer();
+      await apply(at, '');
+      if (how === 'refused') refuses = true;
+      await make();
+      if (how === 'undone') await undo();
+      await answer();
+      await draw();
+      expect(testid('element-description-new')).toBeNull();
+      expect(field('element-description-3')).toBe(at);
+      expect(document.activeElement).toBe(at);
+      if (how === 'undone') expect(at.value).toBe('Second');
+      await apply(at, 'Third');
+      await settle();
+      expect(texts()).toEqual([{ en: 'Old' }, { en: 'Third' }]);
+    });
+  }
 
   it('in a new description, whose add is undone, is an add again', async () => {
     await press(testid('element-description-add')!);
@@ -295,5 +307,68 @@ describe('a text undone before its answer is given (#1812)', () => {
     await apply(field('element-description-3'), 'Second again');
     await settle();
     expect(texts()).toEqual([{ en: 'Old' }, { en: 'Second again' }]);
+  });
+});
+
+describe('a description there is, emptied and typed in again before it is drawn so (#1812)', () => {
+  const show = async (texts: Record<string, string>) => {
+    held = [{ key: 'D2', texts }];
+    named = 2;
+    await draw();
+    return field('element-description-2');
+  };
+
+  it('is one with the last text', async () => {
+    const at = await show({ en: 'Old' });
+    await apply(at, '');
+    await apply(at, 'Replacement');
+    await settle();
+    expect(texts()).toEqual([{ en: 'Replacement' }]);
+  });
+
+  it('typed in twice, is one with the last', async () => {
+    const at = await show({ en: 'Old' });
+    await apply(at, '');
+    await apply(at, 'Replacement');
+    await apply(at, 'Another');
+    await settle();
+    expect(texts()).toEqual([{ en: 'Another' }]);
+  });
+
+  it('with a text in the other language, is the same one', async () => {
+    const at = await show({ en: 'Old', ja: '古い' });
+    await apply(at, '');
+    await apply(at, 'Replacement');
+    await settle();
+    expect(held).toEqual([{ key: 'D2', texts: { en: 'Replacement', ja: '古い' } }]);
+  });
+
+  it('both its languages emptied, is one new', async () => {
+    const at = await show({ en: 'Old', ja: '古い' });
+    await apply(at, '');
+    await apply(field('element-description-2-second'), '');
+    await apply(at, 'Replacement');
+    await settle();
+    expect(texts()).toEqual([{ en: 'Replacement' }]);
+  });
+
+  it('its emptying refused, is the same one', async () => {
+    const at = await show({ en: 'Old' });
+    await apply(at, '');
+    await apply(at, 'Replacement');
+    refuses = true;
+    await settle();
+    expect(held).toEqual([{ key: 'D2', texts: { en: 'Replacement' } }]);
+  });
+
+  it('its emptying undone, is the same one', async () => {
+    const at = await show({ en: 'Old' });
+    await apply(at, '');
+    await make();
+    await undo();
+    await answer();
+    await apply(at, 'Replacement');
+    await settle();
+    expect(held).toEqual([{ key: 'D2', texts: { en: 'Replacement' } }]);
   });
 });

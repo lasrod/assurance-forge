@@ -523,7 +523,7 @@ export interface EvidenceShown {
    * what the core made of it. `shared`, when other evidence cites the
    * Resource too: every evidence whose location it is, said with the change (EV8).
    */
-  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string) => Promise<TextOutcome>;
+  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   /**
    * Sets the name, the version or the date of the Artifact `artifact`, or of
    * a new one (W53), as `onLocation` the location: a name in `language`
@@ -815,9 +815,9 @@ export function EvidenceSection({
   const makingResource = made.current;
   if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.before);
   const key = (field: LocationField) => fieldKey(field.resource, makingResource?.made ?? null);
-  const commit = (field: LocationField) => (text: string, language: string) => {
+  const commit = (field: LocationField) => (text: string, language: string, onMade?: (revision: number) => void) => {
     if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
-    return onLocation(row.id, field.resource, text, shared(field.sharedWith), language);
+    return onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
   };
   // Stop citing (W104, #1380): the elements cited, in the order drawn, and
   // where the focus goes once the one stopped is gone from them: the next

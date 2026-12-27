@@ -43,7 +43,7 @@ import { besideEdit } from '../shell/statusUndo';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from '../shell/fileCaps';
 import { leaveField } from '../shared/leaveField';
 import type { Language } from '../i18n/messages';
-import type { TextOutcome } from '../properties/textDraft';
+import { heardBy, type TextOutcome } from '../properties/textDraft';
 import { languageAsks } from './languageAsks';
 import type { Edits, EditKind } from './edits';
 import { useKnownCause } from '../shell/useSiteUpdate';
@@ -1014,6 +1014,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refusedAtField: () => string | null = () => null,
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
+      const unanswered = heardBy();
       if (!on || shown.current === null) return 'refused';
       // Not refused, which would mark the field: its file is on its way out.
       if (coreAhead.current.size > 0) return 'unchanged';
@@ -1029,6 +1030,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         result = await run(on);
       } catch {
         if (request === latest.current) setState({ kind: 'relayoutFailed' });
+        unanswered?.();
         return 'refused';
       }
       // A save on accept (SG9) wrote a file: the recent files follow, as

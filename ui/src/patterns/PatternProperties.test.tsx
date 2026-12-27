@@ -87,7 +87,9 @@ const testid = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${
 describe('a pattern’s parameters (T3)', () => {
   it('a definition undone before its answer is not put back by Escape (#1812)', async () => {
     let answer: (outcome: 'applied') => void = () => {};
-    actions.define = (_term, _text, _language, onMade) => {
+    const sent: unknown[] = [];
+    actions.define = (term, text, _language, onMade) => {
+      sent.push([term, text, typeof onMade]);
       onMade?.(2);
       return new Promise((resolve) => (answer = resolve));
     };
@@ -101,6 +103,7 @@ describe('a pattern’s parameters (T3)', () => {
       });
     await type('Another.');
     await act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    expect(sent).toEqual([['term_command', 'Another.', 'function']]);
     show([DECLARED], 3);
     await act(async () => answer('applied'));
     await type('A third.');

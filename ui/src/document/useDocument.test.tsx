@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Core, History, SaveResult } from '../core/Core';
 import { StartError } from '../core/start';
+import { TextProperty } from '../properties/TextProperty';
 import { RECOVERY_DELAY, useDocument, type CaseDocument } from './useDocument';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -112,6 +113,8 @@ const core = {
   setText,
   addDescription: async () => made(),
   setCovers: async () => made(),
+  setEvidenceLocation: async () => made(),
+  setPackageDescription: async () => made(),
   undo,
   openProposal: showing('P1'),
   closeProposal: showing(null),
@@ -897,8 +900,50 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
   });
 
-  it('the field of a text the core did not answer for is told so (#1812)', async () => {
-    setText.mockRejectedValueOnce(new Error('core-poisoned'));
+  it.each([false, true])('any field keeps a text the core did not answer for, and sends it again as it is left (#1784), prose %s', async (multiline) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const page = createRoot(host);
+    const field = () => host.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+    await act(async () => page.render(<TextProperty label="Statement" value="Old" multiline={multiline} hint="" onCommit={(text, _takes, onMade) => doc.setText('G1', 'statement', text, 'goal', nothing, undefined, 'en', onMade)} />));
+    setText.mockImplementationOnce(() => Promise.reject(new Error('core-poisoned')));
+    await act(async () => {
+      field().focus();
+      Object.getOwnPropertyDescriptor(multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(field(), 'New');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: multiline, bubbles: true })));
+    await settle();
+    expect(setText).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe('New');
+    expect(field().hasAttribute('aria-invalid')).toBe(false);
+    expect(doc.state.kind).toBe('relayoutFailed');
+    await act(async () => field().blur());
+    await settle();
+    expect(setText).toHaveBeenCalledTimes(2);
+    await act(async () => page.unmount());
+    host.remove();
+  });
+
+  it('a text decided before a proposal was shown is refused in the status line, its field told of nothing (#1812)', async () => {
+    let shows: () => void = nothing;
+    working = new Promise((resolve) => (shows = resolve));
+    act(() => void doc.proposal((on) => on.openProposal('P1'), undefined, nothing));
+    const heard = vi.fn(() => true);
+    act(() => void doc.setText('G1', 'name', 'new', 'goal', nothing, undefined, 'en', undefined, heard));
+    // The proposal, once drawn, says itself over it.
+    faces = new Promise(nothing);
+    await act(async () => shows());
+    await settle();
+    expect(setText).not.toHaveBeenCalled();
+    expect(heard).not.toHaveBeenCalled();
+    expect(doc.state).toMatchObject({ kind: 'editRefused', code: 'AF-EDIT-009' });
+  });
+
+  it.each([true, false])('the field of a text the core did not answer for is told so (#1812), thrown at once %s', async (atOnce) => {
+    setText.mockImplementationOnce(() => {
+      if (atOnce) throw new Error('core-poisoned');
+      return Promise.reject(new Error('core-poisoned'));
+    });
     const heard = vi.fn(() => true);
     const typed = vi.fn();
     await act(async () => void doc.setText('G1', 'name', 'new', 'goal', nothing, undefined, 'en', undefined, heard).then(typed));
@@ -907,7 +952,7 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
   });
 
-  it('a further description and a covered version hear the revision they made, before their answer (#1812)', async () => {
+  it('a further description, a covered version and a location hear the revision they made, before their answer (#1812)', async () => {
     const heard: string[] = [];
     await act(async () => {
       await doc.furtherDescription('G1', { kind: 'add', text: 'Scope', language: 'en', place: 1 }, 'goal', nothing, (at) => heard.push(`made ${at}`));
@@ -916,5 +961,7 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
       heard.push('answered');
     });
     expect(heard).toEqual(['made 2', 'answered', 'made 3', 'answered']);
+    await act(async () => void (await doc.setLocation('Sn1', 'R1', 'Evidence', 'a.pdf', nothing, undefined, 'en', (at) => heard.push(`made ${at}`))));
+    expect(heard.at(-1)).toBe('made 4');
   });
 });

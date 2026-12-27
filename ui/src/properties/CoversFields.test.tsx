@@ -53,7 +53,9 @@ describe('the fields of what a report covers (#1489)', () => {
 
   it('a version undone before its answer is not put back by Escape (#1812)', async () => {
     let answer: (answer: CoversAnswer) => void = () => {};
-    const onCovers: OnCovers = (_artifact, _key, _version, _said, onMade) => {
+    const sent: unknown[] = [];
+    const onCovers: OnCovers = (artifact, key, version, _said, onMade) => {
+      sent.push([artifact, key, version, typeof onMade]);
       onMade?.(2);
       return new Promise((resolve) => (answer = resolve));
     };
@@ -74,11 +76,36 @@ describe('the fields of what a report covers (#1489)', () => {
     const key = (name: string) => act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
     await type('2');
     await key('Enter');
+    expect(sent).toEqual([['ART', 'unit', '2', 'function']]);
     at(3);
     await act(async () => answer({ outcome: 'applied', code: null, publish: null }));
     await type('3');
     await key('Escape');
     expect(field.value).toBe('1');
+  });
+
+  it('a version typed for one report is never another’s (#1812)', async () => {
+    const sent: unknown[] = [];
+    const onCovers: OnCovers = async (artifact, _key, version) => {
+      sent.push([artifact, version]);
+      return { outcome: 'applied', code: null, publish: null };
+    };
+    const of = (artifact: string) =>
+      act(async () =>
+        root.render(<CoversFields artifact={artifact} label="Covers" report={{ text: 'Report', language: 'en' }} covers={[thing('Unit', 'unit', '1')]} revision={1} waiting={false} onCovers={onCovers} t={en} />),
+      );
+    await of('A');
+    const field = () => row('key:unit').querySelector('input')!;
+    await act(async () => {
+      field().focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), '2');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await of('B');
+    await act(async () => field().focus());
+    await act(async () => field().blur());
+    expect(sent.filter((each) => (each as string[])[0] === 'B')).toEqual([]);
+    expect(field().value).toBe('1');
   });
 
   it('shows the key of things that share a name', () => {

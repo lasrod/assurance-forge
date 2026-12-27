@@ -905,25 +905,79 @@ describe('under the language switch (#1454)', () => {
     expect(sent.at(-1)).toBe('ja:A');
   });
 
-  for (const how of ['refused', 'failed'] as const) {
-    it(`a name ${how} while it is waited for is not marked with the one before it (#1812)`, async () => {
-      let answer: () => void = () => {};
-      const sent: string[] = [];
-      const onName: OnNameIn = (text, language) => {
-        sent.push(`${language}:${text}`);
-        return new Promise((resolve, reject) => (answer = () => (how === 'refused' ? resolve('refused') : reject(new Error('gone')))));
-      };
-      named('english', 'A', 'en', onName);
-      await type(testid('name')!, 'B');
+  /** A name's sending, each text answered by the test; `made`, the revision each makes. */
+  const sentNames = () => {
+    const sent: string[] = [];
+    const answers: ((outcome: TextOutcome | 'failed') => Promise<void>)[] = [];
+    let revision = 1;
+    const onName: OnNameIn = (text, language, onMade) => {
+      sent.push(`${language}:${text}`);
+      return new Promise((resolve, reject) =>
+        answers.push((outcome) =>
+          act(async () => {
+            if (outcome === 'failed') return reject(new Error('gone'));
+            if (outcome === 'applied') onMade((revision += 1));
+            resolve(outcome);
+          }),
+        ),
+      );
+    };
+    const send = async (text: string) => {
+      await type(testid('name')!, text);
       await leave(testid('name')!);
-      await markJapanese();
-      await act(async () => answer());
-      expect(sent).toEqual(['en:B']);
-      // Chosen again, with the name before in the field, that one is.
-      await markJapanese();
-      expect(sent).toEqual(['en:B', 'ja:A']);
-    });
-  }
+    };
+    return { sent, answers, onName, send };
+  };
+
+  it('a name refused while it is waited for is not marked with the one before it (#1812)', async () => {
+    const { sent, answers, onName, send } = sentNames();
+    named('english', 'A', 'en', onName);
+    await send('B');
+    await markJapanese();
+    await answers[0]!('refused');
+    expect(sent).toEqual(['en:B']);
+    // Chosen again, with the name before in the field, that one is.
+    expect(value('name')).toBe('A');
+    await markJapanese();
+    expect(sent).toEqual(['en:B', 'ja:A']);
+  });
+
+  it('a name whose sending failed keeps the one before it from being marked, until it is given up (#1812)', async () => {
+    const { sent, answers, onName, send } = sentNames();
+    named('english', 'A', 'en', onName);
+    await send('B');
+    await markJapanese();
+    await answers[0]!('failed');
+    expect(value('name')).toBe('B');
+    await markJapanese();
+    expect(sent).toEqual(['en:B']);
+    await act(async () => void testid('name')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(value('name')).toBe('A');
+    await markJapanese();
+    expect(sent).toEqual(['en:B', 'ja:A']);
+  });
+
+  it('a name made while it is waited for is marked, though one sent after it is refused (#1812)', async () => {
+    const { sent, answers, onName, send } = sentNames();
+    named('english', 'A', 'en', onName);
+    await send('B');
+    await markJapanese();
+    await send('C');
+    await answers[0]!('applied');
+    await answers[1]!('refused');
+    expect(sent).toEqual(['en:B', 'en:C', 'ja:B']);
+  });
+
+  it('a mark that waits is not made of the file opened next (#1812)', async () => {
+    const { sent, answers, onName, send } = sentNames();
+    named('english', 'A', 'en', onName);
+    await send('B');
+    await markJapanese();
+    fileShown();
+    named('english', 'Other', 'en', onName);
+    await answers[0]!('applied');
+    expect(sent).toEqual(['en:B']);
+  });
 
   describe('typed in again before the answer to its own change of language (#1811)', () => {
     const chosen: LanguageSide[] = [];

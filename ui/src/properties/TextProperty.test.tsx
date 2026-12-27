@@ -1219,8 +1219,53 @@ describe('a text taken back before it was shown (#1769)', () => {
       await type(field, 'New');
       await leave(field);
       expect(sent).toEqual(['New', 'New']);
+      // The first's answer, late, takes nothing from the second.
       await answer('applied');
       expect(field.value).toBe('New');
+      await answer('applied');
+      expect(field.value).toBe('New');
+      await type(field, 'x');
+      await escape(field);
+      expect(field.value).toBe('New');
+      await leave(field);
+      expect(sent).toEqual(['New', 'New']);
+    });
+
+    it(`undone and typed again, the last answered first, stays (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, draw, answer } = await sending(multiline);
+      await draw(3);
+      await type(field, 'New');
+      await leave(field);
+      await answer('applied', 1);
+      await answer('applied', 0);
+      expect(field.value).toBe('New');
+    });
+
+    it(`undone as its panel is closed, does not come back with it (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { sent, draw, answer } = await sending(multiline);
+      await draw(3);
+      await act(async () => root.render(<div />));
+      await draw(3);
+      const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+      expect(field.value).toBe('Old');
+      act(() => field.focus());
+      await leave(field);
+      await answer('applied');
+      expect(field.value).toBe('Old');
+      expect(sent).toEqual(['New']);
+    });
+
+    it(`is not taken for an earlier text that reads the same (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const { field, sent, draw, answer } = await sending(multiline, 5);
+      await draw(3, 'New');
+      await draw(4);
+      expect(field.value).toBe('New');
+      await answer('applied');
+      await type(field, 'x');
+      await escape(field);
+      expect(field.value).toBe('New');
+      await leave(field);
+      expect(sent).toEqual(['New']);
     });
 
     it(`stays, applied, as an older answer is shown after it (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
@@ -1238,10 +1283,19 @@ describe('a text taken back before it was shown (#1769)', () => {
       await draw(6);
       expect(field.value).toBe('Old');
       // Older with another text too.
+      act(() => field.focus());
       await type(field, 'New');
       await leave(field);
-      await answer('applied');
+      await draw(8, 'Third');
       expect(field.value).toBe('New');
+      await answer('applied');
+      await draw(9, 'Third');
+      expect(field.value).toBe('New');
+      await type(field, 'x');
+      await escape(field);
+      expect(field.value).toBe('New');
+      await leave(field);
+      expect(sent).toEqual(['New', 'New']);
     });
 
     it(`and drawn anew over the older answer, is there still (#1812), ${multiline ? 'prose' : 'a single line'}`, async () => {
@@ -1254,7 +1308,9 @@ describe('a text taken back before it was shown (#1769)', () => {
 
   /** Sends "New" at revision 1, whose edit makes `made`, and leaves its answer to the test. */
   async function sending(multiline: boolean, made = 2) {
-    let answer: (outcome: TextOutcome) => void = () => {};
+    // One for each text sent; without `at`, the first not answered is.
+    const answers: ((outcome: TextOutcome) => void)[] = [];
+    let next = 0;
     const sent: string[] = [];
     const draw = (of: number, value = 'Old', key = 'one') =>
       act(async () =>
@@ -1268,7 +1324,7 @@ describe('a text taken back before it was shown (#1769)', () => {
               onCommit={(text, _takes, onMade) => {
                 sent.push(text);
                 onMade(sent.length === 1 ? made : made + 5);
-                return new Promise((resolve) => (answer = resolve));
+                return new Promise((resolve) => void answers.push(resolve));
               }}
               hint=""
               multiline={multiline}
@@ -1282,7 +1338,7 @@ describe('a text taken back before it was shown (#1769)', () => {
     act(() => field.focus());
     await type(field, 'New');
     await press(field, 'Enter');
-    return { field, sent, draw, answer: (outcome: TextOutcome) => act(async () => answer(outcome)) };
+    return { field, sent, draw, answer: (outcome: TextOutcome, at = next++) => act(async () => answers[at]!(outcome)) };
   }
 });
 

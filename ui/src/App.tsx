@@ -669,7 +669,7 @@ export function App({
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
-    onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
+    onLocation: (id, resource, text, shared, language, onMade) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language, onMade),
     onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
     onCite: (id) => void openCite(id),
     onShowEvidence: (id) => showCiterLatest.current(id),
@@ -1889,7 +1889,7 @@ export function App({
           // The packages come with the diagram: the history may be of an edit not drawn yet (#1744).
           revision: diagram?.revision ?? null,
           readOnly: fileReadOnly !== null,
-          onDescription: (text, language) => doc.setPackageDescription(openRow.id, text, language, followEdit),
+          onDescription: (text, language, onMade) => doc.setPackageDescription(openRow.id, text, language, followEdit, onMade),
           onRename: () =>
             setModuleAsk(
               openRow.theCase

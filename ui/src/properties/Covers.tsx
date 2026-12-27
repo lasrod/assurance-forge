@@ -205,7 +205,8 @@ export function CoversFields({
         // Where it is typed in, that no version is known is the empty field's placeholder.
         const versions = readOnly && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
         return (
-          <div className="af-contents af-covered" key={row.id} data-covered={row.id} data-testid="covered-row">
+          // Keyed by the report too: a version typed for one is never another's (#1812).
+          <div className="af-contents af-covered" key={`${artifact}|${row.id}`} data-covered={row.id} data-testid="covered-row">
             <TextProperty
               label={named(row)}
               value={versions.join(t('listSeparator'))}

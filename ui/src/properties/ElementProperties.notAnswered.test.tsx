@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate, type MessageKey } from '../i18n/messages';
 import { ElementProperties, type Details } from './ElementProperties';
 import { fileShown } from './keptDraft';
-import type { TextOutcome } from './textDraft';
+import { heardBy, type TextOutcome } from './textDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,7 +41,12 @@ let root: Root;
 let answer: TextOutcome;
 /** What `onRefused` is told: null where the core did not answer, undefined where it is told nothing. */
 let code: string | null | undefined;
+/** What an answer waits for. */
+let wait: Promise<void> | null = null;
 const onText = vi.fn(async (...sent: unknown[]): Promise<TextOutcome> => {
+  const unanswered = heardBy();
+  if (wait) await wait;
+  if (code === null) unanswered?.();
   if (answer === 'refused' && code !== undefined) (sent.at(-1) as (code: string | null) => boolean)(code);
   return answer;
 });
@@ -59,10 +64,13 @@ afterEach(() => {
 
 describe.each(['en', 'ja'] as const)('a text the application did not answer for (#1812), in %s', (language) => {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+  const panel = () => {
+    const props = { evidence: { row: null }, terms: { terms: null }, guidelines: { findings: [], candidates: [], proposals: [], passes: [], requests: [] }, details, selected: 'g1', t, onText, language, languages: { interface: language, english: 'en', second: null, others: [] } };
+    return <ElementProperties {...(props as unknown as ComponentProps<typeof ElementProperties>)} />;
+  };
   const field = (id: string) => host.querySelector<HTMLInputElement>(`input[data-testid="${id}"]`)!;
   const send = async (id: string) => {
-    const props = { evidence: { row: null }, terms: { terms: null }, guidelines: { findings: [], candidates: [], proposals: [], passes: [], requests: [] }, details, selected: 'g1', t, onText, language, languages: { interface: language, english: 'en', second: null, others: [] } };
-    act(() => root.render(<ElementProperties {...(props as unknown as ComponentProps<typeof ElementProperties>)} />));
+    act(() => root.render(panel()));
     await act(async () => {
       field(id).focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(id), 'G2');
@@ -86,7 +94,26 @@ describe.each(['en', 'ja'] as const)('a text the application did not answer for 
     expect(field(id).hasAttribute('aria-invalid')).toBe(false);
   });
 
-  it('one the status line alone was told of is said there, not as one not answered', async () => {
+  it('is kept, and sent again as it is left, where the panel is drawn anew before the answer', async () => {
+    let fail: () => void = () => {};
+    wait = new Promise((resolve) => (fail = resolve));
+    answer = 'refused';
+    code = null;
+    await send('element-identifier');
+    const before = field('element-identifier');
+    await act(async () => root.render(<div key="again">{panel()}</div>));
+    expect(field('element-identifier')).not.toBe(before);
+    await act(async () => fail());
+    wait = null;
+    expect(field('element-identifier').value).toBe('G2');
+    answer = 'applied';
+    code = undefined;
+    await act(async () => field('element-identifier').focus());
+    await act(async () => field('element-identifier').blur());
+    expect(onText).toHaveBeenCalledTimes(2);
+  });
+
+  it('one refused with its field told of nothing, as the status line says it, is not said as one not answered', async () => {
     answer = 'refused';
     code = undefined;
     await send('element-name');

@@ -194,10 +194,13 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
       let taken = false;
       return edit(
         async (on) => {
-          const result = await on.setText(id, field, text, language).catch((error: unknown) => {
+          let result: EditResult;
+          try {
+            result = await on.setText(id, field, text, language);
+          } catch (error) {
             onRefused?.(null);
             throw error;
-          });
+          }
           if (result.result === 'applied') onMade?.(result.revision);
           if (result.result === 'refused') taken = onRefused?.(result.code) ?? false;
           return result;

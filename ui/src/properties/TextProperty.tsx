@@ -10,7 +10,7 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from '../design';
 import { showAtOnce, useKeptDraft } from './keptDraft';
-import { afterAnswer, followAnswer, followValue, standing, toSend, type TextAnswer, type TextOutcome } from './textDraft';
+import { afterAnswer, followAnswer, followValue, sendHearing, standing, toSend, type TextAnswer, type TextOutcome } from './textDraft';
 import { langOf } from '../shared/caseText';
 
 export interface TextPropertyProps {
@@ -39,8 +39,9 @@ export interface TextPropertyProps {
    * it is on the page, shows the text refused and nothing sent after it,
    * and can say an error (`errorLabel`). Otherwise another must say it.
    * `onMade` is told the revision an applied edit made, before the answer.
-   * One that rejects has not answered: what was typed is kept, not marked,
-   * and sent again as the field is left (#1784).
+   * One the core did not answer (`sendHearing`), or that rejects, is no
+   * refusal: with no reason given, what was typed is kept, not marked, and
+   * sent again as the field is left (#1784).
    */
   onCommit: (text: string, takes: () => boolean, onMade: (revision: number) => void) => Promise<TextAnswer>;
   /** What marks a reason as an error, in the interface's language ("Error"): given where `onCommit` can answer one. */
@@ -145,6 +146,9 @@ function awaited(sent: readonly Sent[]): Sent | null {
   return last === undefined || last.past === true ? null : last;
 }
 
+/** Whether its sending failed with nothing for the field to say of it. */
+const unsaid = (sent: Sent) => sent.failed === true && sent.reason === undefined;
+
 /** A text applied, and the revision its edit made, where the caller says it. */
 interface Applied {
   text: string;
@@ -157,9 +161,14 @@ const olderThan = (of: unknown, made: number | undefined) => made !== undefined 
 /** Asks each field on the page whether it holds a text typed and not applied. */
 const unapplied = new WeakMap<Element, () => boolean>();
 
+/** Whether `field` holds a text typed and not applied. */
+export function holdsTyped(field: Element | null | undefined): boolean {
+  return !!field && (unapplied.get(field)?.() ?? false);
+}
+
 /** Whether the focus is in `field`, and it holds a text typed and not applied: it is not to be taken away (#1811). */
 export function typedIn(field: Element | null | undefined): boolean {
-  return !!field && field === document.activeElement && (unapplied.get(field)?.() ?? false);
+  return !!field && field === document.activeElement && holdsTyped(field);
 }
 
 /** What a field that goes hands to the one drawn in its place (keptDraft.ts). */
@@ -274,8 +283,8 @@ export function TextProperty({
     // Just drawn, it shows its text or what it took over: nothing to follow.
     if (followed.current.value === value && followed.current.of === of) return;
     followed.current = { value, of };
-    // An answer older than the text applied says nothing of it: its own comes (#1812).
-    if (olderThan(of, applied.current?.made)) return;
+    // An answer older than the text applied, or on its way and made by now, says nothing of it: its own comes (#1812).
+    if (olderThan(of, applied.current?.made) || olderThan(of, awaited(sending.current)?.made)) return;
     // One of an edit shown by now, the element's text another: an Undo of it
     // was drawn before its answer (#1769). It is not the text that will
     // stand, so it is sent when it is typed again (#1812).
@@ -289,7 +298,7 @@ export function TextProperty({
     if (value !== from) {
       // The core takes them in the order sent: one sent before a text seen is not what is seen after it.
       for (const each of sending.current) if (each.seen) each.past = true;
-      const now = sending.current.find((each) => !each.past && each.text === value);
+      const now = sending.current.find((each) => !each.past && each.text === value && !olderThan(of, each.made));
       if (now) {
         now.seen = true;
         for (const each of sending.current.slice(0, sending.current.indexOf(now))) each.past = true;
@@ -362,7 +371,10 @@ export function TextProperty({
     const order = (sends.current += 1);
     const takes = () =>
       there.current && says.current && shows.current === sent && latest.current !== text && sends.current === order && shown(field.current);
-    sent.answer = onCommit(text, takes, (revision) => (sent.made = revision))
+    sent.answer = sendHearing(
+      () => onCommit(text, takes, (revision) => (sent.made = revision)),
+      () => (sent.failed = true),
+    )
       .then(
         (answer): TextOutcome => {
           if (typeof answer === 'string') return answer;
@@ -409,14 +421,14 @@ export function TextProperty({
       // unchanged, or refused with nothing said, which shows the text as it
       // stands again (#1300).
       // The element's own text by now, another change's, is not marked.
-      const marked = keeps && outcome === 'refused' && sent.failed !== true && latest.current !== text;
+      const marked = keeps && outcome === 'refused' && !unsaid(sent) && latest.current !== text;
       if (!still) return;
       setRefused(marked);
       setReason(marked ? why : null);
       if (marked && why !== null) setSaid((last) => ({ text: why, key: (last?.key ?? 0) + 1 }));
       const after = overtaken ? now : afterAnswer(newest.current.text, text, outcome, now, keeps);
       if (overtaken) own.current = false;
-      if (sent.failed) shows.current = null;
+      if (unsaid(sent)) shows.current = null;
       setDraft(after);
       // Not kept, it shows the one sent before it, which may read the same.
       if (after !== text || (outcome === 'refused' && !keeps)) shows.current = awaited(sending.current);
@@ -441,7 +453,8 @@ export function TextProperty({
       const alone = left.sent.at(-1)?.text === left.text && left.sent.at(-1)?.past !== true;
       if (!alone) commit(left.text);
       const sent = alone ? left.sent : sending.current;
-      const last = sent.at(-1);
+      // One an Undo has taken back is not shown again, nor sent (#1812).
+      const last = awaited(sent);
       if (!last) return undefined;
       const now: Kept = { text: last.text, refused: false, reason: null, sent, shows: last, applied: applied.current, at: of, typed: true };
       // Prose refused with no field to be marked in is marked in the next,
@@ -451,7 +464,7 @@ export function TextProperty({
       const then = last.answer.then((outcome): Kept | undefined => {
         if (outcome !== 'refused') return undefined;
         const on = sent.filter((each) => each.outcome !== 'refused');
-        if (last.failed) return { ...now, sent: on, shows: null };
+        if (unsaid(last)) return { ...now, sent: on, shows: null };
         // Marked, and the texts sent before it still followed.
         if (multiline || last.reason !== undefined) return { ...now, refused: true, reason: last.reason ?? null, sent: on };
         const before = on.at(-1);

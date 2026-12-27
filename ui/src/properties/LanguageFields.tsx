@@ -41,7 +41,7 @@ import {
   type LanguageSource,
   type TextFields,
 } from '../languages/languages';
-import { TextProperty, typedIn, shown, type LanguageCopy } from './TextProperty';
+import { TextProperty, holdsTyped, typedIn, shown, type LanguageCopy } from './TextProperty';
 import type { TextAnswer, TextOutcome } from './textDraft';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -859,17 +859,25 @@ function SwitchedName({
     // A name typed just before, applied as the menu was opened: that one is marked, never the one it replaced.
     // One typed and applied while it waits is newer still, and is waited for too (#1769).
     // One refused and given up since, by Escape, is no name any more.
-    if (now.sent?.refused && field()?.getAttribute('aria-invalid') !== 'true') now.sent = null;
+    if (now.sent?.refused && field()?.getAttribute('aria-invalid') !== 'true' && !holdsTyped(field())) now.sent = null;
+    const file = filesShown();
     let before = now.sent;
     const waited = before !== null && !before.answered;
+    // Whether one it waited for was made: that one is marked, whatever became of those after it (#1812).
+    let named = false;
     let answered = await before?.answer.catch((): TextAnswer => 'refused');
     while (before !== now.sent) {
+      named ||= before !== null && before.made !== null;
       before = now.sent;
       answered = await before?.answer.catch((): TextAnswer => 'refused');
     }
+    // Another file was opened meanwhile: the name is not of it (#1812).
+    if (file !== filesShown()) return;
     if (answered !== undefined && typeof answered !== 'string') return;
     // Refused, or not answered, while it was waited for: the name asked to be marked was never made (#1812).
-    if (answered === 'refused' && before?.made === null && waited) return;
+    if (answered === 'refused' && before?.made === null && waited && !named) return;
+    // Not answered, and its field holds it still: it is seen to first, as one refused is (#1812).
+    if (answered === 'refused' && before?.made === null && holdsTyped(field())) return;
     if (answered === 'refused' && before?.made === null && field()?.getAttribute('aria-invalid') === 'true') return;
     const { applied: last, shown: read } = now;
     const text = last && (read.revision ?? 0) < last.made ? last.text : (read.name ?? '');

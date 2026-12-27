@@ -57,6 +57,12 @@ function unshown(texts: LangText): LangText {
   return { ...texts, shown: null };
 }
 
+/** What the fields of a description there is have sent: the last text of each language with the revision it made, and what names the description once they leave it none. */
+interface Touched {
+  texts: Map<string, { text: string; made?: number }>;
+  gone?: { key: Promise<string | null>; made?: number };
+}
+
 const EMPTY: LangText = { values: [], shown: null };
 
 /** The key of a description still to be made, and what tells it, the first time only. */
@@ -116,18 +122,28 @@ export function FurtherDescriptions({
   const adding = useRef<{ key: Promise<string | null>; texts: Set<string>; made?: number } | null>(null);
   // The key of the description the set's own add made, as the add answers.
   const [madeKey, setMadeKey] = useState<string | null>(null);
+  // The description the set made and then emptied, and the revision that made
+  // of it: held at it or later, an Undo brought it back, or it never went.
+  const [emptied, setEmptied] = useState<{ key: string; made: number } | null>(null);
+  // What the fields of a description there is have sent since it was drawn:
+  // the last text of each language, and, once they leave it none, what names
+  // the description from then on: nothing, so the next text makes another,
+  // or the same again if that did not come to be (#1812).
+  const touched = useRef(new Map<string, Touched>());
   // Each description a set's own add made here, by what names it, keyed as
   // the set was, so its fields stay with their focus and draft wherever it
   // moves after, and when another is added (#1769).
   const [adopted, setAdopted] = useState<ReadonlyMap<string, string>>(new Map());
   // The set becomes it once the details hold it, whatever else changed.
-  const made = pending && madeKey !== null && keys.includes(madeKey) ? madeKey : null;
+  const holding = madeKey ?? (emptied !== null && revision >= emptied.made ? emptied.key : null);
+  const made = pending && holding !== null && keys.includes(holding) ? holding : null;
   const keptKey = (of: string) => (of === made ? newKey : adopted.get(of));
   useEffect(() => {
     if (made === null) return;
     setAdopted((before) => new Map(before).set(made, newKey));
     setPending(false);
     setMadeKey(null);
+    setEmptied(null);
     adding.current = null;
   }, [made, newKey]);
   // Its add taken back before it was shown: the next text is an add again (#1812).
@@ -232,6 +248,54 @@ export function FurtherDescriptions({
       if (of === null && sent.key === last && adding.current === sent) adding.current = null;
     });
   };
+  const setTo = (at: number, text: string, language: string, onMade?: (revision: number) => void) => {
+    const named = keyOf(at);
+    const known = touched.current.get(named);
+    // Emptied, and held all the same by what is drawn since: an Undo brought it back.
+    const sent: Touched = !known || (known.gone?.made !== undefined && revision >= known.gone.made) ? { texts: new Map() } : known;
+    touched.current.set(named, sent);
+    const { texts } = sent;
+    const mine: { text: string; made?: number } = { text };
+    texts.set(language, mine);
+    const change = (key: string | Promise<string | null>, made?: (key: string) => void, heard?: (revision: number) => void) => {
+      const answer = edits.set(details.id, details.kind, key, at + 2, text, language, made, (revision) => {
+        mine.made = revision;
+        heard?.(revision);
+        onMade?.(revision);
+      });
+      const not = () => void (mine.made === undefined && texts.get(language) === mine && texts.delete(language));
+      void answer.then(not, not);
+      return answer;
+    };
+    const empties = text.trim() === '';
+    if (sent.gone) {
+      const before = sent.gone.key;
+      if (empties) return change(before);
+      const { key, tell } = keyToTell();
+      sent.gone.key = key;
+      void before.then((of) => of !== null && tell(of));
+      const answer = change(before, tell);
+      const over = () => void before.then(tell);
+      void answer.then(over, over);
+      return answer;
+    }
+    const stands = new Map(further[at]!.values.map((each) => [each.lang || languages.english, each.text]));
+    for (const [lang, each] of texts) if (each.made === undefined || each.made > revision) stands.set(lang, each.text);
+    if (!empties || [...stands.values()].some((each) => each.trim() !== '')) return change(named);
+    const { key, tell } = keyToTell();
+    const gone: NonNullable<Touched['gone']> = { key };
+    sent.gone = gone;
+    const answer = change(named, undefined, (revision) => {
+      gone.made = revision;
+      tell(null);
+    });
+    const not = () => {
+      tell(named);
+      if (gone.made === undefined && sent.gone === gone) sent.gone = undefined;
+    };
+    void answer.then(not, not);
+    return answer;
+  };
   const remove = async (index: number) => {
     if (behind) return;
     const outcome = await edits.remove(details.id, details.kind, keyOf(index - 1), index + 1);
@@ -262,7 +326,7 @@ export function FurtherDescriptions({
                 of={revision}
                 holds={`${details.id} description ${own}`}
                 waiting={behind}
-                onCommit={(text, language, onMade) => edits.set(details.id, details.kind, keyOf(at), index + 1, text, language, undefined, onMade)}
+                onCommit={(text, language, onMade) => setTo(at, text, language, onMade)}
                 hint={hint}
                 help={at === 0 ? help : undefined}
                 multiline
@@ -288,12 +352,23 @@ export function FurtherDescriptions({
               waiting={behind}
               onCommit={(text, language, onMade) => {
                 const sent = adding.current;
+                const set = newKey;
                 if (text.trim() === '') {
                   if (!sent) return Promise.resolve('unchanged');
                   without(sent, language);
-                  return edits.set(details.id, details.kind, sent.key, place, '', language, undefined, onMade);
+                  const { key } = sent;
+                  const went = adding.current === null;
+                  // Not once another text has been sent of the set, or it is gone.
+                  const left = (made: number) => void key.then((of) => of !== null && went && adding.current === null && current.current === set && setEmptied({ key: of, made }));
+                  const cleared = edits.set(details.id, details.kind, key, place, '', language, undefined, (revision) => {
+                    left(revision);
+                    onMade?.(revision);
+                  });
+                  const not = (outcome?: TextOutcome) => void (outcome !== 'applied' && left(0));
+                  void cleared.then(not, () => not());
+                  return cleared;
                 }
-                const set = newKey;
+                setEmptied(null);
                 // Not once the set has left what it makes, emptied: that goes.
                 const madeBy = (by: typeof adding.current) => (key: string) => {
                   if (current.current === set && adding.current === by) setMadeKey(key);
