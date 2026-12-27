@@ -289,6 +289,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows.",
     ),
     (
+        "AF-REVIEW-077",
+        "The proposal (the first argument) cites a file (the second) that had no name from the folder the case was saved to. It is stale, and is not made again: ask the user to reject it, and propose the change again, citing the file as the case names it now.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

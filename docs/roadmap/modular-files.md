@@ -167,7 +167,9 @@ cross-file references but opens no file.
       waits until its files are read again, and a file read with other
       bytes than the report or copy recorded is listed as changed since
       (`LinkedFile.changed`). A save to another folder names the
-      proposals' files, and their citations, anew with the case's. An
+      proposals' files, and their citations, anew with the case's; a file
+      a proposal cites that has no name from there is kept as written, and
+      the proposal is not made again (AF-REVIEW-077, #1823). An
       agent's `element` and `review_packet` refuse a qualified `file#id`
       with AF-MCP-027: the linked file is read-only here and not reviewed
       in this case. Tests in `crates/af-api/tests/linked_files.rs` and

@@ -127,8 +127,11 @@ pub(crate) fn retake(open: &mut Open) {
 /// file. Whether the linked files changed by it.
 fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) -> bool {
     let changed = open.linked.rename(documents);
-    open.review
-        .rename_linked(documents, |case| linked::follows(case, documents));
+    open.review.rename_linked(
+        documents,
+        |case| linked::follows(case, documents),
+        |part| !linked::from_any_folder(part),
+    );
     open.review.set_linked(open.linked.digests());
     changed
 }

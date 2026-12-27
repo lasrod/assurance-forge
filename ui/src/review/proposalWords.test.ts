@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { afterGoneWords, changeNumbers, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, touching, type ProposalLine } from './proposalWords';
+import { reviewRefusal } from './FindingDialog';
+import { afterGoneWords, changeNumbers, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, staleTag, touching, type ProposalLine } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -284,6 +285,15 @@ describe('a proposal’s changes in words (PP10)', () => {
     // Made with a linked file not read now as it was (module files plan SF6).
     expect(proposalHeldWords(held('AF-REVIEW-044', 'steering.sacm'), en, noTerms)).toBe(
       'It was made with steering.sacm, which is not read now as it was: it changed, is missing, or has not been read again.',
+    );
+    // Citing one with no name from the folder the case was saved to (#1823).
+    expect(proposalHeldWords(held('AF-REVIEW-077', 'steering.sacm'), en, noTerms)).toBe(
+      'It cites steering.sacm, which has no name from the folder you saved to. Reject it and propose the change again.',
+    );
+    expect(proposalHeldWords(held('AF-REVIEW-077', 'steering.sacm'), ja, noTerms)).toContain('steering.sacm');
+    expect(staleTag(held('AF-REVIEW-077', 'steering.sacm'))).toBe('proposalUnnamedTag');
+    expect(reviewRefusal('AF-REVIEW-077', ['P3', 'steering.sacm'], en)).toBe(
+      'P3 cites steering.sacm, which has no name from the folder you saved to. Reject it and propose the change again.',
     );
     const renamed = proposal('P4', [], { renamed: [{ was: 'g_new', is: 'g_new_2', wasIdentifier: 'G6', isIdentifier: 'G7' }] });
     expect(proposalRenamedWords(renamed, enPattern)).toEqual(['Made again on the pattern as it is: G6 is now G7.']);

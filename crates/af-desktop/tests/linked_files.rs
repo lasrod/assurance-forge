@@ -1285,3 +1285,130 @@ fn sf8_a_cited_file_that_cannot_be_read_refuses_a_save_elsewhere() {
     refused_elsewhere(&mut desktop, &folder, "AF-SAVE-008", "a%3Cb.sacm.xmi");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// The linked case in `folder` open, its steering file read, and P1 closed,
+/// which cites `SG2` of that file.
+fn proposed_citation(folder: &std::path::Path) -> Desktop {
+    use af_api::contract::{EditResult, ElementKind};
+    let mut desktop = linked_case(folder);
+    let read = desktop.read_linked_file("linked-steering.sacm.xmi");
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    let started = desktop.core_mut().start_proposal(None, None, 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    edited(&mut desktop, |core, at| {
+        let cites = "linked-steering.sacm.xmi#SG2";
+        core.add_away("G1", ElementKind::Goal, cites, false, at)
+    });
+    let closed = desktop.core_mut().close_proposal(2.0);
+    assert!(matches!(closed, EditResult::Shown { .. }), "{closed:?}");
+    desktop
+}
+
+/// P1's state, and why it is stale.
+fn p1(desktop: &mut Desktop) -> (af_api::contract::ProposalState, Option<String>) {
+    let review = desktop.core_mut().review().expect("a review");
+    let held = review.proposals[0].held.as_ref();
+    let why = held.map(|held| format!("{} {}", held.code, held.arguments.join(" ")));
+    (review.proposals[0].state, why)
+}
+
+/// #1823: a proposal that cites a file with no name from the folder the case
+/// is saved to is not made again, there or once its report is opened again,
+/// though another file of that name is cited and read there by then.
+#[test]
+fn sf8_a_proposal_whose_cited_file_has_no_name_from_the_new_folder_is_not_made_again() {
+    use af_api::contract::{ProposalState, ReviewOpened, ReviewResult, SaveResult};
+    let steering = "linked-steering.sacm.xmi";
+    let folder = scratch("cited-unnamed");
+    let mut desktop = proposed_citation(&folder);
+    for id in [
+        "away_SG1",
+        "away_SG2",
+        "away_SA1",
+        "away_SSn1",
+        "away_SC1",
+        "cites_no_element",
+    ] {
+        edited(&mut desktop, |core, at| core.remove(id, at));
+    }
+    let gone = folder.join("src").join(steering);
+    let bytes = std::fs::read(&gone).unwrap_or_default();
+    assert!(std::fs::remove_file(&gone).is_ok(), "setup");
+    let there = folder.join("dst").join("deeper");
+    let case = saved_in(&mut desktop, &there);
+    let why = Some(format!("AF-REVIEW-077 P1 {steering}"));
+    let not_again = |desktop: &mut Desktop| {
+        assert_eq!(p1(desktop), (ProposalState::Stale, why.clone()));
+        let again = desktop.core_mut().remake_proposal("P1", 3.0);
+        let ReviewResult::Refused { code, arguments } = again else {
+            panic!("{again:?}");
+        };
+        assert_eq!(
+            (code.as_str(), arguments),
+            ("AF-REVIEW-077", vec!["P1".to_owned(), steering.to_owned()])
+        );
+        assert_eq!(p1(desktop), (ProposalState::Stale, why.clone()));
+    };
+    not_again(&mut desktop);
+    let report = folder.join("report.json");
+    let core = desktop.core_mut();
+    let (revision, shown) = (core.revision(), core.review_revision().unwrap_or_default());
+    let saved = desktop.save_review_to(&report, revision, shown, 4.0, true);
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+
+    // Another file of the name, which the case cites from there.
+    assert!(std::fs::write(there.join(steering), bytes).is_ok(), "setup");
+    let cited = std::fs::read_to_string(&case)
+        .unwrap_or_default()
+        .replace(ABSENT, steering);
+    assert!(std::fs::write(&case, cited).is_ok(), "setup");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&case).is_ok(), "setup");
+    let opened = desktop.open_review_from(&report, 5.0);
+    assert!(
+        matches!(opened, Ok(ReviewOpened::Opened { .. })),
+        "{opened:?}"
+    );
+    let read = desktop.read_linked_file(steering);
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    not_again(&mut desktop);
+    // Nor is its citation taken for one of that file by another save.
+    let _ = saved_in(&mut desktop, &folder.join("other"));
+    assert_eq!(
+        hrefs_now(&mut desktop),
+        [format!("../dst/deeper/{steering}")]
+    );
+    let af_api::contract::ReviewWrite::Written { json, .. } =
+        desktop.core_mut().write_review("x", 6.0)
+    else {
+        panic!("not written");
+    };
+    let kept: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
+    assert_eq!(
+        kept["proposals"][0]["commands"][0]["cites"],
+        format!("{steering}#SG2"),
+        "{json}"
+    );
+    not_again(&mut desktop);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1823: one whose cited file has a name from there is made again, also
+/// once that file has changed.
+#[test]
+fn sf8_a_proposal_whose_cited_file_kept_a_name_is_made_again() {
+    use af_api::contract::{ProposalState, ReviewResult};
+    let folder = scratch("cited-named");
+    let mut desktop = proposed_citation(&folder);
+    let _ = saved_in(&mut desktop, &folder.join("dst").join("deeper"));
+    let file = folder.join("src").join("linked-steering.sacm.xmi");
+    let changed = std::fs::read_to_string(&file).unwrap_or_default() + "\n";
+    assert!(std::fs::write(&file, changed).is_ok(), "setup");
+    let read = desktop.read_linked_file(STEERING);
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    assert_eq!(p1(&mut desktop).0, ProposalState::Stale);
+    let again = desktop.core_mut().remake_proposal("P1", 3.0);
+    assert!(matches!(again, ReviewResult::Done { .. }), "{again:?}");
+    assert_eq!(p1(&mut desktop), (ProposalState::Current, None));
+    let _ = std::fs::remove_dir_all(&folder);
+}

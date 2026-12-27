@@ -385,6 +385,10 @@ struct ProposalOut {
     /// (SF6); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     linked: Vec<LinkedDigest>,
+    /// The files its commands cite that had no name from a folder
+    /// the case was saved to (SF8); absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unnamed: Vec<String>,
 }
 
 /// `document` as XMI: by the strict save, or, when that refuses content SACM
@@ -861,6 +865,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
         made.pattern = proposal.pattern;
         made.why = proposal.why;
         made.linked = proposal.linked;
+        made.unnamed = proposal.unnamed;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;
@@ -1453,6 +1458,7 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         pattern: proposal.pattern.clone(),
         why: proposal.why.clone(),
         linked: proposal.linked.clone(),
+        unnamed: proposal.unnamed.clone(),
         commands: proposal
             .steps
             .iter()

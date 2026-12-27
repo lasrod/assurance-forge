@@ -921,3 +921,56 @@ fn sf6_a_file_changed_is_said_against_a_copy_with_no_review_and_the_report_saved
     let _ = core.link_file(STEERING, &sample(STEERING));
     assert!(changed(&core), "changed since the report saved");
 }
+
+/// #1823: a recovery copy keeps that a file a proposal cites had no name from
+/// the folder the case was saved to; a file it was only made with is no
+/// citation, and keeps the reason it had.
+#[test]
+fn sf8_a_recovery_copy_keeps_a_cited_file_with_no_name() {
+    use af_api::contract::{EditResult, ElementKind, ProposalState};
+    let mut core = proposed_with_steering();
+    assert!(matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Shown { .. }
+    ));
+    let revision = core.revision();
+    applied(core.add_away(
+        "G1",
+        ElementKind::Goal,
+        &format!("{STEERING}#SG2"),
+        false,
+        revision,
+    ));
+    assert!(matches!(
+        core.close_proposal(AT + 1.0),
+        EditResult::Shown { .. }
+    ));
+    let known = [named(
+        "linked-absent.sacm.xmi",
+        "../src/linked-absent.sacm.xmi",
+    )];
+    assert!(core.mark_saved_relinked(core.revision(), &known, AT));
+    let codes = |core: &Core| -> Vec<Option<String>> {
+        let review = core.review().expect("a review");
+        assert!(
+            review
+                .proposals
+                .iter()
+                .all(|proposal| proposal.state == ProposalState::Stale)
+        );
+        let held = review.proposals.iter().map(|each| each.held.as_ref());
+        held.map(|held| held.map(|held| held.code.clone()))
+            .collect()
+    };
+    let known = vec![
+        Some("AF-REVIEW-044".to_owned()),
+        Some("AF-REVIEW-077".to_owned()),
+    ];
+    assert_eq!(codes(&core), known);
+    let af_api::RecoveryCopy::Keep { copy, .. } = core.recovery_copy("case", AT) else {
+        panic!("setup: no copy");
+    };
+    let mut again = opened("linked-case.sacm.xmi");
+    applied(again.restore(copy.as_bytes()));
+    assert_eq!(codes(&again), known);
+}
