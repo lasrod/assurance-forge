@@ -714,24 +714,25 @@ impl Grants {
         true
     }
 
-    /// What `client` holds, in some session: reading, filing.
+    /// What `client` may do, in some session: reading, filing. Filing, as
+    /// saving and reading the cited files, only while it may read, which
+    /// every such call needs first, **Always** too.
     pub fn granted(&self, client: &str) -> (bool, bool) {
-        (
-            holds(self.read.get(client)),
-            self.always.contains(client) || holds(self.file.get(client)),
-        )
+        let reads = holds(self.read.get(client));
+        let files = self.always.contains(client) || holds(self.file.get(client));
+        (reads, reads && files)
     }
 
     /// Whether `client`, in some session, may save: what the application
     /// shows of it (DL10).
     pub fn saves(&self, client: &str) -> bool {
-        holds(self.save.get(client))
+        self.granted(client).0 && holds(self.save.get(client))
     }
 
     /// Whether `client`, in some session, may read the files the case cites:
     /// what the application shows of it (DL10).
     pub fn reads_cited(&self, client: &str) -> bool {
-        holds(self.cited.get(client))
+        self.granted(client).0 && holds(self.cited.get(client))
     }
 
     /// The case open changed: grants and refusals for the case go, the
@@ -799,21 +800,10 @@ impl Grants {
     /// The clients that have called, or may do something with the case open
     /// (DL10), by name, each with its latest requests, most recent last. One
     /// whose calls are not recorded, as a poll that asked to read, has none.
-    /// Of those always allowed to file, only one that called: the others are
-    /// [`Grants::always`]'s.
+    /// Whatever a client may do, it may read ([`Grants::granted`]).
     pub fn clients(&self) -> impl Iterator<Item = (&str, &VecDeque<Logged>)> {
         static NONE: VecDeque<Logged> = VecDeque::new();
-        let allowed = [
-            &self.read,
-            &self.file,
-            &self.library,
-            &self.save,
-            &self.cited,
-        ]
-        .into_iter()
-        .flatten()
-        .filter(|(_, grants)| holds(Some(*grants)))
-        .map(|(client, _)| client);
+        let allowed = self.read.keys().filter(|client| self.granted(client).0);
         let names: BTreeSet<&String> = self.log.keys().chain(allowed).collect();
         names
             .into_iter()
