@@ -413,6 +413,7 @@ export async function createWasmCore(
     setChallenges: setting('setAgentChallenges') as WasmCalls['setAgentChallenges'],
     // Given again to a core started in place of one stopped, as a setting is.
     setFindingsCap: setting('setAgentFindingsCap') as WasmCalls['setAgentFindingsCap'],
+    sessionEnded: worker('agentSessionEnded'),
     tell: worker('tellAgents'),
     // Given again to a core started in place of one stopped, as a setting is.
     tellPatterns: setting('tellAgentsPatterns') as WasmCalls['tellAgentsPatterns'],

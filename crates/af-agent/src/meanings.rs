@@ -427,7 +427,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-056",
-        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply or reopened. File a new finding if a problem remains.",
+        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply, resolved or reopened. File a new finding if a problem remains.",
     ),
     (
         "AF-REVIEW-057",
@@ -685,7 +685,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-016",
-        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes.",
+        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic; in its own file, for a module of a linked file) or the citing argument cites something the module publishes.",
     ),
     // Module and contract references (modular plan M8, MX17).
     (
@@ -1408,6 +1408,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EVID-023",
         "The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone.",
+    ),
+    (
+        "AF-EVID-024",
+        "The case says another report covers this artifact, so its version is not given, changed or cleared: that would change what the other report examined. For evidence of a new version, cite a new artifact. When the Solution cites no other Artifact: stopCiting for this one, then setEvidenceArtifact with no artifact, which makes one; give its name, date, owner and status again. When it cites others, that would change one of them: stopCiting for each, setEvidenceArtifact for the new one, then citeEvidence for each of the others.",
     ),
     // The glossary.
     (

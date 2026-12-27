@@ -24,6 +24,9 @@ export const TAG = 'af-diagram';
 /** The attributes a page sets (DX12). */
 export const ATTRIBUTES = ['src', 'view', 'show', 'highlight', 'selected', 'outline', 'theme', 'lang'] as const;
 
+/** What each attribute chooses of the viewer, but `src` and `theme`; the id names the element in links (DX21). */
+const CHOOSES = { view: 'view', show: 'show', highlight: 'highlight', selected: 'selected', outline: 'outline', lang: 'language', id: 'elementId' } as const satisfies Record<string, keyof Options>;
+
 /** The viewer's style, written by the core beside the viewer (af_export::kit). */
 const STYLE = 'af-diagram-1.css';
 
@@ -147,6 +150,8 @@ export class AfDiagram extends HTMLElement {
   #loading = 0;
   /** Set while the element writes `selected` itself, which is the reader's choice, not the page's. */
   #reflecting = false;
+  /** The attributes the page changed since the viewer was last told, which it is once the page's script is done. */
+  readonly #changed = new Set<keyof typeof CHOOSES>();
   readonly #themeListeners = new Set<() => void>();
   #darkQuery: MediaQueryList | null = null;
 
@@ -188,12 +193,29 @@ export class AfDiagram extends HTMLElement {
   }
 
   attributeChangedCallback(name: string, was: string | null, value: string | null): void {
-    if (was === value || !this.isConnected) return;
+    // `selected` set to what it holds is asked for again: the view may have changed since (#1773).
+    if ((was === value && name !== 'selected') || !this.isConnected) return;
     if (name === 'src') void this.#load();
     else if (name === 'theme') this.#themeChanged();
     else if (name === 'selected') {
-      if (!this.#reflecting) this.#viewer?.update({ selected: value });
-    } else this.#viewer?.update(this.#options());
+      if (!this.#reflecting) this.#change('selected');
+    } else if (name in CHOOSES) this.#change(name as keyof typeof CHOOSES);
+  }
+
+  /**
+   * The page changed `name`: the viewer is told of it with what else the page changes at once, so a view and
+   * the node selected in it come together whichever is set first, and of nothing else, so what the reader
+   * chose stays (#1773).
+   */
+  #change(name: keyof typeof CHOOSES): void {
+    this.#changed.add(name);
+    if (this.#changed.size > 1) return;
+    queueMicrotask(() => {
+      const options = this.#options();
+      const next = Object.fromEntries([...this.#changed].map((each) => [CHOOSES[each], options[CHOOSES[each]]]));
+      this.#changed.clear();
+      this.#viewer?.update(next);
+    });
   }
 
   readonly #themeChanged = () => {

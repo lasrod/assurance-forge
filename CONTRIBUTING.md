@@ -148,7 +148,9 @@ The maintainer releases; a release is built by the **Release** workflow
 2. Once it is merged, tag the merge commit on `main` with the version and
    push the tag (`git tag -a 0.4.0-alpha.1 -m 0.4.0-alpha.1`,
    `git push origin 0.4.0-alpha.1`). The workflow refuses a tag that is not
-   the workspace version, is not on `main`, or has no dated section.
+   the workspace version, is not on `main`, or has no dated section, and
+   attests and drafts nothing until the commit's CI and Security runs on
+   `main` have passed, which it waits for.
 3. The workflow makes a **draft** release with the packages, the web
    application's site, their SBOMs,
    the licence report, the manifest and `SHA256SUMS`, every file attested.

@@ -127,6 +127,10 @@ pub struct Server {
     /// The connection to the application that the call under way was given
     /// or made ([`Server::call_over`]); none between calls.
     link: Option<af_link::Link>,
+    /// The connection the application's last question was asked on, kept
+    /// open and called on no more ([`af_link::Stays`], #1761): this
+    /// process gone, it closes, and the application withdraws the question.
+    asked: Option<af_link::Link>,
 }
 
 impl Server {
@@ -148,6 +152,7 @@ impl Server {
             open: None,
             web: web::Web::new(web::DEFAULT_PORT, &[], instance),
             link: None,
+            asked: None,
         }
     }
 
@@ -395,14 +400,14 @@ impl Server {
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match link.call(&message) {
             Ok(reply) => {
-                self.link = Some(link);
+                self.leave(link, &reply);
                 replied(reply)
             }
             Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
             Err(_) => match self.instances.as_deref().map(af_link::find) {
                 Some(af_link::Found::One(mut again)) => match again.call(&message) {
                     Ok(reply) => {
-                        self.link = Some(again);
+                        self.leave(again, &reply);
                         replied(reply)
                     }
                     Err(_) => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
@@ -416,6 +421,19 @@ impl Server {
         // The application's status, which names the case once it lets this
         // client read it (DL6), with af-mcp's own folders.
         answer.map(|answer| self.with_own_status(status, answer))
+    }
+
+    /// Leaves `link`, which `reply` came over: to the call under way, or,
+    /// when the application asked its user something, kept open until it asks
+    /// again, in the place of the one kept before, or this process ends
+    /// (#1761). An application of an earlier version keeps no account of it.
+    fn leave(&mut self, mut link: af_link::Link, reply: &af_link::Reply) {
+        let asks = matches!(reply, af_link::Reply::Refused { code, .. } if codes::asks(code));
+        if !asks {
+            self.link = Some(link);
+        } else if link.stay(&self.instance).is_ok_and(|stays| stays) {
+            self.asked = Some(link);
+        }
     }
 
     /// A call answered by the web page connected (WL7), as the desktop's
@@ -506,7 +524,13 @@ impl Server {
             af_link::Found::Several(count) => {
                 Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
             }
-            af_link::Found::One(mut link) => link.call(&message).map_err(closed).and_then(replied),
+            af_link::Found::One(mut link) => {
+                let reply = link.call(&message).map_err(closed)?;
+                self.leave(link, &reply);
+                // One for this call alone: only a question keeps it.
+                self.link = None;
+                replied(reply)
+            }
         }
     }
 

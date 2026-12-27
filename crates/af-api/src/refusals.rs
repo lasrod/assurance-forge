@@ -129,7 +129,8 @@ pub(crate) const RECOVER_INTO_READ_ONLY: &str = "AF-RECOVER-006";
 
 /// AF-RECOVER-007: a copy is there but could not be read just now (held
 /// open by another program, say): a shell says so and leaves it where it
-/// is, to be offered again when its file is next opened (#1106).
+/// is, to be offered again when its file is next opened (#1106). Said too of
+/// one not to be read that could not be moved aside (#1748).
 pub const RECOVER_NOT_READ: &str = "AF-RECOVER-007";
 
 /// AF-RECOVER-008: a copy is there but no later read will read it either

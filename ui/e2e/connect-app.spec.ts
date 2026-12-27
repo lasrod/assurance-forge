@@ -30,7 +30,7 @@ test('a tool is connected, the browser opened, and the window closed', async ({ 
   await page.getByRole('button', { name: 'Connect Codex…' }).click();
   await page.getByRole('dialog', { name: 'Connect Codex to Assurance Forge?' }).getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.locator('[data-tool="codex"]').getByTestId('agent-tool-state')).toHaveText('Connected');
-  expect(await page.evaluate(() => window.__assuranceForgeAgentToolsAsked)).toEqual(['connect codex -']);
+  expect(await page.evaluate(() => window.__assuranceForgeAgentToolsAsked)).toEqual(['connect codex none']);
   await page.getByRole('button', { name: 'Install in VS Code' }).click();
   await expect(page.getByTestId('connect-said')).toHaveText('VS Code opened.');
   // Said of VS Code, and not once another tool is changed.
@@ -51,7 +51,7 @@ test('what the system could not open is said', async ({ page }) => {
 });
 
 test('an older bundle is updated by the browser’s download', async ({ page }) => {
-  const tool: AgentTool = { tool: 'claudeDesktop', settings: null, copy: null, runs: 'x', entry: null, more: [], state: 'package', version: '0.5.0', older: true, also: null };
+  const tool: AgentTool = { tool: 'claudeDesktop', settings: null, copy: null, runs: 'x', entry: 'none', more: [], state: 'package', version: '0.5.0', older: true, also: null };
   await opened(page, { tools: [tool] });
   await page.locator('[data-tool="claudeDesktop"]').getByTestId('agent-tool-act').click();
   await expect(page.getByTestId('connect-said')).toHaveText('Your browser downloads the bundle. Open it to update Claude Desktop.');

@@ -97,19 +97,22 @@ export function useReview(
   reviewRevision: number | null,
   of = 0,
   rebased = 0,
-): Derived<Review> & { /** The case's revision the review shown was read at (the browser tests read it). */ at: number | null } {
+  /** Which review is open now (`reviewsNow` of the document). */
+  now: () => number = () => 0,
+): Derived<Review> & { /** The case's revision the review shown was read at (the browser tests read it). */ at: number | null; /** Which review it is, at least: asked before it was read (#1783). */ reviews: number } {
   // Held with the file it was read for (`of`, the count of files opened):
   // an earlier file's review is none, from the render that shows the new
   // file, so what it holds (the active review request, DL16) is never taken
   // for the new file's while the new one is read.
-  const [review, setReview] = useState<{ found: Review | null; of: number; at: number | null }>({ found: null, of, at: null });
+  const [review, setReview] = useState<{ found: Review | null; of: number; at: number | null; reviews: number }>({ found: null, of, at: null, reviews: 0 });
   const [checking, setChecking] = useState(false);
   const asked = useRef(0);
   useEffect(() => {
     asked.current += 1;
     const request = asked.current;
+    const reviews = now();
     if (!core || !diagram) {
-      setReview({ found: null, of, at: null });
+      setReview({ found: null, of, at: null, reviews });
       setChecking(false);
       return;
     }
@@ -118,17 +121,17 @@ export function useReview(
     core.derived('review', diagram.revision, () => request === asked.current).then(
       (found) => {
         if (request !== asked.current) return;
-        if (found !== DROPPED) setReview({ found, of, at: diagram.revision });
+        if (found !== DROPPED) setReview({ found, of, at: diagram.revision, reviews });
         setChecking(false);
       },
       () => {
         if (request !== asked.current) return;
-        setReview({ found: null, of, at: null });
+        setReview({ found: null, of, at: null, reviews });
         setChecking(false);
       },
     );
-  }, [core, diagram, reviewRevision, of, rebased]);
-  return { value: review.of === of ? review.found : null, checking: review.of === of && checking, at: review.of === of ? review.at : null };
+  }, [core, diagram, reviewRevision, of, rebased, now]);
+  return { value: review.of === of ? review.found : null, checking: review.of === of && checking, at: review.of === of ? review.at : null, reviews: review.reviews };
 }
 
 /** The case's glossary. */

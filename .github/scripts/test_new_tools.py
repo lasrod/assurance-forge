@@ -2,10 +2,12 @@
 
 import base64
 import contextlib
+import http.client
 import io
 import json
 import re
 import unittest
+import urllib.error
 from datetime import datetime, timezone
 from unittest import mock
 
@@ -16,6 +18,66 @@ COMMIT = "8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112"
 USES = f"      - uses: taiki-e/install-action@{COMMIT} # v2.91.5\n"
 NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 OLD, NEW = "2026-12-01T00:00:00Z", "2026-12-25T00:00:00Z"
+
+
+class Asking(unittest.TestCase):
+    """A server that is away for some seconds is waited for, one that stays away is not let through (#1785)."""
+
+    def asked(self, answers):
+        """What `ask` gives when the server answers so, one after the other, the last from then on; and how long it waited."""
+        clock, given = [1000.0], []
+
+        def slept(seconds):
+            clock[0] += seconds
+
+        def urlopen(request, timeout):
+            answer = answers[min(len(given), len(answers) - 1)]
+            given.append(answer)
+            if isinstance(answer, int):
+                raise urllib.error.HTTPError(request.full_url, answer, "", None, None)
+            if isinstance(answer, Exception):
+                raise answer
+            return contextlib.nullcontext(mock.Mock(read=lambda: answer))
+
+        with mock.patch.object(new.time, "sleep", slept), mock.patch.object(new.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(new.urllib.request, "urlopen", urlopen), mock.patch.object(new, "_first_wait", self.first):
+            try:
+                got = new.ask("https://raw.githubusercontent.com/a/b/c/d.json")
+            except RuntimeError as error:
+                got = str(error)
+        return got, len(given), clock[0] - 1000
+
+    def setUp(self):
+        self.first = []
+
+    def test_a_server_away_for_a_minute_is_waited_for(self):
+        for away in [503, 500, 502, urllib.error.URLError("reset"), ConnectionResetError(), TimeoutError(), http.client.IncompleteRead(b"")]:
+            with self.subTest(away):
+                self.first = []
+                got, _, waited = self.asked([away, away, away, away, b"[1]"])
+                self.assertEqual(got, [1])
+                self.assertGreaterEqual(waited, 55)
+
+    def test_a_server_that_stays_away_is_an_error(self):
+        for away, says in [(503, "answered 503"), (ConnectionResetError("gone"), "gone")]:
+            with self.subTest(away):
+                self.first = []
+                got, times, waited = self.asked([away])
+                self.assertIn(says, got)
+                self.assertEqual(times, len(new.WAITS) + 1)
+                self.assertTrue(60 <= waited <= 120, waited)
+
+    def test_an_answer_that_will_not_change_is_not_asked_for_again(self):
+        for code in (401, 404):
+            got, times, waited = self.asked([code, b"[1]"])
+            self.assertEqual((got.endswith(f"answered {code}"), times, waited), (True, 1, 0))
+
+    def test_all_together_wait_five_minutes_at_most(self):
+        # Many files on a server that stays away: the check fails, and not the job's time limit.
+        self.first = [1000.0 - new.PATIENCE]
+        got, times, waited = self.asked([503])
+        self.assertIn("answered 503", got)
+        self.assertEqual((times, waited), (1, 0))
 
 
 class Workflows(unittest.TestCase):

@@ -29,7 +29,7 @@ async function choose(page: Page, id: string) {
   await row(page, id).click();
 }
 
-async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en' }: { report?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
+async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en', last = 'P3' }: { report?: string; last?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
   await page.setViewportSize({ width, height: 1100 });
   // A dock tall enough to show the list beside the detail.
   await page.addInitScript(
@@ -42,7 +42,7 @@ async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, widt
   const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
   await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
-  await expect(row(page, 'P3')).toHaveCount(1);
+  await expect(row(page, last)).toHaveCount(1);
 }
 
 test('each says what it is built on, and the first accepts the chain as one change', async ({ page }) => {
@@ -395,4 +395,20 @@ test('a double click on Reject and open next asks nothing of the next', async ({
   await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(row(page, 'P1')).toHaveCount(1);
+});
+
+test('a later change names a node the proposal adds by its line, and a name and a statement each say which they are (#1779)', async ({ page }) => {
+  const made = JSON.parse(REPORT) as { proposals: { id: string; commands: Record<string, unknown>[] }[] };
+  const [first, second] = made.proposals;
+  const [add, statement] = first.commands;
+  const name = { ...statement, created: [], field: 'Name', text: 'Driver braking' };
+  first.commands = [add, statement, name, ...second.commands];
+  await opened(page, { report: JSON.stringify({ ...made, proposals: [first] }), last: 'P1' });
+  await choose(page, 'P1');
+  // Previewed, the diagram draws the goal and its identifier names it; closed, the line that adds it does.
+  await expect(banner(page)).toContainText('Previewing P1');
+  await page.getByTestId('proposal-close').click();
+  await expect(banner(page)).toHaveCount(0);
+  const lines = page.getByTestId('review-proposal-changes').getByRole('listitem');
+  await expect(lines).toHaveText([/^Adds a new Goal under G3 ?Name ?Driver braking ?Statement ?Braking is commanded only by the driver\.$/, /^Adds a new Solution under the node added in line 1$/]);
 });
