@@ -355,6 +355,8 @@ export type Said =
   /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
   | { kind: 'recoverySetAside'; codes: string[] }
   | { kind: 'recoveryNotKept'; code: string }
+  /** A copy no longer needed that could not be deleted (#1795): of the file `name`. */
+  | { kind: 'recoveryNotRemoved'; name: string }
   /** The shell set aside an earlier session's copy before keeping this one: the desktop's beside the file (#1062, #1088), the browser's in its storage (#1747). */
   | { kind: 'recoveryEarlierSetAside'; inBrowser?: boolean };
 

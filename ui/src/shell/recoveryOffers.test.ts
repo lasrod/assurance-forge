@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from '../core/Core';
 import { translate } from '../i18n/messages';
 import { keepSaid, nextOffer, recoveryReason, unreadableSaid } from './recoveryOffers';
+import { statusWords } from './statusWords';
 
 const found = (writtenAt: number): FoundRecovery => ({
   result: 'found',
@@ -70,6 +71,16 @@ describe('what the status says of a keep', () => {
   it('says a setting aside though the request has moved on, as the shell says it once; not a copy not kept', () => {
     expect(keepSaid({ result: 'setAside' }, false, false)).toEqual({ kind: 'recoveryEarlierSetAside' });
     expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, false, false)).toBeNull();
+  });
+
+  it('says a copy that could not be deleted, by its file, whatever request came since (#1795)', () => {
+    const said = keepSaid({ result: 'notRemoved', name: 'case.sacm' }, true, false);
+    expect(said).toEqual({ kind: 'recoveryNotRemoved', name: 'case.sacm' });
+    expect(said && statusWords(said, (key, values) => translate('en', key, values), 'en')).toEqual({
+      text: 'A copy of changes to case.sacm that is no longer needed could not be removed. It may be offered when the file is next opened.',
+      tone: 'error',
+    });
+    expect(translate('ja', 'recoveryNotRemoved', { name: 'case.sacm' })).toContain('case.sacm');
   });
 
   it('says a copy not kept once, and nothing of a copy kept, removed or skipped (R8)', () => {

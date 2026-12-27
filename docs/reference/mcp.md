@@ -2772,7 +2772,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REPORT-016 | The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As…. |
 | AF-REPORT-017 | The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As…. |
 
-### AF-SAVE (13)
+### AF-SAVE (14)
 
 | Code | Meaning |
 |---|---|
@@ -2787,6 +2787,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-SAVE-010 | The case was not saved: the file chosen is one the case cites, and a linked file is never written. |
 | AF-SAVE-011 | The case was not saved to another folder: that save rewrites the case's references to other files, which waits until no proposal is open. |
 | AF-SAVE-012 | The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written. |
+| AF-SAVE-016 | The case was not saved: the file chosen is a link to one in another folder, where the relative references the case cites other files by would name other files. Nothing was written: choose the file itself. |
 | AF-SAVE-013 | The case is a GSN Metamodel file, open read-only: it is never saved over. |
 | AF-SAVE-015 | The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As…. |
 
