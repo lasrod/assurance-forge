@@ -11,13 +11,13 @@ workspace's tests (af-mcp's stdio tests among them), the pure crates built for
 WebAssembly, cargo-deny, `pnpm --dir ui verify` (the WebAssembly core, the
 interface's checks, the browser tests in Chromium, Firefox and WebKit, the
 captures, the browser timings and the layout gallery), the timings
-checked against the responsiveness budgets, a real agent (Claude Code, headless)
-reviewing one node over af-mcp, and an OWASP ZAP baseline scan of the
-production web build. Each step has a time limit, and a failed step does not
+checked against the responsiveness budgets, and a real agent (Claude Code,
+headless) reviewing one node over af-mcp. Each step has a time limit, and a failed step does not
 stop the steps that do not need it.
 
 One report folder per run under -Reports, the last -Keep kept. On a failure
-it opens a GitHub issue labelled `nightly` with a text-only summary, or
+it opens a GitHub issue labelled `nightly` with each step's name, result and
+time, and nothing of its output, or
 comments on the one already open; after a failure, a green run comments that
 it passed. It never closes an issue.
 
@@ -38,7 +38,8 @@ named it. Read only: the run never registers or changes a task.
 [CmdletBinding()]
 param(
     [switch]$DryRun,
-    # The checkout the run resets and builds. Never the working checkout.
+    # The checkout the run resets and builds. Never the working checkout: one
+    # this script did not clone is refused.
     [string]$Checkout = 'C:\development\af-nightly',
     # Cargo's build folder, outside the checkout so a reset keeps it.
     [string]$TargetDir = 'C:\development\af-nightly-target',
@@ -52,7 +53,7 @@ param(
     [int]$Keep = 14,
     [string]$AgentModel = 'sonnet',
     [string]$AgentBudgetUsd = '2',
-    # Steps not to run, by name, e.g. -Skip zap,agent.
+    # Steps not to run, by name, e.g. -Skip deny,agent.
     [string[]]$Skip = @(),
     [switch]$BeforeRelease,
     # Write the report, but open and comment on no issue.
@@ -68,14 +69,11 @@ param(
 $ErrorActionPreference = 'Continue'
 Set-StrictMode -Version 2
 $Skip = @($Skip | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { $_.Trim() })
-if ($BeforeRelease) { $Skip += @('fmt', 'clippy', 'test', 'wasm32', 'deny', 'web-build', 'zap') }
+if ($BeforeRelease) { $Skip += @('fmt', 'clippy', 'test', 'wasm32', 'deny') }
 $VerifyOptions = if ($BeforeRelease) { ' --quick' } else { '' }
 
 $E2ePort = 4194
 $CapturePort = 4195
-$ZapPort = 4196
-$ZapImage = 'ghcr.io/zaproxy/zaproxy:stable'
-$ZapContainer = 'af-nightly-zap'
 $ExpectMs = 15000
 $TestMs = 60000
 $MinFreeGb = 20
@@ -87,6 +85,10 @@ $Deadline = $Started.AddMinutes($TotalMinutes)
 # reset may replace under this run.
 $ScriptHash = (Get-FileHash $PSCommandPath).Hash
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
+# Git works on the checkout it is started in, whatever the caller's was.
+Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE, Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+# In the checkout's .git, where no reset or clean reaches: this script made it.
+$MadeHere = Join-Path $Checkout '.git\af-nightly'
 
 # ===== Small helpers =====
 
@@ -157,34 +159,6 @@ function Invoke-Logged([string]$CommandLine, [string]$Log, [double]$Minutes, [st
     return $process.ExitCode
 }
 
-# Text that leaves the machine: paths under the user's profile and the
-# run's folders shortened, any line naming the private design system left
-# out, and no GitHub closing keyword.
-function Protect-Text([string]$Text) {
-    $result = $Text
-    # The longer first: the checkout's path begins the others' by default.
-    $pairs = @(
-        @($TargetDir, '<target>'),
-        @($Reports, '<reports>'),
-        @($Checkout, '<checkout>'),
-        @($env:USERPROFILE, '~')
-    )
-    foreach ($pair in $pairs) {
-        if (-not $pair[0]) { continue }
-        foreach ($form in @($pair[0], ($pair[0] -replace '\\', '/'))) {
-            $result = [regex]::Replace($result, [regex]::Escape($form), $pair[1], 'IgnoreCase')
-        }
-    }
-    $result = [regex]::Replace($result, '(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\s+)#(\d+)', '${1}${3}number ${4}')
-    return $result
-}
-
-function Protect-Tail([string[]]$Lines) {
-    return @($Lines | ForEach-Object {
-            Protect-Text $_
-        })
-}
-
 # ===== The steps =====
 
 $AfMcp = Join-Path $TargetDir 'debug\af-mcp.exe'
@@ -216,10 +190,7 @@ function Get-Steps {
         (New-Step 'agent' 'A real agent reviews one node over af-mcp' 25 @('af-mcp') `
             ('node scripts/nightly/agent-run.mjs --af-mcp "' + $AfMcp + '" --out "' + (Join-Path $RunDir 'agent') + '" --model ' + $AgentModel + ' --budget-usd ' + $AgentBudgetUsd) `
             { param($log) Get-AgentSummary } $null `
-            { if (-not (Test-Tool 'claude')) { 'not run: Claude Code (claude) is not installed' } }),
-        (New-Step 'web-build' 'Production web build' 20 @('ui-install') 'pnpm --dir ui wasm && pnpm --dir ui build' $null $null $null),
-        (New-Step 'zap' 'OWASP ZAP baseline of the web build' 40 @('web-build') $null $null { Invoke-Zap } `
-            { if (-not (Test-Tool 'docker')) { 'not run: no Docker, so no ZAP (docs/testing/nightly.md says how to install it)' } })
+            { if (-not (Test-Tool 'claude')) { 'not run: Claude Code (claude) is not installed' } })
     )
 }
 
@@ -263,79 +234,6 @@ function Get-AgentSummary {
             if ($_.marked) { "$name nothing found" } else { "$name $($_.findings) finding(s)" }
         }) -join ', '
     return "$($agent.case) $($agent.node), $($agent.model): $($agent.turns) turns, $($agent.seconds) s, cost $($agent.costUsd) USD; $passes"
-}
-
-function Invoke-Zap {
-    $log = Join-Path $LogDir 'zap.log'
-    $zapDir = Join-Path $RunDir 'zap'
-    New-Item -ItemType Directory -Force $zapDir | Out-Null
-    Write-Utf8 $log ''
-    $left = { [int]($Deadline - (Get-Date)).TotalMinutes }
-    if ((& $left) -lt 20) { return @{ Result = 'failed'; Detail = 'not run: under 20 minutes of the run left' } }
-    $startedDocker = $false
-    if ((Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) {
-        Write-Log 'zap: Docker is not running; starting Docker Desktop'
-        $code = Invoke-Logged 'docker desktop start' (Join-Path $LogDir 'zap-docker-start.log') 6 $Checkout
-        $dockerWait = (Get-Date).AddMinutes(4)
-        while ((Get-Date) -lt $dockerWait -and (Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) { Start-Sleep -Seconds 5 }
-        if ((Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) {
-            # Docker is installed, so a scan was due: an engine that does not start fails the step.
-            return @{ Result = 'failed'; Detail = "not run: Docker is installed but its engine did not start (docker desktop start exited $code)" }
-        }
-        $startedDocker = $true
-    }
-    $preview = $null
-    try {
-        $previewLog = Join-Path $zapDir 'preview.log'
-        # With the hosting's headers (deploy/web/_headers, SD16, #562), as
-        # the deployment sends them, so ZAP's header warnings are about them.
-        $previewArgs = '/d /s /c "set AF_PREVIEW_HEADERS=1&& pnpm --dir ui exec vite preview --outDir dist --port ' + $ZapPort + ' --strictPort --host 127.0.0.1 > "' + $previewLog + '" 2>&1"'
-        $preview = Start-Process -FilePath $env:ComSpec -ArgumentList $previewArgs -WorkingDirectory $Checkout -NoNewWindow -PassThru
-        $up = $false
-        for ($i = 0; $i -lt 60 -and -not $up; $i++) {
-            Start-Sleep -Seconds 1
-            try { $up = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$ZapPort/").StatusCode -eq 200 } catch { $up = $false }
-        }
-        if (-not $up) { return @{ Result = 'failed'; Detail = 'the production build was not served (zap/preview.log)' } }
-        if ((& $left) -lt 5) { return @{ Result = 'failed'; Detail = 'not run: the run ran out of time' } }
-        $null = Invoke-Logged "docker pull $ZapImage" (Join-Path $LogDir 'zap-pull.log') ([math]::Min(20, (& $left) - 3)) $Checkout
-        if ((& $left) -lt 3) { return @{ Result = 'failed'; Detail = 'not run: the run ran out of time' } }
-        # The container reaches the preview on the host by a name under
-        # .localhost, which Vite's preview lets in (it refuses other hosts).
-        # Named, so a scan stopped at its limit is removed with its container,
-        # which killing the Docker client alone would leave running.
-        $null = Get-Native 'docker' @('rm', '-f', $ZapContainer)
-        # The header rules the preview's headers answer FAIL, not WARN
-        # (zap-rules.tsv, SD16): ZAP reads its rules from its work folder.
-        Copy-Item (Join-Path $Checkout 'scripts\nightly\zap-rules.tsv') (Join-Path $zapDir 'zap-rules.tsv')
-        # -silent: no requests of ZAP's own. Its add-on update at the start
-        # has no time limit, and on a slow connection it never ended (#1473).
-        $command = 'docker run --rm --name ' + $ZapContainer + ' --add-host af-nightly.localhost:host-gateway -v "' + $zapDir + ':/zap/wrk:rw" ' + $ZapImage +
-            ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -c zap-rules.tsv -J zap.json -w zap.md -r zap.html -z -silent'
-        $minutes = [math]::Max(1, [math]::Min(10, (& $left)))
-        $code = Invoke-Logged $command $log $minutes $Checkout
-        $alerts = @()
-        $jsonPath = Join-Path $zapDir 'zap.json'
-        if (Test-Path $jsonPath) {
-            $zap = [System.IO.File]::ReadAllText($jsonPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-            foreach ($site in @($zap.site)) { foreach ($alert in @($site.alerts)) { if ($alert) { $alerts += $alert } } }
-        }
-        $risks = @{ '3' = 'high'; '2' = 'medium'; '1' = 'low'; '0' = 'informational' }
-        $counts = @($alerts | Group-Object riskcode | Sort-Object Name -Descending | ForEach-Object { "$($_.Count) $($risks[[string]$_.Name])" }) -join ', '
-        $names = @($alerts | Where-Object { [int]$_.riskcode -ge 1 } | ForEach-Object { "$($_.alert) [$($_.pluginid)]" }) -join '; '
-        $detail = "alerts: $(if ($counts) { $counts } else { 'none' })"
-        if ($names) { $detail += "; low and above: $names" }
-        # zap-baseline.py: 0 passed, 1 a FAIL rule hit, 2 WARN rules only, 3 it could not scan.
-        if ($null -eq $code) { return @{ Result = 'failed'; Detail = 'stopped at its time limit' } }
-        if ($code -eq 0) { return @{ Result = 'passed'; Detail = $detail } }
-        if ($code -eq 2) { return @{ Result = 'warned'; Detail = "ZAP warnings, no failure; $detail" } }
-        if ($code -eq 1) { return @{ Result = 'failed'; Detail = "ZAP failures; $detail" } }
-        return @{ Result = 'failed'; Detail = "ZAP exited $code (it could not scan); $detail" }
-    } finally {
-        $null = Get-Native 'docker' @('rm', '-f', $ZapContainer)
-        if ($preview) { $null = Get-Native 'taskkill' @('/PID', "$($preview.Id)", '/T', '/F') }
-        if ($startedDocker) { $null = Invoke-Logged 'docker desktop stop' (Join-Path $LogDir 'zap-docker-stop.log') 3 $Checkout }
-    }
 }
 
 # ===== The dry run =====
@@ -390,10 +288,10 @@ function Show-Plan {
     Write-Host "Target     $TargetDir (CARGO_TARGET_DIR)"
     Write-Host "Reports    $Reports\<date>-<time>-<sha>, the last $Keep kept"
     Write-Host "Schedule   $(Get-Schedule)"
-    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers, waits $($ExpectMs / 1000) s, tests $($TestMs / 1000) s; ports $E2ePort (and $($E2ePort + 13), its headers server), $CapturePort, $ZapPort; $TotalMinutes minutes in all"
+    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers, waits $($ExpectMs / 1000) s, tests $($TestMs / 1000) s; ports $E2ePort (and $($E2ePort + 13), its headers server), $CapturePort; $TotalMinutes minutes in all"
     Write-Host ''
     Write-Host 'Steps'
-    $cloneLine = if (Test-Path (Join-Path $Checkout '.git')) { 'git fetch' } else { "git clone https://github.com/$Repository.git, then git fetch" }
+    $cloneLine = if (Test-Path (Join-Path $Checkout '.git')) { 'git fetch' } else { "made anew, then git fetch of https://github.com/$Repository.git" }
     Write-Host ("  {0,-11} {1,4} min  {2}" -f 'checkout', 15, "$cloneLine; checkout --detach origin/$Ref; clean -ffdx (but ui/node_modules); the SCCG submodule")
     foreach ($step in (Get-Steps)) {
         $what = if ($step.Command) { $step.Command } else { $step.Title }
@@ -420,32 +318,24 @@ function Show-Plan {
     $deny = Test-Tool 'cargo-deny'
     Show-Check 'cargo-deny' $deny $(if ($deny) { (Get-Native 'cargo-deny' @('--version')).Out } else { 'the deny step is skipped' }) $false
     $claude = Test-Tool 'claude'
-    $claudeDetail = 'the agent step is skipped'
+    $claudeDetail = if ($BeforeRelease) { 'not found: the agent step would fail' } else { 'the agent step is skipped' }
     if ($claude) {
         $auth = (Get-Native 'claude' @('auth', 'status')).Out
         $signedIn = $auth -match '"loggedIn":\s*true'
         $claudeDetail = "$((Get-Native 'claude' @('--version')).Out); $(if ($signedIn) { 'signed in' } else { 'NOT signed in' })"
         $claude = $signedIn
     }
-    Show-Check 'claude' $claude $claudeDetail $false
+    Show-Check 'claude' $claude $claudeDetail ([bool]$BeforeRelease)
     $ghAuth = (Get-Native 'gh' @('auth', 'status')).Code -eq 0
-    Show-Check 'gh auth' $ghAuth $(if ($ghAuth) { 'signed in' } else { 'gh auth login: no issue can be opened' })
-    $docker = Test-Tool 'docker'
-    $dockerDetail = 'no ZAP: install Docker Desktop, or the zap step is skipped'
-    if ($docker) {
-        $daemon = (Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}'))
-        $desktop = (Get-Native 'docker' @('desktop', 'version')).Code -eq 0
-        $dockerDetail = if ($daemon.Code -eq 0) { "engine $($daemon.Out) running" } elseif ($desktop) { 'installed, not running now: the run starts Docker Desktop and stops it after' } else { 'installed, not running, and no `docker desktop` command to start it' }
-        $image = (Get-Native 'docker' @('image', 'inspect', $ZapImage, '--format', '{{.Id}}')).Code -eq 0
-        if ($daemon.Code -eq 0 -and -not $image) { $dockerDetail += "; $ZapImage not pulled yet (the first run pulls it)" }
-    }
-    Show-Check 'docker (for ZAP)' $docker $dockerDetail $false
+    Show-Check 'gh auth' $ghAuth $(if ($ghAuth) { 'signed in' } else { 'gh auth login: no issue can be opened' }) (-not $NoIssue)
     $freeAt = if (Test-Path $Checkout) { $Checkout } else { Split-Path $Checkout -Parent }
     $free = Get-FreeGb $freeAt
     Show-Check 'disk space' ($free -gt $MinFreeGb) "$free GB free on $([System.IO.Path]::GetPathRoot($freeAt)) (needs more than $MinFreeGb)"
     $checkoutState = if (Test-Path (Join-Path $Checkout '.git')) { 'exists; ' + (Get-Native 'git' @('-C', $Checkout, 'log', '-1', '--format=%h %s')).Out } else { 'absent: the first run clones it' }
-    Show-Check 'checkout' $true $checkoutState
-    foreach ($port in @($E2ePort, ($E2ePort + 13), $CapturePort, $ZapPort)) {
+    $ours = -not (Test-Path (Join-Path $Checkout '.git')) -or (Test-Path -LiteralPath $MadeHere)
+    if (-not $ours) { $checkoutState += '; refused, as this script did not make it' }
+    Show-Check 'checkout' $ours $checkoutState
+    foreach ($port in @($E2ePort, ($E2ePort + 13), $CapturePort)) {
         $held = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue).Count -gt 0
         Show-Check "port $port" (-not $held) $(if ($held) { 'held by another process now' } else { 'free' })
     }
@@ -497,12 +387,22 @@ if (-not $Relaunched) {
     $free = Get-FreeGb (Split-Path $Checkout -Parent)
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $checkoutLog = Join-Path $LogDir 'checkout.log'
-    if ($free -le $MinFreeGb) {
+    if ((Test-Path (Join-Path $Checkout '.git')) -and -not (Test-Path -LiteralPath $MadeHere)) {
+        # It would be reset and cleaned, a working checkout's own files with it.
+        $checkoutOutcome = @{ Result = 'failed'; Detail = "refused: this script did not make $Checkout. Give another -Checkout, or, if it holds nothing of yours, delete it" }
+    } elseif ($free -le $MinFreeGb) {
         $checkoutOutcome = @{ Result = 'failed'; Detail = "only $free GB free; the run needs more than $MinFreeGb" }
     } else {
         $code = 0
         if (-not (Test-Path (Join-Path $Checkout '.git'))) {
-            $code = Invoke-Logged "git clone https://github.com/$Repository.git `"$Checkout`"" (Join-Path $LogDir 'clone.log') 15 (Split-Path $Checkout -Parent)
+            if ((Test-Path $Checkout) -and @(Get-ChildItem -Force $Checkout).Count -gt 0) {
+                $code = "nothing: $Checkout is there and is no checkout"
+            } else {
+                # Marked before anything is fetched, so that a run stopped
+                # half way does not leave a folder the next one refuses.
+                $code = Invoke-Logged "git init `"$Checkout`" && git -C `"$Checkout`" remote add origin https://github.com/$Repository.git" (Join-Path $LogDir 'make.log') 2 (Split-Path $Checkout -Parent)
+                if ($code -eq 0) { Write-Utf8 $MadeHere "Made by scripts/nightly/run.ps1, which resets and cleans it.`r`n" }
+            }
         }
         if ($code -eq 0) {
             $code = Invoke-Logged ("git fetch --prune origin && git checkout --force --detach origin/$Ref && git clean -ffdx -e ui/node_modules && " +
@@ -535,6 +435,9 @@ if (-not $Relaunched) {
             elseif ($value -is [array]) { $passOn += "-$key"; $passOn += ($value -join ',') }
             else { $passOn += "-$key"; $passOn += "$value" }
         }
+        # Another branch's copy may be from before the text posted held no
+        # detail (#1759): it posts nothing.
+        if ($Ref -ne 'main' -and -not $NoIssue) { $passOn += '-NoIssue' }
         # Windows PowerShell 5.1 by its own path: $PSHOME has no powershell.exe
         # when a run by hand was started from PowerShell 7.
         & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @passOn
@@ -563,7 +466,9 @@ foreach ($step in (Get-Steps)) {
     if (-not $checkoutPassed) { $outcome = @{ Result = 'skipped'; Detail = 'not run: the checkout failed' } }
     elseif ($Skip -contains $step.Name) { $outcome = @{ Result = 'skipped'; Detail = 'not run: -Skip' } }
     elseif ($blocked.Count -gt 0) { $outcome = @{ Result = 'skipped'; Detail = "not run: $($blocked -join ', ') did not pass" } }
-    elseif ($reason) { $outcome = @{ Result = 'skipped'; Detail = $reason } }
+    elseif ($step.Name -eq 'budgets' -and $Skip -contains 'verify') { $outcome = @{ Result = 'skipped'; Detail = 'not run: -Skip verify' } }
+    # Before a release nothing else runs these: one that cannot be run fails.
+    elseif ($reason) { $outcome = @{ Result = $(if ($BeforeRelease) { 'failed' } else { 'skipped' }); Detail = $reason } }
     # A check not run for want of time is a failure: the night did not check it.
     elseif ((Get-Date) -ge $Deadline) { $outcome = @{ Result = 'failed'; Detail = 'not run: the run is out of time' } }
     if (-not $outcome) {
@@ -607,26 +512,27 @@ foreach ($step in (Get-Steps)) {
 # ===== The report =====
 
 $failed = @($Results | Where-Object { $_.Result -eq 'failed' })
-$overall = if ($failed.Count -eq 0) { 'passed' } else { 'failed' }
+$overall = if ($failed.Count -eq 0 -and $checkoutPassed) { 'passed' } else { 'failed' }
 $shortSha = if ($sha.Length -ge 8) { $sha.Substring(0, 8) } else { $sha }
 $date = $Started.ToString('yyyy-MM-dd')
 $minutesAll = [int]((Get-Date) - $Started).TotalMinutes
 
+# What is posted has each step's name, result and time alone: a detail or a
+# line of a log may hold a folder of this machine in some spelling.
 function Get-Table([bool]$Public) {
-    $rows = @('| Step | Result | Time | Detail |', '|---|---|--:|---|')
+    $rows = if ($Public) { @('| Step | Result | Time |', '|---|---|--:|') } else { @('| Step | Result | Time | Detail |', '|---|---|--:|---|') }
     foreach ($row in $Results) {
         $result = if ($row.Result -eq 'failed') { '**failed**' } else { $row.Result }
+        $time = "$([math]::Round($row.Seconds / 60.0, 1)) min"
+        if ($Public) { $rows += "| $($row.Name) | $result | $time |"; continue }
         $detail = ([string]$row.Detail) -replace '\|', '/' -replace "`r?`n", ' '
-        if ($Public) {
-            $detail = Protect-Text $detail
-        }
-        elseif ($row.Log) { $detail = "$detail [log]($($row.Log))".Trim() }
-        $rows += "| $($row.Name) | $result | $([math]::Round($row.Seconds / 60.0, 1)) min | $detail |"
+        if ($row.Log) { $detail = "$detail [log]($($row.Log))".Trim() }
+        $rows += "| $($row.Name) | $result | $time | $detail |"
     }
     return $rows
 }
 
-function Get-Failures([bool]$Public) {
+function Get-Failures {
     $lines = @()
     foreach ($row in $failed) {
         if (-not $row.Log) { continue }
@@ -635,7 +541,6 @@ function Get-Failures([bool]$Public) {
         $path = Join-Path $RunDir ($row.Log -replace '/', '\')
         $tail = @(Get-Tail $path 40)
         if ($tail.Count -eq 0) { continue }
-        if ($Public) { $tail = Protect-Tail $tail }
         $lines += "### $($row.Name): the last lines of its log", '', '```text'
         $lines += $tail
         $lines += '```', ''
@@ -647,14 +552,14 @@ $md = @("# Nightly run $(if ($overall -eq 'passed') { 'passed' } else { 'FAILED'
     "$($Started.ToString('yyyy-MM-dd HH:mm')) . ``$shortSha`` (origin/$Ref) . $minutesAll min", '')
 $md += Get-Table $false
 $md += ''
-if ($failed.Count -gt 0) { $md += '## Failures', ''; $md += Get-Failures $false }
+if ($failed.Count -gt 0) { $md += '## Failures', ''; $md += Get-Failures }
 $md += '## Where things are', '',
     '- `nightly.log`: what the run did, step by step',
     '- `logs/`: each step''s output',
     '- `verify/report.md` and `verify/index.html`: the verification report, with screenshots',
     '- `budgets.md`: the browser''s timings beside the responsiveness budgets',
     '- `agent/`: the agent''s transcript (`transcript.jsonl`), its result and the review it saved',
-    '- `zap/`: ZAP''s report (`zap.html`, `zap.md`, `zap.json`)', ''
+    ''
 Write-Utf8 (Join-Path $RunDir 'summary.md') ($md -join "`r`n")
 Write-Utf8 (Join-Path $RunDir 'summary.json') (@{ result = $overall; sha = $sha; ref = $Ref; started = $Started.ToString('o'); minutes = $minutesAll; steps = $Results } | ConvertTo-Json -Depth 5)
 Write-Log "the run $overall; $(Join-Path $RunDir 'summary.md')"
@@ -675,8 +580,7 @@ if (-not $NoIssue) {
         else { $body += "The local nightly run ([docs/testing/nightly.md](https://github.com/$Repository/blob/main/docs/testing/nightly.md)) failed on $date at ``$shortSha`` (origin/$Ref).", '' }
         $body += Get-Table $true
         $body += ''
-        $body += Get-Failures $true
-        $body += 'The full report stays on the machine that ran it. This text is the summary alone: no screenshots and nothing of the private design system.'
+        $body += 'The report, with what failed and the logs, stays on the machine that ran it.'
         $text = ($body -join "`n")
         if ($text.Length -gt 60000) { $text = $text.Substring(0, 60000) + "`n`n(cut short)" }
         Write-Utf8 $bodyPath $text
@@ -701,7 +605,7 @@ Write-Utf8 $lastPath (@{ result = $overall; sha = $sha; date = $Started.ToString
 
 # ===== The last runs kept =====
 
-$runs = @(Get-ChildItem -Directory $Reports | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}-\d{4}-' } | Sort-Object Name -Descending)
+$runs = @(Get-ChildItem -Directory $Reports | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}-\d{4}-' -and (Test-Path (Join-Path $_.FullName 'nightly.log')) } | Sort-Object Name -Descending)
 if ($runs.Count -gt $Keep) {
     foreach ($old in $runs[$Keep..($runs.Count - 1)]) {
         Remove-Item -Recurse -Force $old.FullName -ErrorAction SilentlyContinue

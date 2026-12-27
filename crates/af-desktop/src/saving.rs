@@ -567,7 +567,7 @@ impl Desktop {
         let follows = chosen && moves;
         // A copy beside another file saved over is that file's own unsaved
         // work, not this session's (#1062): no save of this case removes it.
-        let theirs = moves && recovery::copy_path(path).is_some_and(|copy| copy.exists());
+        let theirs = moves && recovery::copy_there(path);
         let saved = self.save_to(path, revision, chosen);
         // The case alone, from the closing question: the review was answered
         // there, saved or given up, so no copy keeps it (I3).
@@ -600,7 +600,7 @@ impl Desktop {
         if case_saved
             && review_revision.is_some()
             && self.is_review_modified()
-            && self.found.is_none()
+            && (self.found.is_none() || self.found_unread)
             && !theirs
             && !self.foreign_copy
         {
@@ -609,6 +609,8 @@ impl Desktop {
                 // Written, and a setting aside still to say: the page's
                 // next keep says it (#1088).
                 KeepResult::SetAside => self.set_aside_unsaid = true,
+                // The file's own copy still held is not this session's.
+                _ if self.found_unread => {}
                 _ => recovery::remove(path),
             }
         }
@@ -809,8 +811,8 @@ impl Desktop {
         // new one (R2) while the review is not saved.
         let moved = self.file.as_ref().is_some_and(|file| file.path != path);
         let had_no_file = self.file.is_none();
-        let theirs = self.file.as_ref().is_none_or(|file| file.path != path)
-            && recovery::copy_path(path).is_some_and(|copy| copy.exists());
+        let theirs =
+            self.file.as_ref().is_none_or(|file| file.path != path) && recovery::copy_there(path);
         if self.found.is_none()
             && !self.foreign_copy
             && (moved || !self.is_review_modified())
@@ -887,6 +889,8 @@ impl Desktop {
         let Some(new) = path.parent() else {
             return Ok(Vec::new());
         };
+        // A name alone is in the folder the program is in.
+        let (old, new) = (folder_named(old), folder_named(new));
         let moved = !same_file(old, new);
         let parts = af_api::href_documents(xmi);
         // SF5: the file chosen is never one the case cites, unless it is
@@ -904,27 +908,58 @@ impl Desktop {
         if !moved {
             return Ok(Vec::new());
         }
-        let Ok(folder) = std::fs::canonicalize(new) else {
+        // The folder is not there: the write that follows is refused. Asked
+        // of the folder itself: Windows gives the same error for one that is
+        // there, on a volume it has no name for.
+        if absent(new) {
             return Ok(Vec::new());
-        };
-        let mut relinked = Vec::new();
-        for part in parts {
-            let Some(at) = af_api::linked_path(old, &part) else {
-                // Absolute, or with a scheme: kept as it is.
-                continue;
-            };
-            let Ok(file) = std::fs::canonicalize(&at) else {
-                return Err((af_api::SAVE_LINKED_NOT_THERE, part));
-            };
-            let to = relative_from(&folder, &file)
-                .and_then(|segments| af_api::uri_of(&segments))
-                .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
-            if to != part {
-                relinked.push(af_api::contract::Relinked { from: part, to });
-            }
         }
-        Ok(relinked)
+        relinked_from(old, std::fs::canonicalize(new).ok().as_deref(), parts)
     }
+}
+
+/// `folder`, the parent of a path: `.` for the empty one of a name alone.
+fn folder_named(folder: &Path) -> &Path {
+    if folder.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        folder
+    }
+}
+
+/// Whether nothing is at `path`, as the system answers for the path itself.
+fn absent(path: &Path) -> bool {
+    std::fs::metadata(path).is_err_and(|error| gone(&error))
+}
+
+/// `parts`, the documents a case in the folder `old` cites, as they are named
+/// from `folder`: only those named otherwise from there. Refused as `relinks`
+/// says, and when the system could not say what `folder` is (`None`), so that
+/// no reference is left naming another file unsaid (SF8, #1748).
+fn relinked_from(
+    old: &Path,
+    folder: Option<&Path>,
+    parts: Vec<String>,
+) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
+    let mut relinked = Vec::new();
+    for part in parts {
+        let Some(at) = af_api::linked_path(old, &part) else {
+            // Absolute, or with a scheme: kept as it is.
+            continue;
+        };
+        if absent(&at) {
+            return Err((af_api::SAVE_LINKED_NOT_THERE, part));
+        }
+        let to = folder
+            .zip(std::fs::canonicalize(&at).ok())
+            .and_then(|(folder, file)| relative_from(folder, &file))
+            .and_then(|segments| af_api::uri_of(&segments))
+            .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
+        if to != part {
+            relinked.push(af_api::contract::Relinked { from: part, to });
+        }
+    }
+    Ok(relinked)
 }
 
 /// What a file about to be written over holds, against what it held when it
@@ -988,7 +1023,7 @@ fn on_disk(
 /// Whether `error` says that no file is there, or no folder for it: on Windows
 /// a share that cannot be reached is `NotFound` too, and says nothing of the
 /// file.
-fn gone(error: &std::io::Error) -> bool {
+pub(crate) fn gone(error: &std::io::Error) -> bool {
     /// `ERROR_FILE_NOT_FOUND` and `ERROR_PATH_NOT_FOUND` (`winerror.h`).
     const NOT_THERE: [i32; 2] = [2, 3];
     error.kind() == ErrorKind::NotFound
@@ -1070,8 +1105,49 @@ mod on_disk_tests {
 
 #[cfg(test)]
 mod relative_tests {
-    use super::relative_from;
+    use super::{absent, folder_named, relative_from, relinked_from};
     use std::path::Path;
+
+    /// Where the system cannot say what the new folder is, a save that would
+    /// leave a reference naming another file is refused (SF8, #1748).
+    #[test]
+    fn a_folder_the_system_cannot_name_refuses_the_references() {
+        let root = std::env::temp_dir().join(format!("af-relinked-{}", std::process::id()));
+        let old = root.join("old");
+        assert!(std::fs::create_dir_all(&old).is_ok());
+        assert!(std::fs::write(old.join("x.sacm"), b"x").is_ok());
+        let parts = || vec!["x.sacm".to_owned()];
+        assert_eq!(
+            relinked_from(&old, None, parts()),
+            Err((af_api::SAVE_LINKED_NOT_NAMED, "x.sacm".to_owned()))
+        );
+        assert_eq!(
+            relinked_from(&old, None, vec!["gone.sacm".to_owned()]),
+            Err((af_api::SAVE_LINKED_NOT_THERE, "gone.sacm".to_owned()))
+        );
+        // No relative reference: nothing to leave wrong.
+        assert_eq!(
+            relinked_from(&old, None, vec!["https://example.com/x".to_owned()]),
+            Ok(Vec::new())
+        );
+        let new = std::fs::canonicalize(&root).ok();
+        assert_eq!(
+            relinked_from(&old, new.as_deref(), parts())
+                .map(|relinked| relinked.into_iter().map(|one| one.to).collect::<Vec<_>>()),
+            Ok(vec!["old/x.sacm".to_owned()])
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A name alone is in the folder the program is in, never in none.
+    #[test]
+    fn the_folder_of_a_name_alone_is_this_one() {
+        let of = |path| Path::new(path).parent().map(folder_named);
+        assert_eq!(of("copy.sacm"), Some(Path::new(".")));
+        assert_eq!(of("new/copy.sacm"), Some(Path::new("new")));
+        assert!(!absent(Path::new(".")));
+        assert!(absent(Path::new("no-such-folder-here")));
+    }
 
     #[test]
     fn a_file_is_named_from_a_folder_by_the_names_on_the_way() {
