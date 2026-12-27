@@ -2342,7 +2342,7 @@ function CheckedDetail({
     const last = these.reduce((latest, each) => (each.at > latest.at ? each : latest));
     // An open finding is its guideline's assessment too, as the core counts it.
     const guidelines = passes.find((each) => each.pass === pass)?.guidelines;
-    return [{ pass, last, who: [...new Set(these.map(who))].join(t('listSeparator')), assessed: guidelines?.filter((each) => each.assessed !== null).length ?? these.length, total: guidelines?.length ?? these.length, stale: these.some((each) => each.state.state === 'stale') }];
+    return [{ pass, last, who: [...new Set(these.map(who))].join(t('listSeparator')), assessed: guidelines?.filter((each) => each.assessed !== null).length ?? these.filter((each) => each.state.state === 'current').length, total: guidelines?.length ?? these.length, stale: these.some((each) => each.state.state === 'stale') }];
   });
   // A pass's guidelines that could not be judged, under its line; `said`: the line says already that the element changed since.
   const stoppedIn = (pass: string | null, said: boolean) => {
