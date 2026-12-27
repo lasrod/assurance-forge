@@ -685,7 +685,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-016",
-        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes.",
+        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic; in its own file, for a module of a linked file) or the citing argument cites something the module publishes.",
     ),
     // Module and contract references (modular plan M8, MX17).
     (

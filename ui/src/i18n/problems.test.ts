@@ -204,6 +204,18 @@ describe('problem words', () => {
       'Goal BG2 is an away element citing an element that the interface of Braking does not publish.',
     );
     expect(wordProblem(unpublished, 'ja')).toMatch(/^ゴール BG2 は、Braking のインターフェースが公開していない要素/);
+    // Of a linked file, with the file: a module of this case may have the same name (SF4).
+    const linked = problem({
+      ...unpublished,
+      arguments: [
+        { name: 'module', value: { type: 'text', value: 'Steering' } },
+        { name: 'file', value: { type: 'text', value: 'linked-steering.sacm.xmi' } },
+      ],
+    });
+    expect(wordProblem(linked, 'en')).toBe(
+      'Goal BG2 is an away element citing an element that the interface of Steering, in linked-steering.sacm.xmi, does not publish.',
+    );
+    expect(wordProblem(linked, 'ja')).toMatch(/^ゴール BG2 は、linked-steering\.sacm\.xmi の Steering のインターフェースが/);
     // The standard's clause, and the rule the words leave out, are the row's toggletip (U8).
     expect(problemTip(unpublished, 'en')).toBe('GSN 2:9.6.7: where a module has an interface, only what the interface publishes is cited.');
     expect(problemTip(unpublished, 'ja')).toMatch(/^GSN 2:9\.6\.7：/);

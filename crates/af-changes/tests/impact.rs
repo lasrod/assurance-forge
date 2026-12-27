@@ -289,6 +289,43 @@ fn rests(impact: &Impact, artifact: &str, id: &str) -> bool {
     report(impact, artifact).rests.iter().any(|node| node == id)
 }
 
+#[test]
+fn evidence_whose_challenge_is_not_drawn_is_still_evidence() {
+    // Sn3 only challenges, and what it challenges is a line with no edge: the
+    // challenge is not drawn, so Sn3 is neutral and joined to nothing (R9,
+    // R11). The file still uses its report as evidence.
+    let text = argued(
+        &with(
+            &example(),
+            r#"source="Sn3" target="G5""#,
+            r#"source="Sn3" target="nothing" isCounter="true""#,
+        ),
+        &package_of("G2"),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="nothing" source="gone" target="nowhere"/>"#,
+    );
+    let shown = document(&text);
+    let drawn = view(&shown, "en");
+    assert!(
+        drawn
+            .nodes
+            .iter()
+            .any(|node| node.id == "Sn3" && node.kind == af_gsn::view::NodeKind::Neutral),
+        "setup: Sn3 is drawn neutral"
+    );
+    assert!(
+        !drawn
+            .edges
+            .iter()
+            .any(|edge| edge.from == "Sn3" || edge.to == "Sn3"),
+        "setup: no line of Sn3 is drawn"
+    );
+    let impact = of(&text, &baseline());
+    let analysis = report(&impact, "ART_DFA");
+    assert_eq!(analysis.evidence, ["Sn3"]);
+    assert_eq!(analysis.state, State::LookAgain);
+    assert_eq!(impact.unused, of(&example(), &baseline()).unused);
+}
+
 /// `text` with `more` among the elements of the argument package `package`.
 fn argued(text: &str, package: &str, more: &str) -> String {
     let at = text

@@ -156,7 +156,7 @@ and the GSN Metamodel cannot hold most of GSN v3.
 |---|---|
 | AF-IMPORT-001 | No longer sent since 24 December 2026 (#1636): a Strategy marked undeveloped, now carried by R39's tag |
 | AF-IMPORT-002 | An element holds a GSN attribute the attribute table does not map: not one v2.2 Figure 2 gives its class, not an XML Schema boolean, or a line both many and optional; names the attribute |
-| AF-IMPORT-003 | Content the read kept that the import does not carry: a class of another namespace, content SACM does not read, or a child of a Context, choice or away context other than its name and descriptions |
+| AF-IMPORT-003 | Content the read kept that the import does not carry: a class of another namespace, content SACM does not read, or a child of a Context, choice or away context other than its one name and its descriptions |
 | AF-IMPORT-004 | The element or line cannot be carried (a line to a Context, choice or away context in a form its carrier does not take; a choice not one Goal above and Goals below; an away context citing no Context of the file in another module; a SupportedBy to a Solution holding more than its name), or the imported case would draw it otherwise than the file (an away element that is no citation among them) |
 | AF-IMPORT-005 | A Strategy W39 does not fold into the inference above it; names W39's code |
 | AF-IMPORT-006 | libSACM refused an operation of the import; names its code |
