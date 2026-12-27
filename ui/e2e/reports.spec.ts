@@ -306,6 +306,12 @@ async function openCase(page: Page, text: string, name = SAMPLE) {
   await expect.poll(async () => (await hook(page))?.revision ?? 0).toBeGreaterThan(before);
 }
 
+/** When the report among `files` says it was saved, as the page words it in English. */
+function savedTime(page: Page, files: { name: string; text: string }[]) {
+  const { savedAt } = JSON.parse(files.find((each) => each.name.endsWith('.review.json'))!.text) as { savedAt: number };
+  return page.evaluate((at) => new Date(at).toLocaleString('en'), savedAt);
+}
+
 test('a report kept from File ▸ Save is offered for its case alone, and Open it brings the review back unsaved', async ({ page }) => {
   // Two saves, a crash and a reopened page: about 31 s in WebKit on CI's runners (14 December 2026).
   test.setTimeout(testTime(60_000));
@@ -335,7 +341,7 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   // The case saved last: the report's question, not the recovery copy's.
   await openCase(again, later.text);
   await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
-  await expect(asked().getByTestId('report-waiting')).toHaveText(/^The review saved .+ may not have been downloaded\.$/);
+  await expect(asked().getByTestId('report-waiting')).toHaveText(`The review saved ${await savedTime(again, first)} may not have been downloaded.`);
   await expect(again.getByTestId('recovery-restore')).toHaveCount(0);
   // It starts on the answer that loses nothing.
   await expect(asked().getByTestId('report-waiting-open')).toBeFocused();

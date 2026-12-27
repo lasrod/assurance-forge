@@ -622,7 +622,7 @@ export function createWasmCalls(
       try {
         kept = await recovery.report();
       } catch {
-        // The browser did not answer, asked twice: it is kept still (#1821).
+        // The browser did not answer, asked twice: not known to be gone (#1821).
         return refused('AF-REPORT-019');
       }
       // Gone since it was offered (Discard or Save Review in another tab).

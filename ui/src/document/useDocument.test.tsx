@@ -677,8 +677,9 @@ it('the reviews kept that the browser does not answer of are said, and none is a
   expect(doc.reportWaiting).toBeNull();
 });
 
-it('no recovery copy is looked for once the file is closed as it opens (#1783)', async () => {
+it('no recovery copy or kept review is looked for once the file is closed as it opens (#1783)', async () => {
   find.mockClear();
+  waiting.mockClear();
   let list: () => void = () => undefined;
   listing = new Promise<void>((resolve) => (list = resolve));
   await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
@@ -687,6 +688,7 @@ it('no recovery copy is looked for once the file is closed as it opens (#1783)',
   await act(async () => list());
   await settle();
   expect(find).not.toHaveBeenCalled();
+  expect(waiting).not.toHaveBeenCalled();
   listing = null;
 });
 

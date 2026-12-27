@@ -161,7 +161,9 @@ are only in the recovery copy is an unsaved review.
   private window, blocked site data) is not spoken of at each open: only
   changes that cannot be kept are said, as R8 has it. The report handed over
   with a Save (SG5) is known by an id and its text, and only an answer to it,
-  or the tab that made it, removes it (#1803). Each has a place of its own in
+  or the tab that made it, removes it (#1803), or Open Review… of the very
+  text, which removes each of that text: it is in a file. Open Review… of
+  another review makes the one a tab kept no longer its own. Each has a place of its own in
   the store, so none takes another tab's, one of the same text neither; the
   tab's one before goes once the review is marked saved, or once another file
   opened while the later one was kept, which has the same review as it went

@@ -12,7 +12,7 @@ const reviewSaves: number[] = [];
 // `writes`: each copy written, removed or set aside, by its name.
 const store = vi.hoisted(() => ({ reports: new Map<string, { report: string }>(), fails: false, onPut: () => undefined as void, writes: [] as string[], also: [] as string[] }));
 // The review's revision in the stood-in core: an agent's finding moves it.
-const review = vi.hoisted(() => ({ revision: 1, fails: false }));
+const review = vi.hoisted(() => ({ revision: 1, fails: false, finding: undefined as string | undefined }));
 /** The case's file as it is written. */
 const written = { xmi: '<xmi/>' };
 vi.mock('./webRecovery', async (original) => {
@@ -87,7 +87,7 @@ class StandIn {
     return review.revision;
   }
   writeReview(_name: string, at: number): string {
-    return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: JSON.stringify({ savedAt: at }) });
+    return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: JSON.stringify({ savedAt: at, finding: review.finding }) });
   }
   markReviewSaved(revision: number): boolean {
     if (review.fails) throw new Error('unwritable');
@@ -319,11 +319,13 @@ describe('the core in its worker', () => {
     reviewSaves.length = 0;
     let opened: Promise<unknown> = Promise.resolve();
     store.onPut = () => void (opened = send(256, 'open', [new Uint8Array([1]), 'case.sacm']));
+    review.finding = 'Later.';
     expect(await hand(257, 700)).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-009' } });
     await opened;
     store.onPut = () => undefined;
     expect(reviewSaves).toEqual([]);
-    expect([...store.reports.values()]).toMatchObject([{ savedAt: 700, report: '{"savedAt":700}' }]);
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 700, report: '{"savedAt":700,"finding":"Later."}' }]);
+    review.finding = undefined;
   });
 
   /** A report kept at `savedAt` for the file of the one byte `byte`. */
@@ -364,9 +366,11 @@ describe('the core in its worker', () => {
   it('a case saved as another opens is not taken for the file the other’s reports are kept for (#1821)', async () => {
     store.reports.clear();
     store.also.length = 0;
+    await seed('a', 1, 500);
     await seed('b', 2, 600);
     expect(await send(280, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
     await send(281, 'recoveryFound', ['case.sacm']);
+    expect(await send(287, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: 500 });
     const give = slowDigest();
     const made = (await send(282, 'write', ['case.sacm', 1])) as { value: { opening: number } };
     const saving = send(283, 'saved', ['case.sacm', 1, made.value.opening]);
@@ -376,7 +380,8 @@ describe('the core in its worker', () => {
     expect(await send(286, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: 600 });
     give();
     expect(await saving).toMatchObject({ ok: true });
-    expect(store.also).toEqual([]);
+    // The first file's own is kept for what was saved of it.
+    expect(store.also).toEqual(['a']);
   });
 
   it('says the review kept could not be read, not that it is gone, where the browser does not answer (#1821)', async () => {
