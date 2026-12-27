@@ -963,3 +963,26 @@ fn a_client_taken_out_of_the_always_list_is_asked_at_its_next_filing() {
     assert!(grants.set_always(["Codex".to_owned()]).is_empty());
     assert!(grants.check("other", "s1", Need::File).is_ok());
 }
+
+#[test]
+fn a_client_is_listed_while_it_may_do_anything_called_or_not() {
+    // DL10: whatever it was allowed, in whichever session; refused, it may
+    // do nothing.
+    for need in [Need::Read, Need::File, Need::Save, Need::CitedFiles] {
+        let mut grants = Grants::new(["always".to_owned()]);
+        let names = |grants: &Grants| -> Vec<String> {
+            let clients = grants.clients();
+            clients.map(|(client, _)| client.to_owned()).collect()
+        };
+        grants.record("called", "review", 1.0, None);
+        for (client, answer) in [("yes", Answer::Once), ("no", Answer::NotNow)] {
+            let id = code(grants.check(client, "s1", need)).1[0].clone();
+            assert!(grants.answer(&id, answer).is_ok());
+        }
+        assert_eq!(names(&grants), ["called", "yes"], "{need:?}");
+        assert_eq!(grants.reads_cited("yes"), need == Need::CitedFiles);
+        assert!(!grants.reads_cited("no"));
+        assert!(grants.session_ended("s1"));
+        assert_eq!(names(&grants), ["called"], "{need:?}");
+    }
+}

@@ -10,6 +10,8 @@ const called = (at: number): Agents['clients'][number] => ({
   title: 'Claude Code',
   reads: true,
   files: false,
+  saves: false,
+  citedFiles: false,
   library: false,
   requests: [{ tool: 'review', at, code: null }],
 });

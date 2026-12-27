@@ -91,3 +91,77 @@ fn a_question_keeps_the_title_of_the_session_that_asked() {
         [Some("Agent A".to_owned()), None, Some("Agent B".to_owned())]
     );
 }
+
+/// The dialog lists each client with a permission, with all it may do
+/// (DL10): one whose first call is not among the requests listed too, and
+/// no longer once what it was allowed ended.
+#[test]
+fn a_client_with_a_permission_is_listed_with_all_it_may_do() {
+    use af_agent::grants::{Answer, Need};
+    let path = format!(
+        "{}/../../testdata/cited/cited.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let mut side = AgentSide::default();
+    side.set_writes_files(true);
+    let mut call = |side: &mut AgentSide, tool: &str, arguments: serde_json::Value| {
+        let call = Call {
+            tool: tool.to_owned(),
+            arguments: Some(arguments),
+            client: Some("c".to_owned()),
+            title: Some("Agent C".to_owned()),
+            session: Some("s1".to_owned()),
+            at: 1_764_000_000_000.0,
+        };
+        let _ = side.reply_or_save(&mut core, Some("cited.sacm.xmi"), "app-1", call);
+    };
+    let allowed = |side: &mut AgentSide, need: Need| {
+        let ask = side.agents(true, true, None).asks[0].id.clone();
+        assert_eq!(side.waiting(&ask).map(|ask| ask.need), Some(need));
+        assert!(side.answer_ask(&ask, Answer::Once, false).is_ok());
+    };
+    let listed = |side: &AgentSide| -> Vec<(String, Option<String>, [bool; 4], usize)> {
+        let clients = side.agents(true, true, None).clients;
+        clients
+            .into_iter()
+            .map(|each| {
+                let may = [each.reads, each.files, each.saves, each.cited_files];
+                (each.name, each.title, may, each.requests.len())
+            })
+            .collect()
+    };
+    let row = |may: [bool; 4], requests: usize| {
+        vec![("c".to_owned(), Some("Agent C".to_owned()), may, requests)]
+    };
+    call(
+        &mut side,
+        "review_changes",
+        serde_json::json!({ "since": "x" }),
+    );
+    assert!(listed(&side).is_empty(), "it may do nothing yet");
+    allowed(&mut side, Need::Read);
+    assert_eq!(listed(&side), row([true, false, false, false], 0));
+    side.session_ended("s1");
+    assert!(listed(&side).is_empty());
+
+    call(&mut side, "review", serde_json::json!({}));
+    allowed(&mut side, Need::Read);
+    call(&mut side, "save", serde_json::json!({}));
+    allowed(&mut side, Need::Save);
+    assert_eq!(listed(&side), row([true, false, true, false], 2));
+    call(
+        &mut side,
+        "cited_file",
+        serde_json::json!({ "node": "Sn1" }),
+    );
+    allowed(&mut side, Need::CitedFiles);
+    assert_eq!(listed(&side), row([true, false, true, true], 3));
+    side.session_ended("s1");
+    assert_eq!(listed(&side), row([false; 4], 3));
+}

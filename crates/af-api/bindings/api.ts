@@ -4238,6 +4238,14 @@ reads: boolean,
  */
 files: boolean, 
 /**
+ * It may save the case and its review, in some session (SG7).
+ */
+saves: boolean, 
+/**
+ * It may read the files the case cites, in some session (#1025).
+ */
+citedFiles: boolean, 
+/**
  * It may read the user's pattern library, in some session: the user
  * included it when they allowed reading (TP15, #900).
  */

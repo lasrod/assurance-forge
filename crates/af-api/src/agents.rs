@@ -781,6 +781,8 @@ impl AgentSide {
                         title: self.titles.get(name).cloned(),
                         reads,
                         files,
+                        saves: grants.saves(name),
+                        cited_files: grants.reads_cited(name),
                         library: grants.shares_library(name),
                         requests: log
                             .iter()
