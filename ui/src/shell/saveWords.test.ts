@@ -75,6 +75,7 @@ describe('a review report’s refusal in words', () => {
 
   it('says a file or a report not read to tell whether it changed, and the way out (#1746)', () => {
     expect(saveReason('AF-SAVE-015', null, t)).toContain('Save As…');
+    expect(saveReason('AF-SAVE-016', 'part.sacm', t)).toContain('part.sacm');
     expect(isReportCode('AF-REPORT-017') && t('AF-REPORT-017')).toContain('Save Review As…');
   });
 

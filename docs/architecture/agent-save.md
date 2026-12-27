@@ -59,6 +59,13 @@ are only in the recovery copy is an unsaved review.
   before another durable place holds that work, and a copy that is another
   file's own (a file saved over by Save As…) is never removed by this
   case's saves or close (#1062 is about the page's keep writing over it).
+  The desktop deletes a copy only while it holds what this session last
+  wrote or restored there, or showed and the user discarded: another session
+  may have written there since. One it cannot delete is said (#1795): a
+  Discard that fails in its answer, the others by the next keep, once, as
+  `KeepResult::NotRemoved`; each keep tries again, and it is not offered
+  again in the same run.
+  As the window ends there is no page left to say it to.
 - **I4.** A save never reports the review not saved, in error tone, for a
   review that is saved, nor saved for a review that is not: the review
   saved is the core's when Save is asked, which the page's list may not

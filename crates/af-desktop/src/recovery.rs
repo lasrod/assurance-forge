@@ -58,15 +58,28 @@ pub fn find(path: &Path) -> Reading {
     copy_path(path).map_or(Reading::Gone, |copy| read(&copy))
 }
 
-/// Removes the copy of the file at `path`, and its working folder if that is
-/// empty then. A copy that is not there is removed already.
-pub fn remove(path: &Path) {
-    let Some(folder) = working_folder(path) else {
-        return;
-    };
-    let _ = std::fs::remove_file(folder.join(COPY));
-    // Fails, and leaves it, when anything else is in it.
-    let _ = std::fs::remove_dir(&folder);
+/// Removes the copy at `copy`, the one kept for a file ([`copy_path`]) or one
+/// set aside, and the working folder it is in if that is empty then. A copy
+/// that is not there is removed already.
+///
+/// # Errors
+///
+/// What the system refused: the copy may be there still (#1795).
+pub fn remove_copy(copy: &Path) -> std::io::Result<()> {
+    let removed = std::fs::remove_file(copy);
+    remove_folder(copy);
+    match removed {
+        Err(error) if !crate::saving::gone(&error) => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Removes the working folder the copy at `copy` is or was in, if it is empty.
+pub fn remove_folder(copy: &Path) {
+    if let Some(folder) = copy.parent() {
+        // Fails, and leaves it, when anything else is in it.
+        let _ = std::fs::remove_dir(folder);
+    }
 }
 
 /// Sets the copy of the file at `path` aside, under a name no copy is
@@ -203,19 +216,14 @@ pub fn put_back(path: &Path, aside: &Path) -> bool {
     std::fs::rename(aside, copy).is_ok()
 }
 
-/// Removes the earlier copy at `aside`, discarded by the user (#1088), and
-/// the working folder it is in if that is empty then.
-pub fn remove_earlier(aside: &Path) {
-    let _ = std::fs::remove_file(aside);
-    if let Some(folder) = aside.parent() {
-        // Fails, and leaves it, when anything else is in it.
-        let _ = std::fs::remove_dir(folder);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The copy of the file at `path`, removed.
+    fn remove(path: &Path) {
+        assert!(copy_path(path).is_some_and(|copy| remove_copy(&copy).is_ok()));
+    }
 
     fn scratch(test: &str) -> PathBuf {
         let directory =
@@ -449,7 +457,7 @@ mod tests {
             panic!("not set aside");
         };
         assert!(keep(&file, b"mine").is_ok());
-        remove_earlier(&aside);
+        assert!(remove_copy(&aside).is_ok());
         assert!(!aside.exists());
         assert!(matches!(find(&file), Reading::Read(_)));
         remove(&file);

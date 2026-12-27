@@ -584,12 +584,16 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
+    case 'recoveryNotDiscarded':
+      return { text: t('recoveryNotDiscarded'), tone: 'error' };
     case 'reportDiscarded':
       return { text: t('reportDiscarded') };
     case 'recoverySetAside':
       return { text: unreadableSaid(state.codes, t) ?? '', tone: 'error' };
     case 'recoveryNotKept':
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
+    case 'recoveryNotRemoved':
+      return { text: t('recoveryNotRemoved', { name: state.name }), tone: 'error' };
     case 'recoveryEarlierSetAside':
       return { text: t(state.inBrowser ? 'recoveryEarlierSetAsideInBrowser' : 'recoveryEarlierSetAside') };
     case 'result': {

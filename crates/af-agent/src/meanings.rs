@@ -599,6 +599,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-SAVE-012",
         "The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written.",
     ),
+    (
+        "AF-SAVE-016",
+        "The case was not saved: the file chosen is a link to one in another folder, where the relative references the case cites other files by would name other files. Nothing was written: choose the file itself.",
+    ),
     // GSN Metamodel files, opened read-only (GSN Metamodel files plan, GF-1).
     (
         "AF-OPEN-005",

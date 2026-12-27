@@ -43,11 +43,67 @@ pub fn replace_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     replace_with(path, |file| file.write_all(bytes))
 }
 
+/// Writes `bytes` to a new file at `path` whole or not at all, and never over
+/// what is there: for a file found not to be there just before, so that one
+/// another program has made since is left as it is (#1783).
+///
+/// # Errors
+///
+/// `AlreadyExists` where anything is at `path`, a link that leads nowhere
+/// too; else what the system refused: creating, writing or naming the file.
+pub fn create_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(path).is_ok() {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
+    }
+    put_with(path, |file| file.write_all(bytes), name_new)
+}
+
+/// Gives the file `temporary` the name `path`, which nothing may have: by a
+/// second name for it, which no system gives over another file. A file system
+/// without those (FAT) has an empty file made there first, which only one
+/// program can, and that one replaced: a program that writes into it in that
+/// instant is not seen.
+fn name_new(temporary: &Path, path: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(temporary, path) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(temporary);
+            Ok(())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(error),
+        Err(_) => name_over_made(temporary, path),
+    }
+}
+
+/// [`name_new`] where a file has one name only.
+fn name_over_made(temporary: &Path, path: &Path) -> std::io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    let named = std::fs::rename(temporary, path);
+    if named.is_err() && std::fs::metadata(path).is_ok_and(|made| made.len() == 0) {
+        let _ = std::fs::remove_file(path);
+    }
+    named
+}
+
 /// [`replace_whole`], with what `write` puts in the temporary file: apart so
 /// that a test can stop it half way, as a full disk does.
 fn replace_with(
     path: &Path,
     write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    put_with(path, write, |temporary, path| {
+        std::fs::rename(temporary, path)
+    })
+}
+
+/// A temporary file beside `path`, filled by `write` and flushed to disk,
+/// given the name `path` by `place`; removed when any of it fails.
+fn put_with(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+    place: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
     let existing = std::fs::symlink_metadata(path)
         .ok()
@@ -85,7 +141,7 @@ fn replace_with(
         if let Some(metadata) = &existing {
             std::fs::set_permissions(&temporary, metadata.permissions())?;
         }
-        std::fs::rename(&temporary, path)
+        place(&temporary, path)
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&temporary);
@@ -334,8 +390,8 @@ fn name_surrogate(tag: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Capped, Here, read_bounded, read_capped, read_here, replace_whole, replace_with,
-        write_whole,
+        Capped, Here, create_whole, name_new, name_over_made, read_bounded, read_capped, read_here,
+        replace_whole, replace_with, write_whole,
     };
     use crate::tried::tried;
     use std::io::Write as _;
@@ -392,6 +448,45 @@ mod tests {
         );
         assert_eq!(std::fs::read(&file).ok(), Some(b"first".to_vec()));
         assert_eq!(names(&folder), ["case.sacm"]);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A new file is never made over one that is there, one that appeared as
+    /// it was written among them, whichever way the file system names it
+    /// (#1783).
+    #[test]
+    fn a_new_file_is_made_whole_and_never_over_one_that_is_there() {
+        let folder = scratch("new");
+        let exists = Err(std::io::ErrorKind::AlreadyExists);
+        let file = folder.join("case.sacm");
+        assert!(create_whole(&file, b"ours").is_ok());
+        assert_eq!(std::fs::read(&file).ok(), Some(b"ours".to_vec()));
+        assert_eq!(
+            create_whole(&file, b"again").map_err(|error| error.kind()),
+            exists
+        );
+        for (at, name) in [name_new, name_over_made].into_iter().enumerate() {
+            let file = folder.join(format!("{at}.sacm"));
+            let temporary = folder.join("temporary");
+            assert!(std::fs::write(&temporary, b"ours").is_ok());
+            assert!(std::fs::write(&file, b"theirs").is_ok());
+            assert_eq!(
+                name(&temporary, &file).map_err(|error| error.kind()),
+                exists
+            );
+            assert_eq!(std::fs::read(&file).ok(), Some(b"theirs".to_vec()));
+            assert!(std::fs::remove_file(&file).is_ok());
+            assert!(name(&temporary, &file).is_ok());
+            assert_eq!(std::fs::read(&file).ok(), Some(b"ours".to_vec()));
+        }
+        assert_eq!(names(&folder), ["0.sacm", "1.sacm", "case.sacm"]);
+        let link = folder.join("link.sacm");
+        if link_file(&folder.join("nowhere"), &link) {
+            assert_eq!(
+                create_whole(&link, b"ours").map_err(|error| error.kind()),
+                exists
+            );
+        }
         let _ = std::fs::remove_dir_all(&folder);
     }
 

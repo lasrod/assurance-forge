@@ -1,9 +1,10 @@
 //! The recovery copy beside the open file: found, offered, kept and let go.
 
+use crate::saving::digest;
 use crate::{Desktop, file_name, recent, recovery};
 use af_api::contract::{EditResult, FoundRecovery, KeepResult, RecoveryCopy};
 use af_files::Capped;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// AF-RECOVER-001: no recovery copy is there to restore.
 pub(crate) const NOTHING_FOUND: &str = "AF-RECOVER-001";
@@ -11,7 +12,88 @@ pub(crate) const NOTHING_FOUND: &str = "AF-RECOVER-001";
 /// AF-RECOVER-004: the system refused to write the recovery copy.
 pub(crate) const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
 
+/// A copy that could not be deleted (#1795).
+pub(crate) struct Unremoved {
+    copy: PathBuf,
+    /// A hash of what it held: only a copy that still holds it is deleted.
+    content: u64,
+}
+
+/// The name of the file whose copy, or one set aside, is at `copy`.
+fn name_of(copy: &Path) -> String {
+    let folder = copy.parent().map(file_name).unwrap_or_default();
+    folder
+        .strip_suffix(".af")
+        .map(str::to_owned)
+        .unwrap_or(folder)
+}
+
+/// Deletes the copy at `copy`, with its folder if that is empty then, but
+/// only while it holds what `content` tells: anything else there is another
+/// session's work (#1062), and stays.
+fn delete(copy: &Path, content: u64) -> std::io::Result<()> {
+    match recovery::read_earlier(copy) {
+        recovery::Reading::Read(Capped::Bytes(bytes)) if digest(&bytes) == content => {
+            recovery::remove_copy(copy)
+        }
+        recovery::Reading::Read(_) => Ok(()),
+        recovery::Reading::Gone => {
+            recovery::remove_folder(copy);
+            Ok(())
+        }
+        recovery::Reading::NotRead | recovery::Reading::Unreadable => {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+}
+
 impl Desktop {
+    /// Removes this session's copy of the file at `path`, if it has one
+    /// there. One that could not be deleted is said by the next keep, once,
+    /// and tried again by each (#1795).
+    pub(crate) fn remove_own(&mut self, path: &Path) {
+        let Some(copy) = recovery::copy_path(path) else {
+            return;
+        };
+        let own = self.own_copy.as_ref().filter(|(own, _)| *own == copy);
+        let Some(content) = own.map(|(_, content)| *content) else {
+            // The folder a keep made for a copy it then could not write.
+            recovery::remove_folder(&copy);
+            return;
+        };
+        if self.removed(&copy, content).is_err() {
+            self.unremoved_unsaid = Some(name_of(&copy));
+        }
+    }
+
+    /// Removes the copy at `copy`, which held `content`.
+    ///
+    /// # Errors
+    ///
+    /// What the system refused; `Ok` for one said already, which is tried
+    /// again all the same.
+    fn removed(&mut self, copy: &Path, content: u64) -> std::io::Result<()> {
+        let removed = delete(copy, content);
+        let known = self.unremoved.iter().any(|left| left.copy == copy);
+        if removed.is_ok() {
+            self.unremoved.retain(|left| left.copy != copy);
+        } else if known {
+            return Ok(());
+        } else {
+            self.unremoved.push(Unremoved {
+                copy: copy.to_owned(),
+                content,
+            });
+        }
+        removed
+    }
+
+    /// Tries again to delete each copy that could not be.
+    fn remove_again(&mut self) {
+        self.unremoved
+            .retain(|left| delete(&left.copy, left.content).is_err());
+    }
+
     /// Looks for a recovery copy of the file just opened, when it opened: one
     /// the core reads is offered, one it does not is set aside (R7), and one
     /// held by another program for a moment is said and held as found, never
@@ -27,9 +109,20 @@ impl Desktop {
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return;
         };
-        // Offered after the file's own copy, one at a time (#1088).
+        // Offered after the file's own copy, one at a time (#1088); none that
+        // was discarded in this run and could not be deleted (#1795).
+        self.remove_again();
         self.earlier = recovery::earlier_copies(&path);
+        self.earlier
+            .retain(|aside| !self.unremoved.iter().any(|left| left.copy == *aside));
         self.earlier_of = Some(path.clone());
+        // Nor the file's own, given up or discarded: this session's, written
+        // over by its keep.
+        if recovery::copy_path(&path)
+            .is_some_and(|copy| self.unremoved.iter().any(|left| left.copy == copy))
+        {
+            return;
+        }
         let (said, bytes) = match recovery::find(&path) {
             recovery::Reading::Gone => return,
             // There, held by another program for a moment: said, and held as
@@ -86,9 +179,9 @@ impl Desktop {
     pub(crate) fn give_up_recovery(&mut self) {
         if self.found.take().is_none()
             && !self.foreign_copy
-            && let Some(file) = &self.file
+            && let Some(path) = self.file.as_ref().map(|file| file.path.clone())
         {
-            recovery::remove(&file.path);
+            self.remove_own(&path);
         }
         self.foreign_copy = false;
         self.found_said = None;
@@ -132,7 +225,11 @@ impl Desktop {
         let result = self.core.restore(bytes);
         if result == EditResult::Unchanged {
             // The copy holds what the file holds: nothing to keep it for.
-            self.discard_recovery();
+            // One that could not be deleted is said by the next keep.
+            let copy = self.found_copy();
+            if self.discard_recovery().is_err() {
+                self.unremoved_unsaid = copy.as_deref().map(name_of);
+            }
         } else if !matches!(result, EditResult::Refused { .. }) {
             if matches!(
                 self.found_said,
@@ -149,9 +246,16 @@ impl Desktop {
             // Beside another file since (a Save As…), it stays where it
             // is, that file's, offered when it is opened again.
             let beside = self.beside_earlier();
-            if let (Some(aside), Some(file), true) = (self.found_at.take(), &self.file, beside) {
-                recovery::put_back(&file.path, &aside);
+            let content = digest(bytes);
+            if let (Some(file), true) = (&self.file, beside)
+                && self
+                    .found_at
+                    .take()
+                    .is_none_or(|aside| recovery::put_back(&file.path, &aside))
+            {
+                self.own_copy = recovery::copy_path(&file.path).map(|copy| (copy, content));
             }
+            self.found_at = None;
             self.found = None;
             self.found_said = None;
             // The others set aside stay beside the file, offered when it is
@@ -165,24 +269,34 @@ impl Desktop {
     /// Discards the recovery copy found on open: the only way one is deleted.
     /// Not one held as found unread (#1116): nothing of it was shown to be
     /// discarded.
-    pub fn discard_recovery(&mut self) {
+    ///
+    /// # Errors
+    ///
+    /// What the system refused: the copy is there still, and may be offered
+    /// again in a later run (#1783). It is answered all the same, and each
+    /// keep tries to delete it again (#1795).
+    pub fn discard_recovery(&mut self) -> std::io::Result<()> {
         if self.found_unread {
-            return;
+            return Ok(());
         }
-        if self.found.take().is_some() {
-            match (self.found_at.take(), &self.file) {
-                // The copy shown, beside whichever file it is.
-                (Some(aside), _) => recovery::remove_earlier(&aside),
-                // The file's own: the file it was found beside, which a Save
-                // As… may have left since for one with a copy of its own.
-                (None, Some(file)) => {
-                    recovery::remove(self.earlier_of.as_ref().unwrap_or(&file.path));
-                }
-                (None, None) => {}
-            }
-        }
+        let copy = self.found_copy();
+        let content = self.found.take().map(|bytes| digest(&bytes));
         self.found_at = None;
         self.found_said = None;
+        match (copy, content) {
+            (Some(copy), Some(content)) => self.removed(&copy, content),
+            _ => Ok(()),
+        }
+    }
+
+    /// Where the copy found and shown is: one set aside, beside whichever
+    /// file it is, or the file's own, beside the file it was found beside,
+    /// which a Save As… may have left since for one with a copy of its own.
+    fn found_copy(&self) -> Option<PathBuf> {
+        self.found_at.clone().or_else(|| {
+            let file = self.file.as_ref()?;
+            recovery::copy_path(self.earlier_of.as_ref().unwrap_or(&file.path))
+        })
     }
 
     /// The next copy an earlier session set aside beside the file (#1062),
@@ -254,8 +368,33 @@ impl Desktop {
     /// Keeps a recovery copy of the document at `revision`, or removes it
     /// when the document is in its saved state (R2, R3). Nothing is done for
     /// a revision that is not current, while a copy found is undecided, for
-    /// a file without a path, or after the window has ended.
+    /// a file without a path, or after the window has ended. A copy that
+    /// could not be deleted, now or before, is tried again first, and said
+    /// once (#1795).
     pub fn keep_recovery(&mut self, revision: u32) -> KeepResult {
+        if !self.ended {
+            self.remove_again();
+        }
+        let kept = self.keep_copy(revision);
+        if !matches!(kept, KeepResult::Kept | KeepResult::Removed) {
+            return kept;
+        }
+        match self.unremoved_unsaid.take() {
+            Some(name)
+                if self
+                    .unremoved
+                    .iter()
+                    .any(|left| name_of(&left.copy) == name) =>
+            {
+                KeepResult::NotRemoved { name }
+            }
+            _ => kept,
+        }
+    }
+
+    /// [`Desktop::keep_recovery`], with nothing said of a copy not deleted: a
+    /// save's own, whose answer leaves that to the page's next keep.
+    pub(crate) fn keep_copy(&mut self, revision: u32) -> KeepResult {
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return KeepResult::Skipped;
         };
@@ -296,6 +435,10 @@ impl Desktop {
                 match recovery::keep(&path, copy.as_bytes()) {
                     Ok(()) => {
                         self.foreign_copy = false;
+                        if let Some(own) = recovery::copy_path(&path) {
+                            self.unremoved.retain(|left| left.copy != own);
+                            self.own_copy = Some((own, digest(copy.as_bytes())));
+                        }
                         // The status says so, though a keep between failed
                         // to write this one (#1088).
                         if std::mem::take(&mut self.set_aside_unsaid) {
@@ -314,7 +457,7 @@ impl Desktop {
             RecoveryCopy::Remove { .. } if self.found_unread => KeepResult::Skipped,
             RecoveryCopy::Remove { .. } => {
                 if !self.foreign_copy {
-                    recovery::remove(&path);
+                    self.remove_own(&path);
                 }
                 KeepResult::Removed
             }

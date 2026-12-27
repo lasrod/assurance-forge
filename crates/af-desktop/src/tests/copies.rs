@@ -132,7 +132,7 @@ fn a_copy_found_stays_when_the_file_is_closed_and_goes_when_discarded() {
 
     let mut desktop = opened(&file);
     assert!(desktop.recovery_found().is_some());
-    desktop.discard_recovery();
+    assert!(desktop.discard_recovery().is_ok());
     assert_eq!(desktop.recovery_found(), None);
     assert!(!directory.join("case.sacm.xmi.af").exists());
     assert!(!desktop.is_modified());
@@ -185,7 +185,7 @@ fn a_window_that_ends_without_the_question_answered_keeps_the_copy() {
     // No changes not saved, though the page had not yet removed their
     // copy: the window's end, unasked, takes it.
     let mut desktop = opened(&file);
-    desktop.discard_recovery();
+    assert!(desktop.discard_recovery().is_ok());
     change(&mut desktop);
     assert_eq!(keep(&mut desktop), KeepResult::Kept);
     assert!(matches!(desktop.core.undo(), EditResult::Applied { .. }));
@@ -471,7 +471,7 @@ fn copies_set_aside_are_offered_after_the_files_own_newest_first() {
         Some(FoundRecovery::Found { .. })
     ));
     assert_eq!(desktop.recovery_next(), None);
-    desktop.discard_recovery();
+    assert!(desktop.discard_recovery().is_ok());
     assert!(!folder.join("recovery.json").exists());
     // Then the newest set aside, offered as a copy found is: kept from
     // being written over, and left by a close.
@@ -491,7 +491,7 @@ fn copies_set_aside_are_offered_after_the_files_own_newest_first() {
     assert_eq!(desktop.recovery_found(), None);
     assert!(desktop.recovery_next().is_some());
     // Discarded, it alone goes; the next is the older one.
-    desktop.discard_recovery();
+    assert!(desktop.discard_recovery().is_ok());
     assert!(!folder.join("recovery.earlier-200.json").exists());
     assert!(folder.join("recovery.earlier-100.json").is_file());
     assert!(desktop.recovery_next().is_some());
@@ -620,7 +620,7 @@ fn a_copy_set_aside_that_cannot_be_read_is_said_once_and_passed() {
         desktop.recovery_next(),
         Some(FoundRecovery::Found { .. })
     ));
-    desktop.discard_recovery();
+    assert!(desktop.discard_recovery().is_ok());
     assert_eq!(desktop.recovery_next(), None, "said once");
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -757,7 +757,7 @@ fn the_files_own_copy_held_open_is_said_and_neither_written_over_nor_removed() {
     ));
     // Saved: nothing to keep, and the copy held is not removed.
     assert_eq!(keep(&mut desktop), KeepResult::Skipped);
-    desktop.discard_recovery();
+    assert!(desktop.discard_recovery().is_ok());
     desktop.close();
     drop(held);
     assert!(
@@ -877,7 +877,7 @@ fn discarding_after_a_save_as_takes_the_copy_of_the_file_it_was_found_beside() {
         desktop.save_to(&other, revision, true),
         SaveResult::Saved { .. }
     ));
-    desktop.discard_recovery();
+    assert!(desktop.discard_recovery().is_ok());
     assert!(!copy_of("case.sacm.xmi").exists(), "the one shown goes");
     assert!(
         std::fs::read(copy_of("other.sacm.xmi")).unwrap_or_default() == theirs,
@@ -1222,5 +1222,190 @@ fn a_file_named_at_start_is_looked_for_a_copy_too() {
         desktop.recovery_found(),
         Some(FoundRecovery::Found { .. })
     ));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Holds the file at `path` so that it is read and not removed, as Windows
+/// lets a program do.
+#[cfg(windows)]
+fn held_from_removal(path: &Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_SHARE_READ: u32 = 1;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(path)
+        .unwrap_or_else(|error| panic!("setup: {error}"))
+}
+
+#[cfg(windows)]
+fn not_removed(name: &str) -> KeepResult {
+    KeepResult::NotRemoved {
+        name: name.to_owned(),
+    }
+}
+
+/// #1795: a copy of a change undone, which could not be deleted, is said
+/// once, and deleted by a later keep.
+#[cfg(windows)]
+#[test]
+fn issue_1795_a_copy_that_cannot_be_deleted_is_said_and_tried_again() {
+    let (directory, file) = scratch("recovery-not-removed");
+    let folder = directory.join("case.sacm.xmi.af");
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    let held = held_from_removal(&folder.join("recovery.json"));
+    assert!(matches!(desktop.core.undo(), EditResult::Applied { .. }));
+    assert_eq!(keep(&mut desktop), not_removed("case.sacm.xmi"));
+    assert_eq!(keep(&mut desktop), KeepResult::Removed, "said once");
+    assert!(folder.exists());
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    assert!(!folder.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1795: the same of the copy of changes given up as the file is closed: it
+/// is not offered when the file is opened again, and said then.
+#[cfg(windows)]
+#[test]
+fn issue_1795_a_change_given_up_is_not_offered_again_when_its_copy_stays() {
+    let (directory, file) = scratch("recovery-given-up-stays");
+    let folder = directory.join("case.sacm.xmi.af");
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    let held = held_from_removal(&folder.join("recovery.json"));
+    desktop.close();
+    assert!(desktop.open_path(&file).is_ok());
+    assert_eq!(desktop.recovery_found(), None, "given up");
+    assert_eq!(keep(&mut desktop), not_removed("case.sacm.xmi"));
+    drop(held);
+    // Its own once more: written over, and gone with a save.
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    assert!(matches!(
+        save(&mut desktop, &file),
+        SaveResult::Saved { .. }
+    ));
+    assert!(!folder.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1795: the copy of the file left by a Save As is deleted by a later keep
+/// beside the new file, but only as long as it is this session's: one that
+/// another session has written there since is that session's.
+#[cfg(windows)]
+#[test]
+fn issue_1795_a_copy_left_behind_goes_later_and_never_another_sessions() {
+    for theirs in [false, true] {
+        let (directory, file) = scratch("recovery-left-behind");
+        let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+        let mut desktop = opened(&file);
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let held = held_from_removal(&copy);
+        let other = directory.join("other.sacm.xmi");
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        assert_eq!(keep(&mut desktop), not_removed("case.sacm.xmi"));
+        assert!(copy.is_file());
+        drop(held);
+        if theirs {
+            // Another session's, of other changes.
+            let mut other = opened(&file);
+            assert!(other.discard_recovery().is_ok());
+            for _ in 0..2 {
+                change(&mut other);
+            }
+            assert_eq!(keep(&mut other), KeepResult::Kept);
+        }
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert_eq!(copy.exists(), theirs);
+        assert!(directory.join("other.sacm.xmi.af").exists(), "its own");
+        desktop.close();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
+
+/// #1795: a Discard that fails answers so, for the file's own copy and for
+/// one set aside, and the copy goes with a later keep.
+#[cfg(windows)]
+#[test]
+fn issue_1795_a_discard_that_fails_says_so() {
+    let (directory, file) = scratch("recovery-not-discarded");
+    let folder = directory.join("case.sacm.xmi.af");
+    set_aside_after(&file, 1, 100);
+    let mut desktop = opened(&file);
+    let Some(FoundRecovery::Found { .. }) = desktop.recovery_next() else {
+        panic!("setup: one set aside");
+    };
+    let held = held_from_removal(&folder.join("recovery.earlier-100.json"));
+    assert!(desktop.discard_recovery().is_err());
+    assert_eq!(desktop.recovery_next(), None, "answered");
+    assert_eq!(keep(&mut desktop), KeepResult::Removed, "said already");
+    desktop.close();
+    assert!(desktop.open_path(&file).is_ok());
+    assert_eq!(desktop.recovery_next(), None, "not offered again");
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    assert!(!folder.exists());
+    desktop.close();
+
+    crash_after_a_change(&file);
+    let mut desktop = opened(&file);
+    assert!(desktop.recovery_found().is_some());
+    let held = held_from_removal(&folder.join("recovery.json"));
+    assert!(desktop.discard_recovery().is_err());
+    assert_eq!(desktop.recovery_found(), None, "answered");
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    assert!(!folder.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1795, on any system: a folder under the copy's name is not deleted as a
+/// file is.
+#[test]
+fn issue_1795_a_copy_that_is_no_file_is_said_not_to_be_removed() {
+    let (directory, file) = scratch("recovery-not-removed-folder");
+    let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    assert!(std::fs::remove_file(&copy).is_ok());
+    assert!(std::fs::create_dir_all(&copy).is_ok());
+    assert!(matches!(desktop.core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        keep(&mut desktop),
+        KeepResult::NotRemoved {
+            name: "case.sacm.xmi".to_owned()
+        }
+    );
+    assert_eq!(keep(&mut desktop), KeepResult::Removed, "said once");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A copy another session wrote beside the same file is its own unsaved work:
+/// no undo, save or close of this one deletes it (#1062, #1795).
+#[test]
+fn a_copy_another_session_wrote_since_is_not_deleted() {
+    let (directory, file) = scratch("recovery-theirs-since");
+    let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+    let mut desktop = opened(&file);
+    crash_after_a_change(&file);
+    assert_eq!(
+        keep(&mut desktop),
+        KeepResult::Removed,
+        "nothing of its own"
+    );
+    assert!(copy.is_file());
+    desktop.close();
+    assert!(copy.is_file());
     let _ = std::fs::remove_dir_all(&directory);
 }

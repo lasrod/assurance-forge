@@ -250,6 +250,15 @@ pub struct Desktop {
     /// write its own: the next keep that writes says the setting aside
     /// (#1088).
     set_aside_unsaid: bool,
+    /// Where this session last wrote or restored its copy, and a hash of
+    /// what it holds: what tells one it could not delete from one another
+    /// session has written there since (#1795).
+    own_copy: Option<(PathBuf, u64)>,
+    /// The copies of this session's, or discarded in it, that could not be
+    /// deleted (#1795): each keep tries again, and none is offered.
+    unremoved: Vec<copies::Unremoved>,
+    /// The file whose copy could not be deleted, still to be said by a keep.
+    unremoved_unsaid: Option<String>,
     /// The copy restored was of other content than the file holds (R6):
     /// File ▸ Save is Save As… until the case is saved.
     save_as_only: bool,
@@ -343,6 +352,9 @@ impl Desktop {
             earlier: Vec::new(),
             earlier_of: None,
             set_aside_unsaid: false,
+            own_copy: None,
+            unremoved: Vec::new(),
+            unremoved_unsaid: None,
             save_as_only: false,
             ended: false,
             quit_chosen: false,

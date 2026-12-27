@@ -3304,7 +3304,7 @@ suggestions: number,
  */
 reviewOfOtherFile: boolean, } | { "result": "unreadable", code: string, };
 
-export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
+export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "notRemoved", name: string, } | { "result": "skipped" } | { "result": "refused", code: string, };
 
 export type Problems = { revision: number, 
 /**

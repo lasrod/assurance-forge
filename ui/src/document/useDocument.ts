@@ -1558,7 +1558,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // The desktop's next copy set aside beside the file (#1088).
         offerNext(on, request);
       },
-      () => undefined,
+      () => {
+        // There still, and offered when the file is next opened (#1783).
+        if (request !== latest.current) return;
+        setState({ kind: 'recoveryNotDiscarded' });
+        offerNext(on, request);
+      },
     );
   }, [offerNext]);
 
