@@ -41,6 +41,7 @@ mod cases;
 mod changes;
 mod commands;
 mod copies;
+mod copy_lock;
 mod saving;
 #[cfg(test)]
 mod tests;
@@ -232,10 +233,13 @@ pub struct Desktop {
     found: Option<Vec<u8>>,
     /// What the page is told of the copy found: offered, or set aside.
     found_said: Option<FoundRecovery>,
-    /// The copy found is the file's own, there but not read just now (held
-    /// by another program): held as found, untouched, neither restored nor
-    /// discarded (#1116).
+    /// The file's own copy is there but was not read just now (held by
+    /// another program): untouched, neither restored nor discarded (#1116).
+    /// Those beside it are offered all the same.
     found_unread: bool,
+    /// The locks of the copies that are this session's, or offered in it:
+    /// what tells other windows that one is at work on them (#1828).
+    locks: Vec<copy_lock::CopyLock>,
     /// Where the copy found is when it is one set aside beside the file by
     /// an earlier session (#1062), offered after the file's own (#1088);
     /// `None` for the file's own copy.
@@ -349,6 +353,7 @@ impl Desktop {
             found: None,
             found_said: None,
             found_unread: false,
+            locks: Vec::new(),
             found_at: None,
             unread: None,
             earlier: Vec::new(),

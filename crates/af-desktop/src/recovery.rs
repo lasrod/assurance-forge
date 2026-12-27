@@ -34,17 +34,26 @@ pub fn copy_path(path: &Path) -> Option<PathBuf> {
 /// working folder if it is not there: as `recovery.json`, or, where another
 /// window's or an earlier session's is there, under the first free time from
 /// `now`, as [`earlier_copies`] lists it. No copy there is written over
-/// (#1828). Answers where it is.
+/// (#1828). `takes` is asked of each name before it is used, and says whether
+/// it is free: no other window is about to write there. Answers where it is.
 ///
 /// # Errors
 ///
 /// What the system refused: making the folder, or writing the copy.
-pub fn keep_new(path: &Path, bytes: &[u8], now: u64) -> std::io::Result<PathBuf> {
+pub fn keep_new(
+    path: &Path,
+    bytes: &[u8],
+    now: u64,
+    mut takes: impl FnMut(&Path) -> bool,
+) -> std::io::Result<PathBuf> {
     let folder = working_folder(path).ok_or(std::io::ErrorKind::InvalidInput)?;
     std::fs::create_dir_all(&folder)?;
     let timed = (now..now.saturating_add(64)).map(|time| format!("recovery.earlier-{time}.json"));
     for name in std::iter::once(COPY.to_owned()).chain(timed) {
         let copy = folder.join(name);
+        if std::fs::symlink_metadata(&copy).is_ok() || !takes(&copy) {
+            continue;
+        }
         match af_files::create_whole(&copy, bytes) {
             Ok(()) => return Ok(copy),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -135,6 +144,25 @@ pub fn earlier_copies(path: &Path) -> Vec<PathBuf> {
     found.into_iter().map(|(_, path)| path).collect()
 }
 
+/// The copies of the file at `path` that have a lock and are not there: what
+/// a crash between the two leaves, or a copy removed by hand.
+pub fn locks_alone(path: &Path) -> Vec<PathBuf> {
+    let entries = working_folder(path).and_then(|folder| std::fs::read_dir(folder).ok());
+    entries
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let copy = entry
+                .path()
+                .with_file_name(name.to_str()?.strip_suffix(".lock")?);
+            let alone = is_looked_for(&copy) && std::fs::symlink_metadata(&copy).is_err();
+            alone.then_some(copy)
+        })
+        .collect()
+}
+
 /// The time in `name`, where that is the name of a copy beside the file's own.
 fn time_in(name: &std::ffi::OsStr) -> Option<u64> {
     let time = name
@@ -218,7 +246,7 @@ mod tests {
         if let Some(copy) = copy_path(path) {
             let _ = std::fs::remove_file(copy);
         }
-        keep_new(path, bytes, 0).map(drop)
+        keep_new(path, bytes, 0, |_| true).map(drop)
     }
 
     /// The copy of the file at `path`, removed.
@@ -285,7 +313,7 @@ mod tests {
             "recovery.earlier-8.json",
         ];
         for (n, name) in expected.iter().enumerate() {
-            let kept = keep_new(&file, &[n as u8], 7);
+            let kept = keep_new(&file, &[n as u8], 7, |_| true);
             assert_eq!(kept.ok(), Some(folder.join(name)));
         }
         for (n, name) in expected.iter().enumerate() {
