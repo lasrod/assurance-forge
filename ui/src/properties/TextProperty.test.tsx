@@ -10,9 +10,9 @@ import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from '../shell/shortcuts';
-import type { TextAnswer, TextOutcome } from './textDraft';
-import { TextProperty, shown } from './TextProperty';
-import { FIELDS_OF, fieldAt, fileShown, refusedTexts } from './keptDraft';
+import { refusalHeardBy, type TextAnswer, type TextOutcome } from './textDraft';
+import { RefusalWordsContext, TextProperty, shown } from './TextProperty';
+import { FIELDS_OF, fieldAt, fileShown, unappliedTexts } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -362,7 +362,7 @@ describe('a text field that goes with a draft in it', () => {
     });
   }
 
-  it('drops what was refused over a text the element no longer has, and in another file', async () => {
+  it('keeps what was refused where the element’s text has changed since, and drops it in another file (S11)', async () => {
     for (const since of [() => {}, fileShown]) {
       await anew('wide');
       const answer = answering();
@@ -372,7 +372,9 @@ describe('a text field that goes with a draft in it', () => {
       since();
       const text = since === fileShown ? 'Braking is safe' : 'Changed since';
       await anew('wide', text);
-      expect([now().value, invalid()]).toEqual([text, null]);
+      expect([now().value, invalid()]).toEqual(since === fileShown ? [text, null] : ['Refused', 'true']);
+      if (since !== fileShown) await escape(now());
+      expect(now().value).toBe(text);
       await gone();
     }
   });
@@ -471,7 +473,7 @@ describe('a text field that goes with a draft in it', () => {
       await leave(now());
       expect(commits).toEqual(['Braking is always safe']);
       await answer('refused');
-      expect(now().value).toBe(multiline ? 'Braking is always safe' : 'Braking is safe');
+      expect(now().value).toBe('Braking is always safe');
     });
   }
 
@@ -652,11 +654,13 @@ describe('a single line with two texts on their way', () => {
   };
   const answer = (at: number, outcome: TextOutcome) => act(async () => answers[at](outcome));
 
-  it('the second refused first: the first is shown, and the text before both, typed back, is sent', async () => {
+  it('the second refused first: it stays, Escape shows the first, and the text before both, typed back, is sent', async () => {
     await line('wide');
     await send('Brakes');
     await send('Refused');
     await answer(1, 'refused');
+    expect(now().value).toBe('Refused');
+    await escape(now());
     expect(now().value).toBe('Brakes');
     // The text before both is not the text as it will stand: typed back, it is sent.
     await send('Braking is safe');
@@ -666,46 +670,42 @@ describe('a single line with two texts on their way', () => {
     expect(now().value).toBe('Braking is safe');
   });
 
-  it('the second refused first, then the first applied: the first stays', async () => {
+  it('the second refused first, then the first applied: the second stays, and Escape shows the first', async () => {
     await line('wide');
     await send('Brakes');
     await send('Refused');
     await answer(1, 'refused');
     await answer(0, 'applied');
-    expect(now().value).toBe('Brakes');
+    expect(now().value).toBe('Refused');
     await line('wide', 'Brakes');
+    expect(now().value).toBe('Refused');
+    await escape(now());
     expect(now().value).toBe('Brakes');
     expect(commits).toEqual(['Brakes', 'Refused']);
   });
 
-  it('drawn anew with both on their way, the second refused: the first is shown, and nothing is sent again', async () => {
+  it('drawn anew with both on their way, the second refused: it stays, and nothing is sent again', async () => {
     await line('wide');
     await send('Brakes');
     await send('Refused');
     await line('medium');
     expect(now().value).toBe('Refused');
     await answer(1, 'refused');
-    expect(now().value).toBe('Brakes');
+    expect(now().value).toBe('Refused');
     await answer(0, 'applied');
-    expect(now().value).toBe('Brakes');
+    expect(now().value).toBe('Refused');
     expect(commits).toEqual(['Brakes', 'Refused']);
   });
 
-  it('drawn anew after the second is refused: the first, still on its way, is shown, the refused one never', async () => {
+  it('drawn anew after the second is refused: it is shown, marked, and Escape shows the first, still on its way', async () => {
     await line('wide');
     await send('Brakes');
     await send('Refused');
     await act(async () => root.render(null));
     await answer(1, 'refused');
-    const given: string[] = [];
-    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
-    const spy = vi.spyOn(HTMLInputElement.prototype, 'value', 'set').mockImplementation(function (this: HTMLInputElement, text: string) {
-      given.push(text);
-      value.set!.call(this, text);
-    });
     await line('wide');
-    spy.mockRestore();
-    expect(given).not.toContain('Refused');
+    expect([now().value, now().getAttribute('aria-invalid')]).toEqual(['Refused', 'true']);
+    await escape(now());
     expect(now().value).toBe('Brakes');
     await answer(0, 'applied');
     expect(now().value).toBe('Brakes');
@@ -1053,26 +1053,26 @@ describe('a single line refused with a reason (#1300)', () => {
     await draw('G1');
     field().focus();
     await type(field(), 'G2');
-    expect(refusedTexts()).toEqual([]);
+    expect(unappliedTexts()).toEqual([]);
     await press(field(), 'Enter');
-    const place = { whose: 'G1', id: 'field', at: 0 };
-    expect(refusedTexts()).toEqual([{ field: field(), place }]);
+    const place = { whose: 'G1', id: 'field', at: 0, holds: '', language: undefined };
+    expect(unappliedTexts()).toEqual([{ field: field(), place }]);
     expect(fieldAt(place)).toBe(field());
     // Another element is shown: it is kept for G1's.
     await draw('G7');
-    expect(refusedTexts()).toEqual([{ field: null, place }]);
+    expect(unappliedTexts()).toEqual([{ field: null, place }]);
     expect(fieldAt(place)).toBeNull();
     await draw('G1');
-    expect(refusedTexts()).toEqual([{ field: field(), place }]);
+    expect(unappliedTexts()).toEqual([{ field: field(), place }]);
     field().focus();
     await escape(field());
-    expect(refusedTexts()).toEqual([]);
+    expect(unappliedTexts()).toEqual([]);
     answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }];
     await type(field(), 'G3');
     await press(field(), 'Enter');
-    expect(refusedTexts()).toHaveLength(1);
+    expect(unappliedTexts()).toHaveLength(1);
     fileShown();
-    expect(refusedTexts()).toEqual([]);
+    expect(unappliedTexts()).toEqual([]);
   });
 
   it('a text changed is no longer marked, and is applied', async () => {
@@ -1124,14 +1124,14 @@ describe('a single line refused with a reason (#1300)', () => {
     expect(commits).toEqual(['G2']);
   });
 
-  it('the same text sent again and refused with nothing said shows the text again, no longer marked', async () => {
+  it('the same text sent again and refused with nothing said stays marked, without the reason before', async () => {
     answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }, 'refused'];
     const field = showRefusing();
     await type(field, 'G2');
     await press(field, 'Enter');
     await press(field, 'Enter');
-    expect(field.value).toBe('G1');
-    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(field.value).toBe('G2');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(description(field)).not.toContain('Another element');
   });
 
@@ -1169,13 +1169,74 @@ describe('a single line refused with a reason (#1300)', () => {
     expect(host.querySelector('[role="status"]')).not.toBeNull();
   });
 
-  it('refused without a reason, a single line shows its text again, as before', async () => {
+  it('refused without a reason, a single line keeps what was typed too, marked (S11)', async () => {
     answers = ['refused'];
     const field = showRefusing();
     await type(field, 'G2');
     await press(field, 'Enter');
-    expect(field.value).toBe('G1');
-    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(field.value).toBe('G2');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(unappliedTexts()).toHaveLength(1);
+  });
+
+  it('refused by the core with no reason answered, it shows the core’s, said by the status line alone', async () => {
+    const heard = async (): Promise<TextOutcome> => {
+      refusalHeardBy()?.('AF-EDIT-013', 'goal');
+      return 'refused';
+    };
+    const words = { reason: (code: string, about: string | null) => `${code} of a ${about}`, error: 'Error' };
+    act(() => root.render(<RefusalWordsContext.Provider value={words}><TextProperty label="Source" value="A" onCommit={heard} hint="" data-testid="field" /></RefusalWordsContext.Provider>));
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    await type(field, 'B');
+    await press(field, 'Enter');
+    expect(description(field)).toContain('Error: AF-EDIT-013 of a goal');
+    expect(announced()).toBe('');
+  });
+
+  for (const [how, kept] of [['taken', 0], ['refused', 1]] as const) {
+    it(`sent again and ${how} once its field has gone, it is ${kept ? 'still' : 'no longer'} kept (S11)`, async () => {
+      let answer: (how: TextAnswer) => void = () => {};
+      let first = true;
+      const onCommit = () => {
+        if (first) {
+          first = false;
+          return Promise.resolve<TextAnswer>({ outcome: 'refused', reason: 'Not now.' });
+        }
+        return new Promise<TextAnswer>((resolve) => (answer = resolve));
+      };
+      const draw = (shown: boolean) => act(async () => root.render(<div {...{ [FIELDS_OF]: 'G1' }}>{shown && <TextProperty label="ID" value="G1" onCommit={onCommit} errorLabel="Error" hint="" data-testid="field" />}</div>));
+      await draw(true);
+      const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+      field.focus();
+      await type(field, 'G2');
+      await press(field, 'Enter');
+      expect(unappliedTexts()).toHaveLength(1);
+      await press(field, 'Enter');
+      await draw(false);
+      await act(async () => answer(how === 'taken' ? 'applied' : { outcome: 'refused', reason: 'Still not.', said: false }));
+      expect(unappliedTexts()).toHaveLength(kept);
+      await draw(true);
+      if (!kept) return;
+      const again = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+      expect([again.value, description(again)]).toEqual(['G2', expect.stringContaining('Error: Still not.')]);
+    });
+  }
+
+  it('one refused is kept where its field is read only by now, and drawn anew', async () => {
+    const draw = (shown: boolean, readOnly: boolean, value = 'G1') =>
+      act(async () => root.render(<div {...{ [FIELDS_OF]: 'G1' }}>{shown && <TextProperty label="ID" value={value} onCommit={refusing} errorLabel="Error" hint="" readOnly={readOnly} data-testid="field" />}</div>));
+    const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    await draw(true, false);
+    field().focus();
+    await type(field(), 'G2');
+    await press(field(), 'Enter');
+    await draw(true, true, 'G5');
+    expect(field().value).toBe('G2');
+    await draw(false, true, 'G5');
+    expect(unappliedTexts()).toHaveLength(1);
+    await draw(true, false);
+    expect([field().value, field().getAttribute('aria-invalid')]).toEqual(['G2', 'true']);
   });
 });
 
@@ -1298,8 +1359,8 @@ describe('a text taken back before it was shown (#1769)', () => {
         await draw(3);
         if (reopened === 'before') await answer('refused', 1);
         const again = host.querySelector('[data-testid="field"]') as HTMLInputElement;
-        // Prose keeps what was refused, marked.
-        expect(again.value, reopened).toBe(multiline ? 'C' : 'Old');
+        // What was refused is kept, marked.
+        expect(again.value, reopened).toBe('C');
         act(() => again.focus());
         await leave(again);
         expect(sent, reopened).toEqual(['New', 'C']);

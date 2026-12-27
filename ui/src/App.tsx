@@ -54,7 +54,8 @@ import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
-import { refusedTexts, type FieldPlace } from './properties/keptDraft';
+import { RefusalWordsContext } from './properties/TextProperty';
+import { unappliedTexts, type FieldPlace } from './properties/keptDraft';
 import { focusCanvas, returnToField, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './panels/problemWords';
@@ -71,7 +72,7 @@ import { useSiteUpdate } from './shell/useSiteUpdate';
 import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
-import { BesideReviewDialog, LosingDialog, RefusedTextDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
+import { BesideReviewDialog, LosingDialog, UnappliedTextDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
 import { reviewMarkdown } from './review/reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './review/findingsExport';
 import { reviewName } from './core/reviewFile';
@@ -2283,52 +2284,71 @@ export function App({
   // which stacked views are hidden. The page keeps it between visits.
   useEffect(() => saveLayout(layout), [layout]);
 
-  // Where each element whose texts were shown is, for Go back to one the
-  // core refused (S11): what was selected, and in which diagram.
-  const textsShown = useRef(new Map<string, { selected: string; package: string | null }>());
+  // Each element and line whose texts were shown: what was selected, and
+  // whether it was one of the case's elements, which the outline lists. A
+  // text not applied is still asked about where nothing is known of its own.
+  const textsShown = useRef(new Map<string, { selected: string; listed: boolean }>());
   useEffect(() => textsShown.current.clear(), [opened]);
-  const inDiagram = (key: string) => diagram !== null && (boundsOf(diagram.diagram, key) !== null || findEdge(diagram.diagram, key) !== null);
+  const inOutline = (id: string) => outline.some((each) => each.id === id) || descriptions.some((each) => each.id === id);
   useEffect(() => {
-    if (shownArchitecture || (details?.type !== 'element' && details?.type !== 'relationship')) return;
-    const [whose, key] = details.type === 'element' ? [details.element.id, details.element.id] : [details.relationship.id, edgeKey({ ...details.edge, relationship: details.relationship.id })];
-    if (inDiagram(key)) textsShown.current.set(whose, { selected: key, package: shownPackage });
-    // The diagram drawn as the details come.
+    if (details?.type === 'element') textsShown.current.set(details.element.id, { selected: details.element.id, listed: inOutline(details.element.id) });
+    if (details?.type === 'relationship')
+      textsShown.current.set(details.relationship.id, { selected: edgeKey({ ...details.edge, relationship: details.relationship.id }), listed: false });
+    // As the details come: what is listed is of the same revision, or a later one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [details]);
-  /** What shows the fields of `place`, or null where what they are of has gone. */
-  const showFieldsOf = ({ whose, id }: FieldPlace): (() => void) | null => {
-    if (id.startsWith('pattern-')) return doc.pattern ? () => showPanel('patternProperties') : null;
-    if (id.startsWith('glossary-')) {
-      if (!glossary?.packages.some((each) => each.id === whose || [...each.terms, ...each.categories].some((one) => one.id === whose))) return null;
-      return () => openTerm(whose, { focus: false });
-    }
+  const inGlossary = (id: string) => glossary?.packages.some((each) => each.id === id || [...each.terms, ...each.categories].some((one) => one.id === id)) ?? false;
+  /**
+   * Whether what the fields of `place` are of is known to be gone from the
+   * case at the core's `revision`: then there is no text to lose (S11). Not
+   * known, as before an Undo is drawn, or in a proposal, it is not gone.
+   */
+  const gone = ({ whose, id }: FieldPlace, revision: number | null) => {
+    if (proposalOpen || revision === null || diagram?.revision !== revision) return false;
+    if (id.startsWith('glossary-')) return glossary?.revision === revision && !inGlossary(whose);
+    if (id.startsWith('package-')) return !packages.some((each) => each.id === whose);
+    return (textsShown.current.get(whose)?.listed ?? false) && !inOutline(whose);
+  };
+  const unappliedKept = (revision: number | null) => (diagram === null ? [] : unappliedTexts().filter((each) => each.field !== null || each.place === null || !gone(each.place, revision)));
+  /** Shows what the fields of `place` are of, where it is now. */
+  const showFieldsOf = ({ whose, id }: FieldPlace) => {
+    if (id.startsWith('pattern-')) return showPanel('patternProperties');
+    if (id.startsWith('glossary-')) return openTerm(whose, { focus: false });
+    showPanel('elementProperties');
     const pkg = packages.find((each) => each.id === whose);
-    if (pkg)
-      return () => {
-        setSelected(null);
-        if (openRow?.id !== whose) void showPackage(pkg.theCase ? null : whose);
-        showPanel('elementProperties');
-      };
-    const at = textsShown.current.get(whose);
-    if (!at) return null;
-    const here = at.package === shownPackage && !shownArchitecture;
-    if (here && !inDiagram(at.selected)) return null;
-    return () => {
-      if (!here || selected !== at.selected) void showIn(at.selected, at.package);
-      showPanel('elementProperties');
-    };
+    if (pkg) {
+      setSelected(null);
+      if (openRow?.id !== whose) void showPackage(pkg.theCase ? null : whose);
+      return;
+    }
+    const at = textsShown.current.get(whose)?.selected ?? whose;
+    const drawn = diagram !== null && !shownArchitecture && (boundsOf(diagram.diagram, at) !== null || findEdge(diagram.diagram, at) !== null);
+    if (drawn) {
+      if (selected !== at) selectAndShow(at);
+      return;
+    }
+    // In its module's diagram, else the whole case's.
+    const here = doc.sameFile();
+    void (core ? core.element(whose).catch(() => null) : Promise.resolve(null)).then(async (element) => {
+      const module = element?.package && moduleNames?.has(element.package) ? element.package : null;
+      if (await here()) void showInRef.current(at, module);
+    });
   };
-  /** The texts the core refused, each in its field, shown or of an element that is still there. */
-  const refusedKept = () => (diagram === null ? [] : refusedTexts().filter((each) => each.field !== null || (each.place !== null && showFieldsOf(each.place) !== null)));
-  const backToRefused = () => {
-    const text = refusedKept()[0];
+  const backToUnapplied = () => {
+    const text = unappliedKept(diagram?.revision ?? null)[0];
     if (!text) return;
-    if (text.place) showFieldsOf(text.place)?.();
+    const { place } = text;
+    if (place) showFieldsOf(place);
+    // Its own language, where the field said which it writes; else the other one is tried where it is not in the one shown.
+    const two = editLanguages !== null && switched(editLanguages);
+    const side = two && place?.language !== undefined ? sideOf(place.language, editLanguages) : null;
+    if (side !== null && side !== languageView.on) languageView.choose(side);
     const other = languageView.on === 'english' ? 'second' : 'english';
-    returnToField(text, editLanguages && switched(editLanguages) ? () => languageView.choose(other) : null);
+    returnToField(text, two && side === null ? () => languageView.choose(other) : null);
   };
+  const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError') }), [t]);
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, refused, setRefused, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, refusedTexts: () => refusedKept().length, doc });
+  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -2345,7 +2365,7 @@ export function App({
   const worksLeft = useRef(works);
   worksLeft.current = works;
   const reloadPage = () =>
-    guardSettled((asked) => {
+    guardClosing((asked) => {
       const go = () => {
         const late = new Promise((resolve) => setTimeout(resolve, RELOAD_CLOSE_MS));
         void Promise.race([doc.closeFile().catch(() => undefined), late]).then(() => setReloading(true));
@@ -2357,7 +2377,7 @@ export function App({
           if (saved) setReloadAsk(true);
           else go();
         }, () => setReloadAsk(true));
-    }, undefined, true);
+    });
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
   const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard: guardSettled, linkedGate, doc });
 
@@ -2371,7 +2391,7 @@ export function App({
     let stop: (() => void) | null = null;
     let wanted = true;
     void closing
-      .listen(() => guardSettled(() => void closing.quit(), undefined, true))
+      .listen(() => guardClosing(() => void closing.quit()))
       .then((unlisten) => {
         if (wanted) stop = unlisten;
         else unlisten();
@@ -2380,7 +2400,7 @@ export function App({
       wanted = false;
       stop?.();
     };
-  }, [core, guardSettled]);
+  }, [core, guardClosing]);
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
@@ -2593,7 +2613,7 @@ export function App({
     },
     [newPatternWith, t],
   );
-  const closeFile = () => guardSettled(() => void doc.closeFile(), undefined, true);
+  const closeFile = () => guardClosing(() => void doc.closeFile());
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
   // What had focus when F10 took it to the menu bar (#1453), for Escape to give it back.
@@ -3180,6 +3200,7 @@ export function App({
           />
         )}
         {hasFile && (
+          <RefusalWordsContext.Provider value={refusalWords}>
           <Workspace
             ref={workspace}
             centreLabel={t('diagram')}
@@ -3910,6 +3931,7 @@ export function App({
               />
             )}
           </Workspace>
+          </RefusalWordsContext.Provider>
         )}
         {hasFile && (
           <AnchoredTooltip anchor={termPointed?.box ?? null} subject={termPointed && pointedTerm ? termKey(termPointed) : null} delay={TERM_DELAY_MS} data-testid="term-definition">
@@ -4048,17 +4070,17 @@ export function App({
           />
         )}
         {hasFile && (
-          <RefusedTextDialog
+          <UnappliedTextDialog
             name={fileName ?? ''}
-            asked={refused}
+            asked={unapplied}
             t={t}
             onBack={() => {
-              setRefused(null);
-              backToRefused();
+              setUnapplied(null);
+              backToUnapplied();
             }}
             onWithout={() => {
-              const then = refused?.then;
-              setRefused(null);
+              const then = unapplied?.then;
+              setUnapplied(null);
               then?.();
             }}
           />

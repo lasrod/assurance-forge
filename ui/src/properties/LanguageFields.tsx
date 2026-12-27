@@ -1177,7 +1177,7 @@ function ChosenName({
       const refused = keptNow.current;
       return draft || on.length > 0 || shown || refused ? { draft, sent: on, held: shown, kept: refused } : undefined;
     },
-    refused: (left) => (left ? left.kept : keptNow.current) !== null,
+    kept: (left) => (left ? left.kept : keptNow.current) !== null,
     apply: (left) => {
       // A name refused and kept is not sent again: it is held, marked, for the field drawn later in its place.
       if (left.kept && (!left.draft || sameName(left.draft, left.kept.next))) return { now: left };

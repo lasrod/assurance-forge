@@ -7,11 +7,15 @@
 // invalid, with the reason under it, until it is changed (DATUM's
 // ChoiceField does the same; #1300). What the draft does is decided in textDraft.ts.
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from '../design';
 import { showAtOnce, useKeptDraft } from './keptDraft';
-import { afterAnswer, followAnswer, followValue, sendHearing, standing, toSend, type TextAnswer, type TextOutcome } from './textDraft';
+import { followAnswer, followValue, sendHearing, standing, toSend, type TextAnswer, type TextOutcome } from './textDraft';
 import { langOf } from '../shared/caseText';
+import type { NodeKind } from '../core/Core';
+
+/** Why the core refused a text, in the interface's words, and what marks it as an error: for a field whose `onCommit` answers no reason (S11). */
+export const RefusalWordsContext = createContext<{ reason: (code: string, about: NodeKind | null) => string; error: string } | null>(null);
 
 export interface TextPropertyProps {
   /** The interface's words, or a text of the case in its language, as what a report covers (#1489). */
@@ -126,8 +130,10 @@ interface Sent {
   answer: Promise<TextOutcome>;
   /** The answer, once it has come. */
   outcome?: TextOutcome;
-  /** Why it was refused, when the answer said. */
+  /** Why it was refused, when the answer said, for the field to say. */
   reason?: string;
+  /** Why it was refused, however it was heard: shown at the field, said there or not. */
+  why?: string;
   /** Its sending failed, which is no answer: it counts as typed and not sent (#1784). */
   failed?: boolean;
   /** The element's text was seen to be this one before the answer came: what is shown since is newer than the answer (#1784). */
@@ -187,6 +193,8 @@ interface Kept {
   at: unknown;
   /** Whether the text is the user's, not one the field only followed. */
   typed: boolean;
+  /** Sent, and not answered for: it is not applied, and not refused (S11). */
+  failed: boolean;
 }
 
 /** How a field's language is said, in the interface's language (DATUM's LanguageProps). */
@@ -205,7 +213,7 @@ export function TextProperty({
   of,
   holds = '',
   onCommit,
-  errorLabel,
+  errorLabel: errorSaid,
   hint,
   multiline = false,
   rows = 3,
@@ -223,6 +231,10 @@ export function TextProperty({
   'data-testid': testId,
 }: TextPropertyProps) {
   const id = useId();
+  const words = useContext(RefusalWordsContext);
+  const wordsNow = useRef(words);
+  wordsNow.current = words;
+  const errorLabel = errorSaid ?? words?.error;
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and the texts sent and not
   // yet answered, in the order sent. The last is the text as it will stand;
@@ -244,8 +256,8 @@ export function TextProperty({
       there.current = false;
     };
   }, []);
-  // Prose the core refused, or a text refused with a reason: it stays in the
-  // field, marked, until it is changed; the reason is said under it.
+  // A text the core refused stays in the field, marked, until it is changed,
+  // as it is nowhere else (S11); the reason is said under it.
   const [refused, setRefused] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   // A refusal as it comes, for a screen reader: said once, not again when
@@ -268,7 +280,9 @@ export function TextProperty({
   const shows = useRef<Sent | null>(null);
   // Asked as an answer comes, which may be after the field was drawn otherwise.
   const says = useRef(false);
-  says.current = !readOnly && errorLabel !== undefined;
+  // The text shown was sent and not answered for, until it is changed or sent again.
+  const failed = useRef(false);
+  says.current = !readOnly && errorSaid !== undefined;
 
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
@@ -316,7 +330,8 @@ export function TextProperty({
     const typedOver = own.current && shownNow !== standing(sent, done, from);
     const stays = typedOver || (sent !== null && shownNow === sent && before);
     // Read only by now, and another text: a draft that cannot be sent any more is not shown as the element's.
-    const shut = readOnly && value !== from && sent === null;
+    // One refused is not either: it is marked, and kept (S11).
+    const shut = readOnly && value !== from && sent === null && !newest.current.refused;
     const text = undone || shut ? value : stays ? shownNow : value !== from ? followValue(shownNow, from, sent, value, done) : followAnswer(shownNow, from, sent, value, done);
     setDraft(text);
     base.current = value;
@@ -324,7 +339,7 @@ export function TextProperty({
     // The text refused is the element's now (a Redo, a proposal taken): there
     // is nothing left of the refusal to say. Any other change leaves it, as
     // the text shown is still not applied; Enter asks the core again (#1394).
-    if (newest.current.refused && (shut || newest.current.text === value)) {
+    if (newest.current.refused && newest.current.text === value) {
       newest.current = { text: value, refused: false, reason: null };
       setRefused(false);
       setReason(null);
@@ -369,6 +384,7 @@ export function TextProperty({
     }
     const sent: Sent = { text, answer: Promise.resolve('refused') };
     shows.current = sent;
+    failed.current = false;
     // Asked as a refusal comes: what `follow` will do with one with a reason.
     const order = (sends.current += 1);
     const takes = () =>
@@ -376,10 +392,12 @@ export function TextProperty({
     sent.answer = sendHearing(
       () => onCommit(text, takes, (revision) => (sent.made = revision)),
       () => (sent.failed = true),
+      (code, about) => (sent.why = wordsNow.current?.reason(code, about)),
     )
       .then(
         (answer): TextOutcome => {
           if (typeof answer === 'string') return answer;
+          sent.why = answer.reason;
           // A reason it did not take is the status line's to say.
           if (answer.said !== false) sent.reason = answer.reason;
           return answer.outcome;
@@ -411,29 +429,27 @@ export function TextProperty({
       const overtaken = outcome === 'applied' && !sent.seen && sent.made !== undefined && typeof ofNow.current === 'number' && ofNow.current >= sent.made;
       // Seen already, what is shown since stands (an Undo's, another edit's).
       if (outcome === 'applied' && !sent.seen && !sent.past && !overtaken) applied.current = { text, made: sent.made };
-      // Refused, a single line shows the text as it stands: the one sent
-      // before it, while that is on its way, not an older answer's (#1286);
-      // refused with a reason, it keeps the text, as prose does (#1300).
+      // Refused, it keeps the text (S11); Escape shows the one that stands.
       const now = standing(pending(), stands(), latest.current);
-      const keeps = multiline || sent.reason !== undefined || sent.failed === true;
       // What was typed since is not what was refused: it is sent as it is left.
       const still = shows.current === sent;
-      const why = outcome === 'refused' ? (sent.reason ?? null) : null;
-      // Any other answer for the text shown clears a mark it had: applied,
-      // unchanged, or refused with nothing said, which shows the text as it
-      // stands again (#1300).
+      const why = outcome === 'refused' ? (sent.why ?? null) : null;
+      // Any other answer for the text shown clears a mark it had: applied or unchanged.
       // The element's own text by now, another change's, is not marked.
-      const marked = keeps && outcome === 'refused' && !unsaid(sent) && latest.current !== text;
+      const marked = outcome === 'refused' && !unsaid(sent) && latest.current !== text;
       if (!still) return;
       setRefused(marked);
       setReason(marked ? why : null);
-      if (marked && why !== null) setSaid((last) => ({ text: why, key: (last?.key ?? 0) + 1 }));
-      const after = overtaken ? now : afterAnswer(newest.current.text, text, outcome, now, keeps);
+      if (marked && why !== null && sent.reason !== undefined) setSaid((last) => ({ text: why, key: (last?.key ?? 0) + 1 }));
+      const after = overtaken ? now : newest.current.text;
       if (overtaken) own.current = false;
-      if (unsaid(sent)) shows.current = null;
+      if (unsaid(sent)) {
+        shows.current = null;
+        failed.current = true;
+      }
       setDraft(after);
       // Not kept, it shows the one sent before it, which may read the same.
-      if (after !== text || (outcome === 'refused' && !keeps)) shows.current = awaited(sending.current);
+      if (after !== text) shows.current = awaited(sending.current);
       // Known at once: the field may go before it is drawn so, and sends nothing refused again.
       newest.current = { text: after, refused: marked, reason: marked ? why : null };
     });
@@ -443,15 +459,19 @@ export function TextProperty({
   const typed = useKeptDraft<Kept>({
     field: () => field.current,
     of: `${holds} ${value}`,
+    holds,
+    language,
     draft: () => {
       const { text, refused, reason } = newest.current;
       const ahead = sending.current.length > 0 || (applied.current !== null && stands() !== value);
-      if (readOnly || !(ahead || unsent(text) !== null)) return undefined;
-      return { text, refused, reason, sent: sending.current, shows: shows.current, applied: applied.current, at: of, typed: own.current };
+      if (!refused && (readOnly || !(ahead || unsent(text) !== null))) return undefined;
+      return { text, refused, reason, sent: sending.current, shows: shows.current, applied: applied.current, at: of, typed: own.current, failed: failed.current };
     },
-    refused: (left) => (left ?? newest.current).refused,
+    kept: (left) => (left ? left.refused || left.failed : newest.current.refused || (failed.current && own.current && unsent(newest.current.text) !== null)),
     apply: (left) => {
-      if (left.refused) return { now: left };
+      // Tried again and not answered yet, its answer says whether it is still refused.
+      const retried = left.shows !== null && left.shows.outcome === undefined && left.sent.includes(left.shows);
+      if (left.refused && !retried) return { now: left };
       // Sent already: its answer may have come since the field went.
       const alone = left.sent.at(-1)?.text === left.text && left.sent.at(-1)?.past !== true;
       if (!alone) commit(left.text);
@@ -459,39 +479,37 @@ export function TextProperty({
       // One an Undo has taken back is not shown again, nor sent (#1812).
       const last = awaited(sent);
       if (!last) return undefined;
-      const now: Kept = { text: last.text, refused: false, reason: null, sent, shows: last, applied: applied.current, at: of, typed: true };
-      // Prose refused with no field to be marked in is marked in the next,
-      // as a text refused with a reason is (#1300); a single line shows the
-      // text sent before it, while that is on its way (#1286), else the
-      // element's text again.
+      const now: Kept = { text: last.text, refused: false, reason: null, sent, shows: last, applied: applied.current, at: of, typed: true, failed: false };
+      // Refused with no field to be marked in, it is marked in the next (S11).
       const then = last.answer.then((outcome): Kept | undefined => {
         if (outcome !== 'refused') return undefined;
         const on = sent.filter((each) => each.outcome !== 'refused');
-        if (unsaid(last)) return { ...now, sent: on, shows: null };
+        if (unsaid(last)) return { ...now, sent: on, shows: null, failed: true };
         // Marked, and the texts sent before it still followed.
-        if (multiline || last.reason !== undefined) return { ...now, refused: true, reason: last.reason ?? null, sent: on };
-        const before = awaited(on);
-        return before ? { ...now, text: before.text, sent: on, shows: before } : undefined;
+        return { ...now, refused: true, reason: last.why ?? null, sent: on };
       });
       return { now, then };
     },
     take: (left) => {
       const done = of !== undefined && (left.at === of || olderThan(of, left.applied?.made)) ? left.applied : null;
+      // Refused since it was sent, it is marked here.
+      const late = left.shows?.outcome === 'refused' && !unsaid(left.shows);
+      // The element's text by now: there is nothing left of a refusal.
+      const refused = (left.refused || late) && left.text !== value;
+      const reason = refused ? (late ? (left.shows?.why ?? null) : left.reason) : null;
       // Applied, and since then answered for: the field's own text says what became of it.
-      if (!left.refused && left.sent.length === 0 && done === null && left.text === left.applied?.text) return;
+      if (!refused && left.sent.length === 0 && done === null && left.text === left.applied?.text) return;
       applied.current = done;
-      // A text refused meanwhile is not on its way, and a single line does
-      // not show it, not even for a moment: it shows the text as it stands.
       const on = left.sent.filter((each) => each.outcome !== 'refused');
       for (const each of on) follow(each);
-      const dropped = !multiline && !left.refused && left.shows?.outcome === 'refused';
-      const text = dropped ? standing(pending(), done?.text ?? null, value) : left.text;
-      shows.current = dropped ? awaited(on) : left.shows;
-      newest.current = { text, refused: left.refused, reason: left.reason };
+      const { text } = left;
+      shows.current = left.shows && unsaid(left.shows) ? null : left.shows;
+      newest.current = { text, refused, reason };
       own.current = left.typed;
+      failed.current = left.failed || (left.shows !== null && unsaid(left.shows));
       setDraft(text);
-      setRefused(left.refused);
-      setReason(left.reason);
+      setRefused(refused);
+      setReason(reason);
       showAtOnce(field.current, text);
     },
   });
@@ -529,6 +547,7 @@ export function TextProperty({
     typed();
     own.current = true;
     shows.current = null;
+    failed.current = false;
     newest.current = { text, refused: false, reason: null };
     setDraft(text);
     setRefused(false);

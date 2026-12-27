@@ -158,7 +158,7 @@ export function UnsavedDialog({
  * it is in its field alone, so no save keeps it and none is offered.
  * Changes to the case not saved are asked about here too, once.
  */
-export function RefusedTextDialog({
+export function UnappliedTextDialog({
   name,
   asked,
   t,
@@ -174,7 +174,7 @@ export function RefusedTextDialog({
   onWithout: () => void;
 }) {
   const { count = 1, modified = false, closes = false } = asked ?? {};
-  const title: MessageKey = closes ? (modified ? 'refusedCloseUnsaved' : 'refusedClose') : modified ? 'refusedOpenUnsaved' : 'refusedOpen';
+  const title: MessageKey = closes ? (modified ? 'unappliedCloseUnsaved' : 'unappliedClose') : modified ? 'unappliedOpenUnsaved' : 'unappliedOpen';
   // The text and the changes are more than one thing.
   const things = modified ? count + 1 : count;
   return (
@@ -187,11 +187,11 @@ export function RefusedTextDialog({
       }}
       actions={(close) => (
         <>
-          <Button data-testid="refused-back" onClick={close}>
-            {t('refusedBack')}
+          <Button data-testid="unapplied-back" onClick={close}>
+            {t('unappliedBack')}
           </Button>
-          <Button variant="danger" data-testid="refused-without" onClick={onWithout}>
-            {t(closes ? 'refusedCloseWithout' : 'refusedOpenWithout', { count: things })}
+          <Button variant="danger" data-testid="unapplied-without" onClick={onWithout}>
+            {t(closes ? 'unappliedCloseWithout' : 'unappliedOpenWithout', { count: things })}
           </Button>
         </>
       )}

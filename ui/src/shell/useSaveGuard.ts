@@ -27,7 +27,7 @@ export function useSaveGuard({
   linked,
   fileReadOnly,
   works,
-  refusedTexts,
+  unappliedTexts,
   doc,
 }: Pick<CaseDocument, 'opened' | 'diagram' | 'history'> & {
   core: CaseDocument['core'];
@@ -37,8 +37,8 @@ export function useSaveGuard({
   fileReadOnly: MessageKey | null;
   /** What the views of the centre hold that is not saved. */
   works: readonly ViewWork[];
-  /** How many texts the core refused are kept in their fields alone, as of now: no save keeps them. */
-  refusedTexts: () => number;
+  /** How many texts sent and not applied are in their fields alone, as of now: no save keeps them. `revision` is the core's, null where it is not known. */
+  unappliedTexts: (revision: number | null) => number;
   doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'underWay' | 'editsTaken' | 'sameFile'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
@@ -93,13 +93,15 @@ export function useSaveGuard({
   const worksNow = useRef(works);
   worksNow.current = works;
   const [unsavedView, setUnsavedView] = useState<{ work: ViewWork; then: () => void } | null>(null);
-  // A text the core refused is in its field alone (S11): asked about in
+  // A text the core refused, or did not answer for, is in its field alone (S11): asked about in
   // place of the changes not saved, both in one question, which offers no
   // save, as one would not keep the text.
-  const refusedNow = useRef(refusedTexts);
-  refusedNow.current = refusedTexts;
-  const [refused, setRefused] = useState<{ count: number; modified: boolean; closes: boolean; then: () => void } | null>(null);
-  useEffect(() => setRefused(null), [opened]);
+  const unappliedNow = useRef(unappliedTexts);
+  unappliedNow.current = unappliedTexts;
+  const historyNow = useRef<number | null>(null);
+  historyNow.current = history?.revision ?? null;
+  const [unapplied, setUnapplied] = useState<{ count: number; modified: boolean; closes: boolean; then: () => void } | null>(null);
+  useEffect(() => setUnapplied(null), [opened]);
   const { settledHistory, moment, underWay, editsTaken, sameFile } = doc;
   /** Counts what was asked for: one answered, or its file read, after another was asked for goes no further (#1775). */
   const guarded = useRef(0);
@@ -119,6 +121,11 @@ export function useSaveGuard({
   const guardSettled = useCallback(
     (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>, closes = false) => {
       guarded.current += 1;
+      // What was asked about for an older request is not asked any more.
+      setUnsavedView(null);
+      setLosing(null);
+      setUnsaved(null);
+      setUnapplied(null);
       const mine = guarded.current;
       const wanted = () => mine === guarded.current;
       const asked: Asked = { modified: false, reviewModified: false, viewsHeld: false };
@@ -143,7 +150,8 @@ export function useSaveGuard({
             }, look)();
             return;
           }
-          const modified = past?.modified ?? modifiedNow.current;
+          // Where the core does not say, a change still on its way is not known to be saved.
+          const modified = past?.modified ?? (modifiedNow.current || underWay());
           const reviewModified = past?.reviewModified ?? findingsNow.current;
           asked.modified ||= modified;
           asked.reviewModified ||= reviewModified;
@@ -156,8 +164,8 @@ export function useSaveGuard({
           };
           const unsavedThen = () => {
             if (!wanted()) return;
-            const count = refusedNow.current();
-            setRefused(count > 0 ? { count, modified, closes, then: on } : null);
+            const count = unappliedNow.current(past?.revision ?? null);
+            setUnapplied(count > 0 ? { count, modified, closes, then: on } : null);
             setUnsaved(count === 0 && modified ? () => on : null);
             if (count === 0 && !modified) on();
           };
@@ -172,8 +180,10 @@ export function useSaveGuard({
         });
       } else look();
     },
-    [moment, settledHistory],
+    [moment, settledHistory, underWay],
   );
+  /** For what closes the file with no other in its place: the window's close and Reload too. */
+  const guardClosing = useCallback((then: Parameters<typeof guardSettled>[0]) => guardSettled(then, undefined, true), [guardSettled]);
   // The browser asks itself, in words of its own, before the page goes: a
   // field still typed in is left first, so its text is asked about too (#1775);
   // so is a change on its way, which `modified` does not say yet (#1799).
@@ -182,7 +192,7 @@ export function useSaveGuard({
     const onLeave = (event: BeforeUnloadEvent) => {
       const at = moment();
       leaveField();
-      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0 && refusedNow.current() === 0) return;
+      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0 && unappliedNow.current(historyNow.current) === 0) return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -252,6 +262,7 @@ export function useSaveGuard({
   const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
   return {
     guardSettled,
+    guardClosing,
     saveWith,
     linkedGate,
     save,
@@ -260,8 +271,8 @@ export function useSaveGuard({
     findingsNow,
     unsaved,
     setUnsaved,
-    refused,
-    setRefused,
+    unapplied,
+    setUnapplied,
     unsavedView,
     setUnsavedView,
     findingsHeld,

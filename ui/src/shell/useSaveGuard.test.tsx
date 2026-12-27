@@ -30,7 +30,7 @@ let root: Root;
 let hook: ReturnType<typeof useSaveGuard>;
 
 /** How many refused texts are kept in their fields. */
-let refusedKept = 0;
+let unappliedKept = 0;
 
 interface Held { unread?: boolean; modified?: boolean; reviewModified?: boolean; linked?: string[]; readOnly?: boolean; works?: ViewWork[] }
 function Page({ unread = false, modified = false, reviewModified = false, linked = [], readOnly = false, works = [] }: Held) {
@@ -44,7 +44,7 @@ function Page({ unread = false, modified = false, reviewModified = false, linked
     linked: linked.map((document) => ({ document, state: 'unread', code: null })) as unknown as LinkedFile[],
     fileReadOnly: readOnly ? 'patternsReadOnly' : null,
     works,
-    refusedTexts: () => refusedKept,
+    unappliedTexts: () => unappliedKept,
     doc,
   });
   return null;
@@ -58,7 +58,7 @@ const show = (held: Held) => {
 beforeEach(() => {
   vi.clearAllMocks();
   same = true;
-  refusedKept = 0;
+  unappliedKept = 0;
   root = createRoot(document.createElement('div'));
 });
 afterEach(() => act(async () => root.unmount()));
@@ -147,35 +147,68 @@ describe('before changes are lost', () => {
 
   it('a refused text is asked about, and it goes on once left behind (S11)', async () => {
     await show({});
-    refusedKept = 1;
+    unappliedKept = 1;
     await act(async () => hook.guardSettled(then));
     expect(then).not.toHaveBeenCalled();
-    expect(hook.refused).toMatchObject({ count: 1, modified: false, closes: false });
-    await act(async () => hook.refused?.then());
+    expect(hook.unapplied).toMatchObject({ count: 1, modified: false, closes: false });
+    await act(async () => hook.unapplied?.then());
     expect(then).toHaveBeenCalledOnce();
   });
 
   it('with changes not saved too there is one question, also where the text is refused as it is left', async () => {
     await show({ modified: true });
     settledHistory.mockImplementation(async () => {
-      refusedKept = 2;
+      unappliedKept = 2;
       return { modified: true, reviewModified: false };
     });
     await act(async () => hook.guardSettled(then, undefined, true));
     expect(hook.unsaved).toBeNull();
-    expect(hook.refused).toMatchObject({ count: 2, modified: true, closes: true });
-    await act(async () => hook.refused?.then());
+    expect(hook.unapplied).toMatchObject({ count: 2, modified: true, closes: true });
+    await act(async () => hook.unapplied?.then());
     expect(hook.unsaved).toBeNull();
     expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: false }, expect.any(Function));
   });
 
+  it('what is asked for later takes down the question of what was asked for before (S11)', async () => {
+    await show({});
+    unappliedKept = 1;
+    await act(async () => hook.guardSettled(then));
+    expect(hook.unapplied).not.toBeNull();
+    await show({ reviewModified: true });
+    await act(async () => hook.guardClosing(vi.fn()));
+    expect(hook.losing).not.toBeNull();
+    expect(hook.unapplied).toBeNull();
+    // One whose file is still being read too.
+    await act(async () => hook.guardSettled(vi.fn(), new Promise(() => {})));
+    expect(hook.losing).toBeNull();
+  });
+
+  it('the window’s close and Reload say that the file is closed (S11)', async () => {
+    await show({});
+    unappliedKept = 1;
+    await act(async () => hook.guardClosing(then));
+    expect(hook.unapplied).toMatchObject({ closes: true });
+    await act(async () => hook.guardSettled(then));
+    expect(hook.unapplied).toMatchObject({ closes: false });
+  });
+
+  it('a change still on its way is asked about where the core does not answer', async () => {
+    await show({});
+    settledHistory.mockRejectedValue(new Error('no answer'));
+    underWay = true;
+    await act(async () => hook.guardSettled(then));
+    underWay = false;
+    expect(then).not.toHaveBeenCalled();
+    expect(hook.unsaved).not.toBeNull();
+  });
+
   it('the review is asked about before a refused text', async () => {
     await show({ reviewModified: true });
-    refusedKept = 1;
+    unappliedKept = 1;
     await act(async () => hook.guardSettled(then));
-    expect(hook.refused).toBeNull();
+    expect(hook.unapplied).toBeNull();
     await act(async () => hook.losing?.());
-    expect(hook.refused).not.toBeNull();
+    expect(hook.unapplied).not.toBeNull();
   });
 
   it('what is still being typed in a field is sent first, and asked about once', async () => {
@@ -297,9 +330,9 @@ describe('before the browser leaves the page', () => {
 
   it('asks while a refused text is in its field (S11)', async () => {
     await show({});
-    refusedKept = 1;
+    unappliedKept = 1;
     expect(leaving()).toBe(true);
-    refusedKept = 0;
+    unappliedKept = 0;
     expect(leaving()).toBe(false);
   });
 

@@ -3,7 +3,7 @@
 import { flushSync } from 'react-dom';
 import type { LanguageSide } from '../languages/languageView';
 import { SECOND_FIELD } from './ElementProperties';
-import { FIELDS_OF, fieldAt, type RefusedText } from './keptDraft';
+import { FIELDS_OF, fieldAt, samePlace, unappliedTexts, type UnappliedText } from './keptDraft';
 
 /** A field of Element Properties that an action leaves ready to type in. */
 export type TypedField = 'name' | 'statement' | 'location';
@@ -48,15 +48,16 @@ export function typeIntoSoon(field: TypedField, choose: (side: LanguageSide) => 
 const DRAWN_IN = 10;
 
 /**
- * Focuses the field that keeps the refused `text`, once the question it was
- * asked in has closed and what shows it is drawn (S11, #1775). Not there in
- * the language shown, it is looked for in the other one (`other`), and a name
- * that replaces one in another language is opened again. Given up after five
- * seconds, or once a key or the pointer is pressed.
+ * Focuses the field that keeps `text`, once the question it was asked in has
+ * closed and what shows it is drawn (S11, #1775). Where there is no field, a
+ * name that replaces one in another language is opened again, and then
+ * `other`, given where the text's language is not known, shows the other
+ * one. Given up after five seconds, or once a key or the pointer is pressed.
  */
-export function returnToField(text: RefusedText, other: (() => void) | null) {
+export function returnToField(text: UnappliedText, other: (() => void) | null) {
   const until = performance.now() + 5000;
   const { place } = text;
+  const round = place && `[${FIELDS_OF}="${CSS.escape(place.whose)}"]`;
   let waited = 0;
   let stays = 0;
   let replaced = false;
@@ -74,8 +75,8 @@ export function returnToField(text: RefusedText, other: (() => void) | null) {
     if (performance.now() > until) return stop();
     requestAnimationFrame(look);
     if (document.querySelector('[role="alertdialog"]')) return;
-    const field = text.field?.isConnected ? text.field : place && fieldAt(place);
-    if (field?.getAttribute('aria-invalid') === 'true') {
+    const field = unappliedTexts().find((each) => each.field?.isConnected && (each.field === text.field || (place && each.place && samePlace(each.place, place))))?.field;
+    if (field) {
       // In a section closed since, which is `hidden`.
       const closed = field.closest('[hidden]');
       if (closed?.id) document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(closed.id)}"][aria-expanded="false"]`)?.click();
@@ -84,10 +85,9 @@ export function returnToField(text: RefusedText, other: (() => void) | null) {
       else if ((stays += 1) > 2) stop();
       return;
     }
-    const round = place && `[${FIELDS_OF}="${CSS.escape(place.whose)}"]`;
     if (!round || !document.querySelector(round) || (waited += 1) < DRAWN_IN) return;
     waited = 0;
-    const replace = replaced ? null : document.querySelector<HTMLElement>(`${round} [data-testid="${CSS.escape(place.id)}-replace"]`);
+    const replace = replaced || fieldAt(place) ? null : document.querySelector<HTMLElement>(`${round} [data-testid="${CSS.escape(place.id)}-replace"]`);
     if (replace) {
       replaced = true;
       replace.click();

@@ -936,7 +936,11 @@ describe('under the language switch (#1454)', () => {
     await markJapanese();
     await answers[0]!('refused');
     expect(sent).toEqual(['en:B']);
-    // Chosen again, with the name before in the field, that one is.
+    // Chosen again, once it is given up and the name before is in the field, that one is.
+    expect(value('name')).toBe('B');
+    await markJapanese();
+    expect(sent).toEqual(['en:B']);
+    await act(async () => void testid('name')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(value('name')).toBe('A');
     await markJapanese();
     expect(sent).toEqual(['en:B', 'ja:A']);

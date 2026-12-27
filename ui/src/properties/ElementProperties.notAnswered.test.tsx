@@ -135,7 +135,8 @@ describe.each(['en', 'ja'] as const)('a text the application did not answer for 
     answer = 'refused';
     code = undefined;
     await send('element-name');
-    expect(field('element-name').value).toBe('Braking');
+    expect(field('element-name').value).not.toBe('Braking');
+    expect(field('element-name').getAttribute('aria-invalid')).toBe('true');
     expect(host.textContent).not.toContain(t('textNotAnswered'));
   });
 });
