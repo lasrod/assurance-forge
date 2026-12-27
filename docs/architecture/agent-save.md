@@ -77,7 +77,9 @@ are only in the recovery copy is an unsaved review.
   leaves, keeps the next beside it, and deletes it once it can. The look and
   the write are two steps on the desktop, one in the browser. A window opened
   while another is at work is offered that one's copy too, as a crash's is not
-  told from it: a Discard there removes it until that window's next change.
+  told from it. This is a gap in the rule above: a Discard there removes the
+  copy, and a Restore takes it over, so that an undo, a save or a close there
+  removes it; the window at work has no copy then until its next change.
   A copy it cannot delete is said (#1795): a
   Discard that fails in its answer, the others by the next keep, once, as
   `KeepResult::NotRemoved`; each keep tries again, and it is not offered
