@@ -94,7 +94,8 @@ pub fn set_aside(path: &Path, now: u64) -> Option<PathBuf> {
 
 /// Gives the copy of the file at `path` the name of an earlier one
 /// ([`earlier_copies`]). Answers where it now is; `None` when it could not be
-/// moved.
+/// moved. What a version before #1828 did to one it found: only the tests do.
+#[cfg(test)]
 pub fn set_aside_earlier(path: &Path, now: u64) -> Option<PathBuf> {
     set_aside_as(path, "earlier", now)
 }

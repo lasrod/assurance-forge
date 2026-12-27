@@ -331,13 +331,17 @@ fn save_as_with_the_review_over_another_files_copy_leaves_that_copy() {
     review_change(&mut desktop);
     let revision = desktop.core.revision();
     let shown = desktop.core.review_revision();
-    assert!(matches!(
-        desktop.save_with_review(&other, revision, true, shown),
-        SavedThenReview::Done(SaveResult::Saved {
-            review: Some(_),
-            ..
-        })
-    ));
+    let then = desktop.save_with_review(&other, revision, true, shown);
+    assert!(
+        matches!(
+            then,
+            SavedThenReview::Done(SaveResult::Saved {
+                review: Some(_),
+                ..
+            })
+        ),
+        "{then:?}"
+    );
     assert!(directory.join("other.review.json").is_file());
     assert!(!desktop.is_modified() && !desktop.is_review_modified());
     // The other file's own unsaved work stays, through the review's
@@ -347,10 +351,8 @@ fn save_as_with_the_review_over_another_files_copy_leaves_that_copy() {
     let revision = desktop.core.revision();
     let shown = desktop.core.review_revision().unwrap_or_default();
     let report = directory.join("other.review.json");
-    assert!(matches!(
-        desktop.save_review_to(&report, revision, shown, 1.0, false),
-        SaveResult::Saved { .. }
-    ));
+    let saved = desktop.save_review_to(&report, revision, shown, 1.0, false);
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
     assert_eq!(keep(&mut desktop), KeepResult::Removed);
     // Saved on to a third file with the review unsaved, and closed.
     change(&mut desktop);
@@ -358,10 +360,11 @@ fn save_as_with_the_review_over_another_files_copy_leaves_that_copy() {
     let third = directory.join("third.sacm.xmi");
     let revision = desktop.core.revision();
     let shown = desktop.core.review_revision();
-    assert!(matches!(
-        desktop.save_with_review(&third, revision, true, shown),
-        SavedThenReview::Done(SaveResult::Saved { .. })
-    ));
+    let then = desktop.save_with_review(&third, revision, true, shown);
+    assert!(
+        matches!(then, SavedThenReview::Done(SaveResult::Saved { .. })),
+        "{then:?}"
+    );
     desktop.close();
     assert_eq!(std::fs::read(&theirs).unwrap_or_default(), before);
     let _ = std::fs::remove_dir_all(&directory);
