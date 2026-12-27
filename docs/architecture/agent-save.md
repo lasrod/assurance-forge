@@ -134,9 +134,25 @@ are only in the recovery copy is an unsaved review.
   at the next open by `next`. One set aside that the core cannot read is
   said and marked in the store, kept and listed no more, but not one a
   later version may read (AF-RECOVER-002), said at each opening; where they cannot be
-  listed, after a second try, AF-RECOVER-010 is said. A storage that has never answered (a private
-  window, blocked site data) is not spoken of at each open: only changes
-  that cannot be kept are said, as R8 has it.
+  listed, after a second try, AF-RECOVER-010 is said. Another tab may write
+  a copy of the same file at any time, so what is under the file's name is
+  the session's only while it is, to the letter, what the session last wrote,
+  restored or put back there in this opening (`Session.own`, #1783). A save,
+  a close and a keep of nothing remove that text and no other; a write
+  compares, sets another's aside and writes in one step of the store; and one
+  restored from aside is put back only where none but the session's is. So two
+  tabs that both change one file set each other's copies aside as they take
+  turns. Nothing is kept while a copy is still being looked for, those set
+  aside among them; where the core fails looking, what waited fails too, and
+  the copy stays where it is. A copy that cannot be read and could not be set
+  aside is not said to have been: AF-RECOVER-010 is said, and the next write
+  tries again. Those a version before 0.8.0 set aside carry no mark of why:
+  the ones that can be read are offered, the others marked without a word, as
+  they were said then. A Discard that fails is said. The copies set aside are
+  read one after another, and those of the file asked for are all held in
+  memory until the newest is offered. A storage that has never answered (a
+  private window, blocked site data) is not spoken of at each open: only
+  changes that cannot be kept are said, as R8 has it.
 
 **The questions the user answered** on 11 December 2026, each with the
 option proposed: (1) the save state's names, kept as built in #1056 (SG4);
