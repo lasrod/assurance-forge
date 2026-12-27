@@ -587,15 +587,7 @@ impl Review {
             let ids = ids.iter().chain(&step.created);
             named.extend(ids.map(|id| stood_in_for(id).to_owned()));
         }
-        let nodes = self.findings.iter().map(|finding| &finding.node);
-        let marked = self.marks.iter().chain(&self.challenged);
-        let asked = self.requests.iter().flat_map(|request| &request.nodes);
-        named.extend(
-            nodes
-                .chain(marked.map(|mark| &mark.node))
-                .chain(asked)
-                .cloned(),
-        );
+        named.extend(self.told_of().map(|id| stood_in_for(id).to_owned()));
         let counter_goals = self
             .findings
             .iter()
@@ -622,8 +614,34 @@ impl Review {
         // that proposal gives another when it is made again.
         let decided = self.decisions.iter().map(|decision| &decision.report);
         let suggested = self.suggestions.iter().map(|each| &each.report);
-        named.extend(decided.chain(suggested).cloned());
+        let reports = decided.chain(suggested);
+        named.extend(reports.map(|id| stood_in_for(id).to_owned()));
         named
+    }
+
+    /// The elements the review says something of: the nodes of its findings,
+    /// marks, assessments and requests, and the reports decided on or
+    /// suggested about.
+    pub(crate) fn told_of(&self) -> impl Iterator<Item = &String> {
+        let marked = self.marks.iter().chain(&self.challenged);
+        (self.findings.iter().map(|finding| &finding.node))
+            .chain(marked.map(|mark| &mark.node))
+            .chain(self.assessments.iter().map(|each| &each.node))
+            .chain(self.requests.iter().flat_map(|request| &request.nodes))
+            .chain(self.decisions.iter().map(|decision| &decision.report))
+            .chain(self.suggestions.iter().map(|each| &each.report))
+    }
+
+    /// [`Review::told_of`], to name each anew.
+    pub(crate) fn told_of_mut(&mut self) -> impl Iterator<Item = &mut String> {
+        let marked = self.marks.iter_mut().chain(&mut self.challenged);
+        let asked = self.requests.iter_mut();
+        (self.findings.iter_mut().map(|finding| &mut finding.node))
+            .chain(marked.map(|mark| &mut mark.node))
+            .chain(self.assessments.iter_mut().map(|each| &mut each.node))
+            .chain(asked.flat_map(|request| &mut request.nodes))
+            .chain(self.decisions.iter_mut().map(|each| &mut each.report))
+            .chain(self.suggestions.iter_mut().map(|each| &mut each.report))
     }
 
     /// The finding `id`, recorded in the case (CR7, CR8) as `counter_goals`

@@ -1600,7 +1600,7 @@ A node as an agent reads it: its texts are the case's, data.
 
 - `defeated` (boolean, may be absent): GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4; challenges plan DF3, DF7, DF10): a challenge of it succeeded and it no longer holds; for an away element, the element it repeats is defeated. It is still reviewed. Absent when it is not.
 - `description` (boolean, may be absent): An ACP's description (R17): the text an assurance claim point shows, a claim not drawn as a node, its kind `goal` as the case holds it. `element` reads it, and `review_packet` gives its packet, a justification's. Absent for a node.
-- `id` (string, always): The SACM id of the node, or of an ACP's description.
+- `id` (string, always): The SACM id of the node, or of an ACP's description. One that ends in `!gone` and a number is of an element the user undid, whose id another element has now: it names no element of the case.
 - `identifier` (string, may be absent): Its GSN identifier as the whole case shows it: `[Module]G1` where a node of another module has the same identifier, which each module may (GSN v3 §1:4.2.2, §2:9.6.4). The id names the node.
 - `kind` (string, may be absent): Its GSN kind, such as `goal`, `strategy` or `solution`. Null, as `identifier` is, when no node of the case has the id, as for one removed since.
 
@@ -2697,7 +2697,7 @@ The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |
-| AF-REVIEW-014 | Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more. |
+| AF-REVIEW-014 | Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more, or that the user undid and whose id another element has now. For the last two, file it again. |
 | AF-REVIEW-015 | The proposal has been accepted or rejected already. |
 | AF-REVIEW-016 | A proposal is open already, or none is. |
 | AF-REVIEW-017 | The proposal changes nothing. |
