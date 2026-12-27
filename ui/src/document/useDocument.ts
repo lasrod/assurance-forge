@@ -1844,10 +1844,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const keep = () => {
       core.recovery.keep(name, revision).then(
         (kept) => {
-          if (!over) {
-            if (kept.result === 'refused' && kept.code === RECOVER_NOT_WRITTEN) again();
-            else keepsFailed.current = 0;
-          }
+          const notWritten = kept.result === 'refused' && kept.code === RECOVER_NOT_WRITTEN;
+          if (notWritten && !over) again();
+          else if (notWritten) keepsFailed.current += 1;
+          else if (!over) keepsFailed.current = 0;
+          // Said at the second in a row, as for no answer: another program
+          // may hold the file for a moment, and the next is written (#1828).
+          if (notWritten && keepsFailed.current < 2) return;
           const said = keepSaid(kept, notKeptSaid.current, request === latest.current);
           if (said === null) return;
           if (said.kind === 'recoveryNotKept') notKeptSaid.current = true;

@@ -77,7 +77,7 @@ working folder (drafts, review state).
 
 | Code | Meaning |
 |---|---|
-| AF-RECOVER-001 | Nothing is open to restore into; or no copy is offered, or the one that was is gone, as where another window or tab discarded it (#1828); on the desktop not where this window held its lock all the while, when it is restored from what was read |
+| AF-RECOVER-001 | Nothing is open to restore into; or no copy is offered, or, in the browser, the one that was is gone, as where another tab discarded it (#1828); on the desktop one that is gone is restored from what was read |
 | AF-RECOVER-002 | The copy is not a recovery copy this version reads (R7) |
 | AF-RECOVER-003 | The copy's SACM is refused by a strict read (R7). A copy that holds the review alone, no SACM, made of a GSN Metamodel file open read-only (GF-1), is not: found for an editable file of the same name, its review is offered and restored, the document left as it is (#1027) |
 | AF-RECOVER-004 | The copy could not be written (R8) |
