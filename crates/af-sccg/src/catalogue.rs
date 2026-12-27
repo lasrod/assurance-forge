@@ -397,7 +397,7 @@ pub enum CatalogueError {
     /// naming a guideline not in the profile.
     WhenAbsent { profile: String, package: String },
     /// A type a packet names an element with no role by, missing from the
-    /// element types, or given a role.
+    /// element types, or given a role; or a role no GSN type has.
     ElementType(String),
     /// An availability state the contract defines missing from the registry.
     AvailabilityState(String),
@@ -527,6 +527,15 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
             .any(|known| known.element == name && known.element_role.is_none())
         {
             return Err(CatalogueError::ElementType(name.to_owned()));
+        }
+    }
+    for role in crate::roles::Role::ALL {
+        if !catalogue
+            .element_types
+            .iter()
+            .any(|known| known.is_gsn(role))
+        {
+            return Err(CatalogueError::ElementType(role.as_str().to_owned()));
         }
     }
     let published: HashSet<&str> = catalogue

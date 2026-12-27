@@ -2997,11 +2997,36 @@ fn recorded_type(element: SacmElement<'_>) -> Recorded {
     }
 }
 
-/// The type of another notation the file records for the element `id`
-/// (V40): the class it was read as, a subclass of its SACM class, or its
-/// `sacm.import.extensionType`, as the file writes it. `None` when it records
-/// none, two that differ, or one of GSN's, which R1 reads or refuses.
-pub fn recorded_other_type(document: &Document, id: &str) -> Option<String> {
+/// What a file says a node drawn neutral is ([`stated_type`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StatedType {
+    /// A GSN Metamodel file's Context or AwayContext, kept whole (GM3).
+    Context,
+    /// Its Choice.
+    Choice,
+    /// A type that is none of GSN's elements as they are drawn: another
+    /// notation's, or a GSN class R1 does not draw: a class as
+    /// `{namespace}Name`, a tag's value without the spaces around it.
+    Other(String),
+}
+
+/// The type the file states for the element `id`, which the view draws
+/// neutral (V40): the GSN class it is kept whole as, the class it was read
+/// as, a subclass of its SACM class, or its `sacm.import.extensionType`.
+/// `None` when it states none, two that differ, or one R1 draws, which it
+/// has then refused.
+pub fn stated_type(document: &Document, id: &str) -> Option<StatedType> {
+    use crate::metamodel::Foreign;
+    if let Some(class) = document
+        .preserved_element(id)
+        .as_ref()
+        .and_then(crate::metamodel::foreign)
+    {
+        return Some(match class {
+            Foreign::Context | Foreign::AwayContext => StatedType::Context,
+            Foreign::Choice => StatedType::Choice,
+        });
+    }
     let element = document.get(id)?;
     let declared = element
         .subclass()
@@ -3018,7 +3043,9 @@ pub fn recorded_other_type(document: &Document, id: &str) -> Option<String> {
         .collect();
     found.dedup();
     match found.as_slice() {
-        [one] if extension_type(one).is_none() => Some(one.clone()),
+        [one] if !matches!(extension_type(one), Some(Some(_))) => {
+            Some(StatedType::Other(one.clone()))
+        }
         _ => None,
     }
 }

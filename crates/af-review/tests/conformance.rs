@@ -637,7 +637,7 @@ fn with_goals_above(mut file: Value) -> Value {
     file
 }
 
-/// A case with counter claims that no line leaves: each gets a goal to
+/// A case with counter claims that challenge nothing: each gets a goal to
 /// challenge, at the end of the order. Forge reads a counter claim by the
 /// challenge line that leaves it (V10), so one with none is a claim.
 fn with_goals_challenged(mut file: Value) -> Value {
@@ -648,7 +648,12 @@ fn with_goals_challenged(mut file: Value) -> Value {
         .filter(|id| {
             !list(&file["case"], "links")
                 .iter()
-                .any(|link| text_of(link, "from") == id || text_of(link, "to") == id)
+                .any(|link| match text_of(link, "type") {
+                    "challenges" => text_of(link, "from") == id,
+                    // Written as a challenge too.
+                    "supported_by" => text_of(link, "to") == id,
+                    _ => false,
+                })
         })
         .collect();
     for id in loose {
@@ -663,14 +668,15 @@ fn with_goals_challenged(mut file: Value) -> Value {
     file
 }
 
-/// A case whose module and contract references name modules it shows nothing
-/// of, and that does not expect them to be unavailable: each is written,
-/// empty. Forge draws a reference by the module it names (R27, R28).
+/// The cases about how a module or contract reference is typed, whose
+/// modules they show nothing of: each is written, empty. Forge draws a
+/// reference by the module it names (R27, R28), and one whose module is not
+/// in the file by the lines that reach it (V40).
+const HOLLOW_MODULES: [&str; 1] = ["packet-element-types"];
+
 fn with_hollow_modules(mut file: Value) -> Value {
-    let unavailable = list(&file["expect"], "packets")
-        .iter()
-        .any(|each| each.get("unavailable_citations").is_some());
-    file["case"]["hollow_modules"] = (!unavailable).into();
+    let hollow = HOLLOW_MODULES.contains(&text_of(&file, "id"));
+    file["case"]["hollow_modules"] = hollow.into();
     file
 }
 

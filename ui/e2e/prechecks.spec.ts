@@ -64,9 +64,9 @@ test('a goal that says what is required is a candidate for CL.1, and not when it
   await page.getByTestId('element-statement').fill('The brake shall engage within 0.5 s.');
   await page.locator('.af-canvas-host').focus();
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
-  await expect(page.getByTestId('element-sccg-candidates')).toContainText('States what is required, with “shall”, “must”, “is required to” or “needs to”, instead of what holds.');
+  await expect(page.getByTestId('element-sccg-candidates')).toContainText('Uses “shall”, “must”, “is required to” or “needs to”, so may state a requirement, not what holds.');
   await page.getByTestId('problem-counts').click();
-  await expect(row(page, 'Goal G1 states what is required')).toContainText('check-claim-requirement-phrasing · CL.1');
+  await expect(row(page, 'Goal G1 uses “shall”')).toContainText('check-claim-requirement-phrasing · CL.1');
   await page.getByTestId('element-statement').fill('The requirement “The brake shall engage” is satisfied.');
   await page.locator('.af-canvas-host').focus();
   await expect.poll(async () => (await hook(page))?.revision).toBe(3);

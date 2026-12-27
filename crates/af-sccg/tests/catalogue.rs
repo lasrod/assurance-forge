@@ -104,7 +104,14 @@ fn sg2_each_check_refuses_what_it_is_for() {
     );
     // A later minor or patch of major 6 is read.
     assert!(read(&altered(|value| value["schema_version"] = json!("6.2.7"))).is_ok());
-    // A type a packet names is missing, given a role, or there twice.
+    for malformed in ["6", "6.0", "6.x.y", "6.0.0-rc1", "6.0.0.1"] {
+        assert_eq!(
+            read(&altered(|value| value["schema_version"] = json!(malformed))),
+            Err(CatalogueError::Contract(malformed.to_owned()))
+        );
+    }
+    // A type a packet names is missing, given a role, or there twice; a role
+    // has no GSN type.
     let types = |change: fn(&mut Vec<Value>)| {
         read(&altered(|value| {
             change(value["element_types"].as_array_mut().expect("setup"));
@@ -122,6 +129,14 @@ fn sg2_each_check_refuses_what_it_is_for() {
             }
         }),
         unknown
+    );
+    assert_eq!(
+        types(|all| {
+            for each in all.iter_mut().filter(|each| each["element"] == "GSN Goal") {
+                each["element_role"] = Value::Null;
+            }
+        }),
+        Err(CatalogueError::ElementType("claim".to_owned()))
     );
     assert_eq!(
         types(|all| all.push(all[0].clone())),

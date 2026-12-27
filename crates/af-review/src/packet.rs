@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View, recorded_other_type};
+use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, StatedType, View, stated_type};
 use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
 use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UNKNOWN};
 use af_sccg::prechecks::{Candidate, cited, prechecks};
@@ -461,10 +461,10 @@ fn element_type(case: Case<'_>, role: Role) -> Option<String> {
 /// for a node with none, of the kind it is drawn as (a goal a challenge line
 /// leaves a counter claim), which for an away element whose element the
 /// case does not hold is that element's (MX3); a module or contract
-/// reference, and a choice, by its GSN name (contract 6.0.0); a node whose
-/// kind the file does not say (R7) `Unknown`, or `Other` when the file
-/// records a type of another notation for it, which is the second value,
-/// the element's `source_type` (V40).
+/// reference, and a choice, by its GSN name (contract 6.0.0); a node
+/// drawn neutral by what the file states it is (V40): `Unknown` for nothing,
+/// `Other` for a type SCCG has no name for, which is the second value, the
+/// element's `source_type`.
 fn gsn_type(case: Case<'_>, node: &Node) -> (String, Option<String>) {
     if let Some(found) = role(case.view, node).and_then(|found| element_type(case, found)) {
         return (found, None);
@@ -491,8 +491,13 @@ fn gsn_type(case: Case<'_>, node: &Node) -> (String, Option<String>) {
         NodeKind::ContractReference => return (CONTRACT_REFERENCE.to_owned(), None),
         NodeKind::Choice => return (CHOICE.to_owned(), None),
         NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
-            return match recorded_other_type(case.document, &node.id) {
-                Some(recorded) => (OTHER.to_owned(), Some(recorded)),
+            return match stated_type(case.document, &node.id) {
+                Some(StatedType::Context) => {
+                    let name = element_type(case, Role::Context);
+                    (name.unwrap_or_else(|| UNKNOWN.to_owned()), None)
+                }
+                Some(StatedType::Choice) => (CHOICE.to_owned(), None),
+                Some(StatedType::Other(stated)) => (OTHER.to_owned(), Some(stated)),
                 None => (UNKNOWN.to_owned(), None),
             };
         }

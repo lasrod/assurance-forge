@@ -20,6 +20,17 @@ pub enum Role {
 }
 
 impl Role {
+    /// Every role.
+    pub const ALL: [Self; 7] = [
+        Self::Claim,
+        Self::Strategy,
+        Self::Evidence,
+        Self::Context,
+        Self::Assumption,
+        Self::Justification,
+        Self::Challenge,
+    ];
+
     /// As the catalogue writes it (`element_role`).
     pub const fn as_str(self) -> &'static str {
         match self {
