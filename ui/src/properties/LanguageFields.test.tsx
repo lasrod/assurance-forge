@@ -59,7 +59,7 @@ async function leave(field: HTMLElement) {
 function description(texts: LangText, languages: EditLanguages, onCommit = vi.fn(async () => 'applied' as const), readOnly = false) {
   act(() =>
     root.render(
-      <TextInLanguages label="Description" texts={texts} languages={languages} t={en} onCommit={onCommit} hint="" multiline readOnly={readOnly} data-testid="statement" />,
+      <TextInLanguages what="statement" label="Description" texts={texts} languages={languages} t={en} onCommit={onCommit} hint="" multiline readOnly={readOnly} data-testid="statement" />,
     ),
   );
   return onCommit;
@@ -83,7 +83,7 @@ describe('a text held in languages (LG1, LG2)', () => {
         act(async () =>
           root.render(
             <div {...{ [FIELDS_OF]: 'G1' }}>
-              <TextInLanguages label="Description" texts={{ values: [{ lang: 'en', text: 'Stops.' }, { lang: 'fr', text: '' }], shown: 0 }} languages={{ ...JA_SECOND_EN, second: language }} t={en} onCommit={commit} hint="" multiline data-testid="statement" />
+              <TextInLanguages what="statement" label="Description" texts={{ values: [{ lang: 'en', text: 'Stops.' }, { lang: 'fr', text: '' }], shown: 0 }} languages={{ ...JA_SECOND_EN, second: language }} t={en} onCommit={commit} hint="" multiline data-testid="statement" />
             </div>,
           ),
         );
@@ -139,7 +139,7 @@ describe('a text held in languages (LG1, LG2)', () => {
   it('a single-line text in another language is a row on the label and field columns', () => {
     act(() =>
       root.render(
-        <TextInLanguages
+        <TextInLanguages what="label"
           label="Label"
           texts={{ values: [{ lang: 'en', text: 'Each' }, { lang: 'fr', text: 'Chaque' }], shown: 0 }}
           languages={GERMAN}
@@ -159,7 +159,7 @@ describe('a text held in languages (LG1, LG2)', () => {
     const location = (texts: LangText, languages: EditLanguages, readOnly: boolean) =>
       act(() =>
         root.render(
-          <TextInLanguages label="Location" texts={texts} languages={languages} t={en} onCommit={vi.fn(async () => 'applied' as const)} hint="" readOnly={readOnly} mono data-testid="location" />,
+          <TextInLanguages what="location" label="Location" texts={texts} languages={languages} t={en} onCommit={vi.fn(async () => 'applied' as const)} hint="" readOnly={readOnly} mono data-testid="location" />,
         ),
       );
     const face = (id: string) => testid(id)!.querySelector('.datum-field-value')!.classList.contains('datum-mono');
@@ -210,7 +210,7 @@ describe('a text held in languages (LG1, LG2)', () => {
   it('read only, a text held only in another language keeps its (?)', () => {
     act(() =>
       root.render(
-        <TextInLanguages
+        <TextInLanguages what="participant-help"
           label="Participants"
           texts={{ values: [{ lang: 'fr', text: 'Le but' }], shown: 0 }}
           languages={GERMAN}
@@ -242,7 +242,7 @@ describe('a name and its language (LG6)', () => {
     const onUndo = props.onUndo ?? vi.fn((revision: number) => revision);
     act(() =>
       root.render(
-        <NameInLanguages
+        <NameInLanguages what="name"
           label="Name"
           name={props.name}
           nameLanguage={props.nameLanguage}
@@ -364,7 +364,7 @@ describe('a name and its language (LG6)', () => {
       act(async () =>
         root.render(
           <div key={key} {...{ [FIELDS_OF]: 'G1' }}>
-            <NameInLanguages label="Name" name={stored.name} nameLanguage={stored.lang} languages={JA_SECOND_EN} t={en} revision={revision} onCommit={onCommit} onUndo={() => 1} hint="" data-testid="name" />
+            <NameInLanguages what="name" label="Name" name={stored.name} nameLanguage={stored.lang} languages={JA_SECOND_EN} t={en} revision={revision} onCommit={onCommit} onUndo={() => 1} hint="" data-testid="name" />
           </div>,
         ),
       );
@@ -587,7 +587,7 @@ describe('a statement’s language menu (#1307)', () => {
   const GERMAN_MENU = (onAction = vi.fn(async () => 7)) => {
     act(() =>
       root.render(
-        <TextInLanguages
+        <TextInLanguages what="statement"
           label="Description"
           texts={{ values: [{ lang: 'en', text: 'Stops.' }, { lang: 'fr', text: 'Arrête.' }], shown: 0 }}
           languages={GERMAN}
@@ -620,7 +620,7 @@ describe('a statement’s language menu (#1307)', () => {
   it('is on no field read only', () => {
     act(() =>
       root.render(
-        <TextInLanguages
+        <TextInLanguages what="statement"
           label="Description"
           texts={{ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }}
           languages={GERMAN}
@@ -648,7 +648,7 @@ describe('under the language switch (#1454)', () => {
     act(() =>
       root.render(
         <View on={on}>
-          <TextInLanguages label="Description" texts={texts} languages={JA_SECOND_EN} t={en} onCommit={commit} hint="" multiline readOnly={readOnly} data-testid="statement" />
+          <TextInLanguages what="statement" label="Description" texts={texts} languages={JA_SECOND_EN} t={en} onCommit={commit} hint="" multiline readOnly={readOnly} data-testid="statement" />
         </View>,
       ),
     );
@@ -688,7 +688,7 @@ describe('under the language switch (#1454)', () => {
       const drawn = () => (
         <LanguageViewContext.Provider value={{ on, choose: (side) => ((on = side), root.render(drawn())), replacing: null, replace: () => {} }}>
           <div {...{ [FIELDS_OF]: 'element G1' }}>
-            <TextInLanguages label="Description" texts={texts} languages={GERMAN} t={en} of={revision} onCommit={onCommit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
+            <TextInLanguages what="statement" label="Description" texts={texts} languages={GERMAN} t={en} of={revision} onCommit={onCommit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
           </div>
         </LanguageViewContext.Provider>
       );
@@ -765,7 +765,7 @@ describe('under the language switch (#1454)', () => {
     act(() =>
       root.render(
         <View on={on}>
-          <NameInLanguages label="Name" name={name} nameLanguage={nameLanguage} languages={JA_SECOND_EN} t={en} revision={1} onCommit={onCommit} onUndo={() => {}} hint="" readOnly={readOnly} data-testid="name" />
+          <NameInLanguages what="name" label="Name" name={name} nameLanguage={nameLanguage} languages={JA_SECOND_EN} t={en} revision={1} onCommit={onCommit} onUndo={() => {}} hint="" readOnly={readOnly} data-testid="name" />
         </View>,
       ),
     );
@@ -777,7 +777,7 @@ describe('under the language switch (#1454)', () => {
       const onAction = () => new Promise<number>((resolve) => (made = resolve));
       const drawn = (revision: number, lang: string) => (
         <LanguageViewContext.Provider value={{ on: 'english', choose: (side) => void chosen.push(side), replacing: null, replace: () => {} }}>
-          <TextInLanguages label="Description" texts={{ values: [{ lang, text: 'A' }], shown: 0 }} languages={GERMAN} t={en} of={revision} onCommit={commit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
+          <TextInLanguages what="statement" label="Description" texts={{ values: [{ lang, text: 'A' }], shown: 0 }} languages={GERMAN} t={en} of={revision} onCommit={commit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
           <input data-testid="elsewhere" />
         </LanguageViewContext.Provider>
       );
@@ -887,7 +887,7 @@ describe('under the language switch (#1454)', () => {
       act(async () =>
         root.render(
           <View on="english">
-            <NameInLanguages key={key} label="Name" name="A" nameLanguage="en" holds={holds} languages={JA_SECOND_EN} t={en} revision={1} onCommit={onName} onUndo={() => {}} hint="" data-testid="name" />
+            <NameInLanguages what="name" key={key} label="Name" name="A" nameLanguage="en" holds={holds} languages={JA_SECOND_EN} t={en} revision={1} onCommit={onName} onUndo={() => {}} hint="" data-testid="name" />
           </View>,
         ),
       );
@@ -1036,7 +1036,7 @@ describe('under the language switch (#1454)', () => {
         const onCommit = vi.fn(async () => 'applied' as const);
         const drawn = (revision: number, lang: string) => (
           <Switch>
-            <TextInLanguages label="Description" texts={{ values: [{ lang, text: 'A' }], shown: 0 }} languages={GERMAN} t={en} of={revision} onCommit={onCommit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
+            <TextInLanguages what="statement" label="Description" texts={{ values: [{ lang, text: 'A' }], shown: 0 }} languages={GERMAN} t={en} of={revision} onCommit={onCommit} hint="" multiline languageMenu={{ onAction, onUndo: vi.fn(), revision }} data-testid="statement" />
           </Switch>
         );
         await act(async () => root.render(drawn(1, 'en')));
@@ -1072,7 +1072,7 @@ describe('under the language switch (#1454)', () => {
         };
         const drawn = (revision: number, lang: string) => (
           <Switch>
-            <NameInLanguages label="Name" name="A" nameLanguage={lang} holds="G1" languages={JA_SECOND_EN} t={en} revision={revision} onCommit={onName} onUndo={() => {}} hint="" data-testid="name" />
+            <NameInLanguages what="name" label="Name" name="A" nameLanguage={lang} holds="G1" languages={JA_SECOND_EN} t={en} revision={revision} onCommit={onName} onUndo={() => {}} hint="" data-testid="name" />
           </Switch>
         );
         await act(async () => root.render(drawn(1, 'en')));

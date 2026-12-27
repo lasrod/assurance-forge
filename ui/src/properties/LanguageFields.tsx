@@ -23,7 +23,7 @@ import { sideOf, switched, tagOf, useLanguageView, type LanguageSide } from '../
 import type { EditLanguages, LangText } from '../core/Core';
 import { ChoiceField, Consequence, FieldAction, FieldLabel, FieldMenu, HelpTip, MenuItem, MenuSeparator, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from '../design';
 import { LabelledRow } from './LabelledRow';
-import { filesShown, letGo, showAtOnce, useKeptDraft } from './keptDraft';
+import { OPENS, filesShown, letGo, showAtOnce, useKeptDraft } from './keptDraft';
 import type { MessageKey } from '../i18n/messages';
 import {
   NO_LANGUAGE,
@@ -78,7 +78,7 @@ export interface TextInLanguagesProps {
   /** The answer the texts are of, as `TextProperty`'s. */
   of?: unknown;
   /** Which text it is, as `TextProperty`'s; each field adds its language. */
-  holds?: string;
+  what: string | null;
   onCommit: OnTextIn;
   hint: string;
   multiline?: boolean;
@@ -137,7 +137,7 @@ export function TextInLanguages({
   languages,
   t,
   of,
-  holds = '',
+  what,
   onCommit,
   hint,
   multiline = false,
@@ -324,7 +324,8 @@ export function TextInLanguages({
           label={label}
           value={english.text}
           of={of}
-          holds={`${holds} ${english.writes}`}
+          what={what}
+          writes={english.writes}
           waiting={waiting}
           onCommit={(text, _takes, onMade) => onCommit(text, english.writes, onMade)}
           hint={hint}
@@ -356,7 +357,8 @@ export function TextInLanguages({
           label={label}
           value={field.text}
           of={of}
-          holds={`${holds} ${field.writes}`}
+          what={what}
+          writes={field.writes}
           waiting={waiting}
           onCommit={(text, _takes, onMade) => onCommit(text, field.writes, onMade)}
           hint={hint}
@@ -402,7 +404,8 @@ export function TextInLanguages({
         label={label}
         value={english.text}
         of={of}
-        holds={`${holds} ${english.writes}`}
+        what={what}
+          writes={english.writes}
         waiting={waiting}
         onCommit={(text, _takes, onMade) => onCommit(text, english.writes, onMade)}
         hint={hint}
@@ -425,7 +428,8 @@ export function TextInLanguages({
           label={label}
           value={second.text}
           of={of}
-          holds={`${holds} ${second.writes}`}
+          what={what}
+          writes={second.writes}
           waiting={waiting}
           onCommit={(text, _takes, onMade) => onCommit(text, second.writes, onMade)}
           hint={hint}
@@ -657,6 +661,8 @@ export interface NameInLanguagesProps {
   nameLanguage: string | null | undefined;
   /** Whose name it is, by id: a replacement being typed is its own (#1454). */
   holds?: string;
+  /** Which text it is, as `TextProperty`'s. */
+  what: string | null;
   languages: EditLanguages;
   t: T;
   /** The revision the name is of: the consequence of a commit is said once it is shown. */
@@ -735,6 +741,7 @@ function SwitchedName({
   name,
   nameLanguage,
   holds = '',
+  what,
   languages,
   t,
   revision,
@@ -938,7 +945,8 @@ function SwitchedName({
           label={label}
           value={here ? (name ?? '') : ''}
           of={revision}
-          holds={to}
+          what={what}
+          writes={to}
           waiting={waiting}
           readOnly={readOnly}
           onCommit={commit}
@@ -969,7 +977,7 @@ function SwitchedName({
           action={action}
           after={
             typing || readOnly || waiting ? undefined : (
-              <FieldAction onClick={openReplacing} data-testid={`${testId}-replace`}>
+              <FieldAction onClick={openReplacing} {...{ [OPENS]: what ?? undefined }} data-testid={`${testId}-replace`}>
                 {replaceWords(to, ui, t)}
               </FieldAction>
             )
@@ -1013,6 +1021,7 @@ function ChosenName({
   label,
   name,
   nameLanguage,
+  what,
   languages,
   t,
   revision,
@@ -1169,6 +1178,7 @@ function ChosenName({
   const typed = useKeptDraft<KeptName>({
     field: input,
     of: `${stored.choice} ${stored.text}`,
+    what,
     draft: () => {
       if (readOnly || !choice.offered) return undefined;
       const on = sent.current;
@@ -1237,6 +1247,7 @@ function ChosenName({
           label={label}
           value={name ?? ''}
           of={revision}
+          what={what}
           waiting={waiting}
           readOnly={readOnly}
           onCommit={(text, takes, onMade) => onCommit(text, choice.choice, onMade, takes)}

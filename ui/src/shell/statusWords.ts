@@ -576,6 +576,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('agentsInstallAsked', { client: state.which === 'vscode' ? 'VS Code' : 'Cursor' }) };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
+    case 'unappliedGone':
+      return { text: t('unappliedGone'), tone: 'error' };
     case 'agentsTurnedOn':
       return { text: t('agentsTurnedOn') };
     case 'agentChallengesNotSet':

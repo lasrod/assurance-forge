@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from '../shell/shortcuts';
 import { refusalHeardBy, type TextAnswer, type TextOutcome } from './textDraft';
 import { RefusalWordsContext, TextProperty, shown } from './TextProperty';
-import { FIELDS_OF, fieldAt, fileShown, unappliedTexts } from './keptDraft';
+import { FIELDS_OF, fileShown, unappliedTexts } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,7 +48,7 @@ const onCommit = vi.fn(async (text: string): Promise<TextOutcome> => {
 });
 
 function show(multiline = false) {
-  act(() => root.render(<TextProperty label="Name" value="Braking is safe" onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />));
+  act(() => root.render(<TextProperty what="field" label="Name" value="Braking is safe" onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />));
   const field = host.querySelector('[data-testid="field"]') as HTMLInputElement | HTMLTextAreaElement;
   field.focus();
   return field;
@@ -218,7 +218,7 @@ describe('a text field that goes with a draft in it', () => {
   });
 
   const anew = (key: string, value = 'Braking is safe', whose = 'G1') =>
-    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: whose }}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: whose }}><TextProperty what="field" label="Name" value={value} onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
   const now = () => host.querySelector('[data-testid="field"]') as HTMLTextAreaElement;
 
   it('gives its draft to the same field drawn in its place, and applies nothing', async () => {
@@ -264,7 +264,7 @@ describe('a text field that goes with a draft in it', () => {
         root.render(
           <div key={key} {...{ [FIELDS_OF]: 'Sn1' }}>
             {[0, 1].map((at) => (
-              <TextProperty key={at} label="Location" value="" onCommit={onCommit} hint="" data-testid="field" />
+              <TextProperty what={`location ${at}`} key={at} label="Location" value="" onCommit={onCommit} hint="" data-testid="field" />
             ))}
           </div>,
         ),
@@ -278,7 +278,7 @@ describe('a text field that goes with a draft in it', () => {
   });
 
   it('applies nothing where the field shows a stored text otherwise, as a line break in a single line', async () => {
-    act(() => root.render(<TextProperty label="Name" value={'Braking\nis safe'} onCommit={onCommit} hint="" data-testid="field" />));
+    act(() => root.render(<TextProperty what="field" label="Name" value={'Braking\nis safe'} onCommit={onCommit} hint="" data-testid="field" />));
     const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
     field.focus();
     await type(field, 'Not kept');
@@ -390,7 +390,7 @@ describe('a text field that goes with a draft in it', () => {
     await act(async () => now().focus());
     await type(now(), 'Braking is always safe, in rain too');
     await answer('applied');
-    await act(async () => root.render(<div key="medium" {...{ [FIELDS_OF]: 'G1' }}><TextProperty label="Name" value="Braking is always safe" onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+    await act(async () => root.render(<div key="medium" {...{ [FIELDS_OF]: 'G1' }}><TextProperty what="field" label="Name" value="Braking is always safe" onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
     expect(now().value).toBe('Braking is always safe, in rain too');
     await leave(now());
     expect(commits).toEqual(['Braking is always safe', 'Braking is always safe, in rain too']);
@@ -457,7 +457,7 @@ describe('a text field that goes with a draft in it', () => {
           root.render(
             <StrictMode>
               <div key={key} {...{ [FIELDS_OF]: 'G1' }}>
-                <TextProperty label="Name" value="Braking is safe" onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />
+                <TextProperty what="field" label="Name" value="Braking is safe" onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />
               </div>
             </StrictMode>,
           ),
@@ -511,7 +511,7 @@ describe('a text changed or emptied by another edit as its field goes or is left
     return (
       <div {...{ [FIELDS_OF]: 'element G1' }}>
         <button ref={other} type="button" />
-        {!gone && <TextProperty label="Description" value={value} onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />}
+        {!gone && <TextProperty what="field" label="Description" value={value} onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />}
       </div>
     );
   }
@@ -531,7 +531,7 @@ describe('a text changed or emptied by another edit as its field goes or is left
           root.render(
             <div>
               <Before value={value} until={until} />
-              <TextProperty label="Description" value={value} onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />
+              <TextProperty what="field" label="Description" value={value} onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />
             </div>,
           ),
         );
@@ -631,7 +631,7 @@ describe('a text changed or emptied by another edit as its field goes or is left
 describe('a single line with two texts on their way', () => {
   /** The field, keyed `key`, of `value`, with each text sent held until it is answered. */
   const line = (key: string, value = 'Braking is safe') =>
-    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: 'G1' }}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" data-testid="field" /></div>));
+    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: 'G1' }}><TextProperty what="field" label="Name" value={value} onCommit={onCommit} hint="" data-testid="field" /></div>));
   const now = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
   const answers: ((outcome: TextOutcome) => void)[] = [];
   beforeEach(() => {
@@ -741,7 +741,7 @@ describe('a text sent twice, with another between', () => {
   const draw = (multiline: boolean, value = 'Before', readOnly = false) =>
     act(async () =>
       root.render(
-        <TextProperty
+        <TextProperty what="field"
           label="Description"
           value={value}
           errorLabel="Error"
@@ -890,7 +890,7 @@ describe('a text sent twice, with another between', () => {
   });
 });
 
-// An error in sending is no refusal: what was typed is kept, not marked, and sent again as the field is left (#1784, #1812).
+// An error in sending is no refusal: what was typed is kept, not marked (#1784, #1812), and sent again by an edit or Enter alone (S11).
 describe.each([false, true])('a text whose sending fails (#1784), prose %s', (multiline) => {
   let fails: boolean;
   const failing = vi.fn(async (text: string): Promise<TextOutcome> => {
@@ -902,7 +902,7 @@ describe.each([false, true])('a text whose sending fails (#1784), prose %s', (mu
     act(async () =>
       root.render(
         <div key={key} {...{ [FIELDS_OF]: 'G1' }}>
-          {open && <TextProperty label="Name" value="Braking is safe" onCommit={failing} hint="" multiline={multiline} data-testid="field" />}
+          {open && <TextProperty what="field" label="Name" value="Braking is safe" onCommit={failing} hint="" multiline={multiline} data-testid="field" />}
         </div>,
       ),
     );
@@ -912,14 +912,53 @@ describe.each([false, true])('a text whose sending fails (#1784), prose %s', (mu
     fails = true;
   });
 
-  it('stays as typed, and is sent again as the field is left', async () => {
+  it('stays as typed, and is sent again on Enter, or once edited, not as the field is left (S11)', async () => {
     await draw('wide');
     field().focus();
     await type(field(), 'Braking is quick');
     await press(field(), 'Enter');
     expect(field().value).toBe('Braking is quick');
     expect(field().hasAttribute('aria-invalid')).toBe(false);
+    await leave(field());
+    field().focus();
+    await leave(field());
+    expect(commits).toEqual(['Braking is quick']);
+    await press(field(), 'Enter');
+    expect(commits).toEqual(['Braking is quick', 'Braking is quick']);
     fails = false;
+    field().focus();
+    await type(field(), 'Braking is quicker');
+    await leave(field());
+    expect(commits).toEqual(['Braking is quick', 'Braking is quick', 'Braking is quicker']);
+  });
+
+  it('is marked, with why, over another text of the element than it was typed over (S11)', async () => {
+    const words = { reason: () => '', error: 'Error', notApplied: 'Not applied.' };
+    const over = (value: string, open = true) =>
+      act(async () =>
+        root.render(
+          <RefusalWordsContext.Provider value={words}>
+            <div {...{ [FIELDS_OF]: 'G1' }}>{open && <TextProperty what="field" label="Name" value={value} onCommit={failing} hint="" multiline={multiline} data-testid="field" />}</div>
+          </RefusalWordsContext.Provider>,
+        ),
+      );
+    const marked = () => [field().value, field().getAttribute('aria-invalid'), host.querySelector('.af-text-error')?.textContent];
+    await over('Braking is safe');
+    field().focus();
+    await type(field(), 'Braking is quick');
+    await press(field(), 'Enter');
+    expect(marked()).toEqual(['Braking is quick', null, undefined]);
+    // Changed under it.
+    await over('Braking is slow');
+    expect(marked()).toEqual(['Braking is quick', 'true', 'Error: Not applied.']);
+    await escape(field());
+    expect(marked()).toEqual(['Braking is slow', null, undefined]);
+    // Changed while its field was away.
+    await type(field(), 'Braking is quick');
+    await press(field(), 'Enter');
+    await over('Braking is slow', false);
+    await over('Braking is safe');
+    expect(marked()).toEqual(['Braking is quick', 'true', 'Error: Not applied.']);
     await leave(field());
     expect(commits).toEqual(['Braking is quick', 'Braking is quick']);
   });
@@ -947,7 +986,7 @@ describe.each([false, true])('a text whose sending fails (#1784), prose %s', (mu
     fails = false;
     field().focus();
     await leave(field());
-    expect(commits).toEqual(['Braking is quick', 'Braking is quick']);
+    expect(commits).toEqual(['Braking is quick']);
   });
 
   it('stays where the panel is drawn anew after it', async () => {
@@ -987,7 +1026,7 @@ describe('a single line refused with a reason (#1300)', () => {
   });
 
   function showRefusing(value = 'G1') {
-    act(() => root.render(<TextProperty label="ID" value={value} onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
+    act(() => root.render(<TextProperty what="field" label="ID" value={value} onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
     const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
     field.focus();
     return field;
@@ -1029,7 +1068,7 @@ describe('a single line refused with a reason (#1300)', () => {
 
   it('refused, it stays marked with its reason where the panel is drawn anew, and is not sent again', async () => {
     const draw = (key: string) =>
-      act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: 'G1' }}><TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" /></div>));
+      act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: 'G1' }}><TextProperty what="field" label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" /></div>));
     const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
     await draw('wide');
     field().focus();
@@ -1048,20 +1087,18 @@ describe('a single line refused with a reason (#1300)', () => {
 
   it('it is told of while its field keeps it, on the page or not, and not once put back or in the next file (S11)', async () => {
     const draw = (whose: string) =>
-      act(async () => root.render(<div key={whose} {...{ [FIELDS_OF]: whose }}><TextProperty label="ID" value={whose} onCommit={refusing} errorLabel="Error" hint="" data-testid="field" /></div>));
+      act(async () => root.render(<div key={whose} {...{ [FIELDS_OF]: whose }}><TextProperty what="field" label="ID" value={whose} onCommit={refusing} errorLabel="Error" hint="" data-testid="field" /></div>));
     const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
     await draw('G1');
     field().focus();
     await type(field(), 'G2');
     expect(unappliedTexts()).toEqual([]);
     await press(field(), 'Enter');
-    const place = { whose: 'G1', id: 'field', at: 0, holds: '', language: undefined };
+    const place = { whose: 'G1', what: 'field', writes: '', language: undefined, id: 'field' };
     expect(unappliedTexts()).toEqual([{ field: field(), place }]);
-    expect(fieldAt(place)).toBe(field());
     // Another element is shown: it is kept for G1's.
     await draw('G7');
-    expect(unappliedTexts()).toEqual([{ field: null, place }]);
-    expect(fieldAt(place)).toBeNull();
+    expect(unappliedTexts()).toMatchObject([{ field: null, place }]);
     await draw('G1');
     expect(unappliedTexts()).toEqual([{ field: field(), place }]);
     field().focus();
@@ -1146,14 +1183,14 @@ describe('a single line refused with a reason (#1300)', () => {
           resolve('refused');
         };
       });
-    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
+    act(() => root.render(<TextProperty what="field" label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
     let field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
     field.focus();
     await type(field, 'G2');
     await press(field, 'Enter');
     await type(field, 'G3');
     await act(async () => release());
-    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
+    act(() => root.render(<TextProperty what="field" label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
     field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
     await press(field, 'Enter');
     act(() => root.render(<></>));
@@ -1163,9 +1200,9 @@ describe('a single line refused with a reason (#1300)', () => {
   });
 
   it('draws no live region where it cannot be refused: read only', async () => {
-    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" readOnly data-testid="field" />));
+    act(() => root.render(<TextProperty what="field" label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" readOnly data-testid="field" />));
     expect(host.querySelector('[role="status"]')).toBeNull();
-    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
+    act(() => root.render(<TextProperty what="field" label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
     expect(host.querySelector('[role="status"]')).not.toBeNull();
   });
 
@@ -1179,13 +1216,30 @@ describe('a single line refused with a reason (#1300)', () => {
     expect(unappliedTexts()).toHaveLength(1);
   });
 
+  it('of a text not told from others, it is shown in no other field, and still counted until no field is found for it (S11)', async () => {
+    const draw = (open: boolean) =>
+      act(async () => root.render(<div {...{ [FIELDS_OF]: 'G1' }}>{open && <TextProperty what={null} label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />}</div>));
+    const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    await draw(true);
+    field().focus();
+    await type(field(), 'G2');
+    await press(field(), 'Enter');
+    await draw(false);
+    await draw(true);
+    expect(field().value).toBe('G1');
+    const [text] = unappliedTexts();
+    expect(text).toMatchObject({ field: null, place: null });
+    text.pass!();
+    expect(unappliedTexts()).toEqual([]);
+  });
+
   it('refused by the core with no reason answered, it shows the core’s, said by the status line alone', async () => {
     const heard = async (): Promise<TextOutcome> => {
       refusalHeardBy()?.('AF-EDIT-013', 'goal');
       return 'refused';
     };
-    const words = { reason: (code: string, about: string | null) => `${code} of a ${about}`, error: 'Error' };
-    act(() => root.render(<RefusalWordsContext.Provider value={words}><TextProperty label="Source" value="A" onCommit={heard} hint="" data-testid="field" /></RefusalWordsContext.Provider>));
+    const words = { reason: (code: string, about: string | null) => `${code} of a ${about}`, error: 'Error', notApplied: 'Not applied' };
+    act(() => root.render(<RefusalWordsContext.Provider value={words}><TextProperty what="field" label="Source" value="A" onCommit={heard} hint="" data-testid="field" /></RefusalWordsContext.Provider>));
     const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
     field.focus();
     await type(field, 'B');
@@ -1205,7 +1259,7 @@ describe('a single line refused with a reason (#1300)', () => {
         }
         return new Promise<TextAnswer>((resolve) => (answer = resolve));
       };
-      const draw = (shown: boolean) => act(async () => root.render(<div {...{ [FIELDS_OF]: 'G1' }}>{shown && <TextProperty label="ID" value="G1" onCommit={onCommit} errorLabel="Error" hint="" data-testid="field" />}</div>));
+      const draw = (shown: boolean) => act(async () => root.render(<div {...{ [FIELDS_OF]: 'G1' }}>{shown && <TextProperty what="field" label="ID" value="G1" onCommit={onCommit} errorLabel="Error" hint="" data-testid="field" />}</div>));
       await draw(true);
       const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
       field.focus();
@@ -1225,7 +1279,7 @@ describe('a single line refused with a reason (#1300)', () => {
 
   it('one refused is kept where its field is read only by now, and drawn anew', async () => {
     const draw = (shown: boolean, readOnly: boolean, value = 'G1') =>
-      act(async () => root.render(<div {...{ [FIELDS_OF]: 'G1' }}>{shown && <TextProperty label="ID" value={value} onCommit={refusing} errorLabel="Error" hint="" readOnly={readOnly} data-testid="field" />}</div>));
+      act(async () => root.render(<div {...{ [FIELDS_OF]: 'G1' }}>{shown && <TextProperty what="field" label="ID" value={value} onCommit={refusing} errorLabel="Error" hint="" readOnly={readOnly} data-testid="field" />}</div>));
     const field = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
     await draw(true, false);
     field().focus();
@@ -1248,7 +1302,7 @@ describe('a text taken back before it was shown (#1769)', () => {
     const draw = (of: number, value = 'Old') =>
       act(async () =>
         root.render(
-          <TextProperty
+          <TextProperty what="field"
             label="Statement"
             value={value}
             of={of}
@@ -1445,7 +1499,7 @@ describe('a text taken back before it was shown (#1769)', () => {
       act(async () =>
         root.render(
           <div {...{ [FIELDS_OF]: 'G1' }}>
-            <TextProperty
+            <TextProperty what="field"
               key={key}
               label="Statement"
               value={value}

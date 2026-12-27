@@ -7,7 +7,9 @@
 // cancels. Where no field takes it, the panel has gone, and what was typed is
 // applied, as when the field is left. A text on its way then, or one the core
 // refuses, has no field to be shown in: it is held for the one drawn later in
-// the same place over the same text, as when the panel is opened again (#1262).
+// the same text of the case, as when the panel is opened again (#1262). Each
+// field names that text as the case does, not by where it is drawn, which an
+// edit or an Undo changes (S11).
 
 import { useLayoutEffect, useRef } from 'react';
 
@@ -30,38 +32,38 @@ export function fileShown() {
   held.clear();
 }
 
+/** The attribute of what opens the field of a text that has none on the page: the text, as {@link textNamed} names it. */
+export const OPENS = 'data-opens';
+
 /**
- * Which field a field is, the same wherever its panel is drawn: whose, its
- * test id, which of those that share it, and which of the texts shown there
- * it writes, as of a name in one of two languages.
+ * Names a text of what the fields round it are of (`FIELDS_OF`): the
+ * attribute, and the ids of the parts it is of, such as an artifact, as the
+ * commands name them; a null part is one still to be made. Never by where
+ * the field is drawn or numbered, which an edit or an Undo changes. Null
+ * where a part has no id: the text is then shown in no other field.
  */
+export function textNamed(attribute: string, ...parts: (string | null)[]): string | null {
+  return parts.includes('') ? null : JSON.stringify([attribute, ...parts]);
+}
+
+/** Which text a field writes: whose, which of its texts, and in which language, '' for none. */
 export interface FieldPlace {
   whose: string;
-  id: string;
-  at: number;
-  holds: string;
-  /** The language it writes, where it says one; null is a text in none. */
+  what: string;
+  writes: string;
+  /** The language the field says it writes, where it says one; null is a text in none. */
   language?: string | null;
+  /** The field's test id, which says the panel that draws it. */
+  id: string;
 }
 
-function partsOf(field: HTMLElement | null | undefined, { holds = '', language }: { holds?: string; language?: string | null }): FieldPlace | null {
-  const whose = field?.closest(`[${FIELDS_OF}]`);
-  const id = field?.dataset.testid;
-  if (!field || !whose || !id) return null;
-  return { whose: whose.getAttribute(FIELDS_OF)!, id, at: [...whose.querySelectorAll(`[data-testid="${id}"]`)].indexOf(field), holds, language };
+function placeOf(field: HTMLElement | null | undefined, { what, writes = '', language }: Pick<KeptDraft<unknown>, 'what' | 'writes' | 'language'>): FieldPlace | null {
+  const whose = field?.closest(`[${FIELDS_OF}]`)?.getAttribute(FIELDS_OF);
+  if (!field || !whose || what === null) return null;
+  return { whose, what, writes, language, id: field.dataset.testid ?? '' };
 }
 
-const spotOf = (place: FieldPlace) => [place.whose, place.id, place.at].join(' ');
-const keyOf = (place: FieldPlace) => `${spotOf(place)} ${place.holds}`;
-
-/** The field on the page where `place` is, whichever of its texts it writes, or null. */
-export function fieldAt({ whose, id, at }: FieldPlace): HTMLElement | null {
-  for (const round of document.querySelectorAll(`[${FIELDS_OF}="${CSS.escape(whose)}"]`)) {
-    const field = round.querySelectorAll<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`)[at];
-    if (field) return field;
-  }
-  return null;
-}
+const keyOf = ({ whose, what, writes }: FieldPlace) => JSON.stringify([whose, what, writes]);
 
 /** Whether both are the same text's field. */
 export const samePlace = (a: FieldPlace, b: FieldPlace) => keyOf(a) === keyOf(b);
@@ -75,13 +77,24 @@ export interface Remains<D> {
   then?: Promise<D | undefined>;
 }
 
-/** What is held for a field not on the page, by its place: the last of each. */
-const held = new Map<string, { of: string; draft: unknown; parts: FieldPlace; kept: () => boolean }>();
+interface Held {
+  of: string;
+  draft: unknown;
+  parts: FieldPlace | null;
+  kept: () => boolean;
+  /** Looked for by the user and found in no field: not counted, until one shows it again. */
+  passed: boolean;
+}
+
+/** What is held for a field not on the page, by the text it is of: the last of each. One of a text not known is held for no field. */
+const held = new Map<string | symbol, Held>();
 
 /** A text the core refused, or did not answer for, which is in its field alone: `field`, on the page, or the one drawn later in `place`. */
 export interface UnappliedText {
   field: HTMLElement | null;
   place: FieldPlace | null;
+  /** No field was found for it: it is not counted any more, unless one shows it later. */
+  pass?: () => void;
 }
 
 /** The fields on the page, each answering its text where that is kept there alone. */
@@ -90,13 +103,14 @@ const onPage = new Set<() => UnappliedText | null>();
 /** The texts of the file shown that were sent and not applied, and are in their fields alone (S11): those on the page, then those of fields drawn later. */
 export function unappliedTexts(): UnappliedText[] {
   const shown = [...onPage].map((each) => each()).filter((each) => each !== null);
-  return [...shown, ...[...held.values()].filter((each) => each.kept()).map(({ parts }) => ({ field: null, place: parts }))];
+  const waiting = [...held.values()].filter((each) => each.kept() && !each.passed);
+  return [...shown, ...waiting.map((each) => ({ field: null, place: each.parts, pass: () => void (each.passed = true) }))];
 }
 
-/** Holds what a draft of `place`, typed over the text `of`, leaves. */
-function hold(parts: FieldPlace, of: string, remains: Remains<unknown>, kept: (draft: unknown) => boolean) {
-  const place = keyOf(parts);
-  const entry = { of, draft: remains.now, parts, kept: () => kept(entry.draft) };
+/** Holds what a draft for the text `parts`, typed over `of`, leaves. */
+function hold(parts: FieldPlace | null, of: string, remains: Remains<unknown>, kept: (draft: unknown) => boolean) {
+  const place = parts === null ? Symbol() : keyOf(parts);
+  const entry: Held = { of, draft: remains.now, parts, kept: () => kept(entry.draft), passed: false };
   held.set(place, entry);
   void remains.then?.then((draft) => {
     if (held.get(place) !== entry) return;
@@ -110,8 +124,9 @@ export interface KeptDraft<D> {
   field: () => HTMLInputElement | HTMLTextAreaElement | null | undefined;
   /** The text the draft was typed over: a field of another is not given it, unless it is kept (`kept`). */
   of: string;
-  /** Which of the texts shown in its place it is of, and the language it writes. */
-  holds?: string;
+  /** The text it writes, as {@link textNamed} names it, and in which language. */
+  what: string | null;
+  writes?: string;
   language?: string | null;
   /** What was typed and not sent; undefined for nothing. Asked as the field goes. */
   draft: () => D | undefined;
@@ -132,7 +147,7 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
   // new field's effect, then the Workspace's, which moves the focus.
   useLayoutEffect(() => {
     const { field, of, take, kept: isKept } = latest.current;
-    const parts = left.size > 0 || held.size > 0 ? partsOf(field(), latest.current) : null;
+    const parts = left.size > 0 || held.size > 0 ? placeOf(field(), latest.current) : null;
     const place = parts && keyOf(parts);
     for (const each of left) {
       if (place === null || each.place !== place || (each.of !== of && !each.kept) || each.file !== files) continue;
@@ -140,20 +155,18 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
       typedFor.current = files;
       take(each.draft as D);
     }
-    for (const [key, each] of parts === null ? [] : [...held]) {
-      if (spotOf(each.parts) !== spotOf(parts!)) continue;
-      const kept = isKept(each.draft as D);
-      // One kept for another text shown here, as in the other language, waits for its own field.
-      if (key !== place && kept) continue;
-      held.delete(key);
+    const waiting = place === null ? undefined : held.get(place);
+    if (waiting) {
+      held.delete(place!);
       // Over another text, the element has changed since: let go, unless it is kept.
-      if (key !== place || (each.of !== of && !kept)) continue;
-      typedFor.current = files;
-      take(each.draft as D);
+      if (waiting.of === of || isKept(waiting.draft as D)) {
+        typedFor.current = files;
+        take(waiting.draft as D);
+      }
     }
     const keptHere = () => {
       const { field, kept } = latest.current;
-      return typedFor.current === files && kept() ? { field: field() ?? null, place: partsOf(field(), latest.current) } : null;
+      return typedFor.current === files && kept() ? { field: field() ?? null, place: placeOf(field(), latest.current) } : null;
     };
     onPage.add(keptHere);
     return () => {
@@ -161,13 +174,13 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
       const { field, of, draft: asked, apply, kept } = latest.current;
       const draft = typedFor.current === files ? asked() : undefined;
       if (draft === undefined) return;
-      const parts = partsOf(field(), latest.current);
+      const parts = placeOf(field(), latest.current);
       const each = { place: parts && keyOf(parts), id: field()?.dataset.testid, of, file: files, draft, kept: kept(draft), apply: () => apply(draft) };
       left.add(each);
       queueMicrotask(() => {
         if (!left.delete(each) || each.file !== files) return;
         const remains = each.apply();
-        if (remains && parts !== null) hold(parts, of, remains, (draft) => kept(draft as D));
+        if (remains) hold(parts, of, remains, (draft) => kept(draft as D));
       });
     };
   }, []);

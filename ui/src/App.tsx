@@ -2284,30 +2284,43 @@ export function App({
   // which stacked views are hidden. The page keeps it between visits.
   useEffect(() => saveLayout(layout), [layout]);
 
-  // Each element and line whose texts were shown: what was selected, and
-  // whether it was one of the case's elements, which the outline lists. A
-  // text not applied is still asked about where nothing is known of its own.
-  const textsShown = useRef(new Map<string, { selected: string; listed: boolean }>());
+  // Each element and line whose texts were shown, and what was selected for it.
+  const textsShown = useRef(new Map<string, string>());
   useEffect(() => textsShown.current.clear(), [opened]);
-  const inOutline = (id: string) => outline.some((each) => each.id === id) || descriptions.some((each) => each.id === id);
   useEffect(() => {
-    if (details?.type === 'element') textsShown.current.set(details.element.id, { selected: details.element.id, listed: inOutline(details.element.id) });
-    if (details?.type === 'relationship')
-      textsShown.current.set(details.relationship.id, { selected: edgeKey({ ...details.edge, relationship: details.relationship.id }), listed: false });
-    // As the details come: what is listed is of the same revision, or a later one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (details?.type === 'element') textsShown.current.set(details.element.id, details.element.id);
+    if (details?.type === 'relationship') textsShown.current.set(details.relationship.id, edgeKey({ ...details.edge, relationship: details.relationship.id }));
   }, [details]);
   const inGlossary = (id: string) => glossary?.packages.some((each) => each.id === id || [...each.terms, ...each.categories].some((one) => one.id === id)) ?? false;
+  // What the texts not applied are of that the case has no more, as the core
+  // said at `revision`: an element or a line; what it does not say is there.
+  const goneAt = useRef<{ revision: number | null; ids: ReadonlySet<string> }>({ revision: null, ids: new Set() });
+  const caseRevision = diagram?.revision ?? null;
+  useEffect(() => {
+    if (!core || caseRevision === null || proposalOpen) return;
+    const whose = new Set(unappliedTexts().flatMap(({ place }) => (place && !/^(pattern|glossary|package)-/.test(place.id) ? [place.whose] : [])));
+    if (whose.size === 0) return;
+    let current = true;
+    void Promise.all([...whose].map(async (id) => ((await core.element(id)) ?? (await core.relationship(id))) === null ? id : null)).then(
+      (gone) => {
+        if (current) goneAt.current = { revision: caseRevision, ids: new Set(gone.filter((id) => id !== null)) };
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [core, caseRevision, proposalOpen]);
   /**
    * Whether what the fields of `place` are of is known to be gone from the
    * case at the core's `revision`: then there is no text to lose (S11). Not
    * known, as before an Undo is drawn, or in a proposal, it is not gone.
    */
   const gone = ({ whose, id }: FieldPlace, revision: number | null) => {
-    if (proposalOpen || revision === null || diagram?.revision !== revision) return false;
+    if (proposalOpen || revision === null || caseRevision !== revision) return false;
     if (id.startsWith('glossary-')) return glossary?.revision === revision && !inGlossary(whose);
     if (id.startsWith('package-')) return !packages.some((each) => each.id === whose);
-    return (textsShown.current.get(whose)?.listed ?? false) && !inOutline(whose);
+    return goneAt.current.revision === revision && goneAt.current.ids.has(whose);
   };
   const unappliedKept = (revision: number | null) => (diagram === null ? [] : unappliedTexts().filter((each) => each.field !== null || each.place === null || !gone(each.place, revision)));
   /** Shows what the fields of `place` are of, where it is now. */
@@ -2321,7 +2334,7 @@ export function App({
       if (openRow?.id !== whose) void showPackage(pkg.theCase ? null : whose);
       return;
     }
-    const at = textsShown.current.get(whose)?.selected ?? whose;
+    const at = textsShown.current.get(whose) ?? whose;
     const drawn = diagram !== null && !shownArchitecture && (boundsOf(diagram.diagram, at) !== null || findEdge(diagram.diagram, at) !== null);
     if (drawn) {
       if (selected !== at) selectAndShow(at);
@@ -2344,9 +2357,12 @@ export function App({
     const side = two && place?.language !== undefined ? sideOf(place.language, editLanguages) : null;
     if (side !== null && side !== languageView.on) languageView.choose(side);
     const other = languageView.on === 'english' ? 'second' : 'english';
-    returnToField(text, two && side === null ? () => languageView.choose(other) : null);
+    returnToField(text, two && side === null ? () => languageView.choose(other) : null, () => {
+      text.pass?.();
+      doc.say({ kind: 'unappliedGone' });
+    });
   };
-  const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError') }), [t]);
+  const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError'), notApplied: t('textNotApplied') }), [t]);
   // What asks before changes not saved are lost (S8), and File ▸ Save.
   const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes

@@ -34,7 +34,7 @@ import { NameInLanguages, TextInLanguages, typesOutside } from '../properties/La
 import { LanguageSwitch } from '../languages/LanguageSwitch';
 import { LanguageViewContext, tagOf, type LanguageSide, type LanguageView } from '../languages/languageView';
 import { LANGUAGES_UNKNOWN, primary } from '../languages/languages';
-import { FIELDS_OF } from '../properties/keptDraft';
+import { FIELDS_OF, textNamed } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
 import { packageRows, placesOf, rowFor, type Row, type TermRow } from './glossaryTree';
 import type { GlossaryAnswer } from '../document/documentState';
@@ -582,6 +582,7 @@ export function GlossaryPanel({
                     name={category.category.name}
                     nameLanguage={category.category.nameLanguage}
                     holds={category.category.id}
+                    what={textNamed('name')}
                     languages={langs}
                     t={t}
                     revision={glossary?.revision ?? 0}
@@ -604,6 +605,7 @@ export function GlossaryPanel({
                     name={pkg.name}
                     nameLanguage={pkg.nameLanguage}
                     holds={pkg.id}
+                    what={textNamed('name')}
                     languages={langs}
                     t={t}
                     revision={glossary?.revision ?? 0}
@@ -715,7 +717,7 @@ function TermDetail({
       // As Element Properties shows a node of such a file: its values, each under its label.
       <div className="af-text-properties" key={term.id}>
         <ValueRow label={t('glossaryText')} text={term.value} lang={IN_NO_LANGUAGE} data-testid="glossary-text" />
-        <TextInLanguages label={t('glossaryDefinition')} texts={term.definitionTexts} languages={languages} t={t} onCommit={set('definition')} hint="" multiline readOnly data-testid="glossary-definition" />
+        <TextInLanguages label={t('glossaryDefinition')} texts={term.definitionTexts} languages={languages} t={t} what={textNamed('definition')} onCommit={set('definition')} hint="" multiline readOnly data-testid="glossary-definition" />
         {term.name !== null && <ValueRow label={t('glossaryFullName')} text={term.name} lang={langOf(term.nameLanguage)} data-testid="glossary-name" />}
         {term.kind === 'term' && term.source && <ValueRow label={t('glossarySource')} text={term.source} lang={IN_NO_LANGUAGE} data-testid="glossary-source" />}
         <LabelledRow label={t('glossaryTermCategories')}>
@@ -744,6 +746,7 @@ function TermDetail({
         label={t('glossaryText')}
         value={term.value}
         of={revision}
+        what={textNamed('text')}
         onCommit={(text, _takes, onMade) => set('text')(text, undefined, onMade)}
         hint={`${t('glossaryTextHint')} ${t('fieldHint')}`}
         data-testid="glossary-text"
@@ -754,6 +757,7 @@ function TermDetail({
         languages={languages}
         t={t}
         of={revision}
+        what={textNamed('definition')}
         onCommit={set('definition')}
         hint={t('statementHint', { apply: applyShortcut() })}
         multiline
@@ -764,6 +768,7 @@ function TermDetail({
         name={term.name}
         nameLanguage={term.nameLanguage}
         holds={term.id}
+        what={textNamed('name')}
         languages={languages}
         t={t}
         revision={revision}
@@ -773,7 +778,7 @@ function TermDetail({
         data-testid="glossary-name"
       />
       {term.kind === 'term' && (
-        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={(text, _takes, onMade) => set('source')(text, undefined, onMade)} hint={t('fieldHint')} data-testid="glossary-source" />
+        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} what={textNamed('source')} onCommit={(text, _takes, onMade) => set('source')(text, undefined, onMade)} hint={t('fieldHint')} data-testid="glossary-source" />
       )}
       <LabelledRow label={t('glossaryTermCategories')}>
         <span className="af-glossary-categories">

@@ -332,6 +332,8 @@ export type Said =
   | { kind: 'addressFailed'; address: string; code: string }
   /** The review request's words copied for the user's agent, or not (R9 of the UI text plan). */
   | { kind: 'requestCopied'; copied: boolean }
+  /** Go back found no field of a text not applied (S11). */
+  | { kind: 'unappliedGone' }
   /** Agents (MCP) turned on from the review request (R10). */
   | { kind: 'agentsTurnedOn' }
   | { kind: 'agentChallengesNotSet' }

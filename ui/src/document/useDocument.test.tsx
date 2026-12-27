@@ -913,11 +913,11 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
   });
 
-  it.each([false, true])('any field keeps a text the core did not answer for, and sends it again as it is left (#1784), prose %s', async (multiline) => {
+  it.each([false, true])('any field keeps a text the core did not answer for, and sends it again on Enter, not as it is left (#1784, S11), prose %s', async (multiline) => {
     const host = document.body.appendChild(document.createElement('div'));
     const page = createRoot(host);
     const field = () => host.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
-    await act(async () => page.render(<TextProperty label="Statement" value="Old" multiline={multiline} hint="" onCommit={(text, _takes, onMade) => doc.setText('G1', 'statement', text, 'goal', nothing, undefined, 'en', onMade)} />));
+    await act(async () => page.render(<TextProperty what="text" label="Statement" value="Old" multiline={multiline} hint="" onCommit={(text, _takes, onMade) => doc.setText('G1', 'statement', text, 'goal', nothing, undefined, 'en', onMade)} />));
     setText.mockImplementationOnce(() => Promise.reject(new Error('core-poisoned')));
     await act(async () => {
       field().focus();
@@ -931,6 +931,9 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(field().hasAttribute('aria-invalid')).toBe(false);
     expect(doc.state.kind).toBe('relayoutFailed');
     await act(async () => field().blur());
+    await settle();
+    expect(setText).toHaveBeenCalledTimes(1);
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: multiline, bubbles: true })));
     await settle();
     expect(setText.mock.calls).toEqual([['G1', 'statement', 'New', 'en'], ['G1', 'statement', 'New', 'en']]);
     await act(async () => page.unmount());

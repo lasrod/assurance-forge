@@ -94,25 +94,20 @@ describe.each(['en', 'ja'] as const)('a text the application did not answer for 
     expect(field(id).hasAttribute('aria-invalid')).toBe(false);
   });
 
-  it.each(['element-identifier', 'element-name'])('is sent again as %s is left, and still said until it is answered', async (id) => {
+  it.each(['element-identifier', 'element-name'])('is not sent again as %s is left, and is still said', async (id) => {
     answer = 'refused';
     code = null;
     await send(id);
     expect(field(id).getAttribute('aria-invalid')).toBe('true');
     await act(async () => field(id).blur());
-    expect(onText.mock.calls.map((sent) => sent[2])).toEqual(['G2', 'G2']);
+    await act(async () => field(id).focus());
+    await act(async () => field(id).blur());
+    expect(onText.mock.calls.map((sent) => sent[2])).toEqual(['G2']);
+    expect(field(id).value).toBe('G2');
     expect(field(id).getAttribute('aria-invalid')).toBe('true');
-    // A true refusal is not sent again.
-    code = 'AF-EDIT-004';
-    await act(async () => field(id).focus());
-    await act(async () => field(id).blur());
-    expect(onText).toHaveBeenCalledTimes(3);
-    await act(async () => field(id).focus());
-    await act(async () => field(id).blur());
-    expect(onText).toHaveBeenCalledTimes(3);
   });
 
-  it('is kept, and sent again as it is left, where the panel is drawn anew before the answer', async () => {
+  it('is kept, and sent again on Enter, where the panel is drawn anew before the answer', async () => {
     let fail: () => void = () => {};
     wait = new Promise((resolve) => (fail = resolve));
     answer = 'refused';
@@ -128,6 +123,8 @@ describe.each(['en', 'ja'] as const)('a text the application did not answer for 
     code = undefined;
     await act(async () => field('element-identifier').focus());
     await act(async () => field('element-identifier').blur());
+    expect(onText).toHaveBeenCalledTimes(1);
+    await act(async () => field('element-identifier').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(onText).toHaveBeenCalledTimes(2);
   });
 
