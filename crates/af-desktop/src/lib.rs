@@ -282,6 +282,9 @@ pub struct Desktop {
     ended: bool,
     /// The user chose to close the window when the page asked (`quit`).
     quit_chosen: bool,
+    /// What the save under way has left of [`saving::SAVE_WAITS`] once its case
+    /// is written, for its review; `None` between saves.
+    save_waits: Option<std::time::Duration>,
     /// The review report the review was opened from or last saved to, which
     /// Save Review writes (RR7), and what it held then (#1746); `None` until
     /// there is one.
@@ -373,6 +376,7 @@ impl Desktop {
             save_as_only: false,
             ended: false,
             quit_chosen: false,
+            save_waits: None,
             review_file: None,
             unplaced_name: None,
             agents: link::AgentLink::new(),

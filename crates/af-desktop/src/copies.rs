@@ -4,8 +4,9 @@ use crate::copy_lock::{self, Asked};
 use crate::saving::digest;
 use crate::{Desktop, file_name, recent, recovery};
 use af_api::contract::{EditResult, FoundRecovery, KeepResult, RecoveryCopy};
-use af_files::Capped;
+use af_files::{Capped, There};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// AF-RECOVER-001: no recovery copy is there to restore.
 pub(crate) const NOTHING_FOUND: &str = "AF-RECOVER-001";
@@ -20,6 +21,12 @@ pub(crate) const RECOVER_NOT_LISTED: &str = "AF-RECOVER-010";
 /// AF-RECOVER-011: another window at work keeps a copy of changes to the file,
 /// which is that window's (#1828).
 pub(crate) const RECOVER_AT_WORK: &str = "AF-RECOVER-011";
+
+/// The longest a keep tries again a replacement of its copy that the system
+/// refuses: the page asks for the next keep by itself (#1767).
+/// A test keeps once and has no page, so it waits as long as a scanner was
+/// seen to hold a file, and does not fail by one on the machine it runs on.
+const KEEP_WAITS: Duration = Duration::from_millis(if cfg!(test) { 2000 } else { 300 });
 
 /// A copy that could not be deleted (#1795).
 pub(crate) struct Unremoved {
@@ -676,7 +683,26 @@ impl Desktop {
                     recovery::Reading::Read(Capped::Bytes(there)) if digest(&there) == content
                 )
             {
-                crate::write_whole(&copy, bytes)?;
+                let lock = self.locks.iter().find(|lock| lock.is_of(&copy));
+                let mut within = KEEP_WAITS;
+                af_files::write_whole_again(&copy, bytes, &mut within, || {
+                    #[cfg(test)]
+                    crate::saving::between::before_a_try(&copy);
+                    // Asked again before each further try, as above.
+                    if lock.is_some_and(|lock| !lock.holds()) {
+                        return There::Changed;
+                    }
+                    match recovery::read_earlier(&copy) {
+                        recovery::Reading::Read(Capped::Bytes(there))
+                            if digest(&there) == content =>
+                        {
+                            There::AsBefore
+                        }
+                        recovery::Reading::Gone => There::Gone,
+                        recovery::Reading::NotRead => There::NotKnown,
+                        _ => There::Changed,
+                    }
+                })?;
                 return Ok(copy);
             }
         }

@@ -2,7 +2,8 @@
 //! and af-mcp. The pure crates do no I/O; this one is only I/O.
 
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// Writes `bytes` to `path` whole or not at all: to a temporary file in the
 /// same folder, flushed to disk, then renamed over `path`. On failure the
@@ -18,12 +19,116 @@ use std::path::Path;
 /// What the system refused: creating, writing or renaming the file;
 /// `PermissionDenied` for a read-only file.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let target = match std::fs::canonicalize(path) {
-        Ok(target) => target,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => path.to_owned(),
-        Err(error) => return Err(error),
+    replace_whole(&written_at(path)?, bytes)
+}
+
+/// The file a write to `path` replaces: the one a link there names.
+fn written_at(path: &Path) -> std::io::Result<PathBuf> {
+    match std::fs::canonicalize(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(path.to_owned()),
+        target => target,
+    }
+}
+
+/// What is where a file is to be written, looked at before a refused
+/// replacement is tried again ([`write_whole_again`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum There {
+    /// What the caller found before the write began.
+    AsBefore,
+    /// Nothing: a new file loses nothing, as long as nothing is there still.
+    Gone,
+    /// Not to be told just now: not replaced, and looked at again.
+    NotKnown,
+    /// Something else, another program's: never replaced.
+    Changed,
+}
+
+/// [`write_whole`], but on Windows a replacement refused for a moment, as by a
+/// virus scanner that holds the file just written (seen for up to 1.5 s,
+/// #1828), is tried again, for as long as `within`, which is made
+/// shorter by the time that took. `look` is asked before every further try,
+/// so that what another program wrote meanwhile is never replaced unseen; nor
+/// is what a link put or changed there since leads to, a folder or a
+/// read-only file.
+///
+/// # Errors
+///
+/// As [`write_whole`]; `AlreadyExists` where something else is there by then.
+pub fn write_whole_again(
+    path: &Path,
+    bytes: &[u8],
+    within: &mut Duration,
+    mut look: impl FnMut() -> There,
+) -> std::io::Result<()> {
+    let target = written_at(path)?;
+    put_with(
+        &target,
+        |file| file.write_all(bytes),
+        |temporary, target| {
+            let look = || match look() {
+                There::AsBefore if written_at(path).is_ok_and(|now| now != target) => {
+                    There::Changed
+                }
+                there => there,
+            };
+            replace_again(temporary, target, within, look, |from, to| {
+                std::fs::rename(from, to)
+            })
+        },
+    )
+}
+
+/// The first and the longest pause before a refused replacement is tried again.
+const PAUSES: (Duration, Duration) = (Duration::from_millis(20), Duration::from_millis(320));
+
+/// Whether `error`, of a rename over a file, may be gone in a moment:
+/// `ERROR_ACCESS_DENIED` and `ERROR_SHARING_VIOLATION`, which Windows gives
+/// while another program, or itself, has either file open.
+fn may_pass(error: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32))
+}
+
+/// Gives `temporary` the name `path` by `rename`, tried again as
+/// [`write_whole_again`] says.
+fn replace_again(
+    temporary: &Path,
+    path: &Path,
+    within: &mut Duration,
+    mut look: impl FnMut() -> There,
+    mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let Err(mut refused) = rename(temporary, path) else {
+        return Ok(());
     };
-    replace_whole(&target, bytes)
+    let since = Instant::now();
+    let most = *within;
+    let mut pause = PAUSES.0;
+    while may_pass(&refused) && !within.is_zero() {
+        std::thread::sleep(pause.min(*within));
+        pause = (pause * 2).min(PAUSES.1);
+        let there = look();
+        *within = most.saturating_sub(since.elapsed());
+        let named = match there {
+            There::NotKnown => continue,
+            There::Changed => return Err(std::io::ErrorKind::AlreadyExists.into()),
+            There::Gone => name_new(temporary, path),
+            // No other try takes the place of a folder or a read-only file.
+            There::AsBefore if !replaceable(path) => break,
+            There::AsBefore => rename(temporary, path),
+        };
+        match named {
+            Ok(()) => return Ok(()),
+            Err(error) => refused = error,
+        }
+    }
+    Err(refused)
+}
+
+/// Whether a file that may be written is at `path`, not a link or a folder.
+fn replaceable(path: &Path) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|there| there.is_file() && !there.permissions().readonly())
 }
 
 /// Writes `bytes` to `path` whole or not at all, as [`write_whole`] does,
@@ -509,8 +614,9 @@ fn name_surrogate(tag: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Capped, Here, create_whole, name_new, name_over_made, one_name_only, read_bounded,
-        read_capped, read_here, remove_made, replace_whole, replace_with, write_whole,
+        Capped, Here, There, create_whole, name_new, name_over_made, one_name_only, read_bounded,
+        read_capped, read_here, remove_made, replace_again, replace_whole, replace_with,
+        write_whole, write_whole_again,
     };
     use crate::tried::tried;
     use std::io::Write as _;
@@ -640,6 +746,200 @@ mod tests {
         assert!(std::fs::rename(&theirs, &file).is_ok());
         remove_made(&file, &made);
         assert_eq!(names(&folder), ["case.sacm"]);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A folder with the file `case.sacm` and one to take its place; what
+    /// [`replace_again`] made of `refusals`, one for each try, and `looks`, one
+    /// before each further try; how many of each were used; and what is
+    /// in the folder then.
+    #[cfg(windows)]
+    fn tried_again(
+        test: &str,
+        within: u64,
+        refusals: &[i32],
+        looks: &[There],
+    ) -> (Result<(), std::io::Error>, usize, usize, PathBuf) {
+        let folder = scratch(test);
+        let (file, temporary) = (folder.join("case.sacm"), folder.join("temporary"));
+        assert!(std::fs::write(&file, b"before").is_ok());
+        assert!(std::fs::write(&temporary, b"ours").is_ok());
+        let (mut tries, mut looked) = (0, 0);
+        let mut left = std::time::Duration::from_millis(within);
+        let done = replace_again(
+            &temporary,
+            &file,
+            &mut left,
+            || {
+                looked += 1;
+                looks.get(looked - 1).copied().unwrap_or(There::AsBefore)
+            },
+            |from, to| {
+                tries += 1;
+                match refusals.get(tries - 1) {
+                    Some(code) => Err(std::io::Error::from_raw_os_error(*code)),
+                    None => std::fs::rename(from, to),
+                }
+            },
+        );
+        (done, tries, looked, folder)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_replacement_refused_for_a_moment_is_tried_again_after_a_look() {
+        for code in [5, 32] {
+            let (done, tries, looks, folder) = tried_again("again", 2000, &[code, code], &[]);
+            assert!(done.is_ok());
+            assert_eq!(
+                (tries, looks),
+                (3, 2),
+                "each further try is looked at before"
+            );
+            let holds = std::fs::read(folder.join("case.sacm")).ok();
+            assert_eq!(holds, Some(b"ours".to_vec()));
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+        // Not to be told, it is not tried until it can be.
+        let not = [There::NotKnown, There::NotKnown, There::AsBefore];
+        let (done, tries, looks, folder) = tried_again("again", 2000, &[5], &not);
+        assert!(done.is_ok());
+        assert_eq!((tries, looks), (2, 3));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_replacement_refused_to_the_end_or_for_good_is_refused() {
+        let (done, tries, looks, folder) = tried_again("to-the-end", 150, &[5; 99], &[]);
+        assert_eq!(done.err().and_then(|error| error.raw_os_error()), Some(5));
+        assert!((3..=6).contains(&tries) && looks == tries - 1, "{tries}");
+        assert_eq!(names(&folder), ["case.sacm", "temporary"]);
+        // Not a refusal that passes: 112 is a full disk.
+        let (done, tries, looks, folder) = tried_again("to-the-end", 2000, &[112], &[]);
+        assert_eq!(done.err().and_then(|error| error.raw_os_error()), Some(112));
+        assert_eq!((tries, looks), (1, 0));
+        let _ = std::fs::remove_dir_all(&folder);
+        // A folder, and a file made read-only since.
+        let folder = scratch("for-good");
+        let (at, temporary) = (folder.join("at"), folder.join("temporary"));
+        for read_only in [false, true] {
+            if read_only {
+                assert!(std::fs::remove_dir(&at).is_ok() && std::fs::write(&at, b"").is_ok());
+                set_read_only(&at, true);
+            } else {
+                assert!(std::fs::create_dir(&at).is_ok());
+            }
+            let mut tries = 0;
+            let done = replace_again(
+                &temporary,
+                &at,
+                &mut std::time::Duration::from_secs(2),
+                || There::AsBefore,
+                |_, _| {
+                    tries += 1;
+                    Err(std::io::Error::from_raw_os_error(5))
+                },
+            );
+            assert!(done.is_err() && tries == 1);
+        }
+        set_read_only(&at, false);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[cfg(windows)]
+    fn set_read_only(path: &Path, read_only: bool) {
+        let mut permissions = std::fs::metadata(path)
+            .unwrap_or_else(|error| panic!("setup: {error}"))
+            .permissions();
+        permissions.set_readonly(read_only);
+        assert!(std::fs::set_permissions(path, permissions).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_changed_between_two_tries_is_never_replaced() {
+        let (done, tries, _, folder) = tried_again("changed", 2000, &[5], &[There::Changed]);
+        let exists = Some(std::io::ErrorKind::AlreadyExists);
+        assert_eq!(done.err().map(|error| error.kind()), exists);
+        assert_eq!(tries, 1);
+        // Told gone, and yet there: made since, it is not replaced either.
+        let (done, tries, _, _) = tried_again("changed", 2000, &[5], &[There::Gone]);
+        assert_eq!(done.err().map(|error| error.kind()), exists);
+        assert_eq!(tries, 1);
+        assert_eq!(
+            std::fs::read(folder.join("case.sacm")).ok(),
+            Some(b"before".to_vec())
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// The system's own refusal, while the file is held open in a way that
+    /// does not let it be replaced: let go of before the second try.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_another_program_holds_for_a_moment_is_written() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let folder = scratch("held");
+        let file = folder.join("case.sacm");
+        assert!(std::fs::write(&file, b"before").is_ok());
+        let hold = || {
+            let mut options = std::fs::OpenOptions::new();
+            options.read(true).share_mode(3).open(&file).ok()
+        };
+        let mut held = hold();
+        assert!(held.is_some() && write_whole(&file, b"ours").is_err());
+        let mut within = std::time::Duration::from_secs(2);
+        let mut looks = 0;
+        let written = write_whole_again(&file, b"ours", &mut within, || {
+            looks += 1;
+            if looks == 2 {
+                held = None;
+            }
+            There::AsBefore
+        });
+        assert!(written.is_ok(), "{written:?}");
+        assert_eq!(looks, 2);
+        assert!(within < std::time::Duration::from_secs(2));
+        assert_eq!(std::fs::read(&file).ok(), Some(b"ours".to_vec()));
+        // To the end: the file as it was, and nothing beside it.
+        let held = hold();
+        let mut within = std::time::Duration::from_millis(100);
+        let written = write_whole_again(&file, b"more", &mut within, || There::AsBefore);
+        assert!(written.is_err() && within.is_zero());
+        drop(held);
+        assert_eq!(std::fs::read(&file).ok(), Some(b"ours".to_vec()));
+        assert_eq!(names(&folder), ["case.sacm"]);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A link put in the file's place, or led elsewhere, between two tries.
+    #[cfg(windows)]
+    #[test]
+    fn a_link_put_there_between_two_tries_is_not_followed_nor_replaced() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let folder = scratch("link-since");
+        let (file, theirs) = (folder.join("case.sacm"), folder.join("theirs.sacm"));
+        assert!(std::fs::write(&file, b"same").is_ok());
+        assert!(std::fs::write(&theirs, b"same").is_ok());
+        let mut options = std::fs::OpenOptions::new();
+        let mut held = options.read(true).share_mode(3).open(&file).ok();
+        let mut linked = true;
+        let mut within = std::time::Duration::from_secs(2);
+        let written = write_whole_again(&file, b"ours", &mut within, || {
+            held = None;
+            assert!(std::fs::remove_file(&file).is_ok());
+            linked = link_file(&theirs, &file);
+            There::AsBefore
+        });
+        if linked {
+            assert_eq!(
+                written.map_err(|error| error.kind()),
+                Err(std::io::ErrorKind::AlreadyExists)
+            );
+            assert!(std::fs::symlink_metadata(&file).is_ok_and(|there| there.is_symlink()));
+        }
+        assert_eq!(std::fs::read(&theirs).ok(), Some(b"same".to_vec()));
         let _ = std::fs::remove_dir_all(&folder);
     }
 
