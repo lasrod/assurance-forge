@@ -509,12 +509,14 @@ fn resolve_reopen_and_remove_and_ids_are_never_given_twice() {
     );
     let revision = review.revision();
     assert_eq!(
-        review.reopen("F1").map(|finding| finding.status.clone()),
+        review
+            .reopen_in(held.case().view, "F1")
+            .map(|finding| finding.status.clone()),
         Ok(Status::Open)
     );
     assert_eq!(review.revision(), revision + 1);
     // Reopening an open finding changes nothing.
-    assert!(review.reopen("F1").is_ok());
+    assert!(review.reopen_in(held.case().view, "F1").is_ok());
     assert_eq!(review.revision(), revision + 1);
 
     assert_eq!(
@@ -787,7 +789,7 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(word(&review, "F2"), Some(false));
     review
-        .reopen("F2")
+        .reopen_in(held.case().view, "F2")
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(word(&review, "F2"), Some(false));
     cite_f2(&mut review);
@@ -946,7 +948,7 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
         ("AF-REVIEW-038".to_owned(), vec!["F1".to_owned()])
     );
     review
-        .reopen("F1")
+        .reopen_in(held.case().view, "F1")
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(word(&review, "F1"), Some(false));
     // Edited: the word was of what it said before.
@@ -1059,7 +1061,7 @@ fn d2_a_finding_saved_citing_several_is_kept_until_an_edit_chooses_one() {
     assert_eq!(review.state(held.case(), &kept), State::Current);
     // Neither resolving, opening again nor still applies changes what it cites.
     assert!(review.resolve("F1", Some("Bo"), None, 2.0).is_ok());
-    assert!(review.reopen("F1").is_ok());
+    assert!(review.reopen_in(held.case().view, "F1").is_ok());
     let confirmed = review.confirm(held.case(), "F1").cloned();
     assert_eq!(
         confirmed.map(|finding| finding.guidelines),

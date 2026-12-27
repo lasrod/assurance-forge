@@ -9,6 +9,7 @@ import type { EvidenceArtifact } from '../core/Core';
 import { caseText } from '../shared/caseText';
 import { Button, FieldCommand, HelpTip, Unlink } from '../design';
 import type { MessageKey } from '../i18n/messages';
+import { typesOutside } from './LanguageFields';
 import { TextProperty } from './TextProperty';
 import type { TextAnswer, TextOutcome } from './textDraft';
 
@@ -123,9 +124,9 @@ export function CoversFields({
     after.moved = true;
     const here = group.current;
     const at = document.activeElement;
-    // Unless the person has moved on meanwhile. The field, not its command,
+    // Unless the person has moved on meanwhile, to a field of the list too. The field, not its command,
     // which a second Enter would press.
-    if (here && (!at || at === document.body || here.contains(at))) {
+    if (here && (!at || at === document.body || (here.contains(at) && !typesOutside(null)))) {
       const next = after.next === null ? null : here.querySelector<HTMLElement>(`[data-covered="${CSS.escape(after.next)}"]`);
       (next?.querySelector<HTMLElement>('input') ?? next?.querySelector<HTMLElement>('button') ?? here.querySelector<HTMLElement>('[data-testid="covers-add"]'))?.focus();
     }
@@ -201,7 +202,8 @@ export function CoversFields({
         // At two versions, or with no key to change it by, it is shown and not typed in.
         const several = row.versions.length + (row.unknown ? 1 : 0) > 1;
         const readOnly = !onCovers || row.key === null || several;
-        const versions = several && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
+        // Where it is typed in, that no version is known is the empty field's placeholder.
+        const versions = readOnly && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
         return (
           <div className="af-contents af-covered" key={row.id} data-covered={row.id} data-testid="covered-row">
             <TextProperty
@@ -214,6 +216,7 @@ export function CoversFields({
               onCommit={commit(row)}
               errorLabel={t('severityError')}
               hint={readOnly ? t('coversVersionHint') : `${t('fieldHint')} ${t('coversVersionHint')}`}
+              placeholder={row.unknown ? t('coversVersionUnknown') : undefined}
               mono
               action={command}
               data-testid="covered-version"

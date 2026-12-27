@@ -364,7 +364,7 @@ export function App({
   // the review's own revision, which the problem list carries (FI6).
   // Read again too once every open proposal is made again after a change
   // of the case (RS6).
-  const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
+  const { value: review, checking: reviewChecking, at: reviewAt, reviews } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased, doc.reviewsNow);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
   const [whatsNewShown, setWhatsNewShown] = useState(false);
@@ -484,7 +484,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -1478,7 +1478,7 @@ export function App({
     return () => cancelAnimationFrame(frame);
   }, [details, detailsAsked]);
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
-  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guardSettled(then), t, doc });
+  const { useAsk, setUseAsk, patternInput, patternRefusal, patternRequest, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then, read) => guardSettled(then, read), t, doc });
   const { applyPattern } = doc;
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
@@ -1759,7 +1759,7 @@ export function App({
     // A file dropped on the Linked files dialog is for its rows, never the case.
     if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guardSettled(() => doc.openFile(file, guardSettled));
+    if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -2334,16 +2334,6 @@ export function App({
       stop?.();
     };
   }, [core, guardSettled]);
-  // The browser asks itself, in words of its own, before the page goes.
-  useEffect(() => {
-    if ((!modified && !reviewModified && works.length === 0) || core?.closeGuard) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, reviewModified, works, core]);
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
@@ -2475,7 +2465,7 @@ export function App({
   }, [chooseWith, core, guardSettled]);
   const openRecent = (id: string) => guardSettled(() => doc.openRecent(id));
   // Help ▸ Explore an example takes the place of the case open, so it asks first as they do (#1480).
-  const openExample = () => guardSettled(() => doc.openExample(guardSettled));
+  const openExample = () => guardSettled((_asked, wanted) => doc.openExample(guardSettled, wanted));
   // File ▸ New Case and the welcome page's New case (W51): asked about
   // first as opening another file is, once the edits on their way are
   // answered. The file's and the packages' names
@@ -3062,6 +3052,7 @@ export function App({
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file) return;
+          const asked = patternRequest();
           void readCapped(file, PATTERN_BYTES_MAX).then((read) => {
             // Not UTF-8 is not a pattern file, and is not read in part; nor
             // is a file over a pattern's cap read at all (SD14, #910), as
@@ -3073,8 +3064,8 @@ export function App({
             } catch {
               text = '';
             }
-            void readPattern(file.name, text);
-          }, () => patternUnreadable(file.name));
+            void readPattern(file.name, text, asked);
+          }, () => patternUnreadable(file.name, asked));
         }}
       />
       <input
@@ -3108,7 +3099,7 @@ export function App({
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
-          if (file) guardSettled(() => doc.openFile(file, guardSettled));
+          if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
         }}
       />
       {/* The window's main landmark, between the menu bar's banner and the

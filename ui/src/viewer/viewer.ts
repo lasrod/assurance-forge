@@ -227,6 +227,9 @@ export function tipTop(box: { top: number; bottom: number }, height: number, roo
   return Math.max(8, Math.min(below, room - 8 - height));
 }
 
+/** Makes a title: a heading of its level, or a paragraph where the page's outline is to stay the page's (X5). */
+type Heading = (level: 1 | 2 | 3, className: string, text: string) => HTMLElement;
+
 /** How a view is opened: the node selected in it, and what has the focus after. */
 interface Opening {
   select: string | null;
@@ -249,6 +252,15 @@ interface Kept {
   fitted: boolean;
   /** The SACM id of the node selected. */
   selected: string | null;
+  /** The nodes whose rows were collapsed, and whether the reader closed the details, kept when the same view is drawn again. */
+  folded: ReadonlySet<number>;
+  detailsClosed: boolean;
+  /** Whether the view was still to move to the node selected. */
+  revealing: boolean;
+  /** The Navigator: the node of the row the keys were on, whether it had the focus, and how far it was scrolled. */
+  row: number | null;
+  treeFocused: boolean;
+  scrolled: number;
   /** The wheel's last judgement, so a touchpad's flick goes on panning across a redraw (#1318). */
   wheel: WheelSeen | null;
 }
@@ -285,7 +297,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     onSelect: null,
     ...chosen,
   };
-  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null, wheel: null };
+  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null, folded: new Set(), detailsClosed: false, revealing: false, row: null, treeFocused: false, scrolled: 0, wheel: null };
   let current: Mounted = { teardown: () => {}, select: () => {}, clear: () => {} };
   let shownAt = 0;
   // A view that opens another as it mounts (a link to a node only another view holds) has the other
@@ -301,7 +313,11 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     // Another view starts where it fits, nothing selected but what opens it.
     if (view !== shownAt) {
       kept.view = null;
+      kept.folded = new Set();
+    }
+    if (opening.keepView !== true) {
       kept.selected = null;
+      kept.revealing = false;
     }
     shownAt = view;
     mounting = true;
@@ -322,12 +338,14 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
       const was = options;
       options = { ...options, ...next };
       const changed = (key: keyof Options) => key in next && !same(was[key], options[key]);
+      if (changed('outline')) kept.navigatorHidden = null;
       if (changed('view')) {
         const named = viewNamed(views, options.view);
         open(named >= 0 ? named : 0, { select: null, focus: null, follow: false });
+        // A node the page selects as it changes the view is one of the new view (#1773).
+        if ('selected' in next && options.selected !== null) current.select(options.selected);
         return;
       }
-      if (changed('outline')) kept.navigatorHidden = null;
       const redraws: (keyof Options)[] = ['language', 'show', 'highlight', 'outline', 'narrowAt', 'headings', 'wheelMoves', 'elementId', 'prefix'];
       if (redraws.some(changed)) open(shownAt, { select: kept.selected, focus: null, follow: false, keepView: true });
       // The page's `selected` against what is selected now, which the reader may have changed since
@@ -383,7 +401,7 @@ function mountView(
   const links = elementId === null ? null : linksOf(elementId, views);
   const fragmentOfNode = (index: number) => links?.write(nodes[index].id) ?? null;
   // The kit's titles are not headings, so a page's outline of headings stays the page's (X5).
-  const heading = (level: 1 | 2, className: string, text: string): HTMLElement => make(document, options.headings ? (level === 1 ? 'h1' : 'h2') : 'p', className, text);
+  const heading: Heading = (level, className, text) => make(document, options.headings ? (`h${level}` as const) : 'p', className, text);
   const viewOfPackage = (id: string, architecture = false) => viewOf(views, id, architecture);
   const cleanups: (() => void)[] = [];
   const on = <E extends Event>(target: EventTarget, type: string, listener: (event: E) => void, options?: AddEventListenerOptions) => {
@@ -571,6 +589,19 @@ function mountView(
   });
   svg.append(hits);
 
+  /** Calls `then` before the next frame is drawn, unless the view is torn down first. */
+  const frames = new Set<number>();
+  const nextFrame = (then: () => void): number => {
+    const frame = page.window.requestAnimationFrame(() => {
+      frames.delete(frame);
+      then();
+    });
+    frames.add(frame);
+    return frame;
+  };
+  cleanups.push(() => frames.forEach((frame) => page.window.cancelAnimationFrame(frame)));
+  /** The frame that moves the view to the node selected last. */
+  let revealing = 0;
   // What the viewer shows: the view, the row the keys are on, the rows collapsed, the node selected.
   let view: View = { x: 0, y: 0, scale: 1 };
   let size: Size = { width: 1, height: 1 };
@@ -631,6 +662,8 @@ function mountView(
     return item;
   });
   tree.append(...items);
+  /** Whether the row `index` is a branch, which collapses. */
+  const canFold = (index: number) => !rows[index].reference && hasChildren(rows, index);
 
   const setRect = (rect: SVGRectElement, box: Box | null, pad: number) => {
     if (!box) {
@@ -737,7 +770,7 @@ function mountView(
   const showDetails = (index: number) => {
     const node = nodes[index];
     const head = make(document, 'div', 'afv-details-head');
-    const title = make(document, 'h2', 'afv-details-title', [kindWords(words, node), shownIdentifier(node)].filter(Boolean).join(' '));
+    const title = heading(2, 'afv-details-title', [kindWords(words, node), shownIdentifier(node)].filter(Boolean).join(' '));
     const close = button(document, words.close, '×', 'afv-close');
     // Not through on(): the button goes with the next selection, and its listener with it.
     close.addEventListener('click', () => closeDetails(true));
@@ -798,8 +831,8 @@ function mountView(
     const parts: HTMLElement[] = [head, list];
     // Its problems and findings (X7, DX16), each in the app's words.
     const on = onNodes[index];
-    if (on.problems.length > 0) parts.push(problemSection(document, words, language, on.problems));
-    if (on.findings.length > 0) parts.push(findingSection(document, words, on.findings));
+    if (on.problems.length > 0) parts.push(problemSection(document, heading, words, language, on.problems));
+    if (on.findings.length > 0) parts.push(findingSection(document, heading, words, on.findings));
     // What a click on its compartment opens (X4), by keyboard too.
     const target = node.opens ? viewOfPackage(node.opens.package, node.opens.architecture) : -1;
     if (node.opens && target >= 0) {
@@ -810,11 +843,13 @@ function mountView(
     }
     details.replaceChildren(...parts);
     details.hidden = false;
+    kept.detailsClosed = false;
   };
   const closeDetails = (focusTree: boolean) => {
     if (details.hidden) return;
     closeTip(false);
     details.hidden = true;
+    kept.detailsClosed = true;
     if (focusTree && at >= 0) items[at].focus({ preventScroll: true });
   };
 
@@ -948,14 +983,37 @@ function mountView(
     if (links && !quiet) {
       const location = page.window.location;
       const fragment = fragmentOfNode(index) ?? '';
-      if (location.hash !== fragment) page.window.history.replaceState(null, '', fragment || `${location.pathname}${location.search}`);
+      if (location.hash !== fragment) page.window.history.replaceState(page.window.history.state, '', fragment || `${location.pathname}${location.search}`);
     }
+    // The details take room from the drawing: shown once it is laid out again, the latest node selected alone.
+    showNode(index);
+    // Told last: the page may draw the view again at once.
     if (byReader) options.onSelect?.({ node: nodes[index], name: nameOf(nodes, index), view: shown });
-    // The details take room from the drawing: shown once it is laid out again.
-    page.window.requestAnimationFrame(() => {
+  };
+  /** The view moved to show the node at `index`, at the next frame. */
+  function showNode(index: number) {
+    page.window.cancelAnimationFrame(revealing);
+    kept.revealing = true;
+    revealing = nextFrame(() => {
+      kept.revealing = false;
       measure();
       moveTo(reveal(view, boxOf(index), size));
     });
+  }
+  /**
+   * The node at `index` selected as it was before the same view was drawn again for a page's new choice (X5):
+   * the view, the rows collapsed and the details closed stay as the reader left them (#1773), but a view still
+   * to move to the node moves.
+   */
+  const selectAgain = (index: number) => {
+    if (!visible[index]) return;
+    const own = rowOfNode(rows, folded, shownCopy(nodes, index, visible));
+    items.forEach((item, row) => item.setAttribute('aria-selected', String(row === own?.row)));
+    marked = index;
+    markSelection();
+    if (!kept.detailsClosed) showDetails(index);
+    if (kept.revealing) showNode(index);
+    else nextFrame(() => measure());
   };
 
   /** The keys on the row `row`: it focused, and its node ringed and moved into view (DX13). */
@@ -1071,8 +1129,11 @@ function mountView(
     const termHit = target.closest?.('.afv-hit-term') as SVGElement | null;
     const named = termHit ? termOfHit(termHit) : null;
     if (termHit && named) {
+      // Pressed again, it closes; one the pointer alone opened stays instead.
+      const again = tipFor === termHit && !tipHovered;
       select(named.node, false, true);
-      openTip(named.term, termHit, termHit);
+      if (again) closeTip(false);
+      else openTip(named.term, termHit, termHit);
       return;
     }
     const element = target.closest?.('[data-node]');
@@ -1120,7 +1181,7 @@ function mountView(
     navigator.hidden = !navigator.hidden;
     kept.navigatorHidden = navigator.hidden;
     navigatorButton.setAttribute('aria-pressed', String(!navigator.hidden));
-    page.window.requestAnimationFrame(() => measure());
+    nextFrame(() => measure());
   });
   // Hidden where the page places it nowhere (X5), until its button is pressed.
   navigator.hidden = kept.navigatorHidden ?? options.outline === 'none';
@@ -1134,7 +1195,7 @@ function mountView(
       glossaryPane.hidden = !glossaryPane.hidden;
       kept.glossaryHidden = glossaryPane.hidden;
       glossaryButton.setAttribute('aria-pressed', String(!glossaryPane.hidden));
-      page.window.requestAnimationFrame(() => measure());
+      nextFrame(() => measure());
     });
   }
   if (legendButton && legendPane) {
@@ -1146,7 +1207,7 @@ function mountView(
       legendPane.hidden = !legendPane.hidden;
       kept.legendHidden = legendPane.hidden;
       legendButton.setAttribute('aria-pressed', String(!legendPane.hidden));
-      page.window.requestAnimationFrame(() => measure());
+      nextFrame(() => measure());
     });
   }
   if (picker) {
@@ -1169,7 +1230,7 @@ function mountView(
 
   // The glossary (X4): each term the diagrams use, with its definition.
   if (glossaryPane) {
-    const title = make(document, 'h2', 'afv-glossary-title', words.glossary);
+    const title = heading(2, 'afv-glossary-title', words.glossary);
     title.id = `${prefix}glossary-title`;
     glossaryPane.setAttribute('aria-labelledby', title.id);
     const list = make(document, 'dl', 'afv-glossary-list');
@@ -1186,7 +1247,7 @@ function mountView(
 
   // The legend (#1320): each symbol as the drawing draws it, its name and its meaning, under its group.
   if (legendPane) {
-    const title = make(document, 'h2', 'afv-legend-title', words.legend);
+    const title = heading(2, 'afv-legend-title', words.legend);
     title.id = `${prefix}legend-title`;
     legendPane.setAttribute('aria-labelledby', title.id);
     // A tab stop, so its list scrolls by keys where a browser does not make a scrolling pane one (WCAG 2.1.1).
@@ -1198,7 +1259,7 @@ function mountView(
       if (!list || entry.group !== group) {
         group = entry.group;
         list = make(document, 'ul', 'afv-legend-list');
-        legendPane.append(make(document, 'h3', 'afv-legend-group', entry.said.group), list);
+        legendPane.append(heading(3, 'afv-legend-group', entry.said.group), list);
       }
       const item = make(document, 'li', 'afv-legend-entry');
       item.dataset.symbol = entry.symbol;
@@ -1280,6 +1341,14 @@ function mountView(
   kept.view = view;
   kept.fitted = fitted;
   apply();
+  if (opening.keepView === true) {
+    folded = new Set(rows.flatMap((row, index) => (canFold(index) && kept.folded.has(row.node) ? [index] : [])));
+    // The keys on the row they were on, or on the collapsed one it is under.
+    const row = rows.findIndex((each) => each.node === kept.row);
+    const shownRows = new Set(reachable(rows, folded));
+    if (row >= 0) at = row;
+    while (at > 0 && !shownRows.has(at)) at -= 1;
+  }
   showTree();
   // The page's selection (X5), unless a link names a node.
   const selectNamed = (name: string) => {
@@ -1292,24 +1361,39 @@ function mountView(
   else if (opening.select !== null) {
     const first = nodes.findIndex((node) => node.id === opening.select);
     const index = first < 0 ? first : shownCopy(nodes, first, visible);
-    if (index >= 0) select(index, false, false, opening.keepView === true);
+    if (index >= 0) {
+      if (opening.keepView === true) selectAgain(index);
+      else select(index);
+    }
   } else if (opening.follow && options.selected !== null) selectNamed(options.selected);
   else if (!opening.follow) {
     // A view opened with nothing selected (the picker, a module's reference): the address names no node of it.
     status.textContent = '';
     const location = page.window.location;
-    if (links && location.hash.startsWith(`#${elementId}.`)) page.window.history.replaceState(null, '', `${location.pathname}${location.search}`);
+    if (links && location.hash.startsWith(`#${elementId}.`)) page.window.history.replaceState(page.window.history.state, '', `${location.pathname}${location.search}`);
+  }
+  if (opening.keepView === true) {
+    navigator.scrollTop = kept.scrolled;
+    if (kept.treeFocused && at >= 0) items[at].focus({ preventScroll: true });
   }
   if (opening.focus === 'picker') picker?.focus();
   else if (opening.focus === 'tree' && at >= 0) items[at].focus({ preventScroll: true });
   return {
     teardown: () => {
+      // A node collapsed whose row is not among these, in a subset without it, stays so for when it is.
+      const here = new Set(rows.flatMap((row, index) => (canFold(index) ? [row.node] : [])));
+      kept.folded = new Set([...[...kept.folded].filter((node) => !here.has(node)), ...[...folded].map((row) => rows[row].node)]);
+      kept.row = at >= 0 ? rows[at].node : null;
+      kept.treeFocused = treeFocused;
+      kept.scrolled = navigator.scrollTop;
       for (const cleanup of cleanups.splice(0)) cleanup();
       host.replaceChildren();
     },
     select: selectNamed,
     clear: () => {
       kept.selected = null;
+      page.window.cancelAnimationFrame(revealing);
+      kept.revealing = false;
       items.forEach((item) => item.setAttribute('aria-selected', 'false'));
       marked = null;
       markSelection();
@@ -1339,7 +1423,7 @@ function problemMark(document: Document, at: [number, number], severity: 'error'
 }
 
 /** A node's problems (X7, DX16): each its severity, the app's words for it, and its code and requirement. */
-function problemSection(document: Document, words: Words, language: 'en' | 'ja', problems: readonly Problem[]): HTMLElement {
+function problemSection(document: Document, heading: Heading, words: Words, language: 'en' | 'ja', problems: readonly Problem[]): HTMLElement {
   const section = make(document, 'section', 'afv-problems');
   const list = make(document, 'ul', 'afv-issue-list');
   for (const problem of problems) {
@@ -1359,12 +1443,12 @@ function problemSection(document: Document, words: Words, language: 'en' | 'ja',
     );
     list.append(item);
   }
-  section.append(make(document, 'h3', 'afv-section-title', words.problems), list);
+  section.append(heading(3, 'afv-section-title', words.problems), list);
   return section;
 }
 
 /** A node's open findings (X7, DX16): each its id, the guidelines it cites, what is wrong and how to repair it; never who filed it. */
-function findingSection(document: Document, words: Words, findings: readonly Finding[]): HTMLElement {
+function findingSection(document: Document, heading: Heading, words: Words, findings: readonly Finding[]): HTMLElement {
   const section = make(document, 'section', 'afv-findings');
   const list = make(document, 'ul', 'afv-issue-list');
   for (const finding of findings) {
@@ -1387,6 +1471,6 @@ function findingSection(document: Document, words: Words, findings: readonly Fin
     }
     list.append(item);
   }
-  section.append(make(document, 'h3', 'afv-section-title', words.findings), list);
+  section.append(heading(3, 'afv-section-title', words.findings), list);
   return section;
 }
