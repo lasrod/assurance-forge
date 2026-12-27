@@ -65,10 +65,10 @@ const WORDS = {
   en: {
     remove: 'Remove',
     removeLine: 'Remove Line',
-    node: 'Nothing changed. G3’s line to Sn2 refers to Strategy S2 as its reasoning, which the diagram does not show there: removing Sn2 would lose that reference.',
-    line: 'Nothing changed. G3’s line to Sn2 refers to Strategy S2 as its reasoning, which the diagram does not show there: removing the line would lose that reference.',
+    node: 'Nothing changed. The reasoning of G3’s line to Sn2 is Strategy S2, which the diagram does not show there: removing Sn2 would lose that reference.',
+    line: 'Nothing changed. The reasoning of G3’s line to Sn2 is Strategy S2, which the diagram does not show there: removing the line would lose that reference.',
     acp: /ACP2.*and its argument/,
-    acpReason: 'ACP2’s line to C9 refers to Strategy S9, not shown there',
+    acpReason: 'The reasoning of ACP2’s line to C9, Strategy S9, is not shown there',
   },
   ja: {
     remove: '削除',

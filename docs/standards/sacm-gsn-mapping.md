@@ -2487,9 +2487,9 @@ A removal W19 refuses for a `reasoning` the diagram does not draw at the
 relationship (one on a context, evidence or a challenge, E5, E8) names its
 line in the same way, with what the line holds as `reasoning`, and names that
 element beside it (`hidden`): its GSN identifier (T1), else its name (T2), else
-its SACM id, and its kind. The status line says it, for example "G1's line to
-C1 refers to Strategy S1 as its reasoning, which the diagram does not show
-there: removing C1 would lose that reference." So does the removal of a line,
+its SACM id, and its kind. The status line says it, for example "The reasoning
+of G1's line to C1 is Strategy S1, which the diagram does not show there:
+removing C1 would lose that reference." So does the removal of a line,
 and the line's menu, whose Remove ACP and its argument is unavailable with
 that reason (W35). An agent's refused `propose` gives the element's SACM id
 last (AF-REVIEW-028). Nothing clears the reference: the maintainer chose the

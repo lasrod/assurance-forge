@@ -240,20 +240,20 @@ describe('a refusal for a declared line', () => {
       hidden: { id: 's1', identifier: 'S1', kind: 'strategy' },
     };
     expect(heldText(reasoned, { kind: 'remove', identifier: 'C1' }, en)).toBe(
-      'G1’s line to C1 refers to Strategy S1 as its reasoning, which the diagram does not show there: removing C1 would lose that reference.',
+      'The reasoning of G1’s line to C1 is Strategy S1, which the diagram does not show there: removing C1 would lose that reference.',
     );
     expect(heldText(reasoned, { kind: 'removeLine' }, en)).toBe(
-      'G1’s line to C1 refers to Strategy S1 as its reasoning, which the diagram does not show there: removing the line would lose that reference.',
+      'The reasoning of G1’s line to C1 is Strategy S1, which the diagram does not show there: removing the line would lose that reference.',
     );
     expect(heldText(reasoned, { kind: 'remove', identifier: 'C1' }, ja)).toBe(
       'G1 から C1 への線は 戦略 S1 を推論（Reasoning）として参照していますが、図ではその線に表示されていません。C1 を削除すると、その参照が失われます。',
     );
     // In a menu, in fewer words.
-    expect(heldReason(reasoned, en)).toBe('G1’s line to C1 refers to Strategy S1, not shown there');
+    expect(heldReason(reasoned, en)).toBe('The reasoning of G1’s line to C1, Strategy S1, is not shown there');
     expect(heldReason(reasoned, ja)).toBe('G1 から C1 への線が参照する 戦略 S1 は、その線に表示されていません');
     // What is no GSN element is an element.
     const other: HeldLine = { ...reasoned, hidden: { id: 'x9', identifier: 'x9', kind: null } };
-    expect(heldText(other, { kind: 'removeLine' }, en)).toContain('refers to element x9 as its reasoning');
+    expect(heldText(other, { kind: 'removeLine' }, en)).toContain('is element x9, which');
     expect(heldText(other, { kind: 'removeLine' }, ja)).toContain('要素 x9 を');
   });
 
