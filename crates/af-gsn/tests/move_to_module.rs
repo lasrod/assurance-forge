@@ -901,7 +901,11 @@ fn a_move_of_an_away_element_out_of_the_module_that_sees_what_it_cites_names_it(
     };
     let left = package(
         "left",
-        &[element("Claim", "lg", ""), publishes("left", &cites("api_lg", "lg"))].concat(),
+        &[
+            element("Claim", "lg", ""),
+            publishes("left", &cites("api_lg", "lg")),
+        ]
+        .concat(),
     );
     let right = package(
         "right",

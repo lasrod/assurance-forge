@@ -194,7 +194,15 @@ function MoveToModuleDialogBody({
           open={asking && question !== null}
           anchor={action}
           confirm={{ label: t('moveToModuleAnyway'), keepLabel: t('moveToModuleKeep'), onConfirm: () => move(true), risky: true }}
-          onDismiss={() => setAsking(false)}
+          onDismiss={() => {
+            setAsking(false);
+            // Answered to keep things as they are, the focus goes back to the
+            // Move button: DATUM returns it to where it was outside the
+            // dialog, which the dialog takes back to itself.
+            const dialog = action.current?.closest('[role="dialog"]');
+            const active = document.activeElement;
+            if (dialog && (active === dialog || !dialog.contains(active))) action.current?.focus();
+          }}
         >
           {question}
         </Consequence>

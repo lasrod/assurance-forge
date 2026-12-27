@@ -304,7 +304,7 @@ test('a move that leaves away elements citing what is not public names them and 
   await expect(asked).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(asked).toBeHidden();
-  await expect(confirm(page)).toBeVisible();
+  await expect(confirm(page)).toBeFocused();
   await confirm(page).click();
   await asked.getByRole('button', { name: 'Move anyway' }).click();
   await expect.poll(() => revision(page)).toBe(2);
