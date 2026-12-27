@@ -107,7 +107,7 @@ export function ReportWaitingDialog({
             <Button variant="danger" data-testid="report-waiting-discard" {...once(discard)}>
               {t(several ? 'reportsWaitingDiscard' : 'discard')}
             </Button>
-            <Button data-testid="report-waiting-later" onClick={onLater}>
+            <Button data-testid="report-waiting-later" {...once(onLater, false)}>
               {t('reportWaitingLater')}
             </Button>
             <Button ref={openButton} variant="primary" data-testid="report-waiting-open" onClick={open}>

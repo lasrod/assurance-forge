@@ -119,7 +119,8 @@ are only in the recovery copy is an unsaved review.
   kept are asked about (`copiesSought`, RR11), and what could not be read is
   said with each answer. One press discards one thing: the question, or the
   row, that comes after a Discard takes no other for 0.7 seconds, nor any the
-  second press of a double click (`ui/src/shell/discardOnce.ts`); the keyboard
+  second press of a double click, and neither does Not now, which comes at the
+  same place (`ui/src/shell/discardOnce.ts`); the keyboard
   waits for nothing, as each starts on the answer that loses nothing, and a
   press not taken leaves the focus there.
   While one is offered nothing is kept over it and a close leaves it, as

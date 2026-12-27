@@ -153,6 +153,26 @@ describe('the question of the reviews kept from Save', () => {
     clock.mockRestore();
   });
 
+  it('takes no second press of a Discard for Not now either, and waits for no other answer after it', async () => {
+    let now = 50_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const click = (id: string, count = 1) => act(async () => void by(id)!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: count })));
+    await show(all);
+    now += SETTLES;
+    await click('report-waiting-discard');
+    await show(all.slice(1));
+    now += SETTLES - 1;
+    await click('report-waiting-later');
+    await click('report-waiting-later', 2);
+    expect(onLater).not.toHaveBeenCalled();
+    // The keyboard's press has no count, and waits for nothing.
+    await press('report-waiting-later');
+    now += 1;
+    await click('report-waiting-later');
+    expect(onLater).toHaveBeenCalledTimes(2);
+    clock.mockRestore();
+  });
+
   it('asks in Japanese', async () => {
     await show(all, 'ja');
     expect(by('report-waiting')?.textContent).toContain('ダウンロードされていない可能性があります');

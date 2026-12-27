@@ -600,6 +600,41 @@ for (const [answer, after] of [
   });
 }
 
+// Not now comes where the recovery question's Discard was: the second press
+// of a double click there does not close the question before it is read.
+test('a double click on the recovery copy’s Discard leaves the report’s question open (#1821)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  const again = await crashed(page);
+  await openCase(again, saved.text);
+  const asked = again.getByRole('alertdialog');
+  const discard = (await asked.getByTestId('recovery-discard').boundingBox())!;
+  // Near its top edge: Not now, which comes a little higher, is there too.
+  await again.mouse.move(discard.x + discard.width / 2, discard.y + 4);
+  await again.mouse.down();
+  await again.mouse.up();
+  await again.waitForTimeout(250);
+  const later = (await asked.getByTestId('report-waiting-later').boundingBox())!;
+  expect(discard.y + 4).toBeGreaterThan(later.y);
+  expect(discard.y + 4).toBeLessThan(later.y + later.height);
+  await again.mouse.down();
+  await again.mouse.up();
+  await again.waitForTimeout(300);
+  await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+  await expect(asked.getByTestId('report-waiting-open')).toBeFocused();
+  // Pressed once it has been seen, it does what it says.
+  await again.waitForTimeout(700);
+  await asked.getByTestId('report-waiting-later').click();
+  await expect(asked).toHaveCount(0);
+  await expect.poll(() => reports(again)).toEqual([SAMPLE]);
+});
+
 // The recovery copy's question and then the report's, answered one after
 // the other from an open on the welcome page, by the keyboard: focus ends on
 // the diagram, as after either question alone (#1071, #1060).
