@@ -1397,7 +1397,12 @@ label: string,
  * Why the line's ACP cannot name it (`AF-EDIT-033`, `AF-EDIT-034`, or
  * what refuses the line), or null when it can.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * The module references that would stand for a goal more once it is
+ * linked: it is then no longer an ACP's own (W36, V16, #1827).
+ */
+references: Array<RemovalCiter>, };
 
 export type AcpChoices = { revision: number, 
 /**
@@ -2192,6 +2197,11 @@ sharedAgain: Array<string>,
  */
 described: Array<string>, 
 /**
+ * The module references that would stand for a goal more: one
+ * made for an ACP that goes, which stays (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
+/**
  * With `AF-EDIT-015`, the line it is refused for when that is what the
  * line holds (#940); null otherwise.
  */
@@ -2254,6 +2264,12 @@ description: RemovalNode | null,
  */
 argument: ConfidenceArgument | null, 
 /**
+ * The module references that would stand for a goal more were the ACP
+ * removed and its goal kept: one made for the ACP, and no longer an
+ * ACP's own (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
+/**
  * Why it cannot be removed (`AF-EDIT-031`), or null when it can. The
  * frontend words it.
  */
@@ -2266,6 +2282,11 @@ export type LineRemoval = { revision: number,
  * argument in a package of its own stays.
  */
 acps: Array<string>, 
+/**
+ * The module references that would stand for a goal more: one
+ * made for an ACP that goes with the line, which stays (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
 /**
  * Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
  * to `AF-EDIT-039`), or null when it can. The frontend words it.

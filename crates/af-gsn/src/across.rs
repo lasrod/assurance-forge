@@ -12,7 +12,9 @@ use std::collections::{HashMap, HashSet};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
 use crate::interfaces::holders;
-use crate::view::{AcpsOwn, EdgeKind, Node, NodeKind, View};
+use crate::view::{
+    ACP_ARGUMENT, ACP_GOAL, ACP_KEY, AcpsOwn, EdgeKind, Node, NodeKind, View, tagged_value,
+};
 use crate::wellformed::contract_tops;
 
 /// The argument packages the module references held in each package, at any
@@ -88,6 +90,53 @@ pub(crate) fn goals_of<'v, 'm>(
     view: &'v View,
     modules: impl IntoIterator<Item = &'m str>,
 ) -> HashMap<&'m str, Vec<&'v str>> {
+    goals_with(document, view, modules, &HashSet::new())
+}
+
+/// Of the goals `claims`, each that a module reference of `view` would come
+/// to stand for were it no longer an ACP's own ([`AcpsOwn`]), its ACPs gone
+/// (W35, W37) or its mark (W36), with those references in the view's order.
+/// Each names a module with no interface that holds the goal (V16, #1827).
+pub(crate) fn gaining<'v>(
+    document: &Document,
+    view: &'v View,
+    claims: &HashSet<&str>,
+) -> HashMap<&'v str, Vec<&'v str>> {
+    let mut gained: HashMap<&str, Vec<&str>> = HashMap::new();
+    let marked: HashSet<&str> = claims
+        .iter()
+        .copied()
+        .filter(|claim| {
+            document.get(claim).is_some_and(|goal| {
+                matches!(tagged_value(goal, ACP_KEY), Some(ACP_GOAL | ACP_ARGUMENT))
+            })
+        })
+        .collect();
+    if marked.is_empty() {
+        return gained;
+    }
+    let modules = || view.nodes.iter().filter_map(names);
+    let before = goals_of(document, view, modules());
+    let after = goals_with(document, view, modules(), &marked);
+    for node in &view.nodes {
+        let Some(module) = names(node) else { continue };
+        let now = before.get(module);
+        for goal in after.get(module).into_iter().flatten() {
+            if !now.is_some_and(|now| now.contains(goal)) {
+                gained.entry(goal).or_default().push(node.id.as_str());
+            }
+        }
+    }
+    gained
+}
+
+/// [`goals_of`], were no ACP to own the goals `released`.
+fn goals_with<'v, 'm>(
+    document: &Document,
+    view: &'v View,
+    modules: impl IntoIterator<Item = &'m str>,
+    released: &HashSet<&str>,
+) -> HashMap<&'m str, Vec<&'v str>> {
     let mut interfaced: Option<crate::interfaces::Interfaced> = None;
     // Each module's rule once, however many references name it.
     let modules: HashSet<&'m str> = modules.into_iter().collect();
@@ -159,7 +208,7 @@ pub(crate) fn goals_of<'v, 'm>(
     let acps = rules
         .values()
         .any(|rule| matches!(rule, Rule::Tops))
-        .then(|| AcpsOwn::of(document, view, |node| node.module.as_deref()));
+        .then(|| AcpsOwn::of(view, released));
     for node in &view.nodes {
         if node.kind != NodeKind::Goal || counter.contains(node.id.as_str()) {
             continue;

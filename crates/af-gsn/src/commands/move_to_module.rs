@@ -662,7 +662,7 @@ fn top_goals_after<'v>(
             node.module.as_deref()
         }
     };
-    let acps = AcpsOwn::of(document, view, package);
+    let acps = AcpsOwn::of(view, &HashSet::new());
     let goes_in = module == named || within(document, module, named);
     let held = |id: &str| {
         if moving.contains(id) {

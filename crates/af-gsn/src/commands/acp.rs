@@ -22,8 +22,10 @@ use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, Refe
 
 use super::{AddError, Added, Identifiers, Line, Refusal, argument_package, new_node, package_of};
 use crate::ElementKind;
-use crate::across::Circles;
-use crate::view::{ACP_DESCRIPTION, ACP_GOAL, ACP_KEY, EdgeKind, NodeKind, View, acp_label};
+use crate::across::{Circles, gaining};
+use crate::view::{
+    ACP_ARGUMENT, ACP_DESCRIPTION, ACP_GOAL, ACP_KEY, EdgeKind, NodeKind, View, acp_label,
+};
 
 /// The prefix of a confidence Claim's identifier (A4).
 pub const ACP_PREFIX: &str = "ACP";
@@ -67,6 +69,9 @@ pub struct AcpGoal {
     pub label: String,
     /// Why the line's ACP cannot name it, or `None`.
     pub refusal: Option<Refusal>,
+    /// The module references that would stand for it too once it is linked,
+    /// as it loses the mark of a goal made for an ACP (W36, V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// AF-EDIT-079 as an add of an element of its own says it in a contract
@@ -148,6 +153,8 @@ fn acp_goals(
     // than a challenge, by an ACP to the upper end of its line (#949), and
     // through another module, as AF-GSN-035 follows them (#1757).
     let above = Circles::of(document, view).above([line.from]).any;
+    let claims: HashSet<&str> = view.acps.iter().map(|acp| acp.claim.as_str()).collect();
+    let gained = gaining(document, view, &claims);
     view.nodes
         .iter()
         .filter(|node| {
@@ -174,6 +181,13 @@ fn acp_goals(
             Some(AcpGoal {
                 claim: node.id.clone(),
                 label: acp_label(document, line.relationship, node.id.as_str())?,
+                references: gained
+                    .get(node.id.as_str())
+                    .filter(|_| refusal.is_none())
+                    .into_iter()
+                    .flatten()
+                    .map(|reference| (*reference).to_owned())
+                    .collect(),
                 refusal,
             })
         })
@@ -338,17 +352,17 @@ pub fn add_acp(
         // A9: a local goal, marked as made for its ACP, which removing the
         // ACP may delete with it (A10); a goal linked to it is not.
         let mark = match kind {
-            AcpKind::Description => Some(ACP_DESCRIPTION),
-            AcpKind::LocalGoal => Some(ACP_GOAL),
-            AcpKind::Argument => None,
+            AcpKind::Description => ACP_DESCRIPTION,
+            AcpKind::LocalGoal => ACP_GOAL,
+            // #1827: its goal, marked too, so that a reference to a module
+            // around it does not come to stand for it (V16).
+            AcpKind::Argument => ACP_ARGUMENT,
         };
-        if let Some(mark) = mark {
-            tx.apply(CreateTaggedValue::new(
-                claim.clone(),
-                LangString::new(ACP_KEY),
-                LangString::new(mark),
-            ))?;
-        }
+        tx.apply(CreateTaggedValue::new(
+            claim.clone(),
+            LangString::new(ACP_KEY),
+            LangString::new(mark),
+        ))?;
         // Added, not set: the others it names stay, one of another file too,
         // which is no id of this one (#1771).
         tx.apply(AddReference::new(
@@ -371,9 +385,10 @@ pub fn add_acp(
 
 /// W36: names the goal `claim`, the top goal of an argument package, as an
 /// ACP of `line`: the relationship's `metaClaim` gains it, after any it
-/// names. A goal W34 made in its line's package loses the mark that says so
-/// (A10): it is now linked, and stays when an ACP of it is removed. Nothing
-/// else changes.
+/// names. A goal W34 made for an ACP loses the mark that says so (A10): it is
+/// now linked, and one in its line's package stays when an ACP of it is
+/// removed. A module reference then stands for it too (V16), which
+/// [`AcpGoal::references`] names. Nothing else changes.
 ///
 /// # Errors
 ///
@@ -406,7 +421,7 @@ pub fn link_acp(
             goal.tagged_values()
                 .filter(|tag| {
                     first_content(tag.key()) == Some(ACP_KEY)
-                        && first_content(tag.content()) == Some(ACP_GOAL)
+                        && matches!(first_content(tag.content()), Some(ACP_GOAL | ACP_ARGUMENT))
                 })
                 .map(|tag| tag.id().clone())
                 .collect()

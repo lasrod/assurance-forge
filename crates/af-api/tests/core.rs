@@ -6,7 +6,7 @@
 use af_api::Core;
 use af_api::contract::{
     AcpGoal, AcpKind, ArgumentValue, EdgeKind, EditResult, ElementKind, NodeKind, OpenResult,
-    ProblemRepair, ProblemSeverity, ProblemSource, Shape, TextRole,
+    ProblemRepair, ProblemSeverity, ProblemSource, RemovalCiter, Shape, TextRole,
 };
 use af_layout::{Fonts, Style};
 
@@ -1770,6 +1770,7 @@ fn a_kept_confidence_argument_is_linked_back_in_one_undo_step() {
             claim: "ACP2".to_owned(),
             label: "ACP2[Confidence]".to_owned(),
             refusal: None,
+            references: Vec::new(),
         })
     );
 
@@ -2079,6 +2080,56 @@ fn a_removal_names_the_acps_it_takes() {
     // what ACP1 is about, so the removal is refused (W25).
     let removal = core.removal("G2").unwrap_or_else(|| panic!("nothing open"));
     assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-015"));
+}
+
+#[test]
+fn each_way_a_goal_stops_being_an_acps_own_names_the_references_it_changes() {
+    // #1827 (V16): `a` is inside `sys`, and `b` refers to both. The goal is
+    // made for the ACP of `ia`, in a module of its own beside `a`.
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+<argumentPackage xmi:id="sys"><name content="System"/><argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="a"><name content="A"/>
+<argumentElement xmi:type="sacm:Claim" xmi:id="ga"/><argumentElement xmi:type="sacm:Claim" xmi:id="sa"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ia" source="sa" target="ga"/></argumentElement></argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"/><argumentElement xmi:type="sacm:Claim" xmi:id="sb"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ib" source="sb" target="gb"/>
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="r_sys" referencedArtifactElement="sys"/>
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="r_a" referencedArtifactElement="a"/></argumentPackage></sacm:AssuranceCasePackage>"#;
+    let mut core = core("en");
+    core.open(case.as_bytes());
+    let EditResult::Applied {
+        element: Some(claim),
+        ..
+    } = core.add_acp("ia", "ga", "sa", AcpKind::Argument, "Confidence ACP1", 1)
+    else {
+        panic!("not added");
+    };
+    let named = |citers: &[RemovalCiter]| -> Vec<(String, String)> {
+        citers
+            .iter()
+            .map(|citer| (citer.id.clone(), citer.module.clone()))
+            .collect()
+    };
+    let system = [("r_sys".to_owned(), "B".to_owned())];
+    let acp = core
+        .acp_removal("ia", &claim)
+        .unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(named(&acp.references), system);
+    let line = core
+        .line_removal("ia", "ga", "sa")
+        .unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(named(&line.references), system);
+    let node = core.removal("sa").unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(named(&node.references), system);
+    let link = core
+        .acp_choices("ib", "gb", "sb")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let goals: Vec<(&str, usize)> = link
+        .goals
+        .iter()
+        .map(|goal| (goal.claim.as_str(), goal.references.len()))
+        .collect();
+    assert_eq!(goals, [("ga", 0), (claim.as_str(), 1), ("gb", 0)]);
 }
 
 #[test]

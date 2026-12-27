@@ -21,6 +21,7 @@ use sacm::model::{
 };
 
 use super::named::unnamed;
+use super::remove_acp::released;
 use super::{AddError, Refusal, joins_another_file, package_of, placeholder, plain};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
@@ -48,6 +49,9 @@ pub struct Removal {
     /// description, which may still speak of what went (#929): said, so it
     /// is not kept unseen. In the order the removal finds them.
     pub described: Vec<String>,
+    /// The module references that stay and would stand for a goal more: one
+    /// made for an ACP that goes, which stays (V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// What a removal made.
@@ -73,6 +77,11 @@ pub struct Removed {
 /// metadata names it (#799).
 pub fn removal(document: &Document, view: &View, id: &str) -> Result<Removal, Refusal> {
     Plan::of(document, view, id).map(|plan| Removal {
+        references: {
+            let mut references = released(document, view, &plan.acps);
+            references.retain(|reference| !plan.nodes.contains(reference));
+            references
+        },
         nodes: plan.nodes,
         acps: plan.acps,
         publications: plan.publications,

@@ -21,6 +21,7 @@ use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement}
 
 use super::named::unnamed;
 use super::{AddError, Refusal, joins_another_file, remove};
+use crate::across::gaining;
 use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
 /// What removing an ACP deletes, as the diagram draws it.
@@ -35,6 +36,9 @@ pub struct AcpRemoval {
     /// package the editor made for the ACP (A10). `None` for any other
     /// Claim in the line's package.
     pub argument: Option<ConfidenceArgument>,
+    /// The module references that would stand for the confidence goal too
+    /// once the ACP goes and the goal stays (V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// A confidence argument that may be deleted with its ACP: in a package of
@@ -99,7 +103,50 @@ pub fn acp_removal(
     Ok(AcpRemoval {
         description,
         argument,
+        references: released(
+            document,
+            view,
+            &[(relationship.to_owned(), claim.to_owned())],
+        ),
     })
+}
+
+/// The module references of `view` that would stand for a goal more once the
+/// ACPs `going`, each as its relationship and its Claim, go and their Claims
+/// stay: a goal made for an ACP counts among its module's top goals when no
+/// ACP names it (V16, #1827).
+pub(super) fn released(
+    document: &Document,
+    view: &View,
+    going: &[(String, String)],
+) -> Vec<String> {
+    if going.is_empty() {
+        return Vec::new();
+    }
+    let going: HashSet<(&str, &str)> = going
+        .iter()
+        .map(|(relationship, claim)| (relationship.as_str(), claim.as_str()))
+        .collect();
+    let kept: HashSet<&str> = view
+        .acps
+        .iter()
+        .filter(|acp| !going.contains(&(acp.relationship.as_str(), acp.claim.as_str())))
+        .map(|acp| acp.claim.as_str())
+        .collect();
+    let claims: HashSet<&str> = going
+        .iter()
+        .map(|(_, claim)| *claim)
+        .filter(|claim| !kept.contains(claim))
+        .collect();
+    let gained: HashSet<&str> = gaining(document, view, &claims)
+        .into_values()
+        .flatten()
+        .collect();
+    view.nodes
+        .iter()
+        .filter(|node| gained.contains(node.id.as_str()))
+        .map(|node| node.id.clone())
+        .collect()
 }
 
 /// Removes the ACP that `relationship` carries for the Claim `claim`, as

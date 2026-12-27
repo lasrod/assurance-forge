@@ -622,6 +622,10 @@ pub const ACP_DESCRIPTION: &str = "description";
 /// removing the ACP may delete with it (W35, A10). The view draws it as any
 /// Goal: only `description` makes a Claim a description.
 pub const ACP_GOAL: &str = "goal";
+/// The same tag's value on a goal made as an ACP's confidence argument in a
+/// module of its own (W34's "goal in a separate module"; #1827). The view
+/// draws it as any Goal.
+pub const ACP_ARGUMENT: &str = "argument";
 /// R18: the tag of an element at the lower end of a line with a ball, and
 /// its two values.
 pub const MULTIPLICITY_KEY: &str = "assuranceForge.gsn.multiplicity";
@@ -1498,22 +1502,6 @@ fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence
 /// tag is kept as any tagged value is, and not read. `whole` is the view of
 /// the whole case.
 pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
-    let found = confidence_packages(document, whole, |node| node.module.as_deref());
-    document
-        .elements()
-        .map(|element| element.id().as_str())
-        .filter(|id| found.contains(*id))
-        .map(str::to_owned)
-        .collect()
-}
-
-/// [`confidence_modules`], unordered, with each node in the argument package
-/// `package` says: where a move would put it, for one asked of a move.
-pub(crate) fn confidence_packages<'v>(
-    document: &Document,
-    whole: &'v View,
-    package: impl Fn(&'v Node) -> Option<&'v str>,
-) -> HashSet<&'v str> {
     let reached: HashSet<&str> = whole
         .edges
         .iter()
@@ -1528,7 +1516,7 @@ pub(crate) fn confidence_packages<'v>(
         .collect();
     let named: HashSet<&str> = whole.acps.iter().map(|acp| acp.claim.as_str()).collect();
     // Each package with a top goal: whether all of them are named.
-    let mut all_named: HashMap<&str, bool> = HashMap::new();
+    let mut all_named: HashMap<String, bool> = HashMap::new();
     for node in &whole.nodes {
         if node.kind != NodeKind::Goal
             || reached.contains(node.id.as_str())
@@ -1539,48 +1527,52 @@ pub(crate) fn confidence_packages<'v>(
         let Some(package) = document
             .get(node.id.as_str())
             .filter(|claim| claim.kind() == SacmKind::Claim && !claim.is_citation())
-            .and_then(|_| package(node))
+            .and_then(package_of)
+            .filter(|package| package.kind() == SacmKind::ArgumentPackage)
         else {
             continue;
         };
-        let entry = all_named.entry(package).or_insert(true);
+        let entry = all_named
+            .entry(package.id().as_str().to_owned())
+            .or_insert(true);
         *entry = *entry && named.contains(node.id.as_str());
     }
-    all_named
-        .into_iter()
-        .filter_map(|(package, all)| all.then_some(package))
-        .filter(|package| {
-            document
-                .get(package)
-                .is_some_and(|package| package.kind() == SacmKind::ArgumentPackage)
+    document
+        .elements()
+        .filter(|element| {
+            element.kind() == SacmKind::ArgumentPackage
+                && all_named.get(element.id().as_str()) == Some(&true)
         })
+        .map(|element| element.id().as_str().to_owned())
         .collect()
 }
 
-/// What of the top goals in a module is an ACP's own, and so none of the
-/// goals a module reference stands for (V16; decided by the maintainer on
-/// 27 December 2026, #1827): a goal W34 made for its ACP in the line's
-/// package, by the tag it gives it, and, for a module around it, the top
-/// goal of a confidence module ([`confidence_modules`]). A reference to the
-/// confidence module itself stands for its goal.
+/// The top goals that are an ACP's own, and so none of the goals a module
+/// reference stands for (V16; decided by the maintainer on 27 December 2026,
+/// #1827): a goal W34 made for its ACP, by the tag it gives it, for as long
+/// as an ACP names it. A goal linked to an ACP is the module's as before
+/// (W36), and so is one made in a module of its own before W34 marked those.
 pub(crate) struct AcpsOwn<'v> {
-    packages: HashSet<&'v str>,
+    named: HashSet<&'v str>,
 }
 
 impl<'v> AcpsOwn<'v> {
-    /// With each node in the argument package `package` says.
-    pub(crate) fn of(
-        document: &Document,
-        whole: &'v View,
-        package: impl Fn(&'v Node) -> Option<&'v str>,
-    ) -> Self {
+    /// As `whole` draws the ACPs, but with the goals `released` named by
+    /// none: as they would be read once those ACPs, or their marks, go.
+    pub(crate) fn of(whole: &'v View, released: &HashSet<&str>) -> Self {
         AcpsOwn {
-            packages: confidence_packages(document, whole, package),
+            named: whole
+                .acps
+                .iter()
+                .map(|acp| acp.claim.as_str())
+                .filter(|claim| !released.contains(claim))
+                .collect(),
         }
     }
 
     /// Whether the top goal `goal`, held in `package`, is not one of
-    /// `module`'s.
+    /// `module`'s. A reference to the confidence argument's own module
+    /// stands for its goal.
     pub(crate) fn excludes(
         &self,
         document: &Document,
@@ -1588,10 +1580,15 @@ impl<'v> AcpsOwn<'v> {
         package: Option<&str>,
         module: &str,
     ) -> bool {
-        package.is_some_and(|package| package != module && self.packages.contains(package))
-            || document
+        self.named.contains(goal.id.as_str())
+            && match document
                 .get(goal.id.as_str())
-                .is_some_and(|goal| tagged_value(goal, ACP_KEY) == Some(ACP_GOAL))
+                .and_then(|goal| tagged_value(goal, ACP_KEY))
+            {
+                Some(ACP_GOAL) => true,
+                Some(ACP_ARGUMENT) => package != Some(module),
+                _ => false,
+            }
     }
 }
 

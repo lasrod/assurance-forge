@@ -24,6 +24,7 @@ use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::named::unnamed;
+use super::remove_acp::released;
 use super::{AddError, Line, Refusal, deletable, joins_another_file, package_of, placeholder};
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -40,6 +41,9 @@ pub struct LineRemoval {
     /// The ball of multiplicity or optionality on the line, which goes with
     /// it, with its label (W55).
     pub ball: Option<BallGone>,
+    /// The module references that would stand for a goal more: one made for
+    /// an ACP that goes with the line, which stays (V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// What a line's removal made.
@@ -69,6 +73,7 @@ pub fn line_removal(
     match apply(&mut trial, &plan) {
         Ok(_) => Ok(LineRemoval {
             ball: ball_going(document, view, line.to),
+            references: released(document, view, &plan.acps),
             acps: plan.acps,
             descriptions: plan
                 .descriptions
