@@ -424,6 +424,120 @@ fn a_librarys_file_behind_a_link_to_another_computer_is_not_read() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// A pattern library's folder that is such a link by now, or that is behind
+/// one, is not listed, and no file of it is read or opened; once it is a folder
+/// again, it is as before.
+#[cfg(windows)]
+#[test]
+fn a_library_folder_behind_a_link_to_another_computer_is_not_looked_in() {
+    let (directory, file) = scratch("beside-away-folders");
+    let folder = directory.join("way-to-it").join("patterns-kept");
+    assert!(std::fs::create_dir_all(&folder).is_ok(), "setup");
+    let pattern = folder.join("pattern.sacm");
+    assert!(std::fs::copy(&file, &pattern).is_ok(), "setup");
+    let mut desktop = opened_away(&file, "nothing-is-this");
+    let id = desktop.pattern_folders().add(&folder);
+    let pattern = Path::new(&id).join("pattern.sacm").display().to_string();
+    let look = desktop.look;
+    let list = || crate::library::read_folder(&id, look);
+    let text = || crate::library::text(std::slice::from_ref(&id), &pattern, look);
+    let listed = list();
+    assert!(listed.found, "setup");
+    assert_eq!(listed.files.len(), 1, "setup");
+    assert_eq!(listed.files[0].id, pattern);
+    assert!(text().is_some(), "setup");
+    for link in ["patterns-kept", "way-to-it"] {
+        away::link(link);
+        let listed = list();
+        assert!(away::asked() > 0, "{link}: the list");
+        assert!(!listed.found, "{link}");
+        assert!(listed.files.is_empty(), "{link}");
+        assert_eq!(text(), None, "{link}");
+        assert!(away::asked() > 0, "{link}: the text");
+        let opened = desktop.open_library_file_watched(&pattern, &mut af_api::Unwatched);
+        assert!(matches!(opened, Ok(None)), "{link}: {opened:?}");
+        assert!(away::asked() > 0, "{link}: opening it");
+    }
+    away::link("nothing-is-this");
+    assert_eq!(list(), listed);
+    let opened = desktop.open_library_file_watched(&pattern, &mut af_api::Unwatched);
+    assert!(matches!(opened, Ok(Some(_))), "{opened:?}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A library folder on a share, or on a mapped drive, is found there; a file on
+/// another share is not asked of.
+#[cfg(windows)]
+#[test]
+fn a_library_folder_on_a_share_is_found_there() {
+    use crate::named::from_the_root;
+    use af_files::paths::Disk;
+    /// A share with no link on it, which the drive `Z:` is mapped to.
+    struct Share;
+    fn asked(path: &Path) -> String {
+        let text = path.display().to_string();
+        let known = [r"\\?\UNC\files\cases\", r"\\?\Z:\"];
+        assert!(known.iter().any(|on| text.starts_with(on)), "{text}");
+        text
+    }
+    impl Disk for Share {
+        fn is_link(&self, path: &Path) -> std::io::Result<bool> {
+            asked(path);
+            Ok(false)
+        }
+        fn read_link(&self, _: &Path) -> std::io::Result<PathBuf> {
+            Err(std::io::ErrorKind::InvalidInput.into())
+        }
+        fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+            Ok(asked(path).replace(r"Z:", r"UNC\files\cases").into())
+        }
+    }
+    let on = Path::new(r"\\?\UNC\files\cases\patterns");
+    for id in [r"\\files\cases\patterns", r"Z:\patterns"] {
+        let found = |path: &Path| from_the_root(path, id, &Share);
+        assert_eq!(found(Path::new(id)).as_deref(), Some(on), "{id}");
+        let file = found(&Path::new(id).join("a.sacm"));
+        assert_eq!(file, Some(on.join("a.sacm")), "{id}");
+        assert_eq!(found(Path::new(r"\\host\share\a.sacm")), None, "{id}");
+    }
+}
+
+/// A library folder added through a link on this computer, and one a link on
+/// this computer is put on the way to later, are listed and read.
+#[test]
+fn a_library_folder_through_a_link_on_this_computer_works_as_before() {
+    let (directory, file) = scratch("beside-here-folders");
+    let there = directory.join("there");
+    assert!(std::fs::create_dir_all(there.join("inner")).is_ok());
+    for name in ["pattern.sacm", "inner/pattern.sacm"] {
+        assert!(std::fs::copy(&file, there.join(name)).is_ok(), "setup");
+    }
+    let mut desktop = opened(&file);
+    let moved = desktop.pattern_folders().add(&there.join("inner"));
+    let link = directory.join("link");
+    if !link_folder(&there, &link) {
+        return;
+    }
+    let added = desktop.pattern_folders().add(&link);
+    let elsewhere = directory.join("elsewhere");
+    let look = desktop.look;
+    let reads = |id: &String| {
+        let listed = crate::library::read_folder(id, look);
+        listed.found
+            && listed.files.len() == 1
+            && crate::library::text(std::slice::from_ref(id), &listed.files[0].id, look).is_some()
+    };
+    assert!(reads(&added), "added through a link");
+    assert!(std::fs::rename(&there, &elsewhere).is_ok(), "setup");
+    assert!(link_folder(&elsewhere, &there), "setup");
+    assert!(reads(&moved), "a link on the way since");
+    assert!(reads(&added), "a link in its place since");
+    for link in [&link, &there] {
+        let _ = std::fs::remove_dir(link).or_else(|_| std::fs::remove_file(link));
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// The report beside the case, with one finding.
 fn with_report(file: &Path) -> PathBuf {
     let mut desktop = opened(file);
@@ -488,6 +602,55 @@ fn a_report_behind_a_link_to_another_computer_is_not_used() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// Every other name a save dialog is started with that the user did not choose
+/// is a free one too, where the first is such a link.
+#[cfg(windows)]
+#[test]
+fn a_name_offered_for_what_is_made_of_a_case_is_no_link_to_another_computer() {
+    let (directory, file) = scratch("beside-away-offers");
+    let desktop = opened_away(&file, "nothing-is-this");
+    let starts = || {
+        [
+            desktop.findings_beside("md"),
+            desktop.findings_beside("csv"),
+            desktop.claims_evidence_beside(),
+            desktop.review_markdown_start(),
+            desktop.import_start(),
+            desktop.export_start("diagram.svg"),
+        ]
+        .map(|start| start.map(|start| start.display().to_string()))
+    };
+    for (at, (link, free)) in [
+        ("case.findings.md", "case.findings-2.md"),
+        ("case.findings.csv", "case.findings-2.csv"),
+        (
+            "case.claims-and-evidence.csv",
+            "case.claims-and-evidence-2.csv",
+        ),
+        ("case.review.md", "case.review-2.md"),
+        ("case.sacm.sacm", "case.sacm-2.sacm"),
+        ("diagram.svg", "diagram-2.svg"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        away::link("nothing-is-this");
+        let before = starts();
+        assert!(
+            before[at].as_ref().is_some_and(|name| name.ends_with(link)),
+            "{before:?}"
+        );
+        away::link(link);
+        let after = starts();
+        assert!(away::asked() > 0, "{link}");
+        assert!(
+            after[at].as_ref().is_some_and(|name| name.ends_with(free)),
+            "{after:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// Where the case's folder is behind such a link too, no name is offered.
 #[cfg(windows)]
 #[test]
@@ -513,6 +676,7 @@ fn no_name_is_offered_for_a_report_in_a_folder_that_is_not_followed() {
     );
     desktop.look = &AllAway;
     assert_eq!(desktop.report_start(), None);
+    assert_eq!(desktop.findings_beside("md"), None);
     desktop.close();
     let _ = std::fs::remove_dir_all(&directory);
 }

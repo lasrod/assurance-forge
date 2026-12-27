@@ -322,7 +322,7 @@ pub(crate) async fn save_review_markdown(
     revision: u32,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
-    let start = lock(&state)?.beside("md");
+    let start = lock(&state)?.review_markdown_start();
     let Some(path) = choose_path(&app, &window, start, "review.md", ("Markdown", &["md"])) else {
         return Ok(SaveResult::Cancelled);
     };
@@ -372,7 +372,7 @@ fn export_with(
 ) -> Result<SaveResult, String> {
     // Drawn while the core is held; its faces embedded after, so the page's
     // calls and the agent's are not kept waiting while they are compressed.
-    let (drawn, revision, fonts, beside) = {
+    let (drawn, revision, fonts) = {
         let mut desktop = lock(state)?;
         let drawn = draw(&mut desktop.core);
         let fonts = FaceName::ALL.map(|face| {
@@ -382,11 +382,7 @@ fn export_with(
                 .map(<[u8]>::to_vec)
                 .unwrap_or_default()
         });
-        let folder = desktop
-            .file
-            .as_ref()
-            .and_then(|file| file.path.parent().map(Path::to_owned));
-        (drawn, desktop.core.revision(), fonts, folder)
+        (drawn, desktop.core.revision(), fonts)
     };
     let export = match drawn {
         Ok(export) => export,
@@ -404,7 +400,7 @@ fn export_with(
     } else {
         ("SVG", &["svg"])
     };
-    let start = beside.map(|folder| folder.join(name));
+    let start = lock(state)?.export_start(name);
     let Some(path) = choose_path(app, window, start, name, filter) else {
         return Ok(SaveResult::Cancelled);
     };

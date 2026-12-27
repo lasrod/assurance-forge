@@ -195,7 +195,14 @@ impl Desktop {
     pub fn import_start(&self) -> Option<PathBuf> {
         let file = self.file.as_ref()?;
         let name = af_api::gsn_metamodel::import_name(&file_name(&file.path));
-        Some(file.path.with_file_name(name))
+        self.to_offer(file.path.with_file_name(name))
+    }
+
+    /// What the dialog for a file named `name` that is made of the open case
+    /// starts at, a diagram or a page: beside the case, as
+    /// [`Desktop::to_offer`] gives it; `None` for a case with no path.
+    pub(crate) fn export_start(&self, name: &str) -> Option<PathBuf> {
+        self.to_offer(self.file.as_ref()?.path.with_file_name(name))
     }
 
     /// Writes `made`, the case the import of the file open read-only gave
@@ -332,43 +339,47 @@ impl Desktop {
     /// the one beside the case.
     pub fn report_start(&self) -> Option<PathBuf> {
         let own = self.review_path().map(Path::to_owned);
-        self.report_to_offer(own.or_else(|| self.beside("json"))?)
+        self.to_offer(own.or_else(|| self.beside("json"))?)
     }
 
-    /// `report`, or, where that is behind a link to another computer and so
-    /// refused (AF-REPORT-020), the first name like it that nothing has in its
-    /// folder; `None` where that folder is behind one too.
-    fn report_to_offer(&self, report: PathBuf) -> Option<PathBuf> {
-        if !matches!(self.report_at(&report, false), Beside::Elsewhere) {
-            return Some(report);
+    /// What the dialog for the review's Markdown starts at (RR10), as
+    /// [`Desktop::to_offer`] gives it.
+    pub fn review_markdown_start(&self) -> Option<PathBuf> {
+        self.to_offer(self.beside("md")?)
+    }
+
+    /// `file`, a name beside the case that the user did not choose, for a
+    /// dialog to start at; or, where that is behind a link to another computer,
+    /// the first name like it that nothing has in its folder. `None` where that
+    /// folder is behind one too.
+    fn to_offer(&self, file: PathBuf) -> Option<PathBuf> {
+        if !matches!(self.report_at(&file, false), Beside::Elsewhere) {
+            return Some(file);
         }
-        let name = file_name(&report);
-        let stem = name.strip_suffix(".json").unwrap_or(&name);
+        let name = file_name(&file);
+        let (stem, extension) = name.rsplit_once('.')?;
         (2..100)
-            .map(|count| report.with_file_name(format!("{stem}-{count}.json")))
+            .map(|count| file.with_file_name(format!("{stem}-{count}.{extension}")))
             .find(|free| {
                 matches!(self.report_at(free, false), Beside::At(at)
                     if at.file_name() == free.file_name() && !at.exists())
             })
     }
 
-    /// The findings exported from the open case beside it,
-    /// `<case>.findings.<extension>` (CR9 of the challenge round); `None`
-    /// for a case with no path.
-    /// The Claims and evidence CSV beside the open case (#1330), named as
-    /// [`claims_evidence_name`] names it.
+    /// What the dialog for the Claims and evidence CSV starts at: beside the
+    /// open case (#1330), named as [`claims_evidence_name`] names it, as
+    /// [`Desktop::to_offer`] gives it.
     pub fn claims_evidence_beside(&self) -> Option<PathBuf> {
-        self.file.as_ref().map(|file| {
-            file.path
-                .with_file_name(claims_evidence_name(&file_name(&file.path)))
-        })
+        let case = &self.file.as_ref()?.path;
+        self.to_offer(case.with_file_name(claims_evidence_name(&file_name(case))))
     }
 
+    /// What the dialog for the findings exported starts at: beside the open
+    /// case, `<case>.findings.<extension>` (CR9 of the challenge round), as
+    /// [`Desktop::to_offer`] gives it; `None` for a case with no path.
     pub fn findings_beside(&self, extension: &str) -> Option<PathBuf> {
-        self.file.as_ref().map(|file| {
-            file.path
-                .with_file_name(findings_name(&file_name(&file.path), extension))
-        })
+        let case = &self.file.as_ref()?.path;
+        self.to_offer(case.with_file_name(findings_name(&file_name(case), extension)))
     }
 
     /// Saves the review as a report to `path`, whole or not at all (RR7),
@@ -729,7 +740,7 @@ impl Desktop {
         Some(if ours || !self.is_taken(&beside) {
             ReviewTarget::Write(beside)
         } else {
-            ReviewTarget::Ask(self.report_to_offer(beside))
+            ReviewTarget::Ask(self.to_offer(beside))
         })
     }
 

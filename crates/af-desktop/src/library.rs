@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::named::{self, Beside, Look};
-use crate::recent::{known_path, without_verbatim_prefix};
+use crate::named::{Look, from_the_root};
+use crate::recent::known_path;
 
 /// A file larger than this is not read: a pattern is small, and a large case
 /// beside it is not read only to be found not to be one.
@@ -114,19 +114,17 @@ impl PatternFolders {
 
 /// Where `file`, a file with a case's extension directly in one of `folders`,
 /// is; `None` for any other. The page names it, and anyone may have put a link
-/// in the folder, so it is found from each folder, which the user chose, as
-/// what is kept beside a case is ([`named::beside`]): nothing is asked of
-/// another computer that the folder is not on.
+/// in the folder, or in its place, since the user added it, so both are found
+/// from the root ([`from_the_root`]): nothing is asked of another computer
+/// that the folder was not on.
 fn held(folders: &[String], file: &Path, look: Look) -> Option<PathBuf> {
     if !listed_extension(file) {
         return None;
     }
-    folders.iter().map(Path::new).find_map(|folder| {
-        let Beside::At(at) = named::beside(file, folder, look) else {
-            return None;
-        };
-        let plain = without_verbatim_prefix(at.clone());
-        (plain.parent() == Some(&*known_path(folder))).then_some(at)
+    folders.iter().find_map(|folder| {
+        let at = from_the_root(file, folder, look)?;
+        let on = from_the_root(Path::new(folder), folder, look)?;
+        (at.parent() == Some(&*on)).then_some(at)
     })
 }
 
@@ -164,9 +162,12 @@ fn listed_extension(file: &Path) -> bool {
 
 /// The folder `id` as the panel lists it: each file directly in it with a
 /// case's extension, by name, not larger than [`MAX_BYTES`], with its stamp.
-/// No file's content is read.
-pub fn read_folder(id: &str) -> LibraryFolder {
-    let Ok(entries) = std::fs::read_dir(id) else {
+/// No file's content is read. The folder is found again each time, as [`held`]
+/// finds it, and listed where it was found: one that leads to another computer
+/// by now is not there.
+pub(crate) fn read_folder(id: &str, look: Look) -> LibraryFolder {
+    let on = from_the_root(Path::new(id), id, look);
+    let Some(entries) = on.and_then(|on| look.read_dir(&on).ok()) else {
         return LibraryFolder {
             id: id.to_owned(),
             location: id.to_owned(),
@@ -182,11 +183,10 @@ pub fn read_folder(id: &str) -> LibraryFolder {
         .filter_map(|path| {
             // Of the file itself: a link put there since is no file to list.
             let meta = std::fs::symlink_metadata(&path).ok()?;
+            let name = path.file_name()?;
             (meta.is_file() && meta.len() <= MAX_BYTES).then(|| LibraryFile {
-                id: path.display().to_string(),
-                name: path
-                    .file_name()
-                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
+                id: Path::new(id).join(name).display().to_string(),
+                name: name.to_string_lossy().into_owned(),
                 stamp: stamp(&meta),
             })
         })
@@ -269,7 +269,7 @@ mod tests {
         assert!(std::fs::write(folder.join("large.sacm"), large).is_ok());
 
         let id = folder.display().to_string();
-        let read = read_folder(&id);
+        let read = read_folder(&id, &System);
         assert!(read.found);
         let names: Vec<&str> = read.files.iter().map(|file| file.name.as_str()).collect();
         assert_eq!(names, ["A.xmi", "b.sacm", "binary.sacm", "c.XML"]);
@@ -285,7 +285,7 @@ mod tests {
 
         // Its stamp changes with its content.
         assert!(std::fs::write(folder.join("b.sacm"), "bb").is_ok());
-        let again = read_folder(&id);
+        let again = read_folder(&id, &System);
         assert!(
             again.files[1].stamp.starts_with("2-"),
             "{}",
@@ -300,7 +300,7 @@ mod tests {
                 file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000))
             });
         assert!(written.is_ok());
-        let later = read_folder(&id);
+        let later = read_folder(&id, &System);
         assert!(later.files[1].stamp.starts_with("2-"));
         assert_ne!(later.files[1].stamp, again.files[1].stamp);
         clean(&folder);
@@ -350,7 +350,7 @@ mod tests {
         let mut folders = PatternFolders::load(store);
         let id = folders.add(&folder);
         clean(&folder);
-        let read = read_folder(&id);
+        let read = read_folder(&id, &System);
         assert!(!read.found);
         assert!(read.files.is_empty());
         assert_eq!(folders.folders(), [id]);

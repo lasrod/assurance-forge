@@ -5,7 +5,7 @@ mod beside;
 mod copies;
 mod limits;
 mod live;
-mod named;
+pub(crate) mod named;
 mod opened_files;
 #[cfg(windows)]
 mod refused_for_a_moment;

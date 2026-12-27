@@ -6,13 +6,13 @@
 use crate::Desktop;
 use crate::tests::tried::tried;
 use crate::tests::{opened, testdata};
-use af_api::contract::{LinkResult, SaveResult};
+use af_api::contract::{ImportOpened, ImportResult, LinkResult, SaveResult};
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use {
     crate::Args,
     crate::named::Look,
-    af_api::contract::{EditResult, ElementKind, ImportOpened, ImportResult, LinkedState},
+    af_api::contract::{EditResult, ElementKind, LinkedState},
 };
 
 const CITED: &str = "modules/linked-steering.sacm.xmi";
@@ -115,6 +115,66 @@ fn a_file_through_a_link_on_this_computer_is_read_named_and_kept() {
     let read = desktop.read_linked_file("linked-steering.sacm.xmi");
     assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
     saved(&save_as(&mut desktop, &moved));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A file cited with `\`, which is read from the folder its name says on every
+/// system, is written over by no save, export, report or import.
+#[test]
+fn a_file_cited_with_a_backslash_is_not_written_over() {
+    let root = std::env::temp_dir().join(format!("af-named-slash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(std::fs::create_dir_all(root.join("sub")).is_ok(), "setup");
+    let theirs = std::fs::read(testdata("sacm/linked-steering.sacm.xmi")).unwrap_or_default();
+    let cited = root.join("sub").join("linked-steering.sacm.xmi");
+    assert!(std::fs::write(&cited, &theirs).is_ok(), "setup");
+    let document = r"sub\linked-steering.sacm.xmi";
+    let text = std::fs::read_to_string(testdata("sacm/linked-case.sacm.xmi")).unwrap_or_default();
+    let text = text
+        .replace("\"linked-steering.sacm.xmi", &format!("\"{document}"))
+        .replace("linked-absent.sacm.xmi#AG1", &format!("{document}#SG1"));
+    let case = root.join("case.sacm");
+    assert!(std::fs::write(&case, text).is_ok(), "setup");
+
+    let mut desktop = opened(&case);
+    let read = desktop.read_linked_file(document);
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    let over = save_as(&mut desktop, &cited);
+    let kept = || std::fs::read(&cited).unwrap_or_default() == theirs;
+    assert!(kept(), "Save As…");
+    assert_eq!(over, refused("AF-SAVE-010", Some(document)));
+    let revision = desktop.core.revision();
+    let over = desktop.export_to(&cited, revision, b"x");
+    assert_eq!(over, refused("AF-REPORT-018", None));
+    let shown = desktop.core.review_revision().unwrap_or_default();
+    let over = desktop.save_review_to(&cited, revision, shown, 1.0, true);
+    assert_eq!(over, refused("AF-REPORT-018", None));
+    assert!(kept(), "an export or the report");
+
+    // An import is written beside its own file alone, so what it cites is there.
+    let cited = root.join("theirs.sacm");
+    assert!(std::fs::write(&cited, &theirs).is_ok(), "setup");
+    let document = r".\theirs.sacm";
+    let text = std::fs::read_to_string(testdata("sacm/gsn-metamodel-import.xmi"))
+        .unwrap_or_default()
+        .replace(
+            r#"source="G1" target="A1">"#,
+            &format!(r#"source="G1"><target href="{document}#G9"/>"#),
+        );
+    let file = root.join("argument.xmi");
+    assert!(std::fs::write(&file, text).is_ok(), "setup");
+    let mut desktop = opened(&file);
+    let ImportResult::Written { xmi } = desktop.core.import_gsn_metamodel() else {
+        panic!("setup");
+    };
+    assert!(xmi.contains(document), "setup");
+    let over = desktop.import_to(&cited, &xmi, &mut af_api::Unwatched);
+    assert!(
+        matches!(&over, Ok(ImportOpened::Refused { refusals }) if refusals[0].code == "AF-SAVE-010"),
+        "{over:?}"
+    );
+    let kept = std::fs::read(&cited).unwrap_or_default() == theirs;
+    assert!(kept, "an import");
     let _ = std::fs::remove_dir_all(&root);
 }
 
