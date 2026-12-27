@@ -62,13 +62,13 @@ describe('a solid ball’s label on its line (#1579)', () => {
     show(line('many', {}));
     expect(field()?.value).toBe('');
     type('0..x');
-    expect(onText).toHaveBeenCalledWith('g2', 'multiplicityLabel', '0..x', 'goal', undefined, 'en');
+    expect(onText).toHaveBeenCalledWith('g2', 'multiplicityLabel', '0..x', 'goal', undefined, 'en', expect.any(Function));
   });
 
   it('names the element it marks uninstantiated, for the status to say (PT6)', () => {
     show(line('many', { uninstantiated: false }));
     type('n');
-    expect(onText).toHaveBeenCalledWith('g2', 'multiplicityLabel', 'n', 'goal', 'G2', 'en');
+    expect(onText).toHaveBeenCalledWith('g2', 'multiplicityLabel', 'n', 'goal', 'G2', 'en', expect.any(Function));
   });
 
   it('is not typed while another selection’s details are read (#737)', () => {

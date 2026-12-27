@@ -983,7 +983,7 @@ export function EvidenceSection({
               of={revision}
               holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'version')(text)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'version')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('versionHint')}`}
               mono
               data-testid="element-version"
@@ -994,7 +994,7 @@ export function EvidenceSection({
               of={revision}
               holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'date')(text)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'date')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('dateHint')}`}
               placeholder={t('datePlaceholder')}
               mono
@@ -1006,7 +1006,7 @@ export function EvidenceSection({
               of={revision}
               holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'owner')(text)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'owner')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('ownerHint')}`}
               data-testid="element-owner"
             />
@@ -1017,7 +1017,7 @@ export function EvidenceSection({
               of={revision}
               holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'status')(text)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'status')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('statusHint')}`}
               action={
                 waiting ? undefined : (
@@ -1712,8 +1712,8 @@ function ElementSection({
   // Every text is written in the language its field is in (LG2, LG7): an
   // identifier is in none, and goes as English, which the core accepts.
   const heldElsewhereOnly = (texts: LangText | null | undefined) => onlyElsewhere(texts, languages);
-  const set = (field: TextField) => (text: string, language: string = languages.english) =>
-    onText(details.id, field, text, details.kind, undefined, language);
+  const set = (field: TextField) => (text: string, language: string = languages.english, onMade?: (revision: number) => void) =>
+    onText(details.id, field, text, details.kind, undefined, language, onMade);
   // The ID and the name say a refusal at their field, which keeps what was
   // typed until it is changed or Escape puts the text back (#1300), when the
   // field says, as the refusal comes, that it will (`takes`); otherwise the
@@ -1728,8 +1728,8 @@ function ElementSection({
     });
     return outcome === 'refused' && code !== null ? { outcome, reason: refusalText(code, details.kind, t), said: taken } : outcome;
   };
-  const setIdentifier = (text: string, takes: () => boolean) =>
-    refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, undefined, onRefused), takes);
+  const setIdentifier = (text: string, takes: () => boolean, onMade: (revision: number) => void) =>
+    refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, onMade, onRefused), takes);
   const setName = (text: string, language: string, onMade: (revision: number) => void, takes?: () => boolean) =>
     takes
       ? refusedAt((onRefused) => onText(details.id, 'name', text, details.kind, undefined, language, onMade, onRefused), takes)
@@ -2462,8 +2462,8 @@ function MultiplicityLabel({
 }) {
   // The status says that a label marks its element uninstantiated (PT6); a
   // choice's mark is its ball's and not drawn (W91), so it is not said.
-  const set = (text: string, language: string) =>
-    onText(details.id, 'multiplicityLabel', text, details.kind, !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language);
+  const set = (text: string, language: string, onMade?: (revision: number) => void) =>
+    onText(details.id, 'multiplicityLabel', text, details.kind, !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language, onMade);
   const remove = (
     <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
       {t('removeLabel')}
@@ -2690,7 +2690,7 @@ function RelationshipSection({
               t={t}
               of={selected.revision}
               waiting={behind}
-              onCommit={(text, language) => onText(details.id, 'statement', text, null, undefined, language)}
+              onCommit={(text, language, onMade) => onText(details.id, 'statement', text, null, undefined, language, onMade)}
               hint={t('statementHint', { apply: applyShortcut() })}
               multiline
               readOnly={details.descriptionRefusal !== null}

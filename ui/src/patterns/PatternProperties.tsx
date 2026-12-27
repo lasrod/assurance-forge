@@ -125,7 +125,7 @@ export function PatternProperties({
           label={label}
           value={pattern[topic] ?? ''}
           of={revision}
-          onCommit={(text) => onText(topic, text, langs.english)}
+          onCommit={(text, _takes, onMade) => onText(topic, text, langs.english, onMade)}
           hint={hint}
           help={help}
           mono={topic === 'identifier'}
@@ -142,7 +142,7 @@ export function PatternProperties({
         languages={langs}
         t={t}
         of={revision}
-        onCommit={(text, language) => onText(topic, text, language)}
+        onCommit={(text, language, onMade) => onText(topic, text, language, onMade)}
         hint={hint}
         help={help}
         multiline={multiline}
