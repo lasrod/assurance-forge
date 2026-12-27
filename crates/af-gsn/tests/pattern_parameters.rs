@@ -779,3 +779,29 @@ fn w79_refuses_what_is_not_one_token_and_a_token_written_already() {
         }]
     );
 }
+
+/// #1770: a token only a line's description uses is a text's: undeclared, it
+/// is said so, by the line's relationship; declared, it is used.
+#[test]
+fn issue_1770_a_token_in_a_lines_description_is_a_use() {
+    let mut document = sample("pattern-use.sacm.xmi");
+    let before = found(&document);
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateDescription::new("I1", sacm::model::LangString::new("By {basis}.")),
+    )
+    .expect("set");
+    let undeclared = of(&document, PatternRule::UndeclaredToken);
+    assert_eq!(undeclared.len(), 1);
+    assert_eq!(undeclared[0].elements, ["I1"]);
+    assert_eq!(
+        undeclared[0].argument,
+        Some(("token", "{basis}".to_owned()))
+    );
+    declare(
+        &mut document,
+        "{basis}",
+        "How the list is known to be whole.",
+    );
+    assert_eq!(found(&document), before);
+}

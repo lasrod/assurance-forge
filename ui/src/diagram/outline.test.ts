@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
 import { bareIdentifier, outlineLabel, saidBeside } from '../shared/nodeNames';
-import { ancestors, DEEPEST, lineName, nest, nodeOf, opensOnModules, outlineTree, packageTree, rowName, type ProblemCount } from './outline';
+import { ancestors, DEEPEST, lineByNodes, lineName, nest, nodeOf, opensOnModules, outlineTree, packageTree, rowName, type ProblemCount } from './outline';
 
 /** A node's parts drawn into the document by React, each in an element of its own. */
 const parsed = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
@@ -485,5 +485,21 @@ describe('lineName (#1291)', () => {
     expect(lineName(edge({ to: 'x9' }), end, challenged, false)).toBe('Supported by line, Goal G1 to x9');
     const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
     expect(lineName(edge(), end, challenged, true, ja)).toBe('サポート関係の線、ゴール G1 から 戦略 S1 へ、反駁済み');
+  });
+});
+
+describe('lineByNodes (#1770)', () => {
+  const node = (id: string) => (id.startsWith('r') ? undefined : id.toUpperCase());
+  const edge = (relationship: string, from: string, to: string, toRelationship = false) => ({ relationship, from, to, toRelationship });
+
+  it('names a line by the nodes it joins, and one it points at in brackets, as the core does', () => {
+    const edges = [edge('r1', 'g1', 's1'), edge('r1', 's1', 'g2'), edge('r2', 'g5', 'r1', true)];
+    expect(lineByNodes(edges, 'r1', node, ', ')).toBe('G1 – S1, G2');
+    expect(lineByNodes(edges, 'r2', node, ', ')).toBe('G5 – (G1 – S1, G2)');
+    expect(lineByNodes(edges, 'r9', node, ', ')).toBeUndefined();
+  });
+
+  it('ends where two lines point at each other', () => {
+    expect(lineByNodes([edge('r1', 'g1', 'r2', true), edge('r2', 'g2', 'r1', true)], 'r1', node, ', ')).toBe('G1 – (G2 – )');
   });
 });

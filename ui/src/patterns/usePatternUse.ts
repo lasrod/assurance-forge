@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PatternUseAsk } from '../core/Core';
 import { addItems, reasonPhrase } from '../diagram/addMenu';
-import { PATTERN_UNREADABLE } from './patternUse';
+import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patternUse';
 import type { MessageKey } from '../i18n/messages';
 import type { UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD } from './instantiate';
@@ -81,13 +81,12 @@ export function usePatternUse({
     if (!core || !diagram || asked !== patternAsked.current) return;
     const goal = patternGoalAsked(asked);
     const revision = diagram.revision;
-    let result;
+    let result: UsePatternAsk['result'];
     try {
       result = await core.patternForm(text);
     } catch {
-      // Not silent: refused as a file that cannot be read is (#1799).
-      patternUnreadable(file, asked);
-      return;
+      // Not silent: the dialog says the pattern in the file was not read.
+      result = { kind: 'refused', code: PATTERN_UNREAD };
     }
     if (asked !== patternAsked.current) return;
     setUseAsk({
@@ -141,7 +140,7 @@ export function usePatternUse({
     setUseAsk({
       file: '',
       text: '',
-      result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code },
+      result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code, line: read.line },
       revision,
       goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage },
       instantiate: true,

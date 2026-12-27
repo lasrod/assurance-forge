@@ -714,12 +714,64 @@ pub(crate) fn packet(
     }
 }
 
+/// What the line of `relationship` in `view` is named in a problem: the
+/// identifiers of the nodes it joins, its upper one first, as "G1 – G2, G3".
+/// A challenge that points at a line (E5) names that line so, in brackets:
+/// "G5 – (G1 – G2)". `None` for what is no line there.
+fn line_identifier(view: &af_gsn::view::View, relationship: &str) -> Option<String> {
+    line_named(view, relationship, &mut Vec::new())
+}
+
+/// [`line_identifier`], `within` the lines being named: a file may have one
+/// point at another that points back.
+fn line_named<'v>(
+    view: &'v af_gsn::view::View,
+    relationship: &'v str,
+    within: &mut Vec<&'v str>,
+) -> Option<String> {
+    if within.contains(&relationship) {
+        return None;
+    }
+    within.push(relationship);
+    let shown = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(af_gsn::view::Node::shown_identifier)
+    };
+    let mut lines = view
+        .edges
+        .iter()
+        .filter(|edge| edge.relationship == relationship)
+        .peekable();
+    let upper = shown(&lines.peek()?.from)?;
+    let lower: Vec<String> = lines
+        .filter_map(|edge| {
+            if edge.to_relationship {
+                line_named(view, &edge.to, within).map(|line| format!("({line})"))
+            } else {
+                shown(&edge.to)
+            }
+        })
+        .collect();
+    within.pop();
+    Some(format!("{upper} – {}", lower.join(", ")))
+}
+
+/// The line a use of `pattern` is refused for (AF-EDIT-145), as a problem
+/// names it; `None` when it is not refused for one.
+pub(crate) fn unbuilt_line(pattern: &sacm::model::Document, language: &str) -> Option<String> {
+    let line = af_gsn::commands::unbuilt_line(pattern, language)?;
+    line_identifier(&af_gsn::view::view(pattern, language), &line)
+}
+
 /// A problem of `af-problems`, with each element's identifier and kind when
-/// `view` draws it as a node.
+/// `view` draws it as a node, and a line's by the nodes it joins.
 pub(crate) fn problem(
     problem: af_problems::Problem,
     severity: crate::contract::ProblemSeverity,
     reviewed: &HashMap<&str, (&af_gsn::view::Node, bool)>,
+    view: &af_gsn::view::View,
 ) -> crate::contract::Problem {
     use crate::contract::{ArgumentValue, MessageArgument, ProblemElement, ProblemSource};
     let source = match problem.source {
@@ -732,6 +784,8 @@ pub(crate) fn problem(
         af_problems::Source::Guidelines => ProblemSource::Guidelines,
         af_problems::Source::Review => ProblemSource::Review,
     };
+    // A token in a line's description (W109, #1770).
+    let names_lines = matches!(problem.code.as_str(), "AF-GSN-027" | "AF-GSN-033");
     crate::contract::Problem {
         source,
         severity,
@@ -761,7 +815,9 @@ pub(crate) fn problem(
             .map(|id| {
                 let found = reviewed.get(id.as_str());
                 ProblemElement {
-                    identifier: found.map(|(node, _)| node.shown_identifier()),
+                    identifier: found
+                        .map(|(node, _)| node.shown_identifier())
+                        .or_else(|| names_lines.then(|| line_identifier(view, &id)).flatten()),
                     // An ACP's description is drawn as no node, so has no kind.
                     kind: found
                         .filter(|(_, drawn)| *drawn)

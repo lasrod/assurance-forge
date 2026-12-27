@@ -206,7 +206,7 @@ pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 pub use use_pattern::{
     BallAnswer, ChoiceAnswer, FormAlternative, FormBall, FormChoice, FormParameter, PatternForm,
-    PatternUse, Used, content_key, pattern_form, use_pattern,
+    PatternUse, Used, content_key, pattern_form, unbuilt_line, use_pattern,
 };
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
@@ -562,6 +562,13 @@ pub enum Refusal {
     /// another id, one the case has or reserves (libSACM's `DuplicateId`;
     /// #1136).
     PatternNotBuilt,
+    /// AF-EDIT-145: a line of the pattern has a text a use cannot build
+    /// (#1770): a note, a tag or a description that names an element by
+    /// reference, which would name the pattern's from the case; or a
+    /// description with a token whose value a list below the line gives each
+    /// instance, where the line is made once for all of them and
+    /// AF-GSN-033 would not say it was left. `unbuilt_line` names the line.
+    PatternLine,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing
     /// or empty, a ball not answered, or an answer for what the pattern
     /// does not have (TP11).
@@ -830,6 +837,7 @@ impl Refusal {
             Refusal::PatternGoalSupported => "AF-EDIT-097",
             Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
             Refusal::PatternNotBuilt => "AF-EDIT-100",
+            Refusal::PatternLine => "AF-EDIT-145",
             Refusal::PatternAnswers => "AF-EDIT-101",
             Refusal::PatternChoiceCount => "AF-EDIT-115",
             Refusal::PatternInPattern => "AF-EDIT-102",

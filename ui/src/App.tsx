@@ -50,7 +50,7 @@ import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
 import { sideOf, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { useLanguageKey } from './languages/useLanguageKey';
-import { PATTERN_UNREADABLE } from './patterns/patternUse';
+import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
@@ -146,7 +146,7 @@ import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
-import { ancestors, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
+import { ancestors, lineByNodes, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
 import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
@@ -2656,11 +2656,13 @@ export function App({
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
     define: (term, text, language, onMade) => doc.setTermText(term, 'definition', text, followEdit, language, onMade),
     remove: (term, token) => doc.removeParameter(term, token, followEdit),
-    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
-    nodes: (ids) =>
-      ids
-        .map((id) => outline.find((row) => row.id === id)?.identifier ?? diagram?.diagram.edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? id)
-        .join(t('listSeparator')),
+    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label; a line, by the nodes it joins (#1770).
+    nodes: (ids) => {
+      const edges = diagram?.diagram.edges ?? [];
+      const node = (id: string) => outline.find((row) => row.id === id)?.identifier;
+      const line = (id: string) => lineByNodes(edges, id, node, t('listSeparator'));
+      return ids.map((id) => node(id) ?? edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? line(id) ?? id).join(t('listSeparator'));
+    },
   };
 
   const statusUndo = undoable(state, history);
@@ -3933,7 +3935,7 @@ export function App({
             ask={useAsk}
             t={t}
             refusal={(code) =>
-              code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
+              code === PATTERN_UNREADABLE ? t('unreadable') : code === PATTERN_UNREAD ? t('patternUnread') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
             }
             preview={previewPattern}
             onApply={async (text, asked) => {
