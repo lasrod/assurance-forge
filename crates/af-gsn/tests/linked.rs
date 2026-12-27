@@ -271,31 +271,71 @@ fn sf3_an_away_elements_own_text_is_checked_against_the_linked_file() {
 #[test]
 fn af_gsn_016_what_a_linked_files_interface_does_not_publish_is_said() {
     // MX6 (c) holds for a linked file's modules as for this file's (SF4):
-    // Steering has an interface, which publishes SG2 alone.
-    let case = sample("linked-case.sacm.xmi");
+    // Steering has an interface, which publishes SG2 alone. SA1 is cited in
+    // a second file, whose module is Suspension.
+    const SUSPENSION: &str = "linked-suspension.sacm.xmi";
+    let changed = |name: &str, from: &str, to: &str| {
+        let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        assert!(text.contains(from), "setup: {name}");
+        match xmi::read(
+            text.replace(from, to).as_bytes(),
+            &ReadOptions::default().with_mode(Mode::Strict),
+        ) {
+            Ok(output) => output.into_document(),
+            Err(error) => panic!("setup: {name}: {error:?}"),
+        }
+    };
+    let case = changed(
+        "linked-case.sacm.xmi",
+        "linked-steering.sacm.xmi#SA1",
+        "linked-suspension.sacm.xmi#SA1",
+    );
     let steering = sample(STEERING);
     let steering_view = view(&steering, "en");
+    let suspension = changed(
+        STEERING,
+        r#"<name content="Steering" />"#,
+        r#"<name content="Suspension" />"#,
+    );
+    let suspension_view = view(&suspension, "en");
     let mut linked = Linked::default();
     linked.read(STEERING, &steering, &steering_view);
+    linked.read(SUSPENSION, &suspension, &suspension_view);
     linked.failed(ABSENT);
     let drawn = view_linked(&case, "en", &linked);
     let found: Vec<_> = wellformed::check(&case, &drawn)
         .into_iter()
         .filter(|finding| finding.rule == wellformed::Rule::AwayNotPublished)
         .collect();
-    let named: Vec<&str> = found
+    // One for each away element, with the module that file names (MX5).
+    let named: Vec<(&[String], Option<String>)> = found
         .iter()
-        .flat_map(|finding| finding.nodes.iter().map(String::as_str))
+        .map(|finding| {
+            (
+                finding.nodes.as_slice(),
+                wellformed::unpublished_module(&case, &drawn, finding),
+            )
+        })
         .collect();
-    assert_eq!(named, ["away_SG1", "away_SA1", "away_SSn1", "away_SC1"]);
-    assert_eq!(wellformed::unpublished(&case, &drawn), named);
-    // The module named is the linked file's, as it names it (MX5).
-    for finding in &found {
-        assert_eq!(
-            wellformed::unpublished_module(&case, &drawn, finding).as_deref(),
-            Some("Steering")
-        );
-    }
+    let each = |id: &str, module: &str| (vec![id.to_owned()], Some(module.to_owned()));
+    let expected = [
+        each("away_SG1", "Steering"),
+        each("away_SA1", "Suspension"),
+        each("away_SSn1", "Steering"),
+        each("away_SC1", "Steering"),
+    ];
+    assert_eq!(
+        named,
+        expected
+            .iter()
+            .map(|(nodes, module)| (nodes.as_slice(), module.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        wellformed::unpublished(&case, &drawn),
+        ["away_SG1", "away_SA1", "away_SSn1", "away_SC1"]
+    );
 
     // With no interface, anything of it may be cited (§2:9.2.2).
     let text = std::fs::read_to_string(format!(
@@ -316,6 +356,7 @@ fn af_gsn_016_what_a_linked_files_interface_does_not_publish_is_said() {
         Err(error) => panic!("setup: {error:?}"),
     };
     let steering_view = view(&steering, "en");
+    let case = sample("linked-case.sacm.xmi");
     let mut linked = Linked::default();
     linked.read(STEERING, &steering, &steering_view);
     let drawn = view_linked(&case, "en", &linked);

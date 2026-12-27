@@ -11,6 +11,7 @@
 //! [`Unplaced`] item.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use sacm::model::{
     AssertionDeclaration, Document, ElementKind as SacmKind, MetamodelPackage, ReferenceEnd,
@@ -680,6 +681,20 @@ pub fn view(document: &Document, language: &str) -> View {
 pub struct LinkedDocument<'d> {
     pub document: &'d Document,
     pub view: &'d View,
+    /// Which of its modules have an interface, and its modules' names,
+    /// found once for all the away elements that cite into it.
+    modules: OnceLock<(crate::interfaces::Interfaced, ModuleNames)>,
+}
+
+impl LinkedDocument<'_> {
+    fn modules(&self) -> &(crate::interfaces::Interfaced, ModuleNames) {
+        self.modules.get_or_init(|| {
+            (
+                crate::interfaces::Interfaced::of(self.document),
+                ModuleNames::new(self.document),
+            )
+        })
+    }
 }
 
 /// What the view knows of the files the case cites by `href`, by each
@@ -693,8 +708,14 @@ pub struct Linked<'d> {
 impl<'d> Linked<'d> {
     /// The file `part` names, read: away elements citing it read through.
     pub fn read(&mut self, part: &str, document: &'d Document, view: &'d View) {
-        self.files
-            .insert(part.to_owned(), Some(LinkedDocument { document, view }));
+        self.files.insert(
+            part.to_owned(),
+            Some(LinkedDocument {
+                document,
+                view,
+                modules: OnceLock::new(),
+            }),
+        );
     }
 
     /// The file `part` names, tried and not read (AF-VIEW-026).
@@ -2302,10 +2323,7 @@ fn away(
     // MX5 names a linked file's module as that file names it; its ids are
     // that file's, behind its document part.
     let (module_name, qualified) = match &file {
-        Some((part, read)) => (
-            ModuleNames::new(read.document).identifier(module),
-            Some(*part),
-        ),
+        Some((part, read)) => (read.modules().1.identifier(module), Some(*part)),
         None => (names.identifier(module), None),
     };
     let qualify = |id: &str| match qualified {
@@ -2342,10 +2360,12 @@ fn away(
         let differs = crate::wellformed::differing(document, element, read.document, cited, node);
         // Cited through an interface, it is published by it (R20), and so
         // public in the linked file's own view.
+        let (interfaced, names) = read.modules();
         let unpublished = (!repeated.public)
-            .then(|| crate::interfaces::Interfaced::of(read.document))
-            .and_then(|interfaced| interfaced.module(read.document, cited_id))
-            .and_then(|module| module_identifier(read.document, &module));
+            .then(|| interfaced.module(read.document, cited_id))
+            .flatten()
+            .and_then(|module| read.document.get(module.as_str()))
+            .map(|module| names.identifier(module));
         if let Some(away) = node.away.as_mut() {
             away.differs = differs;
             away.unpublished = unpublished;
