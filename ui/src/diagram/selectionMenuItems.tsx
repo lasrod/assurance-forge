@@ -3,7 +3,7 @@
 
 import { challengeable } from '../review/challenges';
 import type { DiagramNode, Guidelines, MultiplicityChoices, MultiplicityKind } from '../core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, heldAddItems, reasonPhrase } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, heldAddItems, heldReason, reasonPhrase } from './addMenu';
 import { moveMenuReason } from '../modules/MoveToModuleDialog';
 import { referenceOffered } from '../panels/ReferenceDialog';
 import { edgeKey } from '../canvas/draw';
@@ -285,6 +285,13 @@ export function selectionMenuItems({
             ? [
                 <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} danger>
                   {t('removeAcpWithArgument', { label: acp.label, count: acp.argument })}
+                </MenuItem>,
+              ]
+            : []),
+          ...(acp.stays
+            ? [
+                <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} unavailable reason={heldReason(acp.stays, t)}>
+                  {t('removeAcpWithArgumentStays', { label: acp.label })}
                 </MenuItem>,
               ]
             : []),

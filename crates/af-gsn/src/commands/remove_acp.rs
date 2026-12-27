@@ -19,8 +19,9 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement};
 
+use super::declaration::note_line;
 use super::named::unnamed;
-use super::{AddError, DrawnEnds, Refusal, remove};
+use super::{AddError, DrawnEnds, HeldLine, Refusal, held_by, remove};
 use crate::across::gaining;
 use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
@@ -57,6 +58,9 @@ pub struct ConfidenceArgument {
     /// Why it cannot be deleted with the ACP, or `None`. The ACP may still be
     /// removed alone.
     pub refusal: Option<Refusal>,
+    /// With [`Refusal::Entangled`], the line it is refused for, when that is
+    /// what the line holds ([`super::held_by`]).
+    pub held: Option<HeldLine>,
 }
 
 /// W35: what removing the ACP that `relationship` carries for the Claim
@@ -159,6 +163,10 @@ pub fn remove_acp(
     let argument = match plan.argument {
         Some(argument) if with_argument => {
             if let Some(refusal) = argument.refusal {
+                // Named as the menu names it: `acp_removal` took the note.
+                if let Some(held) = argument.held {
+                    note_line(held);
+                }
                 return Err(AddError::Refused(refusal));
             }
             match argument.package {
@@ -298,7 +306,17 @@ fn confidence_argument(
             .iter()
             .all(|named| acps.contains(&(element.id().as_str(), named.as_str())))
     };
-    let contents = element.children().all(|child| shown(child) && named(child)) && !unread;
+    // Every child is looked at, the first last: a hidden reasoning is named
+    // wherever it is among what else refuses, and of several the first.
+    let children: Vec<SacmElement<'_>> = element.children().collect();
+    let (contents, held_line) = held_by(|| {
+        let mut contents = !unread;
+        for child in children.into_iter().rev() {
+            contents &= shown(child) && named(child);
+        }
+        contents.then_some(()).ok_or(Refusal::Entangled)
+    });
+    let contents = contents.is_ok();
     let incoming = held.iter().all(|id| {
         document.referrers(id.as_str()).iter().all(|referrer| {
             let holder = referrer.holder().id().as_str();
@@ -336,6 +354,7 @@ fn confidence_argument(
         } else {
             Some(Refusal::Entangled)
         },
+        held: held_line,
     })
 }
 
@@ -371,7 +390,8 @@ fn local_goal(
         return None;
     }
     let ours = (relationship.to_owned(), claim.to_owned());
-    Some(match remove::removal(document, view, claim) {
+    let (removal, held) = held_by(|| remove::removal(document, view, claim));
+    Some(match removal {
         Ok(removal) => {
             let alone = removal.acps == [ours]
                 && removal.publications.is_empty()
@@ -381,12 +401,14 @@ fn local_goal(
                 package: None,
                 nodes: removal.nodes,
                 refusal: (!alone).then_some(Refusal::Entangled),
+                held: None,
             }
         }
         Err(refusal) => ConfidenceArgument {
             package: None,
             nodes: vec![claim.to_owned()],
             refusal: Some(refusal),
+            held,
         },
     })
 }

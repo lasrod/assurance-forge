@@ -945,7 +945,23 @@ export type ModuleRelation = "supportedBy" | "inContextOf" | "composite";
 
 export type Declaration = "asserted" | "needsSupport" | "assumed" | "axiomatic" | "defeated" | "asCited";
 
-export type LineHolding = "assumed" | "axiomatic" | "needsSupport" | "asCited" | "abstract" | "cited" | "described";
+export type LineHolding = "assumed" | "axiomatic" | "needsSupport" | "asCited" | "abstract" | "cited" | "described" | "reasoning";
+
+export type HiddenElement = { 
+/**
+ * Its SACM id.
+ */
+id: string, 
+/**
+ * What the diagram shows for it where it draws it: its identifier, or
+ * its SACM id. For one it draws nowhere, its identifier; with none, its
+ * name, and with neither, its SACM id.
+ */
+identifier: string, 
+/**
+ * What it is; null for what is no GSN element.
+ */
+kind: NodeKind | null, };
 
 export type HeldLine = { 
 /**
@@ -954,14 +970,20 @@ export type HeldLine = {
 relationship: string, holding: LineHolding, 
 /**
  * The identifier of the node its lines leave: its Strategy, or the
- * node it supports or is context of.
+ * node it supports or is context of. For a challenge refused for its
+ * reasoning, the counter goal or counter evidence.
  */
 from: string, 
 /**
  * The identifiers of the nodes its lines go to, its premises or
- * context, in its order.
+ * context, in its order; for such a challenge, what it challenges: a
+ * node, or a line by its ends, as `(G1 – G2)`.
  */
-to: Array<string>, };
+to: Array<string>, 
+/**
+ * With `reasoning`, the element it names; null otherwise.
+ */
+hidden: HiddenElement | null, };
 
 export type ViewCode = { 
 /**
@@ -2255,7 +2277,12 @@ nodes: Array<RemovalNode>,
  * Why it cannot be deleted with the ACP (`AF-EDIT-015`), or null when it
  * can. The ACP alone may still be removed.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is what the
+ * line holds (#940); null otherwise.
+ */
+held: HeldLine | null, };
 
 export type AcpRemoval = { revision: number, 
 /**

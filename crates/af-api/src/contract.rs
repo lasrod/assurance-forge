@@ -46,8 +46,9 @@ pub use contracts::{
 };
 pub use details::{
     Declaration, ElementAway, ElementDetails, ElementInstance, ElementReference, ElementSccg,
-    ElementTerm, HeldLine, LineHolding, ModuleLine, ModuleLineEnd, ModuleRelation, NodeKind,
-    PublicModule, PublicNarrowing, RelationshipDetails, RelationshipEnd, TermContextOf, ViewCode,
+    ElementTerm, HeldLine, HiddenElement, LineHolding, ModuleLine, ModuleLineEnd, ModuleRelation,
+    NodeKind, PublicModule, PublicNarrowing, RelationshipDetails, RelationshipEnd, TermContextOf,
+    ViewCode,
 };
 pub use diagram::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramAt, DiagramAtRef, DiagramEdge,
@@ -179,6 +180,7 @@ pub fn typescript() -> String {
         ModuleRelation::decl(&cfg),
         Declaration::decl(&cfg),
         LineHolding::decl(&cfg),
+        HiddenElement::decl(&cfg),
         HeldLine::decl(&cfg),
         ViewCode::decl(&cfg),
         NodeKind::decl(&cfg),

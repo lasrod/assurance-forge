@@ -4414,6 +4414,30 @@ fn the_proposal_open_says_which_relationships_keep_a_description_as_the_agent_is
 }
 
 #[test]
+fn an_agent_is_told_which_hidden_reasoning_refuses_a_removal() {
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="p"><argumentElement xmi:type="sacm:Claim" xmi:id="G1"/><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"/><argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"/><argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1" reasoning="S1"/></argumentPackage></sacm:AssuranceCasePackage>"#;
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let state = state(&mut core);
+    for command in [
+        serde_json::json!([{ "command": "remove", "element": "C1" }]),
+        serde_json::json!([{ "command": "removeLine", "relationship": "X1", "from": "G1", "to": "C1" }]),
+    ] {
+        let refused = propose(&mut core, command, true, &state)
+            .err()
+            .unwrap_or_else(|| panic!("proposed"));
+        assert_eq!(refused.code, "AF-REVIEW-028");
+        assert_eq!(
+            refused.arguments,
+            ["1", "AF-EDIT-015", "X1", "reasoning", "S1"]
+        );
+    }
+}
+
+#[test]
 fn an_agent_reads_a_lines_declaration_is_told_which_line_refuses_and_proposes_clearing_it() {
     // #940: G4's line to G5 and G6 (I2) is declared assumed. element says
     // so of the line; a removal of G6 is refused naming I2 and what it

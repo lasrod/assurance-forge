@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AcpChoice, AcpGoal, AddChoice, ElementDetails, ElementKind, HeldLine, RemovalCiter } from '../core/Core';
-import { acpGoalItems, acpItems, addItems, awaySubItems, challengeSubItems, citerNames, firstAddItems, moreAddItems, contractOffered, heldAddItems, heldText, reasonPhrase, publicOffered, refusalText } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awaySubItems, challengeSubItems, citerNames, firstAddItems, moreAddItems, contractOffered, heldAddItems, heldReason, heldText, reasonPhrase, publicOffered, refusalText } from './addMenu';
 import { translate } from '../i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -211,7 +211,7 @@ describe('the line menu’s ACP items', () => {
 // #940: a change refused for what a line holds names the line, its
 // declaration and what the change would do, in place of AF-EDIT-015's words.
 describe('a refusal for a declared line', () => {
-  const line: HeldLine = { relationship: 'I2', holding: 'assumed', from: 'G4', to: ['G5', 'G6'] };
+  const line: HeldLine = { relationship: 'I2', holding: 'assumed', from: 'G4', to: ['G5', 'G6'], hidden: null };
 
   it('names the line and its declaration, and where it is cleared', () => {
     expect(heldText(line, { kind: 'remove', identifier: 'G6' }, en)).toBe(
@@ -229,6 +229,32 @@ describe('a refusal for a declared line', () => {
     expect(heldText(described, { kind: 'move', identifier: 'G6' }, en)).toBe(
       'G4’s line to G6 has a description written for G4: moving G6 would carry it to another node.',
     );
+  });
+
+  it('names the reasoning the diagram does not show at the line, and what it is', () => {
+    const reasoned: HeldLine = {
+      relationship: 'X1',
+      holding: 'reasoning',
+      from: 'G1',
+      to: ['C1'],
+      hidden: { id: 's1', identifier: 'S1', kind: 'strategy' },
+    };
+    expect(heldText(reasoned, { kind: 'remove', identifier: 'C1' }, en)).toBe(
+      'The reasoning of G1’s line to C1 is Strategy S1, which the diagram does not show there: removing C1 would lose that reference.',
+    );
+    expect(heldText(reasoned, { kind: 'removeLine' }, en)).toBe(
+      'The reasoning of G1’s line to C1 is Strategy S1, which the diagram does not show there: removing the line would lose that reference.',
+    );
+    expect(heldText(reasoned, { kind: 'remove', identifier: 'C1' }, ja)).toBe(
+      'G1 から C1 への線は 戦略 S1 を推論（Reasoning）として参照していますが、図ではその線に表示されていません。C1 を削除すると、その参照が失われます。',
+    );
+    // In a menu, in fewer words.
+    expect(heldReason(reasoned, en)).toBe('The reasoning of G1’s line to C1, Strategy S1, is not shown there');
+    expect(heldReason(reasoned, ja)).toBe('G1 から C1 への線が参照する 戦略 S1 は、その線に表示されていません');
+    // What is no GSN element is an element.
+    const other: HeldLine = { ...reasoned, hidden: { id: 'x9', identifier: 'x9', kind: null } };
+    expect(heldText(other, { kind: 'removeLine' }, en)).toContain('is element x9, which');
+    expect(heldText(other, { kind: 'removeLine' }, ja)).toContain('要素 x9 を');
   });
 
   it('offers a Goal a declared line refuses unavailable, with why in a few words', () => {

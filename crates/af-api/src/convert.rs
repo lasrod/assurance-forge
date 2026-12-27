@@ -850,22 +850,45 @@ pub(crate) fn held_line(
             .find(|node| node.id == id)
             .map(af_gsn::view::Node::shown_identifier)
     };
-    let from = element
-        .reasoning()
-        .and_then(|reasoning| identifier(reasoning.as_str()))
-        .or_else(|| {
-            element
-                .target()
-                .and_then(|target| identifier(target.as_str()))
-        })?;
-    let mut to: Vec<String> = Vec::new();
-    for source in element.sources() {
-        if let Some(name) = identifier(source.as_str())
-            && !to.contains(&name)
-        {
-            to.push(name);
+    let hidden = held
+        .hidden
+        .and_then(|id| hidden_element(document, view, id.as_str()));
+    // A challenge's line runs from what challenges to what is challenged.
+    let challenge = hidden.is_some().then(|| {
+        view.edges.iter().find(|edge| {
+            edge.relationship == held.relationship.as_str()
+                && edge.kind == af_gsn::view::EdgeKind::Challenge
+        })
+    });
+    let (from, to) = if let Some(edge) = challenge.flatten() {
+        let to = if edge.to_relationship {
+            let line = line_identifier(view, &edge.to).unwrap_or_else(|| edge.to.clone());
+            format!("({line})")
+        } else {
+            identifier(&edge.to)?
+        };
+        (identifier(&edge.from)?, vec![to])
+    } else {
+        // A reasoning its lines do not go to is not what they leave.
+        let from = element
+            .reasoning()
+            .filter(|_| hidden.is_none())
+            .and_then(|reasoning| identifier(reasoning.as_str()))
+            .or_else(|| {
+                element
+                    .target()
+                    .and_then(|target| identifier(target.as_str()))
+            })?;
+        let mut to: Vec<String> = Vec::new();
+        for source in element.sources() {
+            if let Some(name) = identifier(source.as_str())
+                && !to.contains(&name)
+            {
+                to.push(name);
+            }
         }
-    }
+        (from, to)
+    };
     Some(crate::contract::HeldLine {
         relationship: held.relationship.as_str().to_owned(),
         holding: match held.holding {
@@ -876,9 +899,34 @@ pub(crate) fn held_line(
             Holding::Abstract => LineHolding::Abstract,
             Holding::Cited => LineHolding::Cited,
             Holding::Described => LineHolding::Described,
+            Holding::Reasoning => LineHolding::Reasoning,
         },
         from,
         to,
+        hidden,
+    })
+}
+
+/// The element `id`, which a line refers to unseen, as the contract names
+/// it: as the diagram draws it elsewhere, or as [`af_gsn::view::undrawn_name`]
+/// says.
+fn hidden_element(
+    document: &sacm::model::Document,
+    view: &af_gsn::view::View,
+    id: &str,
+) -> Option<crate::contract::HiddenElement> {
+    let element = document.get(id)?;
+    let node = view.nodes.iter().find(|node| node.id == id);
+    Some(crate::contract::HiddenElement {
+        id: id.to_owned(),
+        identifier: node
+            .map(af_gsn::view::Node::shown_identifier)
+            .unwrap_or_else(|| af_gsn::view::undrawn_name(element)),
+        kind: match node {
+            Some(node) => Some(node_kind(node.kind)),
+            None => (element.kind() == sacm::model::ElementKind::ArgumentReasoning)
+                .then_some(NodeKind::Strategy),
+        },
     })
 }
 

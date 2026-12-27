@@ -3243,6 +3243,19 @@ pub(crate) fn tagged_value<'a>(element: SacmElement<'a>, key: &str) -> Option<&'
     tagged(element, key).and_then(|tag| first_content(tag.content()))
 }
 
+/// What an element the view draws nowhere is called: its identifier (T1),
+/// else its name (T2), else its SACM id, which tells it apart as it does a
+/// node with no identifier.
+pub fn undrawn_name(element: SacmElement<'_>) -> String {
+    tagged_value(element, crate::commands::GSN_IDENTIFIER_KEY)
+        .into_iter()
+        .chain(element.name().and_then(sacm::model::LangString::content))
+        .map(str::trim)
+        .find(|name| !name.is_empty())
+        .unwrap_or_else(|| element.id().as_str())
+        .to_owned()
+}
+
 /// The tagged value with `key`, if the element has one.
 pub(crate) fn tagged<'a>(element: SacmElement<'a>, key: &str) -> Option<SacmElement<'a>> {
     element

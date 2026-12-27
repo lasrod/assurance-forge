@@ -93,6 +93,7 @@ fn held(holding: Holding) -> Option<HeldLine> {
     Some(HeldLine {
         relationship: "r".into(),
         holding,
+        hidden: None,
     })
 }
 
