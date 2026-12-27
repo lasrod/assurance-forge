@@ -11,7 +11,7 @@ import { langOf } from '../shared/caseText';
 import { Button, Section } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { packageKind } from '../i18n/packages';
-import { FIELDS_OF } from './keptDraft';
+import { FIELDS_OF, textNamed } from './keptDraft';
 import { LabelledRow } from './LabelledRow';
 import { TextInLanguages } from './LanguageFields';
 import { applyShortcut } from '../shell/shortcuts';
@@ -74,6 +74,7 @@ export function PackageProperties({ shown, languages, t }: { shown: PackageShown
             languages={languages}
             t={t}
             of={revision}
+            what={textNamed('description')}
             onCommit={(text, language, onMade) => shown.onDescription(text, language, onMade)}
             hint={t('statementHint', { apply: applyShortcut() })}
             multiline

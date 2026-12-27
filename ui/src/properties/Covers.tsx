@@ -10,6 +10,7 @@ import { caseText } from '../shared/caseText';
 import { Button, FieldCommand, HelpTip, Unlink } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { typesOutside } from './LanguageFields';
+import { textNamed } from './keptDraft';
 import { TextProperty } from './TextProperty';
 import type { TextAnswer, TextOutcome } from './textDraft';
 
@@ -221,7 +222,7 @@ export function CoversFields({
               label={named(row)}
               value={versions.join(t('listSeparator'))}
               of={revision}
-              holds={`${artifact}|${row.id}`}
+              what={textNamed('covered version', artifact, row.id)}
               waiting={waiting}
               readOnly={readOnly}
               onCommit={commit(row)}

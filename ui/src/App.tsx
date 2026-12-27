@@ -47,14 +47,17 @@ import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource }
 import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
-import { sideOf, type LanguageSide } from './languages/languageView';
+import { sideOf, switched, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { useLanguageKey } from './languages/useLanguageKey';
 import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
-import { focusCanvas, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
+import { RefusalWordsContext } from './properties/TextProperty';
+import { samePlace, textsOnWay, unappliedTexts, type FieldPlace } from './properties/keptDraft';
+import { textGone } from './properties/textGone';
+import { focusCanvas, returnToField, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './panels/problemWords';
 import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './panels/CsePanel';
@@ -71,7 +74,7 @@ import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog, UnreadCopyDialog } from './shell/RecoveryDialog';
 import { keptTimes } from './review/keptTimes';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
-import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
+import { BesideReviewDialog, LosingDialog, UnappliedTextDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
 import { reviewMarkdown } from './review/reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './review/findingsExport';
 import { reviewName } from './core/reviewFile';
@@ -2288,8 +2291,100 @@ export function App({
   // which stacked views are hidden. The page keeps it between visits.
   useEffect(() => saveLayout(layout), [layout]);
 
+  // Each element and line whose texts were shown, and what was selected for it.
+  const textsShown = useRef(new Map<string, string>());
+  useEffect(() => textsShown.current.clear(), [opened]);
+  useEffect(() => {
+    if (details?.type === 'element') textsShown.current.set(details.element.id, details.element.id);
+    if (details?.type === 'relationship') textsShown.current.set(details.relationship.id, edgeKey({ ...details.edge, relationship: details.relationship.id }));
+  }, [details]);
+  // The texts not applied that the case has no more, as the core said of it
+  // at `revision`; one it does not say so of is there. Of the file opened:
+  // a core started anew counts its revisions from the first again.
+  const goneAt = useRef<{ opened: number; revision: number; texts: FieldPlace[] } | null>(null);
+  const caseRevision = diagram?.revision ?? null;
+  const foundGone = useCallback(
+    (texts: FieldPlace[], revision: number) => {
+      const known = goneAt.current;
+      goneAt.current = { opened, revision, texts: known?.opened === opened && known.revision === revision ? [...known.texts, ...texts] : texts };
+    },
+    [opened],
+  );
+  useEffect(() => {
+    if (!core || caseRevision === null || proposalOpen) return;
+    const places = unappliedTexts().flatMap(({ place }) => (place ? [place] : []));
+    let current = true;
+    void Promise.all(places.map(async (place) => ((await textGone(core, place).catch(() => false)) ? place : null))).then((gone) => {
+      if (current) foundGone(gone.filter((place) => place !== null), caseRevision);
+    });
+    return () => {
+      current = false;
+    };
+  }, [core, foundGone, caseRevision, proposalOpen]);
+  /**
+   * Whether the text of `place` is known to be gone from the case at the
+   * core's `revision`: then there is no text to lose (S11). Not known, as
+   * before an Undo is drawn, or in a proposal, it is not gone.
+   */
+  const gone = (place: FieldPlace, revision: number | null) => {
+    const known = goneAt.current;
+    if (proposalOpen || revision === null || caseRevision !== revision) return false;
+    return known?.opened === opened && known.revision === revision && known.texts.some((each) => samePlace(each, place));
+  };
+  const unappliedKept = (revision: number | null) => (diagram === null ? [] : unappliedTexts().filter((each) => each.field !== null || each.place === null || !gone(each.place, revision)));
+  /** Shows what the fields of `place` are of, where it is now. */
+  const showFieldsOf = ({ whose, id }: FieldPlace) => {
+    if (id.startsWith('pattern-')) return showPanel('patternProperties');
+    if (id.startsWith('glossary-')) return openTerm(whose, { focus: false });
+    showPanel('elementProperties');
+    const pkg = packages.find((each) => each.id === whose);
+    if (pkg) {
+      setSelected(null);
+      if (openRow?.id !== whose) void showPackage(pkg.theCase ? null : whose);
+      return;
+    }
+    const at = textsShown.current.get(whose) ?? whose;
+    const drawn = diagram !== null && !shownArchitecture && (boundsOf(diagram.diagram, at) !== null || findEdge(diagram.diagram, at) !== null);
+    if (drawn) {
+      if (selected !== at) selectAndShow(at);
+      return;
+    }
+    // In its module's diagram, else the whole case's.
+    const here = doc.sameFile();
+    void (core ? core.element(whose).catch(() => null) : Promise.resolve(null)).then(async (element) => {
+      const module = element?.package && moduleNames?.has(element.package) ? element.package : null;
+      if (await here()) void showInRef.current(at, module);
+    });
+  };
+  const backToUnapplied = () => {
+    const text = unappliedKept(diagram?.revision ?? null)[0];
+    if (!text) return;
+    const { place } = text;
+    if (place) showFieldsOf(place);
+    // Its own language, where the field said which it writes; else the other one is tried where it is not in the one shown.
+    const two = editLanguages !== null && switched(editLanguages);
+    const side = two && place?.language !== undefined ? sideOf(place.language, editLanguages) : null;
+    if (side !== null && side !== languageView.on) languageView.choose(side);
+    const other = languageView.on === 'english' ? 'second' : 'english';
+    returnToField(text, two && side === null ? () => languageView.choose(other) : null, () => {
+      if (!place) {
+        text.pass?.();
+        doc.say({ kind: 'unappliedGone' });
+        return;
+      }
+      // Not found in time is not gone: the case says which, unless it too is slow to.
+      const here = doc.sameFile();
+      const late = new Promise<false>((resolve) => setTimeout(() => resolve(false), 1000));
+      void Promise.race([core && !proposalOpen ? textGone(core, place).catch(() => false) : false, late]).then(async (isGone) => {
+        if (!(await here())) return;
+        if (isGone && caseRevision !== null) foundGone([place], caseRevision);
+        doc.say({ kind: isGone ? 'unappliedGone' : 'unappliedNotShown' });
+      });
+    });
+  };
+  const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError'), notApplied: t('textNotApplied'), notAnswered: t('textNotAnswered') }), [t]);
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, doc });
+  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, textsOnWay, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -2306,7 +2401,7 @@ export function App({
   const worksLeft = useRef(works);
   worksLeft.current = works;
   const reloadPage = () =>
-    guardSettled((asked) => {
+    guardClosing((asked) => {
       const go = () => {
         const late = new Promise((resolve) => setTimeout(resolve, RELOAD_CLOSE_MS));
         void Promise.race([doc.closeFile().catch(() => undefined), late]).then(() => setReloading(true));
@@ -2332,7 +2427,7 @@ export function App({
     let stop: (() => void) | null = null;
     let wanted = true;
     void closing
-      .listen(() => guardSettled(() => void closing.quit()))
+      .listen(() => guardClosing(() => void closing.quit()))
       .then((unlisten) => {
         if (wanted) stop = unlisten;
         else unlisten();
@@ -2341,7 +2436,7 @@ export function App({
       wanted = false;
       stop?.();
     };
-  }, [core, guardSettled]);
+  }, [core, guardClosing]);
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
@@ -2554,7 +2649,7 @@ export function App({
     },
     [newPatternWith, t],
   );
-  const closeFile = () => guardSettled(() => void doc.closeFile());
+  const closeFile = () => guardClosing(() => void doc.closeFile());
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
   // What had focus when F10 took it to the menu bar (#1453), for Escape to give it back.
@@ -3145,6 +3240,7 @@ export function App({
           />
         )}
         {hasFile && (
+          <RefusalWordsContext.Provider value={refusalWords}>
           <Workspace
             ref={workspace}
             centreLabel={t('diagram')}
@@ -3875,6 +3971,7 @@ export function App({
               />
             )}
           </Workspace>
+          </RefusalWordsContext.Provider>
         )}
         {hasFile && (
           <AnchoredTooltip anchor={termPointed?.box ?? null} subject={termPointed && pointedTerm ? termKey(termPointed) : null} delay={TERM_DELAY_MS} data-testid="term-definition">
@@ -4009,6 +4106,22 @@ export function App({
                     if (saved) then?.();
                   }),
               );
+            }}
+          />
+        )}
+        {hasFile && (
+          <UnappliedTextDialog
+            name={fileName ?? ''}
+            asked={unapplied}
+            t={t}
+            onBack={() => {
+              setUnapplied(null);
+              backToUnapplied();
+            }}
+            onWithout={() => {
+              const then = unapplied?.then;
+              setUnapplied(null);
+              then?.();
             }}
           />
         )}

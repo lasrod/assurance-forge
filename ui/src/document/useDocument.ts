@@ -44,7 +44,7 @@ import { besideEdit } from '../shell/statusUndo';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from '../shell/fileCaps';
 import { leaveField } from '../shared/leaveField';
 import type { Language } from '../i18n/messages';
-import { heardBy, type TextOutcome } from '../properties/textDraft';
+import { heardBy, refusalHeardBy, type TextOutcome } from '../properties/textDraft';
 import { languageAsks } from './languageAsks';
 import type { Edits, EditKind } from './edits';
 import { useKnownCause } from '../shell/useSiteUpdate';
@@ -1061,6 +1061,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
       const unanswered = heardBy();
+      const refusalHeard = refusalHeardBy();
       if (!on || shown.current === null) return 'refused';
       // Not refused, which would mark the field: its file is on its way out.
       if (coreAhead.current.size > 0) return 'unchanged';
@@ -1105,6 +1106,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // the user wanted were made, and the status says so already.
         const raced = history && result.code === 'AF-EDIT-008';
         const at = refusedAtField();
+        refusalHeard?.(result.code, about);
         if (request === latest.current && !raced) setState({ kind: 'editRefused', code: result.code, about, ...(at !== null ? { atField: at } : {}) });
         return 'refused';
       }

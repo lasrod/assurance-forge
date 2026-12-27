@@ -255,3 +255,25 @@ test('the Japanese fonts, gone with the build before, say the update; the connec
   await expect(status(page)).toHaveText(`日本語フォントを読み込めませんでした。${UPDATED.ja}`);
   await expect(notice(page)).toHaveText('新しいバージョンがあります');
 });
+
+test('Reload with a text that was not applied asks to close without it (S11)', async ({ page, context }) => {
+  await page.goto('/?sample=modules-numbered-per-module.sacm.xmi&lang=en');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await page.locator('.af-explorer').getByRole('treeitem', { name: /^Vehicle/ }).click();
+  await page.locator('[role="treeitem"]').filter({ hasText: 'Sn1' }).first().click();
+  const id = page.getByTestId('element-identifier');
+  await expect(id).toHaveValue('Sn1');
+  await id.fill('G3');
+  await id.press('Enter');
+  await expect(id).toHaveAttribute('aria-invalid', 'true');
+  await mark(page);
+  await deployed(context);
+  await returned(page, 40);
+  await reload(page);
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toHaveAccessibleName('Close without the text that was not applied?');
+  // The browser asks nothing of its own.
+  page.on('dialog', () => expect(true, 'the browser asked').toBe(false));
+  await dialog.getByRole('button', { name: 'Close without it' }).click();
+  await expect.poll(() => sameLoad(page)).toBe(false);
+});
