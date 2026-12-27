@@ -101,13 +101,20 @@ function capped(text: string, most: number): string {
 /**
  * An element a change of a proposal made: the change by its place among them,
  * from 1, null where it is not known; the identifier the proposal gives it;
- * and, where later changes name several nodes of that change that have none,
- * which of them this is, from 1 in the order named (#1816).
+ * whether that change adds a pattern's nodes, of which this is one; and,
+ * where later changes name several nodes of that change that have no
+ * identifier, which of them this is, from 1 in the order named (#1816).
  */
 interface Made {
   change: number | null;
   identifier?: string;
+  among?: boolean;
   node?: number;
+}
+
+/** The `n`th letter, from 1, and after Z: AA. A number would be taken for a place in the pattern. */
+function letters(n: number): string {
+  return n > 26 ? letters(Math.floor((n - 1) / 26)) + letters(((n - 1) % 26) + 1) : String.fromCharCode(64 + n);
 }
 
 /** What the changes of a proposal so far made, by id: an id made again is what made it last. */
@@ -119,10 +126,11 @@ function plainNode(t: T, added: ReadonlyMap<string, Made>): NodeWords {
     if (element?.identifier) return said(element.identifier);
     const made = element && added.get(element.id);
     if (!made) return t('proposalNodeNotInCase');
-    const { change, identifier, node } = made;
+    const { change, identifier, among, node } = made;
     if (identifier) return t('proposalNodeAddedNamed', { identifier: said(identifier) });
     if (change === null) return t('proposalNodeAdded');
-    return node === undefined ? t('proposalNodeAddedByChange', { change }) : t('proposalNodeAddedByChangeOneOf', { change, n: node });
+    if (node !== undefined) return t('proposalNodeAddedByChangeOneOf', { change, letter: letters(node) });
+    return t(among ? 'proposalNodeAddedByChangeAmong' : 'proposalNodeAddedByChange', { change });
   };
 }
 
@@ -544,7 +552,7 @@ function addedTexts(proposal: ReviewProposal) {
  * What each change of a proposal made, by id, in the order of the changes:
  * the node of an add or a challenge with the identifier the proposal gives
  * it. Nodes of one change that later ones name, and that have no identifier,
- * are numbered where they are several, as those of a pattern used (#1816).
+ * are lettered where they are several, as those of a pattern used (#1816).
  */
 function madeBy(proposal: ReviewProposal, setOn: ReadonlyMap<ProposalChange, AddedTexts>, t: T, termName: TermName): Added[] {
   const added: Added = new Map();
@@ -557,7 +565,8 @@ function madeBy(proposal: ReviewProposal, setOn: ReadonlyMap<ProposalChange, Add
       return '';
     });
     const identifier = setOn.get(change)?.identifier;
-    const made: Added = new Map(change.created.map((id, at) => [id, { change: index + 1, ...(at === 0 && identifier && { identifier }) }]));
+    const among = change.command === 'usePattern' || change.command === 'instantiate';
+    const made: Added = new Map(change.created.map((id, at) => [id, { change: index + 1, among, ...(at === 0 && identifier && { identifier }) }]));
     made.forEach((one, id) => added.set(id, one));
     return made;
   });
@@ -622,15 +631,20 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
   return lines;
 }
 
-/** The numbers of the changes a line says, runs of them as ranges: "1–3, 5" (#1816). */
-export function changeNumbers({ changes }: ProposalLine, t: T): string {
+/** How a line's number is shown: "1–3, 5", or "1 to 3, 5" `said`; and whether it is of several runs of changes (#1816). */
+export function changeNumbers({ changes }: ProposalLine, t: T): { shown: string; said: string; apart: boolean } {
   const runs: Array<[number, number]> = [];
   for (const number of changes) {
     const run = runs.at(-1);
     if (run && run[1] === number - 1) run[1] = number;
     else runs.push([number, number]);
   }
-  return runs.map(([from, to]) => (from === to ? `${from}` : `${from}\u2013${to}`)).join(t('listSeparator'));
+  const list = (range: (from: number, to: number) => string) => runs.map(([from, to]) => (from === to ? `${from}` : range(from, to))).join(t('listSeparator'));
+  return {
+    shown: list((from, to) => `${from}\u2013${to}`),
+    said: list((from, to) => t('proposalChangeRange', { from, to })),
+    apart: runs.length > 1,
+  };
 }
 
 /** `words` cut at its marks into text, the links they stand for, and the texts they quote. */

@@ -2109,6 +2109,7 @@ function ProposalDetail({
   const remaking = proposalChecking(proposal, checking) && !previewing;
   const stale = status === 'open' && proposal.state === 'stale' && !previewing && !remaking;
   const lines = proposal.pattern ? [] : proposalLines(proposal, t, words.termName);
+  const numbers = lines.map((line) => changeNumbers(line, t));
   return (
     <article className="af-finding" data-testid="review-proposal">
       <h3 tabIndex={-1}>
@@ -2224,10 +2225,24 @@ function ProposalDetail({
       {proposal.pattern ? null : proposal.changes.length === 0 ? (
         <p className="datum-meta">{t('proposalNoChanges')}</p>
       ) : (
-        <ol className="af-proposal-changes" data-testid="review-proposal-changes" style={{ paddingInlineStart: `${Math.max(3, ...lines.map((line) => changeNumbers(line, t).length + 2))}ch` }}>
+        // Numbered by the changes each line says, as whatever else names one of them counts them; the indent
+        // holds the widest of one run, and a longer number is in the line (#1816).
+        <ol
+          className="af-proposal-changes"
+          data-testid="review-proposal-changes"
+          style={{ paddingInlineStart: `${Math.max(3, ...numbers.map(({ shown, apart }) => (apart ? 0 : shown.length + 2)))}ch` }}
+        >
           {lines.map((line, index) => (
-            // Numbered by the changes it says, as whatever else names one of them counts them (#1816).
-            <li key={index} value={line.changes[0]} style={line.changes.length > 1 ? { listStyleType: JSON.stringify(`${changeNumbers(line, t)}. `) } : undefined}>
+            // No marker of the list's for several changes: its words say them, and `""`, unlike none, keeps it a list in Safari.
+            <li key={index} value={line.changes[0]} style={line.changes.length > 1 ? { listStyleType: '""' } : undefined}>
+              {line.changes.length > 1 && (
+                <>
+                  <span className={`af-proposal-number${numbers[index]?.apart ? '' : ' af-proposal-number-before'}`} aria-hidden="true">
+                    {numbers[index]?.shown}.{' '}
+                  </span>
+                  <span className="af-visually-hidden">{t('proposalChangesSaid', { numbers: numbers[index]?.said ?? '' })} </span>
+                </>
+              )}
               {line.parts.map((part, at) =>
                 typeof part === 'string' ? (
                   <span key={at}>{part}</span>

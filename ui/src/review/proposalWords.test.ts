@@ -484,8 +484,10 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       en,
       noTerms,
     );
-    expect(lines.map((line) => changeNumbers(line, en))).toEqual(['1\u20133, 5', '4, 6', '7']);
-    expect(changeNumbers(lines[0], ja)).toBe('1\u20133、5');
+    expect(lines.map((line) => changeNumbers(line, en).shown)).toEqual(['1\u20133, 5', '4, 6', '7']);
+    expect(lines.map((line) => changeNumbers(line, en).said)).toEqual(['1 to 3, 5', '4, 6', '7']);
+    expect(lines.map((line) => changeNumbers(line, en).apart)).toEqual([true, true, false]);
+    expect(changeNumbers(lines[0], ja)).toEqual({ shown: '1\u20133、5', said: '1 から 3、5', apart: true });
   });
 
   it('gives an id made again to the change that made it last (#1816)', () => {
@@ -512,10 +514,19 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       change('setUndeveloped', [node('claim_b', null)]),
       change('move', [node('claim_c', null), node('claim_b', null)]),
     ]);
-    const words = ['Changes whether new node 1 of change 1 is undeveloped', 'Moves new node 2 of change 1 under new node 1 of change 1'];
+    const words = ['Changes whether new node A of change 1 is undeveloped', 'Moves new node B of change 1 under new node A of change 1'];
     expect(proposalWords(made, en, noTerms).slice(1)).toEqual(words);
     expect(said(proposalLines(made, en, noTerms)).slice(1).map((line) => line.words)).toEqual(words);
-    expect(proposalWords(made, ja, noTerms)[1]).toContain('変更 1 で追加するノード（1）');
+    expect(proposalWords(made, ja, noTerms)[1]).toContain('変更 1 で追加するノード A');
+    // One named alone is one of several all the same.
+    const alone = proposal('P1', made.changes.slice(0, 2));
+    expect(proposalWords(alone, en, noTerms)[1]).toBe('Changes whether a node added by change 1 is undeveloped');
+    expect(proposalWords(alone, ja, noTerms)[1]).toContain('変更 1 で追加するノードの 1 つ');
+    // After Z: AA.
+    const ids = Array.from({ length: 53 }, (_, at) => `claim_${at}`);
+    const many = proposal('P1', [change('instantiate', [node('G1')], { created: ids }), ...ids.map((id) => change('setUndeveloped', [node(id, null)]))]);
+    const last = proposalWords(many, en, noTerms);
+    expect([last[26], last[27], last[52], last[53]].map((words) => words?.match(/node (\w+)/)?.[1])).toEqual(['Z', 'AA', 'AZ', 'BA']);
   });
 
   it('says a text is removed where what it was, or its language, is not known (#1816)', () => {
