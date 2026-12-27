@@ -38,6 +38,7 @@ const REPORT: &str = "prechecks.review.json";
 /// allowed, holding the sample case in `allowed/brake`, and `hop` beside
 /// it, outside.
 struct Scratch {
+    #[allow(dead_code)] // Held to be removed; only a Windows test reads it.
     root: Folder,
     allowed: PathBuf,
     hop: PathBuf,
