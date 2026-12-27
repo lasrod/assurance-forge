@@ -354,6 +354,12 @@ impl Core {
                     .marks()
                     .iter()
                     .map(|mark| review.mark_state(case, mark)),
+            )
+            .chain(
+                review
+                    .challenge_marks()
+                    .iter()
+                    .map(|mark| review.challenge_mark_state(case, mark)),
             );
         for state in states {
             match state {
@@ -390,7 +396,7 @@ impl Core {
             revision: self.revision,
             review_revision: review.revision(),
             findings: count(review.findings().len()),
-            marks: count(review.marks().len() + assessed.len()),
+            marks: count(review.marks().len() + review.challenge_marks().len() + assessed.len()),
             proposals: count(review.proposals().len()),
             stale: count(stale),
             orphaned: count(orphaned),
@@ -964,9 +970,14 @@ impl Core {
         }
     }
 
-    /// Opens the finding `id` again.
+    /// Opens the finding `id` again: not a challenge whose counter goal is in
+    /// the case (`AF-REVIEW-051`), which undoing or removing that one opens.
     pub fn reopen_finding(&mut self, id: &str) -> contract::ReviewResult {
-        self.reviewed(|review, _| review.reopen(id).map(|finding| Some(finding.id.clone())))
+        self.reviewed(|review, case| {
+            review
+                .reopen_in(case.view, id)
+                .map(|finding| Some(finding.id.clone()))
+        })
     }
 
     /// The reviewer says the finding `id` still applies to its node as it is
