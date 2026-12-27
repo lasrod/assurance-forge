@@ -49,3 +49,45 @@ fn a_question_that_takes_the_place_of_another_is_told_to_the_page() {
     assert_eq!(waiting.len(), WAITING_PER_CLIENT);
     assert_eq!(waiting[0].id, "A2");
 }
+
+/// A question is shown with the title of the session that asks it, whatever
+/// another session of a client of the same name calls itself later (#1815).
+#[test]
+fn a_question_keeps_the_title_of_the_session_that_asked() {
+    let path = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let mut side = AgentSide::default();
+    let mut call = |side: &mut AgentSide, tool: &str, session: &str, title: Option<&str>| {
+        let call = Call {
+            tool: tool.to_owned(),
+            arguments: Some(serde_json::json!({})),
+            client: Some("c".to_owned()),
+            title: title.map(str::to_owned),
+            session: Some(session.to_owned()),
+            at: 1_764_000_000_000.0,
+        };
+        let _ = side.reply(&mut core, Some("prechecks.sacm.xmi"), "app-1", call);
+    };
+    let titles = |side: &AgentSide| -> Vec<Option<String>> {
+        let asks = side.agents(true, true, None).asks;
+        asks.into_iter().map(|ask| ask.title).collect()
+    };
+    call(&mut side, "review", "s1", Some("Agent A"));
+    call(&mut side, "status", "s2", Some("Agent B"));
+    assert_eq!(titles(&side), [Some("Agent A".to_owned())]);
+    // One that gives no title is not shown under another's.
+    call(&mut side, "review", "s3", None);
+    call(&mut side, "review", "s2", Some("Agent B"));
+    assert_eq!(
+        titles(&side),
+        [Some("Agent A".to_owned()), None, Some("Agent B".to_owned())]
+    );
+}
