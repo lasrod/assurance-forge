@@ -97,7 +97,8 @@ pub fn packet_digest(data: &serde_json::Value) -> String {
 }
 
 impl Snapshot {
-    pub(crate) fn valid(&self, catalogue: &af_sccg::Catalogue) -> bool {
+    /// Whether a report holding it is read.
+    pub fn is_valid(&self, catalogue: &af_sccg::Catalogue) -> bool {
         if self.node.trim().is_empty()
             || self.profile.trim().is_empty()
             || self.package_availability.is_empty()

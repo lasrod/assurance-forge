@@ -184,13 +184,18 @@ fn platform_gates_exercises_the_contract_five_profiles() {
         "{siblings:?}"
     );
     let support = package(packet("J1"), "EVIDENCE_PATH");
+    let origins: Vec<_> = support["evidence_items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|each| (each["element_id"].clone(), each["support_origins"].clone()))
+        .collect();
     assert_eq!(
-        support["evidence_items"][0]["support_origins"],
-        serde_json::json!(["G2", "G3"])
-    );
-    assert_eq!(
-        support["evidence_items"][1]["support_origins"],
-        serde_json::json!(["G3"])
+        origins,
+        [
+            ("Sn1".into(), serde_json::json!(["G2", "G3"])),
+            ("Sn2".into(), serde_json::json!(["G3"])),
+        ]
     );
     let challenge = packet("CG1");
     assert_eq!(challenge["profile"]["id"], "challenge_review");

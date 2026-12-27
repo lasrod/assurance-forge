@@ -63,4 +63,10 @@ reason = "Forge reads the GSN portion only. CAE side-claims and defeaters have n
 case = "other-evidence-unknown"
 item = "SUPPORTED_CLAIMS of E0"
 lane = "out-of-scope"
-reason = "Forge holds every line of a goal in the case, so its direct evidence is always known. An element developed elsewhere leaves the list out."
+reason = "The case only says that the direct evidence is unknown, which nothing in its GSN shows. Forge leaves the list out where it can tell: a claim developed elsewhere, or one with a node of no known kind under it."
+
+[[gap]]
+case = "supported-claims-other-elements"
+item = "EVIDENCE_PATH of CA1"
+lane = "out-of-scope"
+reason = "SCCG reviews every confidence argument as a justification, with the evidence of what it qualifies. Forge draws one that has support of its own as a goal and reviews it as a claim, whose evidence is its own alone: the evidence of what it qualifies would hide that it has none (EV.1)."

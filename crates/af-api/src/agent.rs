@@ -250,12 +250,15 @@ impl Sessions {
     }
 }
 
+/// The data package of a packet that holds the review's own history.
+const HISTORY: &str = "CHANGE_HISTORY";
+
 /// The state the packet `packet` gives its history, if it has one.
 fn history_sent(packet: &Value) -> Option<af_review::availability::Supplied> {
     let history = packet["data_packages"]
         .as_array()?
         .iter()
-        .find(|package| package["id"] == "CHANGE_HISTORY")?;
+        .find(|package| package["id"] == HISTORY)?;
     let omitted = history.get("omitted").cloned();
     serde_json::from_value(serde_json::json!({
         "state": history["state"],
@@ -3362,8 +3365,14 @@ impl Core {
         };
         let mut packet = af_review::packet(case, sources, &reference.node, None)
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
-        if let Some(sent) = reference.history {
-            packet.history_as_sent(sent);
+        // A packet with a history was sent with its state.
+        let has_history = packet.data_packages.iter().any(|p| p.id == HISTORY);
+        match reference.history {
+            Some(sent) => packet.history_as_sent(sent),
+            None if has_history => {
+                return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()]));
+            }
+            None => {}
         }
         if reference.sccg_version != packet.sccg_version {
             return Err(refused(
@@ -3372,6 +3381,11 @@ impl Core {
             ));
         }
         let snapshot = packet.snapshot();
+        // The history's state comes back with the reference: one it was not
+        // sent with would be recorded, and the review then not read again.
+        if !snapshot.is_valid(catalogue) {
+            return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()]));
+        }
         if snapshot.digest != reference.digest || snapshot.not_performed.is_some() {
             return Err(refused(
                 codes::STATE_CHANGED,
@@ -3686,6 +3700,7 @@ impl Core {
         // A challenge recorded whose counter goal is gone is open again,
         // and cited as one (CR7).
         let result = self.reviewed(|review, case| {
+            let pass = review.pass_as_filed(case, &asked.finding, pass.as_deref())?;
             review
                 .still_applies_in(
                     case.view,
@@ -3729,6 +3744,7 @@ impl Core {
         // A challenge recorded whose counter goal is gone is open again,
         // and said no longer to hold as one (CR7).
         let result = self.reviewed(|review, case| {
+            let pass = review.pass_as_filed(case, &asked.finding, pass.as_deref())?;
             review
                 .no_longer_applies_in(
                     case.view,

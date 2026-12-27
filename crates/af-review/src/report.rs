@@ -882,7 +882,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     if file
         .snapshots
         .iter()
-        .any(|snapshot| !snapshot.valid(case.catalogue))
+        .any(|snapshot| !snapshot.is_valid(case.catalogue))
     {
         return Err(Refusal::new(MALFORMED, vec!["snapshots".to_owned()]));
     }

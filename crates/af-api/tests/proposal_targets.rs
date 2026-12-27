@@ -1285,6 +1285,11 @@ fn issue_1782_an_agents_session_follows_what_it_filed() {
     assert!(matches!(filed, Ok(Answer::Filed(_))), "{filed:?}");
     done(core.undo());
     assert_eq!(another(&mut core, &parent), named, "setup");
+    // What the review of the goal undone was given is not the next one's.
+    let given = core.review().and_then(|review| review.snapshots);
+    let given = given.unwrap_or_default();
+    assert_eq!(given.len(), 1, "setup");
+    assert_ne!(given[0].node, named);
     // The user does something in the review: what each session filed is
     // compared with it then.
     reviewed(core.file_finding("G1", &["CL.1".to_owned()], "Vague.", None, None, AT));

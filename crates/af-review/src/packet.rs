@@ -1297,8 +1297,9 @@ impl<'a> Builder<'a> {
 
     /// The evidence directly under `claim` but for what `on_route` says
     /// leads to the selected evidence, whole and in argument order. None
-    /// when `claim` stands for an element developed elsewhere: what supports
-    /// it is not known here, which is not the same as none.
+    /// when `claim` stands for an element developed elsewhere, or a node of
+    /// no known kind, which may be evidence, is under it: what supports it
+    /// is not known here, which is not the same as none.
     fn other_evidence(&self, claim: &Node, on_route: impl Fn(&str) -> bool) -> Option<Vec<&str>> {
         if claim.away.is_some() || claim.reference.is_some() || self.unavailable(claim).is_some() {
             return None;
@@ -1316,6 +1317,13 @@ impl<'a> Builder<'a> {
             })
             .map(|edge| edge.to.as_str())
             .collect();
+        if view
+            .nodes
+            .iter()
+            .any(|node| node.kind == NodeKind::Neutral && under.contains(node.id.as_str()))
+        {
+            return None;
+        }
         Some(
             view.nodes
                 .iter()
@@ -1382,11 +1390,17 @@ impl<'a> Builder<'a> {
                     && (roles.get(node.id.as_str()) == Some(&Role::Claim)
                         || (node.kind == NodeKind::Goal && node.away.is_some()))
             }) {
-                siblings.push(json!({
+                let mut sibling = json!({
                     "strategy_id": strategy.id,
                     "element_id": claim.id,
                     "text": text(claim),
-                }));
+                });
+                // As an element of a list says it (V34): a defeated claim
+                // covers no case.
+                if claim.defeated {
+                    sibling["defeated"] = json!(true);
+                }
+                siblings.push(sibling);
             }
         }
         fields([("siblings", Value::Array(siblings))])
@@ -1424,7 +1438,9 @@ impl<'a> Builder<'a> {
     fn evidence_path(&self) -> Built {
         let view = self.case.view;
         let mut down = Routes::new(view);
-        let justification = self.role == Role::Justification || self.acps().next().is_some();
+        // A goal an assurance claim point names is a claim, and its evidence
+        // is its own: what it qualifies is not evidence for it.
+        let justification = self.role == Role::Justification;
         let mut starts = BTreeSet::new();
         if let Some(&i) = down.index.get(self.node.id.as_str()) {
             starts.insert(i);
@@ -1435,6 +1451,7 @@ impl<'a> Builder<'a> {
             }
             if justification
                 && edge.kind == EdgeKind::InContextOf
+                && !edge.defeated
                 && edge.to == self.node.id
                 && let Some(&i) = down.index.get(edge.from.as_str())
             {
@@ -1498,7 +1515,10 @@ impl<'a> Builder<'a> {
             }
             if let Some(cites) = &unavailable[i] {
                 item["cites"] = json!(cites);
-                item["citation_unavailable"] = json!(true);
+                // Evidence is reached, whether or not what it cites is here.
+                if !solution(i) {
+                    item["citation_unavailable"] = json!(true);
+                }
             }
             if justification {
                 item["support_origins"] = json!(origins[i]);
@@ -1563,7 +1583,7 @@ impl<'a> Builder<'a> {
                     "finding_id": finding.id,
                     "element_id": finding.node,
                     "guideline_ids": finding.guidelines,
-                    "pass": finding.pass,
+                    "pass": review.pass_now(self.case, finding),
                     // A challenge recorded whose counter goal is gone is
                     // open again, as the user sees it (CR7).
                     "status": if finding.is_open_in(self.case.view) {

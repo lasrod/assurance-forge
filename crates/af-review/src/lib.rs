@@ -720,7 +720,9 @@ impl Review {
             ));
         }
         if let Some(open) = self.findings.iter().find(|finding| {
-            finding.node == node && finding.pass.as_deref() == pass && finding.is_open_in(case.view)
+            finding.node == node
+                && self.pass_now(case, finding).as_deref() == pass
+                && finding.is_open_in(case.view)
         }) {
             return Err(Refusal::new(PASS_HAS_FINDINGS, vec![open.id.clone()]));
         }
@@ -1379,6 +1381,38 @@ impl Review {
         let index = self.index(id)?;
         self.revision += 1;
         Ok(self.findings.remove(index))
+    }
+
+    /// The pass that carries `finding`'s guideline now: a release of SCCG may
+    /// have moved it since the finding was filed ([`PASS_HISTORY`]). The pass
+    /// it was filed in, where its guidelines are of no one pass now.
+    pub fn pass_now(&self, case: Case<'_>, finding: &Finding) -> Option<String> {
+        case.node(&finding.node)
+            .and_then(|node| checked(case, node, &finding.guidelines).ok())
+            .map_or_else(|| finding.pass.clone(), |(_, pass)| pass)
+    }
+
+    /// The pass finding `id` holds, for a reviewer who names it by `pass`,
+    /// the one that carries its guideline now ([`Review::pass_now`]);
+    /// refused as [`Review::still_applies_in`] refuses another pass.
+    pub fn pass_as_filed(
+        &self,
+        case: Case<'_>,
+        id: &str,
+        pass: Option<&str>,
+    ) -> Result<Option<String>, Refusal> {
+        let finding = &self.findings[self.index(id)?];
+        let now = self.pass_now(case, finding);
+        if now == finding.pass {
+            return Ok(pass.map(str::to_owned));
+        }
+        if now.as_deref() != pass {
+            return Err(Refusal::new(
+                CITED_ANOTHER_PASS,
+                vec![id.to_owned(), now.unwrap_or_default()],
+            ));
+        }
+        Ok(finding.pass.clone())
     }
 
     /// Finding `id` against the case as it is (FI4).
