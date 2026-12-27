@@ -365,11 +365,15 @@ export function ancestors(parents: ReadonlyMap<string, string | null>, id: strin
   return found;
 }
 
+/** How many lines are named one within another, as in the core. */
+const NESTED_LINES = 4;
+
 /**
  * A line, its relationship `id`, named by the nodes it joins as the core
  * names one in a problem: "G1 – S1, G2"; a challenge that points at a line,
  * with that line in brackets: "G5 – (G1 – G2)" (#1770). Undefined for what
- * is no line; `within`, the lines being named, as one may point back.
+ * is no line; `within`, the lines being named, as one may point back or a
+ * file nest them without end: such a line is named by its SACM id.
  */
 export function lineByNodes(
   edges: readonly Pick<DiagramEdge, 'relationship' | 'from' | 'to' | 'toRelationship'>[],
@@ -380,11 +384,10 @@ export function lineByNodes(
 ): string | undefined {
   const drawn = edges.filter((edge) => edge.relationship === id);
   const first = drawn[0];
-  if (!first || within.includes(id)) return undefined;
+  if (!first || within.length === NESTED_LINES || within.includes(id)) return undefined;
   const lower = drawn.map((edge) => {
     if (!edge.toRelationship) return node(edge.to) ?? edge.to;
-    const line = lineByNodes(edges, edge.to, node, separator, [...within, id]);
-    return line === undefined ? undefined : `(${line})`;
+    return `(${lineByNodes(edges, edge.to, node, separator, [...within, id]) ?? edge.to})`;
   });
-  return `${node(first.from) ?? first.from} – ${lower.filter((each) => each !== undefined).join(separator)}`;
+  return `${node(first.from) ?? first.from} – ${lower.join(separator)}`;
 }

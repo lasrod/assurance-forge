@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from '../core/Core';
-import { answerKey, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, listEdited, missingPerLine, pathTo, readList, scopeValues, selectionCarriedOver, tokensOf } from './patternUse';
+import { answerKey, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, listEdited, missingPerLine, pathTo, readList, scopeValues, selectionCarriedOver, tokensOf, type ListDeletion, type PatternAnswers } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -610,11 +610,12 @@ describe('lines with the same text (#1770)', () => {
   /** The list edited as the field reports it, one key at a time: each edit the text and the caret after it. */
   const typed = (before: string, given: Record<string, string>, edits: [string, number][]) => {
     const empty = emptyAnswers(nested);
-    let now = { answers: { ...empty, lists: { ...empty.lists, ...given, G2: before } }, selected: {} as Record<string, { line: string }> };
-    let last: Parameters<typeof listEdited>[6] = null;
+    let now: { answers: PatternAnswers; selected: Record<string, { line: string }> } = { answers: { ...empty, lists: { ...empty.lists, ...given, G2: before } }, selected: {} };
+    let last: ListDeletion<{ line: string }> | null = null;
     for (const [text, caret] of edits) {
-      const { deletion, ...made } = listEdited(nested, now, g2, [], text, caret, last);
-      [now, last] = [made, deletion];
+      const edited: ReturnType<typeof listEdited<{ line: string }>> = listEdited(nested, now, g2, [], text, caret, last);
+      now = { answers: edited.answers, selected: edited.selected };
+      last = edited.deletion;
     }
     return askedBalls(nested, now.answers).filter((each) => each.ball.element === 'C2').map((each) => now.answers.lists[each.key] ?? '');
   };

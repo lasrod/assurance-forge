@@ -721,20 +721,20 @@ pub(crate) fn packet(
 /// A challenge that points at a line (E5) names that line so, in brackets:
 /// "G5 – (G1 – G2)". `None` for what is no line there.
 fn line_identifier(view: &af_gsn::view::View, relationship: &str) -> Option<String> {
-    line_named(view, relationship, &mut Vec::new())
+    line_named(view, relationship, &[])
 }
 
+/// How many lines are named one within another; one deeper is named by its
+/// SACM id. A file may nest them without end, so a name must have one.
+const NESTED_LINES: usize = 4;
+
 /// [`line_identifier`], `within` the lines being named: a file may have one
-/// point at another that points back.
-fn line_named<'v>(
-    view: &'v af_gsn::view::View,
-    relationship: &'v str,
-    within: &mut Vec<&'v str>,
-) -> Option<String> {
-    if within.contains(&relationship) {
+/// point at another that points back, which is named by its SACM id.
+fn line_named(view: &af_gsn::view::View, relationship: &str, within: &[&str]) -> Option<String> {
+    if within.len() == NESTED_LINES || within.contains(&relationship) {
         return None;
     }
-    within.push(relationship);
+    let within = [within, &[relationship]].concat();
     let shown = |id: &str| {
         view.nodes
             .iter()
@@ -750,13 +750,13 @@ fn line_named<'v>(
     let lower: Vec<String> = lines
         .filter_map(|edge| {
             if edge.to_relationship {
-                line_named(view, &edge.to, within).map(|line| format!("({line})"))
+                let line = line_named(view, &edge.to, &within);
+                Some(format!("({})", line.as_deref().unwrap_or(&edge.to)))
             } else {
                 shown(&edge.to)
             }
         })
         .collect();
-    within.pop();
     Some(format!("{upper} – {}", lower.join(", ")))
 }
 
@@ -2431,4 +2431,48 @@ fn held_input(document: &sacm::model::Document, key: &str) -> Option<af_register
     af_registers::covers::inputs(document)
         .into_iter()
         .find(|input| input.key == key.trim())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line_identifier;
+
+    /// #1770: a line that points back at one being named, or is nested too
+    /// deep, is named by its SACM id, however many lines the file nests.
+    #[test]
+    fn issue_1770_lines_nested_without_end_are_named_in_short() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/sacm/challenges.sacm.xmi"
+        );
+        let bytes = std::fs::read(file).expect("setup");
+        let read =
+            sacm::xmi::read(&bytes, &sacm::xmi::ReadOptions::default()).expect("setup: read");
+        let mut view = af_gsn::view::view(read.document(), "en");
+        let edge = view.edges[0].clone();
+        let upper = view
+            .nodes
+            .iter()
+            .find(|node| node.id == edge.from)
+            .expect("setup")
+            .shown_identifier();
+        let line = |at: usize, to: usize| af_gsn::view::Edge {
+            relationship: format!("r{at}"),
+            to: format!("r{to}"),
+            to_relationship: true,
+            ..edge.clone()
+        };
+        view.edges = vec![line(0, 1), line(1, 0)];
+        assert_eq!(
+            line_identifier(&view, "r0"),
+            Some(format!("{upper} – ({upper} – (r0))"))
+        );
+        view.edges = (0..20_000).map(|at| line(at, at + 1)).collect();
+        assert_eq!(
+            line_identifier(&view, "r0"),
+            Some(format!(
+                "{upper} – ({upper} – ({upper} – ({upper} – (r4))))"
+            ))
+        );
+    }
 }

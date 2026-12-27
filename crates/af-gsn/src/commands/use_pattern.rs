@@ -925,89 +925,101 @@ fn shape_naming(
             }
         }
     }
-    // A token is a column of the innermost solid ball whose branch holds
-    // every node that uses it (TP11): the balls that hold them all are
-    // nested, so the smallest branch is the innermost.
-    let column = |nodes: &[String]| {
-        (0..balls.len())
-            .filter(|ball| {
-                balls[*ball].1 == Gate::Many
-                    && nodes.iter().all(|node| branches[*ball].contains(node))
-            })
-            .min_by_key(|ball| branches[*ball].len())
-    };
     // The description of a line uses a token as its upper end does, for
-    // whose instance the line is made (W109, #1770). But a line above the
-    // ball whose list the nodes make it a column of takes it from no list:
-    // it is made once for all the ball's instances, which each have their
-    // own value, so it keeps the token.
-    let by_nodes: Vec<Option<usize>> = users.iter().map(|(_, nodes)| column(nodes)).collect();
-    let mut kept: Vec<(usize, &str, String)> = Vec::new();
-    let mut lines: HashSet<&str> = HashSet::new();
+    // whose instance the line is made (W109, #1770): each such line, with
+    // its upper end and the solid balls it is above. Those it leads to, by
+    // its lower ends or the confidence arguments on it.
+    let mut lines: Vec<(&str, String, HashSet<usize>, Vec<String>)> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for edge in &view.edges {
-        if !lines.insert(edge.relationship.as_str()) {
+        if !seen.insert(edge.relationship.as_str()) {
             continue;
         }
+        let tokens = crate::parameters::line_tokens(pattern, &edge.relationship);
         let Some(upper) = pattern
             .get(&edge.relationship)
+            .filter(|_| !tokens.is_empty())
             .and_then(|relationship| upper(relationship, is_choice))
         else {
             continue;
         };
-        // The branches the line leads into: its lower ends', and those of
-        // the confidence arguments on it.
-        let above = |ball: usize| {
-            let lower = view
-                .edges
-                .iter()
-                .filter(|each| each.relationship == edge.relationship)
-                .map(|each| each.to.as_str());
-            let claims = points
-                .iter()
-                .filter(|point| point.relationship == edge.relationship)
-                .map(|point| point.claim.as_str());
-            !branches[ball].contains(&upper)
-                && lower
-                    .chain(claims)
-                    .any(|end| branch(end).contains(&balls[ball].0))
-        };
-        for token in crate::parameters::line_tokens(pattern, &edge.relationship) {
-            match users.iter().position(|(each, _)| *each == token) {
-                Some(at) if by_nodes.get(at).copied().flatten().is_some_and(above) => {
-                    kept.push((at, edge.relationship.as_str(), upper.clone()));
-                }
-                Some(at) => users[at].1.push(upper.clone()),
-                None => users.push((token, vec![upper.clone()])),
+        let lower = view
+            .edges
+            .iter()
+            .filter(|each| each.relationship == edge.relationship)
+            .map(|each| each.to.as_str());
+        let claims = points
+            .iter()
+            .filter(|point| point.relationship == edge.relationship)
+            .map(|point| point.claim.as_str());
+        let below: HashSet<String> = lower.chain(claims).flat_map(branch).collect();
+        let above = (0..balls.len())
+            .filter(|ball| !branches[*ball].contains(&upper) && below.contains(&balls[*ball].0))
+            .collect();
+        for token in &tokens {
+            if !users.iter().any(|(each, _)| each == token) {
+                users.push((token.clone(), Vec::new()));
             }
         }
+        lines.push((edge.relationship.as_str(), upper, above, tokens));
     }
-    let columns: Vec<Option<usize>> = users.iter().map(|(_, nodes)| column(nodes)).collect();
     // A token kept is said of the line built (AF-GSN-033) where the pattern
     // declares it and an end of the line is an instance whatever is
-    // answered. Elsewhere it would be left unsaid: refused.
+    // answered: not a choice, which is not built, nor an end that may be
+    // left out while another is built.
     let declared: HashSet<String> = crate::parameters::parameters(pattern, language)
         .into_iter()
         .map(|parameter| parameter.token)
         .collect();
     let uninstantiated = |id: &ElementId| pattern.get(id).is_some_and(SacmElement::is_abstract);
-    for (at, relationship, upper) in kept {
-        let filled = columns[at].is_none_or(|ball| branches[ball].contains(&upper));
-        let said = declared.contains(&users[at].0)
-            && pattern.get(relationship).is_some_and(|line| {
-                line.target().is_some_and(uninstantiated)
-                    || line.reasoning().is_some_and(uninstantiated)
-                    || line.sources().iter().all(uninstantiated)
-            });
-        if !filled && !said {
-            *line = Some(relationship.to_owned());
+    let always = |id: &ElementId, upper: &str| {
+        let gates = |node: &str| chains.get(node).into_iter().flatten();
+        gates(id.as_str())
+            .all(|ball| balls[*ball].1 == Gate::Many || gates(upper).any(|each| each == ball))
+    };
+    let said = |relationship: &str, upper: &str| {
+        pattern.get(relationship).is_some_and(|line| {
+            line.target().is_some_and(uninstantiated)
+                || line
+                    .reasoning()
+                    .is_some_and(|id| !is_choice(id.as_str()) && uninstantiated(id))
+                || line.sources().iter().all(uninstantiated)
+                || line
+                    .sources()
+                    .iter()
+                    .any(|id| uninstantiated(id) && always(id, upper))
+        })
+    };
+    // A token is a column of the innermost solid ball whose branch holds
+    // every use of it (TP11): the balls that hold them all are nested, so
+    // the smallest branch is the innermost. But a line above the ball takes
+    // it from no list: it is made once for all the ball's instances, which
+    // each have their own value, so it keeps the token, and is refused where
+    // nothing would say so.
+    let mut tokens: Vec<(String, Option<usize>)> = Vec::new();
+    for (token, nodes) in users {
+        let using = || lines.iter().filter(|(.., tokens)| tokens.contains(&token));
+        let column = (0..balls.len())
+            .filter(|ball| {
+                let held = &branches[*ball];
+                balls[*ball].1 == Gate::Many
+                    && nodes.iter().all(|node| held.contains(node))
+                    && using()
+                        .all(|(_, upper, above, _)| held.contains(upper) || above.contains(ball))
+                    && (!nodes.is_empty() || using().any(|(_, upper, ..)| held.contains(upper)))
+            })
+            .min_by_key(|ball| branches[*ball].len());
+        if let Some(ball) = column
+            && let Some((relationship, ..)) = using().find(|(relationship, upper, ..)| {
+                !branches[ball].contains(upper)
+                    && !(declared.contains(&token) && said(relationship, upper))
+            })
+        {
+            *line = Some((*relationship).to_owned());
             return Err(Refusal::PatternLine);
         }
+        tokens.push((token, column));
     }
-    let tokens = users
-        .into_iter()
-        .map(|(token, _)| token)
-        .zip(columns)
-        .collect();
     Ok(Shape {
         view,
         top,
