@@ -7,6 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate } from '../i18n/messages';
+import { SETTLES } from '../shell/discardOnce';
 import { ReportWaitingDialog } from './ReportWaitingDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,12 +28,13 @@ afterEach(async () => {
 });
 
 const all = ['c', 'b', 'a'].map((id, n) => ({ id, time: `12:0${3 - n}` }));
-const show = (kept: typeof all, language: 'en' | 'ja' = 'en') =>
+const show = (kept: typeof all, language: 'en' | 'ja' = 'en', failed = 0) =>
   act(async () =>
     root.render(
       <ReportWaitingDialog
         name={kept.length > 0 ? 'case.sacm' : null}
         kept={kept}
+        failed={failed}
         t={(key, values) => translate(language, key, values)}
         onOpen={onOpen}
         onDiscard={onDiscard}
@@ -55,7 +57,13 @@ describe('the question of the reviews kept from Save', () => {
 
   it('lists several by their times, the newest chosen, and opens the one chosen', async () => {
     await show(all);
-    expect(by('report-waiting-list')?.textContent).toBe('The reviews saved at these times may not have been downloaded:12:0312:0212:01');
+    expect(by('report-waiting-list')?.textContent).toBe('Reviews keptSaved12:0312:0212:01');
+    // Described by its sentence, not by the whole list; the list has a name of its own.
+    const asked = document.querySelector('[role="alertdialog"]')!;
+    expect(document.getElementById(asked.getAttribute('aria-describedby')!)?.textContent).toBe('These reviews may not have been downloaded.');
+    const list = document.querySelector('[role="radiogroup"]')!;
+    expect(document.getElementById(list.getAttribute('aria-labelledby')!)?.textContent).toBe('Reviews kept');
+    expect(by('report-waiting-discard')?.textContent).toBe('Discard chosen');
     expect(chosen()).toBe(0);
     await act(async () => radios()[2]!.click());
     expect(chosen()).toBe(2);
@@ -74,6 +82,10 @@ describe('the question of the reviews kept from Save', () => {
     expect(document.activeElement).toBe(radios()[1]);
     await press('report-waiting-discard');
     await show([all[0]!]);
+    // The words are of the one left.
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Open the review of case.sacm?');
+    expect(by('report-waiting')?.textContent).toBe('The review saved 12:03 may not have been downloaded.');
+    expect(by('report-waiting-discard')?.textContent).toBe('Discard');
     expect(radios()).toHaveLength(1);
     expect(document.activeElement).toBe(radios()[0]);
     await press('report-waiting-discard');
@@ -84,9 +96,50 @@ describe('the question of the reviews kept from Save', () => {
     expect(radios()).toEqual([]);
   });
 
+  it('keeps the one chosen until it is gone, and says beside the buttons that it could not be discarded', async () => {
+    await show(all);
+    await act(async () => radios()[1]!.click());
+    expect(by('report-waiting-result')?.textContent).toBe('');
+    await press('report-waiting-discard');
+    expect(radios()).toHaveLength(3);
+    expect(chosen()).toBe(1);
+    await show(all, 'en', 1);
+    expect(chosen()).toBe(1);
+    expect(by('report-waiting-result')?.getAttribute('role')).toBe('status');
+    expect(by('report-waiting-result')?.textContent).toBe('The review could not be discarded.');
+  });
+
+  it('starts at the newest again when it is asked another time', async () => {
+    await show(all);
+    await act(async () => radios()[2]!.click());
+    await press('report-waiting-open');
+    await show([]);
+    await show(all);
+    expect(chosen()).toBe(0);
+  });
+
+  it('takes no second press for the row that comes after one discarded', async () => {
+    let now = 5_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const click = (count: number) => act(async () => void by('report-waiting-discard')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: count })));
+    await show(all);
+    now += SETTLES;
+    await click(1);
+    await show(all.slice(1));
+    await click(2);
+    now += SETTLES - 1;
+    await click(1);
+    expect(onDiscard.mock.calls).toEqual([['c']]);
+    now += 1;
+    await click(1);
+    expect(onDiscard.mock.calls).toEqual([['c'], ['b']]);
+    clock.mockRestore();
+  });
+
   it('asks in Japanese', async () => {
     await show(all, 'ja');
-    expect(by('report-waiting-list')?.textContent).toContain('ダウンロードされていない可能性があります');
+    expect(by('report-waiting')?.textContent).toContain('ダウンロードされていない可能性があります');
+    expect(by('report-waiting-discard')?.textContent).toBe('選択したものを破棄');
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('case.sacm のレビューのどれかを開きますか？');
   });
 });

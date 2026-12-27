@@ -128,20 +128,27 @@ pub fn earlier_copies(path: &Path) -> Vec<PathBuf> {
     };
     let mut found: Vec<(u64, PathBuf)> = entries
         .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let name = entry.file_name();
-            let time = name
-                .to_str()?
-                .strip_prefix("recovery.earlier-")?
-                .strip_suffix(".json")?;
-            if time.is_empty() || !time.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
-            }
-            Some((time.parse().ok()?, entry.path()))
-        })
+        .filter_map(|entry| Some((time_in(&entry.file_name())?, entry.path())))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     found.into_iter().map(|(_, path)| path).collect()
+}
+
+/// The time in `name`, where that is the name of a copy beside the file's own.
+fn time_in(name: &std::ffi::OsStr) -> Option<u64> {
+    let time = name
+        .to_str()?
+        .strip_prefix("recovery.earlier-")?
+        .strip_suffix(".json")?;
+    let digits = !time.is_empty() && time.bytes().all(|byte| byte.is_ascii_digit());
+    digits.then(|| time.parse().ok()).flatten()
+}
+
+/// Whether the copy at `copy` has a name that is looked for as the file
+/// opens; one set aside as unreadable has not.
+pub fn is_looked_for(copy: &Path) -> bool {
+    copy.file_name()
+        .is_some_and(|name| name == COPY || time_in(name).is_some())
 }
 
 /// What reading a copy came to (#1106, #1116).

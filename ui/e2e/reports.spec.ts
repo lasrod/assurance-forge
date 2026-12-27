@@ -568,6 +568,8 @@ for (const [answer, after] of [
     // Written while the report's question hides the status line: shown there, and heard.
     await expect(status(again)).toHaveText('The copy of the changes was discarded.');
     await expect.poll(() => statusHeard(again)).toContain('The copy of the changes was discarded.');
+    // A Discard right after another is taken for its second press.
+    if (answer === 'report-waiting-discard') await again.waitForTimeout(700);
     await asked.getByTestId(answer).click();
     await expect(asked).toHaveCount(0);
     await expect(status(again)).toHaveText(after);

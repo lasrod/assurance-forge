@@ -1,5 +1,6 @@
 import { Button, Dialog, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
+import { useDiscardOnce } from './discardOnce';
 import { recoveryReason } from './recoveryOffers';
 import { heldCounts, type ListOf } from './UnsavedDialog';
 
@@ -59,6 +60,7 @@ export function RecoveryDialog({
 }) {
   const name = offered?.name ?? '';
   const also = offered ? heldCounts(offered, t, list) : '';
+  const once = useDiscardOnce(offered);
   return (
     <Dialog
       role="alertdialog"
@@ -71,7 +73,7 @@ export function RecoveryDialog({
       }}
       actions={() => (
         <>
-          <Button variant="danger" data-testid="recovery-discard" onClick={onDiscard}>
+          <Button variant="danger" data-testid="recovery-discard" onClick={once(onDiscard)}>
             {t('discard')}
           </Button>
           {/* A destructive confirmation starts on the safe choice (DATUM's component contract, Overlays; #1059): DATUM's alert dialog starts on its first action that is not danger. */}
@@ -122,31 +124,32 @@ export function RecoveryDialog({
  */
 export function UnreadCopyDialog({
   name,
-  code,
+  asked,
   t,
   onKeep,
   onDiscard,
 }: {
   name: string;
-  /** Why it cannot be read, an `AF-RECOVER-*` code; null while none is asked about. */
-  code: string | null;
+  /** Why it cannot be read, an `AF-RECOVER-*` code, and whether it is `another` than one asked about before; null while none is asked about. */
+  asked: { code: string; another: boolean } | null;
   t: T;
   onKeep: () => void;
   onDiscard: () => void;
 }) {
+  const once = useDiscardOnce(asked);
   return (
     <Dialog
       role="alertdialog"
       // As the recovery question: what is asked after it waits until it has gone.
       className="af-recovery-question"
-      title={t('unreadCopyTitle', { name })}
-      open={code !== null}
+      title={t(asked?.another ? 'unreadCopyTitleAnother' : 'unreadCopyTitle', { name })}
+      open={asked !== null}
       onOpenChange={(next) => {
         if (!next) onKeep();
       }}
       actions={() => (
         <>
-          <Button variant="danger" data-testid="unread-copy-discard" onClick={onDiscard}>
+          <Button variant="danger" data-testid="unread-copy-discard" onClick={once(onDiscard)}>
             {t('discard')}
           </Button>
           <Button variant="primary" data-testid="unread-copy-keep" onClick={onKeep}>
@@ -155,7 +158,7 @@ export function UnreadCopyDialog({
         </>
       )}
     >
-      <p data-testid="unread-copy">{t('unreadCopyText', { reason: code === null ? '' : recoveryReason(code, t) })}</p>
+      <p data-testid="unread-copy">{t('unreadCopyText', { reason: asked === null ? '' : recoveryReason(asked.code, t) })}</p>
     </Dialog>
   );
 }

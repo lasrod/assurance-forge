@@ -866,7 +866,6 @@ impl Desktop {
         // Another's copy beside the old file and not yet said is that
         // file's, offered when it is opened (I5): not said beside this one.
         if moved {
-            self.other_unsaid = false;
             self.other_said = false;
             // The old file's own copy held unread is that file's, there for
             // its next open: this case is kept beside the new one (#1116).

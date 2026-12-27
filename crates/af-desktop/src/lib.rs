@@ -250,10 +250,8 @@ pub struct Desktop {
     /// The file `earlier` and `found_at` are beside: a save to another
     /// file neither offers them as its own nor takes one as its copy.
     earlier_of: Option<PathBuf>,
-    /// This session's copy is kept beside another's of the same file (#1828),
-    /// which the page's next keep says.
-    other_unsaid: bool,
-    /// It was said since the file was opened or saved as another.
+    /// That another's copy of the same file is there beside this session's
+    /// (#1828) has been said, once while the file is open.
     other_said: bool,
     /// Where this session last wrote or restored its copy, and a hash of
     /// what it holds: what tells it from one another window has written
@@ -355,7 +353,6 @@ impl Desktop {
             unread: None,
             earlier: Vec::new(),
             earlier_of: None,
-            other_unsaid: false,
             other_said: false,
             own_copy: None,
             superseded: None,

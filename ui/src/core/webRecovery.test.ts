@@ -79,7 +79,10 @@ function memory() {
         .filter((each) => each.name === name && each.earlier !== false)
         .sort((a, b) => b.at - a.at)
         .map(({ at, copy, earlier }) => ({ key: at, copy, unmarked: earlier === undefined })),
-    passOver: async (key) => void (aside.find((each) => each.at === key)!.earlier = false),
+    passOver: async (key, only) => {
+      const kept = aside.find((each) => each.at === key && each.copy === only);
+      if (kept) kept.earlier = false;
+    },
     deleteAside: async (key, only) => {
       const at = aside.findIndex((each) => each.at === key && each.copy === only);
       if (at >= 0) aside.splice(at, 1);
@@ -780,7 +783,56 @@ describe('the browser recovery copies', () => {
     expect(there()).toEqual([undefined, 'ok copy of a.sacm at 5']);
   });
 
+  it('no other copy is said where the one restored is alone (#1828)', async () => {
+    const { aside, store } = memory();
+    aside.push({ name: 'a.sacm', copy: 'ok crashed', at: 5, earlier: true });
+    const state = { revision: 1, modified: true };
+    const recovery = createWebRecovery(fakeCore(state).core, store, () => 9);
+    expect(await recovery.found('a.sacm')).toBeNull();
+    expect(await recovery.next?.()).toMatchObject({ result: 'found' });
+    await recovery.restore();
+    expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'kept' });
+    // Once another tab's is there, it is said, once.
+    aside.push({ name: 'a.sacm', copy: 'ok another tab’s', at: 6, earlier: true });
+    state.revision = 2;
+    expect(await recovery.keep('a.sacm', 2)).toEqual({ result: 'setAside' });
+    state.revision = 3;
+    expect(await recovery.keep('a.sacm', 3)).toEqual({ result: 'kept' });
+    expect(aside.map((each) => each.copy)).toEqual(['ok copy of a.sacm at 3', 'ok another tab’s']);
+  });
+
+  it('a tab whose copy another tab restored and wrote over keeps the next beside it (#1828)', async () => {
+    const { copies, aside, store } = memory();
+    const states = [1, 2].map((revision) => ({ revision, modified: true }));
+    const [first, second] = states.map((state) => createWebRecovery(fakeCore(state).core, store, () => 9));
+    await first!.found('a.sacm');
+    await first!.keep('a.sacm', 1);
+    await second!.found('a.sacm');
+    await second!.restore();
+    await second!.keep('a.sacm', 2);
+    const of = [copies.get('a.sacm'), ...aside.map((each) => each.copy)];
+    states[0]!.revision = 3;
+    await first!.keep('a.sacm', 3);
+    const all = [copies.get('a.sacm'), ...aside.map((each) => each.copy)];
+    expect(all).toHaveLength(of.length + 1);
+    expect(all).toEqual(expect.arrayContaining([...of, 'ok copy of a.sacm at 3']));
+  });
+
   describe('a copy another tab writes meanwhile (#1783)', () => {
+    it('is still offered when it takes the place of one read as damaged', async () => {
+      const { aside, store } = memory();
+      aside.push({ name: 'a.sacm', copy: 'broken', at: 5, earlier: true });
+      const { passOver } = store;
+      store.passOver = async (...given) => {
+        aside[0]!.copy = 'ok another tab’s';
+        return passOver(...given);
+      };
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+      await recovery.found('a.sacm');
+      expect(await recovery.next?.()).toEqual({ result: 'unreadable', code: 'AF-RECOVER-003' });
+      expect(aside).toEqual([{ name: 'a.sacm', copy: 'ok another tab’s', at: 5, earlier: true }]);
+    });
+
     it('is not deleted as the one read before it is set aside', async () => {
       const { copies, aside, store } = memory();
       copies.set('a.sacm', 'broken');
@@ -1542,7 +1594,9 @@ describe('the copies in the browser’s store (#1783)', () => {
     // Another tab restored it and went on in its place: one more.
     expect(await indexedDbRecovery.put('a.sacm', 'five', { copy: 'three', key }, 10)).not.toBe(key);
     expect(setAsideNow().map(([, each]) => each.copy)).toEqual(['four', 'five']);
-    // Deleted only while it holds what it did.
+    // Marked as not to be offered, and deleted, only while it holds what it did.
+    await indexedDbRecovery.passOver(key, 'three');
+    expect((await indexedDbRecovery.earlier('a.sacm')).map((each) => each.copy)).toContain('four');
     await indexedDbRecovery.deleteAside(key, 'three');
     expect(setAsideNow()).toHaveLength(2);
     await indexedDbRecovery.deleteAside(key, 'four');

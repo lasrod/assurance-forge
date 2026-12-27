@@ -1484,6 +1484,112 @@ fn issue_1828_two_windows_on_one_case_keep_a_copy_each() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// #1828, I5: of the copies two windows left, one opening offers the second
+/// once the first is discarded; and once the first is restored it offers no
+/// other, which stays for the next.
+#[test]
+fn issue_1828_one_opening_offers_the_second_copy_after_the_first_is_discarded() {
+    for discards in [true, false] {
+        let (directory, file) = scratch("recovery-two-in-one-opening");
+        let folder = directory.join("case.sacm.xmi.af");
+        let mut windows = [opened(&file), opened(&file)];
+        for (window, changes) in windows.iter_mut().zip([1, 2]) {
+            for _ in 0..changes {
+                change(window);
+            }
+            keep(window);
+        }
+        let edits = windows.each_mut().map(held);
+        drop(windows);
+        let both = all_in(&folder);
+        assert_eq!(both.len(), 2);
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.recovery_found(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        assert_eq!(desktop.recovery_next(), None, "the first is undecided");
+        if discards {
+            assert!(desktop.discard_recovery().is_ok());
+            assert!(matches!(
+                desktop.recovery_next(),
+                Some(FoundRecovery::Found { .. })
+            ));
+        }
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(held(&mut desktop), edits[usize::from(discards)]);
+        assert_eq!(desktop.recovery_next(), None);
+        drop(desktop);
+        let left = all_in(&folder);
+        assert_eq!(left.len(), if discards { 1 } else { 2 });
+        assert!(left.iter().all(|(name, copy)| both.get(name) == Some(copy)));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
+
+/// #1828: a window whose copy another has restored and written over since
+/// keeps the next beside it: what it finds there is not what it wrote.
+#[test]
+fn issue_1828_a_copy_another_window_restored_and_kept_is_not_written_over() {
+    let (directory, file) = scratch("recovery-restored-by-another");
+    let folder = directory.join("case.sacm.xmi.af");
+    let mut first = opened(&file);
+    change(&mut first);
+    assert_eq!(keep(&mut first), KeepResult::Kept);
+    let mut second = opened(&file);
+    assert!(second.recovery_found().is_some());
+    assert!(matches!(
+        second.restore_recovery(),
+        EditResult::Applied { .. }
+    ));
+    for _ in 0..2 {
+        change(&mut second);
+    }
+    keep(&mut second);
+    let of_second = all_in(&folder);
+    change(&mut first);
+    keep(&mut first);
+    let both = all_in(&folder);
+    assert_eq!(both.len(), of_second.len() + 1);
+    assert!(
+        of_second
+            .iter()
+            .all(|(name, copy)| both.get(name) == Some(copy))
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1828: another copy is said to be there only while one is. This session's
+/// is beside the file's own name still, restored there, and is alone.
+#[test]
+fn issue_1828_no_other_copy_is_said_where_there_is_none() {
+    let (directory, file) = scratch("recovery-no-other");
+    let folder = directory.join("case.sacm.xmi.af");
+    crash_after_a_change(&file);
+    let mut desktop = opened(&file);
+    assert!(desktop.recovery_found().is_some());
+    // Not this session's any more, and gone by the time it keeps one.
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Skipped);
+    let mut other = opened(&file);
+    assert!(desktop.discard_recovery().is_ok());
+    crash_after_a_change(&file);
+    let revision = desktop.core.revision();
+    assert_eq!(desktop.keep_copy(revision), KeepResult::Kept);
+    assert_eq!(all_in(&folder).len(), 2);
+    assert!(std::fs::remove_file(folder.join("recovery.json")).is_ok());
+    assert_eq!(keep(&mut desktop), KeepResult::Kept, "no other is there");
+    // Once one is, it is said, once.
+    change(&mut other);
+    crash_after_a_change(&file);
+    assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// #1828: a save, an undo and a close of one window remove its copy alone,
 /// whichever of the two has the file's own name.
 #[test]
@@ -1575,10 +1681,11 @@ fn issue_1828_an_own_copy_not_read_goes_once_it_can_be() {
     assert_eq!(keep(&mut desktop), KeepResult::Kept);
     let held = held_open(&folder.join("recovery.json"));
     change(&mut desktop);
-    assert!(matches!(
+    assert_eq!(
         keep(&mut desktop),
-        KeepResult::Kept | KeepResult::SetAside
-    ));
+        KeepResult::Kept,
+        "its own is no other's"
+    );
     drop(held);
     assert_eq!(all_in(&folder).len(), 2);
     assert_eq!(keep(&mut desktop), KeepResult::Kept);
@@ -1659,6 +1766,59 @@ fn issue_1783_a_copy_not_read_goes_only_when_it_is_discarded() {
     );
     assert!(desktop.discard_recovery().is_ok());
     assert_eq!(all_in(&folder).len(), 1);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1783: one kept, and the next one offered, a Discard is of that one.
+#[test]
+fn issue_1783_a_copy_not_read_and_kept_stays_when_the_next_is_discarded() {
+    let (directory, file) = scratch("recovery-unread-kept");
+    let folder = directory.join("case.sacm.xmi.af");
+    set_aside_after(&file, 1, 100);
+    assert!(recovery::keep_new(&file, b"no copy", 0).is_ok());
+    let mut desktop = opened(&file);
+    assert!(matches!(
+        desktop.recovery_found(),
+        Some(FoundRecovery::Unreadable { .. })
+    ));
+    assert!(matches!(
+        desktop.recovery_next(),
+        Some(FoundRecovery::Found { .. })
+    ));
+    assert!(desktop.discard_recovery().is_ok());
+    let left: Vec<_> = all_in(&folder).into_values().collect();
+    assert_eq!(left, [b"no copy"]);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1783: one whose Discard failed is not written over with new work, which
+/// nothing would look for under its name.
+#[cfg(windows)]
+#[test]
+fn issue_1783_new_work_is_not_kept_where_a_copy_not_read_is_left() {
+    let (directory, file) = scratch("recovery-unread-not-reused");
+    let folder = directory.join("case.sacm.xmi.af");
+    assert!(recovery::keep_new(&file, b"no copy", 0).is_ok());
+    let mut desktop = opened(&file);
+    assert!(desktop.recovery_found().is_some());
+    let name = all_in(&folder).into_keys().next().unwrap_or_default();
+    let held = held_from_removal(&folder.join(&name));
+    assert!(desktop.discard_recovery().is_err());
+    drop(held);
+    change(&mut desktop);
+    // A save's own keep, which tries no removal again first.
+    let revision = desktop.core.revision();
+    assert_eq!(desktop.keep_copy(revision), KeepResult::Kept);
+    assert_eq!(
+        all_in(&folder).get(&name).map(Vec::as_slice),
+        Some(&b"no copy"[..])
+    );
+    drop(desktop);
+    let mut desktop = opened(&file);
+    assert!(matches!(
+        desktop.recovery_found(),
+        Some(FoundRecovery::Found { .. })
+    ));
     let _ = std::fs::remove_dir_all(&directory);
 }
 

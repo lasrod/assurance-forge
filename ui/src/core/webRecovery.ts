@@ -51,8 +51,8 @@ export interface RecoveryStore {
    * a copy is one or could not be read.
    */
   earlier(name: string): Promise<{ key: IDBValidKey; copy: string; unmarked: boolean }[]>;
-  /** Keeps the copy set aside as `key`, which `earlier` lists no more: one that cannot be read. */
-  passOver(key: IDBValidKey): Promise<void>;
+  /** Keeps the copy set aside as `key`, which `earlier` lists no more, where it is `only` still, one that cannot be read: the tab that wrote it may have gone on (#1828). */
+  passOver(key: IDBValidKey, only: string): Promise<void>;
   /** Deletes the one set aside as `key` where it is `only` still: the tab that wrote it may have gone on (#1828). */
   deleteAside(key: IDBValidKey, only: string): Promise<void>;
   /** Opens the store once, writing nothing: rejects where this browser keeps nothing (a private window, blocked site data). */
@@ -325,6 +325,14 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     });
   };
   const remove = () => removing().catch(() => undefined);
+  /** Whether a copy of `name` that would be offered is there beside the one at `key`; not said where the store does not answer. */
+  const another = async (name: string, key: IDBValidKey): Promise<boolean> => {
+    try {
+      return (await store.get(name)) !== undefined || (await store.earlier(name)).some((each) => each.key !== key);
+    } catch {
+      return false;
+    }
+  };
   /**
    * Writes the session's copy of `name`, beside another's there (decided by
    * the maintainer on 27 December 2026, #1828). Not once the file is given
@@ -340,11 +348,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         // Given up meanwhile, it is that opening's to remove.
         mine.own = { name, copy, key };
         if (mine !== session) return false;
+        unread = false;
         if (key !== null) {
           passOver(key);
-          if (other === 'none') other = 'unsaid';
+          // Beside another's when it was made; that one may have gone since.
+          if (other === 'none' && (await another(name, key)) && mine === session) other = 'unsaid';
         }
-        unread = false;
         return true;
       }),
     );
@@ -541,7 +550,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
           // Said now, and kept (R7): not at the next open, unless a later
           // version may read it.
           not.add(next.key);
-          if (said.code !== UNKNOWN) await queue(() => store.passOver(next.key)).catch(() => undefined);
+          if (said.code !== UNKNOWN) await queue(() => store.passOver(next.key, next.copy)).catch(() => undefined);
           if (mine !== session) return null;
           // One a version before 0.8.0 set aside was said then (#1783).
           if (next.unmarked) continue;
@@ -979,10 +988,10 @@ export const indexedDbRecovery: RecoveryStore = {
       });
       return found.sort((a, b) => b.at - a.at).map(({ key, copy, unmarked }) => ({ key, copy, unmarked }));
     }),
-  passOver: (key) =>
+  passOver: (key, only) =>
     stores('readwrite', async (_copies, aside) => {
       const kept = await request(aside.get(key) as IDBRequest<SetAside | undefined>);
-      if (kept) await request(aside.put({ ...kept, earlier: false } satisfies SetAside, key));
+      if (kept?.copy === only) await request(aside.put({ ...kept, earlier: false } satisfies SetAside, key));
     }),
   deleteAside: (key, only) =>
     stores('readwrite', async (_copies, aside) => {

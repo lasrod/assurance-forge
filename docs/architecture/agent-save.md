@@ -56,7 +56,7 @@ are only in the recovery copy is an unsaved review.
   (the closing question's Save of the case alone removes it), nor a case
   older than the file on disk, but for one: where the copy cannot be written
   after a save that leaves the review not saved, the one from before the save
-  stays, as it alone holds the review (#1795, in both shells; decided by the
+  stays, as it alone holds the review, as far as it was last kept (#1795, in both shells; decided by the
   maintainer on 27 December 2026; it went until then). Offered after a crash, it is said to be of another case than the file
   holds (R5), and in the desktop Save asks where (R6). Nor is the copy beside
   the file before removed by a Save As… until one beside the new file is
@@ -89,7 +89,7 @@ are only in the recovery copy is an unsaved review.
   have caught up with.
 - **I5.** A copy set aside is told and offered, never left unfound (#1088,
   decided by the user on 12 December 2026: both). The first keep made beside
-  another's copy (I3, #1828) answers `KeepResult::SetAside`, once while the
+  another's copy that is there still (I3, #1828) answers `KeepResult::SetAside`, once while the
   file is open, and the status line says "Another copy of unsaved changes is
   kept beside this file. It is offered when the file is next opened." (a
   save's own keep leaves it to the page's next; a save to another file drops
@@ -112,7 +112,13 @@ are only in the recovery copy is an unsaved review.
   copy alone, by what was read of it (#1783, decided by the maintainer on
   27 December 2026; until then it was only said). The shell remembers the one
   told last until it is answered, and its `discard_recovery` deletes that one;
-  a Discard that fails is said, and the copy stays.
+  a Discard that fails is said, and the copy stays. The questions of an
+  opening come one at a time: the next copy is looked for before the reviews
+  kept are asked about (`copiesSought`, RR11), and what could not be read is
+  said with each answer. One press discards one thing: the question, or the
+  row, that comes after a Discard takes no other for 0.7 seconds, nor any the
+  second press of a double click (`ui/src/shell/discardOnce.ts`); the keyboard
+  waits for nothing, as each starts on the answer that loses nothing.
   While one is offered nothing is kept over it and a close leaves it, as
   R5 says, and asked for again (a page loaded again) the same one is
   answered; one the core cannot read is set aside as unreadable, under the
@@ -189,7 +195,9 @@ are only in the recovery copy is an unsaved review.
   times, the newest chosen, to open one or discard any (decided by the
   maintainer on 27 December 2026, #1821; until then the newest alone was
   offered). Opening one closes the question, and the others are asked about at
-  the next opening; discarding one asks on about the others. One offered and not answered is not the
+  the next opening; discarding one asks on about the others, once it is gone:
+  one that could not be deleted stays in the list, which says so. Those of one
+  second are told apart by the millisecond (`keptTimes`). One offered and not answered is not the
   tab's: it stays for the file it was of, and as the case is saved to later
   files it is kept for the last fifty of them too, those of a store that did
   not answer as the file opened once it does. No number bounds the reports of

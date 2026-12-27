@@ -686,6 +686,27 @@ fn a_save_elsewhere_keeps_the_copy_that_holds_the_review_until_another_does() {
         KeepResult::Kept
     ));
     assert!(!copy_of.exists(), "held beside the new file now");
+    // As a crash leaves it: restored beside the new file, it has the review.
+    let findings = |desktop: &Desktop| {
+        desktop
+            .core
+            .review()
+            .map(|review| format!("{:?}", review.findings))
+    };
+    let (mut after, _) = Desktop::start(&Args::default());
+    assert!(after.open_path(&other).is_ok());
+    assert!(matches!(
+        after.recovery_found(),
+        Some(FoundRecovery::Found { base_matches: true, findings, .. }) if findings > 0
+    ));
+    assert!(findings(&desktop).is_some_and(|all| all != "[]"));
+    assert_ne!(findings(&after), findings(&desktop));
+    assert!(!matches!(
+        after.restore_recovery(),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(findings(&after), findings(&desktop));
+    drop(after);
     desktop.close();
     let _ = std::fs::remove_dir_all(&directory);
 }

@@ -33,6 +33,13 @@ describe('the status line', () => {
     expect(statusWords({ kind: 'proposalAccepted', ids: ['P1'] }, t, 'en').text).toBe('Proposal P1 accepted.');
   });
 
+  it('says what was answered of a copy, and what could not be read as the file opened after it (#1783)', () => {
+    const kept = statusWords({ kind: 'unreadCopyKept' }, t, 'en');
+    expect([kept.text, kept.tone]).toEqual(['The copy that cannot be read was kept.', undefined]);
+    const also = statusWords({ kind: 'recoveryDiscarded', unread: ['AF-REPORT-019'] }, t, 'en');
+    expect([also.text, also.tone]).toEqual([`The copy of the changes was discarded. ${t('reviewNotKnown')}`, 'error']);
+  });
+
   it('takes the same words said twice as two messages', () => {
     const first: DocumentState = { kind: 'undone' } as DocumentState;
     const second: DocumentState = { kind: 'undone' } as DocumentState;

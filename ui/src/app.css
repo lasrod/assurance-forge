@@ -1549,6 +1549,12 @@
     block-size: clamp(10rem, 40vh, 17.5rem);
   }
 
+  /* The reviews the browser keeps from Save (#1821): as many as there are, and
+     the question's title and buttons stay in view. */
+  .af-reports-kept {
+    max-block-size: clamp(8rem, 40vh, 17.5rem);
+  }
+
   /* A finding saved citing several guidelines, from before SCCG 0.12 (D2):
      said above the picker, its (?) beside it. */
   .af-finding-form .af-finding-earlier {

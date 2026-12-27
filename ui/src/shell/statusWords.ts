@@ -52,6 +52,12 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
   return said;
 }
 
+/** What was answered, `said`, and what could not be read as the file opened, by its codes, after it. */
+function withUnread(said: StatusWords, unread: readonly string[] | undefined, t: T): StatusWords {
+  const also = unreadableSaid(unread ?? [], t);
+  return also === null ? said : { ...said, text: t('recoveryUnreadableBoth', { setAside: said.text, notRead: also }), tone: 'error' };
+}
+
 /** Each state the document is set to says something new: its own key, for the status line's polite region. */
 const messageKeys = new WeakMap<DocumentState, number>();
 let messagesSaid = 0;
@@ -468,7 +474,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'changesClosed':
       return { text: t('changesClosed') };
     case 'restored':
-      return { text: t('restored') };
+      return withUnread({ text: t('restored') }, state.unread, t);
     case 'findingsRestored':
       return { text: t('findingsRestored') };
     case 'proposalShown': {
@@ -597,11 +603,13 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'reviewRequestRefused':
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
-      return { text: t('recoveryDiscarded') };
+      return withUnread({ text: t('recoveryDiscarded') }, state.unread, t);
     case 'recoveryNotDiscarded':
-      return { text: t('recoveryNotDiscarded'), tone: 'error' };
+      return withUnread({ text: t('recoveryNotDiscarded'), tone: 'error' }, state.unread, t);
+    case 'unreadCopyKept':
+      return withUnread({ text: t('unreadCopyKept') }, state.unread, t);
     case 'reportDiscarded':
-      return { text: t('reportDiscarded') };
+      return withUnread({ text: t('reportDiscarded') }, state.unread, t);
     case 'reportNotDiscarded':
       return { text: t('reportNotDiscarded'), tone: 'error' };
     case 'recoverySetAside':

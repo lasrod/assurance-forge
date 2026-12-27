@@ -49,6 +49,9 @@ const find = vi.fn(async () => copy);
 /** When the review the browser keeps for the file opened was saved. */
 const waiting = vi.fn(async (): Promise<{ id: string; savedAt: number }[]> => []);
 const discardKept = vi.fn<(id: string) => Promise<void>>(async () => undefined);
+const openKept = vi.fn(async (): Promise<object | null> => null);
+/** The next copy beside the one found. */
+const next = vi.fn(async (): Promise<object | null> => null);
 const save = vi.fn(answer);
 const saveAs = vi.fn(answer);
 const undeveloped = vi.fn(async (_id: string, _undeveloped: boolean, asked: number) => {
@@ -126,10 +129,10 @@ const core = {
   readIn: async () => true,
   save,
   saveAs,
-  handedOver: { waiting, discard: discardKept },
+  handedOver: { waiting, discard: discardKept, open: openKept },
   // One listed, and no longer there.
   recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
-  recovery: { found: find, keep, discard },
+  recovery: { found: find, keep, discard, next },
 } as unknown as Core;
 const start = async () => core;
 
@@ -679,7 +682,7 @@ describe('a recovery copy this version cannot read (#1783)', () => {
 
   it('is asked about, and discarded only when that is chosen', async () => {
     await opens('AF-RECOVER-002');
-    expect(doc.unreadCopy).toBe('AF-RECOVER-002');
+    expect(doc.unreadCopy).toEqual({ code: 'AF-RECOVER-002', another: false });
     expect(doc.state.kind).toBe('result');
     await act(async () => doc.discardRecovery());
     await settle();
@@ -688,13 +691,68 @@ describe('a recovery copy this version cannot read (#1783)', () => {
     expect(doc.state).toEqual({ kind: 'recoveryDiscarded' });
   });
 
-  it('is kept, and said to be set aside, when it is not', async () => {
+  it('is kept, and said to be, when it is not', async () => {
     await opens('AF-RECOVER-003');
     await act(async () => doc.keepUnreadCopy());
     await settle();
     expect(discard).not.toHaveBeenCalled();
     expect(doc.unreadCopy).toBeNull();
-    expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-RECOVER-003'] });
+    expect(doc.state).toEqual({ kind: 'unreadCopyKept' });
+  });
+
+  it('is told from one asked about before it, and what could not be read is said after each answer', async () => {
+    waiting.mockRejectedValueOnce(new Error('unknown'));
+    next.mockResolvedValueOnce({ result: 'unreadable', code: 'AF-RECOVER-007' }).mockResolvedValueOnce({ result: 'unreadable', code: 'AF-RECOVER-003' });
+    await opens('AF-RECOVER-002');
+    expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-REPORT-019'] });
+    await act(async () => doc.keepUnreadCopy());
+    await settle();
+    expect(doc.state).toEqual({ kind: 'unreadCopyKept', unread: ['AF-REPORT-019', 'AF-RECOVER-007'] });
+    expect(doc.unreadCopy).toEqual({ code: 'AF-RECOVER-003', another: true });
+    await act(async () => doc.discardRecovery());
+    await settle();
+    expect(doc.state).toEqual({ kind: 'recoveryDiscarded', unread: ['AF-REPORT-019', 'AF-RECOVER-007'] });
+    // Another opening starts anew.
+    await opens('AF-RECOVER-003');
+    expect(doc.unreadCopy).toEqual({ code: 'AF-RECOVER-003', another: false });
+    await act(async () => doc.keepUnreadCopy());
+    await settle();
+    expect(doc.state).toEqual({ kind: 'unreadCopyKept' });
+  });
+
+  it('a Discard that comes when it is answered deletes nothing more', async () => {
+    await opens('AF-RECOVER-002');
+    await act(async () => doc.discardRecovery());
+    await act(async () => doc.discardRecovery());
+    await settle();
+    expect(discard).toHaveBeenCalledOnce();
+  });
+
+  it('the reviews kept wait until no copy is looked for, at the opening and between two answers (RR11)', async () => {
+    waiting.mockResolvedValueOnce([{ id: 'r1', savedAt: 1 }]);
+    let say: (said: object | null) => void = () => undefined;
+    const asked = () => next.mockImplementationOnce(() => new Promise((resolve) => (say = resolve)));
+    asked();
+    copy = null;
+    await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+    await settle();
+    expect(doc.reportsWaiting).toHaveLength(1);
+    expect(doc.copiesSought).toBe(true);
+    await act(async () => say({ result: 'unreadable', code: 'AF-RECOVER-003' }));
+    await settle();
+    expect(doc.unreadCopy).not.toBeNull();
+    expect(doc.copiesSought).toBe(false);
+    let gone: () => void = () => undefined;
+    discard.mockImplementationOnce(() => new Promise((resolve) => (gone = () => resolve(undefined))));
+    asked();
+    await act(async () => doc.discardRecovery());
+    expect(doc.copiesSought).toBe(true);
+    await act(async () => gone());
+    await settle();
+    expect(doc.copiesSought).toBe(true);
+    await act(async () => say(null));
+    await settle();
+    expect(doc.copiesSought).toBe(false);
   });
 
   it('is not asked about where it may be read later, nor once the file is closed', async () => {
@@ -702,7 +760,7 @@ describe('a recovery copy this version cannot read (#1783)', () => {
     expect(doc.unreadCopy).toBeNull();
     expect(doc.state).toEqual({ kind: 'recoverySetAside', codes: ['AF-RECOVER-007'] });
     await opens('AF-RECOVER-005');
-    expect(doc.unreadCopy).toBe('AF-RECOVER-005');
+    expect(doc.unreadCopy).toEqual({ code: 'AF-RECOVER-005', another: false });
     await act(async () => doc.closeFile());
     await settle();
     expect(doc.unreadCopy).toBeNull();
@@ -729,11 +787,49 @@ it('of several reviews kept, a Discard answers one, and says so or that it faile
   expect(discardKept).toHaveBeenLastCalledWith('r2');
   expect(doc.reportsWaiting.map((each) => each.id)).toEqual(['r3', 'r1']);
   expect(doc.state).toEqual({ kind: 'reportDiscarded' });
-  discardKept.mockRejectedValueOnce(new Error('blocked'));
+  // It stays in the question, which says so, and the status line does not.
+  let fail: () => void = () => undefined;
+  const blocked = () => discardKept.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = () => reject(new Error('blocked')))));
+  blocked();
   await act(async () => doc.discardWaitingReport('r3'));
+  // One at a time.
+  await act(async () => doc.discardWaitingReport('r1'));
+  expect(discardKept).toHaveBeenCalledTimes(2);
+  expect(doc.reportsWaiting.map((each) => each.id)).toEqual(['r3', 'r1']);
+  await act(async () => fail());
   await settle();
-  expect(doc.reportsWaiting.map((each) => each.id)).toEqual(['r1']);
+  expect(doc.reportsWaiting.map((each) => each.id)).toEqual(['r3', 'r1']);
+  expect(doc.reportDiscardsFailed).toBe(1);
+  expect(doc.state).toEqual({ kind: 'reportDiscarded' });
+  // Another opened meanwhile: the status line says it, the question being answered.
+  blocked();
+  await act(async () => doc.discardWaitingReport('r3'));
+  expect(doc.reportDiscardsFailed).toBe(0);
+  await act(async () => void doc.openWaitingReport('r1', () => undefined));
+  await settle();
+  await act(async () => fail());
+  await settle();
   expect(doc.state).toEqual({ kind: 'reportNotDiscarded' });
+});
+
+it('a recovery copy that cannot be written with a save is said once the page asks for the next (#1795)', async () => {
+  const wait = () => act(async () => new Promise((resolve) => setTimeout(resolve, RECOVERY_DELAY + 100)));
+  reviewAt = 1;
+  reviewSaved = false;
+  copy = null;
+  await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+  await settle();
+  await edit();
+  await wait();
+  expect(keep).toHaveBeenLastCalledWith('case.sacm', 2);
+  keep.mockClear();
+  keep.mockResolvedValueOnce({ result: 'refused', code: 'AF-RECOVER-004' } as { result: string });
+  await act(async () => void doc.save(false));
+  await settle();
+  expect(doc.history).toMatchObject({ modified: false, reviewModified: true });
+  await wait();
+  expect(keep).toHaveBeenCalled();
+  expect(doc.state).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
 });
 
 it('no recovery copy or kept review is looked for once the file is closed as it opens (#1783)', async () => {

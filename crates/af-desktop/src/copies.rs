@@ -133,7 +133,6 @@ impl Desktop {
         self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
-        self.other_unsaid = false;
         self.other_said = false;
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return;
@@ -227,7 +226,6 @@ impl Desktop {
         self.unread = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
-        self.other_unsaid = false;
         self.other_said = false;
         self.save_as_only = false;
     }
@@ -422,7 +420,7 @@ impl Desktop {
             return kept;
         }
         self.remove_superseded();
-        if kept == KeepResult::Kept && std::mem::take(&mut self.other_unsaid) {
+        if kept == KeepResult::Kept && !self.other_said && self.another_there() {
             self.other_said = true;
             return KeepResult::SetAside;
         }
@@ -497,12 +495,17 @@ impl Desktop {
     /// own there, while that holds what this session wrote, else as a new
     /// one. Another's, an earlier session's or another window's, is left as
     /// it is (decided by the maintainer on 27 December 2026, #1828; #1062),
-    /// and that is told once.
+    /// and [`Desktop::keep_recovery`] tells that once.
     fn write_own(&mut self, path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
         let folder = recovery::working_folder(path);
         let own = self.own_copy.iter().map(|(copy, content)| (copy, *content));
         // One given up or discarded and not deleted is written over too.
-        let left = self.unremoved.iter().map(|left| (&left.copy, left.content));
+        // Not one set aside as unreadable, under a name nothing looks for.
+        let left = self
+            .unremoved
+            .iter()
+            .filter(|left| recovery::is_looked_for(&left.copy))
+            .map(|left| (&left.copy, left.content));
         let own = own.chain(left).find(|(copy, content)| {
             copy.parent() == folder.as_deref()
                 && matches!(
@@ -514,11 +517,30 @@ impl Desktop {
             crate::write_whole(copy, bytes)?;
             return Ok(copy.clone());
         }
-        let copy = recovery::keep_new(path, bytes, recent::now())?;
-        if recovery::copy_path(path).as_ref() != Some(&copy) && !self.other_said {
-            self.other_unsaid = true;
-        }
-        Ok(copy)
+        recovery::keep_new(path, bytes, recent::now())
+    }
+
+    /// Whether this session's copy is beside another's, which is there now:
+    /// one of its own that could not be deleted yet is not another's.
+    fn another_there(&self) -> bool {
+        let Some(path) = self.file.as_ref().map(|file| &file.path) else {
+            return false;
+        };
+        let named = recovery::copy_path(path);
+        let Some((own, _)) = self.own_copy.as_ref() else {
+            return false;
+        };
+        // The file's own held as not read is not known to be this session's.
+        let held = named.clone().filter(|_| self.found_unread);
+        let its = |copy: &PathBuf| {
+            held.as_ref() != Some(copy) && self.unremoved.iter().any(|left| left.copy == *copy)
+        };
+        named.as_ref() != Some(own)
+            && named
+                .into_iter()
+                .filter(|copy| std::fs::symlink_metadata(copy).is_ok())
+                .chain(recovery::earlier_copies(path))
+                .any(|copy| copy != *own && !its(&copy))
     }
 
     /// The file's own copy held unread is this session's no more (#1116): the
