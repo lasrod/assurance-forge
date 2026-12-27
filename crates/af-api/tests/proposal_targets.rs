@@ -1381,7 +1381,11 @@ fn issue_1782_built_on_it_through_another_it_changes_that_goal_too() {
         let (third, _) = propose(&mut core, &says(&made, "Reworded."), Some(&second));
         accept_undone(&mut core, &strategy, &first, &made);
         // The one it is built on is said first, where that is outdated too.
-        let code = if needs_it { "AF-REVIEW-033" } else { "AF-REVIEW-014" };
+        let code = if needs_it {
+            "AF-REVIEW-033"
+        } else {
+            "AF-REVIEW-014"
+        };
         assert_eq!(not_made(&mut core, &third).0, code, "{needs_it}");
         reviewed(core.reopen_proposal(&first));
         assert_eq!(
