@@ -427,7 +427,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-056",
-        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply or reopened. File a new finding if a problem remains.",
+        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply, resolved or reopened. File a new finding if a problem remains.",
     ),
     (
         "AF-REVIEW-057",
@@ -1408,6 +1408,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EVID-023",
         "The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone.",
+    ),
+    (
+        "AF-EVID-024",
+        "The case says another report covers this artifact, so its version is not given, changed or cleared: that would change what the other report examined. For evidence of a new version, cite a new artifact. When the Solution cites no other Artifact: stopCiting for this one, then setEvidenceArtifact with no artifact, which makes one; give its name, date, owner and status again. When it cites others, that would change one of them: stopCiting for each, setEvidenceArtifact for the new one, then citeEvidence for each of the others.",
     ),
     // The glossary.
     (

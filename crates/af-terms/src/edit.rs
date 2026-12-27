@@ -656,7 +656,7 @@ fn category_named(document: &Document, package: &str, except: Option<&str>, name
         element.kind() == SacmKind::Category
             && Some(element.id().as_str()) != except
             && package_of(element).is_some_and(|of| of.id().as_str() == package)
-            && element.name().and_then(LangString::content).map(str::trim) == Some(name)
+            && crate::name(document, element).as_deref().map(str::trim) == Some(name)
     })
 }
 
@@ -667,7 +667,7 @@ fn glossary_named(document: &Document, except: Option<&str>, name: &str) -> bool
     document.elements().any(|element| {
         element.kind() == SacmKind::TerminologyPackage
             && Some(element.id().as_str()) != except
-            && element.name().and_then(LangString::content).map(str::trim) == Some(name)
+            && crate::name(document, element).as_deref().map(str::trim) == Some(name)
             && crate::scope::pattern_package_id(document, element.id().as_str()) == scope
     })
 }

@@ -123,6 +123,10 @@ pub enum Refusal {
     /// for one report would change what the file says of others (W106,
     /// #1489).
     CoverShared,
+    /// The version is of an `Artifact` that a report is said to cover, at
+    /// that version (W106): changed, it would change what that report is
+    /// said to have examined (#1772).
+    VersionCovered,
 }
 
 impl Refusal {
@@ -152,6 +156,7 @@ impl Refusal {
             Refusal::InputName => "AF-EVID-021",
             Refusal::InputNamed => "AF-EVID-022",
             Refusal::CoverShared => "AF-EVID-023",
+            Refusal::VersionCovered => "AF-EVID-024",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -269,7 +274,7 @@ pub fn set_location(
         .get(evidence)
         .filter(|element| is_solution && element.kind() == SacmKind::ArtifactReference)
         .ok_or(Refusal::NotEvidence)?;
-    let cited = cited_resources(document, reference);
+    let cited = cited_of_kind(document, reference, SacmKind::Resource);
     let resource = match (place.resource, cited.as_slice()) {
         (Some(resource), _) if cited.iter().any(|id| id.as_str() == resource) => resource,
         (Some(_), _) => return Err(Refusal::NotCited.into()),
@@ -290,9 +295,7 @@ pub fn set_location(
     let operation = if text.is_empty() {
         // LG1: the value in the language edited, never another shown in
         // its place.
-        let Some(index) = text::written_index(document, &values, language)
-            .filter(|&index| text::value_text(document, &values[index]).is_some())
-        else {
+        let Some(index) = text::emptied_index(document, &values, language) else {
             return Ok(None);
         };
         if values[index].is_expression_lang_string() {
@@ -357,20 +360,6 @@ fn cleared(
         resource.id().clone(),
         kept.into_iter().collect::<MultiLangString>(),
     )
-}
-
-/// The `Resource`s the reference cites directly, in the order cited.
-fn cited_resources(document: &Document, reference: SacmElement<'_>) -> Vec<ElementId> {
-    reference
-        .references(ReferenceEnd::ReferencedArtifactElement)
-        .iter()
-        .filter(|id| {
-            document
-                .get(id.as_str())
-                .is_some_and(|element| element.kind() == SacmKind::Resource)
-        })
-        .cloned()
-        .collect()
 }
 
 /// W45 with no `Resource`: a new one, cited by the reference `evidence`.
@@ -656,7 +645,7 @@ fn removal(
 
 /// The ids an element holds that a reference can name: its own, and its
 /// name's, content's, key's and location's, with their values'.
-fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
+pub(crate) fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
     [
         Some(element.id()),
         element.name_id(),
@@ -877,7 +866,9 @@ pub struct Dated {
 /// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
 /// several; AF-EVID-003 for a name, an owner or a status held as an
 /// `ExpressionLangString`, whose text is its term's (L8); AF-EVID-005 for an
-/// owner or a status cleared that something in the file refers to; AF-EVID-010 for a name written where there was
+/// owner or a status cleared that something in the file refers to;
+/// AF-EVID-024 for the version of an `Artifact` that a report is said to
+/// cover (W106); AF-EVID-010 for a name written where there was
 /// none, on a new `Artifact` or one whose name has no text, with no
 /// `language` named or an empty one; and libSACM's refusal of a character a file
 /// cannot hold.
@@ -952,6 +943,12 @@ pub fn set_artifact(
             };
             if now == wanted {
                 return Ok(None);
+            }
+            // One that has none too: the report is said to have examined it
+            // at a version the case does not say, and a first one would say
+            // it (W106: never edited in place).
+            if field == ArtifactField::Version && covers::is_covered(document, artifact) {
+                return Err(Refusal::VersionCovered.into());
             }
             match (field, wanted) {
                 (ArtifactField::Date, Some(text)) => SetDate::new(id.clone(), text).into(),

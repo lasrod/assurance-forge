@@ -186,7 +186,7 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
 
     assert_eq!(code(file(&mut review, doc)), PROPOSING);
     assert_eq!(code(review.resolve("F1", None, None, 3.0)), PROPOSING);
-    assert_eq!(code(review.reopen("F1")), PROPOSING);
+    assert_eq!(code(review.reopen_in(&view(doc, "en"), "F1")), PROPOSING);
     assert_eq!(code(review.remove("F1")), PROPOSING);
     let held = view(doc, "en");
     let at = Case {

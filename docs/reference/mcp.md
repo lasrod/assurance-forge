@@ -2620,7 +2620,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 413 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (50)
 
@@ -2737,7 +2737,7 @@ The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-053 | Two commands of the proposal give the same local name with as (the second one's place from 1 is the first argument, and the name the second). Each name stands for one element: give each its own. Nothing was proposed. |
 | AF-REVIEW-054 | The command of the proposal at the place given (the first argument) gives a local name (the second argument) with as, and creates nothing for it to stand for. Give as only on a command that creates an element, such as an add. Nothing was proposed. |
 | AF-REVIEW-055 | The finding (the argument) is resolved: the user acted on it, and it is theirs now. It is not amended or withdrawn; file a new finding if a problem remains. |
-| AF-REVIEW-056 | The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply or reopened. File a new finding if a problem remains. |
+| AF-REVIEW-056 | The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply, resolved or reopened. File a new finding if a problem remains. |
 | AF-REVIEW-057 | The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn. |
 | AF-REVIEW-058 | Not a refusal: the finding was filed or amended as asked, and its text names a node identifier (the argument) that no node of the case has, though identifiers of its kind are there. Check it against the node's identifier (element gives it); if it is a slip, amend\_finding the finding. |
 | AF-REVIEW-059 | A finding (the argument) said no longer to apply needs a reason: say in reason why its problem is no longer there, from the node as the packet shows it. The user reads it to decide whether to resolve the finding. |
@@ -2987,7 +2987,7 @@ The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-TERM-013 | Another glossary of the case has that name, and a glossary is shown and chosen by its name. Give another name, or add the terms to the glossary that has it. |
 | AF-TERM-014 | A glossary's name cannot be empty: it is shown and chosen by it. |
 
-### AF-EVID (23)
+### AF-EVID (24)
 
 | Code | Meaning |
 |---|---|
@@ -3014,6 +3014,7 @@ The 412 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-021 | The case has no input with that key: give name, and the language it is written in, to add it; or use the key it has, as element gives it for a report that covers it. |
 | AF-EVID-022 | The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing. |
 | AF-EVID-023 | The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone. |
+| AF-EVID-024 | The case says another report covers this artifact, so its version is not given, changed or cleared: that would change what the other report examined. For evidence of a new version, cite a new artifact. When the Solution cites no other Artifact: stopCiting for this one, then setEvidenceArtifact with no artifact, which makes one; give its name, date, owner and status again. When it cites others, that would change one of them: stopCiting for each, setEvidenceArtifact for the new one, then citeEvidence for each of the others. |
 
 ### AF-GLOS (3)
 
