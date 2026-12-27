@@ -2009,6 +2009,61 @@ fn every_packet_of_every_sample_fits_an_agents_answer() {
     assert!(largest.0 < AN_ANSWER, "{largest:?}");
 }
 
+/// What SCCG says of a guideline reaches the agent as published: each field a
+/// packet gives is the catalogue's, and SCCG 0.17.0's word that a missing
+/// strategy alone is no finding is in the structure pass of a goal supported
+/// directly by a goal (prechecks.sacm.xmi's G2).
+#[test]
+fn a_packet_gives_the_guidelines_as_the_catalogue_words_them() {
+    let (_, mut core) = samples()
+        .into_iter()
+        .find(|(name, _)| name.contains("prechecks"))
+        .expect("the prechecks sample");
+    let asked = Request::ReviewPacket(PacketRequest {
+        node: "G2".to_owned(),
+        intent: None,
+        pass: Some("structure".to_owned()),
+        passes_only: None,
+    });
+    let Answer::Packet(packet) = answer(&mut core, asked) else {
+        panic!("packet");
+    };
+    let given = packet.packet["guidelines"].as_array().expect("guidelines");
+    let ids: Vec<String> = given
+        .iter()
+        .map(|one| one["id"].as_str().expect("id").to_owned())
+        .collect();
+    for id in ["AR.2", "EV.1"] {
+        assert!(ids.iter().any(|one| one == id), "{ids:?}");
+    }
+    let published: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../external/safety-case-core-guidelines/dist/sccg.full.json"
+        ))
+        .expect("the catalogue"),
+    )
+    .expect("json");
+    let published = published["guidelines"].as_array().expect("guidelines");
+    for one in given {
+        let whole = published
+            .iter()
+            .find(|each| each["id"] == one["id"])
+            .expect("published");
+        for field in af_agent::PACKET_GUIDELINE_FIELDS {
+            // A guideline told apart from none has no such field.
+            assert_eq!(one.get(field), whole.get(field), "{} {field}", one["id"]);
+        }
+    }
+    let ar2 = given.iter().find(|one| one["id"] == "AR.2").expect("AR.2");
+    assert!(
+        ar2["review_prompts"][0]
+            .as_str()
+            .is_some_and(|prompt| prompt.contains("A missing strategy alone is not a finding.")),
+        "{ar2}"
+    );
+}
+
 #[test]
 fn guidelines_are_whole_only_by_id_and_given_before_a_case() {
     // Of the catalogue, not a case: answered with nothing open.
