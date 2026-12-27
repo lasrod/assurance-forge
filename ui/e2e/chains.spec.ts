@@ -397,7 +397,7 @@ test('a double click on Reject and open next asks nothing of the next', async ({
   await expect(row(page, 'P1')).toHaveCount(1);
 });
 
-test('a later change names a node the proposal adds by its line, and a name and a statement each say which they are (#1779)', async ({ page }) => {
+test('a later change names a node the proposal adds by the change that adds it, and a name and a statement each say which they are (#1779)', async ({ page }) => {
   const made = JSON.parse(REPORT) as { proposals: { id: string; commands: Record<string, unknown>[] }[] };
   const [first, second] = made.proposals;
   const [add, statement] = first.commands;
@@ -405,10 +405,16 @@ test('a later change names a node the proposal adds by its line, and a name and 
   first.commands = [add, statement, name, ...second.commands];
   await opened(page, { report: JSON.stringify({ ...made, proposals: [first] }), last: 'P1' });
   await choose(page, 'P1');
-  // Previewed, the diagram draws the goal and its identifier names it; closed, the line that adds it does.
+  // Previewed, the diagram draws the goal and its identifier names it; closed, the change that adds it does.
   await expect(banner(page)).toContainText('Previewing P1');
   await page.getByTestId('proposal-close').click();
   await expect(banner(page)).toHaveCount(0);
   const lines = page.getByTestId('review-proposal-changes').getByRole('listitem');
-  await expect(lines).toHaveText([/^Adds a new Goal under G3 ?Name ?Driver braking ?Statement ?Braking is commanded only by the driver\.$/, /^Adds a new Solution under the node added in line 1$/]);
+  await expect(lines).toHaveText([/^Adds a new Goal under G3 ?Name ?Driver braking ?Statement ?Braking is commanded only by the driver\.$/, /^Adds a new Solution under the node added by change 1$/]);
+  // The goal and its two texts are three changes on one line; the solution is the fourth of the heading's four (#1816).
+  await expect(page.getByRole('heading', { name: 'Changes (4)' })).toBeVisible();
+  expect(await lines.evaluateAll((all) => all.map((each) => [(each as HTMLLIElement).value, getComputedStyle(each).listStyleType]))).toEqual([
+    [1, '"1\u20133. "'],
+    [4, 'decimal'],
+  ]);
 });

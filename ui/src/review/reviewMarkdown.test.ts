@@ -459,7 +459,7 @@ describe('reviewMarkdown', () => {
         t: ((key: never, values?: Record<string, string | number>) => translate('en', key, values, pattern)) as never,
       });
     expect(markdown(false)).toContain(
-      ['- **P1** (open)', '  1. Adds a new Goal under G1', '  2. Sets the statement of the node added in line 1', '  3. Removes a node the case does not have and what is under it', ''].join('\n'),
+      ['- **P1** (open)', '  1. Adds a new Goal under G1', '  2. Sets the statement of the node added by change 1', '  3. Removes a node the case does not have and what is under it', ''].join('\n'),
     );
     expect(markdown(false)).toContain(
       [

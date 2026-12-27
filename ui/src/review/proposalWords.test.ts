@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { afterGoneWords, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, touching, type ProposalLine } from './proposalWords';
+import { afterGoneWords, changeNumbers, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, touching, type ProposalLine } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -106,7 +106,7 @@ describe('a proposal’s changes in words (PP10)', () => {
 
   it('names the language tagged once: its tag is not quoted as a text the case is given (#1195)', () => {
     const tagged = proposal('P1', [change('tagUntagged', [], { texts: ['de'] })]);
-    expect(proposalLines(tagged, en, noTerms)).toEqual([{ parts: ['Tags the texts with no language as German (de)'], quotes: [] }]);
+    expect(proposalLines(tagged, en, noTerms)).toEqual([{ changes: [1], parts: ['Tags the texts with no language as German (de)'], quotes: [] }]);
   });
 
   it('says a statement’s text moved to another language, swapped or replacing, or removed, the languages named, not quoted (#1307)', () => {
@@ -189,7 +189,7 @@ describe('a proposal’s changes in words (PP10)', () => {
 
   it('says a node an earlier change of the proposal added is one it adds', () => {
     const changes = [change('add', [node('G1')], { kind: 'goal', created: ['_g5'] }), change('add', [node('_g5', null)], { kind: 'solution' })];
-    expect(proposalWords(proposal('P1', changes), en, noTerms)).toEqual(['Adds a new Goal under G1', 'Adds a new Solution under a node this proposal adds']);
+    expect(proposalWords(proposal('P1', changes), en, noTerms)).toEqual(['Adds a new Goal under G1', 'Adds a new Solution under the node added by change 1']);
   });
 
   it('names a term from the glossary, and says one it does not have without a name', () => {
@@ -273,7 +273,7 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('remove', [node('lost', null)]), jaPattern, noTerms)).toBe('パターンにないノード とその下を削除');
     const made = proposal('P1', [change('add', [node('G1')], { kind: 'goal', created: ['g_new'] }), unknown]);
     expect(proposalWords(made, enPattern, noTerms)).toEqual(['Adds a new Goal under G1', 'Changes the pattern']);
-    expect(proposalLines(made, enPattern, noTerms)[1]).toEqual({ parts: ['Changes the pattern'], quotes: [] });
+    expect(proposalLines(made, enPattern, noTerms)[1]).toEqual({ changes: [2], parts: ['Changes the pattern'], quotes: [] });
     expect(proposalSummary(proposal('P2', [unknown]), enPattern, noTerms)).toBe('Changes the pattern');
     // Why it is stale, and its ids now.
     const held = (code: string, ...args: string[]) => proposal('P3', [], { state: 'stale', held: { code, arguments: ['P3', ...args] } });
@@ -376,7 +376,7 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     const list = (...changes: ProposalChange[]) =>
       proposalLines(proposal('P1', [add, ...changes]), en, noTerms).map(({ parts, quotes }) => [parts.map((part) => (typeof part === 'string' ? part : 'node' in part ? part.label : part.text)).join(''), ...quotes.map(({ text, language }) => [text, language])]);
     const adds = 'Adds a new Goal under G3';
-    const sets = 'Sets the statement of the node added in line 1';
+    const sets = 'Sets the statement of the node added by change 1';
     const [a, b, c] = [writes('A', 'en'), writes('B', 'en'), writes('C', 'ja')];
 
     it('is quoted in every language on the line that adds it, but for a text written over or emptied', () => {
@@ -387,23 +387,23 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     });
 
     it('is a line of its own once a text is moved to another language', () => {
-      const moved = 'Says the English text of the node added in line 1 is in Japanese';
+      const moved = 'Says the English text of the node added by change 1 is in Japanese';
       expect(list(a, moves('en', 'ja'), b, c)).toEqual([[adds, ['A', 'en']], [moved], [sets, ['B', 'en']], [sets, ['C', 'ja']]]);
       expect(list(a, c, moves('en', 'ja', 'swap'), b)).toEqual([
         [adds, ['A', 'en'], ['C', 'ja']],
-        ['Swaps the English text and the Japanese text of the node added in line 1'],
+        ['Swaps the English text and the Japanese text of the node added by change 1'],
         [sets, ['B', 'en']],
       ]);
     });
 
     it('reads otherwise where the order leaves another statement', () => {
-      const removed = 'Removes the English text of the node added in line 1';
+      const removed = 'Removes the English text of the node added by change 1';
       const kept = list(a, removes('en'), b);
       const gone = list(a, b, removes('en'));
       expect(kept).toEqual([[adds, ['A', 'en']], [removed], [sets, ['B', 'en']]]);
       expect(gone).toEqual([[adds, ['B', 'en']], [removed]]);
       // Emptied after that, the words name the language too.
-      expect(list(a, c, removes('ja'), writes('', 'en'))).toEqual([[adds, ['A', 'en'], ['C', 'ja']], ['Removes the Japanese text of the node added in line 1'], [removed]]);
+      expect(list(a, c, removes('ja'), writes('', 'en'))).toEqual([[adds, ['A', 'en'], ['C', 'ja']], ['Removes the Japanese text of the node added by change 1'], [removed]]);
     });
 
     it('is a line of its own after the untagged texts are tagged, only where it had one', () => {
@@ -415,7 +415,7 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
 
     it('is written over by none whose language is not known', () => {
       expect(list(writes('A'), writes('B'))).toEqual([[adds, ['A', undefined], ['B', undefined]]]);
-      expect(list(writes('A'), writes(''), b)).toEqual([[adds, ['A', undefined]], [sets], [sets, ['B', 'en']]]);
+      expect(list(writes('A'), writes(''), b)).toEqual([[adds, ['A', undefined]], ['Removes a text of the node added by change 1'], [sets, ['B', 'en']]]);
     });
 
     it('starts afresh where the id is made again', () => {
@@ -440,14 +440,14 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       expect(list(writes(unseen, 'en'))).toEqual([[adds, ['\uFFFD', 'en']]]);
       const described = change('setDescriptionText', [node('G1')], { texts: [unseen, '1'], textLanguages: ['en', null] });
       expect(proposalLines(proposal('P1', [described]), en, noTerms)).toEqual([
-        { parts: ['Sets description 2 of ', { node: 'G1', label: 'G1' }], quotes: [{ text: '\uFFFD', language: 'en' }] },
+        { changes: [1], parts: ['Sets description 2 of ', { node: 'G1', label: 'G1' }], quotes: [{ text: '\uFFFD', language: 'en' }] },
       ]);
       const line = change('setText', [node('rel', null), node('G1'), node('G2')], { field: 'statement', texts: [unseen], textLanguages: ['en'], replaced: 'Old\ntext' });
       expect(changeWords(line, en, noTerms)).toMatch(/^Replaces .*Old text/);
     });
   });
 
-  it('names a node it adds without an identifier by the line that adds it (#1779)', () => {
+  it('names a node it adds without an identifier by the change that adds it (#1779)', () => {
     const changes = [
       change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }),
       change('setText', [node('claim_2', null)], { field: 'statement', texts: ['A'], textLanguages: ['en'] }),
@@ -456,17 +456,75 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       change('setUndeveloped', [node('claim_3', null)]),
     ];
     const made = proposal('P1', changes);
-    // The second is the third change, and the second line of the list.
+    // The second is the third change, though the second line of the list (#1816).
     expect(said(proposalLines(made, en, noTerms)).map(({ words }) => words)).toEqual([
       'Adds a new Goal under [G3]',
       'Adds a new Goal under [G3]',
-      'Changes whether the node added in line 1 is undeveloped',
-      'Changes whether the node added in line 2 is undeveloped',
+      'Changes whether the node added by change 1 is undeveloped',
+      'Changes whether the node added by change 3 is undeveloped',
     ]);
-    expect(said(proposalLines(made, ja, noTerms))[3]?.words).toContain('この一覧の 2 行目で追加するノード');
-    // Where each change is a line, the third; with no numbers, none is said.
-    expect(proposalWords(made, en, noTerms, true)[4]).toBe('Changes whether the node added in line 3 is undeveloped');
-    expect(proposalWords(made, en, noTerms)[4]).toBe('Changes whether a node this proposal adds is undeveloped');
+    expect(said(proposalLines(made, ja, noTerms))[3]?.words).toContain('変更 3 で追加するノード');
+    // As the report and a refusal say it.
+    expect(proposalWords(made, en, noTerms)[4]).toBe('Changes whether the node added by change 3 is undeveloped');
+    expect(proposalLines(made, en, noTerms).map(({ changes }) => changes)).toEqual([[1, 2], [3], [4], [5]]);
+  });
+
+  it('numbers a line by every change it says, runs of them as ranges (#1816)', () => {
+    const at = (id: string) => [node(id, null)];
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }),
+        change('setText', at('claim_2'), { field: 'identifier', texts: ['G6'] }),
+        change('setText', at('claim_2'), { field: 'name', texts: ['Braking'] }),
+        change('add', [node('G3')], { kind: 'goal', created: ['claim_3'] }),
+        change('setText', at('claim_2'), { field: 'statement', texts: ['A'], textLanguages: ['en'] }),
+        change('setText', at('claim_3'), { field: 'statement', texts: ['B'], textLanguages: ['en'] }),
+        change('remove', [node('G1')]),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(lines.map((line) => changeNumbers(line, en))).toEqual(['1\u20133, 5', '4, 6', '7']);
+    expect(changeNumbers(lines[0], ja)).toBe('1\u20133、5');
+  });
+
+  it('gives an id made again to the change that made it last (#1816)', () => {
+    const at = [node('claim_2', null)];
+    const made = proposal('P1', [
+      change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }),
+      change('setText', at, { field: 'identifier', texts: ['G6'] }),
+      change('remove', at),
+      change('addAcp', [node('r1'), node('g', 'G2'), node('s', 'S1')], { created: ['claim_2', 'tv'] }),
+      change('setText', at, { field: 'statement', texts: ['The split is complete.'], textLanguages: ['en'] }),
+    ]);
+    expect(said(proposalLines(made, en, noTerms))).toEqual([
+      { words: 'Adds a new Goal under [G3] (G6)', quotes: [] },
+      { words: 'Removes G6 (new) and what is under it', quotes: [] },
+      { words: 'Adds an assurance claim point to the line from [G2] to [S1]', quotes: [] },
+      { words: 'Sets the statement of the node added by change 4', quotes: ['The split is complete.'] },
+    ]);
+    expect(proposalWords(made, en, noTerms)[4]).toBe('Sets the statement of the node added by change 4');
+  });
+
+  it('tells the nodes one change adds from each other (#1816)', () => {
+    const made = proposal('P1', [
+      change('usePattern', [node('G1')], { texts: ['Hazards', '', ''], created: ['pkg', 'rel', 'claim_a', 'claim_b', 'claim_c'] }),
+      change('setUndeveloped', [node('claim_b', null)]),
+      change('move', [node('claim_c', null), node('claim_b', null)]),
+    ]);
+    const words = ['Changes whether new node 1 of change 1 is undeveloped', 'Moves new node 2 of change 1 under new node 1 of change 1'];
+    expect(proposalWords(made, en, noTerms).slice(1)).toEqual(words);
+    expect(said(proposalLines(made, en, noTerms)).slice(1).map((line) => line.words)).toEqual(words);
+    expect(proposalWords(made, ja, noTerms)[1]).toContain('変更 1 で追加するノード（1）');
+  });
+
+  it('says a text is removed where what it was, or its language, is not known (#1816)', () => {
+    const line = change('setText', [node('rel', null), node('G1'), node('G2')], { field: 'statement', texts: [''] });
+    expect(changeWords(line, en, noTerms)).toMatch(/^Removes the description of /);
+    expect(changeWords({ ...line, texts: ['New'] }, en, noTerms)).toMatch(/^Sets the description of /);
+    const empties = change('setText', [node('G1')], { field: 'statement', texts: [''] });
+    expect(changeWords(empties, en, noTerms)).toBe('Removes a text of G1');
+    expect(changeWords(change('setText', [{ ...node('C1'), kind: 'choice' }], { field: 'statement', texts: [''] }), en, noTerms)).toMatch(/^Removes a text of C1 from the case, with its texts in every other language/);
   });
 
   it('says which text is the name and which the statement, where a line quotes both (#1779)', () => {
@@ -571,7 +629,7 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     );
     expect(said(lines)).toEqual([
       { words: 'Adds a new Strategy under [G1]', quotes: ['Argument over each hazard.'] },
-      { words: 'Adds a new Goal under the node added in line 1', quotes: ['H1 is mitigated.'] },
+      { words: 'Adds a new Goal under the node added by change 1', quotes: ['H1 is mitigated.'] },
     ]);
   });
 
@@ -606,7 +664,7 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     );
     expect(said(lines)).toEqual([
       { words: 'Adds an assurance claim point to the line from [G2] to [S1]', quotes: [] },
-      { words: 'Sets the statement of the node added in line 1', quotes: ['The split is complete.'] },
+      { words: 'Sets the statement of the node added by change 1', quotes: ['The split is complete.'] },
       { words: 'Adds a term', quotes: ['Hazard', 'A potential source of harm.'] },
       // In a category: which one is said, by its id where it has no name.
       { words: 'Adds a term under cat_1', quotes: ['fault'] },
@@ -672,12 +730,12 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(changeWords(change('setGlossaryName', [pkg('tp')], { texts: ['規格'] }), ja, noTerms)).toBe('用語集 tp の名前を変更');
     expect(changeWords(change('setGlossaryName', [pkg('tp')], { texts: ['Core words'] }), en, (id) => (id === 'tp' ? 'Standards' : null))).toBe('Renames the glossary Standards');
     const named = proposal('P1', [change('setCaseName', [pkg('case')], { texts: ['制動'], textLanguages: ['ja'] })]);
-    expect(proposalLines(named, en, noTerms)).toEqual([{ parts: ['Renames the case'], quotes: [{ text: '制動', language: 'ja' }] }]);
+    expect(proposalLines(named, en, noTerms)).toEqual([{ changes: [1], parts: ['Renames the case'], quotes: [{ text: '制動', language: 'ja' }] }]);
     // A module's, a contract module's or the case's description (W102): the text quoted in its language.
     expect(changeWords(change('setPackageDescription', [pkg('pkg_b', 'Braking')], { texts: ['How it brakes.'] }), en, noTerms)).toBe('Sets the description of the module Braking');
     expect(changeWords(change('setPackageDescription', [pkg('case')], { texts: ['制動。'], theCase: true }), ja, noTerms)).toBe('ケースの説明を設定');
     const described = proposal('P2', [change('setPackageDescription', [pkg('case')], { texts: ['制動。'], textLanguages: ['ja'], theCase: true })]);
-    expect(proposalLines(described, en, noTerms)).toEqual([{ parts: ['Sets the description of the case'], quotes: [{ text: '制動。', language: 'ja' }] }]);
+    expect(proposalLines(described, en, noTerms)).toEqual([{ changes: [1], parts: ['Sets the description of the case'], quotes: [{ text: '制動。', language: 'ja' }] }]);
     // A node moved into another module (W105, #1359): the module by its identifier.
     expect(changeWords(change('moveToModule', [node('G2'), pkg('pkg_b', 'Braking')]), en, noTerms)).toBe('Moves G2 to the module Braking');
     expect(changeWords(change('moveToModule', [node('G2'), pkg('pkg_b', 'Braking')]), ja, noTerms)).toBe('G2 をモジュール Braking へ移動');
@@ -719,6 +777,7 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
       proposalLines(proposal('P1', [change('usePattern', [node('goal_1', 'G1')], { texts, textLanguages: ['en', null, null], ...answers })]), en, noTerms),
     ).toEqual([
       {
+        changes: [1],
         parts: ['Uses the pattern “', { text: 'Argument over each command', language: 'en' }, '” (version 1.1) on ', { node: 'goal_1', label: 'G1' }],
         quotes: [
           { text: '{list}: the command table', language: undefined },
@@ -738,6 +797,7 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(changeWords(change('instantiate', [node('goal_1', 'G1')]), ja, noTerms)).toBe('G1 に描かれたパターンをインスタンス化');
     expect(proposalLines(proposal('P3', [change('instantiate', [node('goal_1', 'G1')], answers)]), en, noTerms)).toEqual([
       {
+        changes: [1],
         parts: ['Instantiates the pattern drawn at ', { node: 'goal_1', label: 'G1' }],
         quotes: ['{list}: the command table', '{command}: open_case', '{command}: save_case'].map((text) => ({ text, language: undefined })),
       },
@@ -771,6 +831,7 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
       noTerms,
     )[0];
     expect(line).toEqual({
+      changes: [1],
       parts: ['Uses the pattern “', { text: '0 G9 evil0', language: undefined }, '” on ', { node: 'goal_1', label: 'G1' }],
       quotes: [{ text: '{list}: a0b', language: undefined }],
     });
