@@ -104,7 +104,7 @@ describe('what the status says of a storage that did not answer (#1747)', () => 
   });
 
   it('says the same of the reviews it keeps, after the copies (#1821)', () => {
-    const review = 'Any review of this file kept from Save could not be read just now. It is kept, and offered when the file is next opened.';
+    const review = 'Whether this file has a review kept from Save could not be read just now. It is looked for again at the next opening.';
     expect(unreadableSaid(['AF-REPORT-019'], (key, values) => translate('en', key, values))).toBe(review);
     expect(unreadableSaid(['AF-REPORT-019', 'AF-RECOVER-010'], (key, values) => translate('en', key, values))).toBe(
       `Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened. ${review}`,

@@ -1696,6 +1696,44 @@ describe('the reports several tabs keep for one case, in the browser’s store (
     expect(kept()).toEqual([100, 400]);
   });
 
+  for (const [what, saves] of [['Save Review', false], ['a Save', true]] as const) {
+    it(`one kept is not removed by ${what} of another review opened in its place, and follows the case`, async () => {
+      const { recovery, open, save } = tab();
+      await open('case-a');
+      await save(100);
+      await recovery.reportOpened('{"by":"another"}');
+      await recovery.caseSaved('a.sacm', 'case-b');
+      if (saves) await save(200, 'case-b');
+      await recovery.confirmed();
+      expect(kept()).toEqual([100]);
+      for (const digest of ['case-a', 'case-b']) expect(await tab().open(digest)).toBe(100);
+    });
+  }
+
+  it('one offered in two openings, its reading waiting in the first, is not opened into the second', async () => {
+    const first = tab();
+    await first.open('case-a');
+    await first.save(100);
+    const { recovery, open } = tab();
+    expect(await open('case-a')).toBe(100);
+    vi.spyOn(indexedDbRecovery, 'reportKept').mockRejectedValueOnce(new Error('unknown'));
+    const reading = recovery.report();
+    expect(await open('case-a')).toBe(100);
+    expect(await reading).toBeNull();
+    expect((await recovery.report())?.savedAt).toBe(100);
+  });
+
+  it('one a version before wrote in the place of one that could not be deleted is offered', async () => {
+    older(100);
+    const { recovery, open } = tab();
+    expect(await open('case-a')).toBe(100);
+    db.fails.method = 'delete';
+    await recovery.broughtBack();
+    expect(await open('case-a')).toBeNull();
+    older(200);
+    expect(await open('case-a')).toBe(200);
+  });
+
   it('two of the same text are two: each tab removes and moves its own', async () => {
     const [first, second] = [tab(), tab()];
     for (const each of [first, second]) await each.open('case-a');
@@ -1732,6 +1770,10 @@ describe('the reports several tabs keep for one case, in the browser’s store (
     await goingOn.open('case-a');
     for (let file = 1; file <= 52; file += 1) await goingOn.recovery.caseSaved('a.sacm', `later-${file}`);
     expect([...db.stores.reports!.values()][0]!.also).toHaveLength(50);
+    // The oldest saved again is not the next to go.
+    await goingOn.recovery.caseSaved('a.sacm', 'later-3');
+    await goingOn.recovery.caseSaved('a.sacm', 'later-53');
+    expect(await tab().open('later-4')).toBeNull();
     expect(await tab().open('later-2')).toBeNull();
     for (const digest of ['case-a', 'later-3', 'later-52']) expect(await tab().open(digest)).toBe(100);
   });
@@ -1801,14 +1843,15 @@ describe('the reports several tabs keep for one case, in the browser’s store (
     await first.open('case-a');
     await first.save(100);
     const whole = { name: 'a.sacm', report: '{}', savedAt: 900, caseDigest: 'case-a' };
-    const broken = [{ ...whole, savedAt: undefined }, { ...whole, savedAt: 'now' }, { ...whole, caseDigest: 'case-b', also: {} }, { ...whole, also: [1] }, { ...whole, caseDigest: undefined }, { ...whole, name: 7 }];
+    const broken = [{ ...whole, savedAt: undefined }, { ...whole, savedAt: 'now' }, { ...whole, savedAt: Infinity }, { ...whole, caseDigest: 'case-b', also: {} }, { ...whole, also: [1] }, { ...whole, caseDigest: undefined }, { ...whole, name: 7 }];
     broken.forEach((each, number) => db.stores.reports!.set(`broken-${number}`, { ...each, key: ['broken', '', String(number)] }));
     db.stores.reports!.set('broken-key', whole);
+    db.stores.reports!.set('broken-date', { ...whole, key: ['a.sacm', new Date(0)] });
     const { recovery, open } = tab();
     expect(await open('case-a')).toBe(100);
     await recovery.discarded();
     expect(await open('case-a')).toBeNull();
-    expect(db.stores.reports!.size).toBe(broken.length + 1);
+    expect(db.stores.reports!.size).toBe(broken.length + 2);
   });
 
   it('a store that has kept a report has answered: that it does not later is said', async () => {
