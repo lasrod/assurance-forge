@@ -26,12 +26,14 @@ export function promotionText(identifier: string, isPublic: boolean, promotion: 
   const listed = (names: readonly string[]) => names.join(t('listSeparator'));
   const said = [t(isPublic ? 'madePublicIn' : 'clearedPublicIn', { identifier, modules: listed(promotion.modules) })];
   if (promotion.context.length > 0) said.push(t(isPublic ? 'promotedContext' : 'unpromotedContext', { names: listed(promotion.context) }));
-  return [...said, ...promotion.sharing.map((sharing) => sharingText(sharing, t))].join(t('sentenceJoin'));
+  said.push(...promotion.sharing.map((sharing) => sharingText(sharing, t)));
+  if (promotion.unpublished) said.push(t('unpublishedCited', { names: promotion.unpublished }));
+  return said.join(t('sentenceJoin'));
 }
 
 /** Whether it changed more than the mark in the module chosen: said in a popup too (UT3). */
 export function promotionSaid(promotion: Promotion): boolean {
-  return promotion.modules.length > 1 || promotion.context.length > 0 || promotion.sharing.length > 0;
+  return promotion.modules.length > 1 || promotion.context.length > 0 || promotion.sharing.length > 0 || promotion.unpublished !== undefined;
 }
 
 /**
@@ -61,6 +63,7 @@ export function promotionOf(modules: readonly PublicModule[], at: number, to: bo
           references: citerNames(references, t) || undefined,
         }))
       : chosen.widening.map((module) => ({ module, narrowed: false })),
+    unpublished: citerNames(chosen.unpublished, t) || undefined,
   };
 }
 

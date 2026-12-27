@@ -110,7 +110,8 @@ pub enum AgentNeed {
     MoreFindings,
 }
 
-/// A client that has called (DL10).
+/// A client that has called or may do something with the case open, with
+/// what it may do (DL10).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -123,6 +124,10 @@ pub struct AgentClient {
     pub reads: bool,
     /// It may file in the case's review.
     pub files: bool,
+    /// It may save the case and its review, in some session (SG7).
+    pub saves: bool,
+    /// It may read the files the case cites, in some session (#1025).
+    pub cited_files: bool,
     /// It may read the user's pattern library, in some session: the user
     /// included it when they allowed reading (TP15, #900).
     pub library: bool,

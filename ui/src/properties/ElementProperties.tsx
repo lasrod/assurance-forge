@@ -42,7 +42,7 @@ import { FurtherDescriptions, type FurtherDescriptionEdits } from './FurtherDesc
 import { PackageProperties, type PackageShown } from './PackageProperties';
 import type { LanguageAction, LanguageSource } from '../languages/languages';
 import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from '../languages/languages';
-import { FIELDS_OF } from './keptDraft';
+import { FIELDS_OF, textNamed } from './keptDraft';
 import type { TextAnswer, TextOutcome } from './textDraft';
 import { applyShortcut } from '../shell/shortcuts';
 import { choiceLabelShown, labelShown } from '../patterns/patternEditor';
@@ -525,13 +525,13 @@ export interface EvidenceShown {
    * what the core made of it. `shared`, when other evidence cites the
    * Resource too: every evidence whose location it is, said with the change (EV8).
    */
-  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
+  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string, onMade?: OnMade) => Promise<TextOutcome>;
   /**
    * Sets the name, the version or the date of the Artifact `artifact`, or of
    * a new one (W53), as `onLocation` the location: a name in `language`
    * (LG6), `onMade` hearing the revision it made, for Undo.
    */
-  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
+  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: OnMade) => Promise<TextOutcome>;
   /** Opens a web address a location holds (#1038, CS7). */
   opener: AddressOpener;
   /** Opens Cite existing evidence… for the Solution `evidence` (W101, #1380); none where nothing is edited. */
@@ -669,9 +669,9 @@ export function SharedWith({ citers, onShow, t, ...rest }: { citers: readonly Ci
   );
 }
 
-/** The first of `held` not in `before`: the one a set with none named made (W45, W53); null while none has appeared. */
-export function firstMade(held: readonly (string | null)[], before: ReadonlySet<string>): string | null {
-  return held.find((each): each is string => each !== null && !before.has(each)) ?? null;
+/** The first of `held` in `created`, what the edits of a set with none named created: the one it made (W45, W53); null while none has appeared. */
+export function firstMade(held: readonly (string | null)[], created: ReadonlySet<string>): string | null {
+  return held.find((each): each is string => each !== null && created.has(each)) ?? null;
 }
 
 /** A field's key: "new" for the empty field and for the one its set made, so it stays; its element's id for every other (#1380). */
@@ -746,6 +746,31 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
   }));
 }
 
+/** The element the first text for evidence citing none makes: what the texts sent for it created, and which of that the evidence was seen to cite (null until one is). */
+interface Making {
+  row: string;
+  created: Set<string>;
+  made: string | null;
+}
+
+/** What hears an applied edit's revision, and the ids it created. */
+type OnMade = (revision: number, created?: readonly string[]) => void;
+
+/**
+ * Follows a text sent for an element still to be made. Another sent before
+ * what the first made is read is of the same making. What it made is known by
+ * the ids the edit says it created, never by what is cited next: that may be
+ * another's, the text refused or its edit undone, and keeps its own fields.
+ */
+function followMaking(making: { current: Making | null }, row: string, onMade: OnMade | undefined, send: (onMade: OnMade) => Promise<TextOutcome>): Promise<TextOutcome> {
+  if (making.current?.made !== null || making.current.row !== row) making.current = { row, created: new Set(), made: null };
+  const { created } = making.current!;
+  return send((revision, ids = []) => {
+    for (const id of ids) created.add(id);
+    onMade?.(revision);
+  });
+}
+
 /**
  * The evidence a Solution is (EV10): a location for each `Resource` it
  * cites, typed in full, with the others whose location it is too (EV8);
@@ -793,33 +818,31 @@ export function EvidenceSection({
   // As a location's: the fields of evidence that cites no Artifact are keyed
   // "new", and so is the Artifact the first set makes, so the others keep
   // what is typed in them while the name, version or date makes it.
-  // Only the first Artifact to appear after it is keyed so: another cited
-  // later keeps its own key.
-  const madeArtifact = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  // Only that one is keyed so: another cited later keeps its own key.
+  const madeArtifact = useRef<Making | null>(null);
   if (madeArtifact.current && madeArtifact.current.row !== row.id) madeArtifact.current = null;
   const making = madeArtifact.current;
-  if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
+  if (making && making.made === null) making.made = firstMade(dated.map((pair) => pair.artifact), making.created);
   const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
   const setArtifact =
     (pair: ArtifactFields, field: ArtifactField) =>
     (text: string, language?: string, onMade?: (revision: number) => void) => {
-      if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
-      return onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
+      const send = (onMade?: OnMade) => onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
+      return pair.artifact === null ? followMaking(madeArtifact, row.id, onMade, send) : send(onMade);
     };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
-  // cites none is keyed "new", and so is the Resource it then makes, which
-  // was not cited before: the field stays, and keeps its focus.
-  // Only the first Resource to appear after it is keyed so: another, cited
-  // later with the Solution still selected, keeps its own key (#1380).
-  const made = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  // cites none is keyed "new", and so is the Resource it then makes: the
+  // field stays, and keeps its focus. Only that one is keyed so: another,
+  // cited later with the Solution still selected, keeps its own key (#1380).
+  const made = useRef<Making | null>(null);
   if (made.current && made.current.row !== row.id) made.current = null;
   const makingResource = made.current;
-  if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.before);
+  if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.created);
   const key = (field: LocationField) => fieldKey(field.resource, makingResource?.made ?? null);
   const commit = (field: LocationField) => (text: string, language: string, onMade?: (revision: number) => void) => {
-    if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
-    return onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
+    const send = (onMade?: OnMade) => onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
+    return field.resource === null ? followMaking(made, row.id, onMade, send) : send(onMade);
   };
   // Stop citing (W104, #1380): the elements cited, in the order drawn, and
   // where the focus goes once the one stopped is gone from them: the next
@@ -934,7 +957,7 @@ export function EvidenceSection({
               languages={languages}
               t={t}
               of={revision}
-              holds={field.resource ?? ''}
+              what={textNamed('location', field.resource)}
               waiting={waiting}
               onCommit={commit(field)}
               hint={`${t('fieldHint')} ${t('locationHint')}`}
@@ -966,6 +989,7 @@ export function EvidenceSection({
             <NameInLanguages
               label={dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')}
               holds={`${row.id} ${pair.artifact ?? ''}`}
+              what={textNamed('artifact name', pair.artifact)}
               name={pair.name}
               nameLanguage={pair.nameLanguage}
               languages={languages}
@@ -984,8 +1008,8 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
               value={pair.version}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
+              what={textNamed('version', pair.artifact)}
               onCommit={(text, _takes, onMade) => setArtifact(pair, 'version')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('versionHint')}`}
               mono
@@ -995,8 +1019,8 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('dateNumbered', { n: index + 1 }) : t('propertyDate')}
               value={pair.date}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
+              what={textNamed('date', pair.artifact)}
               onCommit={(text, _takes, onMade) => setArtifact(pair, 'date')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('dateHint')}`}
               placeholder={t('datePlaceholder')}
@@ -1007,8 +1031,8 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('ownerNumbered', { n: index + 1 }) : t('propertyOwner')}
               value={pair.owner}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
+              what={textNamed('owner', pair.artifact)}
               onCommit={(text, _takes, onMade) => setArtifact(pair, 'owner')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('ownerHint')}`}
               data-testid="element-owner"
@@ -1018,8 +1042,8 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('statusNumbered', { n: index + 1 }) : t('propertyStatus')}
               value={pair.status}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
+              what={textNamed('status', pair.artifact)}
               onCommit={(text, _takes, onMade) => setArtifact(pair, 'status')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('statusHint')}`}
               action={
@@ -2038,6 +2062,7 @@ function ElementSection({
                   languages={languages}
                   t={t}
                   of={revision}
+                  what={textNamed('statement')}
                   waiting={behind}
                   onCommit={set('statement')}
                   hint={t('fieldHint')}
@@ -2071,6 +2096,7 @@ function ElementSection({
                   texts={details.statementTexts}
                   languages={languages}
                   t={t}
+                  what={textNamed('statement')}
                   onCommit={set('statement')}
                   hint=""
                   readOnly
@@ -2134,6 +2160,7 @@ function ElementSection({
                   texts={details.statementTexts.values.length > 0 ? details.statementTexts : { values: [{ lang: null, text: details.statement }], shown: 0 }}
                   languages={languages}
                   t={t}
+                  what={textNamed('statement')}
                   onCommit={set('statement')}
                   hint=""
                   multiline
@@ -2148,6 +2175,7 @@ function ElementSection({
                 label={t('propertyId')}
                 value={details.identifier}
                 of={revision}
+                what={textNamed('identifier')}
                 waiting={behind}
                 onCommit={setIdentifier}
                 errorLabel={t('severityError')}
@@ -2192,6 +2220,7 @@ function ElementSection({
                 key={details.id}
                 label={t('propertyName')}
                 holds={details.id}
+                what={textNamed('name')}
                 name={details.name}
                 nameLanguage={details.nameLanguage}
                 languages={languages}
@@ -2210,6 +2239,7 @@ function ElementSection({
                 languages={languages}
                 t={t}
                 of={revision}
+                what={textNamed('statement')}
                 waiting={behind}
                 onCommit={set('statement')}
                 hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
@@ -2278,6 +2308,7 @@ function ElementSection({
               languages={languages}
               t={t}
               of={revision}
+              what={textNamed('participant')}
               waiting={behind}
               onCommit={set('participant')}
               hint={t('statementHint', { apply: applyShortcut() })}
@@ -2291,6 +2322,7 @@ function ElementSection({
               texts={details.participantTexts}
               languages={languages}
               t={t}
+              what={textNamed('participant')}
               onCommit={set('participant')}
               hint=""
               help={<HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />}
@@ -2484,6 +2516,7 @@ function MultiplicityLabel({
         texts={details.multiplicityLabelTexts}
         languages={languages}
         t={t}
+        what={textNamed('multiplicity label')}
         onCommit={set}
         hint=""
         readOnly
@@ -2512,6 +2545,7 @@ function MultiplicityLabel({
         languages={languages}
         t={t}
         of={revision}
+        what={textNamed('multiplicity label')}
         waiting={behind}
         onCommit={set}
         hint={t('multiplicityLabelHint')}
@@ -2697,6 +2731,7 @@ function RelationshipSection({
               languages={languages}
               t={t}
               of={selected.revision}
+              what={textNamed('description')}
               waiting={behind}
               onCommit={(text, language, onMade) => onText(details.id, 'statement', text, null, undefined, language, onMade)}
               hint={t('statementHint', { apply: applyShortcut() })}

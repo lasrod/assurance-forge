@@ -27,6 +27,19 @@ pub fn first_written(value: &mut LangString) {
     }
 }
 
+/// A new element's name: `text` without the space around it, tagged with
+/// `language`, English for none (W16); none when it is empty. For a package
+/// the application names by itself, `language` is the interface's, whose
+/// words the name is (#1772).
+pub fn new_name(text: &str, language: Option<&str>) -> LangString {
+    let text = text.trim();
+    if text.is_empty() {
+        LangString::default()
+    } else {
+        LangString::new(text).with_lang(language.unwrap_or(DEFAULT_LANGUAGE))
+    }
+}
+
 /// The primary subtag of a language tag, in lower case: `ja` of `ja-JP`.
 fn primary(tag: &str) -> String {
     tag.split('-')
@@ -496,7 +509,8 @@ pub const LANGUAGE_NOT_EDITED: &str = "AF-EDIT-127";
 /// `docs/roadmap/languages.md`): English, and a second language read from
 /// the file, with nothing stored. Every other language the file holds is
 /// kept, and read, but not written. Only the case's own texts count, not
-/// those inside a pattern's copy in it ([`own_languages`]).
+/// those inside a pattern's copy in it, nor the names of packages
+/// ([`own_languages`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditLanguages {
     /// English: the first English tag the case's texts are held in
@@ -782,7 +796,8 @@ pub fn choice_refused(
 ///
 /// These are the languages the file can be **read** in, so the texts inside
 /// a pattern's copy count (TP14): its diagram is shown too. The languages
-/// the case is **written** in leave them out: [`own_languages`].
+/// the case is **written** in leave them out, and the names of packages:
+/// [`own_languages`].
 pub fn languages(document: &Document) -> Vec<String> {
     distinct(document.elements().flat_map(|each| tags(document, each)))
 }
@@ -794,8 +809,21 @@ pub fn languages(document: &Document) -> Vec<String> {
 /// it does not make Japanese the case's second language. The first is the
 /// one a reader that asks for none is given (MF22). In a pattern file
 /// every text counts: the whole file is the pattern.
+///
+/// The name of a package does not count (#1772): the application gives some
+/// in the interface's language, which says nothing of what the case is
+/// written in.
 pub fn own_languages(document: &Document) -> Vec<String> {
-    distinct(own_elements(document).flat_map(|each| tags(document, each)))
+    distinct(own_tags(document))
+}
+
+/// The language tags of `document`'s own texts, those [`own_languages`]
+/// counts, one for each text.
+fn own_tags(document: &Document) -> impl Iterator<Item = &str> {
+    own_elements(document).flat_map(|each| {
+        let name = each.name().filter(|_| !each.kind().is_package());
+        tags_of(document, name, each)
+    })
 }
 
 /// The elements of `document` that no pattern's copy in it holds
@@ -812,6 +840,15 @@ fn own_elements(document: &Document) -> impl Iterator<Item = SacmElement<'_>> {
 /// The language tag of `element`'s name, and of each value of its text and
 /// of its location (#1438), that has one ([`is_tag`]) and reads as something.
 fn tags<'d>(document: &'d Document, element: SacmElement<'d>) -> impl Iterator<Item = &'d str> {
+    tags_of(document, element.name(), element)
+}
+
+/// [`tags`], with `name` for the element's name.
+fn tags_of<'d>(
+    document: &'d Document,
+    name: Option<&'d LangString>,
+    element: SacmElement<'d>,
+) -> impl Iterator<Item = &'d str> {
     let content = element
         .content()
         .map(|content| content.values())
@@ -820,9 +857,7 @@ fn tags<'d>(document: &'d Document, element: SacmElement<'d>) -> impl Iterator<I
         .location()
         .map(|location| location.values())
         .unwrap_or_default();
-    element
-        .name()
-        .into_iter()
+    name.into_iter()
         .chain(content)
         .chain(location)
         .filter(|value| value_text(document, value).is_some())
@@ -840,10 +875,11 @@ fn distinct<'d>(tags: impl Iterator<Item = &'d str>) -> Vec<String> {
 
 /// How many texts of its own `document` holds in each language, by its
 /// primary subtag (`ja` for `ja` and `ja-JP`): each name, and each value of
-/// a text, that reads as something, as [`own_languages`] finds them.
+/// a text, that reads as something, as [`own_languages`] finds them, so not
+/// the name of a package.
 fn own_counts(document: &Document) -> std::collections::HashMap<String, usize> {
     let mut counts = std::collections::HashMap::new();
-    for tag in own_elements(document).flat_map(|each| tags(document, each)) {
+    for tag in own_tags(document) {
         *counts.entry(primary(tag)).or_insert(0) += 1;
     }
     counts

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ContractTable, ContractTableElement } from '../core/Core';
-import { contractAttention, ElementCell } from './ContractTableView';
+import { ContractTableView, contractAttention, ElementCell } from './ContractTableView';
 import { translate } from '../i18n/messages';
 
 const element = (away: string): ContractTableElement => ({
@@ -15,7 +15,8 @@ const element = (away: string): ContractTableElement => ({
   statement: null,
   nameLanguage: null,
   statementLanguage: null,
-  module: { id: 'pkg', identifier: 'Module' },
+  module: { id: 'pkg', identifier: 'Through' },
+  declared: { id: 'pkg_inner', identifier: 'Declaring' },
 });
 
 const table = (fields: Partial<ContractTable>): ContractTable => ({
@@ -30,6 +31,18 @@ const table = (fields: Partial<ContractTable>): ContractTable => ({
 });
 
 describe('the contract table', () => {
+  it('names in Declared in the module that declares the element, and in Required by the one cited through', () => {
+    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+    const markup = (fields: Partial<ContractTable>) => renderToStaticMarkup(createElement(ContractTableView, { table: table(fields), t, onShow: () => {} }));
+    const held = markup({ consistent: [{ element: element('away_c'), of: [] }] });
+    expect(held).toContain('Declaring');
+    expect(held).not.toContain('>Through<');
+    const crossed = markup({ references: [{ element: element('away_r'), referencedFrom: { id: 'pkg_r', identifier: 'Referring' }, published: true }] });
+    expect(crossed).toContain('Declaring');
+    expect(crossed).not.toContain('>Through<');
+    expect(markup({ matched: [{ required: element('away_g'), addressed: null }] })).toContain('>Through<');
+  });
+
   it('counts the goals nothing addresses and the references no interface publishes', () => {
     expect(contractAttention(table({}))).toEqual({ unaddressed: 0, unpublished: 0 });
     expect(

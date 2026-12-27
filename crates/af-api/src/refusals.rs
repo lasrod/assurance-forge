@@ -138,11 +138,6 @@ pub const RECOVER_NOT_READ: &str = "AF-RECOVER-007";
 /// (R7, #1106).
 pub const RECOVER_NOT_READABLE: &str = "AF-RECOVER-008";
 
-/// AF-RECOVER-009: no copy of the changes is kept, as the file's own copy
-/// from an earlier session is held open by another program and nothing may
-/// be written over it; kept again once it is read and set aside (#1116).
-pub const RECOVER_HELD: &str = "AF-RECOVER-009";
-
 pub(crate) fn write_refused(code: &str) -> WriteResult {
     WriteResult::Refused {
         code: code.to_owned(),

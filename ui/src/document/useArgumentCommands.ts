@@ -3,7 +3,7 @@
 // and defeats, with the choices the menus ask for first.
 import { UNTAGGED_UNCHANGED } from '../languages/languages';
 import { useCallback } from 'react';
-import type { AcpChoices, PatternUseAsk, AcpKind, AddChoice, DefeatChoice, Declaration, Core, EditResult, ElementKind, FindingShown, LineEnds, NodeKind, MultiplicityChoices, AwayChoices, MultiplicityKind } from '../core/Core';
+import type { RemovalCiter, AcpChoices, PatternUseAsk, AcpKind, AddChoice, DefeatChoice, Declaration, Core, EditResult, ElementKind, FindingShown, LineEnds, NodeKind, MultiplicityChoices, AwayChoices, MultiplicityKind } from '../core/Core';
 import type { TextOutcome } from '../properties/textDraft';
 import { REVIEW_NOT_ANSWERED, type DocumentState, type EditShown, type Said } from './documentState';
 import type { Edits } from './edits';
@@ -64,11 +64,13 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pi
       onShown: EditShown,
       /** The relationship an away goal joins by support that keeps its description (#944). */
       described: string[] = [],
+      /** The module it was chosen in, whose interface a contract cites it through (#1771). */
+      module: string | null = null,
     ): Promise<{ outcome: TextOutcome; code: string | null }> => {
       let code: string | null = null;
       const outcome = await edit(
         async (on) => {
-          const result = await on.addAway(parent, kind, cites, asContext, revision);
+          const result = await on.addAway(parent, kind, cites, asContext, module, revision);
           if (result.result === 'refused') code = result.code;
           return result;
         },
@@ -187,15 +189,23 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pi
   );
   /**
    * Names the goal `claim` as an ACP of the line `line` of `relationship`,
-   * from the menu of `revision`; the status says `label`. The view keeps the
+   * from the menu of `revision`; the status says `said`. The view keeps the
    * line's upper end in place.
    */
   const linkAcp = useCallback(
-    (relationship: string, line: LineEnds, claim: string, label: string, revision: number, onShown: EditShown) =>
-      void edit((on) => on.linkAcp(relationship, line, claim, revision), 'acp', line.from, null, onShown, {
-        kind: 'acpLinked',
-        label,
-      }),
+    (relationship: string, line: LineEnds, claim: string, said: { label: string; references: RemovalCiter[] }, revision: number, onShown: EditShown, onMade?: (revision: number) => void) =>
+      void edit(
+        async (on) => {
+          const result = await on.linkAcp(relationship, line, claim, revision);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'acp',
+        line.from,
+        null,
+        onShown,
+        { kind: 'acpLinked', ...said },
+      ),
     [edit],
   );
   /**

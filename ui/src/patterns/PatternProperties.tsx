@@ -26,7 +26,7 @@ import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
 import { LANGUAGES_UNKNOWN } from '../languages/languages';
 import { LanguageSwitch } from '../languages/LanguageSwitch';
 import { LanguageViewContext, type LanguageView } from '../languages/languageView';
-import { FIELDS_OF } from '../properties/keptDraft';
+import { FIELDS_OF, textNamed } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
 import { applyShortcut } from '../shell/shortcuts';
 
@@ -106,6 +106,7 @@ export function PatternProperties({
           name={pattern.name}
           nameLanguage={pattern.nameLanguage}
           holds={holds}
+          what={textNamed(`pattern ${topic}`)}
           stacked
           languages={langs}
           t={t}
@@ -125,6 +126,7 @@ export function PatternProperties({
           label={label}
           value={pattern[topic] ?? ''}
           of={revision}
+          what={textNamed(`pattern ${topic}`)}
           onCommit={(text, _takes, onMade) => onText(topic, text, langs.english, onMade)}
           hint={hint}
           help={help}
@@ -142,6 +144,7 @@ export function PatternProperties({
         languages={langs}
         t={t}
         of={revision}
+        what={textNamed(`pattern ${topic}`)}
         onCommit={(text, language, onMade) => onText(topic, text, language, onMade)}
         hint={hint}
         help={help}
@@ -234,6 +237,7 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
                 languages={languages}
                 t={t}
                 of={revision}
+                what={textNamed('definition')}
                 onCommit={(text, language, onMade) => actions.define(term, text, language, onMade)}
                 hint={`${t('parameterDefinitionOf', { token: row.token })} ${t('statementHint', { apply: applyShortcut() })}`}
                 describedBy={described}

@@ -189,7 +189,7 @@ describe('the fields of what a report covers (#1489)', () => {
     });
   });
 
-  it('read only by now, shows the versions there are, not one typed and not applied (#1812)', async () => {
+  it('read only by now, keeps one typed and not applied, marked, until Escape shows the versions there are (#1775)', async () => {
     const onCovers: OnCovers = () => Promise.reject(new Error('ipc'));
     draw([thing('Unit', 'unit', '1')], onCovers);
     const field = () => row('key:unit').querySelector('input')!;
@@ -201,6 +201,8 @@ describe('the fields of what a report covers (#1489)', () => {
     await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(field().value).toBe('2');
     draw([thing('Unit', 'unit', '1'), thing('Unit', 'unit', '3')], onCovers);
-    expect([field().value, field().readOnly]).toEqual(['1, 3', true]);
+    expect([field().value, field().readOnly, field().getAttribute('aria-invalid')]).toEqual(['2', true, 'true']);
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect([field().value, field().getAttribute('aria-invalid')]).toEqual(['1, 3', null]);
   });
 });

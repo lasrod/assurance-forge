@@ -240,20 +240,27 @@ pub struct Desktop {
     /// an earlier session (#1062), offered after the file's own (#1088);
     /// `None` for the file's own copy.
     found_at: Option<PathBuf>,
+    /// The copy told last as one the core cannot read, where it was set
+    /// aside, and a hash of what it holds (`None`: larger than is read), until
+    /// the page asks on: Discard deletes it (#1783).
+    unread: Option<(PathBuf, Option<u64>)>,
     /// The copies set aside beside the file by earlier sessions, newest
     /// first, still to be offered once the copy found is answered (#1088).
     earlier: Vec<PathBuf>,
     /// The file `earlier` and `found_at` are beside: a save to another
-    /// file neither offers them as its own nor puts one back beside it.
+    /// file neither offers them as its own nor takes one as its copy.
     earlier_of: Option<PathBuf>,
-    /// A keep set another session's copy aside (#1062) and then could not
-    /// write its own: the next keep that writes says the setting aside
-    /// (#1088).
-    set_aside_unsaid: bool,
+    /// That another's copy of the same file is there beside this session's
+    /// (#1828) has been said, once while the file is open.
+    other_said: bool,
     /// Where this session last wrote or restored its copy, and a hash of
-    /// what it holds: what tells one it could not delete from one another
-    /// session has written there since (#1795).
+    /// what it holds: what tells it from one another window has written
+    /// there since (#1795, #1828).
     own_copy: Option<(PathBuf, u64)>,
+    /// This session's copy beside the file the case was in before a Save
+    /// As…, which alone holds the review's changes until a copy beside the
+    /// new file does: then it goes (#1795).
+    superseded: Option<(PathBuf, u64)>,
     /// The copies of this session's, or discarded in it, that could not be
     /// deleted (#1795): each keep tries again, and none is offered.
     unremoved: Vec<copies::Unremoved>,
@@ -270,12 +277,6 @@ pub struct Desktop {
     /// Save Review writes (RR7), and what it held then (#1746); `None` until
     /// there is one.
     review_file: Option<FileOnDisk>,
-    /// The copy beside `file` was there before this session saved to it:
-    /// that file's own unsaved work (#1062), which no save, close or keep
-    /// of this case removes or writes over: the first keep of this
-    /// session's copy there sets it aside. Until this session keeps a copy
-    /// there itself.
-    foreign_copy: bool,
     /// The name of a case opened without a path (a drop), as the page gave
     /// it: what an agent's answers name.
     unplaced_name: Option<String>,
@@ -349,17 +350,18 @@ impl Desktop {
             found_said: None,
             found_unread: false,
             found_at: None,
+            unread: None,
             earlier: Vec::new(),
             earlier_of: None,
-            set_aside_unsaid: false,
+            other_said: false,
             own_copy: None,
+            superseded: None,
             unremoved: Vec::new(),
             unremoved_unsaid: None,
             save_as_only: false,
             ended: false,
             quit_chosen: false,
             review_file: None,
-            foreign_copy: false,
             unplaced_name: None,
             agents: link::AgentLink::new(),
             security: security_log::SecurityLog::default(),

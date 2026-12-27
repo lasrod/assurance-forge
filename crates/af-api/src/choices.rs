@@ -190,6 +190,7 @@ impl Core {
                 .map(|goal| AcpGoal {
                     claim: goal.claim,
                     label: goal.label,
+                    references: citers(open.session.document(), &open.view, &goal.references),
                     refusal: goal.refusal.map(|refusal| refusal.code().to_owned()),
                 })
                 .collect(),
@@ -307,6 +308,11 @@ impl Core {
             .as_ref()
             .map(|removal| DescribedNames::default().of(document, view, &removal.described))
             .unwrap_or_default();
+        // V16: the references that stand for a goal more (#1827).
+        let references = removal
+            .as_ref()
+            .map(|removal| citers(document, view, &removal.references))
+            .unwrap_or_default();
         let (nodes, acps, publications, refusal) = match removal {
             Ok(removal) => (
                 {
@@ -377,6 +383,7 @@ impl Core {
             publications,
             shared_again,
             described,
+            references,
             held,
         })
     }
@@ -484,6 +491,7 @@ impl Core {
                     label,
                     description: None,
                     argument: None,
+                    references: Vec::new(),
                     refusal: Some(refusal.code().to_owned()),
                 });
             }
@@ -492,6 +500,7 @@ impl Core {
         Some(AcpRemoval {
             revision: self.revision,
             label,
+            references: citers(document, view, &removal.references),
             description: removal.description.and_then(|id| listed.node(id.as_str())),
             argument: removal.argument.map(|argument| ConfidenceArgument {
                 name: argument
@@ -598,6 +607,7 @@ impl Core {
                         refusal: module.refusal.map(code),
                         away: module.away,
                         reference: module.reference,
+                        unpublished: citers(document, &open.view, &module.unpublished),
                     })
                     .collect(),
             },
@@ -699,7 +709,7 @@ impl Core {
         let (removal, held) =
             commands::held_by(|| commands::line_removal(open.session.document(), view, line));
         let held = convert::held_line(open.session.document(), view, held);
-        let (acps, ball, refusal) = match removal {
+        let (acps, references, ball, refusal) = match removal {
             Ok(removal) => (
                 removal
                     .acps
@@ -711,12 +721,19 @@ impl Core {
                     })
                     .map(|acp| acp.label.clone())
                     .collect(),
+                citers(open.session.document(), view, &removal.references),
                 removal.ball.map(convert::ball_gone),
                 None,
             ),
-            Err(refusal) => (Vec::new(), None, Some(refusal.code().to_owned())),
+            Err(refusal) => (
+                Vec::new(),
+                Vec::new(),
+                None,
+                Some(refusal.code().to_owned()),
+            ),
         };
         Some(LineRemoval {
+            references,
             revision: self.revision,
             acps,
             refusal,
