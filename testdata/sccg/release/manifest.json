@@ -1,30 +1,30 @@
 {
   "name": "Safety Case Core Guidelines",
   "repository": "https://github.com/lasrod/safety-case-core-guidelines",
-  "sccg_version": "0.16.0",
+  "sccg_version": "0.17.0",
   "schema_version": "6.0.0",
-  "tag": "0.16.0",
-  "commit": "003d75a931e60241106a13d49889db7e837a22f8",
-  "previous_release": "0.15.0",
+  "tag": "0.17.0",
+  "commit": "afa77c8e61ed4e3b4c28cd003bb30145b1044940",
+  "previous_release": "0.16.0",
   "catalogue": "sccg.full.json",
   "requirements_sha256": "d9c064430097f6ad9ab12413cf41d085e069407696696b804e0aaa0d802daca1",
   "files": [
     {
       "name": "sccg.full.json",
       "source": "dist/sccg.full.json",
-      "sha256": "a21ff1a3bc05b79b9dbf56ed382eb6944226ac3b220d5e23a13e769fb55a5b70",
-      "bytes": 294219
+      "sha256": "c0ca96998b169b1cf1cd6ef4fc498358e792440e51da02b8574fbbf4f430e7cb",
+      "bytes": 296316
     },
     {
       "name": "data_package_payloads.schema.json",
       "source": "dist/data_package_payloads.schema.json",
-      "sha256": "2864773418ad502d8713ec6d7a5a6f760709e97aeb147a024fc1609ac0564df1",
+      "sha256": "2e47f95804f022b05d73f1955b64bdf97534fc0b8a0a3b0763d3f2e9f692b24f",
       "bytes": 59520
     },
     {
       "name": "review_result.schema.json",
       "source": "dist/review_result.schema.json",
-      "sha256": "b65981548298fc5da41e626ea02d0e1554155b96749327257a3a388600326437",
+      "sha256": "68aa1b4e02743f75248a7bb93f47899a73d2239c5befde8ac5000bc370990f62",
       "bytes": 1012988
     },
     {
