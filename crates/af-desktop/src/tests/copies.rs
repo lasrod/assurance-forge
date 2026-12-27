@@ -1333,6 +1333,98 @@ fn issue_1795_a_copy_left_behind_goes_later_and_never_another_sessions() {
     }
 }
 
+/// #1795: the retry itself deletes the copy: the keep that follows is beside
+/// another file, and has nothing of its own there.
+#[cfg(windows)]
+#[test]
+fn issue_1795_a_copy_not_deleted_goes_by_a_keep_beside_another_file() {
+    let (directory, file) = scratch("recovery-retried-elsewhere");
+    let folder = directory.join("case.sacm.xmi.af");
+    let other = directory.join("other.sacm.xmi");
+    assert!(std::fs::copy(&file, &other).is_ok());
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    let held = held_from_removal(&folder.join("recovery.json"));
+    desktop.close();
+    assert!(desktop.open_path(&other).is_ok());
+    assert_eq!(keep(&mut desktop), not_removed("case.sacm.xmi"));
+    drop(held);
+    assert!(folder.exists());
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    assert!(!folder.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1795: a copy discarded and not deleted is another than the one this
+/// session had there before: nothing done with that one ends the retry.
+#[cfg(windows)]
+#[test]
+fn issue_1795_a_copy_of_before_does_not_end_the_retry_for_another() {
+    let (directory, file) = scratch("recovery-own-of-before");
+    let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    assert!(matches!(
+        save(&mut desktop, &file),
+        SaveResult::Saved { .. }
+    ));
+    desktop.close();
+    crash_after_a_change(&file);
+    assert!(desktop.open_path(&file).is_ok());
+    assert!(desktop.recovery_found().is_some());
+    let held = held_from_removal(&copy);
+    assert!(desktop.discard_recovery().is_err());
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    desktop.close();
+    assert!(desktop.open_path(&file).is_ok());
+    assert_eq!(desktop.recovery_found(), None, "discarded");
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::Removed);
+    assert!(!copy.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1116, #1795: a copy that could not be deleted and cannot be read as the
+/// file opens again may be another session's by now: it is held as one not
+/// read, and nothing is written over it.
+#[cfg(windows)]
+#[test]
+fn issue_1795_a_copy_not_deleted_and_not_read_is_held_as_any_is() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let (directory, file) = scratch("recovery-not-deleted-not-read");
+    let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    let held = held_from_removal(&copy);
+    desktop.close();
+    drop(held);
+    assert!(std::fs::write(&copy, "another session's").is_ok());
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&copy)
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    assert!(desktop.open_path(&file).is_ok());
+    assert!(
+        matches!(desktop.recovery_found(), Some(FoundRecovery::Unreadable { code }) if code == "AF-RECOVER-007")
+    );
+    change(&mut desktop);
+    assert!(matches!(keep(&mut desktop), KeepResult::Refused { code } if code == "AF-RECOVER-009"));
+    drop(held);
+    assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+    let aside = recovery::earlier_copies(&file);
+    assert_eq!(aside.len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(&aside[0]).ok().as_deref(),
+        Some("another session's")
+    );
+    desktop.close();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// #1795: a Discard that fails answers so, for the file's own copy and for
 /// one set aside, and the copy goes with a later keep.
 #[cfg(windows)]

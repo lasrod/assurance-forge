@@ -60,9 +60,10 @@ pub fn create_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Gives the file `temporary` the name `path`, which nothing may have: by a
 /// second name for it, which no system gives over another file. A file system
-/// without those (FAT) has an empty file made there first, which only one
-/// program can, and that one replaced: a program that writes into it in that
-/// instant is not seen.
+/// without those (FAT, exFAT) has an empty file made there first, which only
+/// one program can, and that one replaced: a program that replaces it or
+/// writes into it in that instant is not seen, and a crash in it leaves the
+/// empty file.
 fn name_new(temporary: &Path, path: &Path) -> std::io::Result<()> {
     match std::fs::hard_link(temporary, path) {
         Ok(()) => {
@@ -70,21 +71,61 @@ fn name_new(temporary: &Path, path: &Path) -> std::io::Result<()> {
             Ok(())
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(error),
-        Err(_) => name_over_made(temporary, path),
+        Err(error) if one_name_only(&error) => name_over_made(temporary, path),
+        Err(error) => Err(error),
     }
+}
+
+/// Whether `error`, of a second name asked for a file, says that the file
+/// system has none.
+fn one_name_only(error: &std::io::Error) -> bool {
+    /// `ERROR_INVALID_FUNCTION`, as FAT answers, and `ERROR_NOT_SUPPORTED`.
+    #[cfg(windows)]
+    const CODES: [i32; 2] = [1, 50];
+    /// `EPERM`, as Linux answers of FAT, and what other systems do.
+    #[cfg(unix)]
+    const CODES: [i32; 3] = [libc::EPERM, libc::ENOTSUP, libc::EOPNOTSUPP];
+    error.kind() == std::io::ErrorKind::Unsupported
+        || error
+            .raw_os_error()
+            .is_some_and(|code| CODES.contains(&code))
 }
 
 /// [`name_new`] where a file has one name only.
 fn name_over_made(temporary: &Path, path: &Path) -> std::io::Result<()> {
-    std::fs::OpenOptions::new()
+    let made = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(path)?;
+        .open(path)?
+        .metadata();
     let named = std::fs::rename(temporary, path);
-    if named.is_err() && std::fs::metadata(path).is_ok_and(|made| made.len() == 0) {
-        let _ = std::fs::remove_file(path);
+    if named.is_err()
+        && let Ok(made) = made
+    {
+        remove_made(path, &made);
     }
     named
+}
+
+/// Removes the empty file at `path` where it is the one `made` tells of still,
+/// and not one another program has put there since.
+fn remove_made(path: &Path, made: &std::fs::Metadata) {
+    let Ok(there) = std::fs::symlink_metadata(path) else {
+        return;
+    };
+    #[cfg(unix)]
+    let same = {
+        use std::os::unix::fs::MetadataExt as _;
+        (there.dev(), there.ino()) == (made.dev(), made.ino())
+    };
+    // The times it was made and written: the first alone is given to a file
+    // that takes the name of one removed just before.
+    #[cfg(not(unix))]
+    let same = there.created().ok() == made.created().ok();
+    if same && there.is_file() && there.len() == 0 && there.modified().ok() == made.modified().ok()
+    {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// [`replace_whole`], with what `write` puts in the temporary file: apart so
@@ -390,8 +431,8 @@ fn name_surrogate(tag: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Capped, Here, create_whole, name_new, name_over_made, read_bounded, read_capped, read_here,
-        replace_whole, replace_with, write_whole,
+        Capped, Here, create_whole, name_new, name_over_made, one_name_only, read_bounded,
+        read_capped, read_here, remove_made, replace_whole, replace_with, write_whole,
     };
     use crate::tried::tried;
     use std::io::Write as _;
@@ -487,6 +528,40 @@ mod tests {
                 exists
             );
         }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// Only a file system without second names has the empty file made first;
+    /// one that could not then be replaced goes, and no other program's does
+    /// (#1783).
+    #[test]
+    fn a_name_not_given_leaves_nothing_and_takes_nothing_of_another_program() {
+        let folder = scratch("not-named");
+        let file = folder.join("case.sacm");
+        let missing = folder.join("temporary");
+        // No file to name: refused as such, and nothing is made.
+        let refused = name_new(&missing, &file).map_err(|error| error.kind());
+        assert_eq!(refused, Err(std::io::ErrorKind::NotFound));
+        assert!(names(&folder).is_empty());
+        assert!(one_name_only(&std::io::ErrorKind::Unsupported.into()));
+        assert!(one_name_only(&std::io::Error::from_raw_os_error(1)));
+        for other in [
+            std::io::ErrorKind::PermissionDenied,
+            std::io::ErrorKind::StorageFull,
+        ] {
+            assert!(!one_name_only(&other.into()));
+        }
+        assert!(name_over_made(&missing, &file).is_err());
+        assert!(names(&folder).is_empty());
+        // Another's, as empty, in the place of the one made.
+        assert!(std::fs::write(&file, b"").is_ok());
+        let made = std::fs::metadata(&file).unwrap_or_else(|error| panic!("setup: {error}"));
+        let theirs = folder.join("theirs");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(std::fs::write(&theirs, b"").is_ok());
+        assert!(std::fs::rename(&theirs, &file).is_ok());
+        remove_made(&file, &made);
+        assert_eq!(names(&folder), ["case.sacm"]);
         let _ = std::fs::remove_dir_all(&folder);
     }
 

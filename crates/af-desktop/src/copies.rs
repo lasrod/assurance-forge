@@ -55,8 +55,9 @@ impl Desktop {
         let Some(copy) = recovery::copy_path(path) else {
             return;
         };
-        let own = self.own_copy.as_ref().filter(|(own, _)| *own == copy);
-        let Some(content) = own.map(|(_, content)| *content) else {
+        // Its own no more: what is there after this is another's, or one
+        // tried again by what it held.
+        let Some((copy, content)) = self.own_copy.take_if(|(own, _)| *own == copy) else {
             // The folder a keep made for a copy it then could not write.
             recovery::remove_folder(&copy);
             return;
@@ -74,10 +75,11 @@ impl Desktop {
     /// again all the same.
     fn removed(&mut self, copy: &Path, content: u64) -> std::io::Result<()> {
         let removed = delete(copy, content);
-        let known = self.unremoved.iter().any(|left| left.copy == copy);
+        // One of other content there before is another copy.
+        let same = |left: &Unremoved| left.copy == copy && left.content == content;
         if removed.is_ok() {
-            self.unremoved.retain(|left| left.copy != copy);
-        } else if known {
+            self.unremoved.retain(|left| !same(left));
+        } else if self.unremoved.iter().any(same) {
             return Ok(());
         } else {
             self.unremoved.push(Unremoved {
@@ -116,14 +118,20 @@ impl Desktop {
         self.earlier
             .retain(|aside| !self.unremoved.iter().any(|left| left.copy == *aside));
         self.earlier_of = Some(path.clone());
+        let there = recovery::find(&path);
         // Nor the file's own, given up or discarded: this session's, written
-        // over by its keep.
-        if recovery::copy_path(&path)
-            .is_some_and(|copy| self.unremoved.iter().any(|left| left.copy == copy))
+        // over by its keep. One that cannot be read is not known to be that
+        // still, and is held as any is (#1116).
+        if let recovery::Reading::Read(Capped::Bytes(bytes)) = &there
+            && let Some(copy) = recovery::copy_path(&path)
+            && self
+                .unremoved
+                .iter()
+                .any(|left| left.copy == copy && left.content == digest(bytes))
         {
             return;
         }
-        let (said, bytes) = match recovery::find(&path) {
+        let (said, bytes) = match there {
             recovery::Reading::Gone => return,
             // There, held by another program for a moment: said, and held as
             // found, so that nothing this session does writes over it or
@@ -183,6 +191,7 @@ impl Desktop {
         {
             self.remove_own(&path);
         }
+        self.own_copy = None;
         self.foreign_copy = false;
         self.found_said = None;
         self.found_unread = false;

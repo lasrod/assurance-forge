@@ -11,7 +11,7 @@ use af_api::contract::{
 use af_files::{Capped, create_whole, write_whole};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 /// A file as it was last read or saved: the open document's, or its
@@ -128,9 +128,8 @@ pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
 /// resolved, `..` to go up (module files plan SF8). `None` when they share
 /// no root (another drive) or a name is not text.
 pub(crate) fn relative_from(folder: &Path, file: &Path) -> Option<Vec<String>> {
-    use std::path::Component;
-    let from: Vec<Component<'_>> = folder.components().collect();
-    let to: Vec<Component<'_>> = file.components().collect();
+    let from = names_of(folder);
+    let to = names_of(file);
     let rooted = |components: &[Component<'_>]| {
         components
             .iter()
@@ -149,12 +148,29 @@ pub(crate) fn relative_from(folder: &Path, file: &Path) -> Option<Vec<String>> {
     Some(segments)
 }
 
+/// The names of `path`, resolved, one after another. A share's root is named
+/// `\\?\UNC\server\share` and with a separator after it, which only then
+/// is a component: left out, as such a path is absolute either way (#1795).
+fn names_of(path: &Path) -> Vec<Component<'_>> {
+    let mut names: Vec<_> = path.components().collect();
+    if matches!(names[..], [Component::Prefix(at), Component::RootDir, ..] if at.kind().is_verbatim())
+    {
+        names.remove(1);
+    }
+    names
+}
+
+/// Whether `a` and `b`, both resolved, are one path.
+fn same_path(a: &Path, b: &Path) -> bool {
+    names_of(a) == names_of(b)
+}
+
 /// Whether `a` and `b` name one file, whichever spelling of its path.
 pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     a == b
         || matches!(
             (std::fs::canonicalize(a), std::fs::canonicalize(b)),
-            (Ok(a), Ok(b)) if a == b
+            (Ok(a), Ok(b)) if same_path(&a, &b)
         )
 }
 
@@ -1045,7 +1061,7 @@ fn leads_elsewhere(path: &Path) -> bool {
     let folder = path
         .parent()
         .and_then(|folder| std::fs::canonicalize(folder_named(folder)).ok());
-    file.parent() != folder.as_deref()
+    !matches!((file.parent(), folder), (Some(at), Some(folder)) if same_path(at, &folder))
 }
 
 /// Whether nothing is at `path`, as the system answers for the path itself.
@@ -1137,11 +1153,13 @@ fn on_disk(
             .is_some_and(|file| digest(&now) == file.content),
         Ok(Capped::TooLarge(_)) => false,
         Err(error) if gone(&error) => {
-            let nothing = std::fs::symlink_metadata(path).is_err_and(|error| gone(&error));
-            return if nothing {
-                OnDisk::Gone
-            } else {
-                OnDisk::AsKnown
+            return match std::fs::symlink_metadata(path) {
+                Err(error) if gone(&error) => OnDisk::Gone,
+                Err(_) => OnDisk::NotRead,
+                // A link that leads nowhere still; anything else has been
+                // made since the read (#1783).
+                Ok(there) if there.is_symlink() && absent(path) => OnDisk::AsKnown,
+                Ok(_) => OnDisk::Changed,
             };
         }
         Err(_) => return OnDisk::NotRead,
@@ -1244,6 +1262,54 @@ mod on_disk_tests {
         assert!(write_over(&file, b"ours", found).is_ok());
         assert!(holds(b"ours"));
         let _ = std::fs::remove_file(&file);
+    }
+
+    /// #1783: one made after the read that found none, and before the look at
+    /// what is there, is another program's too; a link that leads nowhere is
+    /// not.
+    #[test]
+    fn a_file_made_as_it_is_found_gone_has_changed() {
+        let file = std::env::temp_dir().join(format!("af-made-as-gone-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let made = || {
+            assert!(std::fs::write(&file, b"theirs").is_ok());
+            Err(Error::from_raw_os_error(2))
+        };
+        assert_eq!(on_disk(&file, None, made), OnDisk::Changed);
+        let link = file.with_extension("link");
+        let _ = std::fs::remove_file(&link);
+        assert!(std::fs::remove_file(&file).is_ok());
+        if crate::tests::saving::link_file(&file, &link) {
+            let read = || af_files::read_capped(&link, 9);
+            assert_eq!(on_disk(&link, None, read), OnDisk::AsKnown);
+            let made = || {
+                let read = read();
+                assert!(std::fs::write(&file, b"theirs").is_ok());
+                read
+            };
+            assert_eq!(on_disk(&link, None, made), OnDisk::Changed);
+        }
+        let _ = std::fs::remove_file(&link);
+        let _ = std::fs::remove_file(&file);
+    }
+
+    /// The root of a Windows share is named with a separator at its end and
+    /// without (#1795).
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_the_root_of_a_share_is_in_its_folder() {
+        let [root, ended] = [r"\\?\UNC\server\share", r"\\?\UNC\server\share\"].map(Path::new);
+        let file = ended.join("case.sacm");
+        for folder in [root, ended] {
+            assert!(super::same_path(folder, file.parent().unwrap_or(root)));
+            assert_eq!(
+                super::relative_from(folder, &file),
+                Some(vec!["case.sacm".to_owned()])
+            );
+        }
+        let elsewhere = Path::new(r"\\?\UNC\server\other\case.sacm");
+        assert_eq!(super::relative_from(root, elsewhere), None);
+        assert!(!super::same_path(root, Path::new(r"\\?\UNC\server\other")));
     }
 
     #[test]

@@ -65,6 +65,10 @@ own rule.
 - The rename that makes a save whole gives the file a new identity: other
   hard links to it keep the old content, and its owner, ACLs and extended
   attributes are those of a new file. Only its permissions are kept.
+- A file that is not there is made without replacing one that another program
+  makes meanwhile (#1783). A file system without hard links (FAT, exFAT) can
+  only make an empty file first and replace that: what another program puts
+  there in that instant is replaced, and a crash in it leaves the empty file.
 - On macOS, Quit from the Dock, and logging out, end the application without
   a close of the window, so they do not ask.
 - A page that has stopped (an error took it down) cannot ask: the second

@@ -271,6 +271,9 @@ fn issue_1795_a_case_with_references_is_not_saved_through_a_link_to_another_fold
         let _ = std::fs::remove_dir_all(&directory);
         return;
     }
+    let leads_to_file = |link: &Path| {
+        assert_eq!(std::fs::read_link(link).ok(), Some(file.clone()));
+    };
     let mut desktop = crate::tests::opened(&case);
     let revision = desktop.core.revision();
     for link in [&there, &own] {
@@ -282,6 +285,7 @@ fn issue_1795_a_case_with_references_is_not_saved_through_a_link_to_another_fold
             }
         );
         assert_eq!(std::fs::read(&file).ok(), Some(b"another case".to_vec()));
+        leads_to_file(link);
     }
     assert_eq!(desktop.save_path(), Some(case.as_path()));
     assert!(matches!(
@@ -302,12 +306,23 @@ fn issue_1795_a_case_with_references_is_not_saved_through_a_link_to_another_fold
         desktop.save_to(&there, revision, true),
         SaveResult::Saved { .. }
     ));
-    // Opened through the link, it is saved through it as before.
-    change(&mut desktop);
-    assert!(matches!(
-        save(&mut desktop, &there),
-        SaveResult::Saved { .. }
-    ));
+    leads_to_file(&there);
+    // Opened through the link, a case is saved through it as before, one with
+    // references too.
+    for from in [&plain, &case] {
+        assert!(std::fs::copy(from, &file).is_ok(), "setup");
+        let mut desktop = crate::tests::opened(&there);
+        change(&mut desktop);
+        assert!(matches!(
+            save(&mut desktop, &there),
+            SaveResult::Saved { .. }
+        ));
+        leads_to_file(&there);
+        let WriteResult::Written { xmi, .. } = desktop.core.write() else {
+            panic!("not written");
+        };
+        assert_eq!(std::fs::read_to_string(&file).ok(), Some(xmi));
+    }
     let _ = std::fs::remove_dir_all(&directory);
 }
 

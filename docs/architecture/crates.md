@@ -470,7 +470,7 @@ Built:
 
 ## af-files
 
-A file written whole or not at all, for the shells with a file system (`write_whole`): the desktop and af-mcp; a new file, where none was found, never over one made there since (`create_whole`, #1783); for a path checked just before, written and read at that path itself, never through a link (`replace_whole`, `read_here`: `O_NOFOLLOW` on Unix, the reparse point on Windows).
+A file written whole or not at all, for the shells with a file system (`write_whole`): the desktop and af-mcp; a new file, where none was found, never over one made there since (`create_whole`, #1783; but for an instant on a file system without hard links, FAT and exFAT); for a path checked just before, written and read at that path itself, never through a link (`replace_whole`, `read_here`: `O_NOFOLLOW` on Unix, the reparse point on Windows).
 
 Built:
 
