@@ -1,53 +1,106 @@
-//! Where a path leads, for every path af-mcp opens or writes (MF3, MC16;
-//! #1123): the case `open_case` names, the files `cases` and `patterns`
-//! list, the files a case cites by `href` (SF6) or as evidence (MF26), and
-//! the review report beside the case, read and written.
+//! Where a path leads, for the paths a program is given and the user did not
+//! choose: for af-mcp every path it opens or writes (MF3, MC16; #1123), the
+//! case `open_case` names, the files `cases` and `patterns` list, the files a
+//! case cites by `href` (SF6) or as evidence (MF26), and the review report
+//! beside the case; for the desktop each file a case names by an `href`.
 //!
 //! A path is resolved a part at a time: each link on the way is read where
 //! it is, never followed by the system, and its target checked before the
-//! walk goes on from it. On Windows, a link inside an allowed folder to
-//! `\\host\share` would otherwise be followed by the system, which connects
-//! to the host and offers it the user's sign-in (an NTLM hash) before
-//! anything here could see where it leads. Only once every link is known
-//! to stay on this computer, or on a share an allowed folder is on, is the
-//! path resolved whole by [`std::fs::canonicalize`].
+//! walk goes on from it. Only once every link is known to stay on this
+//! computer, or on a share a folder allowed is on, is the path resolved whole
+//! by [`std::fs::canonicalize`]; on Windows the system connects to another
+//! computer as soon as it is asked of a path there.
 //!
-//! The allowed folders themselves are the user's, written into the
-//! client's setup, and resolved as given (`Server::new`).
+//! The folders allowed are the user's, and resolved as given: written into
+//! the client's setup for af-mcp (`Server::new`), and the folder of the case
+//! opened for the desktop.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Links followed on the way before a path is given up: more is a loop, or
-/// a case that wants to make af-mcp work.
+/// a case that wants to make a program work.
 const LINKS_MAX: usize = 40;
 
 /// Where a path leads, links followed.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Resolved {
+pub enum Resolved {
     /// To this file or folder, resolved as [`std::fs::canonicalize`] gives it.
     Found(PathBuf),
     /// To nothing: this is the nearest folder on its way that is there,
-    /// links followed, and itself no link.
-    Missing(PathBuf),
+    /// links followed, and itself no link, and what the system said of the
+    /// next part.
+    Missing(PathBuf, io::ErrorKind),
+    /// To this file or folder, links followed, which the system does not
+    /// resolve, as on a volume it has no name for (a RAM disk).
+    Unresolved(PathBuf),
     /// To another computer or a device, or through a link to one, not
-    /// followed; or through more than [`LINKS_MAX`] links.
-    Unreachable,
+    /// followed: the path it leads to. Or through more than [`LINKS_MAX`]
+    /// links.
+    Unreachable(PathBuf),
+}
+
+/// What [`resolve`] asks the system: a stand-in answers in a test, so that
+/// nothing is asked of another computer.
+pub trait Disk {
+    /// Whether a link is at `path` itself (on Windows also a junction).
+    ///
+    /// # Errors
+    ///
+    /// What the system refused, or that nothing is there.
+    fn is_link(&self, path: &Path) -> io::Result<bool>;
+    /// Where the link at `path` leads, as written.
+    ///
+    /// # Errors
+    ///
+    /// What the system refused.
+    fn read_link(&self, path: &Path) -> io::Result<PathBuf>;
+    /// `path` resolved whole.
+    ///
+    /// # Errors
+    ///
+    /// What the system refused, or that nothing is there.
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf>;
+}
+
+/// The system's own files.
+#[derive(Clone, Copy, Debug)]
+pub struct System;
+
+impl Disk for System {
+    fn is_link(&self, path: &Path) -> io::Result<bool> {
+        std::fs::symlink_metadata(path).map(|found| found.file_type().is_symlink())
+    }
+
+    fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
+        std::fs::read_link(path)
+    }
+
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        std::fs::canonicalize(path)
+    }
 }
 
 /// Where `candidate` leads, a part at a time: a path that is itself on
 /// another computer is not looked at ([`reachable`]); each link on the way
 /// is read, never followed, and its target checked by [`link_reachable`]
 /// before the walk goes on from it (MC16).
-pub(crate) fn resolve(candidate: &Path, allowed: &[PathBuf]) -> Resolved {
+pub fn resolve(candidate: &Path, allowed: &[PathBuf]) -> Resolved {
+    resolve_on(&System, candidate, allowed)
+}
+
+/// [`resolve`], the system's part of it done by `disk`.
+pub fn resolve_on(disk: &impl Disk, candidate: &Path, allowed: &[PathBuf]) -> Resolved {
     use std::path::Component;
     if !reachable(candidate, allowed) {
-        return Resolved::Unreachable;
+        return Resolved::Unreachable(candidate.to_owned());
     }
     // `..` as Windows reads it: taken out of the path as written, before
     // a link is followed (on Unix it is kept, and taken from the resolved
     // folder, which is how Unix reads it).
-    let Ok(start) = std::path::absolute(candidate) else {
-        return Resolved::Missing(PathBuf::new());
+    let start = match std::path::absolute(candidate) {
+        Ok(start) => start,
+        Err(error) => return Resolved::Missing(PathBuf::new(), error.kind()),
     };
     let mut ahead: std::collections::VecDeque<std::ffi::OsString> =
         std::collections::VecDeque::new();
@@ -70,59 +123,61 @@ pub(crate) fn resolve(candidate: &Path, allowed: &[PathBuf]) -> Resolved {
                 continue;
             }
             let next = here.join(&part);
-            let Ok(metadata) = std::fs::symlink_metadata(&next) else {
-                return Resolved::Missing(here);
-            };
-            if !metadata.file_type().is_symlink() {
-                here = next;
-                continue;
+            match disk.is_link(&next) {
+                Ok(false) => {
+                    here = next;
+                    continue;
+                }
+                Ok(true) => {}
+                Err(error) => return Resolved::Missing(here, error.kind()),
             }
             // A link (on Windows also a junction): where it leads, read,
             // and looked at only if it stays where a look is allowed.
             links += 1;
-            let Ok(target) = std::fs::read_link(&next) else {
-                return Resolved::Missing(here);
+            let target = match disk.read_link(&next) {
+                Ok(target) => target,
+                Err(error) => return Resolved::Missing(here, error.kind()),
             };
-            if links > LINKS_MAX || !link_reachable(&target, allowed) {
-                return Resolved::Unreachable;
-            }
             let mut led = here.join(&target);
             for rest in &ahead {
                 led.push(rest);
             }
-            let Ok(led) = std::path::absolute(&led) else {
-                return Resolved::Missing(here);
+            if links > LINKS_MAX || !link_reachable(&target, allowed) {
+                return Resolved::Unreachable(led);
+            }
+            path = match std::path::absolute(&led) {
+                Ok(led) => led,
+                Err(error) => return Resolved::Missing(here, error.kind()),
             };
-            path = led;
             continue 'walk;
         }
         break;
     }
-    match std::fs::canonicalize(&here) {
+    match disk.canonicalize(&here) {
         Ok(found) => Resolved::Found(found),
-        Err(_) => Resolved::Missing(here),
+        Err(_) => Resolved::Unresolved(here),
     }
 }
 
 /// `path` resolved as [`resolve`] resolves it, in place of
 /// [`std::fs::canonicalize`]: `None` for nothing there, or a way to another
 /// computer or a device, which is not followed.
-pub(crate) fn canonical(path: &Path, allowed: &[PathBuf]) -> Option<PathBuf> {
+pub fn canonical(path: &Path, allowed: &[PathBuf]) -> Option<PathBuf> {
     match resolve(path, allowed) {
         Resolved::Found(found) => Some(found),
-        Resolved::Missing(_) | Resolved::Unreachable => None,
+        Resolved::Missing(..) | Resolved::Unresolved(_) | Resolved::Unreachable(_) => None,
     }
 }
 
 /// Whether `resolved`, a path [`resolve`] found, is inside an allowed folder.
-pub(crate) fn inside(resolved: &Path, allowed: &[PathBuf]) -> bool {
+pub fn inside(resolved: &Path, allowed: &[PathBuf]) -> bool {
     allowed.iter().any(|folder| resolved.starts_with(folder))
 }
 
 /// Where a file that may not be there yet is read and written, such as the
 /// review report beside the case.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Beside {
+pub enum Beside {
     /// At this path: its folder resolved, inside an allowed folder, and
     /// nothing there that is a link.
     At(PathBuf),
@@ -141,14 +196,14 @@ pub(crate) enum Beside {
 /// own name, which must not be a link. Asked again before each read and
 /// write, and the answer used for it, so a link or junction put on the way
 /// since leads nowhere else (MF3).
-pub(crate) fn beside(path: &Path, allowed: &[PathBuf]) -> Beside {
+pub fn beside(path: &Path, allowed: &[PathBuf]) -> Beside {
     let Some(name) = path.file_name() else {
         return Beside::Outside;
     };
     let folder = match path.parent().map(|parent| resolve(parent, allowed)) {
         Some(Resolved::Found(folder)) => folder,
-        Some(Resolved::Unreachable) => return Beside::Outside,
-        Some(Resolved::Missing(_)) | None => return Beside::Missing,
+        Some(Resolved::Unreachable(_)) => return Beside::Outside,
+        Some(Resolved::Missing(..) | Resolved::Unresolved(_)) | None => return Beside::Missing,
     };
     if !inside(&folder, allowed) {
         return Beside::Outside;
@@ -217,7 +272,7 @@ fn share(path: &Path) -> Option<(String, String)> {
 /// (`//?/C:/cases/x`), the same prefixes are read as with `\`, as Windows
 /// reads them: `//?/C:` is a disk of this computer, never a share `C:` on
 /// a host `?`; `//?/UNC/host/share` is that share; `//./x` is a device.
-pub(crate) fn reachable(candidate: &Path, allowed: &[PathBuf]) -> bool {
+pub fn reachable(candidate: &Path, allowed: &[PathBuf]) -> bool {
     use std::path::{Component, Prefix};
     if cfg!(windows) {
         let text = candidate.to_string_lossy();
@@ -296,10 +351,10 @@ mod tests {
         // A path on another computer is not looked at, and a relative
         // part of one not either.
         let started = std::time::Instant::now();
-        assert_eq!(
+        assert!(matches!(
             resolve(Path::new(r"\\192.0.2.71\share\x.txt"), &allowed),
-            Resolved::Unreachable
-        );
+            Resolved::Unreachable(_)
+        ));
         assert_eq!(
             beside(Path::new(r"\\192.0.2.72\share\x.json"), &allowed),
             Beside::Outside
@@ -307,9 +362,93 @@ mod tests {
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
+    /// Every link is read where it is, and where it leads is judged before
+    /// anything is asked there: no part of another computer's path is.
+    #[cfg(windows)]
+    #[test]
+    fn nothing_is_asked_past_a_link_to_another_computer() {
+        use super::{Disk, resolve_on};
+        use std::cell::RefCell;
+        use std::io;
+
+        /// `C:\cases\link` leads to `target`, `C:\cases\hop` to it.
+        struct Links {
+            target: &'static str,
+            asked: RefCell<Vec<String>>,
+        }
+        impl Links {
+            fn ask(&self, path: &Path) -> String {
+                let text = path.to_string_lossy().to_lowercase();
+                self.asked.borrow_mut().push(text.clone());
+                text
+            }
+        }
+        impl Disk for Links {
+            fn is_link(&self, path: &Path) -> io::Result<bool> {
+                let text = self.ask(path);
+                Ok(text.ends_with("link") || text.ends_with("hop"))
+            }
+            fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
+                let hop = self.ask(path).ends_with("hop");
+                Ok(PathBuf::from(if hop { "link" } else { self.target }))
+            }
+            fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+                self.ask(path);
+                Ok(path.to_owned())
+            }
+        }
+        let allowed = [
+            PathBuf::from(r"\\nas\safety\cases"),
+            PathBuf::from(r"C:\cases"),
+        ];
+        let resolved = |target: &'static str, path: &str| {
+            let links = Links {
+                target,
+                asked: RefCell::default(),
+            };
+            let found = resolve_on(&links, Path::new(path), &allowed);
+            (found, links.asked.into_inner())
+        };
+        for target in [
+            r"\\host\share",
+            r"\\?\UNC\host\share",
+            r"\??\UNC\host\share",
+            r"\Device\Mup\host\share",
+            r"\\.\UNC\host\share",
+            "//host/share",
+            r"\\nas\other",
+        ] {
+            for path in [r"C:\cases\link\x.sacm", r"C:\cases\hop\x.sacm"] {
+                let (found, asked) = resolved(target, path);
+                assert!(
+                    matches!(&found, Resolved::Unreachable(to) if to.ends_with("x.sacm")),
+                    "{target} {path}: {found:?}"
+                );
+                assert!(!asked.is_empty());
+                for path in asked {
+                    assert!(
+                        path.starts_with(r"c:\cases")
+                            && !path.contains("host")
+                            && !path.contains("x.sacm"),
+                        "{target}: asked of {path}"
+                    );
+                }
+            }
+        }
+        // On this computer, or on the share of a folder allowed, it is
+        // followed.
+        for (target, to) in [
+            (r"D:\data", r"D:\data\x.sacm"),
+            (r"\\nas\safety\y", r"\\nas\safety\y\x.sacm"),
+        ] {
+            let (found, _) = resolved(target, r"C:\cases\hop\x.sacm");
+            assert_eq!(found, Resolved::Found(PathBuf::from(to)), "{target}");
+        }
+    }
+
     #[test]
     fn a_file_beside_is_in_its_folder_resolved_and_never_a_link() {
-        let root = std::env::temp_dir().join(format!("af-mcp-beside-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("af-files-beside-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let allowed_folder = root.join("allowed");
         let outside = root.join("outside");

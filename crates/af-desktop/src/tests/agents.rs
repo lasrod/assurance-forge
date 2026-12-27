@@ -229,7 +229,8 @@ fn an_import_with_a_reference_not_read_as_a_path_stays_in_its_folder() {
 /// against each other as given.
 #[test]
 fn two_paths_the_system_does_not_resolve_are_told_apart_as_given() {
-    use crate::saving::{Place, resolved};
+    use crate::named::Place;
+    use crate::saving::resolved;
     let gone = std::env::temp_dir().join("af-not-there");
     let file = gone.join("x.sacm");
     assert_eq!(resolved(&file), None, "setup");
@@ -245,13 +246,13 @@ fn two_paths_the_system_does_not_resolve_are_told_apart_as_given() {
 /// counts: nothing is asked of any computer.
 #[test]
 fn a_reference_to_another_computer_is_never_looked_up() {
-    use crate::saving::Place;
+    use crate::named::Place;
     let asked = std::cell::Cell::new(0);
     let named = |folder: &str, document: &str| {
         asked.set(0);
-        let place = Place::named(Path::new(folder), document, |_| {
+        let place = Place::named(Path::new(folder), document, |path, _| {
             asked.set(asked.get() + 1);
-            None
+            af_files::paths::Resolved::Unresolved(path.to_owned())
         });
         (place, asked.get())
     };

@@ -2,12 +2,14 @@
 //! temporary file renamed over its target, never over one changed on disk.
 
 use crate::commands::{claims_evidence_name, findings_name, review_name, save_refused};
+use crate::named::{Look, Place, leads_to};
 use crate::{Desktop, file_name, read_case, recent, recovery};
 use af_api::OpenWatch;
 use af_api::contract::{
     EditResult, ImportOpened, ImportRefusal, ImportResult, KeepResult, ReviewOpened, ReviewWrite,
     SaveResult, WriteResult,
 };
+use af_files::paths::Resolved;
 use af_files::{Capped, write_whole};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::ErrorKind;
@@ -122,135 +124,6 @@ pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
         let folder = std::fs::canonicalize(path.parent()?).ok()?;
         Some(folder.join(path.file_name()?))
     })
-}
-
-/// Where a file is, to tell whether two paths name one file.
-#[derive(Clone, Debug)]
-pub(crate) struct Place {
-    /// As the system resolves it; `None` where it cannot, as on a volume it
-    /// has no name for (a RAM disk), and where it is not asked.
-    found: Option<PathBuf>,
-    /// The path as given, as [`words`] writes it.
-    words: String,
-}
-
-impl Place {
-    /// Where `path` is, which the user chose, or the case's own file.
-    pub(crate) fn of(path: &Path) -> Self {
-        Self {
-            found: resolved(path),
-            words: words(path),
-        }
-    }
-
-    /// Where the file is that `document`, an `href`'s document part of a case
-    /// in `folder`, names on this computer or on the share `folder` is on,
-    /// asked of `look`. One that names another computer is told by its words
-    /// alone: Windows, asked of a file there, connects to that computer and
-    /// signs in to it, which a case must not bring about (#1823).
-    pub(crate) fn named(
-        folder: &Path,
-        document: &str,
-        look: impl FnOnce(&Path) -> Option<PathBuf>,
-    ) -> Option<Self> {
-        let path = af_api::local_path(folder, document)?;
-        Some(Self {
-            found: near(&path, folder).then(|| look(&path)).flatten(),
-            words: words(&path),
-        })
-    }
-
-    /// Whether both are one file: resolved where both are, and otherwise by
-    /// their words, those of what one resolves to among them, as a mapped
-    /// drive resolves to its share (#1823).
-    pub(crate) fn is(&self, other: &Self) -> bool {
-        if let (Some(one), Some(other)) = (&self.found, &other.found) {
-            return one == other;
-        }
-        let resolves_to = |one: &Self, other: &Self| {
-            one.found
-                .as_deref()
-                .is_some_and(|found| words(found) == other.words)
-        };
-        self.words == other.words || resolves_to(self, other) || resolves_to(other, self)
-    }
-}
-
-/// Whether `path` is on this computer, or on the share the case's folder
-/// `folder` is on, by the path alone: nothing is asked of the system. Only
-/// what is known is taken: on Windows a path that comes to a drive letter, or
-/// to `folder`'s own share; elsewhere a path from one root. Any other, a share,
-/// a device or what starts with two separators however mixed, is not.
-fn near(path: &Path, folder: &Path) -> bool {
-    use std::path::{Component, Prefix};
-    let start = |path: &Path| -> Option<(String, Option<String>)> {
-        let path = std::path::absolute(path).ok()?;
-        let Some(Component::Prefix(prefix)) = path.components().next() else {
-            return None;
-        };
-        let lower = |text: &std::ffi::OsStr| text.to_string_lossy().to_lowercase();
-        match prefix.kind() {
-            Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
-                Some((char::from(drive).to_string(), None))
-            }
-            Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) => {
-                Some((lower(host), Some(lower(share))))
-            }
-            Prefix::Verbatim(_) | Prefix::DeviceNS(_) => None,
-        }
-    };
-    let text = path.to_string_lossy();
-    let doubled = text
-        .bytes()
-        .take(2)
-        .filter(|b| matches!(b, b'/' | b'\\'))
-        .count()
-        == 2;
-    if !cfg!(windows) {
-        return !doubled;
-    }
-    match start(path) {
-        // `\\?\C:\x`, in the case's folder resolved, starts with two as well.
-        Some((_, None)) => !doubled || text.as_bytes().get(2) == Some(&b'?'),
-        Some(share) => start(folder) == Some(share),
-        None => false,
-    }
-}
-
-/// `path` as it is given, absolute, its `..` taken and its slashes alike,
-/// and on Windows with no verbatim prefix and in small letters: names there
-/// differ by more than their letters' case. Nothing is asked of the system.
-fn words(path: &Path) -> String {
-    use std::path::Component;
-    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
-    let mut start = String::new();
-    let mut names: Vec<std::borrow::Cow<'_, str>> = Vec::new();
-    for component in path.components() {
-        match component {
-            Component::Prefix(prefix) => start.push_str(&prefix.as_os_str().to_string_lossy()),
-            Component::ParentDir => {
-                names.pop();
-            }
-            Component::Normal(name) => names.push(name.to_string_lossy()),
-            Component::RootDir | Component::CurDir => {}
-        }
-    }
-    if !cfg!(windows) {
-        return format!("/{}", names.join("/"));
-    }
-    // A share written so that the prefix is not read as one: `\\\host\x`.
-    if start.is_empty() && path.to_string_lossy().starts_with(r"\\") {
-        start.push('\\');
-    }
-    let text = format!("{start}\\{}", names.join("\\")).to_lowercase();
-    let plain = text.strip_prefix(r"\\?\");
-    match plain.or_else(|| text.strip_prefix(r"\\.\")) {
-        Some(plain) => match plain.strip_prefix(r"unc\") {
-            Some(share) => format!(r"\\{share}"),
-            None => plain.to_owned(),
-        },
-        None => text,
-    }
 }
 
 /// The names on the way from the folder `folder` to the file `file`, both
@@ -549,7 +422,7 @@ impl Desktop {
             return None;
         }
         let folder = folder.map_or(Path::new(""), folder_named);
-        Place::named(folder, part, resolved)
+        Place::named(folder, part, self.look)
     }
 
     /// An agent's `save` (SG6 of the agent save plan), allowed by the user:
@@ -1073,8 +946,9 @@ impl Desktop {
     /// case's folder, is named otherwise from the new one. Refused, with
     /// the document part, when its file is not there now or cannot be read
     /// (AF-SAVE-008),
-    /// cannot be named from the new folder (AF-SAVE-009: another drive, or a
-    /// reference not read as a path), or
+    /// cannot be named from the new folder (AF-SAVE-009: another drive, a link
+    /// to another computer, which is not followed, or a reference not read as
+    /// a path), or
     /// is the file chosen (AF-SAVE-010: a linked file is never written,
     /// SF5). One that only what is kept beside the case names, as what Undo
     /// returns to (#1765), refuses nothing: it is left out of what is told.
@@ -1136,13 +1010,16 @@ impl Desktop {
             return Ok(None);
         }
         let folder = std::fs::canonicalize(new).ok();
-        let mut documents = named_from(old, folder.as_deref(), &parts)?;
+        let mut documents = named_from(old, folder.as_deref(), &parts, self.look)?;
         // SF8: a file no longer readable refuses the save. What Undo returns
         // to needs its file's name alone.
-        if let Some(part) = parts
-            .iter()
-            .find(|part| af_api::linked_path(old, part).is_some_and(|at| !is_readable(&at)))
-        {
+        if let Some(part) = parts.iter().find(|part| {
+            let at = af_api::linked_path(old, part);
+            at.is_some_and(|at| match leads_to(&at, old, self.look) {
+                Resolved::Found(file) => !is_readable(&file),
+                _ => true,
+            })
+        }) {
             return Err((af_api::SAVE_LINKED_NOT_THERE, part.clone()));
         }
         let relinked: Vec<_> = documents
@@ -1158,7 +1035,7 @@ impl Desktop {
                 continue;
             }
             let part = [part];
-            match named_from(old, folder.as_deref(), &part) {
+            match named_from(old, folder.as_deref(), &part, self.look) {
                 Ok(named) => {
                     anew |= named.iter().any(self::anew);
                     documents.extend(named);
@@ -1222,6 +1099,7 @@ fn named_from(
     old: &Path,
     folder: Option<&Path>,
     parts: &[String],
+    look: Look,
 ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
     let mut named = Vec::new();
     for part in parts {
@@ -1231,14 +1109,18 @@ fn named_from(
         }
         let not_named = || (af_api::SAVE_LINKED_NOT_NAMED, part.clone());
         let at = af_api::linked_path(old, part).ok_or_else(not_named)?;
-        let file = std::fs::canonicalize(&at).ok();
-        // The system may not resolve a file it reads, as on a RAM disk.
-        if absent(&at) || (file.is_none() && !is_readable(&at)) {
-            return Err((af_api::SAVE_LINKED_NOT_THERE, part.clone()));
-        }
+        let file = match leads_to(&at, old, look) {
+            Resolved::Found(file) => file,
+            // The system reads it, and has no path to name it by; or it is on
+            // another computer, whose files are not asked for.
+            Resolved::Unresolved(at) if is_readable(&at) => return Err(not_named()),
+            Resolved::Unreachable(_) => return Err(not_named()),
+            Resolved::Missing(..) | Resolved::Unresolved(_) => {
+                return Err((af_api::SAVE_LINKED_NOT_THERE, part.clone()));
+            }
+        };
         let mut to = folder
-            .zip(file)
-            .and_then(|(folder, file)| relative_from(folder, &file))
+            .and_then(|folder| relative_from(folder, &file))
             .and_then(|segments| af_api::uri_of(&segments))
             .ok_or_else(not_named)?;
         if let Some((_, query)) = part.split_once('?') {
@@ -1413,21 +1295,31 @@ mod relative_tests {
         assert!(std::fs::write(old.join("x.sacm"), b"x").is_ok());
         let parts = ["x.sacm".to_owned()];
         assert_eq!(
-            named_from(&old, None, &parts),
+            named_from(&old, None, &parts, af_files::paths::resolve),
             Err((af_api::SAVE_LINKED_NOT_NAMED, "x.sacm".to_owned()))
         );
         assert_eq!(
-            named_from(&old, None, &["gone.sacm".to_owned()]),
+            named_from(
+                &old,
+                None,
+                &["gone.sacm".to_owned()],
+                af_files::paths::resolve
+            ),
             Err((af_api::SAVE_LINKED_NOT_THERE, "gone.sacm".to_owned()))
         );
         // No relative reference: nothing to leave wrong.
         assert_eq!(
-            named_from(&old, None, &["https://example.com/x".to_owned()]),
+            named_from(
+                &old,
+                None,
+                &["https://example.com/x".to_owned()],
+                af_files::paths::resolve
+            ),
             Ok(Vec::new())
         );
         let new = std::fs::canonicalize(&root).ok();
         assert_eq!(
-            named_from(&old, new.as_deref(), &parts)
+            named_from(&old, new.as_deref(), &parts, af_files::paths::resolve)
                 .map(|named| named.into_iter().map(|one| one.to).collect::<Vec<_>>()),
             Ok(vec!["old/x.sacm".to_owned()])
         );

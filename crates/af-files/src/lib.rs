@@ -1,6 +1,8 @@
 //! Files for the shells that have a file system: the desktop application
 //! and af-mcp. The pure crates do no I/O; this one is only I/O.
 
+pub mod paths;
+
 use std::io::Write as _;
 use std::path::Path;
 

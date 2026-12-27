@@ -41,6 +41,7 @@ mod cases;
 mod changes;
 mod commands;
 mod copies;
+mod named;
 mod saving;
 #[cfg(test)]
 mod tests;
@@ -215,6 +216,8 @@ pub use af_files::write_whole;
 /// saved to, and the recent files.
 pub struct Desktop {
     core: Core,
+    /// How a path the case names is resolved (`named::leads_to`).
+    look: named::Look,
     initial: Option<Opened>,
     /// The file named on the command line, when it opened: recorded as a
     /// recent file once the list is loaded.
@@ -331,6 +334,7 @@ impl Desktop {
         }
         let mut desktop = Self {
             core,
+            look: af_files::paths::resolve,
             initial,
             initial_path,
             file,

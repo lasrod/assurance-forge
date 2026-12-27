@@ -21,6 +21,7 @@ use std::time::Instant;
 use af_agent::{Call, Cases, Of, Opened, Refusal, Request, Saved, Status, codes};
 use af_api::contract::{self as contract, LinkedState, OpenResult, ReviewOpened, ReviewWrite};
 use af_api::{AgentContext, Core};
+use af_files::paths;
 use af_layout::Style;
 use rmcp::ServerHandler;
 use rmcp::model::{
@@ -36,7 +37,6 @@ use serde_json::Value;
 
 mod cited;
 pub mod log;
-mod paths;
 pub mod run;
 pub mod web;
 
@@ -711,14 +711,14 @@ impl Server {
                     return Ok((candidate, resolved));
                 }
                 // Outside, or on the way to another computer: not followed.
-                paths::Resolved::Found(_) | paths::Resolved::Unreachable => {}
+                paths::Resolved::Found(_) | paths::Resolved::Unreachable(_) => {}
                 // Nothing there: inside a folder allowed, it is a path
                 // that cannot be read, not one outside.
                 // Told by the nearest folder there on its way, links
                 // followed, as for a cited file: a link inside to a file
                 // outside is outside whether or not that file is there, so
                 // nothing is said of what lies outside (MF3).
-                paths::Resolved::Missing(nearest) => {
+                paths::Resolved::Missing(nearest, _) | paths::Resolved::Unresolved(nearest) => {
                     missing |= paths::canonical(&nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                 }
@@ -771,13 +771,13 @@ impl Server {
                 }
                 // Outside, or on the way to another computer, not followed
                 // (MC16).
-                paths::Resolved::Found(_) | paths::Resolved::Unreachable => {
+                paths::Resolved::Found(_) | paths::Resolved::Unreachable(_) => {
                     contract::LINKED_NOT_ALLOWED
                 }
                 // Nothing there: missing only when where it would be is
                 // inside an allowed folder, by the nearest folder on its way
                 // that is there; anywhere else is not allowed.
-                paths::Resolved::Missing(nearest) => {
+                paths::Resolved::Missing(nearest, _) | paths::Resolved::Unresolved(nearest) => {
                     let inside = paths::canonical(&nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                     if inside {

@@ -5,7 +5,7 @@
 //! own core on a file, or the application over its link once its user
 //! allowed it, with the case's folder. af-mcp reads the file here, by the
 //! same rule as every other path it opens (MF3): resolved by
-//! [`crate::paths`], links followed and `..` taken out, a link to another
+//! [`af_files::paths`], links followed and `..` taken out, a link to another
 //! computer refused before it is followed (MC16), it must be inside a
 //! folder the user allowed it. Then it must be a file of at most
 //! [`CITED_BYTES_MAX`] bytes in UTF-8 text; any other format is refused
@@ -21,7 +21,7 @@ use af_agent::{
     DEFAULT_CITED_LINES, Refusal, codes,
 };
 
-use crate::paths::{Resolved, reachable, resolve};
+use af_files::paths::{Resolved, reachable, resolve};
 
 /// The extensions of formats that are not text, refused by name before
 /// anything is read (AF-MCP-044): documents, office files, images, sound
@@ -81,7 +81,7 @@ pub(crate) fn read(
     let node = located.node.clone();
     let resource = located.resource.clone();
     let named = || vec![node.clone(), resource.clone()];
-    let holds = |resolved: &Path| crate::paths::inside(resolved, allowed);
+    let holds = |resolved: &Path| af_files::paths::inside(resolved, allowed);
     let folder = located
         .folder
         .as_deref()
@@ -111,14 +111,14 @@ pub(crate) fn read(
                 resolved = Some(found);
                 break;
             }
-            Resolved::Missing(there) => {
+            Resolved::Missing(there, _) | Resolved::Unresolved(there) => {
                 if nearest.is_none() && candidate == &first {
                     nearest = Some(there);
                 }
             }
             // A link on the way to another computer, or to a device: not
             // followed, and refused as a way out (MC16).
-            Resolved::Unreachable => return Err(Refusal::new(codes::NOT_ALLOWED, named())),
+            Resolved::Unreachable(_) => return Err(Refusal::new(codes::NOT_ALLOWED, named())),
         }
     }
     let Some(resolved) = resolved else {
@@ -127,7 +127,7 @@ pub(crate) fn read(
         // path anywhere else is not allowed, so nothing is said of what is
         // or is not outside (MF3).
         let inside = nearest
-            .and_then(|folder| crate::paths::canonical(&folder, allowed))
+            .and_then(|folder| af_files::paths::canonical(&folder, allowed))
             .is_some_and(|folder| holds(&folder));
         let code = if inside {
             codes::CITED_MISSING
@@ -429,9 +429,9 @@ mod tests {
     #[cfg(windows)]
     use super::plain;
     use super::{candidates, file_url, page, percent_decoded, text};
-    #[cfg(windows)]
-    use crate::paths::reachable;
     use af_agent::CitedFileRequest;
+    #[cfg(windows)]
+    use af_files::paths::reachable;
     use std::path::{Path, PathBuf};
 
     fn asked(from_line: Option<u32>, limit: Option<u32>) -> CitedFileRequest {

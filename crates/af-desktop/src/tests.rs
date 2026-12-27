@@ -3,6 +3,7 @@
 mod agents;
 mod copies;
 mod limits;
+mod named;
 mod opened_files;
 mod reviews;
 mod saving;
@@ -88,3 +89,6 @@ fn opened(path: &Path) -> Desktop {
     assert!(desktop.open_path(path).is_ok());
     desktop
 }
+
+#[path = "../../af-files/tests/common/tried.rs"]
+mod tried;
