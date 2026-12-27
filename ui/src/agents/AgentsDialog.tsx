@@ -629,11 +629,13 @@ export function AgentsDialog({
                   {shown}
                 </strong>{' '}
                 <span className="datum-meta">
-                  {t(client.reads ? 'agentsReads' : 'agentsReadsNot')} ·{' '}
+                  {t(client.reads ? 'agentsReads' : 'agentsReadsNot')}
+                  {/* One always allowed to file that may not read cannot file now: said by the reading, as the list below says it is always allowed. */}
+                  {(client.reads || !always) && ' · '}
                   {client.files && always ? (
                     <span data-testid="agents-client-always">{t('agentsFilesAlways')}</span>
                   ) : (
-                    t(client.files ? 'agentsFiles' : 'agentsFilesNot')
+                    (client.reads || !always) && t(client.files ? 'agentsFiles' : 'agentsFilesNot')
                   )}
                   {client.saves && ` · ${t('agentsSaves')}`}
                   {client.citedFiles && ` · ${t('agentsCited')}`}
