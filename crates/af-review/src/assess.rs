@@ -115,11 +115,11 @@ pub struct Assessment {
     /// for a person's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
-    /// The digest of the packet it was judged from (#1834), one of the
+    /// The packet it was judged from (#1834): the number of one of the
     /// review's snapshots; `None` for a person's, and for one filed before
     /// it was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub packet: Option<String>,
+    pub packet: Option<u32>,
 }
 
 /// One guideline to assess, as asked: the code by SCCG's word, checked by
@@ -168,21 +168,10 @@ pub struct PassCoverage {
     pub pass: Option<String>,
     /// In the pass's order.
     pub guidelines: Vec<Covered>,
-    /// The digests of the packets its guidelines were judged from, each once
-    /// (#1834): of the mark and the assessments that count, not of an open
-    /// finding, which stays from review to review.
-    pub packets: BTreeSet<String>,
-}
-
-/// Whether the passes of a node were judged from different packets (#1834):
-/// SCCG asks for one set for all passes of a review. Nothing is stale by it:
-/// that is the node's own change (PK7).
-pub fn on_different_data(passes: &[PassCoverage]) -> bool {
-    let packets: BTreeSet<&str> = passes
-        .iter()
-        .flat_map(|pass| pass.packets.iter().map(String::as_str))
-        .collect();
-    packets.len() > 1
+    /// The numbers of the packets its guidelines were judged from (#1834):
+    /// of the mark and the assessments that count, not of an open finding,
+    /// which stays from review to review.
+    pub packets: BTreeSet<u32>,
 }
 
 impl PassCoverage {
@@ -616,7 +605,6 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
                     packets: ids
                         .iter()
                         .filter_map(|id| judged_from(&open, &current, id, mark))
-                        .map(str::to_owned)
                         .collect(),
                 }
             })
@@ -639,25 +627,20 @@ fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) ->
     marked.then_some(Assessed::NoFinding)
 }
 
-/// The packet guideline `id` was judged from, if one is recorded, as
-/// [`stands`] has it. A mark made after its assessment judged it again, but
-/// for one that could not be judged: the mark says nothing of that.
-fn judged_from<'a>(
+/// The packet guideline `id` was judged from, if one is recorded, by the
+/// same filing [`stands`] takes its assessment from.
+fn judged_from(
     open: &[&Finding],
-    current: &[&'a Assessment],
+    current: &[&Assessment],
     id: &str,
-    mark: Option<&'a Mark>,
-) -> Option<&'a str> {
+    mark: Option<&Mark>,
+) -> Option<u32> {
     if (open.iter()).any(|finding| finding.guidelines.iter().any(|cited| cited == id)) {
         return None;
     }
-    let own = current.iter().find(|each| each.guideline == id);
-    match (own, mark) {
-        (Some(own), Some(mark)) if own.code != Code::CannotJudge && mark.at >= own.at => {
-            mark.packet.as_deref()
-        }
-        (Some(own), _) => own.packet.as_deref(),
-        (None, mark) => mark?.packet.as_deref(),
+    match current.iter().find(|each| each.guideline == id) {
+        Some(own) => own.packet,
+        None => mark?.packet,
     }
 }
 

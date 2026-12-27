@@ -120,13 +120,14 @@ test('the Overview and the Checked filter count it, and lead to it', async ({ pa
   await page.screenshot({ path: `${SHOTS}/overview-en.png` });
 });
 
-for (const [language, said, passes] of [['en', 'passes judged on different data', ['Wording', 'Structure']], ['ja', 'パスごとに異なるデータで判定', null]] as const) {
+for (const [language, said, none] of [['en', /judged on different data/i, 'no current pass'], ['ja', /異なるデータで判定/, '現在のパスなし']] as const) {
   test(`passes judged on different data are said so, each packet with its passes (${language})`, async ({ page }) => {
     await opened(page, language, 1280, (report) => {
       const [first] = report.snapshots;
-      report.snapshots.push({ ...first, digest: 'b'.repeat(64) });
-      for (const each of report.assessments) each.packet = first.digest;
-      const mark = { ...report.assessments[1], pass: 'structure', packet: 'b'.repeat(64) };
+      first.number = 1;
+      report.snapshots.push({ ...first, number: 2, digest: 'b'.repeat(64) }, { ...first, number: 3, digest: 'c'.repeat(64) });
+      for (const each of report.assessments) each.packet = 1;
+      const mark = { ...report.assessments[1], pass: 'structure', packet: 2 };
       delete mark.guideline;
       delete mark.code;
       report.marks = [mark];
@@ -141,8 +142,8 @@ for (const [language, said, passes] of [['en', 'passes judged on different data'
     await row.click();
     await expect(page.getByTestId('review-different-data')).toContainText(said);
     const packets = page.getByTestId('review-availability').locator('summary');
-    await expect(packets).toHaveCount(2);
-    for (const [index, name] of (passes ?? []).entries()) await expect(packets.nth(index)).toContainText(new RegExp(`SCCG [\\d.]+ · ${name}$`));
+    await expect(packets).toHaveCount(3);
+    for (const [index, name] of ['Wording', 'Structure', none].entries()) await expect(packets.nth(index)).toContainText(new RegExp(` · ${name} · SCCG [\\d.]+$`));
     await page.screenshot({ path: `${SHOTS}/different-data-${language}.png` });
     await page.getByTestId('review-different-data-tip').click();
     await page.screenshot({ path: `${SHOTS}/different-data-tip-${language}.png` });

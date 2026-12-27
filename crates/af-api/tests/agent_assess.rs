@@ -427,22 +427,46 @@ fn passes_judged_from_different_packets_are_said_so_and_stay_current() {
     else {
         panic!("review");
     };
-    let digests: Vec<Option<&str>> = (listed.snapshots.iter())
-        .map(|snapshot| snapshot["digest"].as_str())
+    let numbers: Vec<Option<u64>> = (listed.snapshots.iter())
+        .map(|snapshot| snapshot["number"].as_u64())
         .collect();
-    let marked: Vec<Option<&str>> = (listed.marks.iter())
-        .map(|mark| mark.packet.as_deref())
+    assert_eq!(numbers, [Some(1), Some(2)]);
+    let marked: Vec<Option<u32>> = listed.marks.iter().map(|mark| mark.packet).collect();
+    assert_eq!(marked, [Some(1), Some(2)]);
+    let different: Vec<&str> = (listed.different_data.iter())
+        .map(|node| node.id.as_str())
         .collect();
-    assert_eq!(marked, digests);
+    assert_eq!(different, ["G2"]);
 
     let ReviewWrite::Written { json, .. } = core.write_review("prechecks.sacm.xmi", AT) else {
         panic!("not written");
     };
     let mut again = opened();
     again.set_text("G3", TextField::Statement, "The brake stops the car.");
-    let opened = again.open_review(json.as_bytes(), AT);
-    assert!(matches!(opened, ReviewOpened::Opened { .. }), "{opened:?}");
+    let taken = again.open_review(json.as_bytes(), AT);
+    assert!(matches!(taken, ReviewOpened::Opened { .. }), "{taken:?}");
     assert_eq!(stands(&again), split);
+
+    // Assessed one guideline at a time too.
+    let mut assessing = opened();
+    let before = read(&mut assessing);
+    let assess = |core: &mut Core, packet: &str, index: usize| {
+        let request = AssessRequest {
+            packet: packet.to_owned(),
+            assessments: vec![assessed(
+                &profile.review_passes[index].guideline_ids[0],
+                "no_finding",
+            )],
+            reviewer: None,
+        };
+        let filed = ask(core, "s1", Request::Assess(request));
+        assert!(matches!(filed, Ok(Answer::Filed(_))), "{filed:?}");
+    };
+    assess(&mut assessing, &before, 0);
+    assessing.set_text("G3", TextField::Statement, "The brake stops the car.");
+    let later = read(&mut assessing);
+    assess(&mut assessing, &later, 1);
+    assert_eq!(stands(&assessing), split);
 
     // A person's mark is of no packet, and is no difference.
     mark(&mut core, &after, &one);

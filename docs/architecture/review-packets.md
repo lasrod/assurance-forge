@@ -60,14 +60,18 @@ changed packet does not make the marks of the node's other passes stale: that
 is PK7's rule, of the node alone. Older reports without snapshots stay
 that way.
 
-Each mark and assessment an agent files keeps the digest of its packet
-(`packet`, #1834). A node whose passes that count have more than one is shown as
-judged on different data, in the Checked view and the Markdown export, and each
-recorded packet is listed with the passes judged from it. Nothing goes stale by
-it. A person's mark names no packet and makes no difference, and neither does an
-open finding, which stays from review to review. A mark made after a guideline's
-assessment judges it again, but for one that could not be judged. A challenge
-marked as having found nothing is no pass, and names no packet.
+Each recorded snapshot has a number, and each mark and assessment an agent files
+keeps the number of its packet (`packet`, #1834). A node whose results that count
+come from packets with different digests is shown as judged on different data, in
+the Checked view and the Markdown export and as `different_data` in `review`, and
+each recorded packet is listed with the passes judged from it. Packets that
+differ in `CHANGE_HISTORY` alone are listed apart and are the same data. Nothing
+goes stale by it. A guideline counts by the filing that says how it stands: its
+own assessment, or else the mark of its pass. A person's mark names no packet and
+makes no difference, and neither does an open finding, which stays from review to
+review. A challenge marked as having found nothing is no pass, and names no
+packet. A report whose mark or assessment names a packet it does not hold for that
+node is refused.
 
 | Code | When |
 |---|---|

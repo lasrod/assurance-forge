@@ -46,7 +46,7 @@ pub use amend::{
 pub use assess::{
     ASSESSMENT_CODE_UNKNOWN, ASSESSMENT_UNKNOWN, Assess, Assessed, Assessment,
     CANNOT_JUDGE_PACKAGE, CannotJudge, Code as AssessmentCode, Covered, GUIDELINE_HAS_FINDING,
-    GUIDELINE_TWICE, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage, on_different_data,
+    GUIDELINE_TWICE, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage,
 };
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
@@ -485,11 +485,11 @@ pub struct Mark {
     /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
-    /// The digest of the packet it was judged from (#1834), one of the
+    /// The packet it was judged from (#1834): the number of one of the
     /// review's snapshots; `None` for a person's, and for one filed before
     /// it was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub packet: Option<String>,
+    pub packet: Option<u32>,
 }
 
 /// The findings and proposals of one open case, and the revision of the

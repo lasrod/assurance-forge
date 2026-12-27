@@ -56,13 +56,14 @@
         ]
       },
       "client": "fuzz",
-      "packet": "4e22a5bae301a8cb4ef2e14b3b19d1ab1d0b73a87222343a9ba2442383821a3b"
+      "packet": 1
     }
   ],
   "proposals": [],
   "requests": [],
   "snapshots": [
     {
+      "number": 1,
       "node": "G2",
       "profile": "claim_review",
       "sccgVersion": "0.15.0",

@@ -560,40 +560,65 @@ fn d3_a_pass_assessed_with_no_mark_is_set_back_whole() {
     assert_eq!(review.assessments().len(), 1);
 }
 
-/// #1834: a mark made after an assessment judged its guideline again, from
-/// the mark's packet; one that could not be judged stays of its own.
+/// #1834: each guideline is judged from the packet of the filing that says
+/// how it stands, in whichever order they came; packets that differ in their
+/// history alone are recorded apart, and are the same data.
 #[test]
-fn a_later_mark_judges_a_guideline_again_but_for_one_not_judged() {
+fn a_guideline_is_judged_from_the_packet_of_the_filing_it_stands_by() {
+    use af_review::availability::Snapshot;
     let held = Held::new(parse(CASE));
     let (pass, ids) = pass_of("claim_review", 0);
-    let snapshot = |letter: &str| af_review::availability::Snapshot {
+    let snapshot = |letter: &str, history: &str| Snapshot {
+        number: 0,
         node: "G1".to_owned(),
         profile: "claim_review".to_owned(),
         sccg_version: catalogue().sccg_version.clone(),
         digest: letter.repeat(64),
-        package_availability: Default::default(),
+        package_availability: serde_json::from_value(
+            serde_json::json!({ "CHANGE_HISTORY": { "state": history } }),
+        )
+        .unwrap_or_else(|error| panic!("{error}")),
         not_performed: None,
     };
-    let packets = |asked: Assess| {
-        let mut review = Review::new();
-        let guidelines = [asked.guideline.clone()];
+    let assess = |review: &mut Review, of: Snapshot| {
         review
-            .assess_by(held.case(), "G1", &[asked], None, Some("Claude"), 5.0)
+            .assess_by(
+                held.case(),
+                "G1",
+                &[no_finding(&ids[0])],
+                None,
+                Some("C"),
+                5.0,
+            )
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        review.record_packet_of_assessments(snapshot("a"), &guidelines);
-        review
-            .mark_nothing_found_by(held.case(), "G1", Some(&pass), None, Some("Claude"), 6.0)
-            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        review.record_packet_of_mark(snapshot("b"), Some(&pass));
-        let passes = review.coverage(held.case(), "G1").unwrap_or_default();
-        (
-            passes[0].packets.iter().cloned().collect::<Vec<_>>(),
-            af_review::on_different_data(&passes),
-        )
+        review.record_packet_of_assessments(of, &ids[..1]);
     };
-    assert_eq!(packets(no_finding(&ids[0])), (vec!["b".repeat(64)], false));
-    assert_eq!(
-        packets(cannot_judge(&ids[0])),
-        (vec!["a".repeat(64), "b".repeat(64)], true)
-    );
+    let mark = |review: &mut Review, of: Snapshot| {
+        review
+            .mark_nothing_found_by(held.case(), "G1", Some(&pass), None, Some("C"), 5.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        review.record_packet_of_mark(of, Some(&pass));
+    };
+    let judged = |review: &Review| {
+        let passes = review.coverage(held.case(), "G1").unwrap_or_default();
+        let packets: Vec<u32> = passes[0].packets.iter().copied().collect();
+        (packets, review.on_different_data(&passes))
+    };
+    let mut review = Review::new();
+    assess(&mut review, snapshot("a", "empty"));
+    mark(&mut review, snapshot("b", "empty"));
+    assert_eq!(judged(&review), (vec![1, 2], true));
+    // The guideline assessed again from the packet of the rest.
+    assess(&mut review, snapshot("b", "empty"));
+    assert_eq!(judged(&review), (vec![2], false));
+
+    let mut review = Review::new();
+    mark(&mut review, snapshot("a", "empty"));
+    assess(&mut review, snapshot("b", "empty"));
+    assert_eq!(judged(&review), (vec![1, 2], true));
+
+    let mut review = Review::new();
+    mark(&mut review, snapshot("a", "empty"));
+    assess(&mut review, snapshot("a", "available"));
+    assert_eq!(judged(&review), (vec![1, 2], false));
 }

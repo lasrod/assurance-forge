@@ -614,7 +614,7 @@ pub(crate) fn coverage(
     let nodes: Vec<crate::contract::NodeCoverage> = covered
         .into_iter()
         .map(|(node, profile, passes)| crate::contract::NodeCoverage {
-            different_data: af_review::on_different_data(&passes),
+            different_data: review.on_different_data(&passes),
             node,
             profile,
             passes: passes
@@ -667,7 +667,7 @@ fn snapshots(
                 .get(snapshot.node.as_str())
                 .into_iter()
                 .flat_map(|passes| passes.iter())
-                .filter(|pass| pass.packets.contains(&snapshot.digest))
+                .filter(|pass| snapshot.number > 0 && pass.packets.contains(&snapshot.number))
                 .map(|pass| pass.pass.clone())
                 .collect(),
         })

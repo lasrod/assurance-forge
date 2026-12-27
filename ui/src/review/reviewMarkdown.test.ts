@@ -49,17 +49,20 @@ describe('reviewMarkdown', () => {
   it('shows optional package omissions even without a blocked assessment', () => {
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',
-      review: { ...review, snapshots: [{
+      review: { ...review, marks: [{ node: { id: 'acp', identifier: 'ACP1', kind: null }, pass: null, profile: null, by: null, at: 1, client: 'c', state: { state: 'current' } }] as never, snapshots: [{
+        node: 'g1', sccgVersion: '0.15.0', notPerformed: null, packages: [], passes: [],
+      }, {
         node: 'g1', sccgVersion: '0.15.0', notPerformed: null,
         packages: [{ id: 'PROJECT_GLOSSARY', state: 'partial', omitted: { terms: 2 } }], passes: ['wording', 'support'],
-      }], coverage: [{ node: 'g1', profile: 'claim_review', differentData: true, passes: [] }] },
+      }], coverage: [{ node: 'g1', profile: 'claim_review', differentData: true, passes: [] }, { node: 'acp', profile: 'claim_review', differentData: true, passes: [] }] },
       order: ['g1'], nodeText: () => null, guidelineTitle: () => null,
-      passName: () => 'all', termName: () => null, time: String, t: t as never,
+      passName: (_, pass) => pass ?? 'all', termName: () => null, time: String, t: t as never,
     });
-    expect(text).toContain('mdPackageAvailability · g1 · SCCG 0.15.0');
+    expect(text).toContain('mdPackageAvailability · g1 · SCCG 0.15.0\n\nreviewNoPassNow');
     expect(text).toContain('partial (terms × 2)');
-    expect(text).toContain('mdJudgedOn(passes=');
-    expect(text).toContain('## G1\n\n- **reviewDifferentData**');
+    expect(text).toMatch(/mdJudgedOn\(passes=wording.*support\)/);
+    expect(text).toContain('## G1\n\n- **reviewDifferentDataLine**');
+    expect(text).toContain('- **reviewDifferentDataLine** — ACP1');
   });
 
   it('lists findings by node in the argument order, escapes the reviewer’s text, and puts orphaned ones last', () => {

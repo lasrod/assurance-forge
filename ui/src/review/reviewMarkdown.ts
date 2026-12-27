@@ -218,10 +218,15 @@ export function reviewMarkdown(input: MarkdownInput): string {
     }
     return out;
   };
+  const covering = new Map(review.coverage?.map((one) => [one.node, one]));
+  // The elements with more than one packet recorded: one no pass counts from now is said to be so.
+  const recorded = (review.snapshots ?? []).map((one) => one.node);
+  const several = new Set(recorded.filter((node, index) => recorded.indexOf(node) !== index));
   for (const snapshot of review.snapshots ?? []) {
     lines.push(`## ${t('mdPackageAvailability')} · ${plain(snapshot.node)} · SCCG ${plain(snapshot.sccgVersion)}`, '');
-    const profile = review.coverage?.find((one) => one.node === snapshot.node)?.profile ?? null;
+    const profile = covering.get(snapshot.node)?.profile ?? null;
     if (snapshot.passes.length > 0) lines.push(t('mdJudgedOn', { passes: snapshot.passes.map((pass) => input.passName(profile, pass)).join(t('listSeparator')) }), '');
+    else if (several.has(snapshot.node)) lines.push(t('reviewNoPassNow'), '');
     if (snapshot.notPerformed) lines.push(`${t('mdNotPerformed')} · ${plain(snapshot.notPerformed)}`, '');
     for (const item of snapshot.packages) {
       const omitted = Object.entries(item.omitted).map(([field, count]) => `${plain(field)} × ${count}`);
@@ -246,7 +251,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (findings.length === 0 && marks.length === 0 && assessed.length === 0 && proposals.length === 0) continue;
     const node = findings[0]?.node ?? marks[0]?.node ?? assessed[0]?.node ?? { id, identifier: null, kind: null };
     lines.push(`## ${named(node, input.nodeText)}`, '');
-    if (review.coverage?.some((one) => one.node === id && one.differentData)) lines.push(`- **${t('reviewDifferentData')}**`);
+    if (covering.get(id)?.differentData) lines.push(`- **${t('reviewDifferentDataLine')}**`);
     for (const each of findings) lines.push(...finding(each));
     lines.push(...assessedLines(assessed, marks));
     for (const each of marks) lines.push(mark(each));
@@ -263,6 +268,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const unplacedAssessed = assessments.filter((each) => each.state.state !== 'orphaned' && !placedNodes.has(each.node.id));
   if (unplacedFindings.length + unplacedMarks.length + unplacedAssessed.length + elsewhere.length > 0) {
     lines.push(`## ${t('mdOtherProposals')}`, '');
+    for (const node of new Map([...unplacedMarks, ...unplacedAssessed].map((each) => [each.node.id, each.node])).values()) {
+      if (covering.get(node.id)?.differentData) lines.push(`- **${t('reviewDifferentDataLine')}** — ${named(node, input.nodeText)}`);
+    }
     for (const each of unplacedFindings) lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${named(each.node, input.nodeText)}` : line)));
     for (const id of new Set(unplacedAssessed.map((each) => each.node.id))) {
       const these = unplacedAssessed.filter((each) => each.node.id === id);

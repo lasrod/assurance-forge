@@ -906,6 +906,7 @@ export function ReviewPanel({
   const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
   const covered = coverage(review, reviewable, passesOf, passesLoading);
   const checked = checkedByNode(covered, nodeOrder, only);
+  const differing = new Set(review?.coverage?.filter((each) => each.differentData).map((each) => each.node));
   // Unknown while a checked element's passes are not read yet (RP2): not guessed.
   const checkedCount = covered.checked ?? '–';
   const finding = chosen?.startsWith('finding:') ? (findings.find((each) => itemKey('finding', each.id) === chosen) ?? null) : null;
@@ -992,7 +993,7 @@ export function ReviewPanel({
               each.check === 'being' ? t('reviewBeingCheckedTag') : null,
               notJudged > 0 ? t('reviewRowNotJudged', { count: notJudged }) : null,
               changedSince(each) ? t('reviewStaleTag') : null,
-              review?.coverage?.some((one) => one.node === each.node && one.differentData) ? t('reviewDifferentData') : null,
+              differing.has(each.node) ? t('reviewDifferentData') : null,
             ]),
           };
         })
@@ -2366,14 +2367,18 @@ function CheckedDetail({
       </h3>
       {covered?.differentData && (
         <p className="datum-meta" data-testid="review-different-data">
-          {t('reviewDifferentData')}
+          {t('reviewDifferentDataLine')}
           <HelpTip label={t('reviewDifferentDataAbout')} text={t('reviewDifferentDataTip')} data-testid="review-different-data-tip" />
         </p>
       )}
       {snapshots?.map((snapshot, index) => (
         <details key={index} data-testid="review-availability">
           <summary>
-            {[t('mdPackageAvailability'), `SCCG ${snapshot.sccgVersion}`, ...(covered && snapshot.passes.length > 0 ? [snapshot.passes.map((pass) => words.passName(covered.profile, pass)).join(t('listSeparator'))] : [])].join(' · ')}
+            {[
+              t('mdPackageAvailability'),
+              ...(covered && snapshot.passes.length > 0 ? [snapshot.passes.map((pass) => words.passName(covered.profile, pass)).join(t('listSeparator'))] : snapshots.length > 1 ? [t('reviewNoPassNow')] : []),
+              `SCCG ${snapshot.sccgVersion}`,
+            ].join(' · ')}
           </summary>
           {snapshot.notPerformed && <p>{t('mdNotPerformed')} · {snapshot.notPerformed}</p>}
           <ul>

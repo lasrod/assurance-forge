@@ -14,7 +14,7 @@
 //! findings and marks by the text they were filed against, as ever (FI4),
 //! and a proposal by the digest of the case it was made against.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use af_sccg::catalogue::Profile;
 use af_sccg::{Catalogue, Role};
@@ -25,7 +25,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
-use crate::availability::is_digest;
 use crate::decision::{Decision, Suggestion};
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestKind, RequestStatus, Scope};
@@ -130,9 +129,9 @@ struct AssessmentOut {
     filed_against: AgainstOut,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
-    /// The digest of the packet it was judged from (#1834).
+    /// The number of the packet it was judged from (#1834).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    packet: Option<String>,
+    packet: Option<u32>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -341,9 +340,9 @@ struct MarkOut {
     /// The MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
-    /// The digest of the packet it was judged from (#1834).
+    /// The number of the packet it was judged from (#1834).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    packet: Option<String>,
+    packet: Option<u32>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -637,14 +636,21 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             vec![format!("{} noLongerApplies", finding.id)],
         ));
     }
-    // A packet is named by its digest.
-    let packets = (file.marks.iter().map(|mark| (&mark.node, &mark.packet))).chain(
-        file.assessments
-            .iter()
-            .map(|each| (&each.node, &each.packet)),
-    );
-    for (node, packet) in packets {
-        if packet.as_deref().is_some_and(|packet| !is_digest(packet)) {
+    // A packet is named by the number of a snapshot of the same node, each
+    // number once, and by what an agent filed only (#1834).
+    let mut packets = HashMap::new();
+    for snapshot in file.snapshots.iter().filter(|each| each.number > 0) {
+        if packets.insert(snapshot.number, &snapshot.node).is_some() {
+            return Err(Refusal::new(ID_TWICE, vec![snapshot.number.to_string()]));
+        }
+    }
+    let judged = (file
+        .marks
+        .iter()
+        .map(|each| (&each.node, each.packet, &each.client)))
+    .chain((file.assessments.iter()).map(|each| (&each.node, each.packet, &each.client)));
+    for (node, packet, client) in judged {
+        if packet.is_some_and(|number| client.is_none() || packets.get(&number) != Some(&node)) {
             return Err(Refusal::new(MALFORMED, vec![format!("{node} packet")]));
         }
     }
@@ -1369,7 +1375,7 @@ fn mark_out(mark: &Mark) -> MarkOut {
         sccg_version: mark.sccg_version.clone(),
         filed_against: against_out(&mark.filed_against),
         client: mark.client.clone(),
-        packet: mark.packet.clone(),
+        packet: mark.packet,
     }
 }
 
@@ -1405,7 +1411,7 @@ fn assessment_out(assessment: &Assessment) -> AssessmentOut {
         sccg_version: assessment.sccg_version.clone(),
         filed_against: against_out(&assessment.filed_against),
         client: assessment.client.clone(),
-        packet: assessment.packet.clone(),
+        packet: assessment.packet,
     }
 }
 
