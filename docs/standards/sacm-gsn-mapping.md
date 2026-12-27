@@ -2483,6 +2483,19 @@ relationship's id and what it holds after the code (AF-REVIEW-028), and
 `element` gives each line's declaration other than `asserted`. A refusal for
 anything else (an ACP, a challenge, a claim about the line) names no line.
 
+A removal W19 refuses for a `reasoning` the diagram does not draw at the
+relationship (one on a context, evidence or a challenge, E5, E8) names its
+line in the same way, with what the line holds as `reasoning`, and names that
+element beside it (`hidden`): its GSN identifier (T1), else its name (T2), else
+its SACM id, and its kind. The status line says it, for example "G1's line to
+C1 refers to Strategy S1 as its reasoning, which the diagram does not show
+there: removing C1 would lose that reference." So does the removal of a line,
+and the line's menu, whose Remove ACP and its argument is unavailable with
+that reason (W35). An agent's refused `propose` gives the element's SACM id
+last (AF-REVIEW-028). Nothing clears the reference: the maintainer chose the
+message alone (27 December 2026). A move does not refuse for this with
+AF-EDIT-015: a line it would replace that has a `reasoning` is AF-EDIT-017.
+
 | Rule | Cleared | SACM operations | Status | Evidence |
 |---|---|---|---|---|
 | W89 | Clear a line's declaration | **What:** a relationship the view draws a line for (else AF-EDIT-011), declared `assumed`, `axiomatic` or `needsSupport`. **Operations:** `SetAssertionDeclaration` `asserted`, which the writer then writes. Nothing else changes: its sources, target, `reasoning`, description, name and tags stay. Clearing a line declared `asserted`, or not declared, changes nothing. **Refused:** a line declared `defeated` (AF-EDIT-116), whose declaration DF8 leaves until the defeat is cleared (W88), which restores the declaration DF1's tag records; then that one may be cleared. A line declared `asCited`, or a citation (AF-EDIT-121). An inference whose one source is a Claim tagged as R16's held place (AF-EDIT-015): R16 hides that place only under an asserted inference, so clearing would stop drawing a node. Once cleared, the changes of premises AF-EDIT-015 refused for the declaration are made | Decided (#940, option (a), 9 December 2026); built 9 December 2026. **Proposed:** `asCited` and a citation refused rather than cleared, a defeated line refused until its defeat is cleared, and the held-place refusal, which the decision does not say | SACM 2.3 §11.8: `asserted` is the default declaration, "the assertion is made as asserted"; `assumed`, `axiomatic` and `needsSupport` say how the conclusion stands on its premises, and `asCited` that the relationship is cited from another context (E9, R19 to R23), whose declaration it repeats: clearing it here would assert what is only cited. "Never silently change an argument": the user clears it, seeing the consequence first, and Undo restores it. It reads back strictly as written. `crates/af-gsn/tests/line_declaration.rs`, `crates/af-api/tests/core.rs`, `crates/af-api/tests/agent.rs` |

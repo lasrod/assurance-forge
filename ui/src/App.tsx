@@ -1244,8 +1244,15 @@ export function App({
         const acpsOn = edge.acps.map((acp, index) => {
           const removed = acpRemovals[index];
           const argument = removed && removed.revision === answer.revision && removed.refusal === null ? removed.argument : null;
-          // A tied argument stays: only the ACP is offered.
-          return { claim: acp.claim, label: acp.label.text, argument: argument && argument.refusal === null ? argument.nodes.length : null };
+          // A tied argument stays: only the ACP is offered, and where a
+          // reasoning the diagram does not show ties it, the menu says so.
+          const held = argument?.held?.holding === 'reasoning' ? argument.held : null;
+          return {
+            claim: acp.claim,
+            label: acp.label.text,
+            argument: argument && argument.refusal === null ? argument.nodes.length : null,
+            stays: argument && held ? { nodes: argument.nodes.length, held } : null,
+          };
         });
         // Nothing may go on it, and nothing to remove: no menu opens, and the
         // status says why. A line that may be removed offers that alone.

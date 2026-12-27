@@ -398,6 +398,9 @@ pub struct ConfidenceArgument {
     /// Why it cannot be deleted with the ACP (`AF-EDIT-015`), or null when it
     /// can. The ACP alone may still be removed.
     pub refusal: Option<String>,
+    /// With `AF-EDIT-015`, the line it is refused for when that is what the
+    /// line holds (#940); null otherwise.
+    pub held: Option<HeldLine>,
 }
 
 /// Whether one node can take a moved one, or a connected one

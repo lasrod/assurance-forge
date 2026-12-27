@@ -4938,6 +4938,116 @@ fn an_add_under_a_strategy_and_a_repair_say_which_relationship_keeps_a_descripti
     );
 }
 
+/// A case whose lines have a reasoning the diagram does not show there:
+/// `inside`, beside the goals G1 and G2, the context C1 of G1 and what they
+/// are joined by.
+fn hidden_reasoning(inside: &str) -> Core {
+    let named = |kind: &str, id: &str, rest: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{rest}><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="p"><name content="P"/>{}{}{}{}{inside}</argumentPackage></sacm:AssuranceCasePackage>"#,
+        named("Claim", "G1", ""),
+        named("Claim", "G2", ""),
+        named("ArtifactReference", "C1", ""),
+        named("AssertedInference", "I1", r#" source="G2" target="G1""#),
+    );
+    let mut core = core("en");
+    let opened = core.open(text.as_bytes());
+    assert!(
+        matches!(opened, OpenResult::Opened { .. }),
+        "setup: {opened:?}"
+    );
+    core
+}
+
+#[test]
+fn a_refused_removal_names_the_reasoning_the_diagram_does_not_show_at_the_line() {
+    use af_api::contract::{HeldLine, HiddenElement, LineHolding};
+    let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1" reasoning="s1"/>"#;
+    let named = |identifier: &str, kind| {
+        Some(HeldLine {
+            relationship: "X1".to_owned(),
+            holding: LineHolding::Reasoning,
+            from: "G1".to_owned(),
+            to: vec!["C1".to_owned()],
+            hidden: Some(HiddenElement {
+                id: "s1".to_owned(),
+                identifier: identifier.to_owned(),
+                kind,
+            }),
+        })
+    };
+    // As the diagram names it where it draws it: by its identifier, or its
+    // SACM id. Drawn nowhere, as in an interface, by its name before that.
+    let tagged = r#"<name content="By severity"/><taggedValue xmi:id="t"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="S1"/></content></taggedValue>"#;
+    let strategy = |inside: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s1">{inside}</argumentElement>"#
+        )
+    };
+    let undrawn = |inside: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api">{}</argumentElement>"#,
+            strategy(inside)
+        )
+    };
+    for (strategy, identifier) in [
+        (strategy(tagged), "S1"),
+        (strategy(""), "s1"),
+        (undrawn(tagged), "S1"),
+        (undrawn(r#"<name content="By severity"/>"#), "By severity"),
+        (undrawn(""), "s1"),
+    ] {
+        let core = hidden_reasoning(&format!("{strategy}{context}"));
+        let expected = named(identifier, Some(NodeKind::Strategy));
+        for id in ["C1", "G1"] {
+            let removal = core.removal(id).unwrap_or_else(|| panic!("open"));
+            assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-015"), "{id}");
+            assert_eq!(removal.held, expected, "{id}");
+        }
+        let line = core
+            .line_removal("X1", "G1", "C1")
+            .unwrap_or_else(|| panic!("open"));
+        assert_eq!(line.refusal.as_deref(), Some("AF-EDIT-015"));
+        assert_eq!(line.held, expected);
+    }
+
+    // A challenge is named from what challenges to what it challenges, which
+    // may be a line.
+    let strategy = r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s1"><name content="S1"/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>"#;
+    for (target, challenged) in [("G2", "G2"), ("I1", "(G1 – G2)")] {
+        let core = hidden_reasoning(&format!(
+            r#"{strategy}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="X1" source="G3" target="{target}" isCounter="true" reasoning="s1"/>"#
+        ));
+        let removal = core.removal("G3").unwrap_or_else(|| panic!("open"));
+        let held = removal.held.unwrap_or_else(|| panic!("{target}: named"));
+        assert_eq!(held.from, "G3", "{target}");
+        assert_eq!(held.to, [challenged], "{target}");
+    }
+}
+
+#[test]
+fn an_acps_argument_that_stays_names_the_reasoning_too() {
+    let core = hidden_reasoning(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="C1" target="G2" metaClaim="A1"/></argumentPackage><argumentPackage xmi:id="m"><name content="M"/><argumentElement xmi:type="sacm:Claim" xmi:id="A1"><name content="A1"/></argumentElement><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement><argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s1"><name content="S1"/></argumentElement><argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C2" target="A1" reasoning="s1"/>"#,
+    );
+    let removal = core
+        .acp_removal("I2", "A1")
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!(removal.refusal, None);
+    let argument = removal.argument.unwrap_or_else(|| panic!("its argument"));
+    assert_eq!(argument.refusal.as_deref(), Some("AF-EDIT-015"));
+    let held = argument.held.unwrap_or_else(|| panic!("named"));
+    assert_eq!((held.from.as_str(), held.to), ("A1", vec!["C2".to_owned()]));
+    assert_eq!(
+        held.hidden.map(|hidden| hidden.identifier).as_deref(),
+        Some("s1")
+    );
+}
+
 #[test]
 fn a_refused_change_names_the_declared_line_and_its_properties_clear_it() {
     // #940: G6 is one premise of I2, which G4 is declared to assume. Its
@@ -4952,6 +5062,7 @@ fn a_refused_change_names_the_declared_line_and_its_properties_clear_it() {
         holding: LineHolding::Assumed,
         from: "G4".to_owned(),
         to: vec!["G5".to_owned(), "G6".to_owned()],
+        hidden: None,
     });
     let removal = core.removal("G6").unwrap_or_else(|| panic!("open"));
     assert_eq!(

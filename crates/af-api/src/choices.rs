@@ -516,6 +516,7 @@ impl Core {
                     .iter()
                     .filter_map(|id| listed.node(id))
                     .collect(),
+                held: convert::held_line(document, view, argument.held),
                 refusal: argument.refusal.map(|refusal| refusal.code().to_owned()),
                 package: argument.package,
             }),

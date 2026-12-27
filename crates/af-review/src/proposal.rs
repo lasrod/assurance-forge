@@ -46,7 +46,7 @@ pub const PROPOSING: &str = "AF-REVIEW-018";
 /// for AF-EDIT-072 those that cite the interface citations clearing a
 /// public mark would remove (W67); for AF-EDIT-015 refused for what a line
 /// holds, the relationship's id and what it holds, such as `assumed`
-/// (#940).
+/// (#940), and for `reasoning` the id of the element it names.
 pub const COMMAND_REFUSED: &str = "AF-REVIEW-028";
 /// A command of a proposal filed whole names an element neither in the
 /// case nor given by an earlier command's `created`: its place from 1, and
@@ -1005,6 +1005,10 @@ impl Review {
                         .arguments
                         .push(held.relationship.as_str().to_owned());
                     refusal.arguments.push(held.holding.as_str().to_owned());
+                    // The reasoning the diagram does not show at it.
+                    refusal
+                        .arguments
+                        .extend(held.hidden.map(|hidden| hidden.as_str().to_owned()));
                 }
                 // W63 (MX13): a removal refused for the away elements that
                 // cite what it would delete names them, after the code.

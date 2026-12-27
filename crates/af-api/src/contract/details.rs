@@ -487,6 +487,23 @@ pub enum LineHolding {
     /// It holds a description, written for its conclusion: moved whole to
     /// another, it would be carried there unseen.
     Described,
+    /// It names a reasoning the diagram does not show at it, which would go
+    /// with it unseen: `HeldLine.hidden`.
+    Reasoning,
+}
+
+/// An element a line refers to that the diagram does not show there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenElement {
+    /// Its SACM id.
+    pub id: String,
+    /// Its identifier; for one with none, its name, and for one with
+    /// neither, its SACM id.
+    pub identifier: String,
+    /// What it is; null for what is no GSN element.
+    pub kind: Option<NodeKind>,
 }
 
 /// The line a change is refused for (`AF-EDIT-015`), and what it holds
@@ -500,11 +517,15 @@ pub struct HeldLine {
     pub relationship: String,
     pub holding: LineHolding,
     /// The identifier of the node its lines leave: its Strategy, or the
-    /// node it supports or is context of.
+    /// node it supports or is context of. For a challenge refused for its
+    /// reasoning, the counter goal or counter evidence.
     pub from: String,
     /// The identifiers of the nodes its lines go to, its premises or
-    /// context, in its order.
+    /// context, in its order; for such a challenge, what it challenges: a
+    /// node, or a line by its ends, as `(G1 – G2)`.
     pub to: Vec<String>,
+    /// With `reasoning`, the element it names; null otherwise.
+    pub hidden: Option<HiddenElement>,
 }
 
 /// One end of a relationship.

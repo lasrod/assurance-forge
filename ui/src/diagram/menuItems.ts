@@ -1,7 +1,7 @@
 // The selection's menu: what each item is called when chosen, and what the menu
 // open holds. An item that adds a node is that kind's own name.
 
-import type { DefeatChoice, AcpChoice, AcpGoal, AddChoice, AwayChoices, LineEnds, ModuleTargets, MultiplicityChoices, NodeKind } from '../core/Core';
+import type { DefeatChoice, AcpChoice, AcpGoal, AddChoice, AwayChoices, HeldLine, LineEnds, ModuleTargets, MultiplicityChoices, NodeKind } from '../core/Core';
 import type { ContractOffer, PublicOffer } from './addMenu';
 import type { ContextMenuSource } from '../design';
 
@@ -143,8 +143,12 @@ export type AddMenu = {
   acps?: { identifier: string; choices: AcpChoice[]; goals: AcpGoal[] } | null;
   /** A Solution's or a Context's menu offers Add ACP, which says why not yet. */
   acpNode?: boolean;
-  /** A line's menu: the ACPs it carries, which it offers to remove. */
-  acpsOn?: { claim: string; label: string; argument: number | null }[];
+  /**
+   * A line's menu: the ACPs it carries, which it offers to remove, with how
+   * many nodes its argument has where that may go too, or in `stays` where
+   * it may not for a reasoning not shown, which the menu then says.
+   */
+  acpsOn?: { claim: string; label: string; argument: number | null; stays?: { nodes: number; held: HeldLine } | null }[];
   /**
    * A node's menu in a file open read-only (GF-1) or a pattern's copy
    * (TP14): it opens what the node's text holds (#1038, CS5), asks an

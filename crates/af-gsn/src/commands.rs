@@ -941,7 +941,7 @@ impl fmt::Display for AddError {
 impl std::error::Error for AddError {}
 
 /// The tagged value that holds the GSN identifier (T1, W10).
-const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
+pub(crate) const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
 
 pub use af_terms::text::DEFAULT_LANGUAGE;
 
@@ -1985,16 +1985,22 @@ impl<'v> DrawnEnds<'v> {
     }
 
     /// Whether every source, the target and the reasoning that
-    /// `relationship` has in this file are drawn at its lines.
+    /// `relationship` has in this file are drawn at its lines. A reasoning
+    /// that is not is noted, for the refusal to name it ([`held_by`]).
     pub(crate) fn whole(&self, relationship: SacmElement<'_>) -> bool {
         let id = relationship.id().as_str();
+        let shown = |end: &ElementId| {
+            self.joined.contains(&(id, end.as_str())) || self.placeholders.contains(end.as_str())
+        };
+        if let Some(reasoning) = relationship.reasoning().filter(|end| !shown(end)) {
+            declaration::note_reasoning(relationship, reasoning);
+            return false;
+        }
         relationship
             .sources()
             .iter()
             .chain(relationship.target())
-            .chain(relationship.reasoning())
-            .map(ElementId::as_str)
-            .all(|end| self.joined.contains(&(id, end)) || self.placeholders.contains(end))
+            .all(shown)
     }
 }
 
