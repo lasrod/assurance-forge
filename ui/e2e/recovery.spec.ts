@@ -7,7 +7,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toggletipSaid } from './patterns';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 import { listenToStatus, statusHeard } from './status-said';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
@@ -47,7 +47,7 @@ async function crashAfterAChange(page: Page, context: BrowserContext, query = ''
   await opened(page, query);
   await change(page);
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   return context.newPage();
 }
 
@@ -251,6 +251,63 @@ async function openedFailing(page: Page, reads: number) {
   await expect.poll(async () => (await hook(page))?.revision).toBeGreaterThanOrEqual(1);
 }
 
+const AT_WORK = 'Another window has changes to this file that are not saved.';
+
+test('the copy of a tab still open is not offered in another, nor removed by it, and is offered once that tab is gone (#1828)', async ({ page, context }) => {
+  await opened(page);
+  await change(page);
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  const second = await context.newPage();
+  await opened(second);
+  await expect(status(second)).toHaveText(AT_WORK);
+  await change(second);
+  // Kept beside the first's, which was not asked about.
+  await expect(status(second)).toHaveText('Another copy of unsaved changes is kept in this browser. It is offered when the file is opened and no other tab is using it.');
+  await expect(dialog(second)).toBeHidden();
+  expect(await setAside(second)).toHaveLength(1);
+  await (await fileMenu(second)).getByRole('menuitem', { name: 'Close' }).click();
+  await second.getByTestId('unsaved-discard').click();
+  await expect.poll(async () => (await setAside(second)).length).toBe(0);
+  expect(await copies(second)).toEqual([SAMPLE]);
+
+  await crash(page);
+  await opened(second);
+  await expect(dialog(second)).toBeVisible();
+  await second.getByTestId('recovery-restore').click();
+  await expect(modified(second)).toBeVisible();
+  const third = await context.newPage();
+  await opened(third);
+  // Said once the copies have been looked through: none of them is offered.
+  await expect(status(third)).toHaveText(AT_WORK);
+  await expect(dialog(third)).toBeHidden();
+});
+
+test('a copy offered in two tabs is taken by one, and the other keeps its own (#1828)', async ({ page, context }) => {
+  const first = await crashAfterAChange(page, context);
+  const second = await context.newPage();
+  for (const tab of [first, second]) {
+    await opened(tab);
+    await expect(dialog(tab)).toBeVisible();
+  }
+  await first.getByTestId('recovery-restore').click();
+  await expect(modified(first)).toBeVisible();
+  await second.getByTestId('recovery-restore').click();
+  await expect(second.getByRole('alert').or(status(second)).filter({ hasText: 'Another window has used or changed the copy since you were asked.' }).first()).toBeVisible();
+  await expect(modified(second)).toBeHidden();
+  await change(second);
+  await expect.poll(async () => (await setAside(second)).length).toBe(1);
+  expect(await copies(second)).toEqual([SAMPLE]);
+});
+
+test('a page loaded again is offered the copy it kept itself (#1828)', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  page.on('dialog', (leave) => void leave.accept());
+  await opened(page);
+  await expect(dialog(page)).toBeVisible();
+});
+
 test('a copy the storage does not give the first time is still offered (#1747)', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await openedFailing(again, 1);
@@ -268,8 +325,8 @@ test('a copy that cannot be read is said and kept, and offered after what is cha
   await expect(dialog(again)).toBeHidden();
   expect(await copies(again)).toEqual([SAMPLE]);
   await change(again);
-  await expect(status(again)).toHaveText('Another copy of unsaved changes to this file is kept in this browser. It is offered when the file is next opened.');
-  await again.close({ runBeforeUnload: false });
+  await expect(status(again)).toHaveText('Another copy of unsaved changes is kept in this browser. It is offered when the file is opened and no other tab is using it.');
+  await crash(again);
 
   const last = await context.newPage();
   await opened(last);
@@ -334,7 +391,7 @@ test('a copy set aside is restored without replacing one there by then (#1747)',
       }),
     SAMPLE,
   );
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   const again = await context.newPage();
   await again.goto('/');
   await setAside(again, { clear: true, aside: { name: SAMPLE, copy } });
@@ -403,17 +460,42 @@ test('a double click on Discard deletes the one copy shown, and not the next (#1
       }),
     SAMPLE,
   );
-  for (const between of [60, 200, 350]) {
+  // `held`: how long the second press is held; past the 0.7 s in which no other is taken, it began too early still.
+  for (const [between, held] of [[60, 0], [200, 0], [350, 0], [200, 900]] as const) {
     const there = await setAside(again);
     await setAside(again, { clear: true, copy: { name: SAMPLE, copy: damaged }, ...(there.length === 0 && { aside: { name: SAMPLE, copy: work } }) });
     await opened(again);
-    const discard = (await again.getByTestId('unread-copy-discard').boundingBox())!;
-    await again.mouse.move(discard.x + discard.width / 2, discard.y + discard.height / 2);
-    await again.mouse.down();
-    await again.mouse.up();
-    await again.waitForTimeout(between);
-    await again.mouse.down();
-    await again.mouse.up();
+    await expect(again.getByTestId('unread-copy-discard')).toBeVisible();
+    // Both presses from inside the page, so that a busy machine does not
+    // stretch the pause between them, at one place, as a hand leaves it.
+    const second = await again.evaluate(
+      async ({ between, held }) => {
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const place = document.querySelector('[data-testid="unread-copy-discard"]')!.getBoundingClientRect();
+        const at = { clientX: place.x + place.width / 2, clientY: place.y + place.height / 2, bubbles: true, cancelable: true, detail: 1 };
+        const press = async (held: number) => {
+          const on = document.elementFromPoint(at.clientX, at.clientY)?.closest('button');
+          if (!on) return null;
+          on.dispatchEvent(new PointerEvent('pointerdown', { ...at, detail: 0 }));
+          // What the browser does by itself with a press of the user's.
+          if (on.dispatchEvent(new MouseEvent('mousedown', at))) on.focus();
+          if (held > 0) await wait(held);
+          on.dispatchEvent(new MouseEvent('mouseup', at));
+          if (on.isConnected) on.dispatchEvent(new MouseEvent('click', at));
+          return on.dataset.testid;
+        };
+        await press(0);
+        await wait(between);
+        // The held one begins as soon as the next question is there, however
+        // long the browser takes to draw it.
+        const next = () => document.elementFromPoint(at.clientX, at.clientY)?.closest<HTMLElement>('[data-testid="recovery-discard"]');
+        for (let looks = 0; held > 0 && !next() && looks < 1000; looks += 1) await wait(10);
+        return press(held);
+      },
+      { between, held },
+    );
+    // Held, it is on the next question for certain; else that may not be there yet.
+    if (held > 0) expect(second).toBe('recovery-discard');
     await expect(again.getByTestId('recovery-intro')).toBeVisible();
     await again.waitForTimeout(300);
     await expect(again.getByTestId('recovery-intro')).toBeVisible();

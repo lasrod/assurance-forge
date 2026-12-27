@@ -3,7 +3,7 @@
 //
 // Assurance Forge records them (#1397, L6c): a saved review report
 // holds `assessments` where any were made, each guideline of a node with its code,
-// a cannot_judge with the package that stopped it and that package's state
+// a cannot_judge with the package that stopped it and the reviewer's reason
 // (`cannotJudge`); an open finding is its guideline's `finding`, and a pass's
 // nothing-found mark `no_finding` for each guideline not assessed otherwise.
 // `reportAssessments` reads them. A build before L6c (the review eval's
@@ -13,17 +13,10 @@
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// The packages of a packet that can stop a judgement: a partial one (SCCG's
-// when_partial: a judgement that needs the whole list is not possible), and
-// a required one not implemented or withheld. An empty package tells the
-// review the case has nothing there, which it may rely on, and an optional
-// one not implemented never silences a guideline (when_unavailable), so
-// neither stops one. From a packet's data_packages, each { id, state,
-// required }.
+// Contract 5 permits any supporting package, including an available one.
+// USER_REVIEW_INTENT is a Forge addition outside the profile.
 export function stoppingPackages(dataPackages) {
-  return (dataPackages ?? [])
-    .filter((one) => one.state === 'partial' || (one.required === true && (one.state === 'not_implemented' || one.state === 'withheld')))
-    .map((one) => one.id);
+  return (dataPackages ?? []).map(({ id }) => id).filter((id) => !id.startsWith('SELECTED_') && id !== 'USER_REVIEW_INTENT');
 }
 
 // The guidelines among `guidelines` that `text` states as cannot_judge: on
@@ -61,7 +54,7 @@ export function passesLeftOpen(perPass, finalText, packages) {
 // 0.12 plan): `finding` where a finding of the node still open cites it,
 // otherwise its own assessment's code, otherwise `no_finding` where the pass
 // is marked as having found nothing; a guideline with none is in `left`.
-// `cannotJudge` lists each cannot_judge with its package and state, as the
+// `cannotJudge` lists each cannot_judge with its package and reason, as the
 // report recorded them. A report without assessments
 // reads by its findings and marks alone.
 export function reportAssessments(report, { node, pass, guidelines }) {
@@ -77,7 +70,7 @@ export function reportAssessments(report, { node, pass, guidelines }) {
     if (cited.has(guideline)) codes.set(guideline, 'finding');
     else if (assessment && typeof assessment.code === 'string') {
       codes.set(guideline, assessment.code);
-      if (assessment.code === 'cannot_judge') cannotJudge.push({ guideline, package: assessment.cannotJudge?.package ?? null, state: assessment.cannotJudge?.state ?? null });
+      if (assessment.code === 'cannot_judge') cannotJudge.push({ guideline, package: assessment.cannotJudge?.package ?? null, ...(assessment.cannotJudge?.reason ? { reason: assessment.cannotJudge.reason } : { state: assessment.cannotJudge?.state ?? null }) });
     } else if (marked) codes.set(guideline, 'no_finding');
   }
   return { codes, left: guidelines.filter((guideline) => !codes.has(guideline)), cannotJudge, findings: open.length, marked };

@@ -862,10 +862,12 @@ it('a recovery copy that cannot be written with a save is said once the page ask
   await wait();
   expect(keep).toHaveBeenLastCalledWith('case.sacm', 2);
   keep.mockClear();
-  keep.mockResolvedValueOnce({ result: 'refused', code: 'AF-RECOVER-004' } as { result: string });
+  const refused = { result: 'refused', code: 'AF-RECOVER-004' } as { result: string };
+  keep.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused);
   await act(async () => void doc.save(false));
   await settle();
   expect(doc.history).toMatchObject({ modified: false, reviewModified: true });
+  await wait();
   await wait();
   expect(keep).toHaveBeenCalled();
   expect(doc.state).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
@@ -905,6 +907,37 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(keep).toHaveBeenCalledTimes(3);
     expect(keep).toHaveBeenLastCalledWith('case.sacm', 2);
   });
+
+  it('a recovery copy that could not be written once, and then was, is not said (#1828)', async () => {
+    keep.mockClear();
+    keep.mockResolvedValueOnce({ result: 'refused', code: 'AF-RECOVER-004' } as { result: string });
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledOnce();
+    await kept();
+    expect(keep).toHaveBeenCalledTimes(2);
+    expect(doc.state.kind).toBe('undevelopedSet');
+  });
+
+  it('a recovery copy that could not be written twice is asked for again by itself, and said once', async () => {
+    keep.mockClear();
+    const refused = { result: 'refused', code: 'AF-RECOVER-004' } as { result: string };
+    keep.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused);
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledOnce();
+    expect(doc.state.kind).toBe('undevelopedSet');
+    await kept();
+    expect(keep).toHaveBeenCalledTimes(2);
+    const said = doc.state;
+    expect(said).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2 * RECOVERY_DELAY)));
+    expect(keep).toHaveBeenCalledTimes(3);
+    expect(doc.state).toBe(said);
+    // Written: no more is asked for until something changes.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 1.5 * RECOVERY_DELAY)));
+    expect(keep).toHaveBeenCalledTimes(3);
+  }, 10_000);
 
   for (const [how, change] of [
     ['the interface’s language', () => root.render(<Page language="ja" />)],

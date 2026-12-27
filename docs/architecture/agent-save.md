@@ -75,11 +75,83 @@ are only in the recovery copy is an unsaved review.
   copy only while it holds what this window last wrote or restored there, or
   showed and the user discarded; one of its own it cannot read just then it
   leaves, keeps the next beside it, and deletes it once it can. The look and
-  the write are two steps on the desktop, one in the browser. A window opened
-  while another is at work is offered that one's copy too, as a crash's is not
-  told from it. This is a gap in the rule above: a Discard there removes the
-  copy, and a Restore takes it over, so that an undo, a save or a close there
-  removes it; the window at work has no copy then until its next change.
+  the write are two steps on the desktop, one in the browser.
+  **A window at work is told from one that crashed by a lock** (#1828,
+  decided by the maintainer on 27 December 2026), which the system lets go of
+  however the window ends. A copy whose lock another window holds is that
+  window's: neither offered, restored, discarded nor written over. That there
+  is one is said once as the file opens, after the copies offered:
+  AF-RECOVER-011, "Another window has changes to this file that are not
+  saved." One whose lock is free, or that has none, as a
+  version before leaves it, is from a crash: it is offered, and Restore makes
+  it this window's.
+  On the desktop the lock is a file beside the copy, `<copy>.lock`, held
+  open with the system's file lock (`af-desktop/src/copy_lock.rs`): taken
+  before a copy is written and while one is offered, and removed, still held,
+  when the copy is let go of. As another window may have opened the file
+  before it was removed, a lock counts only once it is proven: the locked file
+  is the one under the name, by the system's identity of a file, and a second
+  try for it is refused. A lock file is empty, and nothing is ever written to
+  one: what is under its name that holds anything, is a link or is no file is
+  not a lock, and is left as it is. One a crash left is removed, held, and
+  made anew, so each window's lock is a file of its own: one whose lock a
+  network drive lost sees another file there once another window has taken it,
+  and not its own. Where that file cannot be removed it is used as it is, and
+  a window whose lock was lost on it cannot tell. That is asked again at each keep, as a network drive may let
+  go of a lock while the computer sleeps: a lock lost is taken again, or,
+  where another window has the copy by then, the next is kept beside it. A
+  lock without its copy goes when the file is next opened. The case opened by
+  two paths to one folder has one lock; by a link to the file itself, it has a
+  folder of copies beside the link, as before. While a window has changes not
+  saved, Windows does not let the folder the case is in be renamed or moved,
+  as the lock file in it is open.
+  In the browser each page holds one lock (Web Locks, `ui/src/core/tabLock.ts`)
+  under an id of its own for as long as its core runs, and each copy says
+  which tab keeps it (`by`, which earlier versions neither read nor write). A
+  page lets go of its lock as it is left (`pagehide`), so that a page loaded
+  again is offered its own copy; no open, keep or save waits for a lock. It
+  was gone within 0.05 s in Chromium, 0.35 s in Firefox and 0.6 s in WebKit
+  (27 December 2026), before the page loaded again had opened the case (0.7,
+  1.3 and 2.4 s). It asks for it again when the browser brings the page back,
+  and whether it is held is asked at each keep. A copy is read again once its tab's lock is seen free, as that tab may
+  have written or removed it meanwhile. Two tabs may be asked about one copy:
+  the first to restore it takes it, in one step of the store, and the other's
+  Restore is refused.
+  **What was offered is looked at again as it is answered**, as the question
+  may have been open for long. Restore is refused where another window or tab
+  has the copy by then or has written over it (AF-RECOVER-012: what is there
+  now is said or offered when the file is next opened). On the desktop it is
+  read again under the lock, and one that cannot be read just then is not
+  known to have changed. One that is gone is restored from what was read: it
+  may have been deleted by hand or by a program that tidies up, its lock with
+  it, and be the last of that work. In the browser one that is gone was
+  discarded in another tab, or with the site's data, and is refused
+  (AF-RECOVER-001); a copy that could
+  not be taken is asked about once more by a read alone, and restored, and
+  left, where that fails too. A Discard asks
+  again whether another is at work on it, or has changed it: then the copy
+  stays, and the Discard is said to have failed; one gone by then is
+  discarded. In the browser the question whose it is and the
+  removal are two steps: a page brought back between the two loses the copy,
+  which its next keep writes again. A copy taken by a Restore that is then
+  refused is given back as it was, tried twice. Whether a copy is of a tab at
+  work, or changed since it was read, is asked as it is offered: one that
+  changed is read again, three times at most, and one that cannot be asked
+  of, or changed each time, is passed, with AF-RECOVER-010 once; the file's
+  own is then held as one that could not be read.
+  **Where it cannot be told** (a drive without locks, a folder that cannot be
+  written, a page served without https; on Unix a shared folder where another
+  user's lock file cannot be opened, or a network drive that gives no lock on
+  a file opened to read), a copy is kept, written over and
+  removed as without locks, and one found is offered. Restore leaves it where
+  it is, as another window may be at work on it, and this window's own is kept
+  beside it: it is offered again at each opening until it is discarded, so
+  there each crash leaves one copy more. A
+  Discard there does delete it. A tab that cannot tell whether its own lock is
+  held says so in its copy (`unsure`), and no other tab takes that for a
+  crash's. A window on another computer whose files are
+  brought here by a cloud service holds no lock here: its copy is offered as
+  a crash's is.
   A copy it cannot delete is said (#1795): a
   Discard that fails in its answer, the others by the next keep, once, as
   `KeepResult::NotRemoved`; each keep tries again, and it is not offered
@@ -93,14 +165,15 @@ are only in the recovery copy is an unsaved review.
   decided by the user on 12 December 2026: both). The first keep made beside
   another's copy that is there still (I3, #1828) answers `KeepResult::SetAside`, once while the
   file is open, and the status line says "Another copy of unsaved changes is
-  kept beside this file. It is offered when the file is next opened." (a
+  kept beside this file. It is offered when the file is opened and no other
+  window is using it." (a
   save's own keep leaves it to the page's next; a save to another file drops
   it, as the copy is offered when its file is opened); the page says it even
   when another
   request has come since, as the shell says it once. Opening the file in the desktop asks the
   recovery question (R5) of the file's own `recovery.json` first, then of
   each `recovery.earlier-<time>.json` beside it, newest first by the time
-  in its name, one at a time (`Desktop::recovery_next`, the page's
+  in its name, but for those of windows at work (I3), one at a time (`Desktop::recovery_next`, the page's
   `Recovery.next`, `ui/src/shell/recoveryOffers.ts`), the same question with its
   intro saying "Unsaved changes from another session, kept at <time>." (the
   time the copy was written, from the copy).
@@ -120,7 +193,8 @@ are only in the recovery copy is an unsaved review.
   said with each answer. One press discards one thing: the question, or the
   row, that comes after a Discard takes no other for 0.7 seconds, nor any the
   second press of a double click, and neither does Not now, which comes at the
-  same place (`ui/src/shell/discardOnce.ts`); the keyboard
+  same place; a press is of the time and of the question it began in, however
+  late it is let go of (`ui/src/shell/discardOnce.ts`); the keyboard
   waits for nothing, as each starts on the answer that loses nothing, and a
   press not taken leaves the focus there.
   While one is offered nothing is kept over it and a close leaves it, as
@@ -141,7 +215,8 @@ are only in the recovery copy is an unsaved review.
   (#1106). The file's own `recovery.json` is read by the same rule (#1116):
   one not read now is said, AF-RECOVER-007, and held as found, so that no
   keep, save, discard or close of that session writes over it or removes
-  it, and nothing of it is restored. One the core cannot read that cannot be
+  it, and nothing of it is restored; those beside it are offered all the
+  same (#1828). One the core cannot read that cannot be
   moved aside either, in a folder that is read-only say, is said and held in
   the same way, never said to be set aside (#1748). This session's copy is kept
   beside it (I3), so the session is not left unprotected; until #1828 it was
@@ -149,8 +224,11 @@ are only in the recovery copy is an unsaved review.
   The folder of the copies, or a copy, may be a link: one on this computer is
   followed, and is not removed with the folder's last copy; one to another
   computer is not followed. The copies behind it are not used, which is said
-  once as the file opens (AF-RECOVER-011), and where it is the folder, none is
-  kept, which is said as any copy not kept is (R8).
+  once as the file opens (AF-RECOVER-013), and where it is the folder, none is
+  kept, which is said as any copy not kept is (R8). The lock is beside the copy
+  where that is found, so a copy behind such a link has none, and nothing is
+  made, taken or removed there. A copy or a report is found again before each
+  further try to write it, and is left where that leads elsewhere by then.
   A Save As… to another file lets go of it: it stays beside its own file
   for that file's next open, and the new file's copy is kept as any is. The
   copies belong to the file they are beside: after a Save As… to another
@@ -175,7 +253,7 @@ are only in the recovery copy is an unsaved review.
   listed, after a second try, AF-RECOVER-010 is said. Another tab may write
   a copy of the same file at any time, so what is under the file's name is
   the session's only while it is, to the letter, what the session last wrote
-  or restored in this opening (`Session.own`, #1783). A save,
+  or restored in this opening (`Session.own`, #1783), kept by this tab (I3). A save,
   a close and a keep of nothing remove that text and no other; a write
   compares and writes in one step of the store, beside another's where there
   is one (#1828). So two

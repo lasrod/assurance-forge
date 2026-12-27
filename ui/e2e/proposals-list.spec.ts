@@ -6,7 +6,7 @@
 // proposals; and a recovery copy restored with its proposals.
 
 import { expect, test, type Page } from '@playwright/test';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 import { showLanguage } from './language-switch';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -247,7 +247,7 @@ test('a recovery copy is restored with its proposals', async ({ page, context })
   await keptProposal(page);
   // No change of the document: the copy is for the proposal.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
 
   const again = await context.newPage();
   await opened(again);

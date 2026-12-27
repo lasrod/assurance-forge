@@ -41,6 +41,7 @@ mod cases;
 mod changes;
 mod commands;
 mod copies;
+mod copy_lock;
 mod named;
 mod saving;
 #[cfg(test)]
@@ -235,10 +236,13 @@ pub struct Desktop {
     found: Option<Vec<u8>>,
     /// What the page is told of the copy found: offered, or set aside.
     found_said: Option<FoundRecovery>,
-    /// The copy found is the file's own, there but not read just now (held
-    /// by another program): held as found, untouched, neither restored nor
-    /// discarded (#1116).
+    /// The file's own copy is there but was not read just now (held by
+    /// another program): untouched, neither restored nor discarded (#1116).
+    /// Those beside it are offered all the same.
     found_unread: bool,
+    /// The locks of the copies that are this session's, or offered in it:
+    /// what tells other windows that one is at work on them (#1828).
+    locks: Vec<copy_lock::CopyLock>,
     /// Where the copy found is when it is one set aside beside the file by
     /// an earlier session (#1062), offered after the file's own (#1088);
     /// `None` for the file's own copy.
@@ -253,6 +257,11 @@ pub struct Desktop {
     /// The file `earlier` and `found_at` are beside: a save to another
     /// file neither offers them as its own nor takes one as its copy.
     earlier_of: Option<PathBuf>,
+    /// The folder of the copies could not be listed as the file opened, which
+    /// is said once.
+    unlisted: bool,
+    /// A window at work keeps a copy of the file's changes, which is said once.
+    at_work: bool,
     /// That another's copy of the same file is there beside this session's
     /// (#1828) has been said, once while the file is open.
     other_said: bool,
@@ -281,6 +290,9 @@ pub struct Desktop {
     ended: bool,
     /// The user chose to close the window when the page asked (`quit`).
     quit_chosen: bool,
+    /// What the save under way has left of [`saving::SAVE_WAITS`] once its case
+    /// is written, for its review; `None` between saves.
+    save_waits: Option<std::time::Duration>,
     /// The review report the review was opened from or last saved to, which
     /// Save Review writes (RR7), and what it held then (#1746); `None` until
     /// there is one.
@@ -362,10 +374,13 @@ impl Desktop {
             found: None,
             found_said: None,
             found_unread: false,
+            locks: Vec::new(),
             found_at: None,
             unread: None,
             earlier: Vec::new(),
             earlier_of: None,
+            unlisted: false,
+            at_work: false,
             other_said: false,
             elsewhere_unsaid: Vec::new(),
             copies_said_elsewhere: false,
@@ -376,6 +391,7 @@ impl Desktop {
             save_as_only: false,
             ended: false,
             quit_chosen: false,
+            save_waits: None,
             review_file: None,
             review_chosen: false,
             unplaced_name: None,

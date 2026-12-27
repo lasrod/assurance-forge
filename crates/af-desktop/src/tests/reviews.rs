@@ -632,6 +632,7 @@ fn a_save_whose_new_copy_cannot_be_written_leaves_the_one_that_holds_the_review(
     assert!(copy_of.is_file(), "the review is in no other place");
     // Restored after a crash, it is said to be of another case than the
     // file holds (R5), and Save asks where (R6).
+    desktop.locks.clear();
     let (mut after, _) = Desktop::start(&Args::default());
     assert!(after.open_path(&copy).is_ok());
     assert!(matches!(
@@ -693,6 +694,7 @@ fn a_save_elsewhere_keeps_the_copy_that_holds_the_review_until_another_does() {
             .review()
             .map(|review| format!("{:?}", review.findings))
     };
+    desktop.locks.clear();
     let (mut after, _) = Desktop::start(&Args::default());
     assert!(after.open_path(&other).is_ok());
     assert!(matches!(

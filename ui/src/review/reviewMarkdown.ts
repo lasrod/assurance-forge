@@ -218,6 +218,15 @@ export function reviewMarkdown(input: MarkdownInput): string {
     }
     return out;
   };
+  for (const snapshot of review.snapshots ?? []) {
+    lines.push(`## ${t('mdPackageAvailability')} · ${plain(snapshot.node)} · SCCG ${plain(snapshot.sccgVersion)}`, '');
+    if (snapshot.notPerformed) lines.push(`${t('mdNotPerformed')} · ${plain(snapshot.notPerformed)}`, '');
+    for (const item of snapshot.packages) {
+      const omitted = Object.entries(item.omitted).map(([field, count]) => `${plain(field)} × ${count}`);
+      lines.push(`- ${plain(item.id)} · ${plain(item.state)}${omitted.length ? ` (${omitted.join(t('listSeparator'))})` : ''}`);
+    }
+    lines.push('');
+  }
   // A mark of the element as it was gives way to what is assessed of it now.
   const allMarks = review.marks.filter((each) => !markReplaced(each, assessments));
   // By node, in the argument's order; then what names no node shown.

@@ -69,7 +69,7 @@ fn copies_through_a_link_on_this_computer_work_as_before() {
     assert_eq!(desktop.recovery_next(), None);
     change(&mut desktop);
     assert_eq!(keep(&mut desktop), KeepResult::Kept);
-    assert_eq!(names(&there), ["recovery.json"]);
+    assert_eq!(names(&there), ["recovery.json", "recovery.json.lock"]);
     let revision = desktop.core.revision();
     assert!(matches!(
         desktop.save_to(&file, revision, false),
@@ -83,7 +83,7 @@ fn copies_through_a_link_on_this_computer_work_as_before() {
     // A copy is kept through it again, though the folder is empty.
     change(&mut desktop);
     assert_eq!(keep(&mut desktop), KeepResult::Kept);
-    assert_eq!(names(&there), ["recovery.json"]);
+    assert_eq!(names(&there), ["recovery.json", "recovery.json.lock"]);
     desktop.close();
     let _ = std::fs::remove_dir(&folder).or_else(|_| std::fs::remove_file(&folder));
     let _ = std::fs::remove_dir_all(&directory);
@@ -195,13 +195,13 @@ fn copies_behind_a_link_to_another_computer_are_not_used() {
     assert_eq!(was.len(), 2, "setup");
     let mut desktop = opened_away(&file, "case.sacm.xmi.af");
     assert_eq!(desktop.recovery_found(), None);
-    assert_eq!(desktop.recovery_next(), unreadable("AF-RECOVER-011"));
+    assert_eq!(desktop.recovery_next(), unreadable("AF-RECOVER-013"));
     assert_eq!(desktop.recovery_next(), None, "said once");
     change(&mut desktop);
     assert_eq!(
         keep(&mut desktop),
         KeepResult::Refused {
-            code: "AF-RECOVER-011".to_owned()
+            code: "AF-RECOVER-013".to_owned()
         }
     );
     // Saving works as before.
@@ -237,19 +237,153 @@ fn a_copy_that_is_a_link_to_another_computer_is_left() {
         let bytes = std::fs::read(&copy).unwrap_or_default();
         let mut desktop = opened_away(&file, link);
         assert_eq!(desktop.recovery_found(), None, "{link}");
-        assert_eq!(desktop.recovery_next(), unreadable("AF-RECOVER-011"));
+        assert_eq!(desktop.recovery_next(), unreadable("AF-RECOVER-013"));
         assert_eq!(desktop.recovery_next(), None, "said once");
         change(&mut desktop);
         assert!(
             !matches!(keep(&mut desktop), KeepResult::Refused { .. }),
             "{link}"
         );
-        assert_eq!(names(&folder).len(), 2, "{link}: its own beside it");
+        assert_eq!(names(&folder).len(), 3, "{link}: its own and its lock");
         desktop.close();
         assert!(away::asked() > 0, "{link}");
         assert_eq!(std::fs::read(&copy).unwrap_or_default(), bytes, "{link}");
         let _ = std::fs::remove_dir_all(&directory);
     }
+}
+
+/// A copy behind a link to another computer has no lock: none is made, taken
+/// or removed there, where its folder is the link and where the copy is.
+#[cfg(windows)]
+#[test]
+fn no_lock_is_made_behind_a_link_to_another_computer() {
+    use crate::copy_lock::{Asked, ask};
+    for link in ["case.sacm.xmi.af", "recovery.json"] {
+        let (directory, file) = scratch("beside-away-lock");
+        crash_after_a_change(&file);
+        let (_, folder) = places(&directory);
+        let copy = folder.join("recovery.json");
+        away::link(link);
+        let asked = ask(&away::StandIn, &copy);
+        assert!(matches!(asked, Asked::Unclear), "{link}");
+        assert_eq!(names(&folder), ["recovery.json"], "{link}");
+        drop(asked);
+        // One that a crash left, of a copy there or gone, is not touched
+        // either, though a window takes such a one, or removes it, here.
+        let left = folder.join("recovery.json.lock");
+        assert!(std::fs::write(&left, b"").is_ok(), "setup");
+        let alone = folder.join("recovery.earlier-7.json.lock");
+        let is_folder = link.ends_with(".af");
+        assert!(!is_folder || std::fs::write(&alone, b"").is_ok(), "setup");
+        let was = names(&folder);
+        let mut desktop = opened_away(&file, link);
+        change(&mut desktop);
+        assert_eq!(
+            matches!(keep(&mut desktop), KeepResult::Refused { .. }),
+            is_folder,
+            "{link}"
+        );
+        desktop.close();
+        assert!(away::asked() > 0, "{link}");
+        assert_eq!(names(&folder), was, "{link}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
+
+/// Through a link on this computer the copy of a window at work is that
+/// window's, by a lock where the link leads.
+#[test]
+fn a_lock_through_a_link_on_this_computer_works() {
+    let (directory, file) = scratch("beside-here-lock");
+    if !link_copies(&directory) {
+        return;
+    }
+    let (there, folder) = places(&directory);
+    let mut first = opened(&file);
+    change(&mut first);
+    assert_eq!(keep(&mut first), KeepResult::Kept);
+    assert_eq!(names(&there), ["recovery.json", "recovery.json.lock"]);
+    let mut second = opened(&file);
+    assert_eq!(second.recovery_found(), None);
+    assert!(matches!(
+        second.recovery_next(),
+        Some(FoundRecovery::Unreadable { code }) if code == "AF-RECOVER-011"
+    ));
+    second.close();
+    first.close();
+    assert_eq!(names(&there), Vec::<String>::new(), "the lock goes too");
+    assert!(std::fs::symlink_metadata(&folder).is_ok(), "the link stays");
+    let _ = std::fs::remove_dir(&folder).or_else(|_| std::fs::remove_file(&folder));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Holds the file at `path`, so that it is not replaced, until the second look
+/// at it; from then on the path that ends with `link` leads to another
+/// computer.
+#[cfg(windows)]
+fn away_between_tries(path: &Path, link: &'static str) {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(3)
+        .open(path);
+    assert!(held.is_ok(), "setup");
+    let (mut held, mut looks) = (held.ok(), 0);
+    crate::saving::between::between_tries(move |_| {
+        looks += 1;
+        if looks == 2 {
+            drop(held.take());
+            away::link(link);
+        }
+    });
+}
+
+/// A copy or a report that is replaced by such a link while a write of it is
+/// tried again is found again before the next try, and not written.
+#[cfg(windows)]
+#[test]
+fn a_link_put_there_between_two_tries_is_not_written_through() {
+    for link in ["case.sacm.xmi.af", "recovery.json"] {
+        let (directory, file) = scratch("beside-away-again");
+        let mut desktop = opened_away(&file, "no such name");
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let copy = places(&directory).1.join("recovery.json");
+        let bytes = std::fs::read(&copy).unwrap_or_default();
+        change(&mut desktop);
+        away_between_tries(&copy, link);
+        assert_eq!(
+            keep(&mut desktop),
+            KeepResult::Refused {
+                code: "AF-RECOVER-004".to_owned()
+            },
+            "{link}"
+        );
+        crate::saving::between::between_tries(|_| ());
+        assert!(away::asked() > 0, "{link}");
+        assert_eq!(std::fs::read(&copy).unwrap_or_default(), bytes, "{link}");
+        drop(desktop);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+    let (directory, file) = scratch("beside-away-again-report");
+    let report = with_report(&file);
+    let bytes = std::fs::read(&report).unwrap_or_default();
+    let mut desktop = opened_away(&file, "no such name");
+    assert!(desktop.open_report_beside(1.0).is_ok());
+    review_change(&mut desktop);
+    away_between_tries(&report, "case.review.json");
+    let revision = desktop.core.revision();
+    let shown = desktop.core.review_revision().unwrap_or_default();
+    let saved = desktop.save_review_to(&report, revision, shown, 1.0, false);
+    crate::saving::between::between_tries(|_| ());
+    assert!(
+        matches!(&saved, SaveResult::Refused { code, .. } if code == "AF-REPORT-016"),
+        "{saved:?}"
+    );
+    assert!(away::asked() > 0);
+    assert_eq!(std::fs::read(&report).unwrap_or_default(), bytes);
+    drop(desktop);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// The report beside the case, with one finding.

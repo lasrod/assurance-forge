@@ -8,7 +8,7 @@
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { toggletipSaid } from './patterns';
-import { copies, copiesVersion, reports } from './recovery-copies';
+import { copies, copiesVersion, crash, reports } from './recovery-copies';
 import { listenToStatus, statusHeard } from './status-said';
 import { testTime, wait } from './waits';
 
@@ -292,7 +292,7 @@ test('after File ▸ Save the review’s report is kept, until Save Review or Op
 /** A page as a crash leaves it: closed without asking, and a new one in its place. */
 async function crashed(page: Page) {
   const context = page.context();
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   const again = await context.newPage();
   await again.setViewportSize({ width: 1280, height: 900 });
   await again.goto('/?lang=en');
@@ -476,7 +476,7 @@ test('the reports several tabs keep for one case are listed in one question, to 
     expect(text).toBe(saved!.text);
   }
   await expect.poll(() => reports(page)).toEqual([SAMPLE, SAMPLE, SAMPLE]);
-  for (const other of tabs.slice(1)) await other.close({ runBeforeUnload: false });
+  for (const other of tabs.slice(1)) await crash(other);
   let again = await crashed(page);
   const asked = () => again.getByRole('alertdialog');
   await openCase(again, text);

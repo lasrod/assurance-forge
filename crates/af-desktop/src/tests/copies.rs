@@ -381,6 +381,7 @@ fn earlier_copies(folder: &Path) -> Vec<Vec<u8>> {
                         .file_name()
                         .to_string_lossy()
                         .starts_with("recovery.earlier-")
+                        && !is_lock(entry)
                 })
                 .map(|entry| std::fs::read(entry.path()).unwrap_or_default())
                 .collect()
@@ -1070,7 +1071,8 @@ fn a_copy_that_cannot_be_read_is_set_aside_and_said_once() {
             &af_files::paths::System,
             &file,
             b"{\"format\":\"assurance-forge-recovery\",\"version\":9}",
-            0
+            0,
+            |_| true
         )
         .is_ok()
     );
@@ -1211,7 +1213,9 @@ fn issue_1795_a_copy_left_behind_goes_later_and_never_another_sessions() {
         assert!(copy.is_file());
         drop(held);
         if theirs {
-            // Another session's, of other changes.
+            // Another session's, of other changes, once this one's lock is
+            // lost, as a network drive's is while the computer sleeps.
+            desktop.locks.clear();
             let mut other = opened(&file);
             assert!(other.discard_recovery().is_ok());
             for _ in 0..2 {
@@ -1408,12 +1412,18 @@ fn a_copy_another_session_wrote_since_is_not_deleted() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
-/// The files in `folder`, by name, with what each holds.
-fn all_in(folder: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+fn is_lock(entry: &std::fs::DirEntry) -> bool {
+    entry.file_name().to_string_lossy().ends_with(".lock")
+}
+
+/// The files in `folder` but for the locks of windows at work, by name, with
+/// what each holds.
+pub(crate) fn all_in(folder: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     std::fs::read_dir(folder)
         .map(|entries| {
             entries
                 .filter_map(Result::ok)
+                .filter(|entry| !is_lock(entry))
                 .map(|entry| {
                     (
                         entry.file_name().to_string_lossy().into_owned(),
@@ -1543,6 +1553,8 @@ fn issue_1828_a_copy_another_window_restored_and_kept_is_not_written_over() {
     let mut first = opened(&file);
     change(&mut first);
     assert_eq!(keep(&mut first), KeepResult::Kept);
+    // Its lock is lost, as a network drive's is while the computer sleeps.
+    first.locks.clear();
     let mut second = opened(&file);
     assert!(second.recovery_found().is_some());
     assert!(matches!(
@@ -1710,8 +1722,8 @@ fn issue_1783_a_copy_not_read_goes_only_when_it_is_discarded() {
         format!("{{\"format\":\"assurance-forge-recovery\",\"version\":{version}}}").into_bytes()
     };
     set_aside_after(&file, 1, 100);
-    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(98), 0).is_ok());
-    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(99), 200).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(98), 0, |_| true).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(99), 200, |_| true).is_ok());
     let unread = |desktop: &mut Desktop, first: bool| {
         let said = if first {
             desktop.recovery_found()
@@ -1752,13 +1764,13 @@ fn issue_1783_a_copy_not_read_goes_only_when_it_is_discarded() {
     assert!(holds(&later(98)));
 
     // The file's own, discarded at once; one larger than is read, too.
-    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(97), 0).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, &later(97), 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     unread(&mut desktop, true);
     assert!(desktop.discard_recovery().is_ok());
     assert!(!holds(&later(97)) && holds(&later(98)));
     desktop.close();
-    assert!(recovery::keep_new(&af_files::paths::System, &file, b"{}", 0).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"{}", 0, |_| true).is_ok());
     let large = std::fs::OpenOptions::new()
         .write(true)
         .open(folder.join("recovery.json"))
@@ -1779,7 +1791,7 @@ fn issue_1783_a_copy_not_read_and_kept_stays_when_the_next_is_discarded() {
     let (directory, file) = scratch("recovery-unread-kept");
     let folder = directory.join("case.sacm.xmi.af");
     set_aside_after(&file, 1, 100);
-    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     assert!(matches!(
         desktop.recovery_found(),
@@ -1802,7 +1814,7 @@ fn issue_1783_a_copy_not_read_and_kept_stays_when_the_next_is_discarded() {
 fn issue_1783_new_work_is_not_kept_where_a_copy_not_read_is_left() {
     let (directory, file) = scratch("recovery-unread-not-reused");
     let folder = directory.join("case.sacm.xmi.af");
-    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     assert!(desktop.recovery_found().is_some());
     let name = all_in(&folder).into_keys().next().unwrap_or_default();
@@ -1833,7 +1845,7 @@ fn issue_1783_new_work_is_not_kept_where_a_copy_not_read_is_left() {
 fn issue_1783_a_copy_not_read_whose_discard_fails_says_so() {
     let (directory, file) = scratch("recovery-unread-discard-fails");
     let folder = directory.join("case.sacm.xmi.af");
-    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0).is_ok());
+    assert!(recovery::keep_new(&af_files::paths::System, &file, b"no copy", 0, |_| true).is_ok());
     let mut desktop = opened(&file);
     assert!(desktop.recovery_found().is_some());
     let name = all_in(&folder).into_keys().next().unwrap_or_default();

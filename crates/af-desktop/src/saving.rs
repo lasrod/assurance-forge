@@ -10,7 +10,9 @@ use af_api::contract::{
     SaveResult, WriteResult,
 };
 use af_files::paths::Resolved;
-use af_files::{Capped, create_whole, write_whole};
+use af_files::{
+    Capped, There, create_whole, replace_whole, replace_whole_again, write_whole, write_whole_again,
+};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -424,20 +426,20 @@ impl Desktop {
             }
         };
         let mut found = OnDisk::AsKnown;
+        let read = || af_files::read_capped(&at, af_review::report::BYTES_MAX);
+        let known = self.review_file.as_ref();
+        // Known by the path it is written by; another one is looked at
+        // only where the user named it.
+        let known = known.filter(|file| file.path == path || self.review_chosen);
+        let known = known.map(|file| FileOnDisk {
+            path: if file.path == path {
+                at.clone()
+            } else {
+                file.path.clone()
+            },
+            content: file.content,
+        });
         if !chosen {
-            let read = || af_files::read_capped(&at, af_review::report::BYTES_MAX);
-            let known = self.review_file.as_ref();
-            // Known by the path it is written by; another one is looked at
-            // only where the user named it.
-            let known = known.filter(|file| file.path == path || self.review_chosen);
-            let known = known.map(|file| FileOnDisk {
-                path: if file.path == path {
-                    at.clone()
-                } else {
-                    file.path.clone()
-                },
-                content: file.content,
-            });
             found = on_disk(&at, known.as_ref(), read);
             match found {
                 OnDisk::AsKnown | OnDisk::Gone => {}
@@ -445,8 +447,23 @@ impl Desktop {
                 OnDisk::NotRead => return save_refused(REPORT_NOT_READ),
             }
         }
-        if let Err(error) = write_over(&at, json.as_bytes(), found) {
-            return save_refused(if made_since(&error, found) {
+        let known = replaced(&at, known.as_ref(), chosen, read);
+        let mut within = self.save_waits.take().unwrap_or(SAVE_WAITS);
+        // One the user named is written as they named it, a link followed.
+        let still = || match self.report_at(path, false) {
+            Beside::At(now) if now == at => There::AsBefore,
+            Beside::At(_) | Beside::Elsewhere => There::Changed,
+            Beside::NotTold(_) => There::NotKnown,
+        };
+        let named = chosen || (self.review_chosen && self.review_path() == Some(path));
+        let way = if named {
+            Way::Named
+        } else {
+            Way::Found(&still)
+        };
+        let written = write_over(&at, json.as_bytes(), found, &mut within, known, read, &way);
+        if let Err(error) = written {
+            return save_refused(if made_since(&error) {
                 REPORT_CHANGED_ON_DISK
             } else {
                 NOT_WRITABLE
@@ -543,6 +560,12 @@ impl Desktop {
     /// nor one not read to tell (AF-SAVE-015), and then nothing is; nor is
     /// such a report (AF-REPORT-016, AF-REPORT-017), the case saved.
     pub fn agent_save(&mut self, review_only: bool) -> af_api::agents::SaveWritten {
+        let written = self.agent_save_now(review_only);
+        self.save_waits = None;
+        written
+    }
+
+    fn agent_save_now(&mut self, review_only: bool) -> af_api::agents::SaveWritten {
         use af_api::agents::SaveWritten;
         // Unsaved as the agent is told (SG4): a new case, which no file
         // holds, is unsaved for it though it opens saved for the person.
@@ -741,6 +764,7 @@ impl Desktop {
             self.remove_superseded();
         }
         let done = self.review_after_save(saved, follows, shown, review_revision);
+        self.save_waits = None;
         // The review still not saved after a save of the case from the
         // page (refused, cancelled to be asked, or failed): a copy of it
         // with the case as now saved is written at once beside the file
@@ -997,8 +1021,21 @@ impl Desktop {
                 OnDisk::NotRead => return save_refused(NOT_READ),
             }
         }
-        if let Err(error) = write_over(path, xmi.as_bytes(), found) {
-            return save_refused(if made_since(&error, found) {
+        let read = || read_case(path);
+        let known = replaced(path, self.file.as_ref(), chosen, read);
+        let mut within = SAVE_WAITS;
+        let written = write_over(
+            path,
+            xmi.as_bytes(),
+            found,
+            &mut within,
+            known,
+            read,
+            &Way::Named,
+        );
+        self.save_waits = Some(within);
+        if let Err(error) = written {
+            return save_refused(if made_since(&error) {
                 CHANGED_ON_DISK
             } else {
                 NOT_WRITABLE
@@ -1341,7 +1378,12 @@ fn on_disk(
     known: Option<&FileOnDisk>,
     read: impl Fn() -> std::io::Result<Capped>,
 ) -> OnDisk {
-    let same = match read_again(read) {
+    judged(path, known, read_again(read))
+}
+
+/// What [`on_disk`] makes of `now`, the file at `path` as it was read.
+fn judged(path: &Path, known: Option<&FileOnDisk>, now: std::io::Result<Capped>) -> OnDisk {
+    let same = match now {
         Ok(Capped::Bytes(now)) => known
             .filter(|file| same_file(&file.path, path))
             .is_some_and(|file| digest(&now) == file.content),
@@ -1365,18 +1407,129 @@ fn on_disk(
     }
 }
 
-/// Writes `bytes` to `path`, where `found` was just now: where nothing was, as
-/// a new file, never over one another program has made there since (#1783).
-fn write_over(path: &Path, bytes: &[u8], found: OnDisk) -> std::io::Result<()> {
-    match found {
-        OnDisk::Gone => create_whole(path, bytes),
-        _ => write_whole(path, bytes),
+/// The longest one Save, of the case and its review together, tries a
+/// replacement the system refuses again.
+pub(crate) const SAVE_WAITS: Duration = Duration::from_secs(2);
+
+/// What the file at `path` holds that a save may write over: what `known` was
+/// read or written with, or, for one the user `chose` to replace, what it
+/// holds now. `None` where that cannot be told, or nothing is there.
+fn replaced(
+    path: &Path,
+    known: Option<&FileOnDisk>,
+    chosen: bool,
+    read: impl Fn() -> std::io::Result<Capped>,
+) -> Option<FileOnDisk> {
+    if !chosen {
+        return known.cloned();
+    }
+    match read() {
+        Ok(Capped::Bytes(now)) => Some(FileOnDisk {
+            path: path.to_owned(),
+            content: digest(&now),
+        }),
+        _ => None,
     }
 }
 
-/// Whether [`write_over`] was refused by `error` for a file made since.
-fn made_since(error: &std::io::Error, found: OnDisk) -> bool {
-    found == OnDisk::Gone && error.kind() == ErrorKind::AlreadyExists
+/// Writes `bytes` to `path`, where `found` was just now: where nothing was, as
+/// a new file, never over one another program has made there since (#1783).
+/// One there is tried again for as long as `within` while the system refuses
+/// to replace it, each time only while it holds what `known` tells; not where
+/// that is not known. By the `way` the path is known.
+fn write_over(
+    path: &Path,
+    bytes: &[u8],
+    found: OnDisk,
+    within: &mut Duration,
+    known: Option<FileOnDisk>,
+    read: impl Fn() -> std::io::Result<Capped>,
+    way: &Way<'_>,
+) -> std::io::Result<()> {
+    if found == OnDisk::Gone {
+        return create_whole(path, bytes);
+    }
+    let Some(known) = known else {
+        return match way {
+            Way::Named => write_whole(path, bytes),
+            Way::Found(_) => replace_whole(path, bytes),
+        };
+    };
+    let look = || {
+        #[cfg(test)]
+        between::before_a_try(path);
+        // Before it is read: it may be a way to another computer by now.
+        if let Way::Found(still) = way {
+            match still() {
+                There::AsBefore => {}
+                other => return other,
+            }
+        }
+        match judged(path, Some(&known), read()) {
+            OnDisk::AsKnown => There::AsBefore,
+            OnDisk::Gone => There::Gone,
+            OnDisk::Changed => There::Changed,
+            OnDisk::NotRead => There::NotKnown,
+        }
+    };
+    match way {
+        Way::Named => write_whole_again(path, bytes, within, look),
+        Way::Found(_) => replace_whole_again(path, bytes, within, look),
+    }
+}
+
+/// How the path of a file to write is known.
+enum Way<'a> {
+    /// The user named it: a link there is followed.
+    Named,
+    /// Found beside the case, by [`Desktop::report_at`], which is asked again
+    /// before each further try whether it is there still.
+    Found(&'a dyn Fn() -> There),
+}
+
+/// Whether [`write_over`] was refused by `error` for a file made or changed
+/// since.
+fn made_since(error: &std::io::Error) -> bool {
+    error.kind() == ErrorKind::AlreadyExists
+}
+
+/// What a test does as another program would, between two tries of a save.
+#[cfg(test)]
+pub(crate) mod between {
+    use std::cell::{Cell, RefCell};
+    use std::path::Path;
+    use std::time::Duration;
+
+    type Between = Box<dyn FnMut(&Path)>;
+    thread_local!(static BETWEEN: RefCell<Option<Between>> = const { RefCell::new(None) });
+    // A test keeps once and has no page to ask again, so it waits as long as
+    // a scanner was seen to hold a file, and does not fail by one here.
+    thread_local!(static KEEPS: Cell<Duration> = const { Cell::new(Duration::from_secs(2)) });
+
+    /// The longest this thread's keeps try again.
+    pub(crate) fn keep_waits() -> Duration {
+        KEEPS.get()
+    }
+
+    /// This thread's keeps try again for as long as those of the application.
+    #[cfg(windows)]
+    pub(crate) fn keep_as_shipped() {
+        KEEPS.set(crate::copies::KEEP_WAITS);
+    }
+
+    /// `does` is called before each further try of this thread's saves and
+    /// keeps, with the file to be written.
+    pub(crate) fn between_tries(does: impl FnMut(&Path) + 'static) {
+        BETWEEN.with(|between| *between.borrow_mut() = Some(Box::new(does)));
+    }
+
+    pub(crate) fn before_a_try(path: &Path) {
+        BETWEEN.with(|between| {
+            if let Some(does) = between.borrow_mut().as_mut() {
+                does(path);
+            }
+        });
+    }
 }
 
 /// Whether `error` says that no file is there, or no folder for it: on Windows
@@ -1394,7 +1547,7 @@ pub(crate) fn gone(error: &std::io::Error) -> bool {
 
 #[cfg(test)]
 mod on_disk_tests {
-    use super::{FileOnDisk, OnDisk, READS, digest, made_since, on_disk, write_over};
+    use super::{FileOnDisk, OnDisk, READS, SAVE_WAITS, digest, made_since, on_disk, write_over};
     use af_files::Capped;
     use std::cell::Cell;
     use std::io::{Error, ErrorKind};
@@ -1446,14 +1599,26 @@ mod on_disk_tests {
         let found = on_disk(&file, None, || af_files::read_capped(&file, 9));
         assert_eq!(found, OnDisk::Gone);
         assert!(std::fs::write(&file, b"theirs").is_ok());
-        let written = write_over(&file, b"ours", found);
-        assert!(written.is_err_and(|error| made_since(&error, found)));
+        let write = |file: &Path, found| {
+            let read = || af_files::read_capped(file, 9);
+            write_over(
+                file,
+                b"ours",
+                found,
+                &mut SAVE_WAITS.clone(),
+                None,
+                read,
+                &super::Way::Named,
+            )
+        };
+        let written = write(&file, found);
+        assert!(written.is_err_and(|error| made_since(&error)));
         let holds = |bytes: &[u8]| {
             af_files::read_capped(&file, 9).is_ok_and(|read| read == Capped::Bytes(bytes.to_vec()))
         };
         assert!(holds(b"theirs"));
         assert!(std::fs::remove_file(&file).is_ok());
-        assert!(write_over(&file, b"ours", found).is_ok());
+        assert!(write(&file, found).is_ok());
         assert!(holds(b"ours"));
         let _ = std::fs::remove_file(&file);
     }

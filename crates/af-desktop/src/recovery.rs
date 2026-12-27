@@ -5,7 +5,8 @@
 //! them on disk whole or not at all, finds them again, removes them, and
 //! sets aside a copy the core cannot read (R7). A window whose file has
 //! another's copy keeps its own beside that (#1828), and each is listed when
-//! the file is opened again (#1088). The folder is made with the first copy and removed when it is empty again,
+//! the file is opened again (#1088); a lock beside each tells whether its
+//! window is at work (`copy_lock.rs`). The folder is made with the first copy and removed when it is empty again,
 //! so ordinary use leaves nothing beside the file; a copy set aside stays
 //! in it.
 //!
@@ -17,6 +18,7 @@
 //! [`named::beside`]: crate::named::beside
 
 use crate::named::{self, Beside, Look};
+use af_files::There;
 use std::path::{Path, PathBuf};
 
 /// The copy's name in the working folder.
@@ -82,32 +84,61 @@ pub fn is_there(look: Look, copy: &Path) -> bool {
     found(itself(look, copy)).is_ok_and(|copy| std::fs::symlink_metadata(copy).is_ok())
 }
 
-/// Writes `bytes` over the copy at `copy`, whole or not at all.
+/// Writes `bytes` over the copy at `copy`, whole or not at all, a replacement
+/// refused for a moment tried again for as long as `within`. Before each further
+/// try the copy is found again, and `there` asked what it is: elsewhere now, it
+/// is another's.
 ///
 /// # Errors
 ///
-/// What the system refused.
-pub fn write_over(look: Look, copy: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    af_files::replace_whole(&found(read_at(look, copy))?, bytes)
+/// As [`af_files::replace_whole_again`].
+pub fn write_over(
+    look: Look,
+    copy: &Path,
+    bytes: &[u8],
+    within: &mut std::time::Duration,
+    mut there: impl FnMut() -> There,
+) -> std::io::Result<()> {
+    let at = found(read_at(look, copy))?;
+    af_files::replace_whole_again(&at, bytes, within, || {
+        let there = there();
+        match read_at(look, copy) {
+            Beside::At(now) if now == at => there,
+            Beside::At(_) | Beside::Elsewhere => There::Changed,
+            Beside::NotTold(_) => There::NotKnown,
+        }
+    })
 }
 
 /// Writes a new copy of the file at `path`, whole or not at all, making the
 /// working folder if it is not there: as `recovery.json`, or, where another
 /// window's or an earlier session's is there, under the first free time from
 /// `now`, as [`earlier_copies`] lists it. No copy there is written over
-/// (#1828). Answers where it is.
+/// (#1828). `takes` is asked of each name before it is used, and says whether
+/// it is free: no other window is about to write there. Answers where it is.
 ///
 /// # Errors
 ///
 /// What the system refused: making the folder, or writing the copy.
-pub fn keep_new(look: Look, path: &Path, bytes: &[u8], now: u64) -> std::io::Result<PathBuf> {
+pub fn keep_new(
+    look: Look,
+    path: &Path,
+    bytes: &[u8],
+    now: u64,
+    mut takes: impl FnMut(&Path) -> bool,
+) -> std::io::Result<PathBuf> {
     let folder = working_folder(path).ok_or(std::io::ErrorKind::InvalidInput)?;
     let at = found(whereabouts(look, &folder, &folder))?;
     std::fs::create_dir_all(&at)?;
     let timed = (now..now.saturating_add(64)).map(|time| format!("recovery.earlier-{time}.json"));
     for name in std::iter::once(COPY.to_owned()).chain(timed) {
-        match af_files::create_whole(&at.join(&name), bytes) {
-            Ok(()) => return Ok(folder.join(name)),
+        let copy = folder.join(name);
+        if is_there(look, &copy) || !takes(&copy) {
+            continue;
+        }
+        // Found again: asking for it may have taken long.
+        match af_files::create_whole(&found(itself(look, &copy))?, bytes) {
+            Ok(()) => return Ok(copy),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
@@ -153,7 +184,7 @@ pub fn remove_folder(copy: &Path) {
 /// looked for by, so it is neither offered again nor written over (R7).
 /// Answers where it now is.
 pub fn set_aside(look: Look, path: &Path, now: u64) -> Option<PathBuf> {
-    set_aside_as(look, path, "unreadable", now)
+    set_aside_as(look, &copy_path(path)?, "unreadable", now)
 }
 
 /// Gives the copy of the file at `path` the name of an earlier one
@@ -161,45 +192,88 @@ pub fn set_aside(look: Look, path: &Path, now: u64) -> Option<PathBuf> {
 /// moved. What a version before #1828 did to one it found: only the tests do.
 #[cfg(test)]
 pub fn set_aside_earlier(path: &Path, now: u64) -> Option<PathBuf> {
-    set_aside_as(&af_files::paths::System, path, "earlier", now)
+    set_aside_as(&af_files::paths::System, &copy_path(path)?, "earlier", now)
 }
 
-fn set_aside_as(look: Look, path: &Path, why: &str, now: u64) -> Option<PathBuf> {
-    let folder = working_folder(path)?;
-    move_aside(look, &folder.join(COPY), why, now)
-}
-
-/// Moves `from` to `recovery.<why>-<now>.json` in its folder.
-fn move_aside(look: Look, from: &Path, why: &str, now: u64) -> Option<PathBuf> {
-    let name = format!("recovery.{why}-{now}.json");
-    let named = from.with_file_name(&name);
-    let from = found(itself(look, from)).ok()?;
-    let aside = from.with_file_name(name);
-    // Never over one set aside before at the same time (`now`, by
-    // `recent::now`); the check and the move are not one step.
-    if std::fs::symlink_metadata(&aside).is_ok() {
-        return None;
+/// Moves `from` to `recovery.<why>-<time>.json` in its folder, for the first
+/// free time from `now`: never over one set aside in the same millisecond,
+/// by another window either (#1828).
+fn set_aside_as(look: Look, from: &Path, why: &str, now: u64) -> Option<PathBuf> {
+    for time in now..now.saturating_add(64) {
+        let name = format!("recovery.{why}-{time}.json");
+        let at = found(itself(look, from)).ok()?;
+        match af_files::move_new(&at, &at.with_file_name(&name)) {
+            Ok(()) => return Some(from.with_file_name(name)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+        }
     }
-    std::fs::rename(from, &aside).ok()?;
-    Some(named)
+    None
 }
 
 /// The copies beside the file at `path` under a time ([`keep_new`]), each
 /// another window's or an earlier session's unsaved work for it, newest first
 /// by the time in its name (#1088). A name not of that form is not one.
-pub fn earlier_copies(look: Look, path: &Path) -> Vec<PathBuf> {
-    let Some(folder) = working_folder(path) else {
-        return Vec::new();
-    };
-    let Ok(entries) = found(whereabouts(look, &folder, &folder)).and_then(std::fs::read_dir) else {
-        return Vec::new();
-    };
-    let mut found: Vec<(u64, PathBuf)> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| Some((time_in(&entry.file_name())?, folder.join(entry.file_name()))))
+/// With them, whether they are all: a folder that is there and could not be
+/// listed may hold more. One behind a link to another computer is not listed,
+/// and told by [`is_elsewhere`].
+pub fn earlier_copies(look: Look, path: &Path) -> (Vec<PathBuf>, bool) {
+    let (names, all) = names(look, path);
+    let folder = working_folder(path).unwrap_or_default();
+    let mut found: Vec<(u64, PathBuf)> = names
+        .into_iter()
+        .filter_map(|name| Some((time_in(&name)?, folder.join(name))))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    found.into_iter().map(|(_, path)| path).collect()
+    (found.into_iter().map(|(_, path)| path).collect(), all)
+}
+
+/// The names in the working folder of the file at `path`, none where there is
+/// none, and whether that is all.
+fn names(look: Look, path: &Path) -> (Vec<std::ffi::OsString>, bool) {
+    let Some(folder) = working_folder(path) else {
+        return (Vec::new(), true);
+    };
+    let entries = match whereabouts(look, &folder, &folder) {
+        Beside::At(at) => std::fs::read_dir(at),
+        Beside::Elsewhere => return (Vec::new(), true),
+        Beside::NotTold(error) => Err(error),
+    };
+    match entries {
+        Ok(entries) => {
+            let mut all = true;
+            let known = entries
+                .filter_map(|entry| entry.inspect_err(|_| all = false).ok())
+                .map(|entry| entry.file_name())
+                .collect();
+            (known, all)
+        }
+        Err(error) => (Vec::new(), crate::saving::gone(&error)),
+    }
+}
+
+/// The copies of the file at `path` that have a lock and are not there: what
+/// a crash between the two leaves, or a copy removed by hand.
+pub fn locks_alone(look: Look, path: &Path) -> Vec<PathBuf> {
+    let folder = working_folder(path).unwrap_or_default();
+    let (names, _) = names(look, path);
+    let copies = names
+        .iter()
+        .filter_map(|name| Some(folder.join(name.to_str()?.strip_suffix(".lock")?)));
+    copies
+        .filter(|copy| is_looked_for(copy) && !is_there(look, copy))
+        .collect()
+}
+
+/// Where the copy at `copy` is, for its lock to be beside it.
+///
+/// # Errors
+///
+/// Where it or its folder is behind a link to another computer, or that is not
+/// told: it has no lock then, and none is made or looked for.
+pub fn locked_at(look: Look, copy: &Path) -> std::io::Result<PathBuf> {
+    found(read_at(look, copy))?;
+    found(itself(look, copy))
 }
 
 /// The time in `name`, where that is the name of a copy beside the file's own.
@@ -279,7 +353,7 @@ pub fn read_earlier(look: Look, aside: &Path) -> Reading {
 /// Named for the first free time from `now`: the file's own may have been
 /// set aside as unreadable in the same millisecond.
 pub fn set_aside_unreadable(look: Look, aside: &Path, now: u64) -> Option<PathBuf> {
-    (now..now.saturating_add(64)).find_map(|time| move_aside(look, aside, "unreadable", time))
+    set_aside_as(look, aside, "unreadable", now)
 }
 
 #[cfg(test)]
@@ -292,7 +366,7 @@ mod tests {
         if let Some(copy) = copy_path(path) {
             let _ = std::fs::remove_file(copy);
         }
-        keep_new(&System, path, bytes, 0).map(drop)
+        keep_new(&System, path, bytes, 0, |_| true).map(drop)
     }
 
     /// The copy of the file at `path`, removed.
@@ -359,7 +433,7 @@ mod tests {
             "recovery.earlier-8.json",
         ];
         for (n, name) in expected.iter().enumerate() {
-            let kept = keep_new(&System, &file, &[n as u8], 7);
+            let kept = keep_new(&System, &file, &[n as u8], 7, |_| true);
             assert_eq!(kept.ok(), Some(folder.join(name)));
         }
         for (n, name) in expected.iter().enumerate() {
@@ -417,12 +491,18 @@ mod tests {
             )
         );
         assert_eq!(find(&System, &file), Reading::Gone);
-        // Another in the same second is not moved over it, and stays.
+        // Another in the same millisecond is not moved over it: it has the
+        // next time.
         assert!(keep(&file, b"second").is_ok());
-        assert_eq!(set_aside_earlier(&file, 7), None);
+        let second = set_aside_earlier(&file, 7);
+        assert!(
+            second
+                .as_ref()
+                .is_some_and(|at| at.ends_with("recovery.earlier-8.json"))
+        );
         assert_eq!(
-            find(&System, &file),
-            Reading::Read(af_files::Capped::Bytes(b"second".to_vec()))
+            second.map(|at| read(&System, &at)),
+            Some(Reading::Read(af_files::Capped::Bytes(b"second".to_vec())))
         );
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"theirs")));
         let _ = std::fs::remove_dir_all(&directory);
@@ -432,7 +512,7 @@ mod tests {
     fn earlier_copies_are_listed_newest_first_and_nothing_else() {
         let directory = scratch("listed");
         let file = directory.join("case.sacm.xmi");
-        assert_eq!(earlier_copies(&System, &file), Vec::<PathBuf>::new());
+        assert_eq!(earlier_copies(&System, &file), (Vec::new(), true));
         let folder = directory.join("case.sacm.xmi.af");
         assert!(std::fs::create_dir_all(&folder).is_ok());
         for name in [
@@ -448,7 +528,7 @@ mod tests {
             assert!(std::fs::write(folder.join(name), b"x").is_ok());
         }
         assert_eq!(
-            earlier_copies(&System, &file),
+            earlier_copies(&System, &file).0,
             vec![
                 folder.join("recovery.earlier-100.json"),
                 folder.join("recovery.earlier-20.json"),

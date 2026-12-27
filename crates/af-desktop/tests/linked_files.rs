@@ -6,6 +6,7 @@
 
 use af_api::contract::{LinkResult, LinkedState};
 use af_desktop::{Args, Desktop};
+use std::path::{Path, PathBuf};
 
 fn samples() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm")
@@ -279,8 +280,19 @@ fn sf8_undo_after_a_save_elsewhere_takes_back_the_last_edit_and_keeps_the_links(
         af_api::contract::KeepResult::Kept
     );
     {
+        // As it was then, in a folder as deep: this window is at work on its
+        // own copy still, which is not offered in another (#1828).
+        let crashed = folder.join("dst").join("crashed");
+        let name = target.file_name().unwrap_or_default();
+        let working = Path::new(name).with_extension("xmi.af");
+        assert!(std::fs::create_dir_all(crashed.join(&working)).is_ok());
+        let beside = target.with_file_name("");
+        for each in [PathBuf::from(name), working.join("recovery.json")] {
+            let copied = std::fs::copy(beside.join(&each), crashed.join(&each));
+            assert!(copied.is_ok(), "setup: {}", each.display());
+        }
         let (mut after, _) = Desktop::start(&Args::default());
-        assert!(after.open_path(&target).is_ok(), "setup");
+        assert!(after.open_path(&crashed.join(name)).is_ok(), "setup");
         assert_eq!(hrefs_now(&mut after), [STEERING]);
         assert!(after.recovery_found().is_some(), "setup");
         let restored = after.restore_recovery();

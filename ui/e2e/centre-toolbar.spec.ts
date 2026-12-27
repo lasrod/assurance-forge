@@ -32,6 +32,11 @@ const controls = (page: Page) =>
   );
 
 async function whole(page: Page, atLeast: number) {
+  // WebKit draws the layout of the window before for a moment after it
+  // shrinks, so the toolbar is measured once it is in the window.
+  await expect
+    .poll(() => page.locator('.af-centre-header').evaluate((header) => header.getBoundingClientRect().right))
+    .toBeLessThanOrEqual(WIDTH);
   const found = await controls(page);
   expect(found.length).toBeGreaterThanOrEqual(atLeast);
   for (const control of found) {

@@ -104,8 +104,8 @@ pub struct Assessment {
     pub guideline: String,
     /// `no_finding`, `not_applicable` or `cannot_judge`.
     pub code: String,
-    /// For `cannot_judge`: the data package that stopped it, its state,
-    /// and why, if the reviewer said.
+    /// For `cannot_judge`: the supporting package and reason.
+    /// Older assessments may have only the package and state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cannot_judge: Option<CannotJudge>,
     /// `current`, `stale` or `orphaned` (FI4), as a mark's: a stale one
@@ -121,8 +121,9 @@ pub struct Assessment {
 pub struct CannotJudge {
     /// The data package's id, as the catalogue names it.
     pub package: String,
-    /// Its availability state, as the catalogue names it.
-    pub state: String,
+    /// Only for assessments saved before contract 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     /// Why, as the reviewer wrote it: the case's content, data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -206,6 +207,9 @@ pub struct Reason {
 /// `review`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
+    /// Packet snapshots of the reviewed elements, including every package.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snapshots: Vec<Value>,
     pub of: Of,
     /// The version of the Safety Case Core Guidelines catalogue built in.
     pub sccg_version: String,
@@ -287,7 +291,9 @@ pub struct Packet {
     /// The reference `file_finding`, `mark_nothing_found`, `cite_finding`
     /// and `no_longer_applies` take as `packet`: of the node, the
     /// catalogue's version and the case's `state`, opaque. Given after the
-    /// case changed, it is refused (AF-MCP-006).
+    /// case changed, it is refused (AF-MCP-006). Absent with `passes_only`,
+    /// which holds no data to review on.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub packet_ref: String,
     /// The packet as SCCG's contract shapes it, each guideline with only
     /// the fields of `guideline_fields`: with `pass`, only that pass and its

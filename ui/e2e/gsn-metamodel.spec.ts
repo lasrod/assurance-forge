@@ -4,7 +4,7 @@
 
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'gsn-metamodel.xmi';
@@ -365,7 +365,7 @@ test('a read-only file’s review is offered to an editable file of its name, sa
   await page.getByTestId('finding-file').click();
   await expect.poll(() => copies(page)).toEqual([name]);
   // The page ends as a crash ends it.
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
 
   const again = await context.newPage();
   await openAs(again, 'sacm_example_core_argument.sacm.xmi');

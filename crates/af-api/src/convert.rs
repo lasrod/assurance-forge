@@ -562,7 +562,7 @@ fn assessment(
         guideline: assessment.guideline.clone(),
         code: assessment_code(assessment.code.into()),
         package: stopped.map(|stopped| stopped.package.clone()),
-        package_state: stopped.map(|stopped| stopped.state.clone()),
+        package_state: stopped.and_then(|stopped| stopped.state.clone()),
         reason: stopped.and_then(|stopped| stopped.reason.clone()),
         by: assessment.by.clone(),
         client: assessment.client.clone(),
@@ -590,7 +590,6 @@ pub(crate) fn assess(asked: &[crate::contract::AssessGuideline]) -> Vec<af_revie
             guideline: each.guideline.clone(),
             code: each.code.clone(),
             package: each.package.clone(),
-            state: each.package_state.clone(),
             reason: each.reason.clone(),
         })
         .collect()
