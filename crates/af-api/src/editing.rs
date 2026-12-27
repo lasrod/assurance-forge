@@ -4,7 +4,6 @@ use crate::contract::{self, AcpKind, EditResult, ElementKind, History, ViewCode}
 use crate::refusals::{
     ARCHITECTURE_READ_ONLY, NOTHING_OPEN, NOTHING_TO_DO, OUT_OF_DATE, not_made, refused,
 };
-use crate::saving::{relink_of, rename_linked};
 use crate::{Core, convert, gsn_metamodel};
 use af_gsn::commands::{self, Challenged, Target};
 use af_gsn::view::{self, View};
@@ -740,12 +739,8 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let relinked = relink_of(open.session.undo_command(), true);
         match open.session.undo() {
-            Some(record) => {
-                rename_linked(open, &relinked);
-                self.changed(&record, None)
-            }
+            Some(record) => self.changed(&record, None),
             None => refused(NOTHING_TO_DO),
         }
     }
@@ -758,12 +753,8 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let relinked = relink_of(open.session.redo_command(), false);
         match open.session.redo() {
-            Some(record) => {
-                rename_linked(open, &relinked);
-                self.changed(&record, None)
-            }
+            Some(record) => self.changed(&record, None),
             None => refused(NOTHING_TO_DO),
         }
     }

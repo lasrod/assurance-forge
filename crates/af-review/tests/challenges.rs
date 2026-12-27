@@ -788,24 +788,22 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
                 restored: false,
             }
         };
-        // Made by the recording, gone, or older than a history the
-        // recording is not later than: nothing changes.
-        assert!(!review.retake(&there, 1, made(record.revision)));
-        assert!(!review.retake(&undone, 1, made(record.revision + 5)));
-        assert!(!review.retake(&there, record.revision, |_: &str| Origin::Base));
+        // Made by the recording, or gone: nothing changes.
+        assert!(!review.retake(&there, made(record.revision)));
+        assert!(!review.retake(&undone, made(record.revision + 5)));
         assert_eq!(review.revision(), revision);
-        // Made by another change, or older than a history that holds the
-        // recording: open.
+        // Made by another change, or in the file before it was recorded:
+        // open.
         for origin in [made(record.revision + 5), made(record.revision + 6)] {
-            assert!(review.retake(&there, 1, origin));
+            assert!(review.retake(&there, origin));
             let finding = review.finding("F1").unwrap_or_else(|| panic!("F1"));
             assert_eq!(finding.status, Status::Open);
             assert_eq!(finding.no_longer_applies.is_some(), kept, "said at {said}");
             // Gone again: recorded, with the word it had.
-            assert!(review.retake(&undone, 1, origin));
+            assert!(review.retake(&undone, origin));
             assert_eq!(review.finding("F1"), Some(&with_word));
         }
-        assert!(review.retake(&there, 0, |_: &str| Origin::Base));
+        assert!(review.retake(&there, |_: &str| Origin::File));
         assert_eq!(
             review.finding("F1").map(|finding| &finding.status),
             Some(&Status::Open)
@@ -816,7 +814,7 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
             .finding("F1")
             .cloned()
             .unwrap_or_else(|| panic!("F1"));
-        assert!(!review.retake(&undone, 1, made(record.revision)));
+        assert!(!review.retake(&undone, made(record.revision)));
         assert_eq!(review.finding("F1"), Some(&resolved));
         assert_ne!(resolved.status, recorded.status, "setup");
     }
@@ -876,7 +874,7 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
         revision: record.revision + 9,
         restored: false,
     };
-    assert!(review.retake(&there, 1, other));
+    assert!(review.retake(&there, other));
     assert_eq!(
         review.finding("F2").map(|finding| &finding.status),
         Some(&Status::Open)
@@ -1062,18 +1060,16 @@ fn issue_1753_only_its_own_counter_goal_stands_for_a_challenge_opened_again() {
             restored: false,
         }
     };
-    // Another change made a node with its id, or one older than the history
-    // has it, which the recording is not.
-    review.retake(&there, 1, made(record.revision + 5));
+    // Another change made a node with its id, or the file held it before it
+    // was recorded.
+    review.retake(&there, made(record.revision + 5));
     ok(review.recordable(&there, "F1"));
-    review.retake(&there, 0, |_: &str| Origin::Base);
+    review.retake(&there, |_: &str| Origin::File);
     ok(review.recordable(&there, "F1"));
-    // Its own, by the change that made it or older than the history.
-    review.retake(&there, 1, made(record.revision));
+    // Its own, by the change that made it.
+    review.retake(&there, made(record.revision));
     assert_eq!(code(review.recordable(&there, "F1")), stands);
-    review.retake(&there, record.revision, |_: &str| Origin::Base);
-    assert_eq!(code(review.recordable(&there, "F1")), stands);
-    review.retake(&undone, 1, made(record.revision));
+    review.retake(&undone, made(record.revision));
     ok(review.recordable(&undone, "F1"));
 
     // Another review's finding with its id is another.
@@ -1086,6 +1082,6 @@ fn issue_1753_only_its_own_counter_goal_stands_for_a_challenge_opened_again() {
         9.0,
     ));
     review.replace(other, session.document());
-    review.retake(&there, 1, made(record.revision));
+    review.retake(&there, made(record.revision));
     ok(review.recordable(&there, "F1"));
 }

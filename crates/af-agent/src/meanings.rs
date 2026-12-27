@@ -285,6 +285,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal was accepted and its change is in the case, or is not known to have been undone: it is not opened again. Its id follows.",
     ),
     (
+        "AF-REVIEW-076",
+        "The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

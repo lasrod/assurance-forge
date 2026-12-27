@@ -11,7 +11,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOUBTS } from './challenges';
-import type { Doubt, Guideline, GuidelineProfile, Guidelines } from '../core/Core';
+import type { Doubt, FindingShown, Guideline, GuidelineProfile, Guidelines } from '../core/Core';
 import { Button, Dialog, Field, HelpTip, RadioList, Select } from '../design';
 import type { MessageKey } from '../i18n/messages';
 
@@ -37,6 +37,8 @@ export interface Filing {
   repair?: string;
   /** The id of the finding edited; none when one is filed. */
   edit?: string;
+  /** What the finding edited said when the edit began, or when it was last refused as changed (#1800). */
+  shown?: FindingShown;
 }
 
 /** A kind of doubt's name (CR4), as the dialog offers it. */
@@ -54,6 +56,9 @@ export interface FindingRefusal {
   code: string;
   text: string;
 }
+
+/** The refusal of a decision on a finding that is not as it was shown (#1800). */
+export const FINDING_CHANGED = 'AF-REVIEW-076';
 
 /** The refusal about the problem's text, none written (#991): said at the Problem field. */
 const NO_PROBLEM = 'AF-REVIEW-008';
@@ -129,6 +134,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedRecorded', { id: args[0] ?? '', counterGoal: args[1] ?? '' });
     case 'AF-REVIEW-056':
       return t('reviewRefusedWithdrawn', { id: args[0] ?? '' });
+    case FINDING_CHANGED:
+      return t('reviewRefusedChanged', { id: args[0] ?? '' });
     case 'AF-REVIEW-061':
     case 'AF-REVIEW-063':
       return t('reviewRefusedNothingToDecide');

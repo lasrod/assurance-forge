@@ -11,8 +11,25 @@ function memory() {
   const aside: { name: string; copy: string; at: number; earlier?: boolean }[] = [];
   const store: RecoveryStore = {
     getReport: async (name, caseDigest) => reports.get(at(name, caseDigest)),
-    putReport: async (name, report) => void reports.set(at(name, report.caseDigest), report),
-    deleteReport: async (name, caseDigest) => void reports.delete(at(name, caseDigest)),
+    putReport: async (name, report) => {
+      const before = reports.get(at(name, report.caseDigest));
+      reports.set(at(name, report.caseDigest), report);
+      return before;
+    },
+    deleteReport: async (name, caseDigest, only, earlier) => {
+      const key = at(name, caseDigest);
+      if (reports.get(key)?.report !== only) return;
+      if (earlier) reports.set(key, earlier);
+      else reports.delete(key);
+    },
+    moveReport: async (from, only, to) => {
+      const kept = reports.get(at(from.name, from.caseDigest));
+      const there = reports.get(at(to.name, to.caseDigest));
+      if (kept?.report !== only || (there && there.report !== only && there.savedAt > kept.savedAt)) return false;
+      reports.set(at(to.name, to.caseDigest), { ...kept, caseDigest: to.caseDigest });
+      reports.delete(at(from.name, from.caseDigest));
+      return true;
+    },
     reportFor: async (caseDigest) => {
       for (const [key, report] of reports) {
         if (report.caseDigest === caseDigest) return { name: key.slice(0, key.lastIndexOf('|')), report };
@@ -392,7 +409,7 @@ describe('the browser recovery copies', () => {
     it('says the case’s Save keeps nothing once a report cannot follow its case to a later save', async () => {
       const { store, recovery } = await handedOver();
       expect(recovery.keepsReports()).toBe(true);
-      store.putReport = async () => {
+      store.moveReport = async () => {
         throw new Error('indexeddb');
       };
       await recovery.caseSaved('a.sacm', 'case-a-later');
@@ -430,10 +447,9 @@ describe('the browser recovery copies', () => {
 
     it('goes when the report opened holds its savedAt, and stays for another', async () => {
       const { reports, recovery } = await handedOver();
-      await recovery.reportOpened(899);
-      await recovery.reportOpened(null);
+      await recovery.reportOpened('{"savedAt":899}');
       expect(reports.has(at('a.sacm', 'case-a'))).toBe(true);
-      await recovery.reportOpened(900);
+      await recovery.reportOpened(KEPT.report);
       expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
     });
 
@@ -453,6 +469,135 @@ describe('the browser recovery copies', () => {
       expect(await recovery.handOver('x', '{}', 1, null)).toBe(false);
       const working = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, memory().store);
       expect(await working.handOver('a.sacm', '{}', 1, 'case-a')).toBe(true);
+    });
+
+    describe('where another tab keeps its own for the same case since (#1803)', () => {
+      const THEIRS = { report: '{"savedAt":950}', savedAt: 950, caseDigest: 'case-a' };
+      const theirs = async () => {
+        const kept = await handedOver();
+        expect(await reopened(kept.recovery, 'case-a')).toEqual(KEPT);
+        kept.reports.set(at('a.sacm', 'case-a'), THEIRS);
+        return kept;
+      };
+      for (const [what, does] of [
+        ['Save Review or Discard', (recovery) => recovery.confirmed()],
+        ['the review brought back', (recovery) => recovery.broughtBack()],
+        ['the opening of the report', (recovery) => recovery.reportOpened(KEPT.report)],
+        ['a save of the case', (recovery) => recovery.caseSaved('a.sacm', 'case-a-later')],
+      ] as [string, (recovery: Awaited<ReturnType<typeof handedOver>>['recovery']) => Promise<void>][]) {
+        it(`${what} leaves it`, async () => {
+          const { reports, recovery } = await theirs();
+          await does(recovery);
+          expect([...reports]).toEqual([[at('a.sacm', 'case-a'), THEIRS]]);
+        });
+      }
+
+      it('it is not opened as the one offered, which is gone', async () => {
+        const { recovery } = await theirs();
+        expect(await recovery.report()).toBeNull();
+      });
+
+      it('a report opened removes the one of its text, not another of the same time', async () => {
+        const { reports, recovery } = await handedOver();
+        const another = { ...KEPT, report: '{"savedAt":900,"by":"another"}' };
+        reports.set(at('a.sacm', 'case-a'), another);
+        await recovery.reportOpened(KEPT.report);
+        expect(reports.get(at('a.sacm', 'case-a'))).toEqual(another);
+        await recovery.reportOpened(another.report);
+        expect(reports.size).toBe(0);
+      });
+
+      for (const [when, savedAt, moved] of [
+        ['later', 950, false],
+        ['earlier', 850, true],
+      ] as const) {
+        it(`a report that follows its case is ${moved ? '' : 'not '}put over one kept ${when} for the file saved`, async () => {
+          const { reports, recovery } = await handedOver();
+          const there = { report: `{"savedAt":${savedAt}}`, savedAt, caseDigest: 'case-b' };
+          reports.set(at('a.sacm', 'case-b'), there);
+          await recovery.caseSaved('a.sacm', 'case-b');
+          expect([...reports.values()].map((each) => each.savedAt).sort()).toEqual(moved ? [900] : [900, 950]);
+          expect((await recovery.report())?.savedAt).toBe(900);
+        });
+      }
+    });
+
+    describe('kept before a save that is refused (#1803)', () => {
+      it('is there again, and is the case’s', async () => {
+        const { reports, recovery } = await handedOver();
+        await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
+        await recovery.withdrawn();
+        expect([...reports.values()]).toEqual([KEPT]);
+        expect(await recovery.report()).toEqual(KEPT);
+      });
+
+      it('by the name alone, stays until the save is made', async () => {
+        const { reports, store } = memory();
+        const recovery = createWebRecovery(fakeCore({ revision: 4, modified: false }).core, store);
+        await recovery.found('a.sacm');
+        await recovery.handOver('a.sacm', KEPT.report, 900, null);
+        await recovery.reviewStands();
+        await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
+        await recovery.withdrawn();
+        expect([...reports.values()]).toEqual([{ ...KEPT, caseDigest: null }]);
+        expect((await recovery.report())?.savedAt).toBe(900);
+        await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
+        await recovery.reviewStands();
+        expect([...reports.keys()]).toEqual([at('a.sacm', 'case-a')]);
+      });
+
+      it('is there again though the file is given up meanwhile', async () => {
+        const { reports, recovery } = await handedOver();
+        await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
+        const giving = recovery.giveUp();
+        await recovery.withdrawn();
+        await giving;
+        expect([...reports.values()]).toEqual([KEPT]);
+      });
+
+      it('that cannot be put back, is by the next save refused, and nothing is said to be kept meanwhile', async () => {
+        const { reports, store, recovery } = await handedOver();
+        await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
+        const { deleteReport } = store;
+        store.deleteReport = async () => Promise.reject(new Error('quota'));
+        await recovery.withdrawn();
+        // The refused one is still there, and is what the case's is.
+        expect((await recovery.report())?.savedAt).toBe(950);
+        expect(recovery.keepsReports()).toBe(false);
+        store.deleteReport = deleteReport;
+        await recovery.handOver('a.sacm', '{"savedAt":970}', 970, 'case-a');
+        await recovery.withdrawn();
+        expect([...reports.values()]).toEqual([KEPT]);
+        expect(await recovery.report()).toEqual(KEPT);
+      });
+
+      it('handed over as another file of its name opens, is not that one’s', async () => {
+        const { reports, store, recovery } = await handedOver();
+        const { putReport } = store;
+        let write: (() => void) | null = null;
+        store.putReport = async (...what) => {
+          await new Promise<void>((resolve) => (write = resolve));
+          return putReport(...what);
+        };
+        const handing = recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
+        await recovery.giveUp();
+        const finding = recovery.found('a.sacm');
+        await expect.poll(() => write).not.toBeNull();
+        write!();
+        await Promise.all([handing, finding]);
+        expect(await recovery.report()).toBeNull();
+        await recovery.confirmed();
+        expect([...reports.values()]).toMatchObject([{ savedAt: 950 }]);
+      });
+
+      it('is not put over one another tab keeps by then', async () => {
+        const { reports, recovery } = await handedOver();
+        await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-a');
+        const theirs = { report: '{"savedAt":970}', savedAt: 970, caseDigest: 'case-a' };
+        reports.set(at('a.sacm', 'case-a'), theirs);
+        await recovery.withdrawn();
+        expect([...reports.values()]).toEqual([theirs]);
+      });
     });
 
     it('finds nothing for a file that a later open overtook', async () => {
@@ -1207,12 +1352,15 @@ describe('the browser recovery copies', () => {
 
 /** The part of IndexedDB the copies are kept with: stores in maps, each transaction undone where it is aborted. */
 function fakeIndexedDb() {
-  const stores: Record<string, Map<IDBValidKey, Record<string, unknown>>> = { copies: new Map(), 'set-aside': new Map() };
+  const stores: Record<string, Map<IDBValidKey, Record<string, unknown>>> = { copies: new Map(), 'set-aside': new Map(), reports: new Map() };
+  /** A key of several parts, as one of a map here. */
+  const one = (key: IDBValidKey): IDBValidKey => (Array.isArray(key) ? JSON.stringify(key) : key);
   const used: string[] = [];
   let next = 1;
   /** Thrown by the next call of the method named. */
   const fails = { method: '' };
   const transaction = () => {
+    used.push('transaction');
     const before = Object.fromEntries(Object.entries(stores).map(([name, held]) => [name, new Map(held)]));
     const events: Record<string, (() => void) | undefined> = {};
     let waiting = 0;
@@ -1245,13 +1393,13 @@ function fakeIndexedDb() {
         }
         return answered({}, result);
       };
-      const keyOf = (value: Record<string, unknown>, key?: IDBValidKey) => key ?? (name === 'copies' ? (value.name as string) : next++);
+      const keyOf = (value: Record<string, unknown>, key?: IDBValidKey) => key ?? (name === 'copies' ? (value.name as string) : name === 'reports' ? one(value.key as string[]) : next++);
       const write = (value: Record<string, unknown>, at: IDBValidKey) => {
         held().set(at, value);
         return at;
       };
       return {
-        get: (key: IDBValidKey) => call('get', () => held().get(key)),
+        get: (key: IDBValidKey) => call('get', () => held().get(one(key))),
         getAll: () => call('getAll', () => [...held().values()]),
         getAllKeys: () => call('getAllKeys', () => [...held().keys()]),
         put: (value: Record<string, unknown>, key?: IDBValidKey) => call('put', () => write(value, keyOf(value, key))),
@@ -1267,7 +1415,7 @@ function fakeIndexedDb() {
           });
           return made;
         },
-        delete: (key: IDBValidKey) => call('delete', () => void held().delete(key)),
+        delete: (key: IDBValidKey) => call('delete', () => void held().delete(one(key))),
         openCursor: () => {
           const entries = [...held()];
           const made: { result?: unknown; onsuccess?: () => void } = {};
@@ -1361,6 +1509,44 @@ describe('the copies in the browser’s store (#1783)', () => {
       { key: 1, copy: 'copy 1', unmarked: false },
     ]);
     expect(db.used).not.toContain('getAll');
+  });
+
+  it('so are the reports handed over: each answered as it is replaced, and removed only while it is there (#1803)', async () => {
+    const report = (savedAt: number) => ({ report: `at ${savedAt}`, savedAt, caseDigest: 'case-a' });
+    expect(await indexedDbRecovery.putReport('a.sacm', report(1))).toBeUndefined();
+    expect(await indexedDbRecovery.putReport('a.sacm', report(2))).toEqual(report(1));
+    await indexedDbRecovery.deleteReport('a.sacm', 'case-a', 'at 1');
+    await indexedDbRecovery.deleteReport('a.sacm', 'case-a', 'at 1', report(1));
+    expect(await indexedDbRecovery.getReport('a.sacm', 'case-a')).toEqual(report(2));
+    await indexedDbRecovery.deleteReport('a.sacm', 'case-a', 'at 2', report(1));
+    expect(await indexedDbRecovery.reportFor('case-a')).toEqual({ name: 'a.sacm', report: report(1) });
+    await indexedDbRecovery.deleteReport('a.sacm', 'case-a', 'at 1');
+    expect(db.stores.reports!.size).toBe(0);
+  });
+
+  it('a report is moved in one step, and not over a later one (#1803)', async () => {
+    const report = (savedAt: number, caseDigest: string) => ({ report: `at ${savedAt}`, savedAt, caseDigest });
+    const [from, to] = [{ name: 'a.sacm', caseDigest: 'case-a' }, { name: 'a.sacm', caseDigest: 'case-b' }];
+    const kept = () => [...db.stores.reports!.values()].map((each) => [each.caseDigest, each.savedAt]);
+    await indexedDbRecovery.putReport('a.sacm', report(2, 'case-a'));
+    await indexedDbRecovery.putReport('a.sacm', report(3, 'case-b'));
+    expect(await indexedDbRecovery.moveReport(from, 'at 2', to)).toBe(false);
+    expect(kept()).toEqual([['case-a', 2], ['case-b', 3]]);
+    await indexedDbRecovery.putReport('a.sacm', report(1, 'case-b'));
+    expect(await indexedDbRecovery.moveReport(from, 'another', to)).toBe(false);
+    // One of its steps failing leaves both.
+    db.fails.method = 'delete';
+    await expect(indexedDbRecovery.moveReport(from, 'at 2', to)).rejects.toThrow('delete failed');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(kept()).toEqual([['case-a', 2], ['case-b', 1]]);
+    const begun = db.used.length;
+    expect(await indexedDbRecovery.moveReport(from, 'at 2', to)).toBe(true);
+    expect(kept()).toEqual([['case-b', 2]]);
+    // Compared and written in one transaction, as is a removal.
+    expect(db.used.slice(begun).filter((each) => each === 'transaction')).toHaveLength(1);
+    const next = db.used.length;
+    await indexedDbRecovery.deleteReport('a.sacm', 'case-b', 'at 2');
+    expect(db.used.slice(next).filter((each) => each === 'transaction')).toHaveLength(1);
   });
 
   it('are left as they were where a step fails after another was made', async () => {
