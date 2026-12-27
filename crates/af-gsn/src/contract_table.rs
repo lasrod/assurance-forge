@@ -364,7 +364,7 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
         .collect();
 
     // Away element references between participant modules (step 3).
-    let may_cite = crate::wellformed::CitedInContract::new(document, view);
+    let may_cite = crate::wellformed::CitedInContract::new(document);
     let cross_references: Vec<CrossReference> = view
         .nodes
         .iter()

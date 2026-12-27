@@ -11,18 +11,9 @@ use std::collections::{HashMap, HashSet};
 
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
+use crate::interfaces::holders;
 use crate::view::{AcpsOwn, EdgeKind, Node, NodeKind, View};
 use crate::wellformed::contract_tops;
-
-/// The packages that hold the element `id`, the nearest first.
-fn holders<'d>(document: &'d Document, id: &str) -> impl Iterator<Item = &'d str> {
-    let mut holder = document.get(id).and_then(|element| element.parent());
-    std::iter::from_fn(move || {
-        let container = holder?;
-        holder = container.parent();
-        Some(container.id().as_str())
-    })
-}
 
 /// The argument packages the module references held in each package, at any
 /// depth, name. A module reference is read as R27 reads one, however a line
@@ -83,7 +74,7 @@ enum Rule {
     /// It has an interface of its own: what that one publishes.
     Published(HashSet<String>),
     /// None of its own, but held in a module that has one: what an
-    /// interface publishes.
+    /// interface of a module around it publishes.
     Public,
     /// Its top goals.
     Tops,
@@ -97,7 +88,7 @@ pub(crate) fn goals_of<'v, 'm>(
     view: &'v View,
     modules: impl IntoIterator<Item = &'m str>,
 ) -> HashMap<&'m str, Vec<&'v str>> {
-    let mut interfaced = None;
+    let mut interfaced: Option<crate::interfaces::Interfaced> = None;
     // Each module's rule once, however many references name it.
     let modules: HashSet<&'m str> = modules.into_iter().collect();
     let rules: HashMap<&str, Rule> = modules
@@ -184,7 +175,9 @@ pub(crate) fn goals_of<'v, 'm>(
                     published.contains(&node.id)
                         || crate::view::marked_public(document, node, module)
                 }
-                Rule::Public => node.public,
+                Rule::Public => interfaced.as_ref().is_some_and(|interfaced| {
+                    interfaced.publishes_around(document, &node.id, module)
+                }),
                 Rule::Tops => {
                     !supported.contains(&(module, node.id.as_str()))
                         && !acps.as_ref().is_some_and(|acps| {

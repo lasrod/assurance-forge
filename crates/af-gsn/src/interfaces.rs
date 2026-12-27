@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
+use crate::view::argument_package_of;
+
 /// The interface a citation is held in: its parent, when that is an
 /// `ArgumentPackageInterface` (§11.6). `None` for any other element.
 fn interface_of(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
@@ -137,17 +139,15 @@ pub fn publishes(document: &Document, interface: &str) -> Vec<String> {
     found
 }
 
-/// Whether an interface implements an argument package that holds the
-/// element `id`, at any depth: its module has an interface, so what may be
-/// cited of it is what an interface publishes (MX6 c, GSN v3 §2:9.6.7).
-pub fn has_interface(document: &Document, id: &str) -> bool {
-    Interfaced::of(document).holds(document, id)
-}
-
-/// The argument packages some interface implements, found once for many
-/// questions of [`has_interface`].
+/// The argument packages some interface implements, and what the interfaces
+/// of each publish, found once for many questions: what of a module with an
+/// interface may be cited is what an interface publishes (MX6 c, GSN v3
+/// §2:9.6.7), and what a module reference stands for is what the module
+/// itself publishes (V16).
+#[derive(Clone)]
 pub struct Interfaced {
     packages: HashSet<String>,
+    published: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Interfaced {
@@ -159,11 +159,78 @@ impl Interfaced {
                 .filter_map(|interface| interface.implements())
                 .map(|package| package.as_str().to_owned())
                 .collect(),
+            published: published_in(document),
         }
     }
 
-    /// [`has_interface`] of the element `id`: an argument package that
-    /// holds it, at any depth, is implemented by an interface.
+    /// As it would be were the element `id` also published by an interface
+    /// of the argument package `package`, made when it has none.
+    pub(crate) fn publish(&mut self, id: &str, package: &str) {
+        self.packages.insert(package.to_owned());
+        self.published
+            .entry(id.to_owned())
+            .or_default()
+            .insert(package.to_owned());
+    }
+
+    /// Whether an interface of the argument package `package` itself
+    /// publishes the element `id`, or a GSN Metamodel file's `isPublic`
+    /// marks it in the package it is in (GF-1).
+    fn publishes(&self, document: &Document, id: &str, package: &str) -> bool {
+        self.published
+            .get(id)
+            .is_some_and(|packages| packages.contains(package))
+            || document.get(id).is_some_and(|element| {
+                crate::metamodel::attributes(element).public
+                    && argument_package_of(document, id).as_deref() == Some(package)
+            })
+    }
+
+    /// Whether some interface publishes the element `id`, or `isPublic`
+    /// marks it: whether it is drawn public (R26).
+    pub(crate) fn is_public(&self, document: &Document, id: &str) -> bool {
+        self.published.contains_key(id)
+            || document
+                .get(id)
+                .is_some_and(|element| crate::metamodel::attributes(element).public)
+    }
+
+    /// Whether the module `module`, or one around it, publishes the element
+    /// `id`: not one only a module inside it does (V16, #1755).
+    pub(crate) fn publishes_around(&self, document: &Document, id: &str, module: &str) -> bool {
+        self.publishes(document, id, module)
+            || holders(document, module).any(|holder| self.publishes(document, id, holder))
+    }
+
+    /// The module that keeps the element `id` from being cited in the module
+    /// `from`, or in another file with none (AF-GSN-016, AF-EDIT-073), or
+    /// `None` when it may be. An element no interface publishes is kept by
+    /// the nearest module around it that has one ([`Interfaced::module`]).
+    /// One that is published is kept by the outermost module with an
+    /// interface around it that `from` is not in, when that one does not
+    /// publish it: from outside, only that module's interface is "directly
+    /// visible" (GSN v3 §2:9.6.7), and what a module inside it publishes is
+    /// published there only when it is promoted (§1:4.6.5, W107; #1755).
+    pub fn withholds(&self, document: &Document, id: &str, from: Option<&str>) -> Option<String> {
+        if self.packages.is_empty() {
+            return None;
+        }
+        if !self.is_public(document, id) {
+            return self.module(document, id);
+        }
+        let home: HashSet<&str> = from
+            .into_iter()
+            .chain(from.into_iter().flat_map(|from| holders(document, from)))
+            .collect();
+        let outermost = holders(document, id)
+            .take_while(|holder| !home.contains(holder))
+            .filter(|holder| self.packages.contains(*holder))
+            .last()?;
+        (!self.publishes(document, id, outermost)).then(|| outermost.to_owned())
+    }
+
+    /// Whether an argument package that holds the element `id`, at any
+    /// depth, is implemented by an interface.
     pub fn holds(&self, document: &Document, id: &str) -> bool {
         self.module(document, id).is_some()
     }
@@ -193,6 +260,16 @@ impl Interfaced {
     pub fn covers(&self, document: &Document, package: &str) -> bool {
         self.packages.contains(package) || self.holds(document, package)
     }
+}
+
+/// The packages that hold the element `id`, the nearest first.
+pub(crate) fn holders<'d>(document: &'d Document, id: &str) -> impl Iterator<Item = &'d str> {
+    let mut holder = document.get(id).and_then(|element| element.parent());
+    std::iter::from_fn(move || {
+        let container = holder?;
+        holder = container.parent();
+        Some(container.id().as_str())
+    })
 }
 
 /// The interfaces that removing the interface citations `citations` would

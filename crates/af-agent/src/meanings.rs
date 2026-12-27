@@ -693,7 +693,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-016",
-        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic; in its own file, for a module of a linked file) or the citing argument cites something the module publishes.",
+        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator; or a module inside it publishes the element and it does not promote it, so it is seen inside that module and not outside. The argument module is the identifier of the module that does not publish it; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic, with module for a module around the element's own; in its own file, for a module of a linked file) or the citing argument cites something the module publishes.",
     ),
     // Module and contract references (modular plan M8, MX17).
     (
@@ -1165,7 +1165,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-073",
-        "The element's module has an interface, and no interface of it publishes the element, so no away element cites it (GSN v3 2:9.6.7): make it public first (setPublic), in its own module.",
+        "The element's module, or a module around it that the citing argument is not in, has an interface that does not publish the element, so no away element cites it (GSN v3 2:9.6.7): make it public there first (setPublic, with module for a module around its own).",
     ),
     // A module reference added, and what is refused near one (W68, W69;
     // modular plan M8), as propose's refusal names it.

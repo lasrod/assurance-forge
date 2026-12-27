@@ -29,7 +29,7 @@ use super::contract_module::is_case_module;
 use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, plan};
 use crate::ElementKind;
 use crate::across::{Circles, Reached};
-use crate::interfaces::{Interfaced, has_interface, interface_citations};
+use crate::interfaces::{Interfaced, interface_citations};
 use crate::view::{
     EdgeKind, Linked, LinkedDocument, Node, NodeKind, PLACEHOLDER_KEY, View, is_contract_module,
     module_identifier,
@@ -781,7 +781,10 @@ fn linked_citable(
     if !repeatable(read.view, element, node) || node.kind.element_kind() != Some(kind) {
         return Err(Refusal::AwayNotOfKind);
     }
-    if !node.public && has_interface(read.document, id) {
+    if Interfaced::of(read.document)
+        .withholds(read.document, id, None)
+        .is_some()
+    {
         return Err(Refusal::AwayNotPublished);
     }
     Href::new(&format!("{part}#{id}")).map_err(|_| Refusal::AwayNotOfKind)
@@ -812,8 +815,11 @@ fn citable(
         return Err(Refusal::AwayNotOfKind);
     }
     // MX6 (c): a module with an interface is cited only by what an
-    // interface publishes (GSN v3 §2:9.6.7).
-    if !node.public && has_interface(document, cites) {
+    // interface publishes that the parent's module sees (GSN v3 §2:9.6.7).
+    if Interfaced::of(document)
+        .withholds(document, cites, Some(home.as_str()))
+        .is_some()
+    {
         return Err(Refusal::AwayNotPublished);
     }
     Ok(())
@@ -1094,7 +1100,9 @@ fn modules(
             document.get(&node.id).is_some_and(|element| {
                 argument_package(element).as_ref() == Some(package.id())
                     && repeatable(view, element, node)
-                    && (node.public || !interfaced.holds(document, &node.id))
+                    && interfaced
+                        .withholds(document, &node.id, Some(home.as_str()))
+                        .is_none()
             })
         }) {
             let Some(joins) = above.joins(node) else {
@@ -1147,7 +1155,7 @@ fn linked_modules(linked: &Linked<'_>, above: &Above<'_>) -> Vec<AwayModule> {
                         argument_package(element).as_ref() == Some(package.id())
                             && repeatable(read.view, element, node)
                             && !above.standing.contains(qualify(&node.id).as_str())
-                            && (node.public || !interfaced.holds(document, &node.id))
+                            && interfaced.withholds(document, &node.id, None).is_none()
                     })
                 })
                 .map(|node| qualify(&node.id))
@@ -1262,7 +1270,11 @@ impl<'v> AwayPlanner<'v> {
             {
                 return Err(Refusal::AwayNotOfKind);
             }
-            if !node.public && self.interfaced.holds(document, cites) {
+            if self
+                .interfaced
+                .withholds(document, cites, Some(plan.package.as_str()))
+                .is_some()
+            {
                 return Err(Refusal::AwayNotPublished);
             }
         }

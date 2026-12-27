@@ -2041,8 +2041,8 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 /// case's view of `document`: with an interface of its own (MX6 c, M7), the
 /// goals that one publishes, those it promotes from a module inside among
 /// them (W107), and not a goal only a module inside publishes; with none
-/// but held in a module that has one, the goals of it an interface
-/// publishes; otherwise its top goals, those held in it at any
+/// but held in a module that has one, the goals of it that an interface of a
+/// module around it publishes (#1755); otherwise its top goals, those held in it at any
 /// depth that no `SupportedBy` line from another of its nodes reaches, but
 /// not an ACP's own goal ([`AcpsOwn`], #1827). A
 /// counter goal is neither, and nor is a goal of a contract module held in
@@ -2396,11 +2396,11 @@ fn away(
     });
     if let Some((_, read)) = &file {
         let differs = crate::wellformed::differing(document, element, read.document, cited, node);
-        // Cited through an interface, it is published by it (R20), and so
-        // public in the linked file's own view.
+        // Cited through an interface, it is published by it (R20).
         let (interfaced, names) = read.modules();
-        let unpublished = (!repeated.public)
-            .then(|| interfaced.module(read.document, cited_id))
+        let unpublished = interface
+            .is_none()
+            .then(|| interfaced.withholds(read.document, cited_id, None))
             .flatten()
             .and_then(|module| read.document.get(module.as_str()))
             .map(|module| names.identifier(module));
