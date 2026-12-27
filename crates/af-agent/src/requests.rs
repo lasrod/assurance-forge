@@ -597,6 +597,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("connectChild", "asContext"),
     // The node's own module when none is named (W107, #1361).
     ("setPublic", "module"),
+    // The first participant that publishes it when none is named (W72, #1771).
+    ("addAway", "module"),
     // A term's text is all it needs: a full name is an abbreviation's, and
     // a definition may be given later (#1586).
     ("addTerm", "name"),

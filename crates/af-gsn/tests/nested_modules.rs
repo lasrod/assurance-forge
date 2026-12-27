@@ -11,10 +11,10 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::{
     AcpKind, AddError, Challenged, Line, Refusal, Target, TextSet, add, add_acp, add_away,
-    add_contract_module, add_in, add_module, add_module_inside, add_module_reference, away_choices,
-    away_choices_linked, challenge, choices, connect_children, contract_participants,
-    module_removal, move_challenge, public_plan, remove, remove_module, rename_module,
-    set_public_in,
+    add_away_linked, add_contract_module, add_in, add_module, add_module_inside,
+    add_module_reference, away_choices, away_choices_linked, challenge, choices, connect_children,
+    contract_participants, module_removal, move_challenge, public_plan, remove, remove_module,
+    rename_module, set_public_in,
 };
 use af_gsn::view::{
     self, has_argument_view, holds_argument, holds_modules, module_identifier, of_package, view,
@@ -839,4 +839,66 @@ fn af_gsn_016_a_linked_files_outer_module_says_what_is_cited_of_it() {
         .find(|module| module.package == format!("{NESTED}#pkg_vehicle"))
         .expect("listed");
     assert!(vehicle.elements.is_empty());
+}
+
+#[test]
+fn w72_a_contract_cites_the_participant_chosen_when_two_publish_the_same_goal() {
+    // BG1 is published by Braking's interface and, promoted, by the
+    // system's (W107). A contract of the two cites the one chosen (#1771).
+    let mut document = sample(NESTED);
+    let contract = add_contract_module(&mut document, "Brakes", &["pkg_system", "pkg_braking"])
+        .expect("made")
+        .element;
+    let shown = view(&document, "en");
+    let offered = away_choices(&document, &shown, &contract).modules;
+    for module in ["pkg_system", "pkg_braking"] {
+        assert!(
+            offered
+                .iter()
+                .any(|each| each.package == module && each.elements.contains(&"BG1".to_owned())),
+            "{module}: {offered:?}"
+        );
+    }
+    let cited = |module: Option<&str>| {
+        let mut made = document.clone();
+        let added = add_away_linked(
+            &mut made,
+            &shown,
+            &view::Linked::default(),
+            &contract,
+            ElementKind::Goal,
+            "BG1",
+            false,
+            module,
+        )?;
+        reads_back(&made);
+        let citation = made
+            .get(&added.element)
+            .and_then(|away| away.cited_element());
+        Ok::<_, AddError>(citation.expect("cites").as_str().to_owned())
+    };
+    assert_eq!(cited(Some("pkg_system")).expect("added"), "api_system_BG1");
+    assert_eq!(cited(Some("pkg_braking")).expect("added"), "api_BG1");
+    // None named: the first that publishes it, as before.
+    assert_eq!(cited(None).expect("added"), "api_system_BG1");
+    // One that takes no part does not publish it there.
+    assert_eq!(
+        refused(cited(Some("pkg_vehicle"))),
+        Refusal::NotAParticipant
+    );
+    // Outside a contract module the element itself is cited, whatever is named.
+    let mut made = document.clone();
+    let added = add_away_linked(
+        &mut made,
+        &shown,
+        &view::Linked::default(),
+        "OG1",
+        ElementKind::Goal,
+        "BG1",
+        false,
+        Some("pkg_vehicle"),
+    )
+    .expect("promoted");
+    let away = made.get(&added.element).expect("held");
+    assert_eq!(away.cited_element().expect("cites").as_str(), "BG1");
 }

@@ -2385,12 +2385,13 @@ Remove the pattern package `element`, the copy of a pattern a use made, whole: r
 
 ### `addAway`
 
-Add an away goal, solution, context, assumption or justification of `kind` under the node `parent`, citing the element `cites` of another module (W60 to W62, W66); or, with a contract module's id as `parent`, its top away goal on its canvas (W72): a goal joined by support, or as context when `asContext`; a solution always as evidence; a context, an assumption or a justification always as context. `asContext` is read for a goal alone, and any other kind is recorded with it false.
+Add an away goal, solution, context, assumption or justification of `kind` under the node `parent`, citing the element `cites` of another module (W60 to W62, W66); or, with a contract module's id as `parent`, its top away goal on its canvas (W72): a goal joined by support, or as context when `asContext`; a solution always as evidence; a context, an assumption or a justification always as context. `asContext` is read for a goal alone, and any other kind is recorded with it false. In a contract module, `module` names the module whose interface the away element cites through, one taking part in the contract: two may publish the same element, a module's and that of a module around it. Without it, the first that does; with one that does not publish it, AF-EDIT-085. It is read there alone, and recorded only where read.
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `asContext` (boolean, required): named in the description above.
 - `cites` (string, required): named in the description above.
 - `kind` ([`ElementKind`](#elementkind-type), required)
+- `module` (string, optional): named in the description above.
 - `parent` (string, required): named in the description above.
 
 ### `addModuleReference`
@@ -2889,7 +2890,7 @@ The 416 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-082 | The public and to-be-supported-by-contract decorators are not set within a contract module, which has no interface of its own and publishes nothing (GSN v3 1:4.7.3, Table 1:4-1). A mark the file left there can be cleared. |
 | AF-EDIT-083 | A contract module relates the interfaces of the modules it names (SACM 2.3 11.5): the module named has no interface. Make one of its elements public first (setPublic), which gives it one. |
 | AF-EDIT-084 | A contract module relates two or more different modules (SACM 2.3 11.5, participantPackage\[2..\*\]). |
-| AF-EDIT-085 | An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface. Make it public in its module (setPublic), if that module takes part. |
+| AF-EDIT-085 | An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface, or not in that of the \`module\` named. Make it public in its module (setPublic), if that module takes part; or leave \`module\` out, or name another that publishes it. |
 | AF-EDIT-086 | The argument package holds modules, and SACM 2.3 lets a package that holds modules hold nothing else (11.4), so no node is added to it: add it in one of the modules it holds, or add a module inside it (addModuleInside) for the argument. |
 | AF-EDIT-087 | The argument package holds an argument, and SACM 2.3 lets a package that holds modules hold nothing else (11.4), so no module is added inside it: add the module beside it (addModule), or inside an empty module or one that holds only modules. |
 | AF-EDIT-089 | XMI metadata in the file (an xmi:Add's addition, an xmi:Difference's container or an xmi:Replace's replacement) names an element the change would delete, or something it holds, or a value a text set would drop, and would then name nothing, so it is not made: the metadata is the file's, and is not changed. |

@@ -64,11 +64,13 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pi
       onShown: EditShown,
       /** The relationship an away goal joins by support that keeps its description (#944). */
       described: string[] = [],
+      /** The module it was chosen in, whose interface a contract cites it through (#1771). */
+      module: string | null = null,
     ): Promise<{ outcome: TextOutcome; code: string | null }> => {
       let code: string | null = null;
       const outcome = await edit(
         async (on) => {
-          const result = await on.addAway(parent, kind, cites, asContext, revision);
+          const result = await on.addAway(parent, kind, cites, asContext, module, revision);
           if (result.result === 'refused') code = result.code;
           return result;
         },

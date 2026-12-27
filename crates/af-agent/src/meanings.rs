@@ -1219,7 +1219,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-085",
-        "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface. Make it public in its module (setPublic), if that module takes part.",
+        "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface, or not in that of the `module` named. Make it public in its module (setPublic), if that module takes part; or leave `module` out, or name another that publishes it.",
     ),
     // A module holding modules (MX21 a): a package holds either an
     // argument or modules, as propose's refusal names it.

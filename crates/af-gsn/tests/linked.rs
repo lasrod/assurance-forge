@@ -445,7 +445,7 @@ fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
     // MX6 c: an element its interface does not publish is refused.
     let refused = |cites: &str, kind: ElementKind| {
         let mut copy = case.clone();
-        match add_away_linked(&mut copy, &shown, &linked, "G1", kind, cites, false) {
+        match add_away_linked(&mut copy, &shown, &linked, "G1", kind, cites, false, None) {
             Err(AddError::Refused(refusal)) => {
                 assert_eq!(copy, case, "nothing changed for {cites}");
                 refusal
@@ -474,6 +474,7 @@ fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
         ElementKind::Goal,
         &format!("{STEERING}#SG2"),
         false,
+        None,
     )
     .expect("added");
     let away = case.get(added.element.as_str()).expect("the away element");

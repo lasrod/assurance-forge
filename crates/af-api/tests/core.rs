@@ -3608,7 +3608,7 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
     let mut core = core("en");
     assert!(core.away_choices("G1").is_none(), "nothing open");
     assert!(matches!(
-        core.add_away("G1", ElementKind::Goal, "BG1", false, 1),
+        core.add_away("G1", ElementKind::Goal, "BG1", false, None, 1),
         EditResult::Refused { ref code } if code == "AF-EDIT-007"
     ));
     core.open(&testdata("sacm/modular.sacm.xmi"));
@@ -3666,17 +3666,24 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
     );
     // Added at the menu's revision only.
     assert!(matches!(
-        core.add_away("G1", ElementKind::Goal, "BG1", false, revision + 1),
+        core.add_away("G1", ElementKind::Goal, "BG1", false, None, revision + 1),
         EditResult::Refused { ref code } if code == "AF-EDIT-009"
     ));
     assert!(matches!(
-        core.add_away("G1", ElementKind::Goal, "S1", false, revision),
+        core.add_away("G1", ElementKind::Goal, "S1", false, None, revision),
         EditResult::Refused { ref code } if code == "AF-EDIT-064"
     ));
     let EditResult::Applied {
         element: Some(away),
         ..
-    } = core.add_away("G1", ElementKind::Justification, "BJ1", false, revision)
+    } = core.add_away(
+        "G1",
+        ElementKind::Justification,
+        "BJ1",
+        false,
+        None,
+        revision,
+    )
     else {
         panic!("not added");
     };
@@ -4294,14 +4301,14 @@ fn k2_a_contract_module_is_made_given_away_elements_and_removed() {
     assert_eq!(goal.refusal, None);
     let revision = away.revision;
     let EditResult::Applied { element, .. } =
-        core.add_away(&k, ElementKind::Goal, "G2", false, revision)
+        core.add_away(&k, ElementKind::Goal, "G2", false, None, revision)
     else {
         panic!("added");
     };
     let top = element.expect("the away goal");
     let revision = core.away_choices(&top).expect("open").revision;
     assert!(matches!(
-        core.add_away(&top, ElementKind::Goal, "BG1", false, revision),
+        core.add_away(&top, ElementKind::Goal, "BG1", false, None, revision),
         EditResult::Applied { .. }
     ));
     assert_eq!(

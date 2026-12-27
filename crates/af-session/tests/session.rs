@@ -1227,6 +1227,7 @@ fn an_away_element_added_is_one_command_that_undo_restores_exactly() {
             kind: ElementKind::Goal,
             cites: "BG1".to_owned(),
             as_context: true,
+            module: None,
         }
     );
     assert_eq!(record.given.first(), Some(&added.element));

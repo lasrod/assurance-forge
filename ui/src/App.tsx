@@ -4196,9 +4196,9 @@ export function App({
             ask={awayAsk}
             t={t}
             onCancel={() => setAwayAsk(null)}
-            onDone={async (ask, cites, asContext) => {
+            onDone={async (ask, cites, asContext, module) => {
               // An away goal by support under a Strategy joins its inference (#944).
-              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described);
+              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described, module);
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
               setAwayAsk(null);
               return null;

@@ -3174,7 +3174,8 @@ impl Made<'_> {
         let revision = self.core.revision();
         applied(
             &format!("{identifier} cited under {parent}"),
-            self.core.add_away(parent, kind, &cited, false, revision),
+            self.core
+                .add_away(parent, kind, &cited, false, None, revision),
         )
     }
 
