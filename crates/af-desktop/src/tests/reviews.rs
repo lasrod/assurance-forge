@@ -601,7 +601,7 @@ fn the_closing_questions_save_of_the_case_alone_keeps_no_copy_of_the_review() {
 }
 
 #[test]
-fn a_save_whose_new_copy_cannot_be_written_leaves_no_older_copy() {
+fn a_save_whose_new_copy_cannot_be_written_leaves_the_one_that_holds_the_review() {
     let (directory, copy) = scratch("one-save-copy-fails");
     let (mut desktop, _) = Desktop::start(&Args::default());
     assert!(desktop.open_path(&copy).is_ok());
@@ -619,8 +619,8 @@ fn a_save_whose_new_copy_cannot_be_written_leaves_no_older_copy() {
     assert!(std::fs::create_dir_all(&blocked).is_ok());
     // Saved with the review refused (asked for at a revision since
     // moved on): the review stays unsaved, and no copy holds it with the
-    // case as saved. The copy from before the save, of an older case,
-    // goes (I3).
+    // case as saved. The copy from before the save holds it alone, and
+    // stays (I3, #1795).
     let revision = desktop.core.revision();
     let stale = desktop.core.review_revision().map(|now| now + 1);
     let then = desktop.save_with_review(&copy, revision, false, stale);
@@ -629,7 +629,64 @@ fn a_save_whose_new_copy_cannot_be_written_leaves_no_older_copy() {
         "{then:?}"
     );
     assert!(desktop.is_review_modified());
-    assert!(!copy_of.exists(), "no copy of an older case");
+    assert!(copy_of.is_file(), "the review is in no other place");
+    // Restored after a crash, it is said to be of another case than the
+    // file holds (R5), and Save asks where (R6).
+    let (mut after, _) = Desktop::start(&Args::default());
+    assert!(after.open_path(&copy).is_ok());
+    assert!(matches!(
+        after.recovery_found(),
+        Some(FoundRecovery::Found { base_matches: false, findings, .. }) if findings > 0
+    ));
+    drop(after);
+    // Written over by the next that can be, and gone once nothing is unsaved.
+    assert!(std::fs::remove_dir(&blocked).is_ok());
+    assert!(matches!(
+        desktop.keep_recovery(desktop.core.revision()),
+        KeepResult::Kept
+    ));
+    let revision = desktop.core.revision();
+    let now = desktop.core.review_revision();
+    let _ = desktop.save_with_review(&copy, revision, false, now);
+    assert!(!desktop.is_review_modified());
+    assert!(!copy_of.exists());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1795: Save As… to another file, whose review is not saved and whose copy
+/// cannot be written: the one beside the file before stays until one is.
+#[test]
+fn a_save_elsewhere_keeps_the_copy_that_holds_the_review_until_another_does() {
+    let (directory, copy) = scratch("one-save-elsewhere-copy-fails");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    let copy_of = recovery::copy_path(&copy).unwrap_or_default();
+    change(&mut desktop);
+    review_change(&mut desktop);
+    assert!(matches!(
+        desktop.keep_recovery(desktop.core.revision()),
+        KeepResult::Kept
+    ));
+    let other = directory.join("other.sacm.xmi");
+    // A file where the folder of its copy goes.
+    let blocked = recovery::working_folder(&other).unwrap_or_default();
+    assert!(std::fs::write(&blocked, b"in the way").is_ok());
+    let revision = desktop.core.revision();
+    let stale = desktop.core.review_revision().map(|now| now + 1);
+    let then = desktop.save_with_review(&other, revision, true, stale);
+    assert!(
+        matches!(then, SavedThenReview::Done(SaveResult::Saved { .. })),
+        "{then:?}"
+    );
+    assert!(desktop.is_review_modified());
+    assert!(copy_of.is_file(), "the review is in no other place");
+    assert!(std::fs::remove_file(&blocked).is_ok());
+    assert!(matches!(
+        desktop.keep_recovery(desktop.core.revision()),
+        KeepResult::Kept
+    ));
+    assert!(!copy_of.exists(), "held beside the new file now");
+    desktop.close();
     let _ = std::fs::remove_dir_all(&directory);
 }
 

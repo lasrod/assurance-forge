@@ -254,6 +254,10 @@ pub struct Desktop {
     /// what it holds: what tells one it could not delete from one another
     /// session has written there since (#1795).
     own_copy: Option<(PathBuf, u64)>,
+    /// This session's copy beside the file the case was in before a Save
+    /// As…, which alone holds the review's changes until a copy beside the
+    /// new file does: then it goes (#1795).
+    superseded: Option<(PathBuf, u64)>,
     /// The copies of this session's, or discarded in it, that could not be
     /// deleted (#1795): each keep tries again, and none is offered.
     unremoved: Vec<copies::Unremoved>,
@@ -353,6 +357,7 @@ impl Desktop {
             earlier_of: None,
             set_aside_unsaid: false,
             own_copy: None,
+            superseded: None,
             unremoved: Vec::new(),
             unremoved_unsaid: None,
             save_as_only: false,

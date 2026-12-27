@@ -52,11 +52,16 @@ are only in the recovery copy is an unsaved review.
   opened with it, or chosen for it), never another case's: after Save As…
   leaves the review in the old case's report, Save writes it beside the new
   file, or asks.
-- **I3.** A recovery copy never holds a case older than the file on disk,
-  nor a review the user chose to discard (the closing question's Save of
-  the case alone removes it; a copy that cannot be written after a save
-  takes the one from before it away); no copy of unsaved work is removed
-  before another durable place holds that work, and a copy that is another
+- **I3.** A recovery copy never holds a review the user chose to discard
+  (the closing question's Save of the case alone removes it), nor a case
+  older than the file on disk, but for one: where the copy cannot be written
+  after a save that leaves the review not saved, the one from before the save
+  stays, as it alone holds the review (#1795, in both shells; decided by the
+  maintainer on 27 December 2026; it went until then). Offered after a crash, it is said to be of another case than the file
+  holds (R5), and in the desktop Save asks where (R6). Nor is the copy beside
+  the file before removed by a Save As… until one beside the new file is
+  written or the review is saved or answered. No copy of unsaved work is
+  removed before another durable place holds that work, and a copy that is another
   file's own (a file saved over by Save As…) is never removed by this
   case's saves or close (#1062 is about the page's keep writing over it).
   The desktop deletes a copy only while it holds what this session last

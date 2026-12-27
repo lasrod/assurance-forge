@@ -379,6 +379,8 @@ impl Desktop {
             path: path.to_owned(),
             content: digest(json.as_bytes()),
         });
+        // The review is in its report now, and the case in the file saved to.
+        self.remove_superseded();
         // Not over a copy that is another file's own work (#1062): a Save
         // As… onto that file names it here.
         if self.found.is_none()
@@ -607,6 +609,9 @@ impl Desktop {
         {
             self.remove_own(path);
         }
+        if review_revision.is_none() && matches!(saved, SaveResult::Saved { .. }) {
+            self.remove_superseded();
+        }
         let done = self.review_after_save(saved, follows, shown, review_revision);
         // The review still not saved after a save of the case from the
         // page (refused, cancelled to be asked, or failed): a copy of it
@@ -614,9 +619,10 @@ impl Desktop {
         // saved (R2), the same file or another, or the first of a new
         // case. One written before the save may hold an older case, which
         // restored would undo saved edits; without one, a crash before the
-        // review is saved would lose its findings. When the new copy is not
-        // written, the one from before the save goes, as for a save that
-        // leaves nothing unsaved: it holds an older case (I3). Over another
+        // review is saved would lose its findings. While the new copy is not
+        // written, the one from before the save stays, the only place that
+        // holds the review: it is said to be of another case than the file
+        // holds if it is offered (R5, #1795). Over another
         // file's own copy none is kept (#1062): the review stays unsaved
         // and shown, and the closing question asks about it. The closing
         // question's save keeps none: the review was answered there.
@@ -633,13 +639,14 @@ impl Desktop {
             && !self.foreign_copy
         {
             match self.keep_copy(self.core.revision()) {
-                KeepResult::Kept => {}
+                KeepResult::Kept => self.remove_superseded(),
                 // Written, and a setting aside still to say: the page's
                 // next keep says it (#1088).
-                KeepResult::SetAside => self.set_aside_unsaid = true,
-                // The file's own copy still held is not this session's.
-                _ if self.found_unread => {}
-                _ => self.remove_own(path),
+                KeepResult::SetAside => {
+                    self.set_aside_unsaid = true;
+                    self.remove_superseded();
+                }
+                _ => {}
             }
         }
         done
@@ -870,7 +877,8 @@ impl Desktop {
         // the page's next keep sets it aside first (#1062). Saved to another
         // file, the old file's copy goes whatever the review holds: that
         // file is not this case's any more, and a copy is kept beside the
-        // new one (R2) while the review is not saved.
+        // new one (R2) while the review is not saved; only once that is
+        // written, when the review is in the old copy alone (#1795).
         let moved = self.file.as_ref().is_some_and(|file| file.path != path);
         let had_no_file = self.file.is_none();
         let theirs =
@@ -880,7 +888,11 @@ impl Desktop {
             && (moved || !self.is_review_modified())
             && let Some(old) = self.file.as_ref().map(|file| file.path.clone())
         {
-            self.remove_own(&old);
+            if self.is_review_modified() {
+                self.supersede_own();
+            } else {
+                self.remove_own(&old);
+            }
         }
         if theirs {
             self.foreign_copy = true;

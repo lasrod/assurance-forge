@@ -162,7 +162,7 @@ describe('the browser recovery copies', () => {
     expect(copies.has('a.sacm')).toBe(false);
   });
 
-  it('removes the copy from before a save when the copy after it cannot be written: it holds an older case (I3)', async () => {
+  it('leaves the copy from before a save while the copy after it cannot be written: it alone holds the review (I3, #1795)', async () => {
     const { copies, store } = memory();
     const state = { revision: 4, modified: true };
     const recovery = createWebRecovery(fakeCore(state).core, store);
@@ -170,10 +170,16 @@ describe('the browser recovery copies', () => {
     expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
     // Saved at 5 with the review not saved: the new copy is refused.
     state.revision = 5;
-    store.put = async () => {
-      throw new Error('quota');
-    };
+    const { put } = store;
+    store.put = async () => Promise.reject(new Error('quota'));
     await expect(recovery.saved('a.sacm')).resolves.toBeUndefined();
+    expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
+    // Written over by the next that can be, and gone once nothing is unsaved.
+    store.put = put;
+    await recovery.saved('a.sacm');
+    expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 5');
+    state.modified = false;
+    await recovery.saved('a.sacm');
     expect(copies.has('a.sacm')).toBe(false);
   });
 
@@ -186,14 +192,14 @@ describe('the browser recovery copies', () => {
     expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
   });
 
-  it('removes the old copy when the core refuses a copy on a save (R3): the save stands', async () => {
+  it('leaves the old copy when the core refuses a copy on a save: the save stands (#1795)', async () => {
     const { copies, store } = memory();
     const state: Parameters<typeof fakeCore>[0] = { revision: 4, modified: true };
     const recovery = createWebRecovery(fakeCore(state).core, store);
     await recovery.keep('a.sacm', 4);
     state.refuses = true;
     await expect(recovery.saved('a.sacm')).resolves.toBeUndefined();
-    expect(copies.has('a.sacm')).toBe(false);
+    expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
   });
 
   it('takes no file as the session’s on a save whose copy the core fails making (#1154)', async () => {

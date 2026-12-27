@@ -107,9 +107,9 @@ export interface WebRecovery extends Recovery {
   /**
    * The case or its review is saved as `name`: its copy goes (R3), unless
    * the core still keeps one, the review's changes not being saved (RR8),
-   * which is written now. A copy the core refuses is no copy: the save
-   * stands, and the old one goes. A core that fails making it leaves the
-   * old one, as a crash does (#1154). `reviewAnswered`: the case alone,
+   * which is written now. One the core refuses, or that cannot be written,
+   * leaves the old one, which alone holds the review then (#1795), as does a
+   * core that fails making it (#1154). `reviewAnswered`: the case alone,
    * saved from the closing question, where the review was saved or given
    * up: no copy keeps it.
    */
@@ -574,6 +574,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         // the copy kept before stays, as a crash leaves it, and the call
         // fails though the case was marked saved (#1154).
         const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+        // Refused, there is no new one: the one before may alone hold the review.
+        if (answer.result === 'refused') return;
         if (answer.result === 'keep') kept = answer.copy;
       }
       current = name;
@@ -582,8 +584,10 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
           await put(name, kept);
           return;
         } catch {
-          // Not written: the copy from before the save holds an older
-          // case, and goes, as for a refusal (I3).
+          // Not written: the copy from before the save is the only place that
+          // holds the review, and stays: it is said to be of another case
+          // than the file holds if it is offered (R5, #1795).
+          return;
         }
       }
       await remove();

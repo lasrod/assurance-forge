@@ -62,8 +62,32 @@ impl Desktop {
             recovery::remove_folder(&copy);
             return;
         };
-        if self.removed(&copy, content).is_err() {
-            self.unremoved_unsaid = Some(name_of(&copy));
+        self.remove_said(&copy, content);
+    }
+
+    /// Removes the copy at `copy`, which held `content`; one that could not
+    /// be is said by the next keep.
+    fn remove_said(&mut self, copy: &Path, content: u64) {
+        if self.removed(copy, content).is_err() {
+            self.unremoved_unsaid = Some(name_of(copy));
+        }
+    }
+
+    /// Leaves this session's copy where it is as the case is saved to another
+    /// file, until a copy beside that one holds what it does (#1795).
+    pub(crate) fn supersede_own(&mut self) {
+        let own = self.own_copy.take();
+        if own.is_some() {
+            self.remove_superseded();
+            self.superseded = own;
+        }
+    }
+
+    /// Removes the copy left by [`Desktop::supersede_own`]: what it held is
+    /// kept elsewhere now, saved, or given up.
+    pub(crate) fn remove_superseded(&mut self) {
+        if let Some((copy, content)) = self.superseded.take() {
+            self.remove_said(&copy, content);
         }
     }
 
@@ -192,6 +216,7 @@ impl Desktop {
             self.remove_own(&path);
         }
         self.own_copy = None;
+        self.remove_superseded();
         self.foreign_copy = false;
         self.found_said = None;
         self.found_unread = false;
@@ -385,6 +410,12 @@ impl Desktop {
             self.remove_again();
         }
         let kept = self.keep_copy(revision);
+        if matches!(
+            kept,
+            KeepResult::Kept | KeepResult::SetAside | KeepResult::Removed
+        ) {
+            self.remove_superseded();
+        }
         if !matches!(kept, KeepResult::Kept | KeepResult::Removed) {
             return kept;
         }

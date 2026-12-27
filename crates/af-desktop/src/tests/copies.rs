@@ -294,7 +294,9 @@ fn save_as_over_another_file_leaves_that_files_copy() {
     ));
     assert!(desktop.is_review_modified());
     assert_eq!(std::fs::read(&theirs).unwrap_or_default(), before);
-    assert!(!directory.join("case.sacm.xmi.af").exists());
+    // The review is in the copy beside the file before alone, until then (#1795).
+    let superseded = directory.join("case.sacm.xmi.af");
+    assert!(superseded.exists());
     // Saved again to that file, the review still refused: no copy over its own.
     let revision = desktop.core.revision();
     let stale = desktop.core.review_revision().map(|now| now + 1);
@@ -310,6 +312,7 @@ fn save_as_over_another_file_leaves_that_files_copy() {
         SavedThenReview::Done(SaveResult::Saved { .. })
     ));
     assert_eq!(std::fs::read(&theirs).unwrap_or_default(), before);
+    assert!(!superseded.exists(), "the review was answered");
     let _ = std::fs::remove_dir_all(&directory);
 }
 
