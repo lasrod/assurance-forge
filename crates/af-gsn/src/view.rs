@@ -1498,6 +1498,22 @@ fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence
 /// tag is kept as any tagged value is, and not read. `whole` is the view of
 /// the whole case.
 pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
+    let found = confidence_packages(document, whole, |node| node.module.as_deref());
+    document
+        .elements()
+        .map(|element| element.id().as_str())
+        .filter(|id| found.contains(*id))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// [`confidence_modules`], unordered, with each node in the argument package
+/// `package` says: where a move would put it, for one asked of a move.
+pub(crate) fn confidence_packages<'v>(
+    document: &Document,
+    whole: &'v View,
+    package: impl Fn(&'v Node) -> Option<&'v str>,
+) -> HashSet<&'v str> {
     let reached: HashSet<&str> = whole
         .edges
         .iter()
@@ -1512,7 +1528,7 @@ pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
         .collect();
     let named: HashSet<&str> = whole.acps.iter().map(|acp| acp.claim.as_str()).collect();
     // Each package with a top goal: whether all of them are named.
-    let mut all_named: HashMap<String, bool> = HashMap::new();
+    let mut all_named: HashMap<&str, bool> = HashMap::new();
     for node in &whole.nodes {
         if node.kind != NodeKind::Goal
             || reached.contains(node.id.as_str())
@@ -1523,24 +1539,60 @@ pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
         let Some(package) = document
             .get(node.id.as_str())
             .filter(|claim| claim.kind() == SacmKind::Claim && !claim.is_citation())
-            .and_then(package_of)
-            .filter(|package| package.kind() == SacmKind::ArgumentPackage)
+            .and_then(|_| package(node))
         else {
             continue;
         };
-        let entry = all_named
-            .entry(package.id().as_str().to_owned())
-            .or_insert(true);
+        let entry = all_named.entry(package).or_insert(true);
         *entry = *entry && named.contains(node.id.as_str());
     }
-    document
-        .elements()
-        .filter(|element| {
-            element.kind() == SacmKind::ArgumentPackage
-                && all_named.get(element.id().as_str()) == Some(&true)
+    all_named
+        .into_iter()
+        .filter_map(|(package, all)| all.then_some(package))
+        .filter(|package| {
+            document
+                .get(package)
+                .is_some_and(|package| package.kind() == SacmKind::ArgumentPackage)
         })
-        .map(|element| element.id().as_str().to_owned())
         .collect()
+}
+
+/// What of the top goals in a module is an ACP's own, and so none of the
+/// goals a module reference stands for (V16; decided by the maintainer on
+/// 27 December 2026, #1827): a goal W34 made for its ACP in the line's
+/// package, by the tag it gives it, and, for a module around it, the top
+/// goal of a confidence module ([`confidence_modules`]). A reference to the
+/// confidence module itself stands for its goal.
+pub(crate) struct AcpsOwn<'v> {
+    packages: HashSet<&'v str>,
+}
+
+impl<'v> AcpsOwn<'v> {
+    /// With each node in the argument package `package` says.
+    pub(crate) fn of(
+        document: &Document,
+        whole: &'v View,
+        package: impl Fn(&'v Node) -> Option<&'v str>,
+    ) -> Self {
+        AcpsOwn {
+            packages: confidence_packages(document, whole, package),
+        }
+    }
+
+    /// Whether the top goal `goal`, held in `package`, is not one of
+    /// `module`'s.
+    pub(crate) fn excludes(
+        &self,
+        document: &Document,
+        goal: &Node,
+        package: Option<&str>,
+        module: &str,
+    ) -> bool {
+        package.is_some_and(|package| package != module && self.packages.contains(package))
+            || document
+                .get(goal.id.as_str())
+                .is_some_and(|goal| tagged_value(goal, ACP_KEY) == Some(ACP_GOAL))
+    }
 }
 
 /// Draws one relationship that is not hidden (E1 to E11).
@@ -1991,7 +2043,8 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 /// them (W107), and not a goal only a module inside publishes; with none
 /// but held in a module that has one, the goals of it an interface
 /// publishes; otherwise its top goals, those held in it at any
-/// depth that no `SupportedBy` line from another of its nodes reaches. A
+/// depth that no `SupportedBy` line from another of its nodes reaches, but
+/// not an ACP's own goal ([`AcpsOwn`], #1827). A
 /// counter goal is neither, and nor is a goal of a contract module held in
 /// it, which is a module of its own. For a contract module (R30) that a contract
 /// reference names, its top goals alike: the away goals that no node of it

@@ -29,7 +29,7 @@ use sacm::model::{AbstractClass, Document, ElementId, ElementKind as SacmKind, R
 
 use super::{AddError, Refusal};
 use crate::view::{
-    ACP_GOAL, ACP_KEY, Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules,
+    ACP_GOAL, ACP_KEY, AcpsOwn, Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules,
     in_hidden_holder, is_contract_module, referenced_goals, tagged_value,
 };
 use crate::wellformed::{refers_back, within};
@@ -570,14 +570,22 @@ impl Fit {
 /// [`referenced_goals`] reads them, were the nodes `moving` held in
 /// `module`: the goals held in it at any depth, not counter goals nor a
 /// contract module's, that no `SupportedBy` line from another node held in
-/// it reaches.
+/// it reaches, but for an ACP's own.
 fn top_goals_after<'v>(
     document: &Document,
     view: &'v View,
     named: &str,
     moving: &HashSet<&str>,
-    module: &str,
+    module: &'v str,
 ) -> HashSet<&'v str> {
+    let package = |node: &'v Node| {
+        if moving.contains(node.id.as_str()) {
+            Some(module)
+        } else {
+            node.module.as_deref()
+        }
+    };
+    let acps = AcpsOwn::of(document, view, package);
     let goes_in = module == named || within(document, module, named);
     let held = |id: &str| {
         if moving.contains(id) {
@@ -609,6 +617,7 @@ fn top_goals_after<'v>(
                     .is_none_or(|contract| contract == named)
                 && held(&node.id)
                 && !supported.contains(node.id.as_str())
+                && !acps.excludes(document, node, package(node), named)
         })
         .map(|node| node.id.as_str())
         .collect()

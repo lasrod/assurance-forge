@@ -691,6 +691,41 @@ fn a_move_that_changes_what_a_module_reference_stands_for_is_refused() {
 }
 
 #[test]
+fn a_move_reads_an_acps_own_goal_as_the_reference_does() {
+    // `c`, made for an ACP of `h1`'s line in `q`, is none of the goals `rq`
+    // stands for (V16, #1827), before the move and after: `h3`, no top goal,
+    // goes out of `q` as it did.
+    let q = [
+        element("Claim", "h1", ""),
+        element("Claim", "h2", ""),
+        element("Claim", "h3", ""),
+        element("AssertedInference", "i3", r#" source="h3" target="h1""#),
+        element(
+            "AssertedInference",
+            "ih",
+            r#" source="h2" target="h1" metaClaim="c""#,
+        ),
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c"><taggedValue xmi:id="tc"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="goal"/></content></taggedValue></argumentElement>"#.to_owned(),
+    ]
+    .concat();
+    let r = [
+        element("Claim", "r1", ""),
+        reference("rq", "q"),
+        element("AssertedEvidence", "er", r#" source="rq" target="r1""#),
+    ]
+    .concat();
+    let document = modules_with("", &q, &r);
+    let shown = view(&document, "en");
+    let targets = module_targets(&document, &shown, "h3").expect("movable");
+    let p = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "p")
+        .expect("listed");
+    assert_eq!(p.refusal, None, "{p:?}");
+}
+
+#[test]
 fn a_move_of_a_top_goal_of_a_referenced_module_is_refused() {
     // The source side: `rp` names `p`, whose top goal is `g1`. Moving `g1`
     // (with `g2`) takes it from `p`'s top goals.

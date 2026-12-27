@@ -2041,3 +2041,83 @@ fn w36_an_acp_of_a_goal_that_rests_on_the_line_through_another_module_is_refused
     link_acp(&mut document, &shown, line("i", "gb", "s"), "ga").expect("linked");
     assert!(circular(&document).is_empty());
 }
+
+// ===== #1827: an ACP's own goal is no top goal of its module =====
+
+/// System `sys` holds the module `a` (`ga` supported by `sa`, by `ia`), and
+/// nothing has an interface. Module `b`, beside it, refers to both.
+fn referenced(a: &str) -> Document {
+    let reference = |id: &str, names: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{names}"/>"#
+        )
+    };
+    strict_text(&format!(
+        r#"<argumentPackage xmi:id="sys"><name content="System"/>
+<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="a"><name content="A"/>
+<argumentElement xmi:type="sacm:Claim" xmi:id="ga"/><argumentElement xmi:type="sacm:Claim" xmi:id="sa"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ia" source="sa" target="ga"/>{a}</argumentElement></argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"/>{}{}</argumentPackage>"#,
+        reference("r_sys", "sys"),
+        reference("r_a", "a"),
+    ))
+}
+
+fn strict_text(packages: &str) -> Document {
+    read(
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">{packages}</sacm:AssuranceCasePackage>"#
+        )
+        .as_bytes(),
+    )
+}
+
+fn stands_for(document: &Document, module: &str) -> Vec<String> {
+    let shown = view(document, "en");
+    af_gsn::view::referenced_goals(document, &shown, module)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn v16_an_acps_own_goal_changes_no_module_reference() {
+    let original = referenced("");
+    assert_eq!(stands_for(&original, "a"), ["ga"]);
+    assert_eq!(stands_for(&original, "sys"), ["ga"]);
+    for kind in [AcpKind::Description, AcpKind::LocalGoal, AcpKind::Argument] {
+        let mut document = original.clone();
+        let shown = view(&document, "en");
+        let added = add_acp(
+            &mut document,
+            &shown,
+            line("ia", "ga", "sa"),
+            kind,
+            "Confidence ACP1",
+        )
+        .unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+        assert_eq!(stands_for(&document, "a"), ["ga"], "{kind:?}");
+        assert_eq!(stands_for(&document, "sys"), ["ga"], "{kind:?}");
+        // The confidence argument's own module is about its goal: a
+        // reference to it stands for that.
+        if kind == AcpKind::Argument {
+            let own = argument_package_of(&document, &added.element)
+                .unwrap_or_else(|| panic!("a module"));
+            assert_eq!(stands_for(&document, &own), [added.element]);
+        }
+    }
+}
+
+#[test]
+fn v16_a_goal_linked_to_an_acp_stays_a_top_goal_of_its_module() {
+    // It was the module's before the link, and nothing marks it as made for
+    // the ACP (W36).
+    let mut document = referenced(r#"<argumentElement xmi:type="sacm:Claim" xmi:id="other"/>"#);
+    assert_eq!(stands_for(&document, "a"), ["ga", "other"]);
+    let shown = view(&document, "en");
+    link_acp(&mut document, &shown, line("ia", "ga", "sa"), "other")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(stands_for(&document, "a"), ["ga", "other"]);
+    assert_eq!(stands_for(&document, "sys"), ["ga", "other"]);
+}

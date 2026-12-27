@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
-use crate::view::{EdgeKind, Node, NodeKind, View};
+use crate::view::{AcpsOwn, EdgeKind, Node, NodeKind, View};
 use crate::wellformed::contract_tops;
 
 /// The packages that hold the element `id`, the nearest first.
@@ -165,6 +165,10 @@ pub(crate) fn goals_of<'v, 'm>(
             _ => {}
         }
     }
+    let acps = rules
+        .values()
+        .any(|rule| matches!(rule, Rule::Tops))
+        .then(|| AcpsOwn::of(document, view, |node| node.module.as_deref()));
     for node in &view.nodes {
         if node.kind != NodeKind::Goal || counter.contains(node.id.as_str()) {
             continue;
@@ -181,7 +185,12 @@ pub(crate) fn goals_of<'v, 'm>(
                         || crate::view::marked_public(document, node, module)
                 }
                 Rule::Public => node.public,
-                Rule::Tops => !supported.contains(&(module, node.id.as_str())),
+                Rule::Tops => {
+                    !supported.contains(&(module, node.id.as_str()))
+                        && !acps.as_ref().is_some_and(|acps| {
+                            acps.excludes(document, node, node.module.as_deref(), module)
+                        })
+                }
             };
             if stood_for && let Some(found) = goals.get_mut(module) {
                 found.push(node.id.as_str());
