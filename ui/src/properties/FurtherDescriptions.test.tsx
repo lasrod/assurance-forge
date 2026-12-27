@@ -283,6 +283,56 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(edits.set).toHaveBeenCalledOnce();
   });
 
+  it('one emptied and typed in again before any answer is a new description, not a text of the one gone (#1769)', async () => {
+    const add = held();
+    show(details([]));
+    await press(testid('element-description-add')!);
+    const set = field('element-description-2')!;
+    const apply = () => act(async () => void set.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    set.focus();
+    await type(set, 'Scope');
+    await apply();
+    await type(set, '');
+    await apply();
+    await type(set, 'Another');
+    await add.made('D2');
+    await add.answer('applied');
+    // The first is drawn until it is emptied: the set stays beside it, its field and draft kept.
+    show(details([{ values: [{ lang: 'en', text: 'Scope' }], shown: 0 }]), { revision: 2 });
+    show(details([]), { revision: 3 });
+    expect(document.activeElement).toBe(set);
+    expect(set.value).toBe('Another');
+    await apply();
+    expect(edits.add).toHaveBeenCalledTimes(2);
+    expect(edits.add.mock.calls[1][2]).toBe('Another');
+    expect(edits.set).toHaveBeenCalledOnce();
+  });
+
+  it('one of its two languages emptied before the answer leaves the description, which the set becomes (#1769)', async () => {
+    const add = held();
+    show(details([]));
+    await press(testid('element-description-add')!);
+    const [english, second] = [field('element-description-2')!, field('element-description-2-second')!];
+    const apply = (at: HTMLElement) => act(async () => void at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    english.focus();
+    await type(english, 'Scope');
+    await apply(english);
+    second.focus();
+    await type(second, '範囲');
+    await apply(second);
+    await type(second, '');
+    await apply(second);
+    await add.made('D2');
+    await add.answer('applied');
+    show(details([{ values: [{ lang: 'en', text: 'Scope' }], shown: 0 }]), { revision: 2 });
+    expect(testid('element-description-new')).toBeNull();
+    expect(field('element-description-2')).toBe(english);
+    await type(second, '対象');
+    await apply(second);
+    expect(edits.add).toHaveBeenCalledOnce();
+    expect(edits.set.mock.lastCall?.slice(2, 6)).toEqual(['D2', 2, '対象', 'ja']);
+  });
+
   it('takes the empty set away when it is left, or on Escape, and nothing is made', async () => {
     show(details([]));
     await press(testid('element-description-add')!);

@@ -103,8 +103,9 @@ export function FurtherDescriptions({
   current.current = newKey;
   // The key of the description the set's add will make, null if refused:
   // another field of the set applied before it is answered writes that
-  // description's language, not another description.
-  const adding = useRef<{ key: Promise<string | null> } | null>(null);
+  // description's language, not another description. `texts` are the
+  // languages sent a text: with the last of them emptied it is gone.
+  const adding = useRef<{ key: Promise<string | null>; texts: Set<string> } | null>(null);
   // The key of the description the set's own add made, as the add answers.
   const [madeKey, setMadeKey] = useState<string | null>(null);
   // Each description a set's own add made here, by what names it, keyed as
@@ -194,17 +195,14 @@ export function FurtherDescriptions({
     // trigger that is gone with the set.
     setTimeout(() => setFocusAfter({ count, testId: ADD_DESCRIPTION }));
   };
-  // A field of the set emptied, its add on its way: the text goes from what
-  // that makes, and with the last of its texts the description, which the
-  // next text typed then makes anew.
-  const emptied = async (sent: { key: Promise<string | null> }, language: string): Promise<TextOutcome> => {
-    const outcome = await edits.set(details.id, details.kind, sent.key, place, '', language);
-    const set = box.current?.querySelector<HTMLElement>('[data-testid="element-description-new"]');
-    if (outcome === 'applied' && adding.current === sent && set && empty(set)) {
-      adding.current = null;
-      setMadeKey(null);
-    }
-    return outcome;
+  // A language of what the set's add makes has no text by now: with the last
+  // of its texts the description goes, and the next text typed makes another.
+  // Known as it is sent, as that text can be typed before the answer (#1769).
+  const without = (sent: { texts: Set<string> }, language: string) => {
+    sent.texts.delete(language);
+    if (sent.texts.size > 0 || adding.current !== sent) return;
+    adding.current = null;
+    setMadeKey(null);
   };
   const remove = async (index: number) => {
     if (behind) return;
@@ -261,23 +259,36 @@ export function FurtherDescriptions({
               holds={`${details.id} description ${newKey}`}
               waiting={behind}
               onCommit={(text, language) => {
-                if (text.trim() === '') return adding.current ? emptied(adding.current, language) : Promise.resolve('unchanged');
-                const set = newKey;
-                const made = (key: string) => {
-                  if (current.current === set) setMadeKey(key);
-                };
                 const sent = adding.current;
+                if (text.trim() === '') {
+                  if (!sent) return Promise.resolve('unchanged');
+                  without(sent, language);
+                  return edits.set(details.id, details.kind, sent.key, place, '', language);
+                }
+                const set = newKey;
+                // Not once the set has left what it makes, emptied: that goes.
+                const madeBy = (by: typeof adding.current) => (key: string) => {
+                  if (current.current === set && adding.current === by) setMadeKey(key);
+                };
                 // The description the add makes, named by the key it answers
                 // with: set there once it is made, sent now, so a save waits
                 // for it.
-                if (sent) return edits.set(details.id, details.kind, sent.key, place, text, language, made);
+                if (sent) {
+                  const first = !sent.texts.has(language);
+                  sent.texts.add(language);
+                  const change = edits.set(details.id, details.kind, sent.key, place, text, language, madeBy(sent));
+                  void change.then((outcome) => {
+                    if (first && outcome !== 'applied' && outcome !== 'unchanged') without(sent, language);
+                  });
+                  return change;
+                }
                 let answer: (key: string | null) => void = () => {};
                 const key = new Promise<string | null>((resolve) => (answer = resolve));
-                const mine = { key };
+                const mine = { key, texts: new Set([language]) };
                 adding.current = mine;
                 const add = edits.add(details.id, details.kind, text, language, place, (of) => {
                   answer(of);
-                  made(of);
+                  madeBy(mine)(of);
                 });
                 // Refused, the set stays the user's, its add not on its way.
                 void add.then((outcome) => {

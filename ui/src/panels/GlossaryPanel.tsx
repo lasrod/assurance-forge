@@ -386,6 +386,9 @@ export function GlossaryPanel({
   const { place, ask } = termPlace(glossary, selected);
   // Asked only where none is selected: a category added is shown in its glossary at once.
   const places = place === null ? ask : null;
+  // The category an answer here showed last, and what was shown when it was
+  // asked for: another asked for then is shown after it (#1769).
+  const shownAdded = useRef<{ id: string; asked: string | null } | null>(null);
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
@@ -396,8 +399,10 @@ export function GlossaryPanel({
     const worded = primary(tag) === 'ja' ? 'ja' : 'en';
     const language = worded === primary(tag) ? tag : langs.english;
     const asked = selectedNow.current;
+    const stays = () => selectedNow.current === asked || (shownAdded.current?.asked === asked && selectedNow.current === shownAdded.current.id);
     void actions.addCategory(packageId, freshName(translate(worded, 'glossaryNewCategory'), taken), language).then((answer) => {
-      if (!answer.element || selectedNow.current !== asked) return;
+      if (!answer.element || !stays()) return;
+      shownAdded.current = { id: answer.element, asked };
       if (language !== tag) languageView?.choose('english');
       onSelect(answer.element);
       setPane('detail');

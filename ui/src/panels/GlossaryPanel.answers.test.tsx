@@ -58,6 +58,19 @@ describe('an answer that comes after another term was chosen (#1769)', () => {
     expect(selected).toBe('ALARP');
   });
 
+  it('two categories asked for at once: the last is shown (#1769)', async () => {
+    act(() => root.render(<Panel />));
+    await press('glossary-add-category');
+    const first = answer;
+    await press('glossary-add-category');
+    const second = answer;
+    answer = first;
+    await applied('c1');
+    answer = second;
+    await applied('c2');
+    expect(selected).toBe('c2');
+  });
+
   it('a category added: it is shown, unless another was chosen', async () => {
     act(() => root.render(<Panel />));
     await press('glossary-add-category');
