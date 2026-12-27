@@ -36,7 +36,7 @@ import { DROPPED, withLanes, type Laned } from '../core/lanes';
 import { reportSent } from '../testHook';
 import { fileShown } from '../properties/keptDraft';
 import type { OfferedRecovery } from '../shell/RecoveryDialog';
-import { keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN } from '../shell/recoveryOffers';
+import { keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN, REPORT_NOT_READ } from '../shell/recoveryOffers';
 import { newerDiagram } from '../review/freshness';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { besideEdit } from '../shell/statusUndo';
@@ -379,7 +379,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               // A copy that cannot be found is no copy: the file opens all the same.
               // Nor is one looked for once a later open or a close has started.
               request === latest.current ? on.recovery.found(name).catch(() => null) : null,
-              on.handedOver ? on.handedOver.waiting(name).catch(() => null) : null,
+              on.handedOver ? on.handedOver.waiting(name).catch(() => 'notRead' as const) : null,
             ])
           : [null, null, [], null, null, null];
         if (request !== latest.current) return;
@@ -397,16 +397,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setReviewStale(false);
         if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
-        if (found?.result === 'found') {
-          setRecovery(offeredOf(found, false));
-        } else if (found?.result === 'unreadable') {
-          setState({ kind: 'recoverySetAside', codes: [found.code] });
-        }
-        setReportWaiting(waiting !== null);
+        // What could not be read, each said: a copy, a review kept (#1821).
+        const unread = [...(found?.result === 'unreadable' ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
+        if (found?.result === 'found') setRecovery(offeredOf(found, false));
+        if (unread.length > 0) setState({ kind: 'recoverySetAside', codes: unread });
+        setReportWaiting(waiting !== null && waiting !== 'notRead');
         refreshRecent(on);
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
-        if (isOpen && found?.result !== 'found') offerNext(on, request, found?.result === 'unreadable' ? [found.code] : []);
+        if (isOpen && found?.result !== 'found') offerNext(on, request, unread);
       } catch (error) {
         // The Japanese faces a case needs, not fetched, are said as such (#1124).
         unreadable(request, error);

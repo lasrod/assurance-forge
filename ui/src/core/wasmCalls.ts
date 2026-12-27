@@ -616,9 +616,16 @@ export function createWasmCalls(
     },
     handedOverWaiting: async (name) => (await recovery.waiting(name, await openedDigest))?.savedAt ?? null,
     handedOverOpen: async (at) => {
-      const kept = await recovery.report();
+      const refused = (code: string) => answered<ReviewOpened>(JSON.stringify({ result: 'refused', code, arguments: [] }));
+      let kept: Awaited<ReturnType<typeof recovery.report>>;
+      try {
+        kept = await recovery.report();
+      } catch {
+        // The browser did not answer, asked twice: it is kept still (#1821).
+        return refused('AF-REPORT-019');
+      }
       // Gone since it was offered (Discard or Save Review in another tab).
-      if (kept === null) return answered<ReviewOpened>(JSON.stringify({ result: 'refused', code: 'AF-REPORT-013', arguments: [] }));
+      if (kept === null) return refused('AF-REPORT-013');
       // No file may hold it: the review comes back with changes not saved,
       // so its usual protections hold (the status bar, the closing question,
       // the recovery copy), and the next Save hands it over again. The
@@ -627,7 +634,7 @@ export function createWasmCalls(
       if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.broughtBack();
       return answered<ReviewOpened>(json);
     },
-    handedOverDiscard: () => recovery.confirmed(),
+    handedOverDiscard: () => recovery.discarded(),
     handedOverKeeps: async () => recovery.keepsReports(),
     setLanguage: async (language) => core.setLanguage(language),
     readIn: async (language) => core.readIn(language),

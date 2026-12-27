@@ -10,7 +10,7 @@ const reviewSaves: number[] = [];
 // The browser's store stood in: the reports kept, and whether writing fails
 // (a private window, a full disk).
 // `writes`: each copy written, removed or set aside, by its name.
-const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false, onPut: () => undefined as void, writes: [] as string[] }));
+const store = vi.hoisted(() => ({ reports: new Map<string, { report: string }>(), fails: false, onPut: () => undefined as void, writes: [] as string[] }));
 // The review's revision in the stood-in core: an agent's finding moves it.
 const review = vi.hoisted(() => ({ revision: 1, fails: false }));
 /** The case's file as it is written. */
@@ -31,22 +31,23 @@ vi.mock('./webRecovery', async (original) => {
       delete: async (name: string) => void store.writes.push(`delete ${name}`),
       setAside: async (name: string) => void store.writes.push(`setAside ${name}`),
       probe: async () => undefined,
-      getReport: async (name: string, caseDigest: string | null) => store.reports.get(`${name}|${caseDigest ?? ''}`),
-      putReport: async (name: string, report: { caseDigest: string | null }) => {
+      reports: async () => [...store.reports.values()],
+      reportKept: async (report: string) => {
         refuse();
-        const key = `${name}|${report.caseDigest ?? ''}`;
-        const before = store.reports.get(key);
+        return [...store.reports.values()].some((each) => each.report === report);
+      },
+      putReport: async (name: string, report: { report: string; caseDigest: string | null }) => {
+        refuse();
+        let key = `${name}|${report.caseDigest ?? ''}`;
+        while (store.reports.has(key)) key += '+';
         store.reports.set(key, report);
         store.onPut();
-        return before;
       },
-      reportFor: async () => undefined,
-      deleteReport: async (name: string, caseDigest: string | null, only: string, earlier?: unknown) => {
-        const key = `${name}|${caseDigest ?? ''}`;
-        if ((store.reports.get(key) as { report: string } | undefined)?.report !== only) return;
-        if (earlier) store.reports.set(key, earlier);
-        else store.reports.delete(key);
+      deleteReport: async (report: string) => {
+        for (const [key, each] of store.reports) if (each.report === report) store.reports.delete(key);
       },
+      moveReport: async () => false,
+      alsoFor: async () => undefined,
     },
   };
 });
@@ -82,8 +83,8 @@ class StandIn {
   reviewRevision(): number {
     return review.revision;
   }
-  writeReview(): string {
-    return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: '{}' });
+  writeReview(_name: string, at: number): string {
+    return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: JSON.stringify({ savedAt: at }) });
   }
   markReviewSaved(revision: number): boolean {
     if (review.fails) throw new Error('unwritable');
@@ -319,6 +320,19 @@ describe('the core in its worker', () => {
     store.onPut = () => undefined;
     expect(reviewSaves).toEqual([]);
     expect([...store.reports.values()]).toMatchObject([{ savedAt: 700 }]);
+  });
+
+  it('says the review kept could not be read, not that it is gone, where the browser does not answer (#1821)', async () => {
+    store.reports.clear();
+    store.reports.set('case.sacm|', { report: '{}' });
+    expect(await send(260, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    expect(await send(261, 'recoveryFound', ['case.sacm'])).toMatchObject({ ok: true });
+    await send(262, 'handedOverWaiting', ['case.sacm']);
+    store.fails = true;
+    expect(await send(263, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-019"') });
+    store.fails = false;
+    store.reports.clear();
+    expect(await send(264, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
   });
 
   it('says the review kept is no longer kept when Open it finds none, not that a file could not be read', async () => {

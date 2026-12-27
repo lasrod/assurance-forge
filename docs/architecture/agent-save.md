@@ -153,13 +153,17 @@ are only in the recovery copy is an unsaved review.
   memory until the newest is offered. A storage that has never answered (a
   private window, blocked site data) is not spoken of at each open: only
   changes that cannot be kept are said, as R8 has it. The report handed over
-  with a Save (SG5) is removed as a copy is: only while it is, to the letter,
-  the one this tab handed over or found, compared in the step that removes it
-  (#1803). One handed over takes the place of the one kept for the same file,
-  which is put back where the review is then not marked saved. One that
-  follows its case to a later save is moved in one step, and not over another
-  saved later. Left: two tabs whose saves overlap and are both refused can put
-  the first one's refused report back.
+  with a Save (SG5) is known by its text, and only an answer to it, or the tab
+  that made it, removes it (#1803). Each has a place of its own in the store,
+  so none takes another tab's; the tab's one before goes once the review is
+  marked saved, and stays where it is not (#1821). The newest kept for the
+  file opened is offered, and the next at the next opening. One offered and
+  not answered is not the tab's: as the case is saved to later files it is
+  kept for each of them too, and stays for the file before. The reports
+  kept for one case are at most one for each tab that saved it and was then
+  closed without its review being saved or answered, with one more where a
+  refused one could not be deleted; a store that is full keeps no further one,
+  which Save says (AF-REPORT-014).
 
 **The questions the user answered** on 11 December 2026, each with the
 option proposed: (1) the save state's names, kept as built in #1056 (SG4);
