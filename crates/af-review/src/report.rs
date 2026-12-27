@@ -640,9 +640,11 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
                     .state
                     .as_ref()
                     .is_some_and(|state| state.trim().is_empty())
-                || (stopped.reason.is_none() && stopped.state.is_none())
-                || (assessment.sccg_version == case.catalogue.sccg_version
-                    && stopped.state.is_some())
+                || if gives_state(&assessment.sccg_version) {
+                    stopped.state.is_none()
+                } else {
+                    stopped.state.is_some() || stopped.reason.is_none()
+                }
                 || stopped
                     .reason
                     .as_ref()
@@ -1473,4 +1475,12 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
             .map(|step| StrictMap(step_out(step)))
             .collect(),
     }
+}
+
+/// Whether an assessment made against SCCG `version` gives the state of the
+/// package that stopped it, as contract 4 (SCCG before 0.14.0) had it, and
+/// not the reviewer's reason.
+fn gives_state(version: &str) -> bool {
+    let mut parts = version.split('.').map(str::parse::<u32>);
+    matches!((parts.next(), parts.next()), (Some(Ok(0)), Some(Ok(minor))) if minor < 14)
 }

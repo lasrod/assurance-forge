@@ -1821,6 +1821,49 @@ fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways()
     assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
 }
 
+/// An away goal of a contract module whose cited goal is not here is
+/// reported as such, and what supports it in the contract is still on the
+/// path (V27, #1788).
+#[test]
+fn an_unavailable_citation_does_not_hide_the_support_an_away_goal_has_here() {
+    let mut held = Held::new(parse(CONTRACT), "en");
+    for node in &mut held.view.nodes {
+        if node.id == "away_required"
+            && let Some(away) = &mut node.away
+        {
+            away.cites = "not_here".to_owned();
+        }
+    }
+    let g2 = held.built("G2");
+    let path = field(&g2, "EVIDENCE_PATH", "path_elements");
+    assert_eq!(
+        ids(path),
+        ["ref_contract", "away_required", "away_provided", "BG1"]
+    );
+    assert_eq!(item(path, "away_required")["citation_unavailable"], true);
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+}
+
+/// Evidence directly under an away goal supports that claim, whose other
+/// evidence is not known here (V27a, #1788).
+#[test]
+fn an_away_goal_is_a_claim_the_evidence_under_it_supports() {
+    let with = CONTRACT.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_required""#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CSn1"><name content="CSn1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract_test" source="CSn1" target="away_required"><name content="ev_contract_test" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_required""#,
+    );
+    assert_ne!(with, CONTRACT, "setup");
+    let held = Held::new(parse(&with), "en");
+    let packet = held.built("CSn1");
+    let claims = field(&packet, "SUPPORTED_CLAIMS", "supported_claims");
+    assert_eq!(ids(claims), ["away_required"]);
+    let away = item(claims, "away_required");
+    assert_eq!(away["away"]["cites"], "G2");
+    assert!(away.get("other_evidence_ids").is_none(), "{away}");
+}
+
 #[test]
 fn an_away_solution_without_its_target_reports_the_unresolved_citation() {
     let mut held = Held::new(parse(MODULAR), "en");
@@ -2552,6 +2595,60 @@ fn direct_context_follows_argument_order_before_any_cut() {
         ids(field(&packet, "DIRECT_CONTEXT", "context_elements")),
         ["C2", "C1"]
     );
+}
+
+/// Of two lines to one assumption, a defeated one says nothing of the other,
+/// whichever comes first (#1788).
+#[test]
+fn a_context_with_a_line_that_stands_is_not_shown_as_defeated() {
+    for (first, second) in [(true, false), (false, true), (true, true)] {
+        let line = |id: &str, defeated: bool| {
+            format!(
+                r#"    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="{id}" source="A1" target="G1"{}><name content="{id}"/></argumentElement>"#,
+                if defeated {
+                    r#" assertionDeclaration="defeated""#
+                } else {
+                    ""
+                }
+            )
+        };
+        let held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed"><name content="A1"/></argumentElement>
+{}
+{}"#,
+            line("X1", first),
+            line("X2", second)
+        ));
+        let packet = held.built("G1");
+        let assumptions = field(&packet, "DIRECT_CONTEXT", "assumptions");
+        assert_eq!(ids(assumptions), ["A1"]);
+        assert_eq!(
+            item(assumptions, "A1").get("line_defeated").is_some(),
+            first && second,
+            "{first} {second}"
+        );
+    }
+}
+
+/// A node citing several artifacts, one of them here, cites what is here.
+#[test]
+fn evidence_with_one_of_its_artifacts_here_is_not_unavailable() {
+    for (cited, missing) in [("gone Sn2", false), ("gone lost", true)] {
+        let held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="{cited}"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>"#
+        ));
+        let packet = held.built("G1");
+        let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+        assert_eq!(
+            item(evidence, "Sn1").get("citation_unavailable").is_some(),
+            missing,
+            "{cited}"
+        );
+    }
 }
 
 /// An inherited item's `distance` and `through`, by its id.

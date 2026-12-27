@@ -18,6 +18,8 @@ import {
   failedPasses,
   folderName,
   mergedPasses,
+  MANY_PACKETS,
+  onlyDigest,
   isFullModelId,
   parseAgentDefinition,
   parseArguments,
@@ -877,4 +879,11 @@ test('stage 2 runs a picked defect on every planned node that can credit it, nev
   assert.deepEqual(stageTwoNodes({ picks: ['c#D1'], key, plan, above }), ['I-G2', 'I-Sn1'], 'G2 above it, G1 clean');
   assert.deepEqual(stageTwoNodes({ picks: ['c#D2', 'c@I-K1', 'c#D1'], key, plan, above }), ['I-G3', 'I-Sn2', 'I-K1', 'I-G2', 'I-Sn1']);
   assert.throws(() => stageTwoNodes({ picks: ['c#D7'], key, plan, above }), /no defect of/);
+});
+
+test('a pass is of one packet: its digest, none recorded, or several', () => {
+  const of = (digest, node = 'G1') => ({ node, digest });
+  assert.equal(onlyDigest([of('a'), of('b', 'G2'), of('a')], 'G1'), 'a');
+  assert.equal(onlyDigest(undefined, 'G1'), null);
+  assert.equal(onlyDigest([of('a'), of('b')], 'G1'), MANY_PACKETS);
 });

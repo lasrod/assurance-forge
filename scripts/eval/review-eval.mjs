@@ -71,6 +71,8 @@ import {
   reuseProblems,
   reusedUnits,
   mergedPasses,
+  MANY_PACKETS,
+  onlyDigest,
   parseAgentDefinition,
   parseArguments,
   passOutcome,
@@ -589,7 +591,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   const scratchCase = join(folder, plan.caseName);
   return {
     pass: pass.id,
-    packetDigest: saved.report?.snapshots?.find((snapshot) => snapshot.node === node.sacmId)?.digest ?? null,
+    packetDigest: onlyDigest(saved.report?.snapshots, node.sacmId),
     outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered, cannotJudge: !recorded && cannotJudge.length > 0 }),
     // The guidelines that could not be judged: as the review records them
     // (L6c; the package of each is in `coverage`), or as the answer of a
@@ -680,6 +682,7 @@ async function runUnit(unit, context) {
   // Each session opens its own copy. Never pool passes from different
   // packet sets in a single review, including after a resumed run.
   const pushPass = (entry) => {
+    if (entry.packetDigest === MANY_PACKETS) throw new Refusal(`${unit.key}: packet data changed within a pass, start a new review`);
     if (entry.packetDigest && passes.some((pass) => pass.packetDigest && pass.packetDigest !== entry.packetDigest)) {
       throw new Refusal(`${unit.key}: packet data changed between passes, start a new review`);
     }

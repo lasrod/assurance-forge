@@ -50,8 +50,11 @@ questions, the extra user intent outside the profile and `CHANGE_HISTORY` are
 excluded from the digest. The history changes while a node is reviewed, by the
 agent's own proposal, its word that a finding no longer applies, another
 session's finding or the user's typing in an open proposal, and none of these
-refuses a filing. The snapshot records the state of the history the session
-was sent. Older reports without snapshots stay
+refuses a filing. The packet reference carries the state of the history sent
+with it, and the snapshot records that. The passes alone (`passes_only`) hold
+no data, so they come without a reference and nothing is filed from them. A
+changed packet does not make the marks of the node's other passes stale: that
+is PK7's rule, of the node alone. Older reports without snapshots stay
 that way.
 
 | Code | When |

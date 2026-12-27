@@ -736,6 +736,17 @@ export async function allTreeRows(tree, maxDepth) {
 
 const samePassId = (a, b) => a === b;
 
+// What `onlyDigest` gives for a pass whose review used several packets.
+export const MANY_PACKETS = 'several';
+
+// The digest of the one packet a pass's saved review used of `node`, null
+// for a build that records none, or MANY_PACKETS where its data changed
+// while the pass was reviewed.
+export function onlyDigest(snapshots, node) {
+  const digests = new Set((snapshots ?? []).filter((snapshot) => snapshot.node === node).map((snapshot) => snapshot.digest));
+  return digests.size > 1 ? MANY_PACKETS : ([...digests][0] ?? null);
+}
+
 // Whether a unit is done: every pass it plans has a result that a run going
 // on keeps. A record written part way through (after each pass) is not.
 export function unitDone(plannedPasses, record) {

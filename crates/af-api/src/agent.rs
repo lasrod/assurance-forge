@@ -126,9 +126,6 @@ impl Current {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions {
     filed: HashMap<String, Filings>,
-    /// The state of the history in the packet each session last read of a
-    /// node (#1788), by the session and the node: what a review records.
-    history: HashMap<(String, String), af_review::availability::Supplied>,
     /// What agents were told of the review (AU7).
     told: Told,
     /// The review request the user cancelled, with its nodes, until they
@@ -276,6 +273,10 @@ struct PacketRef {
     node: String,
     sccg_version: String,
     state: String,
+    /// The state of the history in the packet sent with it, which a review
+    /// filed from it records (#1788): the digest leaves the history out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history: Option<af_review::availability::Supplied>,
 }
 
 /// The node a packet reference names, to stop a filing on a request the
@@ -1380,16 +1381,7 @@ impl Core {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
-                let answer = self.agent_packet(of, &asked, &current)?;
-                // The passes alone hold no data: nothing was supplied.
-                if let (Answer::Packet(packet), Some(open)) = (&answer, self.open.as_mut())
-                    && let Some(sent) = history_sent(&packet.packet)
-                {
-                    open.sessions
-                        .history
-                        .insert((context.session.to_owned(), asked.node), sent);
-                }
-                Ok(answer)
+                self.agent_packet(of, &asked, &current)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
@@ -3282,6 +3274,7 @@ impl Core {
                     node: node.to_owned(),
                     sccg_version: packet.sccg_version.clone(),
                     state: of.state.clone(),
+                    history: history_sent(&whole),
                 };
                 abridge_guidelines(&mut whole);
                 if asked.passes_only == Some(true)
@@ -3301,8 +3294,15 @@ impl Core {
                     .flatten()
                     .filter_map(|pass| pass["id"].as_str().map(str::to_owned))
                     .collect();
+                // The passes alone hold no data to review on: nothing is
+                // filed from them, so no reference is given.
+                let packet_ref = if asked.passes_only == Some(true) {
+                    String::new()
+                } else {
+                    serde_json::to_string(&reference).unwrap_or_default()
+                };
                 let answer = Answer::Packet(Packet {
-                    packet_ref: serde_json::to_string(&reference).unwrap_or_default(),
+                    packet_ref,
                     packet: whole,
                     guideline_fields: packet_guideline_fields(),
                     of,
@@ -3362,9 +3362,8 @@ impl Core {
         };
         let mut packet = af_review::packet(case, sources, &reference.node, None)
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
-        let sent = (session.to_owned(), reference.node.clone());
-        if let Some(sent) = open.sessions.history.get(&sent) {
-            packet.history_as_sent(sent.clone());
+        if let Some(sent) = reference.history {
+            packet.history_as_sent(sent);
         }
         if reference.sccg_version != packet.sccg_version {
             return Err(refused(

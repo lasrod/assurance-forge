@@ -5,7 +5,14 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use crate::{Availability, Packet, Review, packet::HISTORY};
+use crate::{
+    Availability, Packet, Review,
+    packet::{HISTORY, OTHER_EVIDENCE},
+};
+
+/// The package whose claims each say their other evidence, a list cut on
+/// its own and so counted beside the package's fields.
+const SUPPORTED_CLAIMS: &str = "SUPPORTED_CLAIMS";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -92,6 +99,8 @@ pub fn packet_digest(data: &serde_json::Value) -> String {
 impl Snapshot {
     pub(crate) fn valid(&self, catalogue: &af_sccg::Catalogue) -> bool {
         if self.node.trim().is_empty()
+            || self.profile.trim().is_empty()
+            || self.package_availability.is_empty()
             || self.digest.len() != 64
             || !self.digest.bytes().all(|b| b.is_ascii_hexdigit())
             || self.package_availability.values().any(|p| {
@@ -117,6 +126,16 @@ impl Snapshot {
             .keys()
             .all(|id| names.clone().any(|n| n == id))
         {
+            return false;
+        }
+        // What was left out is counted by the field it was left out of.
+        if !self.package_availability.iter().all(|(id, supplied)| {
+            catalogue.data_package(id).is_some_and(|package| {
+                supplied.omitted.keys().all(|name| {
+                    package.has_field(name) || (id == SUPPORTED_CLAIMS && name == OTHER_EVIDENCE)
+                })
+            })
+        }) {
             return false;
         }
         let Some(selected) = names.clone().find(|id| {

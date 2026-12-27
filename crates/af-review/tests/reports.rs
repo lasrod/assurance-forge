@@ -1811,7 +1811,8 @@ fn d3_a_malformed_assessment_is_refused() {
     // Of another catalogue, read, and stale.
     let mut older = held.clone();
     older["assessments"][1]["sccgVersion"] = "0.11.0".into();
-    older["assessments"][1]["cannotJudge"]["package"] = "SOMETHING_OLD".into();
+    older["assessments"][1]["cannotJudge"] =
+        serde_json::json!({ "package": "SOMETHING_OLD", "state": "empty" });
     assert_eq!(read(&older), Ok(()));
 }
 
@@ -1999,6 +2000,7 @@ fn contract_five_records_all_packages_and_validates_the_selected_element() {
         "withheld",
         "not_implemented",
         "bad_count",
+        "bad_field",
     ] {
         let mut value = saved.clone();
         let packages = &mut value["snapshots"][0]["packageAvailability"];
@@ -2009,13 +2011,41 @@ fn contract_five_records_all_packages_and_validates_the_selected_element() {
                     .expect("packages")
                     .remove("PROJECT_GLOSSARY");
             }
-            "bad_count" => packages["PARENT"]["omitted"] = serde_json::json!({"parent_elements":0}),
+            "bad_count" => {
+                packages["PARENT"] =
+                    serde_json::json!({"state":"partial","omitted":{"parent_elements":0}});
+            }
+            "bad_field" => {
+                packages["PARENT"] =
+                    serde_json::json!({"state":"partial","omitted":{"no_such_field":1}});
+            }
             _ => packages["SELECTED_CLAIM"]["state"] = change.into(),
         }
         assert_eq!(
             refusal(&serde_json::to_vec(&value).expect("json")).0,
             MALFORMED,
             "{change}"
+        );
+    }
+    // The count itself is what was wrong.
+    let mut counted = saved.clone();
+    counted["snapshots"][0]["packageAvailability"]["PARENT"] =
+        serde_json::json!({"state":"partial","omitted":{"parent_elements":1}});
+    read_back(&serde_json::to_vec(&counted).expect("json"), &document);
+    // Of another release, whose packages are not known here, a snapshot
+    // still says of what profile and what was supplied.
+    counted["snapshots"][0]["sccgVersion"] = "0.14.0".into();
+    read_back(&serde_json::to_vec(&counted).expect("json"), &document);
+    for (field, blank) in [
+        ("profile", serde_json::json!("")),
+        ("packageAvailability", serde_json::json!({})),
+    ] {
+        let mut value = counted.clone();
+        value["snapshots"][0][field] = blank;
+        assert_eq!(
+            refusal(&serde_json::to_vec(&value).expect("json")).0,
+            MALFORMED,
+            "{field}"
         );
     }
     let selected = packet
@@ -2047,6 +2077,27 @@ fn contract_five_refuses_reviewer_state_but_preserves_a_legacy_blocker() {
     saved["assessments"][1]["cannotJudge"]["state"] = "partial".into();
     assert_eq!(
         refusal(&serde_json::to_vec(&saved).expect("json")).0,
+        MALFORMED
+    );
+    // SCCG 0.14.0 has contract 5 too: a reason, and no state.
+    saved["assessments"][1]["sccgVersion"] = "0.14.0".into();
+    assert_eq!(
+        refusal(&serde_json::to_vec(&saved).expect("json")).0,
+        MALFORMED
+    );
+    let mut reasoned = saved.clone();
+    let blocker = reasoned["assessments"][1]["cannotJudge"]
+        .as_object_mut()
+        .expect("blocker");
+    blocker.remove("state");
+    read_back(
+        &serde_json::to_vec(&reasoned).expect("json"),
+        case.document(),
+    );
+    // Contract 4 has the state, and one without it says too little.
+    reasoned["assessments"][1]["sccgVersion"] = "0.12.2".into();
+    assert_eq!(
+        refusal(&serde_json::to_vec(&reasoned).expect("json")).0,
         MALFORMED
     );
     let old = &mut saved["assessments"][1];

@@ -291,7 +291,9 @@ pub struct Packet {
     /// The reference `file_finding`, `mark_nothing_found`, `cite_finding`
     /// and `no_longer_applies` take as `packet`: of the node, the
     /// catalogue's version and the case's `state`, opaque. Given after the
-    /// case changed, it is refused (AF-MCP-006).
+    /// case changed, it is refused (AF-MCP-006). Absent with `passes_only`,
+    /// which holds no data to review on.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub packet_ref: String,
     /// The packet as SCCG's contract shapes it, each guideline with only
     /// the fields of `guideline_fields`: with `pass`, only that pass and its

@@ -1924,6 +1924,9 @@ fn a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time() {
     let Answer::Packet(alone) = answer(&mut core, asked("G3", None, Some(true))) else {
         panic!("the passes alone");
     };
+    // They hold nothing to review on, so nothing is filed from them.
+    assert_eq!(alone.packet_ref, "");
+    assert!(serde_json::to_value(&alone).is_ok_and(|sent| sent.get("packet_ref").is_none()));
     let named: Vec<&str> = alone.packet["passes"]
         .as_array()
         .into_iter()
@@ -1932,13 +1935,16 @@ fn a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time() {
         .collect();
     assert_eq!(passes, named);
     assert_eq!(passes.len(), 4);
+    let mut references = Vec::new();
     for pass in passes {
         let Answer::Packet(one) = answer(&mut core, asked("G3", Some(pass), None)) else {
             panic!("{pass}");
         };
-        assert_eq!(one.packet_ref, alone.packet_ref, "{pass}");
         assert!(one.packet["data_packages"].is_array(), "{pass}");
+        references.push(one.packet_ref);
     }
+    assert!(!references[0].is_empty());
+    assert!(references.iter().all(|each| *each == references[0]));
     let Answer::Packet(evidence) = answer(&mut core, asked("Sn1", None, None)) else {
         panic!("a profile without passes");
     };

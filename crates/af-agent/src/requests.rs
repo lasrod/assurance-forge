@@ -326,7 +326,7 @@ pub struct PacketRequest {
     pub pass: Option<String>,
     /// When true, the packet holds only the node, its profile, its passes,
     /// `review_pass_merge` and `review_result`: no guidelines, data packages
-    /// or pre-checks. What a review needs to start one reviewer per pass
+    /// or pre-checks, and no `packet_ref`. What a review needs to start one reviewer per pass
     /// (#807).
     pub passes_only: Option<bool>,
 }

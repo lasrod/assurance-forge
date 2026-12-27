@@ -405,6 +405,11 @@ fn a_packet_is_good_after_the_agent_said_no_longer_applies_and_proposed() {
             .collect()
     };
     assert_eq!(history(&core), ["empty"]);
+    // Read again, with a history now, and not reviewed: what is filed from
+    // the packet read first records that one's still.
+    packet(&mut core, "second", "G3");
+    assess(&mut core, &reference, &ids[2]).unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(history(&core), ["empty"]);
     // A packet read now holds the history, and its review records that.
     let again = packet(&mut core, "second", "G3");
     assess(&mut core, &again, &ids[1]).unwrap_or_else(|refused| panic!("{refused:?}"));

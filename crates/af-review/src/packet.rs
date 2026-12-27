@@ -40,7 +40,7 @@ pub(crate) const HISTORY: &str = "CHANGE_HISTORY";
 /// They only say which claim covers which case.
 const SIBLINGS: &str = "SIBLING_CLAIMS";
 /// The field of a supported claim that names its other direct evidence.
-const OTHER_EVIDENCE: &str = "other_evidence_ids";
+pub(crate) const OTHER_EVIDENCE: &str = "other_evidence_ids";
 /// Filed from a packet: the finding's node is not the packet's (PK9).
 pub const NOT_THE_PACKETS_NODE: &str = "AF-REVIEW-024";
 /// Filed from a packet: a guideline is not in the pass named (PK9).
@@ -922,8 +922,15 @@ impl<'a> Builder<'a> {
             })
             .collect();
         // Keep each line with its target (including defeat), in argument
-        // order before the package's per-field limits are applied.
-        lines.sort_by_cached_key(|edge| view.nodes.iter().position(|node| node.id == edge.to));
+        // order before the package's per-field limits are applied. Of two
+        // lines to one target, one not defeated is kept: the target is
+        // context while any line that puts it there stands.
+        lines.sort_by_cached_key(|edge| {
+            (
+                view.nodes.iter().position(|node| node.id == edge.to),
+                edge.defeated,
+            )
+        });
         lines.dedup_by(|a, b| a.to == b.to);
         self.context_in(lines.into_iter(), |id| self.node(id))
     }
@@ -1231,16 +1238,20 @@ impl<'a> Builder<'a> {
             }
         }
         let roles = af_sccg::roles(view);
+        // An away goal has no role here, as it is reviewed where it belongs
+        // (V14), and is a claim the evidence supports all the same.
         let ends = |i: usize| {
-            matches!(
-                roles.get(view.nodes[i].id.as_str()),
-                Some(Role::Claim | Role::Challenge | Role::Justification)
-            )
+            let node = &view.nodes[i];
+            (node.kind == NodeKind::Goal && node.away.is_some())
+                || matches!(
+                    roles.get(node.id.as_str()),
+                    Some(Role::Claim | Role::Challenge | Role::Justification)
+                )
         };
         let mut claims = vec![];
         let mut intermediates = vec![];
         if let Some(&start) = up.index.get(self.node.id.as_str()) {
-            let walk = up.walk(start, ends, |i| {
+            let walk = up.walk(start, ends, ends, |i| {
                 ends(i)
                     || view.nodes[i].kind == NodeKind::Strategy
                     || (view.nodes[i].kind == NodeKind::Solution && view.nodes[i].away.is_some())
@@ -1400,12 +1411,13 @@ impl<'a> Builder<'a> {
         {
             return Some(id.as_str().to_owned());
         }
-        if let [id] = element.references(ReferenceEnd::ReferencedArtifactElement)
-            && self.case.document.get(id.as_str()).is_none()
-        {
-            return Some(id.as_str().to_owned());
-        }
-        None
+        // Of several artifacts, one that is here is what the node cites.
+        let artifacts = element.references(ReferenceEnd::ReferencedArtifactElement);
+        artifacts
+            .iter()
+            .all(|id| self.case.document.get(id.as_str()).is_none())
+            .then(|| artifacts.first().map(|id| id.as_str().to_owned()))
+            .flatten()
     }
 
     /// Trace support separately per origin, then merge before applying limits.
@@ -1456,7 +1468,14 @@ impl<'a> Builder<'a> {
         let mut origins = vec![Vec::new(); view.nodes.len()];
         let mut distance = vec![usize::MAX; view.nodes.len()];
         for start in starts {
-            let walk = down.walk(start, |i| solution(i) || unavailable[i].is_some(), |_| true);
+            // An unavailable citation is reported and does not end the way:
+            // in a contract module an away goal has support of its own.
+            let walk = down.walk(
+                start,
+                |i| solution(i) || unavailable[i].is_some(),
+                solution,
+                |_| true,
+            );
             for i in walk.kept {
                 if i != start || solution(i) || unavailable[i].is_some() {
                     origins[i].push(&view.nodes[start].id);
@@ -1769,10 +1788,12 @@ impl<'a> Routes<'a> {
 
     /// Breadth first for minimum distances, then back from every terminal
     /// along all incoming links. Shared branches and cycles need no recursion.
+    /// What leads to a `terminal` is kept; nothing is followed past a `last`.
     fn walk(
         &self,
         start: usize,
         terminal: impl Fn(usize) -> bool,
+        last: impl Fn(usize) -> bool,
         eligible: impl Fn(usize) -> bool,
     ) -> Walk {
         let mut depth = vec![usize::MAX; self.links.len()];
@@ -1783,6 +1804,8 @@ impl<'a> Routes<'a> {
         while let Some(i) = queue.pop_front() {
             if terminal(i) {
                 ends.push(i);
+            }
+            if last(i) {
                 continue;
             }
             for &j in &self.links[i] {
