@@ -725,20 +725,37 @@ fn kept(old: Option<&Entry>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// A program and its arguments, to be read and compared, never run: a word
-/// with a space in quotes.
+/// A program and its arguments, to be read and compared, never run: where
+/// each begins and ends can be read in one way only ([`word_shown`]).
 fn line(program: &str, args: &[String]) -> String {
     std::iter::once(program)
         .chain(args.iter().map(String::as_str))
-        .map(|word| {
-            if word.is_empty() || word.contains(char::is_whitespace) {
-                format!("\"{word}\"")
-            } else {
-                word.to_owned()
-            }
-        })
+        .map(word_shown)
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// `word` in quotes where it has a space or a quotation mark, or nothing. A
+/// quotation mark in it is written `\"`, and the backslashes just before one,
+/// or before the end, twice, as a Windows program reads its command line: so
+/// a path is shown as it is but for a backslash at its end (#1819).
+fn word_shown(word: &str) -> String {
+    let plain = |c: char| !c.is_whitespace() && c != '"';
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_owned();
+    }
+    let mut shown = String::from('"');
+    let mut backslashes = 0;
+    for c in word.chars() {
+        if c == '"' {
+            shown.extend(std::iter::repeat_n('\\', backslashes + 1));
+        }
+        backslashes = if c == '\\' { backslashes + 1 } else { 0 };
+        shown.push(c);
+    }
+    shown.extend(std::iter::repeat_n('\\', backslashes));
+    shown.push('"');
+    shown
 }
 
 /// The texts of an array that holds nothing else.
