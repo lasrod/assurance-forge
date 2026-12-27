@@ -27,8 +27,8 @@ use serde::{Deserialize, Serialize};
 use crate::proposal::{PROPOSING, ProposalStatus, stood_in_for};
 use crate::request::{Request, RequestKind};
 use crate::{
-    Case, Change, FINDING_UNKNOWN, FiledAgainst, Finding, MARK_UNKNOWN, Mark, NO_PROFILE, Refusal,
-    Review, State, Status, client_of, statement, text,
+    Case, Change, FINDING_UNKNOWN, FiledAgainst, Finding, Gone, ID_MAX, MARK_UNKNOWN, Mark,
+    NO_PROFILE, Refusal, Review, State, Status, client_of, id_number, statement, text,
 };
 
 /// The guideline a challenge applies (SCCG's SU.1, "Identify and address
@@ -694,25 +694,151 @@ impl Review {
     ///
     /// Which of the counter goals recorded stand in `view` is kept too, for
     /// [`Review::recordable`] (#1753).
-    pub fn retake(&mut self, view: &View, origin: impl Fn(&str) -> Origin) -> bool {
+    ///
+    /// A finding removed whose counter goal is in `view` again, by Undo or
+    /// Redo, is given back as it was: no counter goal stands with nothing to
+    /// explain it (#1854). And a challenge whose counter goal has gone since
+    /// the last look is open again, so the pass it is in has not found
+    /// nothing: its mark goes (PK7, #1854), and is not given back. One gone
+    /// already when the review was read leaves the marks as they were read.
+    pub fn retake(&mut self, case: Case<'_>, origin: impl Fn(&str) -> Origin) -> bool {
         if self.open.is_some() {
             return false;
         }
-        let impostor = |finding: &str, counter_goal: &str| {
-            if !view.nodes.iter().any(|node| node.id == counter_goal) {
-                return false;
-            }
-            let recorded = self
-                .recordings
-                .get(&(finding.to_owned(), counter_goal.to_owned()))
-                .map(|(revision, _)| revision);
-            match origin(counter_goal) {
-                Origin::File => recorded.is_some(),
-                Origin::Made { revision, restored } => {
-                    recorded.map_or(!restored, |recorded| *recorded != revision)
+        let view = case.view;
+        for finding in &self.findings {
+            if let Status::Resolved {
+                outcome: Some(outcome),
+                ..
+            } = &finding.status
+            {
+                let filed_at = finding.filed_at.to_bits();
+                for counter_goal in outcome.counter_goals() {
+                    self.named
+                        .insert((finding.id.clone(), filed_at, counter_goal.to_owned()));
                 }
             }
+        }
+        let returned = self.give_back_removed(case, &origin);
+        let taken = self.take_recorded(view, origin);
+        let unmarked = self.open_again(case);
+        if returned || taken || unmarked {
+            self.revision += 1;
+        }
+        returned || taken || unmarked
+    }
+
+    /// The counter goals `finding` was recorded as: those its status names or
+    /// has named, and those of its recordings in this opening.
+    pub(crate) fn recorded_as<'a>(
+        &'a self,
+        finding: &'a Finding,
+    ) -> impl Iterator<Item = &'a str> + 'a {
+        let named = match &finding.status {
+            Status::Resolved { outcome, .. } => outcome.as_ref(),
+            _ => None,
         };
+        let recordings = self
+            .recordings
+            .iter()
+            .filter(|((id, _), (_, filed_at))| {
+                *id == finding.id && filed_at.to_bits() == finding.filed_at.to_bits()
+            })
+            .map(|((_, counter_goal), _)| counter_goal.as_str());
+        let before = self
+            .named
+            .iter()
+            .filter(|(id, filed_at, _)| {
+                *id == finding.id && *filed_at == finding.filed_at.to_bits()
+            })
+            .map(|(_, _, counter_goal)| counter_goal.as_str());
+        named
+            .into_iter()
+            .flat_map(Outcome::counter_goals)
+            .chain(before)
+            .chain(recordings)
+    }
+
+    /// Whether the node of `view` with the id of `counter_goal`, which
+    /// `finding` was recorded as, is another: `false` where there is none.
+    fn impostor(
+        &self,
+        view: &View,
+        origin: &impl Fn(&str) -> Origin,
+        finding: &str,
+        counter_goal: &str,
+    ) -> bool {
+        if !view.nodes.iter().any(|node| node.id == counter_goal) {
+            return false;
+        }
+        let recorded = self
+            .recordings
+            .get(&(finding.to_owned(), counter_goal.to_owned()))
+            .map(|(revision, _)| revision);
+        match origin(counter_goal) {
+            Origin::File => recorded.is_some(),
+            Origin::Made { revision, restored } => {
+                recorded.map_or(!restored, |recorded| *recorded != revision)
+            }
+        }
+    }
+
+    /// The findings removed whose counter goal is in `view` again, put back
+    /// where they were in the order filed; one open takes the marks an open
+    /// finding does. Whether any was.
+    fn give_back_removed(&mut self, case: Case<'_>, origin: &impl Fn(&str) -> Origin) -> bool {
+        let view = case.view;
+        let (back, removed): (Vec<_>, Vec<_>) = self.removed.iter().cloned().partition(|finding| {
+            self.recorded_as(finding).any(|counter_goal| {
+                view.nodes.iter().any(|node| node.id == counter_goal)
+                    && !self.impostor(view, origin, &finding.id, counter_goal)
+            })
+        });
+        self.removed = removed;
+        let any = !back.is_empty();
+        for finding in back {
+            let number = |finding: &Finding| id_number('F', &finding.id).unwrap_or(ID_MAX);
+            let at = self
+                .findings
+                .iter()
+                .position(|each| number(each) > number(&finding))
+                .unwrap_or(self.findings.len());
+            self.findings.insert(at, finding);
+            self.unmark(case, at);
+        }
+        any
+    }
+
+    /// Takes the mark of the pass of each challenge whose counter goal has
+    /// gone since the last look; not of one whose node went too, which Undo
+    /// brings back with its counter goal. Whether any was taken.
+    fn open_again(&mut self, case: Case<'_>) -> bool {
+        let gone: std::collections::BTreeSet<String> = self
+            .findings
+            .iter()
+            .filter(|finding| {
+                finding.recorded_gone(case.view) && case.node(&finding.node).is_some()
+            })
+            .map(|finding| finding.id.clone())
+            .collect();
+        let Gone::Found(before) = std::mem::replace(&mut self.gone, Gone::Found(gone.clone()))
+        else {
+            return false;
+        };
+        let mut unmarked = false;
+        for id in gone.difference(&before) {
+            if let Ok(index) = self.index(id) {
+                unmarked |= self.unmark_passes(case, index);
+            }
+        }
+        unmarked
+    }
+
+    /// The findings recorded no longer, or again, as [`Review::retake`]
+    /// says. Whether any was.
+    fn take_recorded(&mut self, view: &View, origin: impl Fn(&str) -> Origin) -> bool {
+        let impostor =
+            |finding: &str, counter_goal: &str| self.impostor(view, &origin, finding, counter_goal);
         // Not of another finding with its id, in a report opened since.
         let same = |id: &str, filed_at: f64| {
             self.finding(id)
@@ -763,9 +889,6 @@ impl Review {
             let was = (finding.status.clone(), finding.no_longer_applies.clone());
             (finding.status, finding.no_longer_applies) = taken_from(&was);
             self.taken.insert(finding.id.clone(), was);
-        }
-        if changed {
-            self.revision += 1;
         }
         changed
     }

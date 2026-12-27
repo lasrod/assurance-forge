@@ -1200,7 +1200,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // undo step. An undo, a redo, a proposal shown or closed and a
       // recovery restored are not edits Undo takes back alone.
       const undoable = followable || said?.kind === 'proposalAccepted';
-      const say = (next: DocumentState) => setState(undoable ? { ...next, made: result.revision } : next);
+      const marksTaken = result.result === 'applied' ? result.unmarked : undefined;
+      const say = (next: DocumentState) => setState({ ...next, ...(undoable ? { made: result.revision } : {}), ...(marksTaken ? { marksTaken } : {}) });
       // A challenge recorded names the counter goal it made, read with it.
       if (said?.kind === 'challengeRecorded') say({ ...said, identifier: details?.identifier ?? said.identifier });
       else if (said) say(said);

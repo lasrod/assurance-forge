@@ -162,7 +162,7 @@ import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from '
 import { usePatternUse } from './patterns/usePatternUse';
 import { useCse, useDetails, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses } from './document/reads';
 import { useDocument } from './document/useDocument';
-import type { EditShown } from './document/documentState';
+import type { DocumentState, EditShown } from './document/documentState';
 import { addressOpener } from './shared/openAddress';
 import { openItems } from './shell/openItems';
 import { hrefOf } from './shared/addresses';
@@ -2774,14 +2774,24 @@ export function App({
   };
 
   const statusUndo = undoable(state, history);
-  const status = statusWords(state, t, language);
+  // With each mark an edit took, a challenge open again (PK7, #1854).
+  const saidWords = (said: DocumentState) => {
+    const words = statusWords(said, t, language);
+    if (!said.marksTaken) return words;
+    const marks = said.marksTaken.map((taken) => {
+      const profile = review?.findings.find((finding) => finding.node.id === taken.node)?.profile;
+      return t('markTakenStatus', { node: nodeName(taken.node), pass: passName(profile, taken.pass) });
+    });
+    return { ...words, text: [words.text, ...marks].join(t('sentenceJoin')) };
+  };
+  const status = saidWords(state);
   // An agent's news after the user's edit is shown before that edit's words,
   // whose Undo stays beside them (#1075); alone once the edit is not the last.
   // The live region says the news; the edit's words, said when it was made,
   // are the Undo's description.
   const besideNews =
     state.edit !== undefined && statusUndo !== null && !status.tone
-      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(statusWords(state.edit, t, language)) }
+      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(saidWords(state.edit)) }
       : null;
   const statusEditId = useId();
   // The canvas's popup, while its edit is the last: at the node while it is
@@ -4479,7 +4489,7 @@ export function App({
             onDismiss={() => setCanvasSaid(null)}
           >
             {/* The edit's own words, also beside an agent's news after it (#1075). */}
-            {canvasSaidShown ? statusShown(state.edit !== undefined ? statusWords(state.edit, t, language) : status) : null}
+            {canvasSaidShown ? statusShown(state.edit !== undefined ? saidWords(state.edit) : status) : null}
           </Consequence>
         )}
         {hasFile && development && packetFor && (

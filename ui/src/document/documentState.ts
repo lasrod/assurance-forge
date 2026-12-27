@@ -1,7 +1,7 @@
 // What the page says of the document and of what was last done to it, and the
 // types its commands and the features share.
 import type { CoversSaid } from '../properties/Covers';
-import type { ArtifactField, BallGone, ChangeVerdict, SaveResult, Declaration, HeldLine, Core, DiagramAt, NodeKind, OpenPhase, OpenResult, MoveTargets, ConnectTarget, MultiplicityKind, RemovalCiter, TextField, PatternTopic, Relinked } from '../core/Core';
+import type { ArtifactField, BallGone, ChangeVerdict, SaveResult, Declaration, HeldLine, Core, DiagramAt, NodeKind, OpenPhase, OpenResult, MoveTargets, ConnectTarget, MultiplicityKind, RemovalCiter, TextField, PatternTopic, Relinked, Unmarked } from '../core/Core';
 import { StartError } from '../core/start';
 import type { StartCause } from '../core/startCause';
 import type { HeldChange } from '../diagram/addMenu';
@@ -51,9 +51,10 @@ export type ProposalDecided = ProposalAccepted | ProposalRejected;
 /**
  * `made`: the revision of the edit whose Undo the status line offers;
  * `edit`: that edit's own message, when this one is an agent's news said
- * beside it (#1075).
+ * beside it (#1075); `marksTaken`: the marks of passes the edit took away, a
+ * challenge open again with its counter goal gone (PK7, #1854).
  */
-export type DocumentState = Said & { made?: number; edit?: Said & { made?: number } };
+export type DocumentState = Said & { made?: number; marksTaken?: readonly Unmarked[]; edit?: Said & { made?: number; marksTaken?: readonly Unmarked[] } };
 
 /**
  * A module whose sharing a public mark changed (MX16): narrowed, it shares

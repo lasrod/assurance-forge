@@ -289,8 +289,14 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   expect((await findings(page)).some((finding) => finding.id === wet)).toBe(true);
   await page.getByTestId('review-detail').getByRole('button', { name: 'Cancel', exact: true }).click();
 
-  // Undo takes the counter goal back: the challenge is open again.
+  // Undo takes the counter goal back: the challenge is open again, and
+  // the mark its check was given meanwhile goes, which the status says (#1854).
+  await page.getByTestId('element-review').getByRole('button', { name: 'Mark nothing found' }).click();
+  await expect(page.getByTestId('element-review').getByRole('button', { name: 'Mark nothing found' })).toHaveCount(0);
   await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('status')).toHaveText(/^Undone\. .+ of Solution Sn2: mark removed, a finding is open\.$/);
+  await expect(page.getByTestId('element-review')).toContainText('1 open finding');
+  await page.screenshot({ path: `${SHOTS}/1854-undone.png` });
   await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === counter)).toBe(false);
   await expect(groups.locator('h4')).toHaveText(['Open 2', 'Fixed 1', 'Refuted 1', 'Recorded 0']);
   await reviewRow(groups.and(page.locator('[data-state="open"]')), wet).click();

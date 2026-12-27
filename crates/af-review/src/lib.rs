@@ -604,6 +604,34 @@ pub struct Review {
     /// Not kept.
     #[serde(skip)]
     taken: std::collections::BTreeMap<String, (Status, Option<NoLongerApplies>)>,
+    /// The recorded challenges [`Review::retake`] last found open again,
+    /// their counter goal gone; `None` for a review read back, not yet
+    /// looked at. Not kept.
+    #[serde(skip)]
+    gone: Gone,
+    /// The findings removed in this opening that a counter goal was recorded
+    /// for, each given back by [`Review::retake`] with it (#1854). Not kept.
+    #[serde(skip)]
+    removed: Vec<Finding>,
+    /// Each counter goal a finding's status has named since the review was
+    /// read, by finding and when it was filed: one opened again, or resolved
+    /// otherwise, names it no longer (#1854). Not kept.
+    #[serde(skip)]
+    named: BTreeSet<(String, u64, String)>,
+}
+
+/// Which recorded challenges are open again, as last found: a new review has
+/// none, one read back is not known yet.
+#[derive(Clone, Debug, PartialEq)]
+enum Gone {
+    Unread,
+    Found(BTreeSet<String>),
+}
+
+impl Default for Gone {
+    fn default() -> Self {
+        Self::Found(BTreeSet::new())
+    }
 }
 
 fn is_zero(number: &u32) -> bool {
@@ -866,6 +894,9 @@ impl Review {
         self.last = kept.last.max(highest).max(self.last).min(ID_MAX);
         self.findings = kept.findings;
         self.taken.clear();
+        self.removed.clear();
+        self.named.clear();
+        self.gone = Gone::Unread;
         self.resolved_with.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
@@ -1418,7 +1449,12 @@ impl Review {
         let index = self.index(id)?;
         self.not_standing(view, index)?;
         self.revision += 1;
-        Ok(self.findings.remove(index))
+        let finding = self.findings.remove(index);
+        // Undo or Redo may bring its counter goal back (#1854).
+        if self.recorded_as(&finding).next().is_some() {
+            self.removed.push(finding.clone());
+        }
+        Ok(finding)
     }
 
     /// The pass that carries `finding`'s guideline now: a release of SCCG may
@@ -1541,16 +1577,26 @@ impl Review {
     /// pass with an open finding has not found nothing. The pass is the one
     /// that carries its guideline now, not the one it was filed in (#1853).
     /// A challenge open on a node takes away its mark of CR6 too.
-    fn unmark(&mut self, case: Case<'_>, index: usize) {
+    pub(crate) fn unmark(&mut self, case: Case<'_>, index: usize) {
         let finding = &self.findings[index];
         if finding.status != Status::Open {
             return;
         }
-        let (node, passes) = (finding.node.clone(), self.passes_now(case, finding));
-        let guidelines = finding.guidelines.clone();
         if finding.doubt.is_some() {
+            let node = finding.node.clone();
             self.challenged.retain(|mark| mark.node != node);
         }
+        self.unmark_passes(case, index);
+    }
+
+    /// Takes away the mark of each pass finding `index` is of, and what was
+    /// assessed of its guidelines; whether there was any. Not the mark of
+    /// CR6, which a challenge open again leaves (FI14).
+    fn unmark_passes(&mut self, case: Case<'_>, index: usize) -> bool {
+        let finding = &self.findings[index];
+        let (node, passes) = (finding.node.clone(), self.passes_now(case, finding));
+        let guidelines = finding.guidelines.clone();
+        let held = self.marks.len() + self.assessments.len();
         self.marks
             .retain(|mark| !(mark.node == node && passes.contains(&mark.pass)));
         // An open finding is its guideline's assessment, `finding` (D3):
@@ -1558,6 +1604,7 @@ impl Review {
         self.assessments.retain(|assessment| {
             !(assessment.node == node && guidelines.contains(&assessment.guideline))
         });
+        self.marks.len() + self.assessments.len() != held
     }
 
     fn index(&self, id: &str) -> Result<usize, Refusal> {
