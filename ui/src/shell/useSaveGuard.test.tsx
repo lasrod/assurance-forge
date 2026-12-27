@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LinkedFile } from '../core/Core';
 import type { CaseDocument } from '../document/useDocument';
 import type { ViewWork } from '../shared/centreView';
+import { sentNow, textsOnWay } from '../properties/keptDraft';
 import { useSaveGuard } from './useSaveGuard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,6 +46,7 @@ function Page({ unread = false, modified = false, reviewModified = false, linked
     fileReadOnly: readOnly ? 'patternsReadOnly' : null,
     works,
     unappliedTexts: () => unappliedKept,
+    textsOnWay,
     doc,
   });
   return null;
@@ -333,6 +335,14 @@ describe('before the browser leaves the page', () => {
     unappliedKept = 1;
     expect(leaving()).toBe(true);
     unappliedKept = 0;
+    expect(leaving()).toBe(false);
+  });
+
+  it('asks while a text just sent is not answered: one the page itself refuses is no edit on its way (S11)', async () => {
+    await show({});
+    const answered = sentNow();
+    expect(leaving()).toBe(true);
+    answered();
     expect(leaving()).toBe(false);
   });
 

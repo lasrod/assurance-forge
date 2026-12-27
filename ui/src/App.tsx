@@ -55,7 +55,8 @@ import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } 
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
 import { RefusalWordsContext } from './properties/TextProperty';
-import { unappliedTexts, type FieldPlace } from './properties/keptDraft';
+import { samePlace, textsOnWay, unappliedTexts, type FieldPlace } from './properties/keptDraft';
+import { textGone } from './properties/textGone';
 import { focusCanvas, returnToField, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './panels/problemWords';
@@ -2291,36 +2292,38 @@ export function App({
     if (details?.type === 'element') textsShown.current.set(details.element.id, details.element.id);
     if (details?.type === 'relationship') textsShown.current.set(details.relationship.id, edgeKey({ ...details.edge, relationship: details.relationship.id }));
   }, [details]);
-  const inGlossary = (id: string) => glossary?.packages.some((each) => each.id === id || [...each.terms, ...each.categories].some((one) => one.id === id)) ?? false;
-  // What the texts not applied are of that the case has no more, as the core
-  // said at `revision`: an element or a line; what it does not say is there.
-  const goneAt = useRef<{ revision: number | null; ids: ReadonlySet<string> }>({ revision: null, ids: new Set() });
+  // The texts not applied that the case has no more, as the core said of it
+  // at `revision`; one it does not say so of is there. Of the file opened:
+  // a core started anew counts its revisions from the first again.
+  const goneAt = useRef<{ opened: number; revision: number; texts: FieldPlace[] } | null>(null);
   const caseRevision = diagram?.revision ?? null;
+  const foundGone = useCallback(
+    (texts: FieldPlace[], revision: number) => {
+      const known = goneAt.current;
+      goneAt.current = { opened, revision, texts: known?.opened === opened && known.revision === revision ? [...known.texts, ...texts] : texts };
+    },
+    [opened],
+  );
   useEffect(() => {
     if (!core || caseRevision === null || proposalOpen) return;
-    const whose = new Set(unappliedTexts().flatMap(({ place }) => (place && !/^(pattern|glossary|package)-/.test(place.id) ? [place.whose] : [])));
-    if (whose.size === 0) return;
+    const places = unappliedTexts().flatMap(({ place }) => (place ? [place] : []));
     let current = true;
-    void Promise.all([...whose].map(async (id) => ((await core.element(id)) ?? (await core.relationship(id))) === null ? id : null)).then(
-      (gone) => {
-        if (current) goneAt.current = { revision: caseRevision, ids: new Set(gone.filter((id) => id !== null)) };
-      },
-      () => {},
-    );
+    void Promise.all(places.map(async (place) => ((await textGone(core, place).catch(() => false)) ? place : null))).then((gone) => {
+      if (current) foundGone(gone.filter((place) => place !== null), caseRevision);
+    });
     return () => {
       current = false;
     };
-  }, [core, caseRevision, proposalOpen]);
+  }, [core, foundGone, caseRevision, proposalOpen]);
   /**
-   * Whether what the fields of `place` are of is known to be gone from the
-   * case at the core's `revision`: then there is no text to lose (S11). Not
-   * known, as before an Undo is drawn, or in a proposal, it is not gone.
+   * Whether the text of `place` is known to be gone from the case at the
+   * core's `revision`: then there is no text to lose (S11). Not known, as
+   * before an Undo is drawn, or in a proposal, it is not gone.
    */
-  const gone = ({ whose, id }: FieldPlace, revision: number | null) => {
+  const gone = (place: FieldPlace, revision: number | null) => {
+    const known = goneAt.current;
     if (proposalOpen || revision === null || caseRevision !== revision) return false;
-    if (id.startsWith('glossary-')) return glossary?.revision === revision && !inGlossary(whose);
-    if (id.startsWith('package-')) return !packages.some((each) => each.id === whose);
-    return goneAt.current.revision === revision && goneAt.current.ids.has(whose);
+    return known?.opened === opened && known.revision === revision && known.texts.some((each) => samePlace(each, place));
   };
   const unappliedKept = (revision: number | null) => (diagram === null ? [] : unappliedTexts().filter((each) => each.field !== null || each.place === null || !gone(each.place, revision)));
   /** Shows what the fields of `place` are of, where it is now. */
@@ -2358,13 +2361,24 @@ export function App({
     if (side !== null && side !== languageView.on) languageView.choose(side);
     const other = languageView.on === 'english' ? 'second' : 'english';
     returnToField(text, two && side === null ? () => languageView.choose(other) : null, () => {
-      text.pass?.();
-      doc.say({ kind: 'unappliedGone' });
+      if (!place) {
+        text.pass?.();
+        doc.say({ kind: 'unappliedGone' });
+        return;
+      }
+      // Not found in time is not gone: the case says which, unless it too is slow to.
+      const here = doc.sameFile();
+      const late = new Promise<false>((resolve) => setTimeout(() => resolve(false), 1000));
+      void Promise.race([core && !proposalOpen ? textGone(core, place).catch(() => false) : false, late]).then(async (isGone) => {
+        if (!(await here())) return;
+        if (isGone && caseRevision !== null) foundGone([place], caseRevision);
+        doc.say({ kind: isGone ? 'unappliedGone' : 'unappliedNotShown' });
+      });
     });
   };
-  const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError'), notApplied: t('textNotApplied') }), [t]);
+  const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError'), notApplied: t('textNotApplied'), notAnswered: t('textNotAnswered') }), [t]);
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, doc });
+  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, textsOnWay, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a

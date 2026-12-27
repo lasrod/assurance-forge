@@ -15,7 +15,7 @@ import { LanguageViewContext, type LanguageView } from '../languages/languageVie
 import { GlossaryPanel, type GlossaryActions } from '../panels/GlossaryPanel';
 import { PatternProperties } from '../patterns/PatternProperties';
 import { ElementProperties, type Details } from './ElementProperties';
-import { fileShown, textNamed, unappliedTexts } from './keptDraft';
+import { fileShown, keyOf, textNamed, unappliedTexts } from './keptDraft';
 import { PackageProperties } from './PackageProperties';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,7 +41,7 @@ const artifact = (id: string) => ({
 const order = <T,>(turned: boolean, ...parts: T[]) => (turned ? parts.reverse() : parts);
 
 /** Element Properties of a node, with its evidence where it is given any. */
-function Element({ id, view, turned, evidence }: { id: string; view: LanguageView; turned: boolean; evidence?: { resources: string[]; artifacts: string[] } }) {
+function Element({ id, view, turned, evidence, make }: { id: string; view: LanguageView; turned: boolean; evidence?: { resources: string[]; artifacts: string[] }; make?: () => Promise<unknown> }) {
   const row = evidence && {
     id, identifier: id, hrefs: [],
     cites: [...evidence.resources.map((each) => ({ id: each, class: 'Resource', name: null, nameLanguage: null })), ...evidence.artifacts.map((each) => ({ id: each, class: 'Artifact', name: null, nameLanguage: null }))],
@@ -69,8 +69,8 @@ function Element({ id, view, turned, evidence }: { id: string; view: LanguageVie
     terms: { terms: null }, guidelines: { findings: [], candidates: [], proposals: [], passes: [], requests: [] },
     evidence: {
       row: row ?? null, rows: row ? [row] : [], opener: { open: nothing, link: () => ({ onClick: nothing, opensLabel: '' }) },
-      onLocation: (of: string, resource: string | null, _text: string, _shared: unknown, language: string) => refuse('location', of, resource, language),
-      onArtifact: (of: string, each: string | null, field: string, _text: string, _shared: unknown, language: string) => refuse('artifact', of, each, field, field === 'name' ? language : ''),
+      onLocation: make ?? ((of: string, resource: string | null, _text: string, _shared: unknown, language: string) => refuse('location', of, resource, language)),
+      onArtifact: make ?? ((of: string, each: string | null, field: string, _text: string, _shared: unknown, language: string) => refuse('artifact', of, each, field, field === 'name' ? language : '')),
       onCovers: (of: string, each: string, key: string) => answered('covers', of, each, key),
       onStopCiting: answered,
     },
@@ -94,6 +94,8 @@ const PANELS: [string, number, (drawn: Drawn) => ReactNode][] = [
   // ID; name, statement, participant, two descriptions and a new one in two languages.
   ['a node', 13, (drawn) => <Element id="G1" {...drawn} />],
   ['another node', 13, (drawn) => <Element id="G2" {...drawn} />],
+  // Named as the pattern's own fields might be.
+  ['a node with the id pattern', 13, (drawn) => <Element id="pattern" {...drawn} />],
   // The node's, and: two locations and two artifacts' names in two languages, four more of each artifact and two versions covered.
   ['a Solution', 13 + 4 + 4 + 8 + 4, (drawn) => <Element id="Sn1" {...drawn} evidence={{ resources: order(drawn.turned, 'R1', 'R2'), artifacts: order(drawn.turned, 'A1', 'A2') }} />],
   // What it cites is still to be made: a location and an artifact's name in two languages, and the artifact's four more.
@@ -140,7 +142,7 @@ async function typedIn(panel: (drawn: Drawn) => ReactNode, on: LanguageView['on'
     expect(sent, field.dataset.testid).toHaveLength(1);
     const place = unappliedTexts().find((each) => each.field === field)?.place;
     expect(place, field.dataset.testid).toBeTruthy();
-    pairs.push([sent[0], JSON.stringify([place!.whose, place!.what, place!.writes])]);
+    pairs.push([sent[0], keyOf(place!)]);
   }
   await act(async () => root.unmount());
   host.remove();
@@ -164,7 +166,8 @@ describe('which text of the case a field is of (S11)', () => {
       expect(here.size, `${name}: ${[...here].join(' ')}`).toBe(count);
     }
     expect(new Set(texts.values()).size).toBe(texts.size);
-  });
+    // Every panel, four times: slow on a busy machine.
+  }, 30_000);
 
   it('is not an artifact’s cited after a text for a new one was not applied', async () => {
     fileShown();
@@ -187,6 +190,46 @@ describe('which text of the case a field is of (S11)', () => {
     expect(unappliedTexts()).toHaveLength(2);
     await draw({ resources: [], artifacts: [] });
     expect([field('element-location').value, field('element-version').value]).toEqual(['Kept', 'Kept']);
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  it.each([
+    ['another field', 'element-artifact-name', 'element-version', 'element-owner'],
+    ['the same field', 'element-location', 'element-location', 'element-date'],
+  ])('is what the first of two texts makes where the second, in %s, fails: the fields stay', async (_where, first, second, typing) => {
+    fileShown();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const view = { on: 'english', choose: nothing, replacing: null, replace: nothing } as unknown as LanguageView;
+    const answers: ((outcome: 'applied' | 'refused') => void)[] = [];
+    const later = () => new Promise<'applied' | 'refused'>((resolve) => answers.push(resolve));
+    const draw = (evidence: { resources: string[]; artifacts: string[] }) => act(async () => root.render(<Element id="Sn2" view={view} turned={false} evidence={evidence} make={later} />));
+    const field = (id: string) => host.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
+    const type = (id: string, text: string) =>
+      act(async () => {
+        field(id).focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(id), text);
+        field(id).dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const enter = (id: string) => act(async () => void field(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await draw({ resources: [], artifacts: [] });
+    await type(first, 'First');
+    await enter(first);
+    await type(second, 'Second');
+    await enter(second);
+    await type(typing, 'O');
+    const [typed, kept] = [field(typing), field(second)];
+    const made = first === 'element-location' ? { resources: ['R1'], artifacts: [] } : { resources: [], artifacts: ['A1'] };
+    await act(async () => answers[0]('applied'));
+    await act(async () => answers[1]('refused'));
+    await draw(made);
+    expect(field(typing)).toBe(typed);
+    expect(document.activeElement).toBe(typed);
+    expect(typed.value).toBe('O');
+    expect(field(second)).toBe(kept);
+    expect(kept.value).toBe('Second');
+    expect(kept.getAttribute('aria-invalid')).toBe('true');
     await act(async () => root.unmount());
     host.remove();
   });

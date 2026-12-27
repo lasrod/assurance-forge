@@ -746,13 +746,34 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
   }));
 }
 
-/** Not applied, a text made nothing: what is cited next is another's, and keeps its own fields. */
-function endMaking(making: { current: { made: string | null } | null }, answer: Promise<unknown>) {
-  const mine = making.current;
-  const over = () => {
-    if (making.current === mine && mine?.made === null) making.current = null;
+/** The element the first text for evidence citing none makes: what was cited before it, and the one that appeared (null until one has). */
+interface Making {
+  row: string;
+  before: Set<string>;
+  made: string | null;
+  /** The texts sent for it and not answered, and whether one was applied. */
+  open: number;
+  applied: boolean;
+}
+
+/**
+ * Follows a text sent for an element still to be made. Another sent before
+ * what the first made is read is of the same making. When none sent for it
+ * was applied they made nothing: what is cited next is another's, and keeps
+ * its own fields.
+ */
+function followMaking(making: { current: Making | null }, row: string, cited: readonly (string | null)[], send: () => Promise<TextOutcome>): Promise<TextOutcome> {
+  if (making.current?.made !== null || making.current.row !== row) making.current = { row, before: new Set(cited.filter((each) => each !== null)), made: null, open: 0, applied: false };
+  const mine = making.current!;
+  mine.open += 1;
+  const answer = send();
+  const answered = (applied: boolean) => {
+    mine.open -= 1;
+    mine.applied ||= applied;
+    if (mine.open === 0 && !mine.applied && making.current === mine && mine.made === null) making.current = null;
   };
-  void answer.then((outcome) => outcome !== 'applied' && over(), over);
+  void answer.then((outcome) => answered(outcome === 'applied'), () => answered(false));
+  return answer;
 }
 
 /**
@@ -804,7 +825,7 @@ export function EvidenceSection({
   // what is typed in them while the name, version or date makes it.
   // Only the first Artifact to appear after it is keyed so: another cited
   // later keeps its own key.
-  const madeArtifact = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  const madeArtifact = useRef<Making | null>(null);
   if (madeArtifact.current && madeArtifact.current.row !== row.id) madeArtifact.current = null;
   const making = madeArtifact.current;
   if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
@@ -812,10 +833,8 @@ export function EvidenceSection({
   const setArtifact =
     (pair: ArtifactFields, field: ArtifactField) =>
     (text: string, language?: string, onMade?: (revision: number) => void) => {
-      if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
-      const answer = onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
-      if (pair.artifact === null) endMaking(madeArtifact, answer);
-      return answer;
+      const send = () => onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
+      return pair.artifact === null ? followMaking(madeArtifact, row.id, dated.map((each) => each.artifact), send) : send();
     };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
@@ -823,16 +842,14 @@ export function EvidenceSection({
   // was not cited before: the field stays, and keeps its focus.
   // Only the first Resource to appear after it is keyed so: another, cited
   // later with the Solution still selected, keeps its own key (#1380).
-  const made = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  const made = useRef<Making | null>(null);
   if (made.current && made.current.row !== row.id) made.current = null;
   const makingResource = made.current;
   if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.before);
   const key = (field: LocationField) => fieldKey(field.resource, makingResource?.made ?? null);
   const commit = (field: LocationField) => (text: string, language: string, onMade?: (revision: number) => void) => {
-    if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
-    const answer = onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
-    if (field.resource === null) endMaking(made, answer);
-    return answer;
+    const send = () => onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
+    return field.resource === null ? followMaking(made, row.id, fields.map((each) => each.resource), send) : send();
   };
   // Stop citing (W104, #1380): the elements cited, in the order drawn, and
   // where the focus goes once the one stopped is gone from them: the next

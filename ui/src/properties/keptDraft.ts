@@ -30,6 +30,7 @@ export const filesShown = () => files;
 export function fileShown() {
   files += 1;
   held.clear();
+  onWay.clear();
 }
 
 /** The attribute of what opens the field of a text that has none on the page: the text, as {@link textNamed} names it. */
@@ -63,7 +64,8 @@ function placeOf(field: HTMLElement | null | undefined, { what, writes = '', lan
   return { whose, what, writes, language, id: field.dataset.testid ?? '' };
 }
 
-const keyOf = ({ whose, what, writes }: FieldPlace) => JSON.stringify([whose, what, writes]);
+/** Which text it is, by which one is held and told from another. */
+export const keyOf = ({ whose, what, writes }: FieldPlace) => JSON.stringify([whose, what, writes]);
 
 /** Whether both are the same text's field. */
 export const samePlace = (a: FieldPlace, b: FieldPlace) => keyOf(a) === keyOf(b);
@@ -107,6 +109,19 @@ export function unappliedTexts(): UnappliedText[] {
   return [...shown, ...waiting.map((each) => ({ field: null, place: each.parts, pass: () => void (each.passed = true) }))];
 }
 
+/** The texts of the file shown sent and not answered, each until it is. */
+const onWay = new Set<object>();
+
+/** How many there are: known as one is sent, before anything says what became of it. */
+export const textsOnWay = () => onWay.size;
+
+/** Counts a text sent now. Answers what to call when it is answered. */
+export function sentNow(): () => void {
+  const sent = {};
+  onWay.add(sent);
+  return () => void onWay.delete(sent);
+}
+
 /** Holds what a draft for the text `parts`, typed over `of`, leaves. */
 function hold(parts: FieldPlace | null, of: string, remains: Remains<unknown>, kept: (draft: unknown) => boolean) {
   const place = parts === null ? Symbol() : keyOf(parts);
@@ -122,7 +137,7 @@ function hold(parts: FieldPlace | null, of: string, remains: Remains<unknown>, k
 export interface KeptDraft<D> {
   /** The field on the page. */
   field: () => HTMLInputElement | HTMLTextAreaElement | null | undefined;
-  /** The text the draft was typed over: a field of another is not given it, unless it is kept (`kept`). */
+  /** The text the draft was typed over: a field drawn at once over another is not given it, unless it is kept (`kept`). */
   of: string;
   /** The text it writes, as {@link textNamed} names it, and in which language. */
   what: string | null;
@@ -146,7 +161,7 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
   // Of one commit, React runs every removed field's cleanup first, then each
   // new field's effect, then the Workspace's, which moves the focus.
   useLayoutEffect(() => {
-    const { field, of, take, kept: isKept } = latest.current;
+    const { field, of, take } = latest.current;
     const parts = left.size > 0 || held.size > 0 ? placeOf(field(), latest.current) : null;
     const place = parts && keyOf(parts);
     for (const each of left) {
@@ -158,11 +173,9 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
     const waiting = place === null ? undefined : held.get(place);
     if (waiting) {
       held.delete(place!);
-      // Over another text, the element has changed since: let go, unless it is kept.
-      if (waiting.of === of || isKept(waiting.draft as D)) {
-        typedFor.current = files;
-        take(waiting.draft as D);
-      }
+      // Over another text too: it was not applied, or its answer, to come, may say so.
+      typedFor.current = files;
+      take(waiting.draft as D);
     }
     const keptHere = () => {
       const { field, kept } = latest.current;

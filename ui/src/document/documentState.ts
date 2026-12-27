@@ -334,6 +334,8 @@ export type Said =
   | { kind: 'requestCopied'; copied: boolean }
   /** Go back found no field of a text not applied (S11). */
   | { kind: 'unappliedGone' }
+  /** Go back did not find it, though the case has the text, or does not say (S11). */
+  | { kind: 'unappliedNotShown' }
   /** Agents (MCP) turned on from the review request (R10). */
   | { kind: 'agentsTurnedOn' }
   | { kind: 'agentChallengesNotSet' }

@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate, type MessageKey } from '../i18n/messages';
 import { ElementProperties, type Details } from './ElementProperties';
-import { fileShown } from './keptDraft';
+import { fileShown, unappliedTexts } from './keptDraft';
 import { heardBy, type TextOutcome } from './textDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,8 +132,15 @@ describe.each(['en', 'ja'] as const)('a text the application did not answer for 
     answer = 'refused';
     code = undefined;
     await send('element-name');
-    expect(field('element-name').value).not.toBe('Braking');
-    expect(field('element-name').getAttribute('aria-invalid')).toBe('true');
-    expect(host.textContent).not.toContain(t('textNotAnswered'));
+    const kept = () => {
+      expect(field('element-name').value).toBe('G2');
+      expect(field('element-name').getAttribute('aria-invalid')).toBe('true');
+      expect(host.textContent).not.toContain(t('textNotAnswered'));
+    };
+    kept();
+    await act(async () => root.render(<div />));
+    expect(unappliedTexts()).toHaveLength(1);
+    await act(async () => root.render(panel()));
+    kept();
   });
 });

@@ -106,7 +106,7 @@ export function PatternProperties({
           name={pattern.name}
           nameLanguage={pattern.nameLanguage}
           holds={holds}
-          what={textNamed(topic)}
+          what={textNamed(`pattern ${topic}`)}
           stacked
           languages={langs}
           t={t}
@@ -126,7 +126,7 @@ export function PatternProperties({
           label={label}
           value={pattern[topic] ?? ''}
           of={revision}
-          what={textNamed(topic)}
+          what={textNamed(`pattern ${topic}`)}
           onCommit={(text, _takes, onMade) => onText(topic, text, langs.english, onMade)}
           hint={hint}
           help={help}
@@ -144,7 +144,7 @@ export function PatternProperties({
         languages={langs}
         t={t}
         of={revision}
-        what={textNamed(topic)}
+        what={textNamed(`pattern ${topic}`)}
         onCommit={(text, language, onMade) => onText(topic, text, language, onMade)}
         hint={hint}
         help={help}

@@ -28,6 +28,7 @@ export function useSaveGuard({
   fileReadOnly,
   works,
   unappliedTexts,
+  textsOnWay,
   doc,
 }: Pick<CaseDocument, 'opened' | 'diagram' | 'history'> & {
   core: CaseDocument['core'];
@@ -39,6 +40,8 @@ export function useSaveGuard({
   works: readonly ViewWork[];
   /** How many texts sent and not applied are in their fields alone, as of now: no save keeps them. `revision` is the core's, null where it is not known. */
   unappliedTexts: (revision: number | null) => number;
+  /** How many texts are sent and not answered, as of now: one refused in the page itself is no edit on its way. */
+  textsOnWay: () => number;
   doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'underWay' | 'editsTaken' | 'sameFile'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
@@ -192,13 +195,13 @@ export function useSaveGuard({
     const onLeave = (event: BeforeUnloadEvent) => {
       const at = moment();
       leaveField();
-      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0 && unappliedNow.current(historyNow.current) === 0) return;
+      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0 && textsOnWay() === 0 && unappliedNow.current(historyNow.current) === 0) return;
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, reviewModified, works, core, moment, underWay]);
+  }, [modified, reviewModified, works, core, moment, underWay, textsOnWay]);
   const { save: saveWith } = doc;
   // SF8: the browser knows no folders, so a save rewrites no reference: once
   // each opening, before the first save, it names the files the case cites

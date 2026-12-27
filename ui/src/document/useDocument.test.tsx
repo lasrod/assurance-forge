@@ -928,7 +928,7 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     await settle();
     expect(setText).toHaveBeenCalledTimes(1);
     expect(field().value).toBe('New');
-    expect(field().hasAttribute('aria-invalid')).toBe(false);
+    expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(doc.state.kind).toBe('relayoutFailed');
     await act(async () => field().blur());
     await settle();
