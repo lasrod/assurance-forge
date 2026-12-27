@@ -23,7 +23,7 @@ use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
 
-use crate::{FINDING_UNKNOWN, ID_MAX, Refusal, Review, highest, text};
+use crate::{Case, FINDING_UNKNOWN, ID_MAX, Refusal, Review, highest, text};
 
 /// No proposal with this id.
 pub const PROPOSAL_UNKNOWN: &str = "AF-REVIEW-012";
@@ -1758,7 +1758,7 @@ impl Review {
     }
 
     /// Opens the decided proposal `id` again (#1655), with those accepted in
-    /// the same step, and judges them against `case` as it is, as a rebase
+    /// the same step, and judges them against `at`, the case as it is, as a rebase
     /// judges every open proposal (AU2): current, or stale with why. A
     /// finding resolved by the accept is open again. Answers those opened,
     /// and the revision of the accept they were in, whose redo is to be
@@ -1772,10 +1772,11 @@ impl Review {
     pub fn reopen_proposal(
         &mut self,
         id: &str,
-        case: &Document,
+        at: Case<'_>,
         language: &str,
         undone: &dyn Fn(u32) -> bool,
     ) -> Result<(Vec<String>, Option<u32>), Refusal> {
+        let case = at.document;
         self.not_proposing(PROPOSAL_OPEN)?;
         let proposal = &self.proposals[self.proposal_index(id)?];
         if proposal.status == ProposalStatus::Open {
@@ -1826,7 +1827,7 @@ impl Review {
                 && (self.finding(&answers))
                     .is_some_and(|finding| matches!(finding.status, crate::Status::Resolved { .. }))
             {
-                self.reopen(&answers)?;
+                self.reopen(at, &answers)?;
             }
         }
         self.revision += 1;

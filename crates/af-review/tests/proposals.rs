@@ -186,8 +186,6 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
 
     assert_eq!(code(file(&mut review, doc)), PROPOSING);
     assert_eq!(code(review.resolve("F1", None, None, 3.0)), PROPOSING);
-    assert_eq!(code(review.reopen_in(&view(doc, "en"), "F1")), PROPOSING);
-    assert_eq!(code(review.remove("F1")), PROPOSING);
     let held = view(doc, "en");
     let at = Case {
         document: doc,
@@ -196,6 +194,8 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
     };
     assert_eq!(code(review.edit(at, "F1", content(), 3.0)), PROPOSING);
     assert_eq!(code(review.confirm(at, "F1")), PROPOSING);
+    assert_eq!(code(review.reopen_in(at, "F1")), PROPOSING);
+    assert_eq!(code(review.remove_in(&held, "F1")), PROPOSING);
 
     assert_eq!(code(review.start(doc, None, None, 3.0)), PROPOSAL_OPEN);
     assert_eq!(code(review.open(&other, doc, 1, "en")), PROPOSAL_OPEN);
@@ -1148,4 +1148,45 @@ fn two_proposals_that_name_a_confidence_module_after_the_next_number_are_both_ac
         .filter_map(|package| Some(package.name()?.content()?.to_owned()))
         .collect();
     assert_eq!(names, ["P", "Confidence ACP1", "Confidence ACP2"]);
+}
+
+/// #1853, PK7: a finding its proposal's accept resolved is open again with
+/// the proposal, in the pass that carries its guideline now.
+#[test]
+fn issue_1853_a_proposal_opened_again_takes_the_mark_of_the_pass_its_finding_is_in_now() {
+    let (mut case, review) = reviewed();
+    let now = review
+        .finding("F1")
+        .and_then(|finding| finding.pass.clone())
+        .unwrap_or_else(|| panic!("a pass"));
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let moved = json.replace(&format!("\"pass\":\"{now}\""), "\"pass\":\"elsewhere\"");
+    assert_ne!(moved, json, "setup");
+    let mut review = Review::new();
+    review.restore(
+        serde_json::from_str(&moved).unwrap_or_else(|error| panic!("{error}")),
+        case.document(),
+    );
+    let id = propose(&mut review, &case, "Detected within 50 ms.");
+    review
+        .accept(&id, &mut case, "en", Some("Accepted."), None, 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    case.undo();
+    let shown = view(case.document(), "en");
+    let at = Case {
+        document: case.document(),
+        view: &shown,
+        catalogue: catalogue(),
+    };
+    review
+        .mark_nothing_found(at, "G2", Some(&now), None, 5.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .reopen_proposal(&id, at, "en", &|_| true)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review.finding("F1").map(|finding| finding.status.clone()),
+        Some(Status::Open)
+    );
+    assert!(review.marks().is_empty());
 }

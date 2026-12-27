@@ -111,7 +111,7 @@ impl Review {
         // A finding cites one guideline (D1): one citing several, from
         // before SCCG 0.12, is amended to cite one (D2).
         crate::one(amend.guidelines.as_ref().unwrap_or(&finding.guidelines))?;
-        let (guidelines, pass, version) = match &amend.guidelines {
+        let (guidelines, pass, version, filed_as) = match &amend.guidelines {
             Some(asked)
                 if asked.iter().collect::<BTreeSet<_>>()
                     != finding.guidelines.iter().collect::<BTreeSet<_>>() =>
@@ -119,16 +119,23 @@ impl Review {
                 let at_node = case
                     .node(&finding.node)
                     .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![finding.node.clone()]))?;
-                if af_sccg::role(case.view, at_node).is_none() {
+                let Some(role) = af_sccg::role(case.view, at_node) else {
                     return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
-                }
+                };
                 let (guidelines, pass) = crate::checked(case, at_node, asked)?;
-                (guidelines, pass, case.catalogue.sccg_version.clone())
+                // As an edit of a person is (#1853).
+                (
+                    guidelines,
+                    pass,
+                    case.catalogue.sccg_version.clone(),
+                    role.as_str().to_owned(),
+                )
             }
             _ => (
                 finding.guidelines.clone(),
                 finding.pass.clone(),
                 finding.sccg_version.clone(),
+                finding.filed_against.role.clone(),
             ),
         };
         let problem = match &amend.problem {
@@ -160,11 +167,12 @@ impl Review {
             finding.amended.remove(1);
         }
         finding.sccg_version = version;
+        finding.filed_against.role = filed_as;
         finding.edited_at = Some(at);
         finding.still_applies = None;
         finding.no_longer_applies = None;
         self.revision += 1;
-        self.unmark(index);
+        self.unmark(case, index);
         Ok(&self.findings[index])
     }
 

@@ -98,6 +98,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
     // So is it for a file it cites that has no name from the folder saved to (#1823).
     case 'AF-REVIEW-077':
       return t('reviewRefusedUnnamed', { id: args[0] ?? '', file: args[1] ?? '' });
+    case 'AF-REVIEW-078':
+      return t('reviewRefusedFiledAsAnother', { id: args[0] ?? '' });
     case 'AF-REVIEW-015':
       return t('reviewRefusedDecided');
     case 'AF-REVIEW-016':

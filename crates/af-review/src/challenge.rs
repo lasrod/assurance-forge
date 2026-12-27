@@ -510,7 +510,15 @@ impl Review {
         self.not_proposing(PROPOSING)?;
         let index = self.challenge_index(id)?;
         self.not_withdrawn(index)?;
+        self.not_standing(view, index)?;
+        Ok(&self.findings[index])
+    }
+
+    /// Refused with [`RECORDED_ALREADY`] while a counter goal the finding at
+    /// `index` was recorded as is in `view`.
+    pub(crate) fn not_standing(&self, view: &View, index: usize) -> Result<(), Refusal> {
         let finding = &self.findings[index];
+        let id = finding.id.as_str();
         if let Status::Resolved {
             outcome: Some(outcome),
             ..
@@ -533,7 +541,7 @@ impl Review {
                 vec![id.to_owned(), counter_goal.clone()],
             ));
         }
-        Ok(finding)
+        Ok(())
     }
 
     /// The challenge `id` recorded in the case as `counter_goal`, which the

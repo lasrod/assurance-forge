@@ -2629,7 +2629,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 423 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 424 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (51)
 
@@ -2687,7 +2687,7 @@ The 423 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-051 | Only the Assurance Forge the user has open answers this tool, and none is reached, or this session holds a review of a file that is not saved yet: opening a file with open\_case does not help. Save or finish the review of the file first, if there is one. Then ask the user to open the case in Assurance Forge, or, in a web browser, to give you a pairing code for pair, and call again. |
 | AF-MCP-052 | This node's whole packet is too large for one answer, which some clients would cut or not show: nothing of it was sent. The first argument is its size in bytes, and the others are its passes. Call review\_packet with pass once for each pass you review, and judge that pass from the packet you get: it holds all the node's data and the same reference to file from. With passes\_only it says which guidelines each pass has. |
 
-### AF-REVIEW (77)
+### AF-REVIEW (78)
 
 | Code | Meaning |
 |---|---|
@@ -2711,6 +2711,7 @@ The 423 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-075 | The proposal was accepted and its change is in the case, or is not known to have been undone: it is not opened again. Its id follows. |
 | AF-REVIEW-076 | The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows. |
 | AF-REVIEW-077 | The proposal (the first argument) cites a file (the second) that had no name from the folder the case was saved to. It is stale, and is not made again: ask the user to reject it, and propose the change again, citing the file as the case names it now. |
+| AF-REVIEW-078 | The finding was filed on its element as another kind of element, reviewed by another profile, so it is not said to still apply: it is given another guideline, or resolved. Its id follows. |
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |

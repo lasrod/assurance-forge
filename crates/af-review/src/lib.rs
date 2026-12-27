@@ -104,6 +104,9 @@ pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
 /// shown to who decided on it: nothing is decided until they have read it as
 /// it is (#1800). The finding is the argument.
 pub const FINDING_CHANGED: &str = "AF-REVIEW-076";
+/// The finding was filed on its node as an element of another profile: it is
+/// not said to still apply (FI4, #1853).
+pub const FILED_AS_ANOTHER: &str = "AF-REVIEW-078";
 /// More than one guideline given: a finding cites one (D1 of the SCCG 0.12
 /// plan), and a finding saved citing several, from before SCCG 0.12, is
 /// edited to cite one of them (D2). The guidelines given, each once, are the
@@ -729,14 +732,8 @@ impl Review {
             ));
         }
         if let Some(open) = self.findings.iter().find(|finding| {
-            // One saved citing several guidelines, before SCCG 0.12, may now
-            // be of several passes: it is open in each.
-            let of_pass = profile.review_passes.iter().any(|each| {
-                Some(each.id.as_str()) == pass
-                    && (finding.guidelines.iter()).any(|id| each.guideline_ids.contains(id))
-            });
             finding.node == node
-                && (of_pass || self.pass_now(case, finding).as_deref() == pass)
+                && (self.passes_now(case, finding).iter()).any(|each| each.as_deref() == pass)
                 && finding.is_open_in(case.view)
         }) {
             return Err(Refusal::new(PASS_HAS_FINDINGS, vec![open.id.clone()]));
@@ -950,7 +947,7 @@ impl Review {
         });
         self.revision += 1;
         let index = self.findings.len() - 1;
-        self.unmark(index);
+        self.unmark(case, index);
         Ok(&self.findings[index])
     }
 
@@ -1010,21 +1007,29 @@ impl Review {
         let finding = &self.findings[index];
         let cited: BTreeSet<&str> = finding.guidelines.iter().map(String::as_str).collect();
         let asked: BTreeSet<&str> = content.guidelines.iter().map(String::as_str).collect();
-        let (guidelines, pass, version) = if asked == cited {
+        let (guidelines, pass, version, filed_as) = if asked == cited {
             (
                 finding.guidelines.clone(),
                 finding.pass.clone(),
                 finding.sccg_version.clone(),
+                finding.filed_against.role.clone(),
             )
         } else {
             let at_node = case
                 .node(&finding.node)
                 .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![finding.node.clone()]))?;
-            if role(case.view, at_node).is_none() {
+            let Some(role) = role(case.view, at_node) else {
                 return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
-            }
+            };
             let (guidelines, pass) = checked_one(case, at_node, &content.guidelines)?;
-            (guidelines, pass, case.catalogue.sccg_version.clone())
+            // Chosen for the element it is now, as whose finding it can be
+            // said to still apply (#1853); its words are as they were.
+            (
+                guidelines,
+                pass,
+                case.catalogue.sccg_version.clone(),
+                role.as_str().to_owned(),
+            )
         };
         let problem = problem(&content.problem)?;
         let repair = text(content.repair.as_deref());
@@ -1044,6 +1049,7 @@ impl Review {
         }
         finding.doubt = content.doubt;
         finding.sccg_version = version;
+        finding.filed_against.role = filed_as;
         finding.guidelines = guidelines;
         finding.pass = pass;
         finding.problem = problem;
@@ -1054,7 +1060,7 @@ impl Review {
         finding.still_applies = None;
         finding.no_longer_applies = None;
         self.revision += 1;
-        self.unmark(index);
+        self.unmark(case, index);
         Ok(&self.findings[index])
     }
 
@@ -1131,7 +1137,7 @@ impl Review {
         }
     }
 
-    /// Opens finding `id` again, against `view`, the case as it is: not a
+    /// Opens finding `id` again, against `case` as it is: not a
     /// challenge recorded in it, or refuted and recorded, while its counter
     /// goal stands there, which would be named by no finding (#1753).
     ///
@@ -1140,16 +1146,16 @@ impl Review {
     /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no such
     /// finding, `AF-REVIEW-056` for one its reviewer withdrew, and
     /// `AF-REVIEW-051` as [`Review::recordable`] says.
-    pub fn reopen_in(&mut self, view: &View, id: &str) -> Result<&Finding, Refusal> {
+    pub fn reopen_in(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         if self.findings[self.index(id)?].doubt.is_some() {
-            self.recordable(view, id)?;
+            self.recordable(case.view, id)?;
         }
-        self.reopen(id)
+        self.reopen(case, id)
     }
 
-    /// Opens finding `id` again, whatever the case holds of it: outside this
+    /// Opens finding `id` again, whatever `case` holds of it: outside this
     /// crate, [`Review::reopen_in`] does.
-    pub(crate) fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
+    pub(crate) fn reopen(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         self.not_withdrawn(index)?;
@@ -1159,16 +1165,17 @@ impl Review {
             // the person judges it applies (#832).
             self.findings[index].no_longer_applies = None;
             self.revision += 1;
-            self.unmark(index);
+            self.unmark(case, index);
         }
         Ok(&self.findings[index])
     }
 
     /// The reviewer says finding `id` still applies to its node as it is
     /// now (FI4): it is filed against the node's present text and role. Its
-    /// guidelines are checked against that role's profile, so a finding
-    /// whose node now has another profile is refused, and must be edited or
-    /// resolved instead. An agent's word that it still applies (MF18), of
+    /// guidelines are checked against that role's profile. One filed on the
+    /// node as an element of another profile is refused, also where both
+    /// profiles have its guideline (#1853): it is given another guideline,
+    /// or resolved. An agent's word that it still applies (MF18), of
     /// the node as it was, goes; an agent's word that it no longer applies
     /// (#832) goes whatever the node is: the person says it still does.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
@@ -1181,6 +1188,13 @@ impl Review {
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.clone()]))?;
         let (guidelines, pass) = checked(case, at_node, &self.findings[index].guidelines)?;
+        let then = &self.findings[index].filed_against.role;
+        if *then != filed_against.role
+            && profile_as_filed(case.catalogue, then)
+                != profile_as_filed(case.catalogue, &filed_against.role)
+        {
+            return Err(Refusal::new(FILED_AS_ANOTHER, vec![id.to_owned()]));
+        }
         let finding = &mut self.findings[index];
         let version = &case.catalogue.sccg_version;
         if finding.filed_against != filed_against
@@ -1195,7 +1209,7 @@ impl Review {
             finding.still_applies = None;
             finding.no_longer_applies = None;
             self.revision += 1;
-            self.unmark(index);
+            self.unmark(case, index);
         } else if finding.no_longer_applies.take().is_some() {
             self.revision += 1;
         }
@@ -1392,9 +1406,17 @@ impl Review {
     /// while there is a higher number to give: past [`ID_MAX`], which only a
     /// report numbered so high by hand comes near, the lowest number that no
     /// finding has is given, and this may be it.
-    pub fn remove(&mut self, id: &str) -> Result<Finding, Refusal> {
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no such
+    /// finding, and `AF-REVIEW-051` for a challenge recorded, or refuted and
+    /// recorded, while its counter goal stands in `view`, the case as it is:
+    /// it would be explained by no finding (#1853).
+    pub fn remove_in(&mut self, view: &View, id: &str) -> Result<Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
+        self.not_standing(view, index)?;
         self.revision += 1;
         Ok(self.findings.remove(index))
     }
@@ -1406,6 +1428,26 @@ impl Review {
         case.node(&finding.node)
             .and_then(|node| checked(case, node, &finding.guidelines).ok())
             .map_or_else(|| finding.pass.clone(), |(_, pass)| pass)
+    }
+
+    /// The passes `finding` is of now: [`Review::pass_now`], and for one
+    /// saved citing several guidelines, before SCCG 0.12, each that carries
+    /// one of them. Open, it is open in each (PK7).
+    fn passes_now(&self, case: Case<'_>, finding: &Finding) -> Vec<Option<String>> {
+        let mut passes = vec![self.pass_now(case, finding)];
+        let profile = case
+            .node(&finding.node)
+            .and_then(|node| role(case.view, node))
+            .and_then(|role| profile_of(case.catalogue, role));
+        for each in profile.iter().flat_map(|profile| &profile.review_passes) {
+            let pass = Some(each.id.clone());
+            if !passes.contains(&pass)
+                && (finding.guidelines.iter()).any(|id| each.guideline_ids.contains(id))
+            {
+                passes.push(pass);
+            }
+        }
+        passes
     }
 
     /// The pass finding `id` holds, for a reviewer who names it by `pass`,
@@ -1495,21 +1537,22 @@ impl Review {
         }
     }
 
-    /// Takes away the mark of the pass finding `index` is open in (PK7): a
-    /// pass with an open finding has not found nothing.
+    /// Takes away the mark of each pass finding `index` is open in (PK7): a
+    /// pass with an open finding has not found nothing. The pass is the one
+    /// that carries its guideline now, not the one it was filed in (#1853).
     /// A challenge open on a node takes away its mark of CR6 too.
-    fn unmark(&mut self, index: usize) {
+    fn unmark(&mut self, case: Case<'_>, index: usize) {
         let finding = &self.findings[index];
         if finding.status != Status::Open {
             return;
         }
-        let (node, pass) = (finding.node.clone(), finding.pass.clone());
+        let (node, passes) = (finding.node.clone(), self.passes_now(case, finding));
         let guidelines = finding.guidelines.clone();
         if finding.doubt.is_some() {
             self.challenged.retain(|mark| mark.node != node);
         }
         self.marks
-            .retain(|mark| !(mark.node == node && mark.pass == pass));
+            .retain(|mark| !(mark.node == node && passes.contains(&mark.pass)));
         // An open finding is its guideline's assessment, `finding` (D3):
         // what was assessed of it before is taken away.
         self.assessments.retain(|assessment| {
@@ -1633,6 +1676,16 @@ pub(crate) fn pass_state_now(
     } else {
         State::Stale(changes)
     }
+}
+
+/// The id of the profile of `role`, as a finding holds it: `None` for one the
+/// catalogue has none for.
+fn profile_as_filed<'c>(catalogue: &'c Catalogue, role: &str) -> Option<&'c str> {
+    Role::ALL
+        .into_iter()
+        .find(|each| each.as_str() == role)
+        .and_then(|role| profile_of(catalogue, role))
+        .map(|profile| profile.id.as_str())
 }
 
 /// The one guideline `asked`, checked for `node` as [`checked`] checks it:

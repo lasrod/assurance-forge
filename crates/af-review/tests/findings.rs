@@ -510,20 +510,25 @@ fn resolve_reopen_and_remove_and_ids_are_never_given_twice() {
     let revision = review.revision();
     assert_eq!(
         review
-            .reopen_in(held.case().view, "F1")
+            .reopen_in(held.case(), "F1")
             .map(|finding| finding.status.clone()),
         Ok(Status::Open)
     );
     assert_eq!(review.revision(), revision + 1);
     // Reopening an open finding changes nothing.
-    assert!(review.reopen_in(held.case().view, "F1").is_ok());
+    assert!(review.reopen_in(held.case(), "F1").is_ok());
     assert_eq!(review.revision(), revision + 1);
 
     assert_eq!(
-        review.remove("F2").map(|finding| finding.id),
+        review
+            .remove_in(held.case().view, "F2")
+            .map(|finding| finding.id),
         Ok("F2".to_owned())
     );
-    assert_eq!(refused(review.remove("F2")).0, "AF-REVIEW-009");
+    assert_eq!(
+        refused(review.remove_in(held.case().view, "F2")).0,
+        "AF-REVIEW-009"
+    );
     let next = file(&mut review, &held, "G1", &pass[..1]).map(|finding| finding.id);
     assert_eq!(next, Ok("F3".to_owned()));
 
@@ -789,7 +794,7 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(word(&review, "F2"), Some(false));
     review
-        .reopen_in(held.case().view, "F2")
+        .reopen_in(held.case(), "F2")
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(word(&review, "F2"), Some(false));
     cite_f2(&mut review);
@@ -948,7 +953,7 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
         ("AF-REVIEW-038".to_owned(), vec!["F1".to_owned()])
     );
     review
-        .reopen_in(held.case().view, "F1")
+        .reopen_in(held.case(), "F1")
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(word(&review, "F1"), Some(false));
     // Edited: the word was of what it said before.
@@ -1061,7 +1066,7 @@ fn d2_a_finding_saved_citing_several_is_kept_until_an_edit_chooses_one() {
     assert_eq!(review.state(held.case(), &kept), State::Current);
     // Neither resolving, opening again nor still applies changes what it cites.
     assert!(review.resolve("F1", Some("Bo"), None, 2.0).is_ok());
-    assert!(review.reopen_in(held.case().view, "F1").is_ok());
+    assert!(review.reopen_in(held.case(), "F1").is_ok());
     let confirmed = review.confirm(held.case(), "F1").cloned();
     assert_eq!(
         confirmed.map(|finding| finding.guidelines),
@@ -1109,4 +1114,129 @@ fn d2_a_finding_saved_citing_several_is_kept_until_an_edit_chooses_one() {
     assert_eq!(chosen.sccg_version, catalogue().sccg_version);
     assert_eq!(chosen.problem, "Reworded.");
     assert_eq!(chosen.edited_at, Some(4.0));
+}
+
+/// `review` as another build's catalogue left it: finding `F1` in `pass`.
+fn filed_in_pass(review: &Review, held: &Held, was: &str, pass: &str) -> Review {
+    let json = serde_json::to_string(review).unwrap_or_else(|error| panic!("{error}"));
+    let (was, pass) = (
+        format!("\"pass\":\"{was}\""),
+        format!("\"pass\":\"{pass}\""),
+    );
+    assert!(json.contains(&was), "setup: {json}");
+    let mut moved = Review::new();
+    moved.restore(
+        serde_json::from_str(&json.replace(&was, &pass)).unwrap_or_else(|error| panic!("{error}")),
+        &held.document,
+    );
+    moved
+}
+
+/// #1853, PK7: SCCG 0.15.0 moved LF.5 from the claim's reasoning to its
+/// sufficiency. A finding filed before is open in the pass that carries its
+/// guideline now: that one's mark goes, and the other's stays.
+#[test]
+fn issue_1853_a_finding_open_again_takes_the_mark_of_the_pass_its_guideline_is_in_now() {
+    let held = Held::new(parse(CASE));
+    let marks = |review: &Review| -> Vec<Option<String>> {
+        review
+            .marks()
+            .iter()
+            .map(|mark| mark.pass.clone())
+            .collect()
+    };
+    for edited in [false, true] {
+        let mut review = Review::new();
+        file(&mut review, &held, "G2", &["LF.5".to_owned()])
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let mut review = filed_in_pass(&review, &held, "sufficiency", "reasoning");
+        review
+            .resolve("F1", None, None, 2.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        for pass in ["reasoning", "sufficiency"] {
+            review
+                .mark_nothing_found(held.case(), "G2", Some(pass), None, 3.0)
+                .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        }
+        if edited {
+            // Its words alone, resolved: no pass has it open.
+            review
+                .edit(
+                    held.case(),
+                    "F1",
+                    content(&["LF.5".to_owned()], "Vaguer."),
+                    4.0,
+                )
+                .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+            assert_eq!(marks(&review).len(), 2);
+        }
+        review
+            .reopen_in(held.case(), "F1")
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        assert_eq!(marks(&review), vec![Some("reasoning".to_owned())]);
+    }
+}
+
+/// #1853, FI4: a finding filed on evidence is not said to still apply to the
+/// claim the node is now, though both profiles have its guideline. Given
+/// another guideline it is the claim's, and can be.
+#[test]
+fn issue_1853_a_finding_of_another_profile_is_not_confirmed_until_it_is_given_a_guideline() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    file(&mut review, &held, "Sn1", &["EV.1".to_owned()])
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let changed = Held::new(parse(
+        &CASE
+            .replace(
+                r#"xmi:type="sacm:ArtifactReference" xmi:id="Sn1""#,
+                r#"xmi:type="sacm:Claim" xmi:id="Sn1""#,
+            )
+            .replace(
+                r#"xmi:type="sacm:AssertedEvidence" xmi:id="E1""#,
+                r#"xmi:type="sacm:AssertedInference" xmi:id="E1""#,
+            )
+            .replace("Brake test report.", "The brake was tested."),
+    ));
+    let before = review.finding("F1").cloned();
+    let revision = review.revision();
+    let another = ("AF-REVIEW-078".to_owned(), vec!["F1".to_owned()]);
+    assert_eq!(
+        refused(review.confirm(changed.case(), "F1").cloned()),
+        another
+    );
+    assert_eq!(review.finding("F1").cloned(), before, "nothing changed");
+    assert_eq!(review.revision(), revision);
+    // Its words alone do not say it is of what the node is now.
+    review
+        .edit(
+            changed.case(),
+            "F1",
+            content(&["EV.1".to_owned()], "Vaguer."),
+            2.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        refused(review.confirm(changed.case(), "F1").cloned()),
+        another
+    );
+    // Another guideline does; its statement is still another.
+    let edited = review
+        .edit(
+            changed.case(),
+            "F1",
+            content(&["CL.1".to_owned()], "Vague."),
+            3.0,
+        )
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review.state(changed.case(), &edited),
+        State::Stale(vec![Change::Statement])
+    );
+    let confirmed = review
+        .confirm(changed.case(), "F1")
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.state(changed.case(), &confirmed), State::Current);
 }

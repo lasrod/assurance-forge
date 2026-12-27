@@ -211,10 +211,12 @@ fn a_withdrawn_finding_is_kept_withdrawn_and_is_not_open() {
         code(review.amend_by(case(&document, &shown), "F1", problem("x"), None, 3.0)),
         (FINDING_WITHDRAWN, vec!["F1".to_owned()])
     );
+    // The person can still remove it (#1853).
+    assert!(review.clone().remove_in(&shown, "F1").is_ok());
     // The person does not reopen it, and a later review does not cite it:
     // each is told it is withdrawn, not that the person acted on it.
     assert_eq!(
-        code(review.reopen_in(&shown, "F1")),
+        code(review.reopen_in(case(&document, &shown), "F1")),
         (FINDING_WITHDRAWN, vec!["F1".to_owned()])
     );
     assert_eq!(
@@ -374,4 +376,36 @@ fn issue_1753_a_withdrawn_finding_is_neither_resolved_nor_recorded() {
         withdrawn
     );
     assert_eq!(review.findings()[0].status, Status::Withdrawn { at: 2.0 });
+}
+
+/// #1853: an agent's own finding given another guideline is of the role its
+/// node has now, as one a person edits is; given other words, of the one it
+/// was filed on.
+#[test]
+fn issue_1853_a_finding_amended_to_another_guideline_is_of_the_role_its_node_has_now() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let mut review = filed(&document, &shown);
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let evidence = json.replace("\"role\":\"claim\"", "\"role\":\"evidence\"");
+    assert_ne!(evidence, json, "setup: {json}");
+    review.restore(
+        serde_json::from_str(&evidence).unwrap_or_else(|error| panic!("{error}")),
+        &document,
+    );
+    let at = case(&document, &shown);
+    let mut role = |amend: Amend| {
+        review
+            .amend_by(at, "F1", amend, None, 2.0)
+            .map(|finding| finding.filed_against.role.clone())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    assert_eq!(role(problem("Other words.")), "evidence");
+    assert_eq!(
+        role(Amend {
+            guidelines: Some(vec!["CL.1".to_owned()]),
+            ..Amend::default()
+        }),
+        "claim"
+    );
 }

@@ -995,7 +995,7 @@ impl Core {
     pub fn reopen_finding(&mut self, id: &str) -> contract::ReviewResult {
         self.reviewed(|review, case| {
             review
-                .reopen_in(case.view, id)
+                .reopen_in(case, id)
                 .map(|finding| Some(finding.id.clone()))
         })
     }
@@ -1010,9 +1010,10 @@ impl Core {
         })
     }
 
-    /// Removes the finding `id`, one filed by mistake.
+    /// Removes the finding `id`, one filed by mistake: not a challenge whose
+    /// counter goal is in the case (`AF-REVIEW-051`).
     pub fn remove_finding(&mut self, id: &str) -> contract::ReviewResult {
-        self.reviewed(|review, _| review.remove(id).map(|_| None))
+        self.reviewed(|review, case| review.remove_in(case.view, id).map(|_| None))
     }
 
     /// The review packet of the node `node`, as the case is shown, in the

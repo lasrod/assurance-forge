@@ -432,7 +432,7 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
         })
     );
     // Fixed needs no note.
-    ok(review.reopen_in(&shown, "F1"));
+    ok(review.reopen_in(at, "F1"));
     ok(review.resolve_challenge(&shown, "F1", Ending::Fixed, None, None, 5.0));
     assert!(matches!(
         review.finding("F1").map(|finding| &finding.status),
@@ -1049,10 +1049,13 @@ fn issue_1753_only_its_own_counter_goal_stands_for_a_challenge_opened_again() {
         "AF-REVIEW-051",
         vec!["F1".to_owned(), added.element.clone()],
     );
-    assert_eq!(code(review.reopen_in(&there, "F1")), stands);
+    assert_eq!(
+        code(review.reopen_in(case(session.document(), &there), "F1")),
+        stands
+    );
     assert!(session.undo().is_some());
     let undone = view(session.document(), "en");
-    ok(review.reopen_in(&undone, "F1"));
+    ok(review.reopen_in(case(session.document(), &undone), "F1"));
 
     let made = |revision: u32| {
         move |_: &str| Origin::Made {
