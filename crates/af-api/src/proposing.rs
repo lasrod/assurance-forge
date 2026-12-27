@@ -298,7 +298,8 @@ impl Core {
 
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
     /// proposal open is refused (`AF-REVIEW-016`): the interface closes it
-    /// first.
+    /// first. Those built on it that wait are made again with it first
+    /// (RS6, #1754): each goes on naming what it makes.
     pub fn reject_proposal(
         &mut self,
         id: &str,
@@ -306,6 +307,7 @@ impl Core {
         note: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
+        self.settle_proposal(id);
         self.reviewed(|review, _| review.reject(id, by, note, at).map(|_| None))
     }
 
@@ -399,7 +401,8 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let removed = open.review.remove_proposal(id);
+        let (case, review) = open.case_and_review(false);
+        let removed = review.remove_proposal(id, case);
         open.problems = None;
         match (removed, shown) {
             // Closed and dropped as changing nothing, or removed: shown.

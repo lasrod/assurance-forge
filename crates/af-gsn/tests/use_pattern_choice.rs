@@ -1055,3 +1055,52 @@ fn issue_962_a_confidence_package_that_holds_more_is_not_built() {
         );
     }
 }
+
+/// #1770: a choice is not built, so an uninstantiated one says nothing of a
+/// token of a list left in the line it is on: refused, the case as it was.
+#[test]
+fn issue_1770_a_token_left_on_a_choices_line_is_refused() {
+    let pattern = variant("pattern-choice.sacm.xmi", |text| {
+        let mut text = text.to_owned();
+        for (from, to) in [
+            (
+                r#"  <argumentPackage xmi:id="argpkg_choice">"#,
+                r#"  <terminologyPackage xmi:id="tp"><name content="Parameters" /><terminologyElement xmi:type="sacm:Term" xmi:id="term_hazard" value="{hazard}" isAbstract="true"><name content="{hazard}" /></terminologyElement></terminologyPackage>
+  <argumentPackage xmi:id="argpkg_choice">"#,
+            ),
+            (r#"xmi:id="Ch1">"#, r#"xmi:id="Ch1" isAbstract="true">"#),
+            (r#"xmi:id="G5">"#, r#"xmi:id="G5" isAbstract="true">"#),
+            ("Bench tests pass.", "Bench tests show {hazard} is handled."),
+            (
+                r#"<name content="I1" />"#,
+                r#"<name content="I1" /><description xmi:id="d_I1"><content><value lang="en" content="Coverage of {hazard}." /></content></description>"#,
+            ),
+        ] {
+            assert_eq!(text.matches(from).count(), 1, "setup: {from}");
+            text = text.replace(from, to);
+        }
+        let end = text.find("Bench tests show").expect("setup");
+        let close =
+            end + text[end..].find("</description>").expect("setup") + "</description>".len();
+        text.insert_str(close, r#"<taggedValue xmi:id="tv_G5_ball"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>"#);
+        text
+    });
+    assert_eq!(
+        pattern_form(&pattern, "en").map(|_| ()),
+        Err(Refusal::PatternLine)
+    );
+    let (mut document, goal) = case();
+    let before = document.clone();
+    let row = |hazard: &str| vec![("{hazard}".to_owned(), hazard.to_owned())];
+    let balls = [BallAnswer::Many {
+        element: "G5".to_owned(),
+        within: Vec::new(),
+        instances: vec![row("fire"), row("flood")],
+    }];
+    let choices = [choose("Ch1", &[], &["G2"])];
+    assert_eq!(
+        refusal(used(&mut document, &pattern, &goal, &[], &balls, &choices)),
+        "AF-EDIT-145"
+    );
+    assert_eq!(document, before);
+}

@@ -198,3 +198,21 @@ test('File ▸ Save and the question are in Japanese', async ({ page }) => {
   await expect(page.getByRole('menu', { name: 'ファイル' }).getByRole('menuitem', { name: '保存', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 });
+
+test('leaving the page asks at once after an edit, before the page knows that the case has changed (#1799)', async ({ page }) => {
+  await opened(page);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
+  const statement = page.getByTestId('element-statement');
+  /** Whether the browser would ask, the field left or not in the same moment. */
+  const asks = (leave: boolean) =>
+    statement.evaluate((field, leave) => {
+      if (leave) field.blur();
+      return !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    }, leave);
+  await statement.focus();
+  expect(await asks(true)).toBe(false);
+  await statement.fill('The system is acceptably safe to operate on site B.');
+  expect(await asks(true)).toBe(true);
+  await expect(modified(page)).toHaveText('Case not saved');
+  expect(await asks(false)).toBe(true);
+});

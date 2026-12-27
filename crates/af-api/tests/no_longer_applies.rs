@@ -201,7 +201,7 @@ fn a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open
     // The person resolves it: the word stays, as what it was resolved on,
     // and no agent says it again.
     assert!(matches!(
-        core.resolve_finding(&id, Some("Bo"), Some("Agreed."), AT + 1.0),
+        core.resolve_finding(&id, None, Some("Bo"), Some("Agreed."), AT + 1.0),
         ReviewResult::Done { .. }
     ));
     assert!(finding(&core, &id).no_longer_applies.is_some());

@@ -48,7 +48,7 @@ pub struct PatternFile {
 }
 
 /// A parameter of a pattern as Pattern Properties lists it (TP5; R34): a
-/// token in curly brackets in the texts of its nodes, declared by an
+/// token in curly brackets in the texts of its nodes and lines, declared by an
 /// abstract term written as the token, or not yet.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -66,7 +66,8 @@ pub struct PatternParameter {
     /// The definition in each language (LG2); empty when none.
     pub definition_texts: LangText,
     /// The SACM ids of the nodes whose names, statements or labels use it,
-    /// in the diagram's order; empty for a parameter no text uses
+    /// of the ACPs' descriptions (R17) and, by their relationships, of the
+    /// lines whose descriptions do, in the diagram's order; empty for a parameter no text uses
     /// (AF-GSN-028).
     pub nodes: Vec<String>,
     /// Why what its row offers cannot be made: declaring one not declared
@@ -224,13 +225,23 @@ pub struct FormAlternative {
 }
 
 /// The form of a pattern file (`Core::pattern_form`), or why no use can be
-/// made of it: `AF-EDIT-094` to `AF-EDIT-100` (`AF-EDIT-099` retired by T7).
+/// made of it: `AF-EDIT-094` to `AF-EDIT-100` (`AF-EDIT-099` retired by T7),
+/// or `AF-EDIT-145`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PatternFormResult {
-    Form { form: Box<PatternForm> },
-    Refused { code: String },
+    Form {
+        form: Box<PatternForm>,
+    },
+    Refused {
+        code: String,
+        /// With `AF-EDIT-145`, the line of the pattern it is refused for, by
+        /// the nodes it joins, as "G1 – S1, G2".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        line: Option<String>,
+    },
 }
 
 /// What Instantiate… on a node asks (`Core::instantiate_form`; pattern
@@ -249,6 +260,10 @@ pub enum InstantiateFormResult {
     },
     Refused {
         code: String,
+        /// As `PatternFormResult`'s.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        line: Option<String>,
     },
 }
 
@@ -274,7 +289,8 @@ pub struct PatternSummary {
     /// Its problem list as it would be opened, with no review.
     pub problems: Vec<Problem>,
     pub counts: DiagnosticCounts,
-    /// Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`; null
+    /// Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`, or
+    /// `AF-EDIT-145`; null
     /// when it can be used.
     pub unusable: Option<String>,
     /// A digest of its content as a copy compares it (TP14), ids aside:

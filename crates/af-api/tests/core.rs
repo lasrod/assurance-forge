@@ -3766,6 +3766,35 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
 }
 
 #[test]
+fn the_details_say_which_module_references_a_first_public_mark_changes() {
+    // #1771: Vehicle names Braking twice; Braking has no interface, so each
+    // stands for BG1, its top goal (V16). With BSn1 public they stand for
+    // none; with BG1 public, for the same.
+    let mut core = core("en");
+    core.open(&testdata("sacm/modular-references.sacm.xmi"));
+    let goals = |core: &af_api::Core| {
+        core.element("ref_braking")
+            .and_then(|details| details.reference)
+            .map(|reference| reference.goals)
+    };
+    assert_eq!(goals(&core), Some(vec!["BG1".to_owned()]));
+    let changed = |core: &af_api::Core, id: &str| -> Vec<(String, String)> {
+        core.element(id)
+            .and_then(|details| details.public_narrowing)
+            .expect("Braking has no interface")
+            .references
+            .into_iter()
+            .map(|reference| (reference.identifier, reference.module))
+            .collect()
+    };
+    let named = ("Braking".to_owned(), "Vehicle".to_owned());
+    assert_eq!(changed(&core, "BSn1"), [named.clone(), named]);
+    assert_eq!(changed(&core, "BG1"), []);
+    core.set_public("BSn1", true, None, core.revision());
+    assert_eq!(goals(&core), Some(Vec::new()));
+}
+
+#[test]
 fn the_details_say_what_a_public_mark_narrows_and_what_clearing_it_shares_again() {
     // MX16 (decided 6 December 2026): before the first public mark of a
     // module with no interface, the away elements it narrows; on the last
@@ -3956,12 +3985,21 @@ fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
     let choices = core.away_choices("G2").expect("open");
     assert_eq!(choices.reference.refusal, None);
     assert_eq!(choices.reference.context_refusal, None);
-    let referable: Vec<(&str, bool)> = choices
+    let named: Vec<(&str, Option<&str>, Option<&str>)> = choices
         .modules
         .iter()
-        .map(|module| (module.id.as_str(), module.referable))
+        .map(|module| {
+            (
+                module.id.as_str(),
+                module.reference_refusal.as_deref(),
+                module.reference_context_refusal.as_deref(),
+            )
+        })
         .collect();
-    assert_eq!(referable, [("pkg_braking", true), ("pkg_steering", true)]);
+    assert_eq!(
+        named,
+        [("pkg_braking", None, None), ("pkg_steering", None, None)]
+    );
     // Under a Strategy, as context only; under a reference, nothing.
     let strategy = core.away_choices("S1").expect("open");
     assert_eq!(strategy.reference.refusal.as_deref(), Some("AF-EDIT-003"));
@@ -5283,4 +5321,31 @@ fn issue_1586_a_term_is_added_with_its_definition_as_one_undo_step() {
         found(&core).map(|term| term.definition),
         Some(added.definition)
     );
+}
+
+/// What uses a term is called what the glossary calls it, a name that is
+/// another term's text among them (L8, #1772).
+#[test]
+fn issue_1772_a_use_of_a_term_is_named_as_the_glossary_names_it() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/sacm/terms.sacm.xmi"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let name = r#"<name content="Hazard" />"#;
+    assert_eq!(text.matches(name).count(), 1, "setup: the term's name");
+    let text = text.replace(
+        name,
+        r#"<name xmi:type="sacm:ExpressionLangString" expression="term_odd" />"#,
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(text.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let uses = core
+        .glossary_uses("cat_risk")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let labels: Vec<&str> = uses.uses.iter().map(|one| one.label.as_str()).collect();
+    assert_eq!(labels, ["ODD", "危険源"]);
 }

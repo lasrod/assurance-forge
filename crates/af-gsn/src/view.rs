@@ -11,6 +11,7 @@
 //! [`Unplaced`] item.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use sacm::model::{
     AssertionDeclaration, Document, ElementKind as SacmKind, MetamodelPackage, ReferenceEnd,
@@ -427,6 +428,12 @@ pub struct Away {
     /// files. Empty in this file, where
     /// [`crate::wellformed::differing_texts`] reads them.
     pub differs: Vec<crate::wellformed::OwnText>,
+    /// For one read through to a linked file, the module identifier of the
+    /// module of that file that has an interface and does not publish the
+    /// element cited (AF-GSN-016, MX6 c): only the view has both files.
+    /// `None` when it may be cited, and in this file, where
+    /// [`crate::wellformed::unpublished_module`] reads it.
+    pub unpublished: Option<String>,
 }
 
 /// A term context (T4): a Context that names one term of the glossary.
@@ -674,6 +681,20 @@ pub fn view(document: &Document, language: &str) -> View {
 pub struct LinkedDocument<'d> {
     pub document: &'d Document,
     pub view: &'d View,
+    /// Which of its modules have an interface, and its modules' names,
+    /// found once for all the away elements that cite into it.
+    modules: OnceLock<(crate::interfaces::Interfaced, ModuleNames)>,
+}
+
+impl LinkedDocument<'_> {
+    fn modules(&self) -> &(crate::interfaces::Interfaced, ModuleNames) {
+        self.modules.get_or_init(|| {
+            (
+                crate::interfaces::Interfaced::of(self.document),
+                ModuleNames::new(self.document),
+            )
+        })
+    }
 }
 
 /// What the view knows of the files the case cites by `href`, by each
@@ -687,8 +708,14 @@ pub struct Linked<'d> {
 impl<'d> Linked<'d> {
     /// The file `part` names, read: away elements citing it read through.
     pub fn read(&mut self, part: &str, document: &'d Document, view: &'d View) {
-        self.files
-            .insert(part.to_owned(), Some(LinkedDocument { document, view }));
+        self.files.insert(
+            part.to_owned(),
+            Some(LinkedDocument {
+                document,
+                view,
+                modules: OnceLock::new(),
+            }),
+        );
     }
 
     /// The file `part` names, tried and not read (AF-VIEW-026).
@@ -875,6 +902,27 @@ fn view_of<'d>(
         }
     }
     builder.drop_challenges_of_nothing();
+    // R9: counter-evidence is a Solution: the source of a counter
+    // `AssertedEvidence` whose challenge is drawn, known once those of
+    // nothing are dropped. It reaches nothing else: the target of a
+    // challenge is not reached by it.
+    let counter_evidence: HashSet<&str> = builder
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.kind == EdgeKind::Challenge
+                && document
+                    .get(edge.relationship.as_str())
+                    .is_some_and(|challenge| challenge.kind() == SacmKind::AssertedEvidence)
+        })
+        .map(|edge| edge.from.as_str())
+        .collect();
+    for element in &elements {
+        let id = element.id().as_str();
+        if counter_evidence.contains(id) {
+            reach.entry(id).or_default().counter_evidence_source = true;
+        }
+    }
     // R17: a candidate is a description when an ACP is drawn for it, and
     // every relationship that names it draws one.
     let linked: HashSet<&str> = builder
@@ -924,6 +972,11 @@ fn view_of<'d>(
                 builder.descriptions.push(described);
             }
         }
+    }
+    // GF-1: the marks a cited element's GSN attributes give are set before
+    // the away element repeats them (R19).
+    if gsn_file {
+        gsn_marks(document, &mut builder);
     }
     for index in citations {
         away(document, files, &names, index, &mut builder);
@@ -1679,14 +1732,8 @@ fn relationship<'a>(
         }
     }
 
-    // R9: counter-evidence is a Solution. It reaches nothing else: the
-    // target of a challenge is not reached by it.
-    if style == Style::Counter && kind == SacmKind::AssertedEvidence {
-        for source in &sources {
-            reach.entry(source).or_default().counter_evidence_source = true;
-        }
-    }
-    // Reached: only live relationships count.
+    // Reached: only live relationships count (a counter-evidence's source is
+    // read once the challenges drawn are known, R9).
     if style == Style::Live {
         if let Some(target) = target {
             reach.entry(target).or_default().target = true;
@@ -1707,7 +1754,9 @@ fn relationship<'a>(
 /// a conclusion, to the target, a premise, as GSN gives them (v2.2
 /// §2.1.1), each end a node or an element kept whole (a Context, a Choice,
 /// an away context). An end that is neither cannot be placed (E7); a
-/// reasoning is not linked (E8). Its ends are reached as a live line's are.
+/// reasoning is not linked (E8). Its ends are reached as a live line's are,
+/// but for a cited one's, drawn `neutral` (E9), which carries no ACP either
+/// (E11).
 fn gsn_direction<'a>(
     element: SacmElement<'a>,
     foreign: &HashSet<&'a str>,
@@ -1777,6 +1826,14 @@ fn gsn_direction<'a>(
         builder.unplaced(id, Code::EndNotPlaced);
         return;
     }
+    // A cited line (E9): drawn neutral, it carries no ACP (E11), and it
+    // reaches nothing.
+    if neutral {
+        for claim in named {
+            builder.finding(Code::MetaClaimNotDrawn, id, Some(claim));
+        }
+        return;
+    }
     for claim in named {
         builder.acp_links.push((id.to_owned(), claim.to_owned()));
     }
@@ -1841,15 +1898,14 @@ fn kept_node(kept: &crate::metamodel::Kept<'_>, builder: &mut Builder) {
     });
 }
 
-/// GF-1 (GM3): the GSN attributes held with each element read as a GSN
-/// class, drawn as the mapping record's attribute table reads them: a
-/// Goal's `undeveloped` as R3's decorator, its `toBeSupportedByContract` as
-/// R29's, which excludes it; a Strategy's `undeveloped` as R39's;
-/// `uninstantiated` as R13's,
-/// `isPublic` as R26's; a line's `isMany` or `isOptional` as R18's ball on
-/// its lines, both at once as no ball (AF-VIEW-016). An away element shows
-/// what it cites (R19), and a ball R18 drew is kept.
-fn gsn_attributes(document: &Document, builder: &mut Builder) {
+/// GF-1 (GM3): the marks the GSN attributes held with each element read as
+/// a GSN class give, drawn as the mapping record's attribute table reads
+/// them: a Goal's `undeveloped` as R3's decorator, its
+/// `toBeSupportedByContract` as R29's, which excludes it; a Strategy's
+/// `undeveloped` as R39's; `uninstantiated` as R13's. Set before the
+/// citations are read, so that an away element, whose own are not read,
+/// shows those of what it cites (R19).
+fn gsn_marks(document: &Document, builder: &mut Builder) {
     for node in &mut builder.nodes {
         let Some(element) = document.get(node.id.as_str()) else {
             continue;
@@ -1869,7 +1925,21 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
             _ => {}
         }
         node.uninstantiated |= held.uninstantiated;
-        node.public |= held.public;
+    }
+}
+
+/// GF-1 (GM3): the other GSN attributes, read as [`gsn_marks`] reads those:
+/// `isPublic` as R26's decorator, and a line's `isMany` or `isOptional` as
+/// R18's ball on its lines, both at once as no ball (AF-VIEW-016). A ball
+/// R18 drew is kept.
+fn gsn_attributes(document: &Document, builder: &mut Builder) {
+    for node in &mut builder.nodes {
+        if let Some(element) = document
+            .get(node.id.as_str())
+            .filter(|element| !element.is_citation())
+        {
+            node.public |= crate::metamodel::attributes(element).public;
+        }
     }
     let mut lines: Vec<&str> = Vec::new();
     for edge in &builder.edges {
@@ -1916,8 +1986,11 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 
 /// The goals of the argument package `module` that a module reference
 /// naming it stands for, in the view's order, where `view` is the whole
-/// case's view of `document`: with an interface (MX6 c, M7), the goals an
-/// interface publishes; otherwise its top goals, those held in it at any
+/// case's view of `document`: with an interface of its own (MX6 c, M7), the
+/// goals that one publishes, those it promotes from a module inside among
+/// them (W107), and not a goal only a module inside publishes; with none
+/// but held in a module that has one, the goals of it an interface
+/// publishes; otherwise its top goals, those held in it at any
 /// depth that no `SupportedBy` line from another of its nodes reaches. A
 /// counter goal is neither, and nor is a goal of a contract module held in
 /// it, which is a module of its own. For a contract module (R30) that a contract
@@ -1929,6 +2002,24 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 /// contract module's (decided by the user on 6 December 2026, with the
 /// contracts plan's K2).
 pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v str> {
+    crate::across::goals_of(document, view, [module])
+        .remove(module)
+        .unwrap_or_default()
+}
+
+/// GF-1: whether a GSN Metamodel file marks the goal `node` of `module`
+/// itself public in it, by `isPublic`.
+pub(crate) fn marked_public(document: &Document, node: &Node, module: &str) -> bool {
+    node.module.as_deref() == Some(module)
+        && document
+            .get(node.id.as_str())
+            .is_some_and(|goal| crate::metamodel::attributes(goal).public)
+}
+
+/// The goals a module reference naming `module` may stand for, in the
+/// view's order: each Goal held in it at any depth that is no counter goal,
+/// nor of a contract module held in it.
+pub(crate) fn goals_in<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v Node> {
     // Held in it at any depth, but not in a contract module inside it, which
     // is a module of its own (R30), named by a contract reference.
     let held = |id: &str| crate::wellformed::within(document, id, module);
@@ -1943,28 +2034,14 @@ pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -
         .filter(|edge| edge.kind == EdgeKind::Challenge)
         .map(|edge| edge.from.as_str())
         .collect();
-    let goals = view.nodes.iter().filter(|node| {
-        node.kind == NodeKind::Goal
-            && !counter.contains(node.id.as_str())
-            && own(node)
-            && held(&node.id)
-    });
-    let contract = document.get(module).is_some_and(is_contract_module);
-    if !contract && crate::interfaces::Interfaced::of(document).covers(document, module) {
-        return goals
-            .filter(|node| node.public)
-            .map(|node| node.id.as_str())
-            .collect();
-    }
-    let supported: HashSet<&str> = view
-        .edges
+    view.nodes
         .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy && held(&edge.from))
-        .map(|edge| edge.to.as_str())
-        .collect();
-    goals
-        .filter(|node| !supported.contains(node.id.as_str()))
-        .map(|node| node.id.as_str())
+        .filter(|node| {
+            node.kind == NodeKind::Goal
+                && !counter.contains(node.id.as_str())
+                && own(node)
+                && held(&node.id)
+        })
         .collect()
 }
 
@@ -2231,10 +2308,7 @@ fn away(
     // MX5 names a linked file's module as that file names it; its ids are
     // that file's, behind its document part.
     let (module_name, qualified) = match &file {
-        Some((part, read)) => (
-            ModuleNames::new(read.document).identifier(module),
-            Some(*part),
-        ),
+        Some((part, read)) => (read.modules().1.identifier(module), Some(*part)),
         None => (names.identifier(module), None),
     };
     let qualify = |id: &str| match qualified {
@@ -2265,11 +2339,21 @@ fn away(
         package: qualify(home.id().as_str()),
         file: qualified.map(str::to_owned),
         differs: Vec::new(),
+        unpublished: None,
     });
     if let Some((_, read)) = &file {
         let differs = crate::wellformed::differing(document, element, read.document, cited, node);
+        // Cited through an interface, it is published by it (R20), and so
+        // public in the linked file's own view.
+        let (interfaced, names) = read.modules();
+        let unpublished = (!repeated.public)
+            .then(|| interfaced.module(read.document, cited_id))
+            .flatten()
+            .and_then(|module| read.document.get(module.as_str()))
+            .map(|module| names.identifier(module));
         if let Some(away) = node.away.as_mut() {
             away.differs = differs;
+            away.unpublished = unpublished;
         }
     }
 }

@@ -217,6 +217,117 @@ fn a_save_through_a_link_writes_the_file_it_names_and_keeps_its_permissions() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// The linked sample and the files it cites in `folder`, made if it is not
+/// there: the case's path.
+fn linked_case(folder: &Path) -> std::path::PathBuf {
+    assert!(std::fs::create_dir_all(folder).is_ok(), "setup");
+    for (from, to) in [
+        ("linked-case.sacm.xmi", "linked-case.sacm.xmi"),
+        ("linked-steering.sacm.xmi", "linked-steering.sacm.xmi"),
+        ("linked-steering.sacm.xmi", "linked-absent.sacm.xmi"),
+    ] {
+        let from = crate::tests::testdata(&format!("sacm/{from}"));
+        assert!(std::fs::copy(from, folder.join(to)).is_ok(), "setup");
+    }
+    folder.join("linked-case.sacm.xmi")
+}
+
+/// A link at `link` to the file `target`: false where Windows gives this
+/// user no right to make one.
+pub(crate) fn link_file(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(target, link).is_ok();
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
+    // Not skipped in CI. Looked at as the test is compiled: the shells'
+    // sources read no variable but the platform's (TM3).
+    assert!(linked || option_env!("CI").is_none(), "a link");
+    if !linked {
+        eprintln!("no link could be made here: this test is skipped");
+    }
+    linked
+}
+
+/// #1795: the case is not saved through a link to a file in another folder,
+/// where its references would name other files; the file itself may be
+/// chosen, and so may a link beside the file it leads to, or a link by a case
+/// with no reference.
+#[test]
+fn issue_1795_a_case_with_references_is_not_saved_through_a_link_to_another_folder() {
+    let (directory, plain) = scratch("save-as-link");
+    let case = linked_case(&directory.join("src"));
+    let real = directory.join("real");
+    assert!(std::fs::create_dir_all(&real).is_ok());
+    let file = real.join("target.sacm.xmi");
+    assert!(std::fs::write(&file, b"another case").is_ok());
+    // One in a third folder, one in the case's own, and one beside the file.
+    let links = directory.join("links");
+    assert!(std::fs::create_dir_all(&links).is_ok());
+    let there = links.join("link.sacm.xmi");
+    let own = directory.join("src").join("link.sacm.xmi");
+    let beside = real.join("link.sacm.xmi");
+    if ![&there, &own, &beside]
+        .iter()
+        .all(|link| link_file(&file, link))
+    {
+        let _ = std::fs::remove_dir_all(&directory);
+        return;
+    }
+    let leads_to_file = |link: &Path| {
+        assert_eq!(std::fs::read_link(link).ok(), Some(file.clone()));
+    };
+    let mut desktop = crate::tests::opened(&case);
+    let revision = desktop.core.revision();
+    for link in [&there, &own] {
+        assert_eq!(
+            desktop.save_to(link, revision, true),
+            SaveResult::Refused {
+                code: "AF-SAVE-016".to_owned(),
+                document: Some("linked-steering.sacm.xmi".to_owned()),
+            }
+        );
+        assert_eq!(std::fs::read(&file).ok(), Some(b"another case".to_vec()));
+        leads_to_file(link);
+    }
+    assert_eq!(desktop.save_path(), Some(case.as_path()));
+    assert!(matches!(
+        desktop.save_to(&beside, revision, true),
+        SaveResult::Saved { .. }
+    ));
+    let written = std::fs::read_to_string(&file).unwrap_or_default();
+    assert_eq!(
+        af_api::href_documents(&written),
+        [
+            "../src/linked-steering.sacm.xmi",
+            "../src/linked-absent.sacm.xmi"
+        ]
+    );
+    let mut desktop = crate::tests::opened(&plain);
+    let revision = desktop.core.revision();
+    assert!(matches!(
+        desktop.save_to(&there, revision, true),
+        SaveResult::Saved { .. }
+    ));
+    leads_to_file(&there);
+    // Opened through the link, a case is saved through it as before, one with
+    // references too.
+    for from in [&plain, &case] {
+        assert!(std::fs::copy(from, &file).is_ok(), "setup");
+        let mut desktop = crate::tests::opened(&there);
+        change(&mut desktop);
+        assert!(matches!(
+            save(&mut desktop, &there),
+            SaveResult::Saved { .. }
+        ));
+        leads_to_file(&there);
+        let WriteResult::Written { xmi, .. } = desktop.core.write() else {
+            panic!("not written");
+        };
+        assert_eq!(std::fs::read_to_string(&file).ok(), Some(xmi));
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 #[test]
 fn a_close_is_held_for_the_page_until_the_page_stops_hearing_it() {
     let hold = CloseHold::default();

@@ -167,6 +167,30 @@ pub(crate) fn href_counts(xmi: &str) -> Vec<(String, usize)> {
     found
 }
 
+/// [`href_documents`] of `document`, as [`follows`] counts them: those of its
+/// expressions, and of what it keeps of another tool, too.
+pub(crate) fn parts_in(document: &Document) -> Vec<String> {
+    af_review::report::written(document)
+        .map(|xmi| href_documents(&xmi))
+        .unwrap_or_default()
+}
+
+/// Whether every relative `href` `document` holds is told a name from
+/// another folder by `documents` (SF8): one named anew in an end alone,
+/// where an edit can rewrite it.
+pub(crate) fn follows(document: &Document, documents: &[af_session::Relinked]) -> bool {
+    let Ok(xmi) = af_review::report::written(document) else {
+        return false;
+    };
+    href_counts(&xmi).into_iter().all(|(part, count)| {
+        !is_relative(&part)
+            || documents
+                .iter()
+                .find(|each| each.from == part)
+                .is_some_and(|each| each.from == each.to || count <= end_count(document, &part))
+    })
+}
+
 /// How many `href`s of the ends of `document`'s elements name the file
 /// `part`: the ones a save to another folder rewrites (SF8).
 pub(crate) fn end_count(document: &Document, part: &str) -> usize {
@@ -277,18 +301,30 @@ pub fn uri_of(segments: &[String]) -> Option<String> {
 }
 
 impl LinkedFiles {
+    /// The document part of each file read or tried.
+    pub(crate) fn parts(&self) -> impl Iterator<Item = &String> {
+        self.files.keys()
+    }
+
     /// The files read or tried kept under the document parts a save to
-    /// another folder rewrote them to (SF8): each is the same file.
-    pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) {
+    /// another folder rewrote them to (SF8): each is the same file. One
+    /// `documents` does not tell of has no name from there, where its old
+    /// one would be another file's: it is as not read. Whether any is now
+    /// read or tried under another name than before, or not at all.
+    pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) -> bool {
+        let known: Vec<String> = self.files.keys().cloned().collect();
         let mut renamed = BTreeMap::new();
         // Taken from the old names into a map of the new, so that a new
         // name that is another file's old one takes nothing of that file's.
         let mut digests = std::mem::take(&mut self.digests);
         for (part, file) in std::mem::take(&mut self.files) {
-            let to = documents
+            let Some(to) = documents
                 .iter()
                 .find(|each| each.from == part)
-                .map_or_else(|| part.clone(), |each| each.to.clone());
+                .map(|each| each.to.clone())
+            else {
+                continue;
+            };
             // Two spellings of one file named anew alike: the one read is
             // kept.
             if !matches!(
@@ -307,6 +343,7 @@ impl LinkedFiles {
             }
         }
         self.files = renamed;
+        !self.files.keys().eq(known.iter())
     }
 
     /// Each file read, by its document part, with the SHA-256 digest of its

@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
@@ -331,6 +331,11 @@ impl Proposal {
     pub fn is_pattern(&self) -> bool {
         self.pattern.is_some()
     }
+
+    /// Whether the case's change that made `made` accepted it.
+    fn accepted_at(&self, made: u32) -> bool {
+        matches!(self.status, ProposalStatus::Accepted { revision, .. } if revision == Some(made))
+    }
 }
 
 /// The case as it is, compared once with each case the review's proposals
@@ -364,6 +369,19 @@ impl CaseNow<'_> {
 pub enum ProposalState {
     Current,
     Stale,
+}
+
+/// The file a command of `step` cites, by the name `to` gives it (SF8), and
+/// whether it had to be named anew.
+fn name_anew(step: &mut Step, to: &impl Fn(&str) -> Option<String>) -> bool {
+    if let af_session::Command::AddAway { cites, .. } = &mut step.command
+        && let Some((part, id)) = cites.split_once('#')
+        && let Some(to) = to(part)
+    {
+        *cites = format!("{to}#{id}");
+        return true;
+    }
+    false
 }
 
 impl Review {
@@ -490,18 +508,98 @@ impl Review {
         self.linked_recorded = recorded;
     }
 
-    /// The proposals' linked files, and the elements of a linked file
-    /// their commands cite (`part#id`), under the document parts a save to
-    /// another folder rewrote them to (SF8): each names the same file.
-    pub fn rename_linked(&mut self, documents: &[(String, String)]) {
+    /// The document part of every linked file the proposals were made with
+    /// or their commands cite: what a save to another folder names anew with
+    /// the case's (SF8). A file may be given more than once.
+    pub fn linked_parts(&self) -> Vec<String> {
+        self.proposals
+            .iter()
+            .flat_map(|proposal| {
+                let handed = proposal.handed.iter().flat_map(|handed| &handed.steps);
+                let cited =
+                    proposal
+                        .steps
+                        .iter()
+                        .chain(handed)
+                        .filter_map(|step| match &step.command {
+                            af_session::Command::AddAway { cites, .. } => {
+                                cites.split_once('#').map(|(part, _)| part.to_owned())
+                            }
+                            _ => None,
+                        });
+                let read = proposal.linked.iter().map(|linked| linked.document.clone());
+                read.chain(cited)
+            })
+            .collect()
+    }
+
+    /// Each case a proposal was made against, once for those that share it.
+    pub fn cases(&self) -> impl Iterator<Item = &Document> {
+        let mut seen: Vec<*const Document> = Vec::new();
+        self.proposals
+            .iter()
+            .filter_map(|proposal| proposal.against.as_ref())
+            .filter(move |against| {
+                let at = Arc::as_ptr(against);
+                let new = !seen.contains(&at);
+                if new {
+                    seen.push(at);
+                }
+                new
+            })
+            .map(AsRef::as_ref)
+    }
+
+    /// The proposals' linked files, the elements of a linked file their
+    /// commands cite (`part#id`), and the cases they were made against,
+    /// under the document parts a save to another folder rewrote them to
+    /// (SF8): each names the same file, so a proposal is as current after it
+    /// as before. A case `follows` says is not true of holds a reference that
+    /// would name another file from there, as a state undo would return to: a
+    /// proposal made against it is stale until made again (PP2).
+    pub fn rename_linked(
+        &mut self,
+        documents: &[af_session::Relinked],
+        follows: impl Fn(&Document) -> bool,
+    ) {
         let to = |part: &str| {
             documents
                 .iter()
-                .find(|(from, _)| from == part)
-                .map(|(_, to)| to.clone())
+                .find(|each| each.from == part && each.from != each.to)
+                .map(|each| each.to.clone())
         };
+        // Proposals made against one case still share it.
+        let mut cases: Vec<(Arc<Document>, Option<Arc<Document>>)> = Vec::new();
+        for proposal in &mut self.proposals {
+            let Some(against) = &proposal.against else {
+                continue;
+            };
+            let known = cases.iter().find(|(was, _)| Arc::ptr_eq(was, against));
+            let now = known.map(|(_, now)| now.clone()).unwrap_or_else(|| {
+                let mut now = (**against).clone();
+                let now = follows(&now)
+                    .then(|| match af_session::relinked(&mut now, documents) {
+                        Ok(Some(_)) => Some(Arc::new(now)),
+                        Ok(None) => Some(Arc::clone(against)),
+                        Err(_) => None,
+                    })
+                    .flatten();
+                cases.push((Arc::clone(against), now.clone()));
+                now
+            });
+            proposal.against = now;
+        }
         let mut renamed = false;
         for proposal in &mut self.proposals {
+            // What it was as the one it was built on was accepted: compared
+            // with what it is once that is open again (#1655).
+            for step in proposal
+                .handed
+                .iter_mut()
+                .flat_map(|handed| &mut handed.steps)
+            {
+                name_anew(step, &to);
+            }
             for linked in &mut proposal.linked {
                 if let Some(to) = to(&linked.document) {
                     linked.document = to;
@@ -509,13 +607,7 @@ impl Review {
                 }
             }
             for step in &mut proposal.steps {
-                if let af_session::Command::AddAway { cites, .. } = &mut step.command
-                    && let Some((part, id)) = cites.split_once('#')
-                    && let Some(to) = to(part)
-                {
-                    *cites = format!("{to}#{id}");
-                    renamed = true;
-                }
+                renamed |= name_anew(step, &to);
             }
         }
         for linked in &mut self.linked_recorded {
@@ -1136,7 +1228,7 @@ impl Review {
                 .finding(&answers)
                 .is_some_and(|finding| finding.status == crate::Status::Open)
         {
-            self.resolve_answered(&answers, by, Some(note), at)?;
+            self.resolve_answered(&answers, id, by, Some(note), at)?;
         }
         Ok(text)
     }
@@ -1254,7 +1346,7 @@ impl Review {
                 .proposal(&id)
                 .map(|p| p.steps.clone())
                 .unwrap_or_default();
-            self.dropped_under(&id, &steps, &opened, &built);
+            self.dropped_under(&id, &steps, &opened, &built, case);
             self.proposals.retain(|proposal| proposal.id != id);
         } else if let Some(index) = self.proposals.iter().position(|proposal| proposal.id == id) {
             let steps = self.proposals[index].steps.clone();
@@ -1262,7 +1354,7 @@ impl Review {
             if changed {
                 self.proposals[index].edited_at = Some(at);
             }
-            held = self.hold_made_on_other(&id, &steps, &opened, &built);
+            held = self.hold_made_on_other(&id, &steps, &opened, &built, case);
         }
         self.revision += 1;
         // Closed as it was opened: only which one is open changed.
@@ -1363,7 +1455,7 @@ impl Review {
                 && waits
                 && !resolved.contains(&answers)
             {
-                self.resolve_answered(&answers, by, Some(note), at)?;
+                self.resolve_answered(&answers, id, by, Some(note), at)?;
                 resolved.push(answers);
             }
         }
@@ -1430,9 +1522,13 @@ impl Review {
     /// those, one accepted later and undone too among them. Its commands as
     /// they were then, each is made against what the one it is built on was;
     /// changed since, it is held stale until made again (PP7). One that is
-    /// current without them, or in the case, stands on its own.
+    /// current without them, or in the case, stands on its own, unless one
+    /// built on it names what they make (#1782). One that was
+    /// outdated when they were accepted is built on them still, and names
+    /// what they make again too.
     fn handed_back(&mut self, ids: &[String], case: &Document, undone: &dyn Fn(u32) -> bool) {
         let mut back: Vec<String> = ids.to_vec();
+        let mut outdated: Vec<String> = Vec::new();
         for index in 0..self.proposals.len() {
             let proposal = &self.proposals[index];
             let Some(handed) = proposal
@@ -1440,21 +1536,38 @@ impl Review {
                 .as_ref()
                 .filter(|handed| back.contains(&handed.from))
             else {
+                if let Some(after) = proposal.after.clone()
+                    && (back.contains(&after) || outdated.contains(&after))
+                {
+                    outdated.push(proposal.id.clone());
+                    self.named_as_made_above(index, &after);
+                }
                 continue;
             };
             let in_case = match proposal.status {
                 ProposalStatus::Accepted { revision, .. } => !revision.is_some_and(undone),
-                _ => proposal.after.is_none() && proposal.against.as_deref() == Some(case),
+                _ => {
+                    proposal.after.is_none()
+                        && proposal.against.as_deref() == Some(case)
+                        && !self.leads_to(index, &handed.from)
+                }
             };
             if back.contains(&proposal.id) && !ids.contains(&proposal.id) || in_case {
                 continue;
             }
             let (id, from) = (proposal.id.clone(), handed.from.clone());
-            let as_then = handed.steps == proposal.steps;
+            let then = handed.steps.clone();
+            self.named_as_made_above(index, &from);
+            let as_then = then.len() == self.proposals[index].steps.len()
+                && then
+                    .iter()
+                    .zip(&self.proposals[index].steps)
+                    .all(|(then, now)| then.created == now.created && then.command == now.command);
             let against = self.proposal(&from).and_then(|from| from.against.clone());
             let proposal = &mut self.proposals[index];
             proposal.after = Some(from.clone());
             if as_then && against.is_some() {
+                proposal.steps = then;
                 proposal.against = against;
                 proposal.held = None;
             } else {
@@ -1468,6 +1581,71 @@ impl Review {
                 back.push(id);
             }
         }
+    }
+
+    /// The ids of what proposal `id` and those it is built on make, up to one
+    /// in the case, whose elements have theirs.
+    fn made_with(&self, id: &str) -> HashSet<String> {
+        let mut made = HashSet::new();
+        let mut at = self.proposal(id);
+        // Not in a circle, whatever a file says.
+        for _ in 0..self.proposals.len() {
+            let above = at.filter(|at| !matches!(at.status, ProposalStatus::Accepted { .. }));
+            let Some(above) = above else { break };
+            made.extend(above.steps.iter().flat_map(|step| &step.created).cloned());
+            at = above.after.as_deref().and_then(|id| self.proposal(id));
+        }
+        made
+    }
+
+    /// Whether one built on the proposal at `index`, or on one built on it,
+    /// names what `from` and those it is built on make.
+    fn leads_to(&self, index: usize, from: &str) -> bool {
+        let made = self.made_with(from);
+        let mut built = vec![self.proposals[index].id.as_str()];
+        // A proposal comes after the one it is built on.
+        for proposal in &self.proposals[index + 1..] {
+            let on = proposal.after.as_deref();
+            if on.is_none_or(|on| !built.contains(&on))
+                || matches!(proposal.status, ProposalStatus::Accepted { .. })
+            {
+                continue;
+            }
+            let mut named = proposal.steps.iter().flat_map(|step| step.command.ids());
+            if named.any(|id| made.contains(stood_in_for(&id))) {
+                return true;
+            }
+            built.push(&proposal.id);
+        }
+        false
+    }
+
+    /// The commands of the proposal at `index`, built on `after`, name what
+    /// that one and those it is built on make by the ids those have there
+    /// again: another may have had one while they were not in the case, and
+    /// what named it was put aside ([`Review::given_anew`], #1782). Changed,
+    /// it is held stale until made again.
+    fn named_as_made_above(&mut self, index: usize, after: &str) {
+        let made = self.made_with(after);
+        let proposal = &self.proposals[index];
+        let named = proposal.steps.iter().flat_map(|step| step.command.ids());
+        let again: HashMap<String, String> = named
+            .filter(|id| stands_in(id))
+            .map(|id| (id.clone(), stood_in_for(&id).to_owned()))
+            .filter(|(_, had)| made.contains(had))
+            .collect();
+        if again.is_empty() {
+            return;
+        }
+        let proposal = &mut self.proposals[index];
+        for step in &mut proposal.steps {
+            step.command = step.command.with_ids(&again);
+        }
+        proposal.against = None;
+        proposal.held = Some(Held {
+            code: PROPOSAL_AFTER_EDITED.to_owned(),
+            arguments: vec![proposal.id.clone(), after.to_owned()],
+        });
     }
 
     /// Checks that `ids` may be accepted as a chain on `case` (AU4), before
@@ -1565,7 +1743,7 @@ impl Review {
             return Err(Refusal::new(PROPOSAL_IN_CASE, vec![id.to_owned()]));
         }
         let accepted = match proposal.status {
-            ProposalStatus::Accepted { at, revision, .. } => revision.map(|made| (made, at)),
+            ProposalStatus::Accepted { revision, .. } => revision,
             _ => None,
         };
         // Those that wait are made again first: a rebase starts anew.
@@ -1574,9 +1752,7 @@ impl Review {
             .proposals
             .iter()
             .filter(|each| match (&each.status, accepted) {
-                (ProposalStatus::Accepted { revision, .. }, Some((made, _))) => {
-                    *revision == Some(made)
-                }
+                (ProposalStatus::Accepted { revision, .. }, Some(made)) => *revision == Some(made),
                 _ => each.id == id,
             })
             .map(|each| each.id.clone())
@@ -1601,12 +1777,12 @@ impl Review {
             } else if proposal.against.is_some() {
                 proposal.held = None;
             }
-            let answers = proposal.answers.clone();
-            if let (Some(answers), Some((_, accepted_at))) = (answers, accepted)
-                && self.finding(&answers).is_some_and(|finding| {
-                    matches!(finding.status, crate::Status::Resolved { at, outcome: None, .. }
-                        if at.to_bits() == accepted_at.to_bits())
-                })
+            // Only what this accept resolved: another resolution since, also
+            // of the same time, is the person's own (#1800).
+            if let Some(answers) = proposal.answers.clone()
+                && self.resolved_with.get(&answers) == Some(each)
+                && (self.finding(&answers))
+                    .is_some_and(|finding| matches!(finding.status, crate::Status::Resolved { .. }))
             {
                 self.reopen(&answers)?;
             }
@@ -1655,7 +1831,7 @@ impl Review {
                 proposal.held = None;
             }
         }
-        Ok((ids, accepted.map(|(made, _)| made)))
+        Ok((ids, accepted))
     }
 
     /// Runs the current proposal `id`, opened again, once more on `case`,
@@ -1709,8 +1885,30 @@ impl Review {
         compose(&mut proposal.renamed, renamed);
         let root = (id.to_owned(), given.clone());
         let again = self.made_again_on(id, given, case, language, Some(&current));
-        self.carry_ids(Some(root), &again);
+        self.carry_ids(Some(root), &again, case);
         Ok(())
+    }
+
+    /// [`Review::numbered_again`] of proposal `id` if one current is built on
+    /// it, which would name the ids it had: whether it or one built on it has
+    /// other commands since.
+    fn numbered_as_reserved(&mut self, id: &str, case: &Document, language: &str) -> bool {
+        let named = self.proposals.iter().any(|proposal| {
+            proposal.after.as_deref() == Some(id)
+                && self.proposal_state(proposal, case) == ProposalState::Current
+        });
+        if !named {
+            return false;
+        }
+        let steps = |review: &Self| -> Vec<Vec<Step>> {
+            (review.proposals.iter())
+                .map(|proposal| proposal.steps.clone())
+                .collect()
+        };
+        let before = steps(self);
+        // It has the proposal it was asked of: not refused.
+        let _ = self.numbered_again(id, case, language);
+        steps(self) != before
     }
 
     /// Sets why proposal `id` is proposed (AU8) to `why`, or to none when
@@ -1750,7 +1948,7 @@ impl Review {
     /// the record of what changed the case (PP6). The open proposal is
     /// closed first; while another is open, nothing is removed. Its id is
     /// not given again.
-    pub fn remove_proposal(&mut self, id: &str) -> Result<Proposal, Refusal> {
+    pub fn remove_proposal(&mut self, id: &str, case: &Document) -> Result<Proposal, Refusal> {
         if self.open.as_deref().is_some_and(|open| open != id) {
             return Err(Refusal::new(PROPOSAL_OPEN, Vec::new()));
         }
@@ -1770,11 +1968,11 @@ impl Review {
         // What it made is made no more: those built on it name nothing by
         // those ids, not what another makes with them since.
         let mut gone: HashMap<String, String> = HashMap::new();
+        let mut named = self.named_in(case);
         for made in removed.steps.iter().flat_map(|step| &step.created) {
-            let other = self.unnamed_like(made, gone.values());
-            gone.insert(made.clone(), other);
+            gone.insert(made.clone(), unnamed_like(made, &mut named));
         }
-        self.carry_ids(Some((id.to_owned(), gone)), &[]);
+        self.carry_ids(Some((id.to_owned(), gone)), &[], case);
         self.removed_under(id);
         Ok(removed)
     }
@@ -1866,6 +2064,7 @@ impl Review {
         steps: &[Step],
         opened: &[Step],
         built: &[(String, Vec<Step>)],
+        case: &Document,
     ) -> bool {
         let direct = self.made_on_other(id, steps, opened, built);
         let mut held = !direct.is_empty();
@@ -1876,6 +2075,7 @@ impl Review {
                 built_on_it,
                 then.map_or(opened, |(_, then)| then.as_slice()),
                 steps,
+                case,
             );
         }
         for (filed, then) in built {
@@ -1896,7 +2096,7 @@ impl Review {
                 PROPOSAL_AFTER_EDITED,
                 true,
             );
-            self.forget_made(filed, then, steps);
+            self.forget_made(filed, then, steps, case);
             held = true;
         }
         held
@@ -1906,15 +2106,16 @@ impl Review {
     /// built on left, and those built on it, name by no id of the case what
     /// those commands made and `steps`, that one's now, no longer do
     /// (#1749): another may have made an element with that id since.
-    fn forget_made(&mut self, id: &str, then: &[Step], steps: &[Step]) {
+    fn forget_made(&mut self, id: &str, then: &[Step], steps: &[Step], case: &Document) {
         let made = |steps: &[Step]| -> Vec<String> {
             let created = steps.iter().flat_map(|step| &step.created);
             created.cloned().collect()
         };
         let still: HashSet<String> = made(steps).into_iter().collect();
         let mut gone: HashMap<String, String> = HashMap::new();
+        let mut named = self.named_in(case);
         for made in made(then).into_iter().filter(|made| !still.contains(made)) {
-            let other = self.unnamed_like(&made, gone.values());
+            let other = unnamed_like(&made, &mut named);
             gone.insert(made, other);
         }
         let Some(proposal) = self.proposals.iter_mut().find(|each| each.id == id) else {
@@ -1923,7 +2124,7 @@ impl Review {
         for step in &mut proposal.steps {
             step.command = step.command.with_ids(&gone);
         }
-        self.carry_ids(Some((id.to_owned(), gone)), &[]);
+        self.carry_ids(Some((id.to_owned(), gone)), &[], case);
     }
 
     /// The open proposal `id`, whose commands are `steps`, is dropped as it
@@ -1938,8 +2139,9 @@ impl Review {
         steps: &[Step],
         opened: &[Step],
         built: &[(String, Vec<Step>)],
+        case: &Document,
     ) {
-        self.hold_made_on_other(id, steps, opened, built);
+        self.hold_made_on_other(id, steps, opened, built, case);
         for proposal in &mut self.proposals {
             if proposal.after.as_deref() == Some(id) {
                 proposal.after = None;
@@ -2121,7 +2323,7 @@ impl Review {
         } else {
             self.made_again_on(id, given, case, language, None)
         };
-        self.carry_ids(Some(root), &again);
+        self.carry_ids(Some(root), &again, case);
         let index = self.proposal_index(id)?;
         Ok(&self.proposals[index])
     }
@@ -2292,11 +2494,18 @@ impl Review {
     /// `again` is what was just made again, each with its own new ids, and
     /// `root` the one the user made again, with its. An id of its own that
     /// one given now is changes for another, so the two stay apart.
-    fn carry_ids(&mut self, root: Option<(String, HashMap<String, String>)>, again: &[Rebased]) {
+    /// `case` is the case as it is.
+    fn carry_ids(
+        &mut self,
+        root: Option<(String, HashMap<String, String>)>,
+        again: &[Rebased],
+        case: &Document,
+    ) {
         let mut carried: HashMap<String, HashMap<String, String>> = root.into_iter().collect();
         if carried.values().all(HashMap::is_empty) && again.iter().all(|each| each.ids.is_empty()) {
             return;
         }
+        let mut named: Option<HashSet<String>> = None;
         // A proposal comes after the one it is built on.
         for index in 0..self.proposals.len() {
             let proposal = &self.proposals[index];
@@ -2320,8 +2529,9 @@ impl Review {
             let mut own: BTreeMap<String, String> = BTreeMap::new();
             for id in proposal.steps.iter().flat_map(|step| &step.created) {
                 if ids.values().any(|given| given == id) {
-                    let other = self.unnamed_like(id, ids.values().chain(own.values()));
-                    own.insert(id.clone(), other);
+                    let named = named.get_or_insert_with(|| self.named_in(case));
+                    named.extend(ids.values().cloned());
+                    own.insert(id.clone(), unnamed_like(id, named));
                 }
             }
             ids.extend(own.iter().map(|(was, is)| (was.clone(), is.clone())));
@@ -2349,26 +2559,134 @@ impl Review {
         }
     }
 
-    /// What stands in place of `id`, an element that is made no more or has
-    /// no id of its own yet: `id` marked ([`GONE`]), so that it is the id of
-    /// nothing in the case, now or later, nor of a reserved one (#1749); and
-    /// another than any proposal's commands name or created, or `taken`
-    /// holds.
-    fn unnamed_like<'a>(&self, id: &str, taken: impl Iterator<Item = &'a String>) -> String {
-        let mut named: HashSet<String> = taken.cloned().collect();
+    /// The case's change that made `revision` made elements that have, as
+    /// `anew` tells, the id of others Undo took back (#1782): what the
+    /// review says of those is said of none of these. A finding, a mark, a
+    /// request or a decision is of an element no longer there, and a
+    /// proposal that names one is outdated until filed again, as Make again
+    /// refuses it ([`names_gone`]). What a proposal makes itself, or one it
+    /// is built on, is its own still.
+    ///
+    /// Asked when the id is given again, not at the undo, which a redo takes
+    /// back.
+    ///
+    /// Gives what each id the review says something of was changed for, for
+    /// what else goes by it.
+    pub fn given_anew(
+        &mut self,
+        revision: u32,
+        case: &Document,
+        anew: &dyn Fn(&str) -> bool,
+    ) -> HashMap<String, String> {
+        let commands = self.proposals.iter().flat_map(|proposal| &proposal.steps);
+        let mut again: BTreeSet<String> = commands.flat_map(|step| step.command.ids()).collect();
+        again.extend(self.told_of().cloned());
+        again.retain(|id| anew(id));
+        // Most often none, or only what a proposal just accepted made.
+        let mut gone: HashMap<String, String> = (again.iter())
+            .map(|id| (id.clone(), format!("{id}{GONE}")))
+            .collect();
+        if self.naming_gone(revision, &gone).is_empty()
+            && !self.told_of().any(|id| again.contains(id))
+        {
+            return HashMap::new();
+        }
+        let mut named = self.named_in(case);
+        for (id, other) in &mut gone {
+            *other = unnamed_like(id, &mut named);
+        }
+        for (index, steps) in self.naming_gone(revision, &gone) {
+            let proposal = &mut self.proposals[index];
+            let held = names_gone(&proposal.id, &steps, &HashMap::new()).err();
+            proposal.steps = steps;
+            proposal.against = None;
+            proposal.held = held.map(|refusal| Held {
+                code: refusal.code.to_owned(),
+                arguments: refusal.arguments,
+            });
+        }
+        for node in self.told_of_mut() {
+            if let Some(other) = gone.get(node) {
+                node.clone_from(other);
+            }
+        }
+        self.revision += 1;
+        gone
+    }
+
+    /// The proposals that name an element by an id of `gone`, each by its
+    /// place with its commands naming what that is changed for: not what it
+    /// makes itself, nor what those it is built on make
+    /// ([`Review::made_above`]), nor one accepted by the change that made
+    /// `revision`.
+    fn naming_gone(
+        &self,
+        revision: u32,
+        gone: &HashMap<String, String>,
+    ) -> Vec<(usize, Vec<Step>)> {
+        let mut naming = Vec::new();
+        if gone.is_empty() {
+            return naming;
+        }
+        for (index, proposal) in self.proposals.iter().enumerate() {
+            if proposal.accepted_at(revision) {
+                continue;
+            }
+            let above = self.made_above(proposal, revision);
+            let mut gone = gone.clone();
+            gone.retain(|id, _| !above.contains(id));
+            let mut steps = proposal.steps.clone();
+            for step in &mut steps {
+                step.command = step.command.with_ids(&gone);
+                gone.retain(|id, _| !step.created.contains(id));
+            }
+            if steps != proposal.steps {
+                naming.push((index, steps));
+            }
+        }
+        naming
+    }
+
+    /// The ids of what those `proposal` is built on make, and those they are
+    /// built on: each not accepted, or accepted by the change that made
+    /// `revision`, which left `proposal` built on none ([`Handed`]).
+    fn made_above(&self, proposal: &Proposal, revision: u32) -> HashSet<String> {
+        let mut made = HashSet::new();
+        let mut at = proposal;
+        for _ in 0..self.proposals.len() {
+            let handed = at.handed.as_ref().map(|handed| &handed.from);
+            let handed = handed.filter(|from| {
+                self.proposal(from)
+                    .is_some_and(|from| from.accepted_at(revision))
+            });
+            let Some(above) = at.after.as_ref().or(handed) else {
+                break;
+            };
+            let Some(above) = self.proposal(above) else {
+                break;
+            };
+            if !matches!(above.status, ProposalStatus::Accepted { .. })
+                || above.accepted_at(revision)
+            {
+                made.extend(above.steps.iter().flat_map(|step| &step.created).cloned());
+            }
+            at = above;
+        }
+        made
+    }
+
+    /// What [`unnamed_like`] may not give: each id a proposal's commands
+    /// name or created, or the review says something of (#1782), and each
+    /// element of `case` a file gave an id with the mark in it.
+    fn named_in(&self, case: &Document) -> HashSet<String> {
+        let mut named: HashSet<String> = self.told_of().cloned().collect();
         for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
             named.extend(step.command.ids());
             named.extend(step.created.iter().cloned());
         }
-        let stem = stood_in_for(id);
-        let mut number = 1;
-        loop {
-            let other = format!("{stem}{GONE}{number}");
-            if !named.contains(&other) {
-                return other;
-            }
-            number += 1;
-        }
+        let there = case.elements().map(|element| element.id().as_str());
+        named.extend(there.filter(|id| stands_in(id)).map(str::to_owned));
+        named
     }
 
     /// This review as a recovery copy keeps it, at `at` (PP11): each
@@ -2395,6 +2713,7 @@ impl Review {
                     &proposal.steps,
                     &self.opened_steps,
                     &self.built_while_open,
+                    case,
                 );
             } else {
                 kept.dropped_under(
@@ -2402,6 +2721,7 @@ impl Review {
                     &proposal.steps,
                     &self.opened_steps,
                     &self.built_while_open,
+                    case,
                 );
             }
         }
@@ -2488,14 +2808,36 @@ impl Review {
 }
 
 /// The mark in what stands for an element that is made no more, as
-/// `claim_5!gone1` ([`Review::unnamed_like`]): an id is an `NCName`, which
+/// `claim_5!gone1` ([`unnamed_like`]): an id is an `NCName`, which
 /// holds no `!`, so libSACM gives and takes none with it.
 const GONE: &str = "!gone";
+
+/// What stands in place of `id`, an element that is made no more or has no
+/// id of its own yet: `id` marked ([`GONE`]), so that it is the id of nothing
+/// in the case, now or later, nor of a reserved one (#1749); and another than
+/// any in `named` ([`Review::named_in`]), which it is added to.
+fn unnamed_like(id: &str, named: &mut HashSet<String>) -> String {
+    let stem = stood_in_for(id);
+    let mut number = 1;
+    loop {
+        let other = format!("{stem}{GONE}{number}");
+        if named.insert(other.clone()) {
+            return other;
+        }
+        number += 1;
+    }
+}
 
 /// Whether `id` stands for an element that is made no more, or has no id
 /// until its proposal is made again ([`GONE`]): nothing can be named by it.
 pub fn stands_in(id: &str) -> bool {
     id.contains(GONE)
+}
+
+/// The id an element had that `id` stands in for ([`GONE`]), to show it by:
+/// `None` where it stands in for none.
+pub fn id_had(id: &str) -> Option<String> {
+    stands_in(id).then(|| stood_in_for(id).to_owned())
 }
 
 /// The id the element had that `id` stands in for ([`GONE`]); `id` itself
@@ -2562,6 +2904,9 @@ fn not_made(id: &str, replayed: &Replayed) -> Refusal {
 /// they now run.
 enum Outcome {
     Kept,
+    /// Made against the case as it is, as after an Undo: kept, but an id it
+    /// makes may be reserved since, and it then gives another (#1817).
+    Same,
     Held(Held),
     Made {
         steps: Vec<Step>,
@@ -2674,9 +3019,22 @@ impl Review {
     pub fn rebase(&mut self, case: &Document, language: &str) -> Vec<Rebased> {
         let pending = std::mem::take(&mut self.rebasing).moved;
         let before = self.revision;
+        // Kept on the case as it is, as after an Undo: as in slices.
+        let same: Vec<String> = (self.proposals.iter())
+            .filter(|proposal| {
+                proposal.status == ProposalStatus::Open
+                    && self.open.as_deref() != Some(proposal.id.as_str())
+                    && proposal.against.as_deref() == Some(case)
+            })
+            .map(|proposal| proposal.id.clone())
+            .collect();
         let rebased = self.rebase_with(case, language, HashMap::new(), None);
-        self.carry_ids(None, &rebased);
-        if pending && self.revision == before {
+        self.carry_ids(None, &rebased, case);
+        let mut numbered = false;
+        for id in same {
+            numbered |= self.numbered_as_reserved(&id, case, language);
+        }
+        if (pending || numbered) && self.revision == before {
             self.revision += 1;
         }
         rebased
@@ -2742,7 +3100,7 @@ impl Review {
             return Outcome::Kept;
         };
         if *was == *case {
-            return Outcome::Kept;
+            return Outcome::Same;
         }
         let on = on.get_or_insert_with(|| On::new(case, language, HashMap::new()));
         let built_on = match proposal.after.as_deref() {
@@ -2848,7 +3206,7 @@ impl Review {
     ) -> (bool, Option<Rebased>) {
         let proposal = &mut self.proposals[index];
         match outcome {
-            Outcome::Kept => (false, None),
+            Outcome::Kept | Outcome::Same => (false, None),
             Outcome::Held(held) => {
                 if proposal.held.as_ref() == Some(&held) {
                     return (false, None);
@@ -2938,7 +3296,7 @@ impl Review {
         {
             self.make_waiting(&next, case, language);
         }
-        self.take_in_made();
+        self.take_in_made(case, language);
         self.waiting()
     }
 
@@ -2982,7 +3340,7 @@ impl Review {
         while let Some(next) = self.rebasing.waiting.first().cloned() {
             self.make_waiting(&next, case, language);
         }
-        self.take_in_made();
+        self.take_in_made(case, language);
     }
 
     /// Makes proposal `id` again on `case` now if it waits, before what is
@@ -3001,7 +3359,7 @@ impl Review {
         for next in family {
             self.make_waiting(&next, case, language);
         }
-        self.take_in_made();
+        self.take_in_made(case, language);
     }
 
     /// How many proposals wait to be made again on the case as it is.
@@ -3143,7 +3501,11 @@ impl Review {
     /// Takes in what was made again of each proposal built on the same as
     /// no proposal still waiting (AU4); once none waits, the review's
     /// revision goes up if one changed, and the case made on is let go.
-    fn take_in_made(&mut self) {
+    ///
+    /// One kept on the case it was made against is numbered again where an id
+    /// it makes is another's meanwhile, and those built on it with it: they
+    /// would name the ids they had (#1817).
+    fn take_in_made(&mut self, case: &Document, language: &str) {
         let roots: Vec<String> = self
             .rebasing
             .waiting
@@ -3157,7 +3519,11 @@ impl Review {
         self.rebasing.made = still;
         let shared = self.rebasing.on.as_ref().map(|on| Arc::clone(&on.shared));
         let mut again = Vec::new();
+        let mut same = Vec::new();
         for (id, outcome) in ready {
+            if matches!(outcome, Outcome::Same) {
+                same.push(id.clone());
+            }
             // Decided or removed since it was made again: nothing to take in.
             let Some(index) = self
                 .proposals
@@ -3170,7 +3536,12 @@ impl Review {
             self.rebasing.moved |= moved;
             again.extend(made);
         }
-        self.carry_ids(None, &again);
+        if let Some(case) = shared {
+            self.carry_ids(None, &again, &case);
+        }
+        for id in same {
+            self.rebasing.moved |= self.numbered_as_reserved(&id, case, language);
+        }
         if self.rebasing.waiting.is_empty() && self.rebasing.made.is_empty() {
             if std::mem::take(&mut self.rebasing.moved) {
                 self.revision += 1;

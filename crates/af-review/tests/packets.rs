@@ -1451,7 +1451,7 @@ fn pk7_any_finding_open_in_a_marked_pass_takes_the_mark_away() {
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert!(marked(&review, "wording"));
     review
-        .reopen("F1")
+        .reopen_in(held.case().view, "F1")
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert!(!marked(&review, "wording"), "reopened");
     // Edited into another pass: AR.1 is of the structure pass.

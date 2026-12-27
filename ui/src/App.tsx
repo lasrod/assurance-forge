@@ -50,7 +50,7 @@ import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
 import { sideOf, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { useLanguageKey } from './languages/useLanguageKey';
-import { PATTERN_UNREADABLE } from './patterns/patternUse';
+import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
@@ -146,7 +146,7 @@ import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
-import { ancestors, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
+import { ancestors, lineByNodes, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
 import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
@@ -364,7 +364,7 @@ export function App({
   // the review's own revision, which the problem list carries (FI6).
   // Read again too once every open proposal is made again after a change
   // of the case (RS6).
-  const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
+  const { value: review, checking: reviewChecking, at: reviewAt, reviews } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased, doc.reviewsNow);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
   const [whatsNewShown, setWhatsNewShown] = useState(false);
@@ -425,7 +425,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -484,7 +484,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -669,12 +669,12 @@ export function App({
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
-    onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
+    onLocation: (id, resource, text, shared, language, onMade) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language, onMade),
     onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
     onCite: (id) => void openCite(id),
     onShowEvidence: (id) => showCiterLatest.current(id),
     onStopCiting: (id, element, said) => doc.stopCiting(id, element, followEdit, said),
-    onCovers: (id, artifact, key, version, said) => doc.setCovers(id, artifact, { key, name: null, language: null, version }, followEdit, said),
+    onCovers: (id, artifact, key, version, said, onMade) => doc.setCovers(id, artifact, { key, name: null, language: null, version }, followEdit, said, onMade),
     onAddCovered: (id, artifact) => void openAddCovered(id, artifact),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
@@ -812,16 +812,17 @@ export function App({
   /**
    * The public mark of a node set or cleared (W67, MX16); the view keeps the
    * node in place. `module`, the module it narrows or shares again; `cited`,
-   * the away elements a narrowing reports, named; `atControl`, a popup at
+   * the away elements a narrowing reports, and `references`, the module
+   * references it gives other goals, named; `atControl`, a popup at
    * the control says what it changed.
    */
   const setPublic = useCallback(
-    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto): Promise<MarkOutcome> => {
+    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto, references?: string): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
         made = at;
         if (atControl) setPropertiesSaid({ made: at, id });
-      }, into);
+      }, into, references);
       return { outcome, revision: made };
     },
     [setPublicWith, followEdit],
@@ -854,7 +855,7 @@ export function App({
   };
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string) => boolean) =>
+    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string | null) => boolean) =>
       setTextWith(id, field, text, about, followEdit, marks, language, onMade, onRefused),
     [setTextWith, followEdit],
   );
@@ -882,8 +883,8 @@ export function App({
   const { furtherDescription: furtherDescriptionWith } = doc;
   const furtherDescriptions = useMemo<FurtherDescriptionEdits>(
     () => ({
-      add: (id, about, text, language, place, made) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit),
-      set: (id, about, key, place, text, language, made) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit),
+      add: (id, about, text, language, place, made, onMade) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit, onMade),
+      set: (id, about, key, place, text, language, made, onMade) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit, onMade),
       remove: (id, about, key, place) => furtherDescriptionWith(id, { kind: 'remove', key, place }, about, followEdit),
     }),
     [furtherDescriptionWith, followEdit],
@@ -1478,7 +1479,7 @@ export function App({
     return () => cancelAnimationFrame(frame);
   }, [details, detailsAsked]);
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
-  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guardSettled(then), t, doc });
+  const { useAsk, setUseAsk, patternInput, patternRefusal, patternRequest, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then, read) => guardSettled(then, read), t, doc });
   const { applyPattern } = doc;
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
@@ -1719,6 +1720,7 @@ export function App({
       if (!node || !mark || mark.refusal !== null) return;
       const module = (mark.isPublic ? mark.widening : mark.narrowing?.module) ?? undefined;
       const cited = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.affected, t) : '';
+      const references = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.references, t) : '';
       // Where its module is held in others (W107): set in its own, or
       // cleared from the innermost that publishes it, so in every one.
       const modules = mark.publicIn;
@@ -1727,7 +1729,7 @@ export function App({
       const said = into ? promotionSaid(into.promotion) : module !== undefined;
       // Said over the module it was made in only.
       const shownIn = diagram?.package ?? null;
-      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined, false, into).then(({ outcome, revision }) => {
+      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined, false, into, references || undefined).then(({ outcome, revision }) => {
         if (said && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: shownIn });
       });
       return;
@@ -1759,7 +1761,7 @@ export function App({
     // A file dropped on the Linked files dialog is for its rows, never the case.
     if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guardSettled(() => doc.openFile(file, guardSettled));
+    if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -1889,7 +1891,7 @@ export function App({
           // The packages come with the diagram: the history may be of an edit not drawn yet (#1744).
           revision: diagram?.revision ?? null,
           readOnly: fileReadOnly !== null,
-          onDescription: (text, language) => doc.setPackageDescription(openRow.id, text, language, followEdit),
+          onDescription: (text, language, onMade) => doc.setPackageDescription(openRow.id, text, language, followEdit, onMade),
           onRename: () =>
             setModuleAsk(
               openRow.theCase
@@ -2334,16 +2336,6 @@ export function App({
       stop?.();
     };
   }, [core, guardSettled]);
-  // The browser asks itself, in words of its own, before the page goes.
-  useEffect(() => {
-    if ((!modified && !reviewModified && works.length === 0) || core?.closeGuard) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, reviewModified, works, core]);
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
@@ -2475,7 +2467,7 @@ export function App({
   }, [chooseWith, core, guardSettled]);
   const openRecent = (id: string) => guardSettled(() => doc.openRecent(id));
   // Help ▸ Explore an example takes the place of the case open, so it asks first as they do (#1480).
-  const openExample = () => guardSettled(() => doc.openExample(guardSettled));
+  const openExample = () => guardSettled((_asked, wanted) => doc.openExample(guardSettled, wanted));
   // File ▸ New Case and the welcome page's New case (W51): asked about
   // first as opening another file is, once the edits on their way are
   // answered. The file's and the packages' names
@@ -2662,13 +2654,15 @@ export function App({
   // A pattern's parameters (T3), edits of its glossary as the Glossary's are.
   const parameterActions: ParameterActions = {
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
-    define: (term, text, language) => doc.setTermText(term, 'definition', text, followEdit, language),
+    define: (term, text, language, onMade) => doc.setTermText(term, 'definition', text, followEdit, language, onMade),
     remove: (term, token) => doc.removeParameter(term, token, followEdit),
-    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
-    nodes: (ids) =>
-      ids
-        .map((id) => outline.find((row) => row.id === id)?.identifier ?? diagram?.diagram.edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? id)
-        .join(t('listSeparator')),
+    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label; a line, by the nodes it joins (#1770).
+    nodes: (ids) => {
+      const edges = diagram?.diagram.edges ?? [];
+      const node = (id: string) => outline.find((row) => row.id === id)?.identifier;
+      const line = (id: string) => lineByNodes(edges, id, node, t('listSeparator'));
+      return ids.map((id) => node(id) ?? edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? line(id) ?? id).join(t('listSeparator'));
+    },
   };
 
   const statusUndo = undoable(state, history);
@@ -2877,7 +2871,7 @@ export function App({
   useLayoutEffect(() => {
     if ((reading || doc.opening !== null) && fromWelcome.current && !hasFile) welcomeChosen.current ??= { start: 'open' };
   }, [reading, doc.opening, hasFile]);
-  const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
+  const asksOnOpen = doc.recovery !== null || doc.reportWaiting !== null;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -2900,7 +2894,7 @@ export function App({
   // Answered just before, the recovery copy's question is still going: this
   // one waits until it has gone, frame by frame, or it would open with focus
   // on the page, behind that question, and return it there (#1071).
-  const reportAsks = questionsMayOpen && doc.reportWaiting && doc.recovery === null;
+  const reportAsks = questionsMayOpen && doc.reportWaiting !== null && doc.recovery === null;
   const [reportAskedFor, setReportAskedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!reportAsks || reportAskedFor === opened) return;
@@ -3062,6 +3056,7 @@ export function App({
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file) return;
+          const asked = patternRequest();
           void readCapped(file, PATTERN_BYTES_MAX).then((read) => {
             // Not UTF-8 is not a pattern file, and is not read in part; nor
             // is a file over a pattern's cap read at all (SD14, #910), as
@@ -3073,8 +3068,8 @@ export function App({
             } catch {
               text = '';
             }
-            void readPattern(file.name, text);
-          }, () => patternUnreadable(file.name));
+            void readPattern(file.name, text, asked);
+          }, () => patternUnreadable(file.name, asked));
         }}
       />
       <input
@@ -3108,7 +3103,7 @@ export function App({
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
-          if (file) guardSettled(() => doc.openFile(file, guardSettled));
+          if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
         }}
       />
       {/* The window's main landmark, between the menu bar's banner and the
@@ -3675,6 +3670,7 @@ export function App({
                       freshness={reviewFreshness}
                       proposalsChecking={proposalsFreshness === 'checking'}
                       caseRevision={diagram?.revision ?? null}
+                      reviews={reviews}
                       described={proposingShown ? { id: proposingShown.id, identifiers: proposingShown.described } : null}
                       request={
                         reviewAsk && reviewProgress ? (
@@ -3939,7 +3935,7 @@ export function App({
             ask={useAsk}
             t={t}
             refusal={(code) =>
-              code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
+              code === PATTERN_UNREADABLE ? t('unreadable') : code === PATTERN_UNREAD ? t('patternUnread') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
             }
             preview={previewPattern}
             onApply={async (text, asked) => {
@@ -4163,6 +4159,7 @@ export function App({
           <ReportWaitingDialog
             name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
             t={t}
+            time={doc.reportWaiting === null ? '' : new Date(doc.reportWaiting).toLocaleString(language)}
             onOpen={() => doc.openWaitingReport(followEdit)}
             onDiscard={doc.discardWaitingReport}
           />

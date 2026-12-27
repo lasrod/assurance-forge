@@ -8,10 +8,10 @@ use af_api::contract::{
     EditResult, ImportOpened, ImportRefusal, ImportResult, KeepResult, ReviewOpened, ReviewWrite,
     SaveResult, WriteResult,
 };
-use af_files::{Capped, write_whole};
+use af_files::{Capped, create_whole, write_whole};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 /// A file as it was last read or saved: the open document's, or its
@@ -54,6 +54,10 @@ pub(crate) const CHANGED_MEANWHILE: &str = "AF-SAVE-006";
 /// AF-SAVE-007: the shell failed to answer, as the page names it when a
 /// command fails (`useDocument.ts`).
 pub(crate) const SHELL_FAILED: &str = "AF-SAVE-007";
+
+/// AF-SAVE-016: the file chosen is a link to one in another folder, where the
+/// case's relative references would name other files (#1795).
+pub(crate) const THROUGH_LINK: &str = "AF-SAVE-016";
 
 /// AF-SAVE-014: saving on accept (SG9 of the agent save plan) found no file
 /// to save the case to, where File ▸ Save would ask (S6, R6).
@@ -124,9 +128,8 @@ pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
 /// resolved, `..` to go up (module files plan SF8). `None` when they share
 /// no root (another drive) or a name is not text.
 pub(crate) fn relative_from(folder: &Path, file: &Path) -> Option<Vec<String>> {
-    use std::path::Component;
-    let from: Vec<Component<'_>> = folder.components().collect();
-    let to: Vec<Component<'_>> = file.components().collect();
+    let from = names_of(folder);
+    let to = names_of(file);
     let rooted = |components: &[Component<'_>]| {
         components
             .iter()
@@ -145,12 +148,29 @@ pub(crate) fn relative_from(folder: &Path, file: &Path) -> Option<Vec<String>> {
     Some(segments)
 }
 
+/// The names of `path`, resolved, one after another. A share's root is named
+/// `\\?\UNC\server\share` and with a separator after it, which only then
+/// is a component: left out, as such a path is absolute either way (#1795).
+fn names_of(path: &Path) -> Vec<Component<'_>> {
+    let mut names: Vec<_> = path.components().collect();
+    if matches!(names[..], [Component::Prefix(at), Component::RootDir, ..] if at.kind().is_verbatim())
+    {
+        names.remove(1);
+    }
+    names
+}
+
+/// Whether `a` and `b`, both resolved, are one path.
+fn same_path(a: &Path, b: &Path) -> bool {
+    names_of(a) == names_of(b)
+}
+
 /// Whether `a` and `b` name one file, whichever spelling of its path.
 pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     a == b
         || matches!(
             (std::fs::canonicalize(a), std::fs::canonicalize(b)),
-            (Ok(a), Ok(b)) if a == b
+            (Ok(a), Ok(b)) if same_path(&a, &b)
         )
 }
 
@@ -210,10 +230,12 @@ impl Desktop {
             return Ok(refused(IMPORT_OVER_SOURCE, None));
         }
         let old = source.as_deref().and_then(Path::parent);
-        let moved = match (old, path.parent()) {
-            (Some(old), Some(new)) => !same_file(old, new),
-            _ => true,
-        };
+        // Through a link, it is the folder of the file written that counts.
+        let moved = leads_elsewhere(path)
+            || match (old, path.parent()) {
+                (Some(old), Some(new)) => !same_file(old, new),
+                _ => true,
+            };
         let target = resolved(path);
         for part in af_api::href_documents(made) {
             // Absolute, or with a scheme, an `href` names the same file
@@ -333,16 +355,22 @@ impl Desktop {
                 };
             }
         };
+        let mut found = OnDisk::AsKnown;
         if !chosen {
             let read = || af_files::read_capped(path, af_review::report::BYTES_MAX);
-            match on_disk(path, self.review_file.as_ref(), read) {
-                OnDisk::AsKnown => {}
+            found = on_disk(path, self.review_file.as_ref(), read);
+            match found {
+                OnDisk::AsKnown | OnDisk::Gone => {}
                 OnDisk::Changed => return save_refused(REPORT_CHANGED_ON_DISK),
                 OnDisk::NotRead => return save_refused(REPORT_NOT_READ),
             }
         }
-        if write_whole(path, json.as_bytes()).is_err() {
-            return save_refused(NOT_WRITABLE);
+        if let Err(error) = write_over(path, json.as_bytes(), found) {
+            return save_refused(if made_since(&error, found) {
+                REPORT_CHANGED_ON_DISK
+            } else {
+                NOT_WRITABLE
+            });
         }
         if !self.core.mark_review_saved(review_revision, saved_at) {
             return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
@@ -356,9 +384,9 @@ impl Desktop {
         if self.found.is_none()
             && !self.foreign_copy
             && !self.is_modified()
-            && let Some(file) = &self.file
+            && let Some(old) = self.file.as_ref().map(|file| file.path.clone())
         {
-            recovery::remove(&file.path);
+            self.remove_own(&old);
         }
         SaveResult::Saved {
             revision: review_revision,
@@ -577,7 +605,7 @@ impl Desktop {
             && !self.foreign_copy
             && matches!(saved, SaveResult::Saved { .. })
         {
-            recovery::remove(path);
+            self.remove_own(path);
         }
         let done = self.review_after_save(saved, follows, shown, review_revision);
         // The review still not saved after a save of the case from the
@@ -604,14 +632,14 @@ impl Desktop {
             && !theirs
             && !self.foreign_copy
         {
-            match self.keep_recovery(self.core.revision()) {
+            match self.keep_copy(self.core.revision()) {
                 KeepResult::Kept => {}
                 // Written, and a setting aside still to say: the page's
                 // next keep says it (#1088).
                 KeepResult::SetAside => self.set_aside_unsaid = true,
                 // The file's own copy still held is not this session's.
                 _ if self.found_unread => {}
-                _ => recovery::remove(path),
+                _ => self.remove_own(path),
             }
         }
         done
@@ -735,10 +763,15 @@ impl Desktop {
     ///
     /// Saved to another folder than the case's (module files plan SF8),
     /// each relative `href` is rewritten so that it names the same file
-    /// from there, as one command undo takes back, and the answer lists
-    /// them; one that cannot be (its file is not there now, or is on
-    /// another drive) refuses the save, naming it, and nothing is written.
-    /// A file the case cites is never written over (SF5).
+    /// from there, and the answer lists them; one that cannot be (its file
+    /// is not there now, or is on another drive) refuses the save, naming
+    /// it, and nothing is written. What Undo and Redo return to is rewritten
+    /// with the case, so that Undo takes back the last edit and leaves the
+    /// references as they are (#1765).
+    /// A file the case cites is never written over (SF5). Nor is a case with
+    /// relative references saved through a link the user chose to a file in
+    /// another folder (AF-SAVE-016, #1795): opened through the link and
+    /// opened itself, the file would name others by them.
     pub fn save_to(&mut self, path: &Path, revision: u32, chosen: bool) -> SaveResult {
         if revision != self.core.revision() {
             return save_refused(CHANGED_MEANWHILE);
@@ -752,8 +785,20 @@ impl Desktop {
                 };
             }
         };
-        let relinked = match self.relinks(path, chosen, &xmi) {
-            Ok(relinked) => relinked,
+        if chosen
+            && leads_elsewhere(path)
+            && self.file.as_ref().is_some_and(|file| file.path != path)
+            && let Some(document) = af_api::href_documents(&xmi)
+                .into_iter()
+                .find(|part| af_api::linked_path(Path::new(""), part).is_some())
+        {
+            return SaveResult::Refused {
+                code: THROUGH_LINK.to_owned(),
+                document: Some(document),
+            };
+        }
+        let moved_to = match self.relinks(path, chosen, &xmi) {
+            Ok(moved_to) => moved_to,
             Err((code, document)) => {
                 return SaveResult::Refused {
                     code: code.to_owned(),
@@ -761,11 +806,20 @@ impl Desktop {
                 };
             }
         };
+        let relinked = moved_to
+            .as_ref()
+            .map_or_else(Vec::new, |named| named.relinked.clone());
         if let Some(document) = self.core.relink_blocked(&relinked) {
             return SaveResult::Refused {
                 code: af_api::SAVE_LINKED_NOT_REWRITTEN.to_owned(),
                 document: Some(document),
             };
+        }
+        // What Undo returns to is named anew too (#1765), which waits for the
+        // proposal open to be closed, as the case's own does.
+        let in_proposal = self.core.history().proposal.is_some();
+        if in_proposal && moved_to.as_ref().is_some_and(|named| named.anew) {
+            return save_refused(af_api::SAVE_RELINK_IN_PROPOSAL);
         }
         if !relinked.is_empty() {
             (revision, xmi) = match self.core.write_relinked(&relinked) {
@@ -778,22 +832,30 @@ impl Desktop {
                 }
             };
         }
+        let mut found = OnDisk::AsKnown;
         if !chosen {
-            match on_disk(path, self.file.as_ref(), || read_case(path)) {
-                OnDisk::AsKnown => {}
+            found = on_disk(path, self.file.as_ref(), || read_case(path));
+            match found {
+                OnDisk::AsKnown | OnDisk::Gone => {}
                 OnDisk::Changed => return save_refused(CHANGED_ON_DISK),
                 OnDisk::NotRead => return save_refused(NOT_READ),
             }
         }
-        if write_whole(path, xmi.as_bytes()).is_err() {
-            return save_refused(NOT_WRITABLE);
+        if let Err(error) = write_over(path, xmi.as_bytes(), found) {
+            return save_refused(if made_since(&error, found) {
+                CHANGED_ON_DISK
+            } else {
+                NOT_WRITABLE
+            });
         }
         // When, by this computer's clock: what an agent is told (#1045).
         let at = recent::now() as f64;
-        let marked = if relinked.is_empty() {
-            self.core.mark_saved(revision, at)
-        } else {
-            self.core.mark_saved_relinked(revision, &relinked, at)
+        let marked = match &moved_to {
+            Some(named) if !in_proposal || !named.anew => {
+                self.core
+                    .mark_saved_relinked(revision, &named.documents, at)
+            }
+            _ => self.core.mark_saved(revision, at),
         };
         if !marked {
             return save_refused(CHANGED_MEANWHILE);
@@ -816,9 +878,9 @@ impl Desktop {
         if self.found.is_none()
             && !self.foreign_copy
             && (moved || !self.is_review_modified())
-            && let Some(file) = &self.file
+            && let Some(old) = self.file.as_ref().map(|file| file.path.clone())
         {
-            recovery::remove(&file.path);
+            self.remove_own(&old);
         }
         if theirs {
             self.foreign_copy = true;
@@ -836,10 +898,10 @@ impl Desktop {
         self.save_as_only = false;
         // In another folder, a relative reference names another file: the
         // linked files read from the old one are asked for again (SF2),
-        // unless the save rewrote each to name the same file (SF8), and
-        // the core keeps them under their new names.
+        // unless the save told what each is named from there (SF8), and the
+        // core keeps them under their new names.
         let folder = |file: &FileOnDisk| file.path.parent().map(Path::to_path_buf);
-        if relinked.is_empty()
+        if moved_to.is_none()
             && self.file.as_ref().and_then(folder) != path.parent().map(Path::to_path_buf)
         {
             self.core.forget_linked_files();
@@ -869,25 +931,26 @@ impl Desktop {
     }
 
     /// What a save of the case, written as `xmi`, to `path` rewrites of its
-    /// relative `href`s (module files plan SF8): none in the case's own
+    /// relative `href`s (module files plan SF8): `None` in the case's own
     /// folder, or for a case with no folder, whose references name nothing
     /// on disk yet; otherwise each document part whose file, found from the
     /// case's folder, is named otherwise from the new one. Refused, with
     /// the document part, when its file is not there now (AF-SAVE-008),
     /// cannot be named from the new folder (AF-SAVE-009: another drive), or
     /// is the file chosen (AF-SAVE-010: a linked file is never written,
-    /// SF5).
+    /// SF5). One that only what is kept beside the case names, as what Undo
+    /// returns to (#1765), refuses nothing: it is left out of what is told.
     fn relinks(
         &self,
         path: &Path,
         chosen: bool,
         xmi: &str,
-    ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
+    ) -> Result<Option<Named>, (&'static str, String)> {
         let Some(old) = self.file.as_ref().and_then(|file| file.path.parent()) else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         let Some(new) = path.parent() else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         // A name alone is in the folder the program is in.
         let (old, new) = (folder_named(old), folder_named(new));
@@ -895,27 +958,90 @@ impl Desktop {
         let parts = af_api::href_documents(xmi);
         // SF5: the file chosen is never one the case cites, unless it is
         // the case's own file, which a reference may name (#970).
-        if chosen {
-            let target = resolved(path);
-            let own = self.file.as_ref().and_then(|file| resolved(&file.path));
-            for part in &parts {
-                let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
-                if target.is_some() && cited == target && cited != own {
-                    return Err((af_api::SAVE_OVER_LINKED, part.clone()));
-                }
-            }
+        let target = resolved(path).filter(|_| chosen);
+        let own = self.file.as_ref().and_then(|file| resolved(&file.path));
+        let over = |part: &str| {
+            let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
+            target.is_some() && cited == target && cited != own
+        };
+        if let Some(part) = parts.iter().find(|part| over(part)) {
+            return Err((af_api::SAVE_OVER_LINKED, part.clone()));
         }
+        // One that only what is kept beside the case names has no name once
+        // the case is written over it: what names it is forgotten (#1765).
+        let kept = |part: &String| !parts.contains(part) && !over(part);
         if !moved {
-            return Ok(Vec::new());
+            if target.is_none() || target == own {
+                return Ok(None);
+            }
+            let beside = self.core.kept_documents();
+            if !beside.iter().any(|part| over(part)) {
+                return Ok(None);
+            }
+            let documents = parts.iter().chain(beside.iter().filter(|part| kept(part)));
+            let documents = documents.map(|part| af_api::contract::Relinked {
+                from: part.clone(),
+                to: part.clone(),
+            });
+            return Ok(Some(Named {
+                relinked: Vec::new(),
+                documents: documents.collect(),
+                anew: false,
+            }));
         }
         // The folder is not there: the write that follows is refused. Asked
         // of the folder itself: Windows gives the same error for one that is
         // there, on a volume it has no name for.
         if absent(new) {
-            return Ok(Vec::new());
+            return Ok(None);
         }
-        relinked_from(old, std::fs::canonicalize(new).ok().as_deref(), parts)
+        let folder = std::fs::canonicalize(new).ok();
+        let mut documents = named_from(old, folder.as_deref(), &parts)?;
+        let relinked: Vec<_> = documents
+            .iter()
+            .filter(|each| anew(each))
+            .cloned()
+            .collect();
+        let mut anew = !relinked.is_empty();
+        for part in self.core.kept_documents() {
+            if !kept(&part) {
+                // Forgotten, or with the case's own already.
+                anew |= !parts.contains(&part);
+                continue;
+            }
+            let part = [part];
+            match named_from(old, folder.as_deref(), &part) {
+                Ok(named) => {
+                    anew |= named.iter().any(self::anew);
+                    documents.extend(named);
+                }
+                // What names it is forgotten, or made with a file not read.
+                Err(_) => anew = true,
+            }
+        }
+        Ok(Some(Named {
+            relinked,
+            documents,
+            anew,
+        }))
     }
+}
+
+/// What a save to another folder names each file from there (SF8).
+struct Named {
+    /// The case's own references named anew: what the answer lists.
+    relinked: Vec<af_api::contract::Relinked>,
+    /// Every relative reference of the case and of what is kept beside it
+    /// ([`af_api::Core::kept_documents`]), with its name from the new folder,
+    /// the same or not; but one only the latter hold, whose file has none.
+    documents: Vec<af_api::contract::Relinked>,
+    /// Whether any of them has another name from there, or none.
+    anew: bool,
+}
+
+/// Whether `named` has another name than it had.
+fn anew(named: &af_api::contract::Relinked) -> bool {
+    named.from != named.to
 }
 
 /// `folder`, the parent of a path: `.` for the empty one of a name alone.
@@ -927,47 +1053,63 @@ fn folder_named(folder: &Path) -> &Path {
     }
 }
 
+/// Whether `path` is a link to a file in another folder than the link's.
+fn leads_elsewhere(path: &Path) -> bool {
+    let Ok(file) = std::fs::canonicalize(path) else {
+        return false;
+    };
+    let folder = path
+        .parent()
+        .and_then(|folder| std::fs::canonicalize(folder_named(folder)).ok());
+    !matches!((file.parent(), folder), (Some(at), Some(folder)) if same_path(at, &folder))
+}
+
 /// Whether nothing is at `path`, as the system answers for the path itself.
 fn absent(path: &Path) -> bool {
     std::fs::metadata(path).is_err_and(|error| gone(&error))
 }
 
 /// `parts`, the documents a case in the folder `old` cites, as they are named
-/// from `folder`: only those named otherwise from there. Refused as `relinks`
-/// says, and when the system could not say what `folder` is (`None`), so that
-/// no reference is left naming another file unsaid (SF8, #1748).
-fn relinked_from(
+/// from `folder`: each relative one, whether named otherwise from there or
+/// not. Refused as `relinks` says, and when the system could not say what
+/// `folder` is (`None`), so that no reference is left naming another file
+/// unsaid (SF8, #1748).
+fn named_from(
     old: &Path,
     folder: Option<&Path>,
-    parts: Vec<String>,
+    parts: &[String],
 ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
-    let mut relinked = Vec::new();
+    let mut named = Vec::new();
     for part in parts {
-        let Some(at) = af_api::linked_path(old, &part) else {
+        let Some(at) = af_api::linked_path(old, part) else {
             // Absolute, or with a scheme: kept as it is.
             continue;
         };
         if absent(&at) {
-            return Err((af_api::SAVE_LINKED_NOT_THERE, part));
+            return Err((af_api::SAVE_LINKED_NOT_THERE, part.clone()));
         }
         let to = folder
             .zip(std::fs::canonicalize(&at).ok())
             .and_then(|(folder, file)| relative_from(folder, &file))
             .and_then(|segments| af_api::uri_of(&segments))
             .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
-        if to != part {
-            relinked.push(af_api::contract::Relinked { from: part, to });
-        }
+        named.push(af_api::contract::Relinked {
+            from: part.clone(),
+            to,
+        });
     }
-    Ok(relinked)
+    Ok(named)
 }
 
 /// What a file about to be written over holds, against what it held when it
 /// was last read or written (S5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OnDisk {
-    /// The same, or it is gone: a write loses nothing.
+    /// The same, or a link that leads nowhere: a write loses nothing.
     AsKnown,
+    /// Nothing is there: a new file loses nothing, as long as there is
+    /// nothing still.
+    Gone,
     /// Something else: another program has changed it, or it was never read.
     Changed,
     /// It is there and could not be read, so it may have been changed.
@@ -1010,7 +1152,16 @@ fn on_disk(
             .filter(|file| same_file(&file.path, path))
             .is_some_and(|file| digest(&now) == file.content),
         Ok(Capped::TooLarge(_)) => false,
-        Err(error) if gone(&error) => true,
+        Err(error) if gone(&error) => {
+            return match std::fs::symlink_metadata(path) {
+                Err(error) if gone(&error) => OnDisk::Gone,
+                Err(_) => OnDisk::NotRead,
+                // A link that leads nowhere still; anything else has been
+                // made since the read (#1783).
+                Ok(there) if there.is_symlink() && absent(path) => OnDisk::AsKnown,
+                Ok(_) => OnDisk::Changed,
+            };
+        }
         Err(_) => return OnDisk::NotRead,
     };
     if same {
@@ -1018,6 +1169,20 @@ fn on_disk(
     } else {
         OnDisk::Changed
     }
+}
+
+/// Writes `bytes` to `path`, where `found` was just now: where nothing was, as
+/// a new file, never over one another program has made there since (#1783).
+fn write_over(path: &Path, bytes: &[u8], found: OnDisk) -> std::io::Result<()> {
+    match found {
+        OnDisk::Gone => create_whole(path, bytes),
+        _ => write_whole(path, bytes),
+    }
+}
+
+/// Whether [`write_over`] was refused by `error` for a file made since.
+fn made_since(error: &std::io::Error, found: OnDisk) -> bool {
+    found == OnDisk::Gone && error.kind() == ErrorKind::AlreadyExists
 }
 
 /// Whether `error` says that no file is there, or no folder for it: on Windows
@@ -1035,7 +1200,7 @@ pub(crate) fn gone(error: &std::io::Error) -> bool {
 
 #[cfg(test)]
 mod on_disk_tests {
-    use super::{FileOnDisk, OnDisk, READS, digest, on_disk};
+    use super::{FileOnDisk, OnDisk, READS, digest, made_since, on_disk, write_over};
     use af_files::Capped;
     use std::cell::Cell;
     use std::io::{Error, ErrorKind};
@@ -1078,18 +1243,87 @@ mod on_disk_tests {
         assert_eq!(then(b"theirs"), (OnDisk::Changed, 3));
     }
 
+    /// #1783: a file another program makes between the look and the write is
+    /// left as it is, and said as one changed.
+    #[test]
+    fn a_file_made_since_it_was_found_gone_is_not_written_over() {
+        let file = std::env::temp_dir().join(format!("af-made-since-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let found = on_disk(&file, None, || af_files::read_capped(&file, 9));
+        assert_eq!(found, OnDisk::Gone);
+        assert!(std::fs::write(&file, b"theirs").is_ok());
+        let written = write_over(&file, b"ours", found);
+        assert!(written.is_err_and(|error| made_since(&error, found)));
+        let holds = |bytes: &[u8]| {
+            af_files::read_capped(&file, 9).is_ok_and(|read| read == Capped::Bytes(bytes.to_vec()))
+        };
+        assert!(holds(b"theirs"));
+        assert!(std::fs::remove_file(&file).is_ok());
+        assert!(write_over(&file, b"ours", found).is_ok());
+        assert!(holds(b"ours"));
+        let _ = std::fs::remove_file(&file);
+    }
+
+    /// #1783: one made after the read that found none, and before the look at
+    /// what is there, is another program's too; a link that leads nowhere is
+    /// not.
+    #[test]
+    fn a_file_made_as_it_is_found_gone_has_changed() {
+        let file = std::env::temp_dir().join(format!("af-made-as-gone-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let made = || {
+            assert!(std::fs::write(&file, b"theirs").is_ok());
+            Err(Error::from_raw_os_error(2))
+        };
+        assert_eq!(on_disk(&file, None, made), OnDisk::Changed);
+        let link = file.with_extension("link");
+        let _ = std::fs::remove_file(&link);
+        assert!(std::fs::remove_file(&file).is_ok());
+        if crate::tests::saving::link_file(&file, &link) {
+            let read = || af_files::read_capped(&link, 9);
+            assert_eq!(on_disk(&link, None, read), OnDisk::AsKnown);
+            let made = || {
+                let read = read();
+                assert!(std::fs::write(&file, b"theirs").is_ok());
+                read
+            };
+            assert_eq!(on_disk(&link, None, made), OnDisk::Changed);
+        }
+        let _ = std::fs::remove_file(&link);
+        let _ = std::fs::remove_file(&file);
+    }
+
+    /// The root of a Windows share is named with a separator at its end and
+    /// without (#1795).
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_the_root_of_a_share_is_in_its_folder() {
+        let [root, ended] = [r"\\?\UNC\server\share", r"\\?\UNC\server\share\"].map(Path::new);
+        let file = ended.join("case.sacm");
+        for folder in [root, ended] {
+            assert!(super::same_path(folder, file.parent().unwrap_or(root)));
+            assert_eq!(
+                super::relative_from(folder, &file),
+                Some(vec!["case.sacm".to_owned()])
+            );
+        }
+        let elsewhere = Path::new(r"\\?\UNC\server\other\case.sacm");
+        assert_eq!(super::relative_from(root, elsewhere), None);
+        assert!(!super::same_path(root, Path::new(r"\\?\UNC\server\other")));
+    }
+
     #[test]
     fn only_a_file_that_is_not_there_is_gone() {
         // ENOENT, and ERROR_FILE_NOT_FOUND.
         assert_eq!(
             judged(|_| Err(Error::from_raw_os_error(2))),
-            (OnDisk::AsKnown, 1)
+            (OnDisk::Gone, 1)
         );
         #[cfg(windows)]
         {
             assert_eq!(
                 judged(|_| Err(Error::from_raw_os_error(3))),
-                (OnDisk::AsKnown, 1)
+                (OnDisk::Gone, 1)
             );
             // A share whose computer, or whose name, is not found.
             for unreachable in [53, 67] {
@@ -1105,7 +1339,7 @@ mod on_disk_tests {
 
 #[cfg(test)]
 mod relative_tests {
-    use super::{absent, folder_named, relative_from, relinked_from};
+    use super::{absent, folder_named, named_from, relative_from};
     use std::path::Path;
 
     /// Where the system cannot say what the new folder is, a save that would
@@ -1116,24 +1350,24 @@ mod relative_tests {
         let old = root.join("old");
         assert!(std::fs::create_dir_all(&old).is_ok());
         assert!(std::fs::write(old.join("x.sacm"), b"x").is_ok());
-        let parts = || vec!["x.sacm".to_owned()];
+        let parts = ["x.sacm".to_owned()];
         assert_eq!(
-            relinked_from(&old, None, parts()),
+            named_from(&old, None, &parts),
             Err((af_api::SAVE_LINKED_NOT_NAMED, "x.sacm".to_owned()))
         );
         assert_eq!(
-            relinked_from(&old, None, vec!["gone.sacm".to_owned()]),
+            named_from(&old, None, &["gone.sacm".to_owned()]),
             Err((af_api::SAVE_LINKED_NOT_THERE, "gone.sacm".to_owned()))
         );
         // No relative reference: nothing to leave wrong.
         assert_eq!(
-            relinked_from(&old, None, vec!["https://example.com/x".to_owned()]),
+            named_from(&old, None, &["https://example.com/x".to_owned()]),
             Ok(Vec::new())
         );
         let new = std::fs::canonicalize(&root).ok();
         assert_eq!(
-            relinked_from(&old, new.as_deref(), parts())
-                .map(|relinked| relinked.into_iter().map(|one| one.to).collect::<Vec<_>>()),
+            named_from(&old, new.as_deref(), &parts)
+                .map(|named| named.into_iter().map(|one| one.to).collect::<Vec<_>>()),
             Ok(vec!["old/x.sacm".to_owned()])
         );
         let _ = std::fs::remove_dir_all(&root);

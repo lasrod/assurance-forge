@@ -59,8 +59,8 @@ export type OnPatternText = (topic: PatternTopic, text: string, language: string
 export interface ParameterActions {
   /** Declares the token (W79): answers the term made, or null. */
   declare: (token: string) => Promise<{ element: string | null }>;
-  /** Sets a parameter's definition (W41) in `language`, one of the two (LG2). */
-  define: (term: string, text: string, language: string) => Promise<TextOutcome>;
+  /** Sets a parameter's definition (W41) in `language`, one of the two (LG2); `onMade` hears the revision an applied edit made. */
+  define: (term: string, text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   /** Removes a parameter no text uses (W43): answers what the core made of it. */
   remove: (term: string, token: string) => Promise<{ outcome: TextOutcome }>;
   /** Nodes by their identifiers, as the diagram shows them, in a list. */
@@ -125,7 +125,7 @@ export function PatternProperties({
           label={label}
           value={pattern[topic] ?? ''}
           of={revision}
-          onCommit={(text) => onText(topic, text, langs.english)}
+          onCommit={(text, _takes, onMade) => onText(topic, text, langs.english, onMade)}
           hint={hint}
           help={help}
           mono={topic === 'identifier'}
@@ -142,7 +142,7 @@ export function PatternProperties({
         languages={langs}
         t={t}
         of={revision}
-        onCommit={(text, language) => onText(topic, text, language)}
+        onCommit={(text, language, onMade) => onText(topic, text, language, onMade)}
         hint={hint}
         help={help}
         multiline={multiline}
@@ -234,7 +234,7 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
                 languages={languages}
                 t={t}
                 of={revision}
-                onCommit={(text, language) => actions.define(term, text, language)}
+                onCommit={(text, language, onMade) => actions.define(term, text, language, onMade)}
                 hint={`${t('parameterDefinitionOf', { token: row.token })} ${t('statementHint', { apply: applyShortcut() })}`}
                 describedBy={described}
                 multiline

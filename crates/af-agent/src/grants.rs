@@ -48,6 +48,27 @@ use crate::{Refusal, codes};
 /// How many requests of each client the application lists (DL10).
 pub const LOGGED: usize = 20;
 
+/// How many questions of one client wait at once, its sessions together
+/// (#1761): one more takes the oldest away. Most often one left by a session
+/// that ended unheard. A session can have several, to read, file, save and
+/// read files, so with many at work it can be one an agent waits on: that is
+/// told `refused`, and asks again at its next call.
+pub const WAITING_PER_CLIENT: usize = 16;
+
+/// How many ended questions of one client are kept, the latest to end, for
+/// `outcome` and `review_changes` (#1815). One goes sooner when the last of
+/// its sessions is heard to end, as no other is told of it: these are most
+/// often of sessions that ended unheard. More than can end at once, so an
+/// answer just given is kept; one can still go before its agent asks, once
+/// so many later ones of the same client's name have ended.
+pub const ENDED_PER_CLIENT: usize = 64;
+const _: () = assert!(ENDED_PER_CLIENT > WAITING_PER_CLIENT);
+
+/// How many sessions one question names, the latest to ask: only
+/// [`Need::MoreFindings`] has several, and one whose end was not heard would
+/// stay among them (#1815).
+pub const SESSIONS_PER_QUESTION: usize = 64;
+
 /// How many findings an agent files on a case before the user is
 /// asked whether it may file more, unless the user set another (#1151).
 pub const FINDINGS_CAP: u32 = 50;
@@ -188,7 +209,11 @@ pub struct Grants {
     findings_cap: Option<u32>,
     /// What each client filed on the case open, by its name (#1151).
     batches: BTreeMap<String, Batch>,
+    /// The questions that wait, and those that ended, as long as they are
+    /// kept ([`ENDED_PER_CLIENT`]).
     asks: Vec<Ask>,
+    /// The ids of those that ended, per client, in the order they did.
+    ended: BTreeMap<String, VecDeque<String>>,
     last_ask: u32,
     log: BTreeMap<String, VecDeque<Logged>>,
 }
@@ -203,9 +228,17 @@ impl Grants {
     }
 
     /// The clients always allowed to file are `always`, as the shell keeps
-    /// them.
-    pub fn set_always(&mut self, always: impl IntoIterator<Item = String>) {
-        self.always = always.into_iter().collect();
+    /// them. One taken out is withdrawn as [`Grants::withdraw_always`] does
+    /// it, its grants to file on the case open with it (#1761): those, for
+    /// the shell to log (SD13).
+    pub fn set_always(&mut self, always: impl IntoIterator<Item = String>) -> Vec<String> {
+        let always: BTreeSet<String> = always.into_iter().collect();
+        let taken_out: Vec<String> = self.always.difference(&always).cloned().collect();
+        for client in &taken_out {
+            self.withdraw_always(client);
+        }
+        self.always = always;
+        taken_out
     }
 
     /// The clients always allowed to file, for the shell to keep.
@@ -274,6 +307,7 @@ impl Grants {
         }) {
             return Err(Refusal::new(code, vec![waiting.id.clone()]));
         }
+        self.make_room(client);
         self.last_ask += 1;
         let id = format!("A{}", self.last_ask);
         self.asks.push(Ask {
@@ -286,6 +320,76 @@ impl Grants {
             batch: None,
         });
         Err(Refusal::new(code, vec![id]))
+    }
+
+    /// Takes away the oldest questions of `client` that wait, until one more
+    /// is no more than [`WAITING_PER_CLIENT`]: refused, as a question is
+    /// when the case changes, so an agent that still waits asks again.
+    fn make_room(&mut self, client: &str) {
+        let mut waiting: Vec<&mut Ask> = self
+            .asks
+            .iter_mut()
+            .filter(|ask| ask.client == client && ask.outcome == Outcome::Waiting)
+            .collect();
+        let over = (waiting.len() + 1).saturating_sub(WAITING_PER_CLIENT);
+        for ask in waiting.iter_mut().take(over) {
+            ask.outcome = Outcome::Refused;
+        }
+        self.forget_old();
+    }
+
+    /// Drops the questions that ended longest ago, but for the last
+    /// [`ENDED_PER_CLIENT`] of each client: called wherever one ends.
+    fn forget_old(&mut self) {
+        for ask in &self.asks {
+            if ask.outcome == Outcome::Waiting {
+                continue;
+            }
+            let ended = self.ended.entry(ask.client.clone()).or_default();
+            if !ended.contains(&ask.id) {
+                ended.push_back(ask.id.clone());
+            }
+        }
+        for ended in self.ended.values_mut() {
+            while ended.len() > ENDED_PER_CLIENT {
+                let oldest = ended.pop_front();
+                self.asks.retain(|ask| Some(&ask.id) != oldest.as_ref());
+            }
+        }
+    }
+
+    /// The session `session` ended (#1761): the questions it alone waited on
+    /// are withdrawn, as no one is there for the answer, and how those that
+    /// ended before did is dropped (#1815). One withdrawn is still told to
+    /// it: the browser can only guess that a session ended (WL8), and an
+    /// agent that waits is then to ask again. One that other sessions asked
+    /// too, [`Need::MoreFindings`], stays for them. What the user granted or
+    /// refused stays. Whether a question that waits changed.
+    pub fn session_ended(&mut self, session: &str) -> bool {
+        let mut changed = false;
+        let ended = &mut self.ended;
+        self.asks.retain_mut(|ask| {
+            if !ask.sessions.iter().any(|given| given == session) {
+                return true;
+            }
+            if ask.outcome == Outcome::Waiting {
+                changed = true;
+                if ask.sessions.len() == 1 {
+                    ask.outcome = Outcome::Refused;
+                    return true;
+                }
+            }
+            ask.sessions.retain(|given| given != session);
+            if ask.sessions.is_empty()
+                && let Some(ended) = ended.get_mut(&ask.client)
+            {
+                ended.retain(|id| *id != ask.id);
+            }
+            !ask.sessions.is_empty()
+        });
+        self.ended.retain(|_, ended| !ended.is_empty());
+        self.forget_old();
+        changed
     }
 
     /// The cap the user set in the Agents (MCP) dialog (#1151), kept within
@@ -310,6 +414,7 @@ impl Grants {
                 answered.push(ask.clone());
             }
         }
+        self.forget_old();
         answered
     }
 
@@ -346,11 +451,15 @@ impl Grants {
                 && ask.outcome == Outcome::Waiting
                 && ask.client == client
         }) {
-            if !waiting.sessions.iter().any(|given| given == session) {
-                waiting.sessions.push(session.to_owned());
+            // Last, as the latest to ask.
+            waiting.sessions.retain(|given| given != session);
+            if waiting.sessions.len() == SESSIONS_PER_QUESTION {
+                waiting.sessions.remove(0);
             }
+            waiting.sessions.push(session.to_owned());
             return Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&waiting.id)));
         }
+        self.make_room(client);
         self.last_ask += 1;
         let id = format!("A{}", self.last_ask);
         self.asks.push(Ask {
@@ -395,6 +504,17 @@ impl Grants {
     ///
     /// AF-MCP-011 (`request`) for an ask there is not, or answered already.
     pub fn answer_with_library(
+        &mut self,
+        id: &str,
+        answer: Answer,
+        library: bool,
+    ) -> Result<Vec<Ask>, Refusal> {
+        let answered = self.take_answer(id, answer, library);
+        self.forget_old();
+        answered
+    }
+
+    fn take_answer(
         &mut self,
         id: &str,
         answer: Answer,
@@ -475,7 +595,8 @@ impl Grants {
     ///
     /// # Errors
     ///
-    /// AF-MCP-011 (`request`) for an ask there is not, or not this one's.
+    /// AF-MCP-011 (`request`) for an ask there is not, or not this one's, or
+    /// one that ended too long ago ([`ENDED_PER_CLIENT`]).
     pub fn outcome(&self, id: &str, client: &str, session: &str) -> Result<Outcome, Refusal> {
         self.asks
             .iter()
@@ -488,7 +609,7 @@ impl Grants {
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))
     }
 
-    /// Every ask, answered or not, oldest first: what `review_changes`
+    /// Every ask kept, answered or not, oldest first: what `review_changes`
     /// reads for the questions answered since (AU7).
     pub fn asks(&self) -> &[Ask] {
         &self.asks
@@ -601,11 +722,41 @@ impl Grants {
         self.save.clear();
         self.cited.clear();
         self.batches.clear();
+        self.end_waiting();
+    }
+
+    /// The questions waiting are refused: there is no answer to come.
+    fn end_waiting(&mut self) {
         for ask in &mut self.asks {
             if ask.outcome == Outcome::Waiting {
                 ask.outcome = Outcome::Refused;
             }
         }
+        self.forget_old();
+    }
+
+    /// Agents (MCP) turned off (DL5): everything granted for the case goes,
+    /// another batch of findings among it, and the questions waiting. A
+    /// **Not now** and the count of what each client filed stay, as they
+    /// last until the case is closed or opened again (DL6, DL7, DL23,
+    /// #1761): turned on again, a client is not asked for anew.
+    pub fn turned_off(&mut self) {
+        for grants in [
+            &mut self.read,
+            &mut self.file,
+            &mut self.save,
+            &mut self.cited,
+        ] {
+            grants.retain(|_, given| {
+                given.retain(|grant| *grant == Grant::Refused);
+                !given.is_empty()
+            });
+        }
+        self.library.clear();
+        for batch in self.batches.values_mut() {
+            batch.until = None;
+        }
+        self.end_waiting();
     }
 
     /// Records a request of `client`, answered or refused with `code`.

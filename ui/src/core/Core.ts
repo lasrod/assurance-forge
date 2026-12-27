@@ -12,6 +12,7 @@ import type {
   ReviewScope,
   ChallengeEnding,
   Doubt,
+  FindingShown,
   RecordResult,
   AcpChoices,
   AcpKind,
@@ -140,9 +141,11 @@ export interface Recent {
 /** The browser's report kept from the case's Save (`Core.handedOver`). */
 export interface HandedOver {
   /**
-   * When the report kept for the file just opened as `name` was saved;
-   * null when none is kept for this file: one kept for another file of
-   * that name, other bytes, is neither offered nor removed.
+   * When the newest report kept for the file just opened as `name` was
+   * saved; null when none is kept for this file: one kept for another file
+   * of that name, other bytes, is neither offered nor removed. The others
+   * kept for this file, by other tabs, stay, and are offered at a later
+   * opening (#1821). Rejects where the browser does not answer, asked twice.
    */
   waiting(name: string): Promise<number | null>;
   /**
@@ -152,7 +155,7 @@ export interface HandedOver {
    * The report kept goes.
    */
   open(at: number): Promise<ReviewOpened>;
-  /** Discards it. */
+  /** Discards it. Rejects where it could not be: it is kept, and offered at the next opening. */
   discard(): Promise<void>;
   /**
    * Whether File ▸ Save can keep the review here: not for a new case, nor
@@ -324,9 +327,9 @@ export type AgentTool = {
   copy: string | null;
   /** The command it would start once connected, with the arguments an af-mcp was given before. */
   runs: string;
-  /** A word for the entry there now, another once any of it changes; null where there is none. */
+  /** A word for the settings file and the entry in it, or that it has none: another once either changes or connecting would do another thing with it; null where no settings were read. */
   entry: string | null;
-  /** What else the entry holds, by name alone (`env`): it goes with the entry. */
+  /** What else the entry holds than what is shown of it, by name alone (`env`): it goes with the entry. Of one with an address that is all but the host. */
   more: readonly string[];
 } & (
   | { state: 'absent' | 'notConnected' | 'unreadable' | 'noProgram' }
@@ -340,7 +343,7 @@ export interface AgentToolDone {
   copy: string | null;
 }
 
-/** What a change of an AI tool is refused with: its code, and the copy it left of what was there. */
+/** What a change of an AI tool is refused with: its code, and the copy it left of what was there, or could not delete, or the part of one it could not delete. */
 export interface AgentToolRefusal {
   code: string;
   copy: string | null;
@@ -567,10 +570,14 @@ export interface Core {
    * (FI3); `at` is the time, milliseconds since 1970 (the core has no clock).
    */
   fileFinding(node: string, guidelines: string[], problem: string, repair: string | null, reviewer: string | null, at: number): Promise<ReviewResult>;
-  /** Changes what the finding `id` says (FI3). */
-  editFinding(id: string, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
-  /** Resolves the finding `id`, by `by`, with an optional note. */
-  resolveFinding(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  /** Changes what the finding `id` says (FI3), which said `shown` as the edit began: AF-REVIEW-076 when it says something else now (#1800). */
+  editFinding(id: string, shown: FindingShown, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
+  /**
+   * Resolves the finding `id`, by `by`, with an optional note. `shown` is what
+   * it said to them, and how it was resolved: AF-REVIEW-076 when that is
+   * another now (#1800), for a challenge ended too.
+   */
+  resolveFinding(id: string, shown: FindingShown, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Opens the finding `id` again. */
   reopenFinding(id: string): Promise<ReviewResult>;
   /** The finding `id` still applies to its node as it is now (FI4). */
@@ -600,13 +607,13 @@ export interface Core {
   /** Files a challenge on `node`: a finding with its kind of doubt (CR4). */
   fileChallenge(node: string, guidelines: string[], problem: string, repair: string | null, doubt: Doubt, reviewer: string | null, at: number): Promise<ReviewResult>;
   /** Resolves the challenge `id` as fixed or refuted, a refutation with its note (CR7). */
-  resolveChallenge(id: string, ending: ChallengeEnding, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  resolveChallenge(id: string, shown: FindingShown, ending: ChallengeEnding, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /**
    * Records the challenge `id` in the case (CR7): a counter goal on its
    * node, its statement the finding's problem, as one undo step, from the
    * case of `revision`; the finding names it.
    */
-  recordChallenge(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
+  recordChallenge(id: string, shown: FindingShown, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /**
    * Refutes the challenge `id` with `note`, its reason, and records it in
    * the case (CR8): its counter goal, a second counter goal stating the
@@ -614,7 +621,7 @@ export interface Core {
    * defeated, as one undo step, from the case of `revision`; the finding is
    * refuted, naming both.
    */
-  recordRefutation(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
+  recordRefutation(id: string, shown: FindingShown, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /** Withdraws the active review request `id` (DL16). */
   withdrawReviewRequest(id: string, at: number): Promise<ReviewResult>;
   /** Dismisses the active review request `id`, every node checked (DL16). */

@@ -67,8 +67,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
+use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
+use crate::across::References;
 use crate::view::{
     EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind, Node, NodeKind, View,
     drawn_texts, tagged_value,
@@ -798,7 +799,7 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
 
     // AF-GSN-019: once per module reference naming a module it is part of,
     // or one that leads back to one by its own module references (§1:4.3.7).
-    let mut refers_back_to_own: HashSet<&str> = HashSet::new();
+    let references = References::of(document);
     for node in &view.nodes {
         let Some(reference) = node
             .reference
@@ -807,8 +808,7 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
         else {
             continue;
         };
-        if refers_back(document, &node.id, &reference.names) {
-            refers_back_to_own.insert(node.id.as_str());
+        if references.back(&node.id, &reference.names) {
             findings.push(Finding {
                 rule: Rule::ReferenceToOwnModule,
                 nodes: vec![node.id.clone()],
@@ -906,8 +906,9 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
     }));
 
     // AF-GSN-025: cycles of support between modules (CA12).
+    let across = crate::across::support(document, view, &tops, &references);
     findings.extend(
-        cycles_across_modules(document, view, &tops, &refers_back_to_own)
+        cycles_across_modules(view, &across)
             .into_iter()
             .map(|nodes| Finding {
                 rule: Rule::CycleAcrossModules,
@@ -917,17 +918,18 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
     );
 
     // AF-GSN-035: lines part of their own confidence argument (#954).
-    findings.extend(circular_confidence(view));
+    findings.extend(circular_confidence(view, &across));
     findings
 }
 
 /// AF-GSN-035: each ACP the view draws whose Claim holds the upper end of
 /// its line, below it by lines other than challenges or through the
-/// confidence argument of a line there, through any chain of ACPs: the
+/// confidence argument of a line there, or through another module
+/// (`across`, [`crate::across::support`]), through any chain of ACPs: the
 /// Claim and the line's ends, in that order, and the line's relationship,
 /// in the order of [`View::acps`]. Found as the strongly connected parts of
 /// those lines and ACPs: an ACP whose Claim is in its line's upper end's.
-fn circular_confidence(view: &View) -> Vec<Finding> {
+fn circular_confidence(view: &View, across: &[(&str, &str)]) -> Vec<Finding> {
     let index: HashMap<&str, usize> = view
         .nodes
         .iter()
@@ -944,7 +946,7 @@ fn circular_confidence(view: &View) -> Vec<Finding> {
         .acps
         .iter()
         .map(|acp| (acp.from.as_str(), acp.claim.as_str()));
-    for (upper, lower) in lines.chain(acps) {
+    for (upper, lower) in lines.chain(acps).chain(across.iter().copied()) {
         if let (Some(&upper), Some(&lower)) = (index.get(upper), index.get(lower)) {
             next[upper].push(lower);
         }
@@ -977,7 +979,7 @@ fn circular_confidence(view: &View) -> Vec<Finding> {
 /// ([`crate::view::referenced_goals`]; K2's evidence trace). Each cites a goal
 /// requiring support (GSN v3 §2:9.4.3), so the contract supports the goal it
 /// cites, where an away goal elsewhere is supported by the goal it cites.
-fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'v str> {
+pub(crate) fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'v str> {
     let mut seen: HashSet<&str> = HashSet::new();
     let contracts: Vec<&str> = view
         .nodes
@@ -992,8 +994,8 @@ fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'
         .map(|node| node.id.as_str())
         .collect();
     let mut tops = HashMap::new();
-    for contract in contracts {
-        for goal in crate::view::referenced_goals(document, view, contract) {
+    for (contract, goals) in crate::across::goals_of(document, view, contracts) {
+        for goal in goals {
             if away.contains(goal) {
                 tops.insert(goal, contract);
             }
@@ -1123,14 +1125,9 @@ pub fn contract_of_finding(view: &View, finding: &Finding) -> Option<String> {
 /// nor references, which repeat or stand for others on it, in document
 /// order, or every node of it when none is left; the sets in the document
 /// order of their first node.
-fn cycles_across_modules(
-    document: &Document,
-    view: &View,
-    tops: &HashMap<&str, &str>,
-    refers_back: &HashSet<&str>,
-) -> Vec<Vec<String>> {
+fn cycles_across_modules(view: &View, across: &[(&str, &str)]) -> Vec<Vec<String>> {
     let crossing = |node: &Node| node.away.is_some() || node.kind.is_reference();
-    if !view.nodes.iter().any(crossing) {
+    if across.is_empty() {
         return Vec::new();
     }
     let index: HashMap<&str, usize> = view
@@ -1152,37 +1149,10 @@ fn cycles_across_modules(
             next[from].push(to);
         }
     }
-    // The citations and references, each a line of support between modules.
-    // What a reference stands for is read once per module it names.
-    let mut across: Vec<(usize, usize)> = Vec::new();
-    let mut stands_for: HashMap<&str, Vec<&str>> = HashMap::new();
-    for (at, node) in view.nodes.iter().enumerate() {
-        if let Some(away) = &node.away {
-            if let Some(&cited) = index.get(away.cites.as_str()) {
-                across.push(if tops.contains_key(node.id.as_str()) {
-                    (cited, at)
-                } else {
-                    (at, cited)
-                });
-            }
-        } else if let Some(reference) = node
-            .reference
-            .as_ref()
-            .filter(|_| node.kind.is_reference() && !refers_back.contains(node.id.as_str()))
-        {
-            let goals = stands_for
-                .entry(reference.names.as_str())
-                .or_insert_with(|| crate::view::referenced_goals(document, view, &reference.names));
-            for goal in goals.iter() {
-                if let Some(&goal) = index.get(goal) {
-                    across.push((at, goal));
-                }
-            }
-        }
-    }
-    if across.is_empty() {
-        return Vec::new();
-    }
+    let across: Vec<(usize, usize)> = across
+        .iter()
+        .filter_map(|(from, to)| Some((*index.get(from)?, *index.get(to)?)))
+        .collect();
     for &(from, to) in &across {
         next[from].push(to);
     }
@@ -1233,37 +1203,7 @@ fn cycles_across_modules(
 /// cycle of references that does not come back ends. A module reference is
 /// read here as R27 reads one, however a line reaches it, by either join.
 pub fn refers_back(document: &Document, from: &str, module: &str) -> bool {
-    let references: Vec<(&str, &str)> = document
-        .elements()
-        .filter(|element| {
-            element.kind() == SacmKind::ArtifactReference
-                && element
-                    .hrefs(ReferenceEnd::ReferencedArtifactElement)
-                    .is_empty()
-        })
-        .filter_map(|element| {
-            let [named] = element.references(ReferenceEnd::ReferencedArtifactElement) else {
-                return None;
-            };
-            document
-                .get(named.as_str())
-                .filter(|named| named.kind() == SacmKind::ArgumentPackage)
-                .map(|named| (element.id().as_str(), named.id().as_str()))
-        })
-        .collect();
-    let mut followed: HashSet<&str> = HashSet::from([module]);
-    let mut stack: Vec<&str> = vec![module];
-    while let Some(at) = stack.pop() {
-        if at == from || within(document, from, at) {
-            return true;
-        }
-        for (reference, named) in &references {
-            if within(document, reference, at) && followed.insert(named) {
-                stack.push(named);
-            }
-        }
-    }
-    false
+    References::of(document).back(from, module)
 }
 
 /// Whether the element `id` is held, at any depth, in the package `module`.
@@ -1287,6 +1227,11 @@ fn not_published(
     document: &Document,
     away: &crate::view::Away,
 ) -> bool {
+    // One of a linked file is that file's to publish: the view, which has
+    // both files, says it (SF4).
+    if away.file.is_some() {
+        return away.unpublished.is_some();
+    }
     !public.get(away.cites.as_str()).copied().unwrap_or(false)
         && interfaced.holds(document, &away.cites)
 }
@@ -1320,14 +1265,17 @@ pub fn unpublished(document: &Document, view: &View) -> Vec<String> {
 /// The module identifier (MX5) of the module whose interfaces do not
 /// publish what an AF-GSN-016 finding's away element cites: the nearest
 /// argument package holding it that an interface implements, which may
-/// hold the cited element's own package (§1:4.6.5). The problem's
-/// `module`.
+/// hold the cited element's own package (§1:4.6.5), in the linked file for
+/// one read through to it. The problem's `module`.
 pub fn unpublished_module(document: &Document, view: &View, finding: &Finding) -> Option<String> {
     let away = finding
         .nodes
         .first()
         .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
         .and_then(|node| node.away.as_ref())?;
+    if away.file.is_some() {
+        return away.unpublished.clone();
+    }
     let module = crate::interfaces::Interfaced::of(document).module(document, &away.cites)?;
     crate::view::module_identifier(document, &module)
 }

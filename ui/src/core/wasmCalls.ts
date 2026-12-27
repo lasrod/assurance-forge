@@ -133,16 +133,6 @@ export type Exported = { result: 'exported'; name: string; bytes: Uint8Array } |
  */
 export type Pack = (unpacked: string) => Promise<Exported>;
 
-/** A report's `savedAt` (RR1), or null when the bytes are not one. */
-function savedAtOf(bytes: Uint8Array): number | null {
-  try {
-    const savedAt = (JSON.parse(new TextDecoder().decode(bytes)) as { savedAt?: unknown }).savedAt;
-    return typeof savedAt === 'number' ? savedAt : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The SHA-256 digest of a case's file, in hex: which case a report the
  * browser keeps from File ▸ Save is for (SG5). Null where the browser has
@@ -209,6 +199,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   withdrawAgentLibrary(client: string): Promise<void>;
   /** The user withdraws Always for this client from a client (#1280). */
   withdrawAgentAlways(client: string): Promise<void>;
+  /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761). */
+  agentSessionEnded(session: string): Promise<void>;
   /** When an agent may challenge (CR11 of the challenge round). */
   setAgentChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files before the user is asked (#1151). */
@@ -354,9 +346,9 @@ export function createWasmCalls(
     rebaseNext: async () => checked(() => parse<Rebasing>(core.rebaseNext())),
     fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
       answered<ReviewResult>(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)),
-    editFinding: async (id, guidelines, problem, repair, at) =>
-      answered<ReviewResult>(core.editFinding(id, guidelines, problem, repair ?? undefined, at)),
-    resolveFinding: async (id, by, note, at) => answered<ReviewResult>(core.resolveFinding(id, by ?? undefined, note ?? undefined, at)),
+    editFinding: async (id, shown, guidelines, problem, repair, at) =>
+      answered<ReviewResult>(core.editFinding(id, JSON.stringify(shown), guidelines, problem, repair ?? undefined, at)),
+    resolveFinding: async (id, shown, by, note, at) => answered<ReviewResult>(core.resolveFinding(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at)),
     reopenFinding: async (id) => answered<ReviewResult>(core.reopenFinding(id)),
     confirmFinding: async (id) => answered<ReviewResult>(core.confirmFinding(id)),
     removeFinding: async (id) => answered<ReviewResult>(core.removeFinding(id)),
@@ -368,9 +360,9 @@ export function createWasmCalls(
     askChallenge: async (scope, nodes, by, at) => answered<ReviewResult>(core.askChallenge(scope, nodes, by ?? undefined, at)),
     fileChallenge: async (node, guidelines, problem, repair, doubt, reviewer, at) =>
       answered<ReviewResult>(core.fileChallenge(node, guidelines, problem, repair ?? undefined, doubt, reviewer ?? undefined, at)),
-    resolveChallenge: async (id, ending, by, note, at) => answered<ReviewResult>(core.resolveChallenge(id, ending, by ?? undefined, note ?? undefined, at)),
-    recordChallenge: async (id, by, note, at, revision) => answered<RecordResult>(core.recordChallenge(id, by ?? undefined, note ?? undefined, at, revision)),
-    recordRefutation: async (id, by, note, at, revision) => answered<RecordResult>(core.recordRefutation(id, by ?? undefined, note ?? undefined, at, revision)),
+    resolveChallenge: async (id, shown, ending, by, note, at) => answered<ReviewResult>(core.resolveChallenge(id, JSON.stringify(shown), ending, by ?? undefined, note ?? undefined, at)),
+    recordChallenge: async (id, shown, by, note, at, revision) => answered<RecordResult>(core.recordChallenge(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at, revision)),
+    recordRefutation: async (id, shown, by, note, at, revision) => answered<RecordResult>(core.recordRefutation(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at, revision)),
     withdrawReviewRequest: async (id, at) => answered<ReviewResult>(core.withdrawReviewRequest(id, at)),
     dismissReviewRequest: async (id, at) => answered<ReviewResult>(core.dismissReviewRequest(id, at)),
     startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),
@@ -535,7 +527,8 @@ export function createWasmCalls(
       // The changes are in the download: their copy goes (R3). A report
       // kept for this case follows it to the file downloaded.
       await recovery.saved(name, reviewAnswered);
-      if (lastCase?.revision === revision) await recovery.caseSaved(name, await lastCase.digest);
+      // Unless another case opened meanwhile: its reports are not this one's.
+      if (from === opening && lastCase?.revision === revision) await recovery.caseSaved(name, lastCase.digest);
       return { result: 'saved', revision, name };
     },
     // A review report is downloaded beside wherever the browser keeps
@@ -570,21 +563,37 @@ export function createWasmCalls(
         if (report === null || report.savedAt !== handedOver || report.reviewRevision !== reviewRevision || core.reviewRevision() !== reviewRevision) {
           return { result: 'refused', code: 'AF-REPORT-009' };
         }
-        const digest = lastCase === null ? null : await lastCase.digest;
         // Kept nowhere (a new case, a browser that keeps nothing): it is
         // downloaded and still not saved, and Save Review saves it. Said
         // so, as a review not saved (AF-REPORT-014): the status bar still
         // says "Review not saved", and the closing question still asks.
-        if (!(await recovery.handOver(caseName, report.text, handedOver, digest))) return { result: 'refused', code: 'AF-REPORT-014' };
+        if (!(await recovery.handOver(caseName, report.text, handedOver, lastCase?.digest ?? null))) return { result: 'refused', code: 'AF-REPORT-014' };
+        // Another case opened while it was kept, whose review may be at the
+        // same revision: that one is not marked saved, and this one stays
+        // kept for its own (#1803), whole and the latest of its review, in
+        // place of the one kept before it.
+        if (from !== opening) {
+          await recovery.reviewStands();
+          return { result: 'refused', code: 'AF-REPORT-009' };
+        }
       }
       // Marked saved at the report's own time, when it is the case's Save's.
-      if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) {
+      let marked: boolean;
+      try {
+        marked = core.markReviewSaved(reviewRevision, handedOver ?? Date.now());
+      } catch (error) {
+        if (handedOver !== null) await recovery.withdrawn();
+        throw error;
+      }
+      if (!marked) {
         // The review moved during the awaits: the report just kept is not
-        // the review's, and is not offered as the last Save's.
+        // the review's, and is not offered as the last Save's: the one kept
+        // before it is.
         if (handedOver !== null) await recovery.withdrawn();
         return { result: 'refused', code: 'AF-REPORT-009' };
       }
       if (handedOver === null) await recovery.confirmed();
+      else await recovery.reviewStands();
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);
@@ -603,14 +612,21 @@ export function createWasmCalls(
       const json = core.openReview(bytes, at);
       // The report handed over with the case's Save, opened from where the
       // browser put it: it was kept, and the one kept here goes (SG5).
-      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.reportOpened(savedAtOf(bytes));
+      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.reportOpened(new TextDecoder().decode(bytes));
       return answered<ReviewOpened>(json);
     },
-    handedOverWaiting: async (name) => (await recovery.waiting(name, await openedDigest))?.savedAt ?? null,
+    handedOverWaiting: async (name) => (await recovery.waiting(name, openedDigest))?.savedAt ?? null,
     handedOverOpen: async (at) => {
-      const kept = await recovery.report();
+      const refused = (code: string) => answered<ReviewOpened>(JSON.stringify({ result: 'refused', code, arguments: [] }));
+      let kept: Awaited<ReturnType<typeof recovery.report>>;
+      try {
+        kept = await recovery.report();
+      } catch {
+        // The browser did not answer, asked twice: not known to be gone (#1821).
+        return refused('AF-REPORT-019');
+      }
       // Gone since it was offered (Discard or Save Review in another tab).
-      if (kept === null) return answered<ReviewOpened>(JSON.stringify({ result: 'refused', code: 'AF-REPORT-013', arguments: [] }));
+      if (kept === null) return refused('AF-REPORT-013');
       // No file may hold it: the review comes back with changes not saved,
       // so its usual protections hold (the status bar, the closing question,
       // the recovery copy), and the next Save hands it over again. The
@@ -619,7 +635,7 @@ export function createWasmCalls(
       if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.broughtBack();
       return answered<ReviewOpened>(json);
     },
-    handedOverDiscard: () => recovery.confirmed(),
+    handedOverDiscard: () => recovery.discarded(),
     handedOverKeeps: async () => recovery.keepsReports(),
     setLanguage: async (language) => core.setLanguage(language),
     readIn: async (language) => core.readIn(language),
@@ -638,6 +654,7 @@ export function createWasmCalls(
     answerAgent: async (id, answer, library) => core.answerAgent(id, answer, library),
     withdrawAgentLibrary: async (client) => core.withdrawAgentLibrary(client),
     withdrawAgentAlways: async (client) => core.withdrawAgentAlways(client),
+    agentSessionEnded: async (session) => core.agentSessionEnded(session),
     setAgentChallenges: async (setting) => core.setAgentChallenges(setting),
     setAgentFindingsCap: async (cap) => core.setAgentFindingsCap(cap),
     tellAgents: async (asked, selected, caseName) =>

@@ -150,6 +150,21 @@ fn away_elements_and_references_read_through_contained_modules() {
 }
 
 #[test]
+fn v16_a_reference_to_a_module_of_modules_stands_for_what_its_own_interface_publishes() {
+    // The system's interface promotes the braking goal alone (W107, GSN v3
+    // §1:4.6.5). The vehicle goal is published by the interface of the
+    // module inside, which is not the system's (V16: "the goals its
+    // interface publishes").
+    let document = sample(NESTED);
+    let whole = view(&document, "en");
+    assert!(node(&whole, "G1").public, "setup: published further in");
+    let stands_for = |module: &str| view::referenced_goals(&document, &whole, module);
+    assert_eq!(stands_for("pkg_system"), ["BG1"]);
+    assert_eq!(stands_for("pkg_vehicle"), ["G1"]);
+    assert_eq!(stands_for("pkg_braking"), ["BG1"]);
+}
+
+#[test]
 fn a_module_is_added_inside_a_module_of_modules_and_reads_back() {
     let mut document = sample(NESTED);
     let added = add_module_inside(&mut document, "pkg_system", " Steering ").expect("added");
@@ -478,7 +493,7 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
     let system = listed("pkg_system");
     assert!(system.elements.is_empty());
     assert!(system.holds_modules);
-    assert!(system.referable);
+    assert!(system.reference.refusal.is_none());
     // From inside one of its modules it is one that holds the parent's, so
     // a module reference does not name it (AF-EDIT-076, §1:4.3.7).
     let inside = away_choices(&document, &shown, "G1");
@@ -487,7 +502,7 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
         .iter()
         .find(|module| module.package == "pkg_system")
         .expect("listed");
-    assert!(!system.referable);
+    assert!(!system.reference.refusal.is_none());
     let mut document = document.clone();
     let before = document.clone();
     assert_eq!(

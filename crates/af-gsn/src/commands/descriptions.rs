@@ -182,7 +182,7 @@ pub fn set_description_text(
             return Err(AddError::Refused(Refusal::TextIsExpression));
         }
     };
-    let operation = description_written(description, &before, values);
+    let operation = description_written(description, &before, values, None);
     applied(document, operation)
 }
 

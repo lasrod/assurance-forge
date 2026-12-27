@@ -2,10 +2,10 @@
 // found nothing (PK7), and deciding what a change affects (WC8).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ElementDetails, Guidelines, Review, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
+import type { Core, ElementDetails, FindingShown, Guidelines, Review, ReviewFinding, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
 import { useViewport } from '../canvas/useViewport';
 import type { Language, MessageKey } from '../i18n/messages';
-import { reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
+import { FINDING_CHANGED, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import type { PacketFor } from './PacketDialog';
 import type { ReviewActions } from './ReviewPanel';
 import { elementName } from '../i18n/problems';
@@ -13,11 +13,22 @@ import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/** What `finding` says and how it is resolved, for the core to know it is still that one a person decides on (#1800). */
+export const findingShown = (finding: ReviewFinding): FindingShown => ({
+  node: finding.node.id,
+  guidelines: finding.guidelines,
+  problem: finding.problem,
+  repair: finding.repair,
+  doubt: finding.doubt ?? null,
+  resolved: finding.status.status === 'resolved' ? { by: finding.status.by, note: finding.status.note, outcome: finding.status.outcome ?? null } : null,
+});
+
 export function useFindings({
   core,
   opened,
   diagram,
   review,
+  reviews,
   selectedElement,
   detailsBehind,
   named,
@@ -32,6 +43,8 @@ export function useFindings({
 }: Pick<CaseDocument, 'opened' | 'diagram'> & {
   core: CaseDocument['core'];
   review: Review | null;
+  /** Which review `review` is, by the count of those opened. */
+  reviews: number;
   selectedElement: ElementDetails | null;
   detailsBehind: boolean;
   named: string | null;
@@ -42,7 +55,7 @@ export function useFindings({
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   language: Language;
   t: T;
-  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge'>;
+  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge' | 'sameReview'>;
 }) {
   // The node a finding is being filed on (FI8), with what is chosen already.
   const [filing, setFiling] = useState<Filing | null>(null);
@@ -57,6 +70,17 @@ export function useFindings({
   useEffect(() => {
     endFiling(false);
   }, [opened]);
+  // Another review: its finding of that id is not the one edited (#1800).
+  useEffect(() => {
+    setFiling((now) => (now?.edit === undefined ? now : null));
+  }, [reviews]);
+  const reviewNow = useRef(review);
+  reviewNow.current = review;
+  /** `run`, given to the core only while the review shown is the one open: it may wait its turn behind another being opened. */
+  const held = (run: (on: Core) => Promise<ReviewResult>) => {
+    const here = doc.sameReview(reviews);
+    return async (on: Core): Promise<ReviewResult> => ((await here()) ? run(on) : { result: 'refused', code: 'AF-REVIEW-011', arguments: [] });
+  };
   const startFiling = (ids: string[], problem: string, ended?: (filed: boolean) => void) => {
     const profile = selectedElement?.sccg?.profile;
     if (!selectedElement || !profile || detailsBehind) {
@@ -80,6 +104,11 @@ export function useFindings({
     if (result.result !== 'done') return;
     const [taken] = result.unmarked;
     if (!taken) return;
+    // The mark of a node challenged with nothing found (CR6) is no check's (#1800).
+    if (taken.challenge) {
+      doc.say({ kind: 'challengeMarkTaken', node: nodeName(taken.node) });
+      return;
+    }
     const mark = review?.marks.find((each) => each.node.id === taken.node && each.pass === taken.pass);
     const name = mark ? elementName(mark.node, language) : taken.node;
     const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
@@ -88,15 +117,21 @@ export function useFindings({
   const fileFinding = async (ids: string[], problem: string, repair: string, doubt: Doubt | null): Promise<FindingRefusal | null> => {
     if (!filing) return null;
     const fix = repair.trim() === '' ? null : repair;
-    const editing = filing.edit;
+    const { edit: editing, shown } = filing;
     // With a kind of doubt, a challenge (CR4 of the challenge round).
-    const result = await doc.changeReview((on) =>
-      editing
-        ? on.editFinding(editing, ids, problem, fix, Date.now())
-        : doubt
-          ? on.fileChallenge(filing.node, ids, problem, fix, doubt, named, Date.now())
-          : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
+    const result = await doc.changeReview(
+      editing && shown
+        ? held((on) => on.editFinding(editing, shown, ids, problem, fix, Date.now()))
+        : (on) =>
+            doubt
+              ? on.fileChallenge(filing.node, ids, problem, fix, doubt, named, Date.now())
+              : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
     );
+    // Changed since the edit began: saved again, it is that of the finding as it is now (#1800).
+    if (result.result === 'refused' && result.code === FINDING_CHANGED) {
+      const now = reviewNow.current?.findings.find((each) => each.id === editing);
+      if (now) setFiling((open) => (open === filing ? { ...filing, shown: findingShown(now) } : open));
+    }
     if (result.result === 'refused') return { code: result.code, text: reviewRefusal(result.code, result.arguments, t) };
     sayUnmarked(result, filing.profile);
     endFiling(true);
@@ -164,9 +199,12 @@ export function useFindings({
     return null;
   };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
-  const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
+  // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
+  const refusal = (code: string, args: readonly string[]) =>
+    reviewRefusal(code, code === 'AF-REVIEW-047' || code === 'AF-REVIEW-051' ? args.map((each, index) => (index === 1 ? nodeName(each) : each)) : args, t);
+  const answered = async (run: Parameters<typeof doc.changeReview>[0]): Promise<FindingRefusal | null> => {
     const result = await doc.changeReview(run);
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    if (result.result === 'refused') return { code: result.code, text: refusal(result.code, result.arguments) };
     sayUnmarked(result);
     return null;
   };
@@ -185,25 +223,23 @@ export function useFindings({
         problem: finding.problem,
         repair: finding.repair ?? '',
         edit: finding.id,
+        shown: findingShown(finding),
       });
       return null;
     },
-    resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
+    resolve: (finding, note) => answered(held((on) => on.resolveFinding(finding.id, findingShown(finding), named, note.trim() === '' ? null : note, Date.now()))),
     // A challenge's three endings (CR7 of the challenge round): fixed or
     // refuted in the review, recorded as a counter goal in the case, one
     // undo step, which the diagram then shows selected.
-    resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
+    resolveChallenge: (finding, ending, note) => answered(held((on) => on.resolveChallenge(finding.id, findingShown(finding), ending, named, note.trim() === '' ? null : note, Date.now()))),
     // Refuted and also recorded in the case (CR8): the same, refuted with its note.
-    recordChallenge: async (id, note, refuted) => {
-      if (!diagram) return t('reviewRefusedUnavailable');
-      const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
-      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
-      if (!refused) return null;
-      // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
-      const said = refused.code === 'AF-REVIEW-047' || refused.code === 'AF-REVIEW-051' ? refused.arguments.map((each, index) => (index === 1 ? nodeName(each) : each)) : refused.arguments;
-      return reviewRefusal(refused.code, said, t);
+    recordChallenge: async (finding, note, refuted) => {
+      if (!diagram) return { code: 'AF-REVIEW-010', text: t('reviewRefusedUnavailable') };
+      if (!(await doc.sameReview(reviews)())) return { code: 'AF-REVIEW-011', text: t('reviewNotAnswered') };
+      const refused = await doc.recordChallenge(finding.id, findingShown(finding), named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
+      return refused ? { code: refused.code, text: refusal(refused.code, refused.arguments) } : null;
     },
-    reopen: (id) => answered((on) => on.reopenFinding(id)),
+    reopen: async (id) => (await answered((on) => on.reopenFinding(id)))?.text ?? null,
     // Said once done (RV5 of the UI text plan).
     confirm: async (id) => {
       const result = await doc.changeReview((on) => on.confirmFinding(id));

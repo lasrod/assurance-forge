@@ -198,6 +198,47 @@ test('Connect to Parent… on an away goal joined to nothing asks the line, and 
   await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === 'away_steering')).toBe(false);
 });
 
+test('Move… on an away goal joined to nothing asks which line, from the menu and after a drag (#1757)', async ({ page }) => {
+  await opened(page);
+  await removeLine(page, 'inf_vehicle', 'away_steering');
+  const question = page.getByRole('menu', { name: /to G1$/ });
+  const menu = await menuOf(page, 'away_steering');
+  await menu.getByRole('menuitem', { name: 'Move…' }).click();
+  await expect(banner(page)).toBeVisible();
+  await click(page, 'G1');
+  await question.getByRole('menuitem', { name: 'As context' }).click();
+  await expect.poll(() => revision(page)).toBe(3);
+  expect(await linesUnder(page, 'G1')).toContain('away_steering:inContextOf');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(4);
+
+  // The two in the middle, then zoomed in until their text is readable,
+  // where a press on one may drag it.
+  const box = (await canvas(page).boundingBox())!;
+  const [left, right] = [await nodeCentre(page, 'G1'), await nodeCentre(page, 'away_steering')];
+  const corner = { x: box.x + box.width / 2, y: box.y + box.height - 20 };
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + box.x + box.width / 2 - (left.x + right.x) / 2, corner.y, { steps: 5 });
+  await page.mouse.up();
+  const zoom = page.getByRole('button', { name: 'Zoom in' });
+  while ((await hook(page)).viewport!.scale < 0.6) {
+    const before = (await hook(page)).viewport!.scale;
+    await zoom.click();
+    await expect.poll(async () => (await hook(page)).viewport!.scale).toBeGreaterThan(before);
+  }
+  const from = await nodeCentre(page, 'away_steering');
+  const to = await nodeCentre(page, 'G1');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 5 });
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await page.mouse.up();
+  await question.getByRole('menuitem', { name: 'In support' }).click();
+  await expect.poll(() => revision(page)).toBe(5);
+  expect(await linesUnder(page, 'G1')).toContain('away_steering:supportedBy');
+});
+
 test('Choose from list… connects with the keyboard, the line asked where either is allowed', async ({ page }) => {
   await opened(page);
   // Nothing under G1 cites SG1 once away_steering is removed.

@@ -866,7 +866,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
     assert_eq!(g3_prior(&mut core, "s1"), Vec::<String>::new());
     // Resolved by a person: prior at once, and still when opened again.
     assert!(matches!(
-        core.resolve_finding("F1", Some("Ada"), Some("Fixed."), AT),
+        core.resolve_finding("F1", None, Some("Ada"), Some("Fixed."), AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
@@ -887,7 +887,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
         })
         .unwrap_or_else(|| panic!("F2"));
     assert!(matches!(
-        core.edit_finding("F2", &cited, "Second, reworded.", None, AT),
+        core.edit_finding("F2", None, &cited, "Second, reworded.", None, AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2"]);
@@ -1030,7 +1030,7 @@ fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
     );
     // A resolved finding is not cited: its problem, back, is filed again.
     assert!(matches!(
-        core.resolve_finding("F2", Some("Ada"), None, AT),
+        core.resolve_finding("F2", None, Some("Ada"), None, AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(
@@ -1333,7 +1333,14 @@ fn a_description_keeps_the_finding_filed_when_it_was_drawn_as_a_node() {
         arguments.last().map(String::as_str),
         Some("justification_review")
     );
-    let edited = core.edit_finding(&id, &["AR.9".to_owned()], "Of another line.", None, AT);
+    let edited = core.edit_finding(
+        &id,
+        None,
+        &["AR.9".to_owned()],
+        "Of another line.",
+        None,
+        AT,
+    );
     assert!(
         matches!(edited, af_api::contract::ReviewResult::Done { .. }),
         "{edited:?}"
@@ -1443,7 +1450,7 @@ fn an_acps_description_is_reviewed_as_a_justification() {
         .and_then(|review| review.findings.last().map(|finding| finding.id.clone()))
         .unwrap_or_default();
     let revision = core.revision();
-    let recorded = core.record_challenge(&doubt, None, None, AT, revision);
+    let recorded = core.record_challenge(&doubt, None, None, None, AT, revision);
     assert!(
         matches!(recorded, af_api::contract::RecordResult::Refused { .. }),
         "{recorded:?}"

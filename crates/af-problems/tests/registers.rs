@@ -314,6 +314,15 @@ fn issue_1584_a_documents_number_is_no_acronym_and_a_technical_term_is() {
         words(&case("Test report")),
         ["FIT-07", "CL-4", "SHA-256", "TLS-1", "SIL-2"]
     );
+    // A version is part of the number (#1804): a document "SIL-2.1" is not
+    // the level SIL-2, nor "CL-4.3" the one named; the last point ends the
+    // sentence.
+    assert_eq!(
+        words(&case(
+            "Report SIL-2.1, change log CL-4.3, test report FIT-07.1"
+        )),
+        ["CL-4", "SHA-256", "TLS-1", "SIL-2"]
+    );
 }
 
 /// A problem's arguments that quote a case's text, each with its `lang`.

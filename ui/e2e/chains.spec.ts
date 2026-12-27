@@ -29,7 +29,7 @@ async function choose(page: Page, id: string) {
   await row(page, id).click();
 }
 
-async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en' }: { report?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
+async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en', last = 'P3' }: { report?: string; last?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
   await page.setViewportSize({ width, height: 1100 });
   // A dock tall enough to show the list beside the detail.
   await page.addInitScript(
@@ -42,7 +42,7 @@ async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, widt
   const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
   await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
-  await expect(row(page, 'P3')).toHaveCount(1);
+  await expect(row(page, last)).toHaveCount(1);
 }
 
 test('each says what it is built on, and the first accepts the chain as one change', async ({ page }) => {
@@ -395,4 +395,60 @@ test('a double click on Reject and open next asks nothing of the next', async ({
   await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(row(page, 'P1')).toHaveCount(1);
+});
+
+test('a later change names a node the proposal adds by the change that adds it, and a name and a statement each say which they are (#1779)', async ({ page }) => {
+  const made = JSON.parse(REPORT) as { proposals: { id: string; commands: Record<string, unknown>[] }[] };
+  const [first, second] = made.proposals;
+  const [add, statement] = first.commands;
+  const name = { ...statement, created: [], field: 'Name', text: 'Driver braking' };
+  first.commands = [add, statement, name, ...second.commands];
+  await opened(page, { report: JSON.stringify({ ...made, proposals: [first] }), last: 'P1' });
+  await choose(page, 'P1');
+  // Previewed, the diagram draws the goal and its identifier names it; closed, the change that adds it does.
+  await expect(banner(page)).toContainText('Previewing P1');
+  await page.getByTestId('proposal-close').click();
+  await expect(banner(page)).toHaveCount(0);
+  const lines = page.getByTestId('review-proposal-changes').getByRole('listitem');
+  await expect(lines).toHaveText([/^1\u20133\. ?Changes 1 to 3: ?Adds a new Goal under G3 ?Name ?Driver braking ?Statement ?Braking is commanded only by the driver\.$/, /^Adds a new Solution under the node added by change 1$/]);
+  // The goal and its two texts are three changes on one line; the solution is the fourth of the heading's four (#1816).
+  await expect(page.getByRole('heading', { name: 'Changes (4)' })).toBeVisible();
+  const number = lines.nth(0).locator('.af-proposal-number');
+  await expect(number).toHaveText('1\u20133.');
+  // Beside the line, as the list's own number of the next is, and said in words.
+  const line = (await lines.nth(0).boundingBox())!;
+  const beside = await number.evaluate((each) => {
+    const text = document.createRange();
+    text.selectNodeContents(each);
+    const { left, right } = text.getBoundingClientRect();
+    return { left, right };
+  });
+  expect(beside.right).toBeLessThanOrEqual(line.x + 1);
+  expect(beside.left).toBeLessThan(line.x - 8);
+  const spoken = await lines.nth(0).ariaSnapshot();
+  expect(spoken).toContain('Changes 1 to 3: Adds a new Goal under');
+  expect(spoken).not.toContain('1\u20133');
+  expect(await lines.nth(1).evaluate((each) => [(each as HTMLLIElement).value, getComputedStyle(each).listStyleType])).toEqual([4, 'decimal']);
+});
+
+test('a line of changes far apart holds its number, and the indent stays narrow, in Japanese (#1816)', async ({ page }) => {
+  const made = JSON.parse(REPORT) as { proposals: { id: string; commands: Record<string, unknown>[] }[] };
+  const [first] = made.proposals;
+  const [add, statement] = first.commands;
+  // The new goal's texts among others: 1, 3, 5, … on its line.
+  const between = Array.from({ length: 24 }, (_, at) => [
+    { ...statement, created: [], element: 'G1', text: `G1 ${at}` },
+    { ...statement, created: [], text: `Text ${at}` },
+  ]).flat();
+  first.commands = [add, ...between];
+  await opened(page, { report: JSON.stringify({ ...made, proposals: [first] }), last: 'P1', query: '&lang=ja' });
+  await choose(page, 'P1');
+  const list = page.getByTestId('review-proposal-changes');
+  const line = list.getByRole('listitem').first();
+  const number = line.locator('.af-proposal-number');
+  await expect(number).toHaveText(/^1、3、5、.*、49\. ?$/);
+  const [inside, around] = [(await number.boundingBox())!, (await line.boundingBox())!];
+  expect(inside.x).toBeGreaterThanOrEqual(around.x - 1);
+  expect(inside.x + inside.width).toBeLessThanOrEqual(around.x + around.width + 1);
+  expect(around.x - (await list.boundingBox())!.x).toBeLessThan(48);
 });

@@ -203,9 +203,11 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
             .then_some(true)
         }
         Action::EditFinding(id) => {
-            reviewed(&core.edit_finding(id, &guideline, "Still vague.", Some("Say how."), AT))
+            reviewed(&core.edit_finding(id, None, &guideline, "Still vague.", Some("Say how."), AT))
         }
-        Action::Resolve(id) => reviewed(&core.resolve_finding(id, Some("Bo"), Some("Fixed."), AT)),
+        Action::Resolve(id) => {
+            reviewed(&core.resolve_finding(id, None, Some("Bo"), Some("Fixed."), AT))
+        }
         Action::Reopen(id) => reviewed(&core.reopen_finding(id)),
         Action::Confirm(id) => reviewed(&core.confirm_finding(id)),
         Action::RemoveFinding(id) => reviewed(&core.remove_finding(id)),
@@ -308,7 +310,16 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
         ),
         30 | 31 => Action::Remake(proposal),
         32 => Action::RemoveProposal(proposal),
-        33 | 34 => Action::SetWhy(proposal),
+        // A person's, where there is one: an agent's why is its own.
+        33 | 34 => Action::SetWhy(
+            held.iter()
+                .flat_map(|review| &review.proposals)
+                .find(|held| {
+                    held.client.is_none()
+                        && matches!(held.status, af_api::contract::ProposalStatus::Open)
+                })
+                .map_or(proposal, |held| held.id.clone()),
+        ),
         35 | 36 => Action::AcceptChain(
             held.iter()
                 .flat_map(|review| &review.proposals)
@@ -486,7 +497,7 @@ fn every_sequence_of_actions_keeps_the_case_and_the_review_apart() {
     // Every kind of action is done by some sequence, so none of what is
     // said above is said of nothing.
     if seeds() == SEEDS {
-        assert_eq!(kinds.len(), 25, "{kinds:?}");
+        assert_eq!(kinds.len(), 26, "{kinds:?}");
     }
     assert!(made < tried, "none refused");
 }

@@ -44,6 +44,11 @@ GitHub's:
 GH_TOKEN=$(gh auth token) python -I .github/scripts/new_tools.py
 ```
 
+wasm-bindgen's command, which must be the crate's version, and wasm-opt are
+fetched by the digests in `ui/scripts/wasm-tools.mjs`. When `Cargo.lock` takes
+another wasm-bindgen, `pnpm --dir ui wasm` stops and says so: put its version
+and its files' digests there, as that file's first lines tell.
+
 `requirements-docs.txt` is made again with the command at its head, the date
 after `--exclude-newer` being seven days ago. The crates only the fuzz targets
 need are in `fuzz/own.lock`, written by hand from the `fuzz/Cargo.lock` that

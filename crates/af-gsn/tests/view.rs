@@ -1451,6 +1451,44 @@ fn e5_and_e7_a_challenge_of_a_relationship_with_no_edge_is_not_placed() {
 }
 
 #[test]
+fn r9_and_r11_the_source_of_a_challenge_that_is_not_drawn_is_no_solution() {
+    // R9 makes a Solution of the source of a counter AssertedEvidence the
+    // view draws (E5). `lost` challenges a relationship with no edge, so no
+    // challenge of it is drawn: it is reached by nothing (R11).
+    let evidence = |id: &str, source: &str, target: &str| {
+        element(
+            "AssertedEvidence",
+            id,
+            &format!(r#" source="{source}" target="{target}" isCounter="true""#),
+            "",
+        )
+    };
+    let document = case(
+        &[
+            claim("top", ""),
+            reference("lost"),
+            reference("kept"),
+            element(
+                "AssertedInference",
+                "nothing",
+                r#" source="gone" target="nowhere""#,
+                "",
+            ),
+            evidence("k1", "lost", "nothing"),
+            evidence("k2", "kept", "nothing"),
+            evidence("k3", "kept", "top"),
+        ]
+        .concat(),
+    );
+    let view = view(&document, "en");
+    assert_eq!(kind_of(&view, "lost"), NodeKind::Neutral);
+    assert_eq!(codes_of(&view, "lost"), [Code::ArtifactReferenceNotPlaced]);
+    assert_eq!(kind_of(&view, "kept"), NodeKind::Solution);
+    assert!(codes_of(&view, "kept").is_empty());
+    assert_each_element_once(&document, &view, "a challenge not drawn");
+}
+
+#[test]
 fn e5_and_e7_a_challenge_whose_sources_cannot_be_placed_names_a_target_with_no_edge() {
     let document = case(
         &[
@@ -1549,6 +1587,14 @@ fn the_retired_counter_code_is_never_sent() {
     assert!(
         view.edges
             .iter()
-            .any(|edge| edge.kind == EdgeKind::Challenge)
+            .any(|edge| edge.kind == EdgeKind::Challenge),
+        "setup: a counter relationship"
     );
+    let sent: Vec<&str> = view
+        .findings
+        .iter()
+        .map(|finding| finding.code.as_str())
+        .chain(view.unplaced.iter().map(|item| item.code.as_str()))
+        .collect();
+    assert!(!sent.contains(&"AF-VIEW-007"), "{sent:?}");
 }

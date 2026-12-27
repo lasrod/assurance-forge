@@ -1569,10 +1569,18 @@
   }
 
   /* A proposal's changes in words, in the order made (PP9): numbered, as
-     Make again names the one that no longer applies by its place. */
+     Make again names the one that no longer applies by its place. The list
+     sets its own indent, by its widest number (#1816). */
   .af-proposal-changes {
     margin: 0 0 var(--datum-space-8);
-    padding-inline-start: var(--datum-space-24);
+  }
+
+  /* Before the line, where a list's own marker is, and on its baseline. */
+  .af-proposal-number-before {
+    display: inline-flex;
+    inline-size: 0;
+    justify-content: flex-end;
+    white-space: pre;
   }
 
   /* The Review tab (FI9): the bar wraps in a narrow dock; a finding's texts
@@ -1788,6 +1796,13 @@
     padding-inline-start: var(--datum-space-12);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Over the rule for a word under a line of the Checked filter, which has no space. */
+  .af-finding li > .af-proposal-field {
+    display: block;
+    margin-block-start: var(--datum-space-4);
   }
 
   .af-finding h3 {

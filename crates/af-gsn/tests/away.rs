@@ -111,6 +111,7 @@ fn away(cites: &str, module: &str, module_name: &str, package: &str) -> Option<A
         package: package.into(),
         file: None,
         differs: Vec::new(),
+        unpublished: None,
     })
 }
 
@@ -1176,7 +1177,7 @@ fn d4_every_argument_element_of_every_sample_appears_once() {
     let folder = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
     let mut names: Vec<String> = std::fs::read_dir(&folder)
         .unwrap_or_else(|error| panic!("setup: {folder}: {error}"))
-        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.unwrap_or_else(|error| panic!("setup: {folder}: {error}")))
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.ends_with(".sacm.xmi"))
         .collect();

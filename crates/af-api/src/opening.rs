@@ -470,7 +470,7 @@ impl Core {
     /// away elements read through to it. The document has not changed, so
     /// its revision stays; the diagram is laid out again, as for another
     /// language, and the problem list made again.
-    fn read_through(&mut self) {
+    pub(crate) fn read_through(&mut self) {
         // SF6: a proposal made with a linked file read otherwise is stale.
         if let Some(open) = self.open.as_mut() {
             open.review.set_linked(open.linked.digests());

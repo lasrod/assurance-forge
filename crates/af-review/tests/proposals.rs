@@ -5,7 +5,7 @@
 //! after a recovery copy (PP11).
 
 use af_gsn::ElementKind;
-use af_gsn::commands::{Target, TextField};
+use af_gsn::commands::{AcpKind, Line, Target, TextField};
 use af_gsn::view::view;
 use af_review::{
     Case, Content, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN,
@@ -186,7 +186,7 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
 
     assert_eq!(code(file(&mut review, doc)), PROPOSING);
     assert_eq!(code(review.resolve("F1", None, None, 3.0)), PROPOSING);
-    assert_eq!(code(review.reopen("F1")), PROPOSING);
+    assert_eq!(code(review.reopen_in(&view(doc, "en"), "F1")), PROPOSING);
     assert_eq!(code(review.remove("F1")), PROPOSING);
     let held = view(doc, "en");
     let at = Case {
@@ -206,7 +206,7 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
     );
     assert_eq!(code(review.reject(&other, None, None, 3.0)), PROPOSAL_OPEN);
     assert_eq!(code(review.remake(&other, doc, "en", 3.0)), PROPOSAL_OPEN);
-    assert_eq!(code(review.remove_proposal(&other)), PROPOSAL_OPEN);
+    assert_eq!(code(review.remove_proposal(&other, doc)), PROPOSAL_OPEN);
 
     // Closed, each is made again.
     assert_eq!(review.close(doc, doc, 3.0), Ok(false));
@@ -464,8 +464,11 @@ fn pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept() {
         code(review.remake(&rejected, &doc, "en", 5.0)),
         PROPOSAL_DECIDED
     );
-    assert!(review.remove_proposal(&rejected).is_ok());
-    assert_eq!(code(review.remove_proposal(&rejected)), PROPOSAL_UNKNOWN);
+    assert!(review.remove_proposal(&rejected, &doc).is_ok());
+    assert_eq!(
+        code(review.remove_proposal(&rejected, &doc)),
+        PROPOSAL_UNKNOWN
+    );
 
     let accepted = propose(&mut review, &case, "Detected sooner.");
     assert!(
@@ -473,7 +476,10 @@ fn pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept() {
             .accept(&accepted, &mut case, "en", None, None, 6.0)
             .is_ok()
     );
-    assert_eq!(code(review.remove_proposal(&accepted)), PROPOSAL_DECIDED);
+    assert_eq!(
+        code(review.remove_proposal(&accepted, case.document())),
+        PROPOSAL_DECIDED
+    );
     assert_eq!(
         code(review.reject(&accepted, None, None, 6.0)),
         PROPOSAL_DECIDED
@@ -484,7 +490,7 @@ fn pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept() {
         .start(case.document(), None, None, 7.0)
         .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert!(review.remove_proposal(&open).is_ok());
+    assert!(review.remove_proposal(&open, case.document()).is_ok());
     assert_eq!(review.open_proposal(), None);
 }
 
@@ -914,7 +920,7 @@ fn au4_removed_those_built_on_it_are_built_on_none_and_the_review_reads_back() {
         ))
     };
     review
-        .remove_proposal("P1")
+        .remove_proposal("P1", &case)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
         state(&review, "P2"),
@@ -1044,7 +1050,7 @@ fn au4_removed_mid_rebase_those_built_on_it_stay_stale() {
     }
     assert!(review.waits("P2") && review.waits("P3"), "setup");
     review
-        .remove_proposal("P1")
+        .remove_proposal("P1", &case)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     review.settle_all(&changed, "en");
     for (id, on) in [("P2", "P1"), ("P3", "P2")] {
@@ -1093,4 +1099,52 @@ fn a_term_is_proposed_by_its_text_alone_or_with_empty_fields() {
     let given = read(serde_json::json!({ "definition": "Safety of it.", "language": "en" }));
     assert_eq!(given["definition"], "Safety of it.");
     assert_eq!(given["language"], "en");
+}
+
+#[test]
+fn two_proposals_that_name_a_confidence_module_after_the_next_number_are_both_accepted() {
+    // Each was made on the case with no ACP, so each has the name of the
+    // first; the second, accepted, is named after its own number (#1771).
+    let (mut case, mut review) = reviewed();
+    let mut made = Vec::new();
+    for (relationship, from, to) in [("I1", "G1", "G2"), ("E1", "G2", "Sn1")] {
+        let id = review
+            .start(case.document(), None, None, 2.0)
+            .map(|proposal| proposal.id.clone())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let mut draft = Session::unbounded(case.document().clone(), case.revision());
+        let shown = view(draft.document(), "en");
+        let line = Line {
+            relationship,
+            from,
+            to,
+        };
+        draft
+            .add_acp(&shown, line, AcpKind::Argument, "Confidence ACP1")
+            .unwrap_or_else(|error| panic!("{id}: {error}"));
+        if let Err(refusal) = review.record(draft.steps()) {
+            panic!("{refusal:?}");
+        }
+        assert_eq!(
+            review.close(case.document(), draft.document(), 3.0),
+            Ok(true)
+        );
+        made.push(id);
+    }
+    for (id, at) in made.iter().zip([4.0, 5.0]) {
+        // Made again on the case as it is, as it is after each change.
+        if let Err(refusal) = review.remake(id, case.document(), "en", at) {
+            panic!("{id}: {refusal:?}");
+        }
+        if let Err(refusal) = review.accept(id, &mut case, "en", None, None, at) {
+            panic!("{id}: {refusal:?}");
+        }
+    }
+    let names: Vec<String> = case
+        .document()
+        .roots()
+        .flat_map(|root| root.children())
+        .filter_map(|package| Some(package.name()?.content()?.to_owned()))
+        .collect();
+    assert_eq!(names, ["P", "Confidence ACP1", "Confidence ACP2"]);
 }

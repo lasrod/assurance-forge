@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from '../core/Core';
 import { translate } from '../i18n/messages';
 import { keepSaid, nextOffer, recoveryReason, unreadableSaid } from './recoveryOffers';
+import { statusWords } from './statusWords';
 
 const found = (writtenAt: number): FoundRecovery => ({
   result: 'found',
@@ -72,6 +73,16 @@ describe('what the status says of a keep', () => {
     expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, false, false)).toBeNull();
   });
 
+  it('says a copy that could not be deleted, by its file, whatever request came since (#1795)', () => {
+    const said = keepSaid({ result: 'notRemoved', name: 'case.sacm' }, true, false);
+    expect(said).toEqual({ kind: 'recoveryNotRemoved', name: 'case.sacm' });
+    expect(said && statusWords(said, (key, values) => translate('en', key, values), 'en')).toEqual({
+      text: 'A copy of changes to case.sacm that is no longer needed could not be removed. It may be offered when the file is next opened.',
+      tone: 'error',
+    });
+    expect(translate('ja', 'recoveryNotRemoved', { name: 'case.sacm' })).toContain('case.sacm');
+  });
+
   it('says a copy not kept once, and nothing of a copy kept, removed or skipped (R8)', () => {
     expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, false)).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
     expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, true)).toBeNull();
@@ -101,6 +112,14 @@ describe('what the status says of a storage that did not answer (#1747)', () => 
       'Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened.',
     );
     expect(unreadableSaid(['AF-RECOVER-010'], (key, values) => translate('ja', key, values))).toContain('コピーは残し');
+  });
+
+  it('says the same of the reviews it keeps, after the copies (#1821)', () => {
+    const review = 'Whether this file has a review kept from Save could not be read just now. It is looked for again at the next opening.';
+    expect(unreadableSaid(['AF-REPORT-019'], (key, values) => translate('en', key, values))).toBe(review);
+    expect(unreadableSaid(['AF-REPORT-019', 'AF-RECOVER-010'], (key, values) => translate('en', key, values))).toBe(
+      `Any copy of changes to this file could not be read just now. It is kept, and offered when the file is next opened. ${review}`,
+    );
   });
 
   it('says it with one set aside, when the others could not be listed (#1747)', () => {

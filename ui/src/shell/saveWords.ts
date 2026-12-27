@@ -38,7 +38,7 @@ export function savedWords(saved: Saved, t: T, reason: (code: string) => string)
 
 /** Why the case was not saved, in words: an `AF-SAVE-*` code's, naming `document`; another code as it is. */
 export function saveReason(code: string, document: string | null | undefined, t: T): string {
-  return /^AF-SAVE-(00[1-9]|01[0-5])$/.test(code) && isMessageKey(code) ? t(code, { document: document ?? '' }) : code;
+  return /^AF-SAVE-(00[1-9]|01[0-6])$/.test(code) && isMessageKey(code) ? t(code, { document: document ?? '' }) : code;
 }
 
 /**

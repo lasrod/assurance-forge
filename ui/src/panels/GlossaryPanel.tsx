@@ -30,7 +30,7 @@ import { translate, type MessageKey } from '../i18n/messages';
 import { IN_NO_LANGUAGE, caseText, langOf } from '../shared/caseText';
 import { applyShortcut } from '../shell/shortcuts';
 import { TextProperty } from '../properties/TextProperty';
-import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
+import { NameInLanguages, TextInLanguages, typesOutside } from '../properties/LanguageFields';
 import { LanguageSwitch } from '../languages/LanguageSwitch';
 import { LanguageViewContext, tagOf, type LanguageSide, type LanguageView } from '../languages/languageView';
 import { LANGUAGES_UNKNOWN, primary } from '../languages/languages';
@@ -226,6 +226,9 @@ export function GlossaryPanel({
   const category = categories.find((entry) => entry.category.id === selected) ?? null;
   const pkg = packages.find((entry) => entry.id === selected) ?? null;
   const separator = t('listSeparator');
+  // What is selected as an answer comes: the person may have gone on (#1769).
+  const selectedNow = useRef(selected);
+  selectedNow.current = selected;
 
   // The list's rows: glossaries and categories are branches, open unless closed.
   const [closed, setClosed] = useState<ReadonlySet<Row>>(new Set());
@@ -383,6 +386,9 @@ export function GlossaryPanel({
   const { place, ask } = termPlace(glossary, selected);
   // Asked only where none is selected: a category added is shown in its glossary at once.
   const places = place === null ? ask : null;
+  // The category an answer here showed last, and what was shown when it was
+  // asked for: another asked for then is shown after it (#1769).
+  const shownAdded = useRef<{ id: string; asked: string | null } | null>(null);
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
@@ -392,8 +398,12 @@ export function GlossaryPanel({
     const tag = languageView ? tagOf(languageView.on, langs) : langs.english;
     const worded = primary(tag) === 'ja' ? 'ja' : 'en';
     const language = worded === primary(tag) ? tag : langs.english;
+    const asked = selectedNow.current;
+    // Nor from under what the person types by now, in the same term too.
+    const stays = () => (selectedNow.current === asked && !typesOutside(null)) || (shownAdded.current?.asked === asked && selectedNow.current === shownAdded.current.id);
     void actions.addCategory(packageId, freshName(translate(worded, 'glossaryNewCategory'), taken), language).then((answer) => {
-      if (!answer.element) return;
+      if (!answer.element || !stays()) return;
+      shownAdded.current = { id: answer.element, asked };
       if (language !== tag) languageView?.choose('english');
       onSelect(answer.element);
       setPane('detail');
@@ -415,6 +425,8 @@ export function GlossaryPanel({
     const run = term ? actions.removeTerm(id, name, language) : actions.removeCategory(id, name, language);
     void run.then(async (answer) => {
       if (answer.outcome === 'applied') {
+        // Another chosen since stays, with what is typed in it.
+        if (selectedNow.current !== id) return;
         // The next of its kind beside it takes its place, or the one before,
         // or what it was under: where an add goes stays where the user was.
         const at = place.beside.indexOf(target!);
@@ -689,7 +701,7 @@ function TermDetail({
   onCategory: (id: string) => void;
 }) {
   // A text in no language (the term's text, its source) is written as English, which the core accepts.
-  const set = (field: TermField) => (text: string, language: string = languages.english) => actions.setTermText(term.id, field, text, language);
+  const set = (field: TermField) => (text: string, language: string = languages.english, onMade?: (revision: number) => void) => actions.setTermText(term.id, field, text, language, onMade);
   const categories = termCategories(term, packages);
   const kind = (
     <LabelledRow label={t('glossaryKind')}>
@@ -732,7 +744,7 @@ function TermDetail({
         label={t('glossaryText')}
         value={term.value}
         of={revision}
-        onCommit={(text) => set('text')(text)}
+        onCommit={(text, _takes, onMade) => set('text')(text, undefined, onMade)}
         hint={`${t('glossaryTextHint')} ${t('fieldHint')}`}
         data-testid="glossary-text"
       />
@@ -761,7 +773,7 @@ function TermDetail({
         data-testid="glossary-name"
       />
       {term.kind === 'term' && (
-        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={(text) => set('source')(text)} hint={t('fieldHint')} data-testid="glossary-source" />
+        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={(text, _takes, onMade) => set('source')(text, undefined, onMade)} hint={t('fieldHint')} data-testid="glossary-source" />
       )}
       <LabelledRow label={t('glossaryTermCategories')}>
         <span className="af-glossary-categories">

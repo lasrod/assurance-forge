@@ -180,6 +180,14 @@ impl WasmCore {
         self.agents.withdraw_always(client);
     }
 
+    /// af-mcp's session `session` ended (#1761): what it asked and the user
+    /// has not answered is withdrawn; the page reads the agents again
+    /// (`agentsState`).
+    #[wasm_bindgen(js_name = agentSessionEnded)]
+    pub fn agent_session_ended(&mut self, session: &str) {
+        self.agents.session_ended(session);
+    }
+
     /// The user's active review request (`ReviewAsk` as JSON, or none), the
     /// node selected and the case's name as the page shows it (DL16): what
     /// an agent's `review_request` reads, and its answers name.

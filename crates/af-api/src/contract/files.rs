@@ -282,7 +282,8 @@ pub enum SaveResult {
     /// the case cites by a relative `href` is not there to be named from the
     /// new folder (`AF-SAVE-008`), cannot be named from it (`AF-SAVE-009`),
     /// is the file chosen (`AF-SAVE-010`), a proposal is open
-    /// (`AF-SAVE-011`), or a proxy or an expression, which no edit
+    /// (`AF-SAVE-011`), the file chosen is a link to one in another folder
+    /// (`AF-SAVE-016`), or a proxy or an expression, which no edit
     /// rewrites, names it too (`AF-SAVE-012`).
     Refused {
         code: String,
@@ -387,6 +388,11 @@ pub enum KeepResult {
     /// There are no changes that are not saved: the copy is removed, or there
     /// was none.
     Removed,
+    /// As `Kept` or `Removed`, and a copy of changes to the file `name` that
+    /// were saved, undone or given up could not be deleted (#1795): said
+    /// once, tried again at each keep, and offered when the file is opened in
+    /// a later run if it is there still. The desktop's alone.
+    NotRemoved { name: String },
     /// Nothing was done: the document is no longer at the revision asked
     /// for, or a copy found on open is still to be decided (R5).
     Skipped,

@@ -36,7 +36,7 @@ export function useSaveGuard({
   fileReadOnly: MessageKey | null;
   /** What the views of the centre hold that is not saved. */
   works: readonly ViewWork[];
-  doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment'>;
+  doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'underWay' | 'editsTaken' | 'sameFile'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
   // (plan decision S8): `guardSettled` runs `then` at once, or once the user
@@ -90,7 +90,9 @@ export function useSaveGuard({
   const worksNow = useRef(works);
   worksNow.current = works;
   const [unsavedView, setUnsavedView] = useState<{ work: ViewWork; then: () => void } | null>(null);
-  const { settledHistory, moment } = doc;
+  const { settledHistory, moment, underWay, editsTaken, sameFile } = doc;
+  /** Counts what was asked for: one answered, or its file read, after another was asked for goes no further (#1775). */
+  const guarded = useRef(0);
   // Asked of the core, once the edits on their way are applied: a text field
   // left by the click that asked has sent its text, and is asked about, as an
   // edit not drawn yet is (#1744). What the page last heard is asked about
@@ -100,19 +102,34 @@ export function useSaveGuard({
   // file, it is asked again before `then`, which is told all that was asked.
   // A field still typed in is left first, so its text is sent and counted,
   // however it was asked: a file dropped, or the window closed, leaves none.
+  // Work a view began since it was asked about is asked about too. `read`,
+  // where the file to open is read first, says whether there is one. `then`
+  // is given whether nothing was asked for since, for what it reads itself.
   const guardSettled = useCallback(
-    (then: (asked: Asked) => void) => {
+    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>) => {
+      guarded.current += 1;
+      const mine = guarded.current;
+      const wanted = () => mine === guarded.current;
       const asked: Asked = { modified: false, reviewModified: false, viewsHeld: false };
-      const look = (views: boolean) => {
+      // The works asked about: one given up is there still.
+      const answered = new Set<ViewWork>();
+      const begun = () => worksNow.current.filter((work) => !answered.has(work));
+      const look = () => {
+        // Answered for what was asked before: the question asked since stays.
+        if (!wanted()) return;
         leaveField();
         const at = moment();
         const known = (past: History | null) => {
-          if (moment() !== at) return look(views);
-          const held = views ? worksNow.current : [];
+          if (!wanted()) return;
+          if (moment() !== at) return look();
+          const held = begun();
           if (held.length > 0) {
             asked.viewsHeld = true;
+            for (const work of held) answered.add(work);
             // The core is asked again after: a view's save may have changed either.
-            held.reduceRight<() => void>((after, work) => () => setUnsavedView({ work, then: after }), () => look(false))();
+            held.reduceRight<() => void>((after, work) => () => {
+              if (wanted()) setUnsavedView({ work, then: after });
+            }, look)();
             return;
           }
           const modified = past?.modified ?? modifiedNow.current;
@@ -120,12 +137,14 @@ export function useSaveGuard({
           asked.modified ||= modified;
           asked.reviewModified ||= reviewModified;
           const on = () => {
+            if (!wanted()) return;
             // What was typed since the question, while a save was made, is sent as the field is left.
             leaveField();
-            if (moment() === at) then({ ...asked });
-            else look(false);
+            if (moment() === at && begun().length === 0) then({ ...asked }, wanted);
+            else look();
           };
           const unsavedThen = () => {
+            if (!wanted()) return;
             if (modified) setUnsaved(() => on);
             else on();
           };
@@ -134,10 +153,29 @@ export function useSaveGuard({
         };
         void settledHistory().then(known, () => known(null));
       };
-      look(true);
+      if (read) {
+        void read.then((there) => {
+          if (there) look();
+        });
+      } else look();
     },
     [moment, settledHistory],
   );
+  // The browser asks itself, in words of its own, before the page goes: a
+  // field still typed in is left first, so its text is asked about too (#1775);
+  // so is a change on its way, which `modified` does not say yet (#1799).
+  useEffect(() => {
+    if (!core || core.closeGuard) return;
+    const onLeave = (event: BeforeUnloadEvent) => {
+      const at = moment();
+      leaveField();
+      if (moment() === at && !underWay() && !modified && !reviewModified && works.length === 0) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [modified, reviewModified, works, core, moment, underWay]);
   const { save: saveWith } = doc;
   // SF8: the browser knows no folders, so a save rewrites no reference: once
   // each opening, before the first save, it names the files the case cites
@@ -148,13 +186,18 @@ export function useSaveGuard({
   const linkedNow = useRef(linked);
   linkedNow.current = linked;
   const askingWeb = core !== null && core.saveAs === null;
+  /** The files to name before a save, or none. */
+  const linkedToName = useCallback(
+    () => (askingWeb && linkedSaveAsked.current !== opened ? linkedNow.current.filter((file) => file.code !== 'AF-LINKED-004').map((file) => file.document) : []),
+    [askingWeb, opened],
+  );
   const linkedGate = useCallback(
     (then: () => void) => {
-      const files = linkedNow.current.filter((file) => file.code !== 'AF-LINKED-004').map((file) => file.document);
-      if (!askingWeb || files.length === 0 || linkedSaveAsked.current === opened) then();
+      const files = linkedToName();
+      if (files.length === 0) then();
       else setLinkedSave({ files, then });
     },
-    [askingWeb, opened],
+    [linkedToName],
   );
   // A file open read-only (GF-1) is refused at once: the files it cites are
   // not named first, since nothing is saved (#1027). Before its history has
@@ -162,12 +205,35 @@ export function useSaveGuard({
   const historyLoaded = history !== null;
   const gatedSave = useCallback(
     (as: boolean) => {
-      const asked = () => linkedGate(() => void saveWith(as));
+      const asked = () => {
+        if (linkedToName().length === 0) {
+          void saveWith(as);
+          return;
+        }
+        // The text of a field just left may be refused, which the save, asked
+        // for once the files are named, would not know: nothing is asked or
+        // saved then, and the status says why (#1767).
+        const here = sameFile();
+        void editsTaken().then(async (taken) => {
+          if (!taken || !(await here())) return;
+          // Another case may be opened while they are named.
+          linkedGate(() => void here().then((same) => same && void saveWith(as)));
+        });
+      };
       if (fileReadOnly !== null) void saveWith(as);
       else if (historyLoaded) asked();
-      else void settledHistory().then((past) => (past?.readOnly ? void saveWith(as) : asked()), asked);
+      else {
+        // Taken now: a refusal is forgotten once it is answered.
+        const taken = editsTaken();
+        const here = sameFile();
+        const past = settledHistory().catch(() => null);
+        void past.then(async (now) => {
+          if (now?.readOnly) void saveWith(as);
+          else if ((await taken) && (await here())) asked();
+        });
+      }
     },
-    [fileReadOnly, historyLoaded, linkedGate, saveWith, settledHistory],
+    [fileReadOnly, historyLoaded, linkedToName, linkedGate, saveWith, settledHistory, editsTaken, sameFile],
   );
   const save = useCallback(() => gatedSave(false), [gatedSave]);
   const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
