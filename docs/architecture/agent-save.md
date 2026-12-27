@@ -59,6 +59,13 @@ are only in the recovery copy is an unsaved review.
   before another durable place holds that work, and a copy that is another
   file's own (a file saved over by Save As…) is never removed by this
   case's saves or close (#1062 is about the page's keep writing over it).
+  The desktop deletes a copy only while it holds what this session last
+  wrote or restored there, or showed and the user discarded: another session
+  may have written there since. One it cannot delete is said (#1795): a
+  Discard that fails in its answer, the others by the next keep, once, as
+  `KeepResult::NotRemoved`; each keep tries again, and it is not offered
+  again in the same run.
+  As the window ends there is no page left to say it to.
 - **I4.** A save never reports the review not saved, in error tone, for a
   review that is saved, nor saved for a review that is not: the review
   saved is the core's when Save is asked, which the page's list may not
@@ -153,13 +160,26 @@ are only in the recovery copy is an unsaved review.
   memory until the newest is offered. A storage that has never answered (a
   private window, blocked site data) is not spoken of at each open: only
   changes that cannot be kept are said, as R8 has it. The report handed over
-  with a Save (SG5) is removed as a copy is: only while it is, to the letter,
-  the one this tab handed over or found, compared in the step that removes it
-  (#1803). One handed over takes the place of the one kept for the same file,
-  which is put back where the review is then not marked saved. One that
-  follows its case to a later save is moved in one step, and not over another
-  saved later. Left: two tabs whose saves overlap and are both refused can put
-  the first one's refused report back.
+  with a Save (SG5) is known by an id and its text, and only an answer to it,
+  or the tab that made it, removes it (#1803), or Open Review… of the very
+  text, which removes each of that text: it is in a file. Open Review… of
+  another review makes the one a tab kept no longer its own. Each has a place of its own in
+  the store, so none takes another tab's, one of the same text neither; the
+  tab's one before goes once the review is marked saved, or once another file
+  opened while the later one was kept, which has the same review as it went
+  on; it stays where the later one is refused (#1821). A tab still on a
+  version up to 0.8.0 writes over what such a version keeps, and neither
+  finds nor removes these. The newest kept for the file opened is offered,
+  with the time it was saved, and an older one at a later opening once no
+  newer one is kept: a case saved again after each has a newer one each time,
+  and its older ones stay unoffered. One offered and not answered is not the
+  tab's: it stays for the file it was of, and as the case is saved to later
+  files it is kept for the last fifty of them too, those of a store that did
+  not answer as the file opened once it does. No number bounds the reports of
+  one case: each time a tab opens it, saves it and is left without its review
+  being saved or answered, one more stays, as does each refused one that
+  could not be deleted before the tab was closed. A store that is full keeps
+  no further one, which Save says (AF-REPORT-014).
 
 **The questions the user answered** on 11 December 2026, each with the
 option proposed: (1) the save state's names, kept as built in #1056 (SG4);

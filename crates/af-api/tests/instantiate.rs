@@ -161,7 +161,8 @@ fn what_cannot_be_instantiated_is_refused_with_its_code() {
     assert_eq!(
         core.instantiate_form("G2"),
         InstantiateFormResult::Refused {
-            code: "AF-EDIT-007".to_owned()
+            code: "AF-EDIT-007".to_owned(),
+            line: None,
         }
     );
     assert!(matches!(
@@ -172,7 +173,8 @@ fn what_cannot_be_instantiated_is_refused_with_its_code() {
     assert_eq!(
         core.instantiate_form(&first),
         InstantiateFormResult::Refused {
-            code: "AF-EDIT-123".to_owned()
+            code: "AF-EDIT-123".to_owned(),
+            line: None,
         }
     );
 }

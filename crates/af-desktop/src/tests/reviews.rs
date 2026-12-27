@@ -200,9 +200,9 @@ fn a_review_emptied_since_it_was_saved_is_written_beside_the_case_emptied() {
         matches!(&then, SavedThenReview::Ask { start, .. } if start == &directory.join("other.review.json")),
         "{then:?}"
     );
-    recovery::remove(&copy);
-    recovery::remove(&moved);
-    recovery::remove(&other);
+    remove_copy_of(&copy);
+    remove_copy_of(&moved);
+    remove_copy_of(&other);
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -424,7 +424,7 @@ fn save_as_leaves_no_copy_beside_the_old_file() {
         assert!(!copy_of.exists(), "a copy of work saved in moved.sacm");
         // The review not saved: its copy is beside the new file at once.
         assert_eq!(moved_copy.exists(), !review, "review saved: {review}");
-        recovery::remove(&moved);
+        remove_copy_of(&moved);
     }
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -514,7 +514,7 @@ fn the_first_save_of_a_new_case_with_its_review_unsaved_keeps_a_copy_beside_it()
     );
     assert!(desktop.is_review_modified());
     assert!(saved_copy.exists(), "a copy beside the new file");
-    recovery::remove(&saved);
+    remove_copy_of(&saved);
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -889,4 +889,10 @@ fn issue_1746_a_report_never_read_stays_and_one_gone_is_written() {
     assert!(elsewhere.exists());
     assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The recovery copy of the file at `path`, removed.
+fn remove_copy_of(path: &std::path::Path) {
+    let copy = recovery::copy_path(path);
+    assert!(copy.is_some_and(|copy| recovery::remove_copy(&copy).is_ok()));
 }

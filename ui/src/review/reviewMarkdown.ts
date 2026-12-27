@@ -185,8 +185,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
       if (version !== null) out.push(`  - ${plain(version)}`);
     }
     // In order, each knowing what the ones before it added, as the Review tab says them.
-    // Numbered: a later change names a node with no identifier by the one that adds it (#1779).
-    proposalWords(proposal, t, input.termName, true).forEach((words, index) => out.push(`  ${index + 1}. ${plain(words)}`));
+    // Numbered: a later change names a node with no identifier by the one that adds it (#1779), with the number the Review tab gives it (#1816).
+    proposalWords(proposal, t, input.termName).forEach((words, index) => out.push(`  ${index + 1}. ${plain(words)}`));
     // Why, as whoever proposed it wrote it (AU8).
     if (proposal.why) out.push(`  - ${t('mdWhy')}: ${plain(proposal.why)}`);
     if (proposal.client) out.push(`  - ${byAgent('mdMadeByAgent', 'mdMadeByAgentFor', proposal.by, proposal.client)}`);

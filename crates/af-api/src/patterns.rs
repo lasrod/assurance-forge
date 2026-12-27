@@ -128,11 +128,12 @@ impl Core {
     /// What Use pattern… asks of the pattern file whose text is `text`
     /// (W80, W81; TP11), its texts in the interface language: `Form`, or
     /// `Refused` with `AF-EDIT-094` for a text that is not a pattern file
-    /// read strictly, and `AF-EDIT-095` to `AF-EDIT-100` for a pattern no
-    /// use can be made of. Nothing need be open.
+    /// read strictly, and `AF-EDIT-095` to `AF-EDIT-100` or `AF-EDIT-145`
+    /// for a pattern no use can be made of. Nothing need be open.
     pub fn pattern_form(&self, text: &str) -> contract::PatternFormResult {
         let refused = |code: &str| contract::PatternFormResult::Refused {
             code: code.to_owned(),
+            line: None,
         };
         let Ok(read) = xmi::read(
             text.as_bytes(),
@@ -144,7 +145,10 @@ impl Core {
             Ok(form) => contract::PatternFormResult::Form {
                 form: Box::new(convert::pattern_form(form)),
             },
-            Err(refusal) => refused(refusal.code()),
+            Err(refusal) => contract::PatternFormResult::Refused {
+                code: refusal.code().to_owned(),
+                line: convert::unbuilt_line(read.document(), self.reads()),
+            },
         }
     }
 
@@ -157,6 +161,7 @@ impl Core {
     pub fn instantiate_form(&self, id: &str) -> contract::InstantiateFormResult {
         let refused = |code: &str| contract::InstantiateFormResult::Refused {
             code: code.to_owned(),
+            line: None,
         };
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
@@ -175,7 +180,10 @@ impl Core {
                 goal,
                 form: Box::new(convert::pattern_form(form)),
             },
-            Err(refusal) => refused(refusal.code()),
+            Err(refusal) => contract::InstantiateFormResult::Refused {
+                code: refusal.code().to_owned(),
+                line: convert::unbuilt_line(&pattern, &open.reads),
+            },
         }
     }
 

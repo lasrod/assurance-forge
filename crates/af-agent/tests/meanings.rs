@@ -234,6 +234,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-143",
         // A node made public in a module not around it refused (W107, #1361).
         "AF-EDIT-144",
+        // A line of a pattern a use cannot build (W81, #1770).
+        "AF-EDIT-145",
         // A GSN Metamodel file refused for a line that cannot be turned
         // round, which open_case's AF-MCP-003 names (#1027).
         "AF-OPEN-006",

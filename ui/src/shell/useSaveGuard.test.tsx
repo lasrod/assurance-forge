@@ -17,10 +17,12 @@ const saveCase = vi.fn();
 const settledHistory = vi.fn();
 /** Counts the edits sent and the files opened. */
 let moment = 0;
+/** An edit or a change of the review is on its way. */
+let underWay = false;
 /** Whether every edit on its way is taken, and whether the case is still the one open. */
 const editsTaken = vi.fn(async () => true);
 let same = true;
-const doc = { save: saveCase, settledHistory, moment: () => moment, editsTaken, sameFile: () => async () => same } as unknown as Parameters<typeof useSaveGuard>[0]['doc'];
+const doc = { save: saveCase, settledHistory, moment: () => moment, underWay: () => underWay, editsTaken, sameFile: () => async () => same } as unknown as Parameters<typeof useSaveGuard>[0]['doc'];
 /** The browser's: it has no Save As, and knows no folders. */
 const web = { saveAs: null } as unknown as CaseDocument['core'];
 const then = vi.fn();
@@ -253,6 +255,15 @@ describe('before the browser leaves the page', () => {
     expect(leaving()).toBe(false);
     await show({ modified: true });
     expect(leaving()).toBe(true);
+  });
+
+  it('asks while a change is on its way, which the page does not know of yet (#1799)', async () => {
+    await show({});
+    underWay = true;
+    const asked = leaving();
+    underWay = false;
+    expect(asked).toBe(true);
+    expect(leaving()).toBe(false);
   });
 
   it('asks of what is still being typed in a case otherwise saved', async () => {

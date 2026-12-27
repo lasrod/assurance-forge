@@ -36,11 +36,12 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * was refused: it is sent at once, among the edits a save waits for, and
  * made once the key is known; with none, its text is added instead, its
  * key given to `made`. A removal's key may be that answer too: with none,
- * and for a text emptied, nothing is made.
+ * and for a text emptied, nothing is made. `onMade` hears the revision an
+ * applied text made, for its field (`TextProperty`).
  */
 export interface FurtherDescriptionEdits {
-  add: (id: string, about: NodeKind, text: string, language: string, place: number, made: (key: string) => void) => Promise<TextOutcome>;
-  set: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number, text: string, language: string, made?: (key: string) => void) => Promise<TextOutcome>;
+  add: (id: string, about: NodeKind, text: string, language: string, place: number, made: (key: string) => void, onMade?: (revision: number) => void) => Promise<TextOutcome>;
+  set: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number, text: string, language: string, made?: (key: string) => void, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   remove: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number) => Promise<TextOutcome>;
 }
 
@@ -54,6 +55,12 @@ export const ADD_DESCRIPTION = 'element-description-add';
 /** No value marked "Shown": nothing of a further description is drawn (T3). */
 function unshown(texts: LangText): LangText {
   return { ...texts, shown: null };
+}
+
+/** What the fields of a description there is have sent: the last text of each language with the revision it made, and what names the description once they leave it none. */
+interface Touched {
+  texts: Map<string, { text: string; made?: number; refused?: boolean }>;
+  gone?: { key: Promise<string | null>; made?: number };
 }
 
 const EMPTY: LangText = { values: [], shown: null };
@@ -112,23 +119,41 @@ export function FurtherDescriptions({
   // another field of the set applied before it is answered writes that
   // description's language, not another description. `texts` are the
   // languages sent a text: with the last of them emptied it is gone.
-  const adding = useRef<{ key: Promise<string | null>; texts: Set<string> } | null>(null);
+  const adding = useRef<{ key: Promise<string | null>; texts: Set<string>; made?: number } | null>(null);
   // The key of the description the set's own add made, as the add answers.
   const [madeKey, setMadeKey] = useState<string | null>(null);
+  // The description the set made and then emptied, and the revision that made
+  // of it: held at it or later, an Undo brought it back, or it never went.
+  const [emptied, setEmptied] = useState<{ key: string; made: number } | null>(null);
+  // What the fields of a description there is have sent since it was drawn:
+  // the last text of each language, and, once they leave it none, what names
+  // the description from then on: nothing, so the next text makes another,
+  // or the same again if that did not come to be (#1812).
+  const touched = useRef(new Map<string, Touched>());
   // Each description a set's own add made here, by what names it, keyed as
   // the set was, so its fields stay with their focus and draft wherever it
   // moves after, and when another is added (#1769).
   const [adopted, setAdopted] = useState<ReadonlyMap<string, string>>(new Map());
   // The set becomes it once the details hold it, whatever else changed.
-  const made = pending && madeKey !== null && keys.includes(madeKey) ? madeKey : null;
+  const holding = madeKey ?? (emptied !== null && revision >= emptied.made ? emptied.key : null);
+  const made = pending && holding !== null && keys.includes(holding) ? holding : null;
   const keptKey = (of: string) => (of === made ? newKey : adopted.get(of));
   useEffect(() => {
     if (made === null) return;
     setAdopted((before) => new Map(before).set(made, newKey));
     setPending(false);
     setMadeKey(null);
+    setEmptied(null);
     adding.current = null;
   }, [made, newKey]);
+  // Its add taken back before it was shown: the next text is an add again (#1812).
+  const heldKeys = keys.join(' ');
+  useEffect(() => {
+    const by = adding.current;
+    if (!pending || madeKey === null || by?.made === undefined || revision < by.made || heldKeys.split(' ').includes(madeKey)) return;
+    adding.current = null;
+    setMadeKey(null);
+  }, [pending, madeKey, revision, heldKeys]);
   useLayoutEffect(() => {
     if (focusAfter === null || focusAfter.count !== count) return;
     // Not while the person types elsewhere by now (#1769).
@@ -223,9 +248,68 @@ export function FurtherDescriptions({
       if (of === null && sent.key === last && adding.current === sent) adding.current = null;
     });
   };
+  /** What the fields of the description at `at` have sent, unless it was emptied and what is drawn since holds it all the same: an Undo brought it back. */
+  const touchedAt = (at: number): Touched => {
+    const known = touched.current.get(keyOf(at));
+    return !known || (known.gone?.made !== undefined && revision >= known.gone.made) ? { texts: new Map() } : known;
+  };
+  const setTo = (at: number, text: string, language: string, onMade?: (revision: number) => void) => {
+    const named = keyOf(at);
+    const sent = touchedAt(at);
+    touched.current.set(named, sent);
+    const { texts } = sent;
+    const mine: { text: string; made?: number; refused?: boolean } = { text };
+    texts.set(language, mine);
+    const change = (key: string | Promise<string | null>, made?: (key: string) => void, heard?: (revision: number) => void) => {
+      const answer = edits.set(details.id, details.kind, key, at + 2, text, language, made, (revision) => {
+        mine.made = revision;
+        heard?.(revision);
+        onMade?.(revision);
+      });
+      const not = () => {
+        if (mine.made !== undefined) return;
+        mine.refused = true;
+        if (texts.get(language) === mine) texts.delete(language);
+      };
+      void answer.then(not, not);
+      return answer;
+    };
+    const others = [...texts].flatMap(([lang, each]) => (lang === language ? [] : [each]));
+    const empties = text.trim() === '';
+    if (sent.gone) {
+      const before = sent.gone.key;
+      const { key, tell } = keyToTell();
+      // Emptied again, what took its place goes, unless its other language has a text.
+      if (empties && others.some((each) => each.text.trim() !== '')) return change(before);
+      sent.gone.key = key;
+      if (!empties) void before.then((of) => of !== null && tell(of));
+      const answer = empties ? change(before, undefined, () => tell(null)) : change(before, tell);
+      const over = () => void before.then(tell);
+      void answer.then(over, over);
+      return answer;
+    }
+    const stands = new Map(further[at]!.values.map((each) => [each.lang || languages.english, each.text]));
+    for (const [lang, each] of texts) if (each.made === undefined || each.made > revision) stands.set(lang, each.text);
+    if (!empties || [...stands.values()].some((each) => each.trim() !== '')) return change(named);
+    const { key, tell } = keyToTell();
+    const gone: NonNullable<Touched['gone']> = { key };
+    sent.gone = gone;
+    const answer = change(named, undefined, (revision) => {
+      // Its other language was not emptied after all: it is still there.
+      if (others.some((each) => each.refused)) return;
+      gone.made = revision;
+      tell(null);
+    });
+    const not = () => {
+      tell(named);
+      if (gone.made === undefined && sent.gone === gone) sent.gone = undefined;
+    };
+    void answer.then(not, not);
+    return answer;
+  };
   const remove = async (index: number) => {
     if (behind) return;
-    const outcome = await edits.remove(details.id, details.kind, keyOf(index - 1), index + 1);
+    const outcome = await edits.remove(details.id, details.kind, touchedAt(index - 1).gone?.key ?? keyOf(index - 1), index + 1);
     if (outcome !== 'applied') return;
     // The next one now has its place; after the last, the add button.
     setFocusAfter({ count: count - 1, testId: index < count ? (view ? firstField(index + 1) : descriptionTestId(index + 1)) : ADD_DESCRIPTION });
@@ -253,7 +337,7 @@ export function FurtherDescriptions({
                 of={revision}
                 holds={`${details.id} description ${own}`}
                 waiting={behind}
-                onCommit={(text, language) => edits.set(details.id, details.kind, keyOf(at), index + 1, text, language)}
+                onCommit={(text, language, onMade) => setTo(at, text, language, onMade)}
                 hint={hint}
                 help={at === 0 ? help : undefined}
                 multiline
@@ -277,17 +361,33 @@ export function FurtherDescriptions({
               of={revision}
               holds={`${details.id} description ${newKey}`}
               waiting={behind}
-              onCommit={(text, language) => {
+              onCommit={(text, language, onMade) => {
                 const sent = adding.current;
+                const set = newKey;
                 if (text.trim() === '') {
                   if (!sent) return Promise.resolve('unchanged');
                   without(sent, language);
-                  return edits.set(details.id, details.kind, sent.key, place, '', language);
+                  const { key } = sent;
+                  const went = adding.current === null;
+                  // Not once another text has been sent of the set, or it is gone.
+                  const left = (made: number) => void key.then((of) => of !== null && went && adding.current === null && current.current === set && setEmptied({ key: of, made }));
+                  const cleared = edits.set(details.id, details.kind, key, place, '', language, undefined, (revision) => {
+                    left(revision);
+                    onMade?.(revision);
+                  });
+                  const not = (outcome?: TextOutcome) => void (outcome !== 'applied' && left(0));
+                  void cleared.then(not, () => not());
+                  return cleared;
                 }
-                const set = newKey;
+                setEmptied(null);
                 // Not once the set has left what it makes, emptied: that goes.
                 const madeBy = (by: typeof adding.current) => (key: string) => {
                   if (current.current === set && adding.current === by) setMadeKey(key);
+                };
+                // The first revision the set's texts made is the one its description came with.
+                const heard = (by: NonNullable<typeof adding.current>) => (revision: number) => {
+                  by.made ??= revision;
+                  onMade?.(revision);
                 };
                 // The description the add makes, named by the key it answers
                 // with: set there once it is made, sent now, so a save waits
@@ -303,7 +403,7 @@ export function FurtherDescriptions({
                   const change = edits.set(details.id, details.kind, before, place, text, language, (of) => {
                     tell(of);
                     madeBy(sent)(of);
-                  });
+                  }, heard(sent));
                   const over = (outcome?: TextAnswer) => {
                     void before.then(tell);
                     if (first && outcome !== 'applied' && outcome !== 'unchanged') without(sent, language);
@@ -319,7 +419,7 @@ export function FurtherDescriptions({
                 const add = edits.add(details.id, details.kind, text, language, place, (of) => {
                   tell(of);
                   madeBy(mine)(of);
-                });
+                }, heard(mine));
                 // Refused, the set stays the user's, its add not on its way.
                 void add.then(
                   () => tell(null),
@@ -351,6 +451,7 @@ export function FurtherDescriptions({
             if (behind) return;
             adding.current = null;
             setMadeKey(null);
+            setEmptied(null);
             setSetKey((key) => key + 1);
             setPending(true);
             setFocusAfter({ count, testId: firstField(place) });

@@ -2615,7 +2615,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 416 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (50)
 
@@ -2772,7 +2772,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REPORT-016 | The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As…. |
 | AF-REPORT-017 | The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save\_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As…. |
 
-### AF-SAVE (13)
+### AF-SAVE (14)
 
 | Code | Meaning |
 |---|---|
@@ -2787,6 +2787,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-SAVE-010 | The case was not saved: the file chosen is one the case cites, and a linked file is never written. |
 | AF-SAVE-011 | The case was not saved to another folder: that save rewrites the case's references to other files, which waits until no proposal is open. |
 | AF-SAVE-012 | The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written. |
+| AF-SAVE-016 | The case was not saved: the file chosen is a link to one in another folder, where the relative references the case cites other files by would name other files. Nothing was written: choose the file itself. |
 | AF-SAVE-013 | The case is a GSN Metamodel file, open read-only: it is never saved over. |
 | AF-SAVE-015 | The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As…. |
 
@@ -2797,7 +2798,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 | AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
 
-### AF-EDIT (111)
+### AF-EDIT (112)
 
 | Code | Meaning |
 |---|---|
@@ -2902,6 +2903,7 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-097 | A pattern is used only on a Goal with no support line below it, so that the use does not mix with support already there; use it on another Goal, or with goal null for a new top-level Goal. |
 | AF-EDIT-098 | The pattern's top is not exactly one Goal, which a use builds from. |
 | AF-EDIT-100 | The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, with the assurance claim points on those lines, such as an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or an assurance claim point whose confidence claim a line outside such a branch names too, or whose confidence argument has a package of its own that holds anything else (a module description among it); or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review). |
+| AF-EDIT-145 | A line of the pattern holds a text a use cannot build: a note, a tag or a description that names an element by reference, which would name the pattern's element from the case; or a description with a token that a solid ball's list below the line gives a value per instance, where the line, made once for all of them, keeps the token and no warning would say so. The token is kept with the warning AF-GSN-033, and not refused, where the pattern declares it and an end of the line that is always built, a choice aside, is uninstantiated in the pattern. In the pattern's file, write the reference as text, or take the token out of the line's description (setText on the line's relationship). |
 | AF-EDIT-101 | The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask. A ball inside a solid ball's branch is answered once per instance of it, \`within\` giving the index of that instance's row in the answer of each solid ball around it, outermost first (left out for a ball no solid ball holds), and only where each hollow ball around it is included. Each choice is answered in \`choices\`, by its element, with \`chosen\` the elements of the alternatives kept and \`within\` as for a ball; one inside an alternative's branch only where that alternative is chosen. |
 | AF-EDIT-115 | A choice in usePattern's \`choices\` keeps a number of alternatives its label does not allow: exactly m for a label "m of n" (the pattern tool's \`bound\`), one at least for any other label or none. |
 | AF-EDIT-102 | A pattern is used in a case, not in a pattern file. |
@@ -2947,13 +2949,13 @@ The 414 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GSN-035 | The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle. |
 | AF-GSN-036 | The away element is joined to nothing: no line reaches it, no challenge joins it and no assurance claim point (ACP) names it as its confidence Claim, so it repeats an element of another module where nothing uses it, as removing the last line to it leaves it (outside a contract module, whose top away goal is joined to nothing by design). A warning: connect it under a goal or strategy of its module (connect, or connectChild from the parent), or remove it (remove), the repair offered. |
 | AF-GSN-037 | The counter goal (a Goal a challenge leaves) has no argument or evidence under it and is not marked undeveloped, and neither it nor every challenge it makes is defeated: a challenge is complete only once an argument supporting it is developed and evidenced (GSN v3 1:6.3.8). Information, not a defect; no repair is offered: the author develops the counter argument, or marks the goal undeveloped (setUndeveloped). A Goal no challenge leaves is a claim, for which the guideline pre-check check-evidence-trace (EV.1) says this. |
-| AF-GSN-027 | The token named (a word in curly brackets, such as {command}) is used in the names, statements or labels of the elements listed, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter. |
-| AF-GSN-028 | The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern uses that token. Repaired by removing it: propose with removeTerm. |
+| AF-GSN-027 | The token named (a word in curly brackets, such as {command}) is used in the elements listed, in the name, statement or label of a node or in the description of a line, which is listed by its relationship, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter. |
+| AF-GSN-028 | The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern, and no line's description, uses that token. Repaired by removing it: propose with removeTerm. |
 | AF-GSN-029 | The element's texts use the tokens named, but it is not uninstantiated: a token is what an instance of an uninstantiated element replaces (GSN v3 Table 1:3-2), and a concrete element is copied as it is. Repaired by marking it: setUninstantiated. |
 | AF-GSN-030 | The pattern's top, the elements listed that no support or context line reaches, is not exactly one Goal; Use pattern builds from one top Goal. None listed: the pattern has no element. No repair is offered. |
 | AF-GSN-031 | The pattern has no identifier, or no version, as the argument topic names: a copy of the pattern in a case is told apart by both. Set with setPatternText (topic Identifier or Version). |
 | AF-GSN-032 | Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText. |
-| AF-GSN-033 | The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3). Replace each with its value: setText. No repair is offered. |
+| AF-GSN-033 | The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3); or it is a line to or from such an instance, by its relationship, whose description does. Replace each with its value: setText. No repair is offered. |
 
 ### SCCG pre-checks (6)
 

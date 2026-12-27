@@ -36,14 +36,14 @@ import { DROPPED, withLanes, type Laned } from '../core/lanes';
 import { reportSent } from '../testHook';
 import { fileShown } from '../properties/keptDraft';
 import type { OfferedRecovery } from '../shell/RecoveryDialog';
-import { keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN } from '../shell/recoveryOffers';
+import { keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN, REPORT_NOT_READ } from '../shell/recoveryOffers';
 import { newerDiagram } from '../review/freshness';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { besideEdit } from '../shell/statusUndo';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from '../shell/fileCaps';
 import { leaveField } from '../shared/leaveField';
 import type { Language } from '../i18n/messages';
-import type { TextOutcome } from '../properties/textDraft';
+import { heardBy, type TextOutcome } from '../properties/textDraft';
 import { languageAsks } from './languageAsks';
 import type { Edits, EditKind } from './edits';
 import { useKnownCause } from '../shell/useSiteUpdate';
@@ -152,7 +152,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The browser's report kept from the case's Save (SG5 of the agent save
   // plan), found when the file opened: offered until opened or discarded,
   // after the recovery copy, and not once that is restored.
-  const [reportWaiting, setReportWaiting] = useState(false);
+  /** When the review kept from a Save that is asked about was saved; null for none. */
+  const [reportWaiting, setReportWaiting] = useState<number | null>(null);
 
   // A file given before the core is ready waits for it.
   // A file read, or one refused by its size (`bytes` null), before the core started.
@@ -206,6 +207,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * not say what may be lost after it.
    */
   const moments = useRef(0);
+  /** How many changes of the review are on their way, or not yet in the history read. */
+  const reviewing = useRef(0);
   /** The moment the last open began at: what is changed while its file is read was not asked about. */
   const begun = useRef(0);
   /** Counts the times what was open went: opened over, closed, or not read. */
@@ -255,7 +258,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setOpening(null);
     setHistory(null);
     setRecovery(null);
-    setReportWaiting(false);
+    setReportWaiting(null);
   }, [setOutline, notAhead]);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
@@ -379,7 +382,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               // A copy that cannot be found is no copy: the file opens all the same.
               // Nor is one looked for once a later open or a close has started.
               request === latest.current ? on.recovery.found(name).catch(() => null) : null,
-              on.handedOver ? on.handedOver.waiting(name).catch(() => null) : null,
+              request === latest.current && on.handedOver ? on.handedOver.waiting(name).catch(() => 'notRead' as const) : null,
             ])
           : [null, null, [], null, null, null];
         if (request !== latest.current) return;
@@ -397,16 +400,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setReviewStale(false);
         if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
-        if (found?.result === 'found') {
-          setRecovery(offeredOf(found, false));
-        } else if (found?.result === 'unreadable') {
-          setState({ kind: 'recoverySetAside', codes: [found.code] });
-        }
-        setReportWaiting(waiting !== null);
+        // What could not be read, each said: a copy, a review kept (#1821).
+        const unread = [...(found?.result === 'unreadable' ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
+        if (found?.result === 'found') setRecovery(offeredOf(found, false));
+        if (unread.length > 0) setState({ kind: 'recoverySetAside', codes: unread });
+        setReportWaiting(waiting === 'notRead' ? null : waiting);
         refreshRecent(on);
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
-        if (isOpen && found?.result !== 'found') offerNext(on, request, found?.result === 'unreadable' ? [found.code] : []);
+        if (isOpen && found?.result !== 'found') offerNext(on, request, unread);
       } catch (error) {
         // The Japanese faces a case needs, not fetched, are said as such (#1124).
         unreadable(request, error);
@@ -1014,6 +1016,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refusedAtField: () => string | null = () => null,
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
+      const unanswered = heardBy();
       if (!on || shown.current === null) return 'refused';
       // Not refused, which would mark the field: its file is on its way out.
       if (coreAhead.current.size > 0) return 'unchanged';
@@ -1029,6 +1032,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         result = await run(on);
       } catch {
         if (request === latest.current) setState({ kind: 'relayoutFailed' });
+        unanswered?.();
         return 'refused';
       }
       // A save on accept (SG9) wrote a file: the recent files follow, as
@@ -1283,6 +1287,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
   /** Tells one moment from another, as {@link moments} counts them. */
   const moment = useCallback(() => moments.current, []);
+  /**
+   * Whether an edit or a change of the review is on its way, or made and not
+   * yet known in the history: what may be lost with the page (#1799).
+   */
+  const underWay = useCallback(() => applying.current.size > 0 || reviewing.current > 0 || (applied.current ?? 0) > (historyDrawn.current?.revision ?? 0), []);
   /**
    * Answers, whenever it is asked, whether the file open now still is, on the
    * page and in the core: for what is done in several steps, which goes no
@@ -1566,7 +1575,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setRecovery(null);
       // Its review is later than a report kept from an earlier Save: that
       // one is not offered over it now, and stays kept (SG5).
-      setReportWaiting(false);
+      setReportWaiting(null);
       const on = coreRef.current;
       const request = latest.current;
       void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, { kind: 'restored' }).then(
@@ -1609,7 +1618,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const openWaitingReport = useCallback(
     (onShown: EditShown) => {
-      setReportWaiting(false);
+      setReportWaiting(null);
       void openReview(async (on) => (on.handedOver ? on.handedOver.open(Date.now()) : null), onShown);
     },
     [openReview],
@@ -1617,7 +1626,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Discards the report kept from the case's Save. */
   const discardWaitingReport = useCallback(() => {
     const on = coreRef.current;
-    setReportWaiting(false);
+    setReportWaiting(null);
     if (!on?.handedOver) return;
     const request = latest.current;
     // Said once it is gone: a discard that failed leaves it, asked about again.
@@ -1843,15 +1852,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setReviewStale(true);
       readProblems(on, request);
       if (shown.current === null) return;
-      if (coreAhead.current.size > 0 && !(await sameFile()())) return;
-      await on.history().then(
-        (past) => {
-          if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
-        },
-        () => {
-          if (request === latest.current) setHistory((now) => now && { ...now, reviewModified: true });
-        },
-      );
+      reviewing.current += 1;
+      try {
+        if (coreAhead.current.size > 0 && !(await sameFile()())) return;
+        await on.history().then(
+          (past) => {
+            if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
+          },
+          () => {
+            if (request === latest.current) setHistory((now) => now && { ...now, reviewModified: true });
+          },
+        );
+      } finally {
+        reviewing.current -= 1;
+      }
     },
     [readProblems, sameFile],
   );
@@ -1873,6 +1887,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       const file = gone.current;
       moments.current += 1;
+      reviewing.current += 1;
       const ahead = [...held.current];
       const waiting = applying.current;
       let settled: (outcome: TextOutcome) => void = () => undefined;
@@ -1894,6 +1909,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       } finally {
         settled('unchanged');
+        reviewing.current -= 1;
       }
       // Of the file still open, an open begun and cancelled meanwhile or not, as an edit is.
       if (result.result === 'done' && file === gone.current) {
@@ -1970,6 +1986,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     settledHistory,
     editsTaken,
     moment,
+    underWay,
     sameFile,
     sameReview,
     reviewsNow,

@@ -51,6 +51,63 @@ describe('the fields of what a report covers (#1489)', () => {
     expect([field('key:unit').value, field('key:unit').placeholder, field('key:unit').readOnly]).toEqual(['', 'not known', false]);
   });
 
+  it('a version undone before its answer is not put back by Escape (#1812)', async () => {
+    let answer: (answer: CoversAnswer) => void = () => {};
+    const sent: unknown[] = [];
+    const onCovers: OnCovers = (artifact, key, version, _said, onMade) => {
+      sent.push([artifact, key, version, typeof onMade]);
+      onMade?.(2);
+      return new Promise((resolve) => (answer = resolve));
+    };
+    const at = (revision: number) =>
+      act(() =>
+        root.render(
+          <CoversFields artifact="ART" label="Covers" report={{ text: 'Report', language: 'en' }} covers={[thing('Unit', 'unit', '1')]} revision={revision} waiting={false} onCovers={onCovers} t={en} />,
+        ),
+      );
+    at(1);
+    const field = row('key:unit').querySelector('input')!;
+    const type = (text: string) =>
+      act(async () => {
+        field.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const key = (name: string) => act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    await type('2');
+    await key('Enter');
+    expect(sent).toEqual([['ART', 'unit', '2', 'function']]);
+    at(3);
+    await act(async () => answer({ outcome: 'applied', code: null, publish: null }));
+    await type('3');
+    await key('Escape');
+    expect(field.value).toBe('1');
+  });
+
+  it('a version typed for one report is never another’s (#1812)', async () => {
+    const sent: unknown[] = [];
+    const onCovers: OnCovers = async (artifact, _key, version) => {
+      sent.push([artifact, version]);
+      return { outcome: 'applied', code: null, publish: null };
+    };
+    const of = (artifact: string) =>
+      act(async () =>
+        root.render(<CoversFields artifact={artifact} label="Covers" report={{ text: 'Report', language: 'en' }} covers={[thing('Unit', 'unit', '1')]} revision={1} waiting={false} onCovers={onCovers} t={en} />),
+      );
+    await of('A');
+    const field = () => row('key:unit').querySelector('input')!;
+    await act(async () => {
+      field().focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), '2');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await of('B');
+    await act(async () => field().focus());
+    await act(async () => field().blur());
+    expect(sent.filter((each) => (each as string[])[0] === 'B')).toEqual([]);
+    expect(field().value).toBe('1');
+  });
+
   it('shows the key of things that share a name', () => {
     const twice = ['a', 'b'].map((key) => ({ ...thing(key, key, '1'), name: 'Unit' }));
     draw([...twice, thing('Rig', 'rig', '1')], none);
@@ -84,5 +141,66 @@ describe('the fields of what a report covers (#1489)', () => {
     await act(async () => answer({ outcome: 'refused', code: 'AF-EVID-023', publish: null }));
     await act(async () => stop.click());
     expect(asked).toHaveLength(2);
+  });
+
+  describe('a stop on its way (#1812)', () => {
+    const asked: unknown[] = [];
+    let answers: { resolve: (value: CoversAnswer) => void; reject: (error: Error) => void; made: () => void }[];
+    const onCovers: OnCovers = (artifact, key, _version, _said, onMade) => {
+      asked.push([artifact, key]);
+      return new Promise((resolve, reject) => void answers.push({ resolve, reject, made: () => onMade?.(2) }));
+    };
+    const show = (artifact: string, revision: number, covers = [thing('Unit', 'unit', '1')]) =>
+      act(async () =>
+        root.render(<CoversFields artifact={artifact} label="Covers" report={{ text: 'Report', language: 'en' }} covers={covers} revision={revision} waiting={false} onCovers={onCovers} t={en} />),
+      );
+    const stop = () => act(async () => row('key:unit').querySelector<HTMLButtonElement>('[data-testid="stop-covering"]')!.click());
+    beforeEach(() => {
+      asked.length = 0;
+      answers = [];
+    });
+
+    it('stops none of another report', async () => {
+      await show('A', 1);
+      await stop();
+      await show('B', 1);
+      await stop();
+      expect(asked).toEqual([['A', 'unit'], ['B', 'unit']]);
+    });
+
+    it('undone before it is seen, can be asked again', async () => {
+      await show('A', 1);
+      await stop();
+      await act(async () => {
+        answers[0]!.made();
+        answers[0]!.resolve({ outcome: 'applied', code: null, publish: () => {} });
+      });
+      await show('A', 3);
+      await stop();
+      expect(asked).toHaveLength(2);
+    });
+
+    it('that fails can be asked again', async () => {
+      await show('A', 1);
+      await stop();
+      await act(async () => answers[0]!.reject(new Error('ipc')));
+      await stop();
+      expect(asked).toHaveLength(2);
+    });
+  });
+
+  it('read only by now, shows the versions there are, not one typed and not applied (#1812)', async () => {
+    const onCovers: OnCovers = () => Promise.reject(new Error('ipc'));
+    draw([thing('Unit', 'unit', '1')], onCovers);
+    const field = () => row('key:unit').querySelector('input')!;
+    await act(async () => {
+      field().focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), '2');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(field().value).toBe('2');
+    draw([thing('Unit', 'unit', '1'), thing('Unit', 'unit', '3')], onCovers);
+    expect([field().value, field().readOnly]).toEqual(['1, 3', true]);
   });
 });

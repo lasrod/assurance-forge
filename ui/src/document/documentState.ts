@@ -25,6 +25,8 @@ export interface ProposalAccepted {
   kind: 'proposalAccepted';
   ids: readonly string[];
   modules?: ModuleSharing[];
+  /** An element could not be read, so `modules` may leave some out (#1799). */
+  sharingUnread?: boolean;
   saved?: SaveResult;
   made?: number;
 }
@@ -33,6 +35,8 @@ export interface ProposalAccepted {
 export interface ProposalRejected {
   kind: 'proposalRejected';
   ids: readonly string[];
+  /** Those built on the first that were to be rejected with it and were not, with why (#1799). */
+  refused?: readonly { id: string; code: string }[];
 }
 
 /** Proposals open again (#1655). */
@@ -351,6 +355,8 @@ export type Said =
   /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
   | { kind: 'recoverySetAside'; codes: string[] }
   | { kind: 'recoveryNotKept'; code: string }
+  /** A copy no longer needed that could not be deleted (#1795): of the file `name`. */
+  | { kind: 'recoveryNotRemoved'; name: string }
   /** The shell set aside an earlier session's copy before keeping this one: the desktop's beside the file (#1062, #1088), the browser's in its storage (#1747). */
   | { kind: 'recoveryEarlierSetAside'; inBrowser?: boolean };
 

@@ -96,7 +96,8 @@ definition: string | null,
 definitionTexts: LangText, 
 /**
  * The SACM ids of the nodes whose names, statements or labels use it,
- * in the diagram's order; empty for a parameter no text uses
+ * of the ACPs' descriptions (R17) and, by their relationships, of the
+ * lines whose descriptions do, in the diagram's order; empty for a parameter no text uses
  * (AF-GSN-028).
  */
 nodes: Array<string>, 
@@ -250,13 +251,22 @@ statement: string | null,
  */
 statementLanguage: string | null, };
 
-export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
+export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, 
+/**
+ * With `AF-EDIT-145`, the line of the pattern it is refused for, by
+ * the nodes it joins, as "G1 – S1, G2".
+ */
+line?: string, };
 
 export type InstantiateFormResult = { "kind": "form", 
 /**
  * The SACM id of the Goal the branch hangs from: the dialog's Goal.
  */
-goal: string, form: PatternForm, } | { "kind": "refused", code: string, };
+goal: string, form: PatternForm, } | { "kind": "refused", code: string, 
+/**
+ * As `PatternFormResult`'s.
+ */
+line?: string, };
 
 export type PatternSummary = { name: string | null, identifier: string | null, version: string | null, 
 /**
@@ -273,7 +283,8 @@ nameLanguage: string | null, intentLanguage: string | null,
  */
 problems: Array<Problem>, counts: DiagnosticCounts, 
 /**
- * Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`; null
+ * Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`, or
+ * `AF-EDIT-145`; null
  * when it can be used.
  */
 unusable: string | null, 
@@ -3314,7 +3325,7 @@ suggestions: number,
  */
 reviewOfOtherFile: boolean, } | { "result": "unreadable", code: string, };
 
-export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
+export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "notRemoved", name: string, } | { "result": "skipped" } | { "result": "refused", code: string, };
 
 export type Problems = { revision: number, 
 /**
