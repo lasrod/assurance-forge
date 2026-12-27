@@ -1941,6 +1941,17 @@ pub(crate) fn joins_another_file(element: SacmElement<'_>) -> bool {
     .any(|end| !element.hrefs(end).is_empty())
 }
 
+/// Whether the view says it could not place `end`, an end of the
+/// relationship `id`: a `reasoning` no line goes to is said so even when it
+/// is also the target or a source, which a line does go to.
+pub(crate) fn unlinked(view: &View, id: &str, end: &str) -> bool {
+    view.findings.iter().any(|finding| {
+        finding.code == crate::view::Code::EndNotPlaced
+            && finding.element == id
+            && finding.end.as_deref() == Some(end)
+    })
+}
+
 /// What the lines `view` draws show of each relationship: an end of one in
 /// this file that no line of it goes to would go unseen with it, as one in
 /// another file would ([`joins_another_file`]).
@@ -1949,6 +1960,9 @@ pub(crate) struct DrawnEnds<'v> {
     /// challenged, a line of it joins.
     joined: HashSet<(&'v str, &'v str)>,
     lines: HashSet<&'v str>,
+    /// Each relationship and the end of it the view says it could not
+    /// place, as [`unlinked`] answers for one.
+    unlinked: HashSet<(&'v str, &'v str)>,
     /// What a Strategy's inference holds the place of a Goal with (W20):
     /// never shown.
     placeholders: HashSet<&'v str>,
@@ -1969,6 +1983,12 @@ impl<'v> DrawnEnds<'v> {
                 .edges
                 .iter()
                 .map(|edge| edge.relationship.as_str())
+                .collect(),
+            unlinked: view
+                .findings
+                .iter()
+                .filter(|finding| finding.code == crate::view::Code::EndNotPlaced)
+                .filter_map(|finding| Some((finding.element.as_str(), finding.end.as_deref()?)))
                 .collect(),
             placeholders: view
                 .unplaced
@@ -1992,7 +2012,8 @@ impl<'v> DrawnEnds<'v> {
         let shown = |end: &ElementId| {
             self.joined.contains(&(id, end.as_str())) || self.placeholders.contains(end.as_str())
         };
-        if let Some(reasoning) = relationship.reasoning().filter(|end| !shown(end)) {
+        let unseen = |end: &&ElementId| !shown(end) || self.unlinked.contains(&(id, end.as_str()));
+        if let Some(reasoning) = relationship.reasoning().filter(unseen) {
             declaration::note_reasoning(relationship, reasoning);
             return false;
         }

@@ -306,8 +306,14 @@ fn confidence_argument(
             .iter()
             .all(|named| acps.contains(&(element.id().as_str(), named.as_str())))
     };
+    // Every child is looked at, the first last: a hidden reasoning is named
+    // wherever it is among what else refuses, and of several the first.
+    let children: Vec<SacmElement<'_>> = element.children().collect();
     let (contents, held_line) = held_by(|| {
-        let contents = element.children().all(|child| shown(child) && named(child)) && !unread;
+        let mut contents = !unread;
+        for child in children.into_iter().rev() {
+            contents &= shown(child) && named(child);
+        }
         contents.then_some(()).ok_or(Refusal::Entangled)
     });
     let contents = contents.is_ok();

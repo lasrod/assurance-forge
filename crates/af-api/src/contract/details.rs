@@ -499,8 +499,9 @@ pub enum LineHolding {
 pub struct HiddenElement {
     /// Its SACM id.
     pub id: String,
-    /// Its identifier; for one with none, its name, and for one with
-    /// neither, its SACM id.
+    /// What the diagram shows for it where it draws it: its identifier, or
+    /// its SACM id. For one it draws nowhere, its identifier; with none, its
+    /// name, and with neither, its SACM id.
     pub identifier: String,
     /// What it is; null for what is no GSN element.
     pub kind: Option<NodeKind>,

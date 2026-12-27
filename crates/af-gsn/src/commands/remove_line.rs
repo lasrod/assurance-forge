@@ -27,6 +27,7 @@ use super::named::unnamed;
 use super::remove_acp::released;
 use super::{
     AddError, DrawnEnds, Line, Refusal, deletable, joins_another_file, package_of, placeholder,
+    unlinked,
 };
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -311,7 +312,9 @@ impl Plan {
         let reasoning = relationship
             .reasoning()
             .map(ElementId::as_str)
-            .filter(|reasoning| is_strategy(reasoning));
+            // One its lines do not go to as its reasoning (E8) is no
+            // Strategy of it, though a line may go to it as its target.
+            .filter(|reasoning| is_strategy(reasoning) && !unlinked(view, line.relationship, reasoning));
         // F3: SACM 2.3 §11.13 gives an inference one target, so a Strategy
         // and its Goals cannot keep their place without the Goal above.
         let to_target = relationship

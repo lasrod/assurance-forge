@@ -5023,14 +5023,28 @@ fn a_refused_removal_names_the_reasoning_the_diagram_does_not_show_at_the_line()
             r#"{strategy}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="X1" source="G3" target="{target}" isCounter="true" reasoning="s1"/>"#
         ));
         let removal = core.removal("G3").unwrap_or_else(|| panic!("open"));
-        let held = removal.held.unwrap_or_else(|| panic!("{target}: named"));
-        assert_eq!(held.from, "G3", "{target}");
-        assert_eq!(held.to, [challenged], "{target}");
+        assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-015"), "{target}");
+        assert_eq!(
+            removal.held,
+            Some(HeldLine {
+                relationship: "X1".to_owned(),
+                holding: LineHolding::Reasoning,
+                from: "G3".to_owned(),
+                to: vec![challenged.to_owned()],
+                hidden: Some(HiddenElement {
+                    id: "s1".to_owned(),
+                    identifier: "s1".to_owned(),
+                    kind: Some(NodeKind::Strategy),
+                }),
+            }),
+            "{target}"
+        );
     }
 }
 
 #[test]
 fn an_acps_argument_that_stays_names_the_reasoning_too() {
+    use af_api::contract::{HeldLine, HiddenElement, LineHolding};
     let core = hidden_reasoning(
         r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="C1" target="G2" metaClaim="A1"/></argumentPackage><argumentPackage xmi:id="m"><name content="M"/><argumentElement xmi:type="sacm:Claim" xmi:id="A1"><name content="A1"/></argumentElement><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement><argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s1"><name content="S1"/></argumentElement><argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C2" target="A1" reasoning="s1"/>"#,
     );
@@ -5040,11 +5054,19 @@ fn an_acps_argument_that_stays_names_the_reasoning_too() {
     assert_eq!(removal.refusal, None);
     let argument = removal.argument.unwrap_or_else(|| panic!("its argument"));
     assert_eq!(argument.refusal.as_deref(), Some("AF-EDIT-015"));
-    let held = argument.held.unwrap_or_else(|| panic!("named"));
-    assert_eq!((held.from.as_str(), held.to), ("A1", vec!["C2".to_owned()]));
     assert_eq!(
-        held.hidden.map(|hidden| hidden.identifier).as_deref(),
-        Some("s1")
+        argument.held,
+        Some(HeldLine {
+            relationship: "X1".to_owned(),
+            holding: LineHolding::Reasoning,
+            from: "A1".to_owned(),
+            to: vec!["C2".to_owned()],
+            hidden: Some(HiddenElement {
+                id: "s1".to_owned(),
+                identifier: "s1".to_owned(),
+                kind: Some(NodeKind::Strategy),
+            }),
+        })
     );
 }
 

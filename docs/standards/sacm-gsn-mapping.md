@@ -2486,8 +2486,10 @@ anything else (an ACP, a challenge, a claim about the line) names no line.
 A removal W19 refuses for a `reasoning` the diagram does not draw at the
 relationship (one on a context, evidence or a challenge, E5, E8) names its
 line in the same way, with what the line holds as `reasoning`, and names that
-element beside it (`hidden`): its GSN identifier (T1), else its name (T2), else
-its SACM id, and its kind. The status line says it, for example "The reasoning
+element beside it (`hidden`): what the diagram shows for it where it draws it
+elsewhere (T1: its GSN identifier, or its SACM id), since the user looks for
+it there; for one drawn nowhere, its GSN identifier, else its name (T2), else
+its SACM id; and its kind. The status line says it, for example "The reasoning
 of G1's line to C1 is Strategy S1, which the diagram does not show there:
 removing C1 would lose that reference." So does the removal of a line,
 and the line's menu, whose Remove ACP and its argument is unavailable with
