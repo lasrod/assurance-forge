@@ -190,7 +190,12 @@ export function useProposals({
           if (result.result === 'applied') said.made = result.revision;
           return result;
         }
-        const read = (id: string) => on.element(id).catch(() => null);
+        const read = (id: string) =>
+          on.element(id).catch(() => {
+            // Left out of the comparison below, which is then said not to be whole (#1799).
+            said.sharingUnread = true;
+            return null;
+          });
         const before = await Promise.all(nodes.map(read));
         if (!(await here())) return { result: 'unchanged' };
         const result = await accept(on);
@@ -351,14 +356,16 @@ export function useProposals({
       return null;
     }
     // Those built on it, when the user chose to reject them too (AU4):
-    // only those the core rejected are said so.
+    // only those the core rejected are said so, and why another was not (#1799).
     const rejected = [id];
+    const refused: { id: string; code: string }[] = [];
     for (const each of those) {
       const also = await doc.changeReview(reviewHeldTo(here, (on) => on.rejectProposal(each, named, why, Date.now())));
       if (!(await here())) return null;
       if (also.result === 'done') rejected.push(each);
+      else refused.push({ id: each, code: also.code });
     }
-    const said: ProposalRejected = { kind: 'proposalRejected', ids: rejected };
+    const said: ProposalRejected = { kind: 'proposalRejected', ids: rejected, ...(refused.length > 0 && { refused }) };
     doc.say(said);
     return said;
   };

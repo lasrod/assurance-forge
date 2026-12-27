@@ -19,6 +19,10 @@ let proposal: string | null;
 /** The next answer of the call named waits for this, given when it is asked. */
 let waits: { call: string; until: Promise<void> } | null;
 let refuses: boolean;
+/** The proposal the core does not reject. */
+let keeps: string | null;
+/** An element cannot be read. */
+let unread: boolean;
 /** What the core was told, each with the case it held then. */
 let told: string[];
 let held: string;
@@ -73,6 +77,7 @@ const core = {
   },
   element: async () => {
     await waited('element');
+    if (unread) throw new Error('core-serialize');
     return { public: false, publicIn: [] };
   },
   review: async () => {
@@ -108,6 +113,7 @@ const core = {
   rejectProposal: async (id: string) => {
     say(`reject ${id}`);
     await waited('reject');
+    if (id === keeps) return { result: 'refused', code: 'AF-REVIEW-015', arguments: [id] };
     return done;
   },
   reopenProposal: async (id: string) => {
@@ -211,6 +217,8 @@ beforeEach(async () => {
   proposal = null;
   waits = null;
   refuses = false;
+  keeps = null;
+  unread = false;
   told = [];
   held = '';
   root = createRoot(document.createElement('div'));
@@ -620,4 +628,22 @@ describe('while the core may be given another file', () => {
     expect(told).toEqual(['first.sacm: why P1', 'first.sacm: remake P1']);
     expect(words).toEqual([null, null]);
   });
+});
+
+it('says which of those built on a proposal were not rejected with it (#1799)', async () => {
+  keeps = 'P2';
+  await act(async () => void hook.rejectProposal('P1', '', ['P2', 'P3']));
+  await settle();
+  expect(doc.state).toEqual({ kind: 'proposalRejected', ids: ['P1', 'P3'], refused: [{ id: 'P2', code: 'AF-REVIEW-015' }] });
+});
+
+it('says when what an accept did to the modules’ sharing could not be read (#1799)', async () => {
+  await act(async () => void hook.acceptProposal('P1', false));
+  await settle();
+  expect(doc.state).toMatchObject({ kind: 'proposalAccepted', ids: ['P1'] });
+  expect(doc.state).not.toHaveProperty('sharingUnread');
+  unread = true;
+  await act(async () => void hook.acceptProposal('P2', false));
+  await settle();
+  expect(doc.state).toMatchObject({ kind: 'proposalAccepted', ids: ['P2'], sharingUnread: true });
 });

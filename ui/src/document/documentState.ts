@@ -25,6 +25,8 @@ export interface ProposalAccepted {
   kind: 'proposalAccepted';
   ids: readonly string[];
   modules?: ModuleSharing[];
+  /** An element could not be read, so `modules` may leave some out (#1799). */
+  sharingUnread?: boolean;
   saved?: SaveResult;
   made?: number;
 }
@@ -33,6 +35,8 @@ export interface ProposalAccepted {
 export interface ProposalRejected {
   kind: 'proposalRejected';
   ids: readonly string[];
+  /** Those built on the first that were to be rejected with it and were not, with why (#1799). */
+  refused?: readonly { id: string; code: string }[];
 }
 
 /** Proposals open again (#1655). */
