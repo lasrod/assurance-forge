@@ -22,13 +22,11 @@ export function rowMarks(rows: Locator): Promise<string[]> {
 }
 
 /**
- * A preview can already be drawn while Review reads that revision, and
- * its buttons become unavailable if the read takes 300 ms (RS10). A click
- * started before then can arrive while the button says Checking.
+ * The banner follows history, which can run ahead of both the diagram
+ * and Review (#1744). Even matching revisions can both be the old one.
+ * Wait for the selected proposal's own heading before using its actions.
  */
-export async function reviewReady(page: Page) {
-  await expect.poll(() => page.evaluate(() => {
-    const revision = window.__assuranceForge?.revision;
-    return revision != null && window.__assuranceForgeReads?.review === revision;
-  })).toBe(true);
+export async function reviewReady(page: Page, id: string) {
+  const title = page.getByTestId('review-proposal').getByRole('heading', { level: 3 });
+  await expect(title).toContainText(new RegExp(`^(?:Proposal ${id} previewing|提案 ${id} プレビュー中)`));
 }

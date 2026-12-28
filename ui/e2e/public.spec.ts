@@ -385,10 +385,10 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
     await reviewTab(page);
     await page.getByTestId('review-panel').getByRole('option').first().click();
     await expect(page.getByTestId('proposal-banner')).toBeVisible();
+    await reviewReady(page, 'P1');
   }
 
   async function accept(page: Page) {
-    await reviewReady(page);
     await page.getByTestId('review-proposal-accept').click();
     await page.getByTestId('proposal-accept-confirm').click();
   }
@@ -412,6 +412,7 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
   test('accepted with no preview open, says the same', async ({ page }) => {
     await chosen(page);
     await page.getByTestId('proposal-close').click();
+    await expect(page.getByTestId('review-proposal').getByRole('heading', { level: 3 })).toContainText('Proposal P1 waiting');
     await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
     await accept(page);
     await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);

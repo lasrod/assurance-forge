@@ -31,7 +31,7 @@ async function choose(page: Page, id: string) {
 
 async function previewReady(page: Page, id: string) {
   await expect(banner(page)).toContainText(`Previewing ${id}`);
-  await reviewReady(page);
+  await reviewReady(page, id);
 }
 
 async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en', last = 'P3' }: { report?: string; last?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
