@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -58,6 +59,15 @@ class WebsiteRelease(unittest.TestCase):
     def test_a_tag_cannot_inject_workflow_outputs(self):
         with self.assertRaises(ValueError):
             check.overdue([dict(LATEST, tag_name="0.9.0\nother=value")], download("0.6.0"), PUBLISHED + DAY)
+
+    def test_each_read_gives_a_name_and_only_github_gets_the_token(self):
+        for url, token in [(check.SITE, None), (check.RELEASES + "?per_page=100&page=1", "Bearer t")]:
+            with self.subTest(url=url), patch.dict(os.environ, {"GH_TOKEN": "t"}), \
+                    patch.object(check, "urlopen", return_value=io.BytesIO(b"read")) as opened:
+                self.assertEqual(check.read(url), "read")
+                request = opened.call_args.args[0]
+                self.assertEqual(request.get_header("User-agent"), check.NAME)
+                self.assertEqual(request.get_header("Authorization"), token)
 
     def test_a_late_publication_on_a_later_page_reaches_the_reporting_job(self):
         older = dict(LATEST, published_at="2020-01-01T00:00:00Z", tag_name="0.1.0")

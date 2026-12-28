@@ -1,20 +1,25 @@
 """Compare the public website's download links with the newest publication.
 
 The site renders its package links into the home page at build time. Read
-only links, never execute page scripts. No token is needed for either read.
+only links, never execute page scripts. Both are public. The workflow's own
+token, where there is one, goes to GitHub alone: without it GitHub counts the
+reads of every job that shares the runner's address together.
 """
 
 import json
+import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 SITE = "https://www.assurance-forge.com/"
 RELEASES = "https://api.github.com/repos/lasrod/assurance-forge/releases"
 DOWNLOAD = "https://github.com/lasrod/assurance-forge/releases/download/"
+# The website refuses Python's own name (403), and any name is enough.
+NAME = "assurance-forge-website-check"
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?")
 
 
@@ -62,7 +67,11 @@ def overdue(releases: list[dict], page: str, now: datetime) -> str | None:
 
 
 def read(url: str) -> str:
-    with urlopen(url, timeout=30) as response:
+    headers = {"User-Agent": NAME}
+    token = os.environ.get("GH_TOKEN")
+    if token and url.startswith(RELEASES + "?"):
+        headers["Authorization"] = f"Bearer {token}"
+    with urlopen(Request(url, headers=headers), timeout=30) as response:
         limit = 8 * 1024 * 1024
         data = response.read(limit + 1)
         if len(data) > limit:

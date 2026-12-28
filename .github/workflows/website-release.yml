@@ -25,6 +25,8 @@ jobs:
         with:
           persist-credentials: false
       - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(python3 .github/scripts/website_release.py)
           echo "overdue=$version" >> "$GITHUB_OUTPUT"
