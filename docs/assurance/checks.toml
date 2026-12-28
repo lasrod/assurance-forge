@@ -2431,6 +2431,42 @@ on = "Linux"
 says = ["*Analysis upload status is complete.*"]
 
 [[check]]
+evidence = "crates/af-desktop/packaging/network-use.mjs#use"
+title = "On Windows, the web view made no connection beyond the computer while a case was edited, saved and exported"
+checked = "The Windows release build opened a sample with the interface it ships. The test edited a statement, checked the saved file and exported the diagram as SVG. A separate run checked that the monitor noticed a request to another computer and a connection on this one."
+expected = "Both controls are detected. In normal use the log covers at least nine tenths of the session and shows no connection or data sent beyond the computer, no host lookup and no request by the page to another computer."
+limits = "One short session, about 90 seconds, with one sample on Windows. Longer use, other actions, other processes, macOS and Linux are outside this check."
+only = "weekly"
+
+[[check.from]]
+workflow = "Properties"
+job = "Connections while the application is used"
+on = "Windows"
+by_hand = true
+says = [
+    "network-check: a request of the page to another computer is noticed, and so is a connection",
+    "network-check: the case is opened and edited",
+    "network-check: the case is saved",
+    "network-check: the diagram is exported",
+    "network-check: while a case was opened, edited, saved and exported, the webview made no connection beyond the computer",
+]
+
+[[check]]
+evidence = "crates/af-api/examples/hostile.rs#all"
+title = "The core opened 23 demanding files and answered the initial reads within the time limits"
+checked = "On Linux the core opened each generated file and prepared the data the interface asks for. The test timed this work and measured the gaps between opportunities to notice cancellation while opening."
+expected = "All 23 files open. Each takes at most 120 seconds including the reads. No measured gap during opening exceeds 20 seconds."
+limits = "These are ceilings on one runner for these files. The check neither draws the interface nor presses Cancel. It does not measure when a browser or desktop window responds or cover every file within the size limits."
+only = "weekly"
+
+[[check.from]]
+workflow = "Properties"
+job = "Files made to be slow"
+on = "Linux"
+by_hand = true
+says = ["23 files opened, 0 failed"]
+
+[[check]]
 evidence = ".github/workflows/security.yml#fuzz"
 title = "Ten minutes of random input made none of the five readers fail"
 checked = "Five parts of the program read what others may have written: a case file, a review report, a recovery copy, an agent's request and a message over the connection for agents. Each was fed changed and random input for ten minutes, while a tool watched its use of memory."
