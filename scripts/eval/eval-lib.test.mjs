@@ -904,3 +904,8 @@ test('completed contract 5 passes all need the same packet digest, including sav
   assert.ok(validRecord({ ...record, passes: [first, { ...pass, packetDigest: digest }] }));
   assert.ok(validRecord({ ...record, passes: [first, { ...pass, outcome: 'incomplete' }] }));
 });
+
+test('clean-report takes the same arguments as report', () => {
+  const args = ['out', '--baseline', A, '--candidate', B, '--dry-run', '--keyed-only'];
+  assert.deepEqual(parseArguments(['clean-report', ...args]), { ...parseArguments(['report', ...args]), stage: 'clean-report' });
+});

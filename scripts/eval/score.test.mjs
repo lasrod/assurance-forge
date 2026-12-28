@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { caseParents } from './keys.mjs';
 import { JUDGING_FORMAT, JUDGING_VERSION, judgingItems } from './judging.mjs';
-import { agreement, creditOf, M3_FLOOR, MARGINS, overallVerdict, pairedBootstrap, ratioBootstrap, ratioVerdict, ScoreRefusal, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
+import { agreement, creditOf, M3_FLOOR, MARGINS, overallVerdict, pairedBootstrap, ratioBootstrap, ratioVerdict, ScoreRefusal, cleanSample, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
 
 const CASE = 'testdata/review-eval/synthetic/synthetic.sacm.xmi';
 const KEY_PATH = 'testdata/review-eval-answers/synthetic.answers.json';
@@ -630,4 +630,44 @@ test('the first judging sample takes only findings on explicitly clean nodes, ke
   const sample = judgingItems({ ...evaluation, cleanOnly: true });
   assert.deepEqual(sample.map((item) => item.node), ['K1', 'K1']);
   assert.deepEqual(sample, all.filter((item) => item.role === 'clean'));
+});
+
+test('the clean sample gives the same counts and uncertainty as M3 without judging the planted defects (#1614)', () => {
+  const run = evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: (side) => side === 'baseline' ? 2 : 1,
+    judge: (item) => item.role === 'clean' && item.run === 1 ? { verdict: 'upheld' } : null });
+  const full = scoreEval(run).measures.M3;
+  for (const item of judgingItems(run)) if (item.role !== 'clean') run.judging.records.delete(item.id);
+  assert.throws(() => scoreEval(run), ScoreRefusal);
+  const sample = cleanSample(run);
+  assert.deepEqual(sample.counts, full.judged);
+  assert.deepEqual(sample.refutedShare, full.refutedShare);
+  assert.deepEqual(sample.perCleanNode.differenceInterval, full.differenceInterval);
+  assert.equal(sample.judged.length, 18);
+  assert.ok(sample.judged.every((item) => item.role === 'clean'));
+  assert.ok(!('verdict' in sample));
+  assert.throws(() => scoreEval(run), ScoreRefusal);
+});
+
+test('the sample still needs a complete run, the same pins and every clean ruling, even a tie breaker', () => {
+  const run = evalOf({ runs: 1, falseOn: () => 1, judge: (_, number) => ({ verdict: number === 1 ? 'upheld' : 'refuted' }) });
+  assert.throws(() => cleanSample({ ...run, records: run.records.slice(1) }), ScoreRefusal);
+  assert.throws(() => cleanSample({ ...run, failures: ['pin changed'] }), ScoreRefusal);
+  const first = run.judging.records.values().next().value;
+  delete first[3];
+  assert.throws(() => cleanSample(run), /lack a judge/);
+  first[1].promptSha256 = 'another prompt';
+  assert.throws(() => cleanSample(run), /another prompt/);
+});
+
+test('no findings gives an unknown refuted share, distinct from zero', () => {
+  const sample = cleanSample(evalOf({ runs: 1, falseOn: () => 0 }));
+  assert.deepEqual(sample.refutedShare, { baseline: null, candidate: null });
+  assert.equal(sample.counts.baseline.findings, 0);
+});
+
+test('the sample refuses staged runs and runs without a clean node', () => {
+  const staged = evalOf();
+  staged.manifest.pins.stage2Runs = 2;
+  assert.throws(() => cleanSample(staged), /one-stage/);
+  assert.throws(() => cleanSample(evalOf({ clean: 0 })), /no clean nodes/);
 });

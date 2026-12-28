@@ -569,6 +569,26 @@ remaining session counts and ask for approval before dropping
 `--estimate`. A later full run without `--clean-only` reuses compatible
 judgements. The sample alone cannot give a complete score.
 
+**Reading just the clean sample.** After judging all clean findings of
+a one-stage run, repeat the original `report` command with `clean-report`
+in place of `report`. Keep the original arguments, including the review
+model. This starts no model sessions. It checks every planned review
+record and the pins, then requires both judges on every clean finding
+and the third wherever they split. Judging just selected cases of a
+larger run can leave the sample incomplete.
+
+Open `judging/clean-only/spot-check.html` first to check the rulings
+blind. Its index is beside it. With no findings there is no spot check.
+The separate `summary.json` in that folder gives the counts and the
+share refuted among findings with a ruling for each side. No rulings
+means an unknown share (`null`). The 90% interval printed with the
+difference is for **refuted findings per clean node**, candidate minus
+baseline, using M3's paired bootstrap. It includes clean nodes with no
+findings. It does not measure uncertainty in either share.
+
+This sample gives no verdict. It leaves the full report, score and spot
+check alone. Use the ordinary `report` after completing the judging.
+
 **The spot check.** The report writes `judging/spot-check.html`, a page
 for the maintainer with 12 rulings: up to 4 the third judge broke a tie on,
 settled or unresolved, drawn at random; for each defect the new version
