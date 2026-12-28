@@ -613,3 +613,15 @@ test("a dry run's judging never scores a real eval, nor a judge's a dry run", ()
   real.judging.manifest.dryRun = true;
   assert.throws(() => scoreEval(real), /the judging is a dry run's, and the eval is real/);
 });
+
+test('the first judging sample takes only findings on explicitly clean nodes, keeping the blind prompts (#1614)', () => {
+  const evaluation = evalOf({
+    runs: 1, planted: 1, clean: 1, finds: () => true, falseOn: () => 1,
+    extra: () => [['C1', 'A context with no planted defect.', ['CL.9']]],
+  });
+  const all = judgingItems(evaluation);
+  assert.ok(all.some((item) => item.role === 'other' && item.question === 'real'));
+  const sample = judgingItems({ ...evaluation, cleanOnly: true });
+  assert.deepEqual(sample.map((item) => item.node), ['K1', 'K1']);
+  assert.deepEqual(sample, all.filter((item) => item.role === 'clean'));
+});

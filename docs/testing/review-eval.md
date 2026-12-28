@@ -547,6 +547,25 @@ are read; the scorer reads them through it.
   another prompt, system prompt or model, one off the plan, one that gave
   no judgement, or one whose answer is not in the form asked.
 
+**Estimating the clean nodes first (#1614).** For each output folder,
+count the findings on nodes its pinned keys explicitly mark clean:
+
+```bash
+node scripts/eval/judge-findings.mjs <out> --model claude-opus-5-5 --clean-only --estimate
+```
+
+This starts no judging sessions. Use the same model and mode already
+pinned for that folder. Add `--cases name,...` to narrow the sample.
+A finding without a shortlisted defect can also be on an unclassified
+node, so counting all such findings would overstate this sample.
+
+At the [measured per-finding rate](#the-estimate) of 0.052 USD, 38
+findings would cost about 2 USD notional, and two runs of 45 each about
+4.70 USD together, before deducting previous judgements. Check the
+remaining session counts and ask for approval before dropping
+`--estimate`. A later full run without `--clean-only` reuses compatible
+judgements. The sample alone cannot give a complete score.
+
 **The spot check.** The report writes `judging/spot-check.html`, a page
 for the maintainer with 12 rulings: up to 4 the third judge broke a tie on,
 settled or unresolved, drawn at random; for each defect the new version
