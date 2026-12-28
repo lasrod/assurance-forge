@@ -387,6 +387,15 @@ impl Core {
                     session.gave_anew(id)
                 });
                 open.sessions.named_anew(&gone);
+            } else if !record.given.is_empty() {
+                // Before record adds the replacement to the proposal's own
+                // steps. Only proposals built on it see the draft (#1782).
+                let session = &open.session;
+                open.review.given_in_proposal(
+                    record.revision,
+                    session.document(),
+                    record.given.iter().filter(|id| session.gave_anew(id)),
+                );
             }
             // Before the open proposals are made again on the case: a review
             // a recovery copy restored names ids the case may not reserve

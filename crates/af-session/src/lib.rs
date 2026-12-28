@@ -169,6 +169,16 @@ impl Session {
             .collect()
     }
 
+    /// The ids this proposal can still replay, including the ones Redo can
+    /// bring back. Reserving them on its base would change what replay
+    /// gives to the same commands (#1782).
+    pub fn replayable_ids(&self) -> impl Iterator<Item = &String> {
+        self.undo
+            .iter()
+            .chain(&self.redo)
+            .flat_map(|step| &step.record.given)
+    }
+
     /// The state the document is in: the revision of the command that made
     /// it, or the one it was opened at. Undo and redo return to a state, and
     /// so to its name; a new command makes a new one.

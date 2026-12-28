@@ -1431,3 +1431,137 @@ fn issue_1782_outdated_at_the_accept_it_changes_that_goal_once_made_again() {
     made_again(&mut core, &second);
     changes_its_own(&mut core, &[&first, &second], &made, "Reworded.");
 }
+
+/// Undo and a fresh Add in the proposal can leave the very same commands.
+/// The agent filed its change against the first goal, never the second.
+#[test]
+fn issue_1782_a_child_of_an_open_proposal_cannot_edit_a_replacement_goal() {
+    for strategy in [true, false] {
+        let mut core = opened("prechecks");
+        let first = started(&mut core);
+        let parent = if strategy {
+            done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone()
+        } else {
+            "G3".to_owned()
+        };
+        let original = another(&mut core, &parent);
+        let (second, _) = propose(
+            &mut core,
+            &says(&original, "For the original."),
+            Some(&first),
+        );
+        done(core.undo());
+        let replacement = another(&mut core, &parent);
+        done(core.close_proposal(AT));
+        assert_eq!(
+            of(&core, &second).state,
+            ProposalState::Stale,
+            "{original} became {replacement}"
+        );
+        not_made(&mut core, &second);
+    }
+}
+
+#[test]
+fn issue_1782_redo_keeps_the_goal_a_child_of_the_open_proposal_names() {
+    let mut core = opened("prechecks");
+    let first = started(&mut core);
+    let parent = done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+    let original = another(&mut core, &parent);
+    let (second, _) = propose(
+        &mut core,
+        &says(&original, "For the original."),
+        Some(&first),
+    );
+    done(core.undo());
+    done(core.redo());
+    done(core.close_proposal(AT));
+    done(core.accept_chain(&[first, second], &[None, None], None, AT));
+    assert_eq!(
+        statement(&core, &original).as_deref(),
+        Some("For the original.")
+    );
+}
+
+#[test]
+fn issue_1782_only_the_earlier_child_loses_the_replaced_goal_even_after_reopening() {
+    for again in [
+        Again::No,
+        Again::Report,
+        Again::Recovered,
+        Again::RecoveredOpen,
+    ] {
+        let mut core = opened("prechecks");
+        let first = started(&mut core);
+        let parent = done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+        let original = another(&mut core, &parent);
+        let (second, _) = propose(
+            &mut core,
+            &says(&original, "For the original."),
+            Some(&first),
+        );
+        done(core.undo());
+        let next = another(&mut core, &parent);
+        assert_eq!(original, next);
+        let (third, _) = propose(&mut core, &says(&next, "For the new goal."), Some(&first));
+        if again != Again::RecoveredOpen {
+            done(core.close_proposal(AT));
+        }
+        let mut core = read_again(core, "prechecks", again);
+        not_made(&mut core, &second);
+        done(core.accept_chain(&[first, third], &[None, None], None, AT));
+        assert_eq!(
+            statement(&core, &next).as_deref(),
+            Some("For the new goal."),
+            "{again:?}"
+        );
+    }
+}
+
+/// A further description is named by its place. Even its SACM id can
+/// survive a rewrite or be given to the replacement at the same place.
+#[test]
+fn issue_1782_a_proposal_cannot_replace_the_users_new_description() {
+    for command in [sets(3), removes(3)] {
+        for undo in [true, false] {
+            let mut core = described();
+            let keys = core.element("G1").expect("G1").further_description_keys;
+            let (id, _) = propose(&mut core, &json!([command]), None);
+            if undo {
+                done(core.undo());
+                done(core.add_description("G1", "Replacement", "en"));
+            } else {
+                done(core.set_description_text("G1", &keys[2], "Replacement", "en"));
+            }
+            assert_eq!(descriptions(&core)[2], "Replacement");
+            assert_eq!(not_made(&mut core, &id).0, "AF-REVIEW-031");
+            assert_eq!(descriptions(&core)[2], "Replacement");
+        }
+    }
+}
+
+#[test]
+fn issue_1782_a_child_cannot_follow_a_deleted_goal_into_its_replacement() {
+    let mut core = opened("prechecks");
+    let parent = done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+    let first = started(&mut core);
+    let original = another(&mut core, &parent);
+    let (second, _) = propose(
+        &mut core,
+        &says(&original, "For the original."),
+        Some(&first),
+    );
+    done(core.remove(&original, core.revision()));
+    another(&mut core, &parent);
+    done(core.close_proposal(AT));
+    not_made(&mut core, &second);
+}
+
+#[test]
+fn issue_1782_removal_would_also_lose_a_new_translation() {
+    let mut core = described();
+    let keys = core.element("G1").expect("G1").further_description_keys;
+    let (id, _) = propose(&mut core, &json!([removes(2)]), None);
+    done(core.set_description_text("G1", &keys[1], "三つ目", "ja"));
+    assert_eq!(not_made(&mut core, &id).0, "AF-REVIEW-031");
+}

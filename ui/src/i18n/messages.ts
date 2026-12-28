@@ -1149,7 +1149,7 @@ const en = {
   reviewRefusedNotMade: 'A change of the proposal no longer applies to the case.',
   reviewRefusedUnnamed: '{id} cites {file}, which has no name from the folder you saved to. Reject it and propose the change again.',
   reviewRefusedDescription:
-    'Change {place} names a description by its number, which may now be another’s. Remove the proposal, and ask for a new one if needed.',
+    'Change {place} names a description by its number. The description may have changed. Remove the proposal and ask for a new one if needed.',
   reviewRefusedNotMadeInPattern: 'A change of the proposal no longer applies to the pattern.',
   reviewRefusedDecided: 'The proposal is accepted or rejected already.',
   reviewRefusedAfter: '{id} is built on {after}, which is rejected, removed or stale.',
@@ -4209,7 +4209,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   reviewRefusedNotMade: '提案の変更の一つがケースにもう当てはまりません。',
   reviewRefusedUnnamed: '{id} は {file} を引用していますが、保存先のフォルダーからこのファイルを指す名前がありません。提案を却下して、変更を提案し直してください。',
   reviewRefusedDescription:
-    '変更 {place} は説明を番号で指定していますが、その番号は今では別の説明のものかもしれません。提案を削除し、まだ必要なら新しい提案を依頼してください。',
+    '変更 {place} は説明を番号で指定しています。その説明は変更された可能性があります。提案を削除し、まだ必要なら新しい提案を依頼してください。',
   reviewRefusedNotMadeInPattern: '提案の変更の一つがパターンにもう当てはまりません。',
   reviewRefusedDecided: 'この提案はすでに承認または却下されています。',
   reviewRefusedAfter: '{id} は {after} の上に作られていますが、{after} は却下、削除、または古くなっています。',
