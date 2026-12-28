@@ -123,6 +123,12 @@ own ports (4194, 4195; the browser tests' server with the hosting's headers
 checkout cannot stop the run. It needs more than 20 GB free: a full disk once
 truncated the WebAssembly build without an error.
 
+When a browser test times out, check which row the failure snapshot shows
+as selected. A worker can answer after the test has moved to another row.
+For example, the Repair focus test in `ui/e2e/dialog-focus.spec.ts` selects
+`AF-GSN-004` directly and waits for the context repair before
+checking focus. A longer timeout cannot bring back the previous row's action.
+
 Each night runs the steps of the commit it tests: when the reset changed
 `run.ps1`, the checkout's new copy runs the rest.
 
