@@ -207,11 +207,14 @@ fn step_3_each_element_changes_alone_and_back_and_as_said_beforehand() {
             "acp",
             "add",
             "ball",
+            "case name",
             "challenge",
             "evidence",
             "line",
             "mark",
             "module",
+            "module name",
+            "package description",
             "parent",
             "remove",
             "text",
@@ -233,4 +236,20 @@ fn step_3_each_refusal_of_a_way_back_has_its_reason_and_is_met() {
         .map(|(kind, code, _)| (*kind, *code))
         .collect();
     assert_eq!(met, reasons);
+}
+
+#[test]
+fn the_case_and_modules_are_renamed_and_each_description_language_is_changed_once() {
+    let case = sample("modular.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    assert_eq!(changed.made.get("case name"), Some(&1));
+    // Two missing descriptions to add and clear, and both English and
+    // Japanese already present on the case.
+    let modules = 2;
+    assert_eq!(changed.made.get("module name"), Some(&modules));
+    assert_eq!(
+        changed.made.get("package description"),
+        Some(&(modules + 2))
+    );
 }

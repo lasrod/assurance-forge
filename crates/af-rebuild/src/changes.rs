@@ -209,6 +209,19 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         changer.ball(edge);
         changer.acp(edge);
     }
+    for (_, package) in case
+        .elements()
+        .enumerate()
+        .filter(|(index, _)| mine(*index))
+    {
+        if matches!(
+            package.kind(),
+            Sacm::AssuranceCasePackage | Sacm::ArgumentPackage | Sacm::ArgumentPackageBinding
+        ) && commands::describable(case, package)
+        {
+            changer.package_texts(package);
+        }
+    }
     let pieces = evidence::evidence(case, &changer.drawn, ENGLISH);
     for (_, piece) in pieces.iter().enumerate().filter(|(index, _)| mine(*index)) {
         changer.evidence(piece);
@@ -372,6 +385,80 @@ impl Changer<'_> {
             .filter(|node| node.id == id || node.away.as_ref().is_some_and(|away| away.cites == id))
             .map(|node| node.id.clone())
             .collect()
+    }
+
+    /// W58, W93 and W102. A missing description can be added and cleared.
+    /// A module without a name cannot be renamed back to an empty name.
+    fn package_texts(&mut self, package: SacmElement<'_>) {
+        let id = package.id().as_str();
+        let case = commands::is_the_case(package);
+        if let Some((_, name)) = texts::name(package) {
+            let rename = |text: &str| {
+                if case {
+                    Command::SetCaseName {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                        language: None,
+                    }
+                } else {
+                    Command::RenameModule {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                    }
+                }
+            };
+            let kind = if case { "case name" } else { "module name" };
+            // A reference displays the identifier of just the module or
+            // contract it names (R27, R28, MX5).
+            let labels: BTreeSet<_> = self
+                .drawn
+                .nodes
+                .iter()
+                .filter(|node| node.reference.as_ref().is_some_and(|r| r.names == id))
+                .map(|node| format!("identifier {}", node.id))
+                .collect();
+            self.there_and_back(&Edit {
+                kind,
+                on: id,
+                there: &rename(TEXT),
+                does: &[&|d| {
+                    if case {
+                        d.code == meaning::CASE && d.construct == format!("case name {id}")
+                    } else {
+                        d.code == meaning::TEXT
+                            && ["module name", "module", "contract module"]
+                                .iter()
+                                .any(|label| d.construct == format!("{label} {id}"))
+                    }
+                }],
+                with_it: &|d| d.code == meaning::TEXT && labels.contains(&d.construct),
+                back: &|_, _| vec![rename(&name)],
+                taken: &|_| false,
+                uneven: &[],
+            });
+        }
+        let mut descriptions = texts::statement(package);
+        if package.descriptions().next().is_none() {
+            descriptions.insert(ENGLISH.to_owned(), vec![String::new()]);
+        }
+        for (language, values) in descriptions {
+            let [was] = values.as_slice() else { continue };
+            let set = |text: &str| Command::SetPackageDescription {
+                element: id.to_owned(),
+                text: text.to_owned(),
+                language: language.clone(),
+            };
+            self.there_and_back(&Edit {
+                kind: "package description",
+                on: &format!("{id} ({language})"),
+                there: &set(TEXT),
+                does: &[&|d| d.code == meaning::TEXT && d.construct == format!("description {id}")],
+                with_it: &|_| false,
+                back: &|_, _| vec![set(was)],
+                taken: &|_| false,
+                uneven: &[],
+            });
+        }
     }
 
     fn texts(&mut self, node: &Node) {
