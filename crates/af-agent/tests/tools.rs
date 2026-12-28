@@ -900,3 +900,32 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
         );
     }
 }
+
+#[test]
+fn review_proposals_follow_the_passes_and_are_never_part_of_a_challenge() {
+    let node = [("node".to_owned(), "G3".to_owned())].into();
+    let review = af_agent::prompt("review_node", &node).expect("review_node");
+    let case = af_agent::prompt("review_case", &Default::default()).expect("review_case");
+    for text in [af_agent::INSTRUCTIONS, &review, &case] {
+        for rule in [
+            "After merging a node's passes",
+            "call propose",
+            "answers",
+            "why",
+            "after",
+            "findings only",
+            "On a file",
+            "missing",
+        ] {
+            assert!(text.contains(rule), "missing review rule: {rule}");
+        }
+    }
+    let shown: String = af_agent::INSTRUCTIONS.chars().take(4096).collect();
+    assert!(shown.contains("answers"));
+    for challenge in [
+        af_agent::prompt("challenge_node", &node).expect("challenge_node"),
+        af_agent::prompt("challenge_request", &Default::default()).expect("challenge_request"),
+    ] {
+        assert!(!challenge.contains("call propose"));
+    }
+}

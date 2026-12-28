@@ -87,8 +87,11 @@ bar at the top of the screen).
    request for your agent**, and paste it into your agent.
 4. Assurance Forge asks you before the agent reads the case, and again
    before it files findings. Answer **For this session** to try it.
-5. The findings appear in the Review tab, marked as the agent's. A proposal
-   changes the case only when you choose **Accept**.
+5. The findings appear in the Review tab. After reviewing each element,
+   the agent is asked to propose fixes it can support from what it read.
+   A finding that needs more evidence or a decision should say what is
+   missing. A proposal changes the case only when you choose **Accept**.
+   To skip proposals, add “findings only” to the request you send the agent.
 
 What your agent reads, it sends to its own model provider. Before you let
 an agent read a case, read

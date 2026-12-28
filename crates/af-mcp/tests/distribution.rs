@@ -356,6 +356,27 @@ fn each_agent_of_the_plugin_names_only_af_mcps_tools() {
     assert!(agents > 0);
 }
 
+/// #1860: the coordinator handles repairs after the isolated passes.
+#[test]
+fn the_review_skill_proposes_supported_repairs_after_the_passes() {
+    let path = root()
+        .join(distribution::PLUGIN)
+        .join("skills/review/SKILL.md");
+    let skill = std::fs::read_to_string(path).expect("review skill");
+    let words = skill.split_whitespace().collect::<Vec<_>>().join(" ");
+    for rule in [
+        "Apply `review_pass_merge` to their reports before you propose",
+        "call `propose` with `answers` set to its finding id",
+        "`after` with the preceding proposal id",
+        "name any missing fact, evidence or decision",
+        "proposals need the application",
+        "findings only, skip proposals",
+        "Never propose a change for a challenge",
+    ] {
+        assert!(words.contains(rule), "missing review rule: {rule}");
+    }
+}
+
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
 /// a reviewer of one pass needs (no `propose`, no `save_review`, no
 /// `open_case`; no `review`, `problems` or `case_overview`, which give what
