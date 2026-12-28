@@ -117,11 +117,7 @@ export function createWebPatterns(
       });
     },
     remove: async (id) => {
-      try {
-        await store('readwrite', (files) => request(files.delete(id)));
-      } catch {
-        // Nothing was kept.
-      }
+      await store('readwrite', (files) => request(files.delete(id)));
     },
     open: async (id, wanted): Promise<OpenedFile | null> => {
       let kept: KeptPattern | undefined;

@@ -471,6 +471,29 @@ test('a recent file still being read does not replace a file chosen after it', a
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
 });
 
+test('a copy another tab clears during open stays off the recent list', async ({ page }) => {
+  await twoRecent(page);
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (this: IDBObjectStore, key) {
+      const reading = get.call(this, key);
+      if (this.name === 'recent-bytes') {
+        IDBObjectStore.prototype.get = get;
+        // Queue the other writer immediately after the read, before the
+        // worker answers and the page updates the recent list.
+        const clear = this.transaction.db.transaction(['recent', 'recent-bytes'], 'readwrite');
+        clear.objectStore('recent').clear();
+        clear.objectStore('recent-bytes').clear();
+      }
+      return reading;
+    };
+  });
+  await openRecent(page, 'sample.sacm.xmi');
+  await expect(page).toHaveTitle('sample.sacm.xmi – Assurance Forge');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Open Recent' })).toBeDisabled();
+});
+
 test('a clear that rolls back keeps the recent files and says it failed until a retry succeeds', async ({ page }) => {
   await twoRecent(page);
   await page.goto('/');

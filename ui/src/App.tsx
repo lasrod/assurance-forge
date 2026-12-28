@@ -3852,7 +3852,7 @@ export function App({
                       onOpen={openFromLibrary}
                       onAddFolder={() => void library.addFolder()}
                       onAddFiles={library.addFiles}
-                      onRemove={(id) => void library.remove(id)}
+                      onRemove={library.remove}
                     />
                   ),
                 },

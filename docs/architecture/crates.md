@@ -426,7 +426,11 @@ IndexedDB databases. They share the transaction handling in
 `ui/src/core/indexedDb.ts`. A successful request can still roll back, so
 writes wait for the transaction to commit. Adding a recent file or a
 pattern checks what is already there in the same transaction, including
-changes other tabs made before the write.
+changes other tabs made before the write. Reopening a recent copy updates
+only the time on the existing row. A clear or replacement in another
+tab while the worker opens the copy therefore survives. The library
+reports a failed addition or removal in the Patterns panel so the user
+can retry.
 
 Its files are named as the desktop's commands are (`af-desktop/src/commands/`), so a call of the page is found in the file of the same name in both shells.
 

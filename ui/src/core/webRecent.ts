@@ -80,6 +80,21 @@ export function createWebRecent(open: (bytes: Uint8Array) => Promise<OpenResult>
     writing = writing.then(() => write(name, bytes, result));
     return writing;
   };
+  // Another tab can clear or replace this copy while the worker opens
+  // it. Only refresh the time on the row we read. Never write its bytes
+  // back over a newer copy or restore a file that has been cleared.
+  const touch = async (file: RecentFile) => {
+    try {
+      await stores('readwrite', async (listed) => {
+        const current = await request(listed.get(file.id) as IDBRequest<RecentFile | undefined>);
+        if (current && Object.is(current.openedAt, file.openedAt)) {
+          await request(listed.put({ ...current, openedAt: Date.now() }));
+        }
+      });
+    } catch {
+      // As for a new file, opening it does not depend on updating the list.
+    }
+  };
   return {
     keepsCopies: true,
     list: async () => {
@@ -110,7 +125,7 @@ export function createWebRecent(open: (bytes: Uint8Array) => Promise<OpenResult>
       if (!wanted()) return null;
       if (!file || !kept) return null;
       const result = await open(kept.bytes);
-      void remember(file.name, kept.bytes, result);
+      if (result.result === 'opened') writing = writing.then(() => touch(file));
       return { name: file.name, result };
     },
     clear: async () => {
