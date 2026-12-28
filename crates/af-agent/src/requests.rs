@@ -95,10 +95,14 @@ pub struct Nothing {}
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WhichRequest {
-    /// Only when the user names a request, `R1`, `R2`, …: refused when it
+    /// When the user names a request or you give `reading`. Refused when it
     /// is not their active one (AF-MCP-018). Without it, the active request
     /// is given.
     pub request: Option<String>,
+    /// Before reading a cited file with your own tools, give the active
+    /// request id and its node's SACM id here. Reports activity only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reading: Option<String>,
 }
 
 /// `open_case`: a case file, by its path, inside an allowed folder.

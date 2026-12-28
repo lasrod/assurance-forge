@@ -929,3 +929,16 @@ fn review_proposals_follow_the_passes_and_are_never_part_of_a_challenge() {
         assert!(!challenge.contains("call propose"));
     }
 }
+
+#[test]
+fn review_and_challenge_pickup_precedes_planning_and_external_reads_are_reported() {
+    let instructions = af_agent::INSTRUCTIONS;
+    assert!(instructions.contains("call review_request first, before planning or reading"));
+    assert!(
+        instructions
+            .contains("call review_request with its request id and reading set to the node id")
+    );
+    let request = tool("review_request").unwrap_or_else(|| panic!("review_request"));
+    assert!(request.description.contains("before planning or reading"));
+    assert!(request.description.contains("with request and reading"));
+}

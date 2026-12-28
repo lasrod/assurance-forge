@@ -3809,7 +3809,7 @@ export function App({
                               done: reviewProgress.done,
                               notJudged: reviewProgress.notJudged,
                               // By its identifier, as the plan's strip says it: "Checking G5".
-                              checking: reviewRequest.checking === null ? null : (outline.find((row) => row.id === reviewRequest.checking && !row.reference)?.identifier ?? nodeName(reviewRequest.checking)),
+                              checking: reviewRequest.checking,
                               reach: agentsReach,
                               marked: !proposalOpen,
                               // The review changes nothing while a proposal is open (PP8),
@@ -4732,11 +4732,12 @@ export function App({
             {t('reviewModified')}
           </Status>
         )}
-        {hasFile && reviewAsk && reviewProgress && reviewState && (
+        {hasFile && reviewRequest.shown && (
           // The request's state, whatever panel is open (RP1): opens the
           // Review tab at the request.
           <ReviewStatus
-            shown={{ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }}
+            shown={reviewRequest.shown}
+            language={language}
             t={t}
             onOpen={() => showPanel('review')}
           />

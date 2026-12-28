@@ -350,10 +350,25 @@ describe('the state of a review request, derived from the review and what agents
 
 describe('the status bar says the state in words (RP1, RP3)', () => {
   const shown = (state: RequestState) => reviewStatusText({ id: 'R2', state, checked: 3, total: 5 }, t);
+  it('distinguishes pickup, a cited file request and a reported read for both kinds', () => {
+    for (const kind of ['review', 'challenge'] as const) {
+      const start = { id: 'R1', kind, state: { state: 'working' } as const, checked: 0, total: 57 };
+      const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
+      expect(reviewStatusText(start, t)).toContain('started');
+      expect(reviewStatusText(start, ja)).toContain('開始');
+      const file = { ...start, node: 'Sn4', reading: 'requested' as const };
+      expect(reviewStatusText(file, t)).toContain('Reading file for Sn4');
+      expect(reviewStatusText(file, ja)).toContain('Sn4 のファイルを確認中');
+      const report = { ...file, reading: 'reported' as const };
+      expect(reviewStatusText(report, t)).toContain('Agent reports reading file for Sn4');
+      expect(reviewStatusText(report, ja)).toContain('エージェントの報告');
+      expect(reviewStatusText({ ...report, state: { state: 'quiet', minutes: 5 } }, t)).toContain('last call 5 min ago');
+    }
+  });
   it('in English', () => {
     expect(shown({ state: 'waiting' })).toBe('Review R2: waiting for your agent');
     expect(shown({ state: 'working' })).toBe('Review R2: 3 of 5 checked');
-    expect(shown({ state: 'quiet', minutes: 4 })).toBe('Review R2: 3 of 5 checked, agent quiet 4 min');
+    expect(shown({ state: 'quiet', minutes: 4 })).toBe('Review R2: 3 of 5 checked, last call 4 min ago');
     expect(shown({ state: 'off' })).toBe('Review R2: agents are off');
     expect(shown({ state: 'unreachable' })).toBe("Review R2: agents can't connect");
     expect(shown({ state: 'unpaired' })).toBe('Review R2: pairing lost');
@@ -362,7 +377,7 @@ describe('the status bar says the state in words (RP1, RP3)', () => {
   it('in Japanese', () => {
     const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
     expect(reviewStatusText({ id: 'R2', state: { state: 'quiet', minutes: 4 }, checked: 3, total: 5 }, ja)).toBe(
-      'レビュー R2：5 件中 3 件を確認済み、エージェントから 4 分間応答なし',
+      'レビュー R2：5 件中 3 件を確認済み、最後の呼び出しは 4 分前',
     );
   });
 });
