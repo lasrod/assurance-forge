@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence, menuReason, toggletipSaid, subItem } from './patterns';
+import { reviewReady } from './reviewRow';
 import { wholeCase } from './wholeCase';
 
 // An agent's proposal, P1, that makes SSn1 public (written by the core's Save Review).
@@ -387,6 +388,7 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
   }
 
   async function accept(page: Page) {
+    await reviewReady(page);
     await page.getByTestId('review-proposal-accept').click();
     await page.getByTestId('proposal-accept-confirm').click();
   }

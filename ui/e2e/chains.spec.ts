@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toggletipSaid } from './patterns';
-import { reviewRow } from './reviewRow';
+import { reviewReady, reviewRow } from './reviewRow';
 import { wait } from './waits';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -29,17 +29,9 @@ async function choose(page: Page, id: string) {
   await row(page, id).click();
 }
 
-/**
- * A preview can already be drawn while Review reads that revision, and
- * its buttons become unavailable if the read takes 300 ms (RS10). A click
- * started before then can arrive while the button says Checking.
- */
 async function previewReady(page: Page, id: string) {
   await expect(banner(page)).toContainText(`Previewing ${id}`);
-  await expect.poll(() => page.evaluate(() => {
-    const revision = window.__assuranceForge?.revision;
-    return revision != null && window.__assuranceForgeReads?.review === revision;
-  })).toBe(true);
+  await reviewReady(page);
 }
 
 async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en', last = 'P3' }: { report?: string; last?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
