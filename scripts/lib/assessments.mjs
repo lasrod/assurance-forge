@@ -113,7 +113,7 @@ export function reportAssessments(report, { node, pass, guidelines }) {
       codes.set(guideline, assessment.code);
       if (assessment.code === 'cannot_judge') {
         const { package: id, state, reason } = assessment.cannotJudge;
-        cannotJudge.push({ guideline, package: id, ...(state === undefined ? { reason } : { state }) });
+        cannotJudge.push({ guideline, package: id, ...(state !== undefined && { state }), ...(reason !== undefined && { reason }) });
       }
     } else if (marked) codes.set(guideline, 'no_finding');
   }

@@ -43,6 +43,12 @@ test('available supporting data can still prevent judgment', () => {
   assert.deepEqual(reportAssessments({ assessments: [assessed('CL.2', 'cannot_judge', { cannotJudge })] }, at).cannotJudge, [{ guideline: 'CL.2', ...cannotJudge }]);
 });
 
+test('a blocker of an earlier release keeps its state and its reason', () => {
+  const cannotJudge = { package: 'DIRECT_CONTEXT', state: 'partial', reason: 'Cut.' };
+  const report = { sccgVersion: '0.12.2', assessments: [assessed('CL.2', 'cannot_judge', { cannotJudge })] };
+  assert.deepEqual(reportAssessments(report, at).cannotJudge, [{ guideline: 'CL.2', ...cannotJudge }]);
+});
+
 test('before recorded assessments only partial or required unavailable data can stop a judgment', () => {
   const packages = [
     { id: 'PARENT', state: 'available', required: true },
