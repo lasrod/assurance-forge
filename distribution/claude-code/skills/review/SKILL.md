@@ -129,15 +129,18 @@ finding.
 ## After each node
 
 Wait for all its passes. Apply `review_pass_merge` to their reports before
-you propose anything. The node counts as checked when its guidelines are
+you propose anything. A pass that was refused or left a guideline
+unassessed is not done: say which, and propose nothing for the node.
+The node counts as checked when its guidelines are
 assessed. Tell the user when you are still preparing proposals.
 
 - On a file, explain that proposals need the application. Continue the
   review without them. Also skip this step for findings only.
 - In the application, call `review` and follow `next` with `cursor` to check
-  the findings and existing proposals. Consider only current, open findings
-  filed or confirmed in this review. Skip doubts, withdrawn findings, and
-  findings already answered. If the node is in `different_data`, report
+  the findings and existing proposals. Consider only this node's current,
+  open findings filed or confirmed in this review. Skip doubts, withdrawn
+  findings, and findings an open proposal already answers. Where the user
+  rejected one, propose again only if the new fix meets their note. If the node is in `different_data`, report
   the mismatch and leave its repairs for a fresh review.
 - For each finding you can fix from the case, packet and permitted cited
   files, call `propose` with `answers` set to its finding id, `why` explaining

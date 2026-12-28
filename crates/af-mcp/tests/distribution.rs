@@ -366,6 +366,8 @@ fn the_review_skill_proposes_supported_repairs_after_the_passes() {
     let words = skill.split_whitespace().collect::<Vec<_>>().join(" ");
     for rule in [
         "Apply `review_pass_merge` to their reports before you propose",
+        "propose nothing for the node",
+        "only this node's current, open findings",
         "call `propose` with `answers` set to its finding id",
         "`after` with the preceding proposal id",
         "name any missing fact, evidence or decision",

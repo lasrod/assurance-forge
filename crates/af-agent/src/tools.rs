@@ -62,10 +62,10 @@ id; do not restate its text. "
 macro_rules! review_repairs {
     () => {
         "Write each finding's repair when filing it. Name any missing fact, evidence or user decision. \
-After merging a node's passes with review_pass_merge, call review through its last page. In the application, \
-as coordinator or sole reviewer, call propose by default for each current open finding filed or confirmed in this \
-review that the case, packet and permitted cited files suffice to fix. Skip existing answers, doubts and \
-nodes in different_data. Give the latest state, answers naming the finding and why explaining the fix. \
+After merging a node's passes with review_pass_merge, each assessed in full, call review through its last page. \
+In the application, as coordinator or sole reviewer, call propose by default for each current open finding of \
+that node filed or confirmed in this review that the case, packet and permitted cited files suffice to fix. \
+Skip findings an open proposal answers, doubts and nodes in different_data. Give the latest state, answers naming the finding and why explaining the fix. \
 Preview the commands, check their effects, then file without preview. Chain overlapping edits with after, \
 one proposal per finding. Never invent support or decide for the user. On a file, explain that proposals \
 need the application. Skip proposals when asked for findings only. Pass reviewers and challengers never \

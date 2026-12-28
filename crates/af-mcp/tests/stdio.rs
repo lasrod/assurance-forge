@@ -1319,6 +1319,9 @@ fn a_review_can_answer_one_finding_and_leave_another_for_the_user() {
     ));
     let draft = core.problems().expect("draft").problems;
     assert!(draft.iter().all(|problem| before.contains(problem)));
+    assert_eq!(draft.len() + 1, before.len(), "the one notice is gone");
+    core.close_proposal(2.0);
+    assert_eq!(core.problems().expect("case").problems, before);
 }
 
 /// A review ends when it is saved (MF17, decided by the user on 7 December
