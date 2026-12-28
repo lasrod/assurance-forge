@@ -70,6 +70,18 @@ below finds them all, and the user decides which is which.
 - The user rules on the first gap list; the tracking issue gets its
   checklist (RB7).
 
+For a Goal reached only from another module, the rebuild adds it under
+its parent and uses **Move to Module…** before adding anything below it.
+The existing support line stays in place (W105). If a challenge of that
+line starts in the other module, the rebuild moves the counter-goal to its
+own module too.
+
+The sanitized safety case also shares a justification between modules.
+The rebuild moves that leaf to the other parent’s module, connects it
+there, then moves it back with both lines intact. These edits reproduce
+the seven support lines and one context line tracked under #1360. They
+need no new editing command or rule for comparing cases.
+
 Extended on 24 December 2026 to every other sample but those named below,
 and to the glossary, pattern files, choices, multiplicity labels and what a
 report covers. A gap found since the first list is `proposed-gap` or

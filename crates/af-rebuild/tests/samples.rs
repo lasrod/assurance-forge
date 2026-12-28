@@ -250,8 +250,8 @@ fn rb3_what_a_counter_goal_of_a_line_supports_is_added_under_it() {
 #[test]
 fn rb3_a_line_between_modules_is_drawn_before_its_challenge() {
     // G1 of one module supported by G2, the top of another, and that line
-    // challenged: the line's connect is planned before the challenge, which
-    // names it.
+    // challenged: the child moves to its module before the challenge, which
+    // names the line.
     let document = case(&format!(
         r#"  <argumentPackage xmi:id="pkg_1">
     <name content="One" />
@@ -275,7 +275,45 @@ fn rb3_a_line_between_modules_is_drawn_before_its_challenge() {
             .position(|step| step.construct == construct)
             .unwrap_or_else(|| panic!("no step {construct}: {:#?}", plan.steps))
     };
-    assert!(at("line i1 G1>G2") < at("node CG1"));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("a challenged line between modules", &report, &[])
+    );
+    assert!(at("module G2") < at("node CG1"));
+}
+
+#[test]
+fn rb3_a_goal_in_an_earlier_module_and_a_justification_shared_with_it() {
+    // The source is in the first module. It cannot take the new case's
+    // Goal and then connect across modules. J1 stays one node throughout.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G2" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c1" source="J1" target="G2" />
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c2" source="J1" target="G1" />
+  </argumentPackage>"#,
+        element("Claim", "G2"),
+        element("Claim", "J1").replace(
+            "xmi:id=\"J1\"",
+            "xmi:id=\"J1\" assertionDeclaration=\"axiomatic\""
+        ),
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("a shared justification", &report, &[])
+    );
 }
 
 #[test]
