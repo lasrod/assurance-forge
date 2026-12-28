@@ -5,6 +5,7 @@
 // works the same.
 
 import type { OpenedFile, OpenResult, Recent, RecentFile } from './Core';
+import { request, within } from './indexedDb';
 
 const DATABASE = 'assurance-forge';
 /** What the list shows of each file, without its bytes: listing reads only this. */
@@ -28,13 +29,6 @@ export function withRecent<T extends RecentFile>(files: readonly T[], file: T): 
   return { keep: ordered.slice(0, RECENT_LIMIT), drop: ordered.slice(RECENT_LIMIT) };
 }
 
-function request<T>(made: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    made.onsuccess = () => resolve(made.result);
-    made.onerror = () => reject(made.error ?? new Error('indexeddb'));
-  });
-}
-
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const opening = indexedDB.open(DATABASE, VERSION);
@@ -53,13 +47,7 @@ function database(): Promise<IDBDatabase> {
 }
 
 async function stores<T>(mode: IDBTransactionMode, work: (listed: IDBObjectStore, bytes: IDBObjectStore) => Promise<T>): Promise<T> {
-  const db = await database();
-  try {
-    const transaction = db.transaction([LISTED, BYTES], mode);
-    return await work(transaction.objectStore(LISTED), transaction.objectStore(BYTES));
-  } finally {
-    db.close();
-  }
+  return within(database(), [LISTED, BYTES], mode, (listed, bytes) => work(listed, bytes));
 }
 
 /** The browser's recent files, opening a kept copy with `open`. */
@@ -74,8 +62,9 @@ export function createWebRecent(open: (bytes: Uint8Array) => Promise<OpenResult>
     try {
       // A file is known by its name: the page is told nothing else about where it is.
       const file: RecentFile = { id: name, name, location: null, openedAt: Date.now(), nodes: result.nodes, edges: result.edges };
-      const { drop } = withRecent(await all(), file);
       await stores('readwrite', async (listed, kept) => {
+        // Count and evict under the same lock as the write, even across tabs.
+        const { drop } = withRecent(await request(listed.getAll() as IDBRequest<RecentFile[]>), file);
         await request(listed.put(file));
         await request(kept.put({ id: name, bytes } satisfies Kept));
         for (const old of drop) {
@@ -105,9 +94,15 @@ export function createWebRecent(open: (bytes: Uint8Array) => Promise<OpenResult>
       let file: RecentFile | undefined;
       let kept: Kept | undefined;
       try {
-        [file, kept] = await stores('readonly', (listed, bytes) =>
-          Promise.all([request(listed.get(id) as IDBRequest<RecentFile | undefined>), request(bytes.get(id) as IDBRequest<Kept | undefined>)]),
-        );
+        [file, kept] = await stores('readwrite', async (listed, bytes) => {
+          const pair = await Promise.all([
+            request(listed.get(id) as IDBRequest<RecentFile | undefined>),
+            request(bytes.get(id) as IDBRequest<Kept | undefined>),
+          ]);
+          // Drop a stale row only while another tab cannot replace its copy.
+          if (pair[0] && !pair[1]) await request(listed.delete(id));
+          return pair;
+        });
       } catch {
         return null;
       }
@@ -120,14 +115,10 @@ export function createWebRecent(open: (bytes: Uint8Array) => Promise<OpenResult>
     },
     clear: async () => {
       await writing;
-      try {
-        await stores('readwrite', async (listed, bytes) => {
-          await request(listed.clear());
-          await request(bytes.clear());
-        });
-      } catch {
-        // Nothing was kept.
-      }
+      await stores('readwrite', async (listed, bytes) => {
+        await request(listed.clear());
+        await request(bytes.clear());
+      });
     },
     remember,
   };

@@ -945,13 +945,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     // A file chosen while the list clears says its own news, not this; and
     // news already on the line, such as why an open was refused, stays.
     const request = latest.current;
+    const finish = (kind: 'recentCleared' | 'recentClearFailed') => {
+      refreshRecent(core);
+      if (latest.current !== request) return;
+      setState((now) =>
+        now.kind === 'empty' || now.kind === 'starting' || now.kind === 'recentClearFailed' || now.kind === 'recentCleared' ? { kind } : now,
+      );
+    };
     core.recent.clear().then(
-      () => {
-        refreshRecent(core);
-        if (latest.current !== request) return;
-        setState((now) => (now.kind === 'empty' || now.kind === 'starting' ? { kind: 'recentCleared' } : now));
-      },
-      () => refreshRecent(core),
+      () => finish('recentCleared'),
+      () => finish('recentClearFailed'),
     );
   };
 

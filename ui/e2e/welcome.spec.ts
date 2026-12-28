@@ -430,6 +430,8 @@ test('a recent file that is gone is said so, and the file that is open stays ope
   await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
   expect((await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByRole('region', { name: 'Diagram' })).toBeVisible();
+  await fileMenu(page, 'Open Recent');
+  await expect(page.getByRole('menu', { name: 'Open Recent' }).getByRole('menuitem')).toHaveText([SAMPLE]);
 });
 
 test('a recent file still being read does not replace a file chosen after it', async ({ page }) => {
@@ -467,6 +469,31 @@ test('a recent file still being read does not replace a file chosen after it', a
   expect((await hook(page))!.revision).toBe(revision);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /TopClaim/ }).click();
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+});
+
+test('a clear that rolls back keeps the recent files and says it failed until a retry succeeds', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  // Both requests succeed but the browser rolls back the transaction at commit.
+  await page.evaluate(() => {
+    const clear = IDBObjectStore.prototype.clear;
+    IDBObjectStore.prototype.clear = function (this: IDBObjectStore) {
+      const request = clear.call(this);
+      if (this.name === 'recent-bytes') {
+        IDBObjectStore.prototype.clear = clear;
+        request.addEventListener('success', () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  const button = page.getByRole('button', { name: 'Clear recent files' });
+  await button.click();
+  await expect(page.getByTestId('status')).toHaveText('Could not clear recent files. Try again.');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  await button.click();
+  await expect(page.getByTestId('status')).toHaveText('Recent files cleared.');
+  await expect(recent(page)).toHaveCount(0);
 });
 
 test('Clear recent files empties the list, and it stays empty', async ({ page }) => {

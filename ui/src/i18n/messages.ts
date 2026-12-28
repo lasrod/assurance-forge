@@ -1822,6 +1822,7 @@ const en = {
   openRecent: 'Open Recent',
   noRecent: 'No recent files',
   clearRecent: 'Clear recent files',
+  recentClearFailed: 'Could not clear recent files. Try again.',
   recentCleared: 'Recent files cleared.',
   panels: 'Panels',
   // View ▸ Panel Sizes… (#1295): the open panels made smaller or larger without dragging.
@@ -4842,6 +4843,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   openRecent: '最近使ったファイル',
   noRecent: '最近使ったファイルはありません',
   clearRecent: '最近使ったファイルを消去',
+  recentClearFailed: '最近使ったファイルを消去できませんでした。もう一度お試しください。',
   recentCleared: '最近使ったファイルを消去しました。',
   panels: 'パネル',
   panelSizesMenu: 'パネルのサイズ…',

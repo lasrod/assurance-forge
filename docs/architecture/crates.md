@@ -421,6 +421,13 @@ Built:
 
 The browser shell: `af-api` compiled to WebAssembly, answering in JSON. It runs in a Web Worker of its own (`ui/src/core/wasm.worker.ts`, which names the compiled core for `serveCore.ts` to serve; RS3 and P5 of the responsiveness plan), with the recovery copy beside it (`wasmCalls.ts`); the page sends each call of `Core.ts` as a message and keeps the downloads, the recent files, the web link to agents (`webAgents.ts`, step 3) and the agents' stand-in for the tests (`wasmCore.ts`, `workerLink.ts`).
 
+The browser keeps recent files, patterns and recovery copies in separate
+IndexedDB databases. They share the transaction handling in
+`ui/src/core/indexedDb.ts`. A successful request can still roll back, so
+writes wait for the transaction to commit. Adding a recent file or a
+pattern checks what is already there in the same transaction, including
+changes other tabs made before the write.
+
 Its files are named as the desktop's commands are (`af-desktop/src/commands/`), so a call of the page is found in the file of the same name in both shells.
 
 Built:
