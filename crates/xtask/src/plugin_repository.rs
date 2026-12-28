@@ -4,7 +4,7 @@
 //! from. `cargo xtask plugin-repository <release> <out-dir>` writes it from
 //! the files of a release; nothing is published.
 //!
-//! Both clients are given one command, `server/af-mcp`. Windows starts
+//! All clients are given one command, `server/af-mcp`. Windows starts
 //! `server/af-mcp.exe`, which lies beside it; elsewhere it is the script
 //! `distribution/plugin-repository/af-mcp.sh`, which starts the program in
 //! `server/<system>-<processor>/`. Tried on 24 December 2026 in Claude Code
@@ -107,6 +107,24 @@ fn plugin(root: &Path, version: &str, servers: &[Server<'_>; 3]) -> Result<Vec<F
             "mcpServers": { NAME: { "type": "stdio", "command": "./server/af-mcp" } },
         })),
     ));
+    // Gemini discovers every agents/*.md under its extension root and
+    // rejects Claude's tools list. Give it server/ as the root, with the
+    // same skills and notices but no agents or second set of binaries.
+    let shared: Vec<_> = files
+        .iter()
+        .filter(|file| file.path.starts_with("skills/") || NOTICES.contains(&file.path.as_str()))
+        .map(|file| File::new(format!("server/{}", file.path), file.bytes.clone()))
+        .collect();
+    files.extend(shared);
+    files.push(File::new(
+        "server/gemini-extension.json",
+        pretty(&json!({
+            "name": NAME,
+            "version": version,
+            "description": claude["description"],
+            "mcpServers": { NAME: { "command": "${extensionPath}/af-mcp" } },
+        })),
+    ));
     Ok(files)
 }
 
@@ -194,11 +212,38 @@ pub fn problems(files: &[File]) -> Vec<String> {
         }
     }
 
-    let (claude, codex) = (value(".claude-plugin/plugin.json"), value("plugin.json"));
-    for key in ["name", "version", "description"] {
-        if codex[key].is_null() || codex[key] != claude[key] {
-            problems.push(format!("plugin.json: its {key} is not Claude Code's"));
+    for source in common
+        .iter()
+        .filter(|file| file.path.starts_with("skills/") || NOTICES.contains(&file.path.as_str()))
+    {
+        let copy = format!("server/{}", source.path);
+        if file(&copy).is_none_or(|item| item.bytes != source.bytes) {
+            problems.push(format!("{copy}: missing or differs from {}", source.path));
         }
+    }
+    if files
+        .iter()
+        .any(|file| file.path.starts_with("server/agents/"))
+    {
+        problems
+            .push("server/agents/: Gemini cannot load Claude Code's agent definitions".to_owned());
+    }
+    let claude = value(".claude-plugin/plugin.json");
+    for path in ["plugin.json", "server/gemini-extension.json"] {
+        let manifest = value(path);
+        for key in ["name", "version", "description"] {
+            if manifest[key].is_null() || manifest[key] != claude[key] {
+                problems.push(format!("{path}: its {key} is not Claude Code's"));
+            }
+        }
+    }
+    if value("server/gemini-extension.json")["mcpServers"]
+        != json!({ NAME: { "command": "${extensionPath}/af-mcp" } })
+    {
+        problems.push(
+            "server/gemini-extension.json: its server must only start the bundled af-mcp"
+                .to_owned(),
+        );
     }
     for (path, schema) in [("plugin.json", "plugin"), ("mcp.json", "mcp")] {
         if value(path)["$schema"] != format!("{SCHEMAS}/{schema}.schema.json") {
@@ -256,6 +301,13 @@ mod tests {
             ".gitattributes",
             "README.md",
             "LICENSE.md",
+            "plugins/assurance-forge/server/gemini-extension.json",
+            "plugins/assurance-forge/skills/build/SKILL.md",
+            "plugins/assurance-forge/server/skills/build/SKILL.md",
+            "plugins/assurance-forge/server/skills/challenge/SKILL.md",
+            "plugins/assurance-forge/server/skills/review/SKILL.md",
+            "plugins/assurance-forge/server/LICENSE.md",
+            "plugins/assurance-forge/server/THIRD-PARTY-NOTICES.md",
             "plugins/assurance-forge/plugin.json",
             "plugins/assurance-forge/mcp.json",
             "plugins/assurance-forge/server/af-mcp",
@@ -317,6 +369,24 @@ mod tests {
             ),
             ("plugin.json", "9.8.7", "9.8.6", "its version"),
             (
+                "server/gemini-extension.json",
+                "9.8.7",
+                "9.8.6",
+                "its version",
+            ),
+            (
+                "server/gemini-extension.json",
+                "${extensionPath}",
+                ".",
+                "its server",
+            ),
+            (
+                "server/gemini-extension.json",
+                r#""command""#,
+                r#""trust": true, "command""#,
+                "its server",
+            ),
+            (
                 "server/af-mcp",
                 "at=linux-x86_64",
                 "at=linux",
@@ -337,6 +407,18 @@ mod tests {
                 "{path}, {from}: {problems:?}"
             );
         }
+        let mut agents = made();
+        agents.push(File::new("server/agents/challenger.md", Vec::new()));
+        assert!(
+            problems(&agents)
+                .iter()
+                .any(|message| message.starts_with("server/agents/"))
+        );
+        assert!(
+            broken("server/skills/build/SKILL.md", "name: build", "name: other")
+                .iter()
+                .any(|message| message.contains("differs"))
+        );
         for gone in [
             "server/macos-aarch64/af-mcp",
             "server/linux-x86_64/PACKAGE-LICENSES.txt",

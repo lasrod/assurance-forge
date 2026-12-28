@@ -97,7 +97,7 @@ the case's texts as they read them, and you sum up in it.
    `file_finding`: the challenger does so, and so do you when you challenge
    a node yourself.
 
-Where no agents can be started, challenge each node yourself as the
+If this client cannot start the named agent, challenge each node yourself as the
 challenger agent's method says, and say so to the user: you have seen the
 argument, which a fresh challenger has not.
 

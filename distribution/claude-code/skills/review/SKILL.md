@@ -95,7 +95,7 @@ the case's texts as they read them, and you sum up in it.
    cited as still applying; the pass marked as having found nothing or
    its guidelines assessed; or a refusal.
 
-Where no agents can be started, review each pass yourself in turn: call
+If this client cannot start the named agent, review each pass yourself in turn: call
 `review_packet` with the node and the pass's id as `pass` (without `pass`
 for the one pass with no id), and judge from that packet, citing only that
 pass's guidelines. Assess each guideline of the pass once, with a code

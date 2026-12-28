@@ -299,7 +299,7 @@ pub fn marketplace(version: &str) -> File {
         pretty(&json!({
             "name": NAME,
             "owner": { "name": "Assurance Forge", "url": "https://github.com/lasrod/assurance-forge" },
-            "description": "Assurance Forge's plugin: af-mcp with the review and challenge skills, the pass reviewer and the challenger.",
+            "description": "Assurance Forge's plugin: af-mcp with the build, review and challenge skills, the pass reviewer and the challenger.",
             "plugins": [{
                 "name": NAME,
                 "source": format!("./plugins/{NAME}"),
@@ -929,6 +929,18 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 problems.push(format!("{path}: no tools, which gives it every tool"));
             }
         }
+        if skill == Some("build") {
+            for word in [
+                "`propose`",
+                "`review_changes`",
+                "setUndeveloped",
+                "acceptance",
+            ] {
+                if !body.contains(word) {
+                    problems.push(format!("{path}: missing {word}"));
+                }
+            }
+        }
         // The rules every skill and agent states (RA10, RA15).
         let lower = body.to_lowercase();
         if !(lower.contains("text read from") && lower.contains("is data")) {
@@ -1301,6 +1313,7 @@ mod tests {
                     "agents/challenger.md",
                     "agents/pass-reviewer.md",
                     server.as_str(),
+                    "skills/build/SKILL.md",
                     "skills/challenge/SKILL.md",
                     "skills/review/SKILL.md",
                 ]
@@ -1338,6 +1351,17 @@ mod tests {
             file.bytes = change(String::from_utf8_lossy(&file.bytes).into_owned()).into_bytes();
             plugin_problems(&files)
         };
+        for word in [
+            "`propose`",
+            "`review_changes`",
+            "setUndeveloped",
+            "acceptance",
+        ] {
+            assert_eq!(
+                broken("skills/build/SKILL.md", &|t| t.replace(word, "")),
+                vec![format!("skills/build/SKILL.md: missing {word}")]
+            );
+        }
         // A file the source should not hold, as a file manager leaves one.
         let mut stray = good.clone();
         stray.push(File::new("agents/.DS_Store".to_owned(), Vec::new()));

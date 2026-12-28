@@ -27,7 +27,7 @@ is named where that helps. The full lists behind this page are
 |---|---|---|
 | The desktop application | The editor, for Windows x64, macOS on Apple silicon and Linux x64 | A package from the [releases page](https://github.com/lasrod/assurance-forge/releases) |
 | af-mcp | The MCP server your own agent starts, so it can read a case and file findings | Inside each desktop package, beside the application |
-| The Claude Desktop bundle and the Claude Code plugin | af-mcp packed for those two clients; the plugin adds the review and challenge skills | Inside each desktop package, in its `agents` folder; the application's **Review ▸ Agents…** opens them |
+| The Claude Desktop bundle and the Claude Code plugin | af-mcp packed for those two clients; the plugin adds the build, review and challenge skills | Inside each desktop package, in its `agents` folder; the application's **Review ▸ Agents…** opens them |
 | The web application | The same editor in your browser | `https://app.assurance-forge.com` for releases. `https://daily.assurance-forge.com` is the daily build of `main`, for trying what is not released |
 
 Assurance Forge contains no AI model, calls no AI service and stores no API

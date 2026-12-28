@@ -502,6 +502,7 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
     ];
 
     for path in [
+        "skills/build/SKILL.md",
         "skills/review/SKILL.md",
         "agents/pass-reviewer.md",
         "skills/challenge/SKILL.md",

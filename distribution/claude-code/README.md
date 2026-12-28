@@ -8,6 +8,10 @@ arguments held as SACM 2.3.
 The plugin carries:
 
 - **af-mcp**, Assurance Forge's MCP server, registered as `assurance-forge`;
+- the skill **build**, which turns the sources you name into small
+  proposals you can accept or reject in the open case. Try "Build an
+  argument for the selected goal from the brake test report. Leave gaps
+  undeveloped.";
 - the skill **review**, which finds what to review and starts one reviewer
   per pass of the guidelines, one after another;
 - the agent **pass-reviewer**, which reads its pass's packet and files

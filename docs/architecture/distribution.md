@@ -16,8 +16,8 @@ name, in a new browsing context, never the page's own, so the case is
 never left and no leave-page question is asked; the system hands it to
 the client, which asks the user (step 1 of
 [Agent clients](../roadmap/agent-clients.md), #1321). A **Claude Code
-plugin** carries af-mcp with a review skill and a pass reviewer, and a
-**Claude Desktop bundle** (`.mcpb`) carries af-mcp alone; both are made by
+plugin** carries af-mcp with build, review and challenge skills, a pass
+reviewer and a challenger. The **Claude Desktop bundle** (`.mcpb`) carries af-mcp alone; both are made by
 `cargo xtask distribution` from the sources in `distribution/`, around an
 af-mcp built before, and checked as they are made. No marketplace lists
 them: they reach users inside the desktop packages, and on each release
@@ -26,7 +26,13 @@ af-mcp has a link to the release (#1321).
 The repository that Claude Code and Codex will install the plugin from is
 made too, by `cargo xtask plugin-repository` from a release's files
 (`xtask::plugin_repository`): one plugin with af-mcp for each system,
-started by one command (AC6). The Release workflow makes it, starts af-mcp
+started by one command (AC6). Gemini CLI reads `gemini-extension.json`
+in the plugin's `server/` folder. This keeps Claude's agent definitions
+out of Gemini's discovery path and shares the same binaries. Its server
+command starts at `${extensionPath}`,
+so a different working folder cannot change the program it names.
+The build skill follows the `build_case` prompt, with the case open in
+the application and the user deciding each proposal. The Release workflow makes it, starts af-mcp
 from it on Linux, and keeps it as an artifact; it is not published yet.
 Publishing them, as plugins for Claude Code, Cowork, Codex, VS Code and
 the other clients, with af-mcp kept local, is planned in
