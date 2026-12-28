@@ -615,8 +615,11 @@
   /* The centre's header: the views, the zoom controls, then what a move in
      progress asks of the user. Whole groups wrap onto another row where they
      do not fit, as a DATUM toolbar's do (#1703, WCAG 1.4.10). At the row's
-     top, so a banner of several lines moves no control under the pointer. */
+     top, so a banner of several lines moves no control under the pointer.
+     Padded as a toolbar: the centre's edge is round and clips, and would cut
+     the corner of a control against it, and its focus ring (#1850). */
   .af-centre-header {
+    padding: var(--datum-space-4) var(--datum-space-12);
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;

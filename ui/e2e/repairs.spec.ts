@@ -266,6 +266,8 @@ test('a Solution removed leaves its artifact, which its problem removes, and und
   const audit = rows(page).filter({ hasText: 'Nothing in this file cites the artifact “Sensor test report”.' });
   await expect(audit).toHaveCount(0);
   // Sn2, the only evidence citing the report, removed: the report stays.
+  // All of it in view, so each node can be clicked.
+  await page.getByRole('button', { name: 'Fit to view' }).click();
   const box = (await page.locator('canvas.af-canvas').boundingBox())!;
   const state = await hook(page);
   const bounds = state.diagram!.diagram.nodes.find((node) => node.id === 'Sn2')!.bounds;
