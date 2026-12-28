@@ -166,6 +166,11 @@ pub const ONE_WAY: &[(&str, &str, &str)] = &[
         "AF-EDIT-118",
         "a defeat with no challenge: a fault of the file, cleared (W88)",
     ),
+    (
+        "line defeat",
+        "AF-EDIT-118",
+        "a line defeated with no challenge against it: cleared but not marked again (W87, W88)",
+    ),
 ];
 
 const TEXT: &str = "Changed by the test.";
@@ -223,7 +228,17 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
             changer.texts(description);
         }
     }
-    for (_, edge) in edges.iter().enumerate().filter(|(index, _)| mine(*index)) {
+    // W87 places the cross on the first line of a relationship. Find
+    // it before sharing the work, or each part can pick a different line.
+    let mut seen = BTreeSet::new();
+    for (index, edge) in edges.iter().enumerate() {
+        let first = seen.insert(&edge.relationship);
+        if !mine(index) {
+            continue;
+        }
+        if first {
+            changer.line_defeat(edge);
+        }
         changer.line(edge);
         changer.ball(edge);
         changer.acp(edge);
@@ -1303,12 +1318,39 @@ impl Changer<'_> {
         }
     }
 
+    /// Mark a relationship defeated, or clear its defeat (W87, W88).
+    fn line_defeat(&mut self, edge: &Edge) {
+        let construct = format!("defeated {}", edge.relationship);
+        let set = |defeated| Command::SetDefeated {
+            at: edge.relationship.clone(),
+            line: Some((edge.from.clone(), edge.to.clone())),
+            defeated,
+        };
+        self.there_and_back(&Edit {
+            kind: "line defeat",
+            on: &construct,
+            there: &set(!edge.defeated),
+            does: &[&|d| d.construct == construct],
+            with_it: &|_| false,
+            back: &|_, _| vec![set(edge.defeated)],
+            taken: &|_| false,
+            uneven: &[],
+        });
+    }
+
     /// The line taken away, and drawn again by Connect.
     fn line(&mut self, edge: &Edge) {
-        if !matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf) {
+        let was = format!("line {} {}>{}", edge.relationship, edge.from, edge.to);
+        let remove = Command::RemoveLine {
+            relationship: edge.relationship.clone(),
+            from: edge.from.clone(),
+            to: edge.to.clone(),
+        };
+        if matches!(edge.kind, EdgeKind::Challenge | EdgeKind::Neutral) {
+            // Neither goes alone, even when the challenge targets another line (W37).
+            self.told("line", &was, Some(Refusal::NotARemovableLine), &remove);
             return;
         }
-        let was = format!("line {} {}>{}", edge.relationship, edge.from, edge.to);
         // A Context, an Assumption or a Justification joined by support, a
         // fault of the file, comes back as context (W47).
         let repaired = edge.kind == EdgeKind::SupportedBy
@@ -1324,11 +1366,7 @@ impl Changer<'_> {
         self.there_and_back(&Edit {
             kind: "line",
             on: &was,
-            there: &Command::RemoveLine {
-                relationship: edge.relationship.clone(),
-                from: edge.from.clone(),
-                to: edge.to.clone(),
-            },
+            there: &remove,
             does: &[&|d| d.construct == was],
             with_it: &|d| on_line.takes(d),
             back: &|_, _| {

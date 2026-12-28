@@ -32,6 +32,8 @@ const NO_WAY_BACK: &[(&str, &str, &str, usize)] = &[
     ("cse.sacm.xmi", "line", "AF-EDIT-003", 1),
     ("cse.sacm.xmi", "parent", "AF-EDIT-003", 1),
     ("defeat.sacm.xmi", "line", "AF-EDIT-002", 1),
+    // X1 and CH4, both deliberate in testdata/rebuild/gaps.toml (DF6).
+    ("defeat.sacm.xmi", "line defeat", "AF-EDIT-118", 2),
     ("defeat.sacm.xmi", "mark", "AF-EDIT-118", 3),
     ("gallery-roots-and-cycle.sacm.xmi", "line", "AF-EDIT-018", 4),
     (
@@ -214,6 +216,7 @@ fn step_3_each_element_changes_alone_and_back_and_as_said_beforehand() {
             "further description",
             "glossary name",
             "line",
+            "line defeat",
             "line description",
             "mark",
             "module",
@@ -321,5 +324,21 @@ fn an_acp_description_changes_like_a_goal_even_when_not_drawn_as_one() {
     assert_eq!(
         changed.made.get("text"),
         Some(&(3 * (drawn.nodes.len() + drawn.descriptions.len())))
+    );
+}
+
+#[test]
+fn a_challenge_and_the_line_it_challenges_can_each_change_defeat_and_back() {
+    let case = af_rebuild::editor_made::challenges();
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // Mark the support, clear the defeated challenge of it. The outer
+    // counter evidence has no challenge against it (W87).
+    assert_eq!(changed.made.get("line defeat"), Some(&2));
+    assert_eq!(
+        changed
+            .refused
+            .get(&("line defeat", "AF-EDIT-118".to_owned())),
+        Some(&1)
     );
 }

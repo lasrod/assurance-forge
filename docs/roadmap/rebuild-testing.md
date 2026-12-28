@@ -176,6 +176,7 @@ nothing of the edit. Three things are held, by meaning (RB4):
 | Two elements added under each node, a counter goal, an ACP on each line | Removed |
 | The node moved to another parent, to the top level, to two other modules | Moved or connected back |
 | A line's first description with one plain value per language, once per relationship | The previous value |
+| Defeat on the first line of each relationship, including a challenge of another line | The previous declaration and defeat mark (W87, W88) |
 | Each support or context line removed | Drawn again by Connect |
 | Each location, version, date, owner and status of evidence | The one it had |
 | Each node removed | Not made again: judged by what was listed |
@@ -202,9 +203,17 @@ description. The modular sample checks both of its case languages and
 both initially undescribed modules, once each across the work shared
 between threads.
 
-Not covered: the lines of a challenge, and whether an edit raises a problem it
-should not. The interface's own gestures for these edits are the other browser
-tests' to check.
+Removing a challenge or a neutral line on its own must give AF-EDIT-039
+(W37). In the case with a challenge of a challenge, the check also marks
+the support defeated and clears the first challenge’s defeat in separate
+edits. Each is reversed. The outer challenge has no challenger of its own.
+
+In `defeat.sacm.xmi`, X1 and CH4 are already defeated without a challenge
+against them. The editor clears each mark but refuses to put it back
+(AF-EDIT-118), as recorded for both in the sample gap list (DF6).
+
+Whether an edit raises a problem it should not is still open. The interface's
+own gestures for these edits are the other browser tests' to check.
 
 ### 4. Friction (later)
 
