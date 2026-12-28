@@ -2217,18 +2217,13 @@ export function App({
     }
     return marks;
   }, [listed, diagram, markable, problemFilters]);
-  /**
-   * The errors and warnings the filters hide that would mark a node of the
-   * diagram shown, of the revision the marks are of: how many, and whether
-   * an error is among them.
-   */
-  const hiddenMarks = useMemo(() => {
+  // PL9 counts the same list as the Problems panel, including warnings
+  // on a glossary entry or a node outside the diagram shown.
+  const hiddenProblems = useMemo(() => {
     if (!listed || !diagram || listed.revision !== diagram.revision) return { count: 0, error: false };
-    const hidden = listed.problems.filter(
-      (problem) => problem.severity !== 'info' && !shown(problem, problemFilters) && problem.elements.some((element) => markable.has(element.id)),
-    );
+    const hidden = listed.problems.filter((problem) => problem.severity !== 'info' && !shown(problem, problemFilters));
     return { count: hidden.length, error: hidden.some((problem) => problem.severity === 'error') };
-  }, [listed, diagram, markable, problemFilters]);
+  }, [listed, diagram, problemFilters]);
   /** The errors and warnings the filters show that name `node`, in list order, each with its place in the list. */
   const problemsOf = (node: string) =>
     (listed?.problems ?? [])
@@ -4691,11 +4686,9 @@ export function App({
                 : t('findings', { errors: t('countErrors', { count: doc.problems.counts.errors }), warnings: t('countWarnings', { count: doc.problems.counts.warnings }) })}
           </StatusBarButton>
         )}
-        {hasFile && hiddenMarks.count > 0 && (
-          // The filters hide errors or warnings that would mark the diagram
-          // (PL4): said, since the filters are kept from one session to the next.
-          <StatusBarButton tone={hiddenMarks.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
-            {t('problemsHidden', { count: hiddenMarks.count })}
+        {hasFile && hiddenProblems.count > 0 && (
+          <StatusBarButton tone={hiddenProblems.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
+            {t('problemsHidden', { count: hiddenProblems.count })}
           </StatusBarButton>
         )}
         {hasFile && fileReadOnly !== null && (
