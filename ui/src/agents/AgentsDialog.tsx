@@ -1,4 +1,4 @@
-// View ▸ Agents (MCP)… (milestone 5, steps 2 to 4; DL5, DL10, WL11, RA17):
+// Review ▸ Agents… (milestone 5, steps 2 to 4; DL5, DL10, WL11, RA17):
 // the setting that lets the user's own agents reach the case open here,
 // what it means, in the browser the code that pairs the page with the
 // agent's af-mcp, the setup of each client, and each client that has

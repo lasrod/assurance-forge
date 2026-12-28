@@ -1,4 +1,4 @@
-// The setup of each client in View ▸ Agents (MCP)… (milestone 5, step 4;
+// The setup of each client in Review ▸ Agents… (milestone 5, step 4;
 // RA17; #1321): Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini
 // CLI and any other MCP client, each with what the user runs or pastes, Copy
 // giving what is shown, and a (?) saying where it goes; VS Code and Cursor

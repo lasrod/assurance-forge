@@ -3,7 +3,7 @@
 Milestone 5, step 3 of the [plan for review and agents](../roadmap/review-and-agents.md):
 RA8 and RA9 for the web application, on step 2
 ([above](agents-on-the-desktop.md)). The user turns **Agents (MCP)**
-on in View ▸ Agents (MCP)… in the browser, as on the desktop. The dialog then
+on in Review ▸ Agents… in the browser, as on the desktop. The dialog then
 shows a **pairing code**, `K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA`, with Copy,
 and its (?) says what to do with it: give it to the agent, asking it to pair
 with Assurance Forge. The agent calls `pair` with the code; its af-mcp starts listening on
