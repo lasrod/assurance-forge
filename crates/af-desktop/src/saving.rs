@@ -49,8 +49,9 @@ pub(crate) const NOT_READ: &str = "AF-SAVE-015";
 /// AF-REPORT-017: the same of the review's report (#1746).
 pub(crate) const REPORT_NOT_READ: &str = "AF-REPORT-017";
 
-/// AF-REPORT-018: the file chosen for the review's report, or for what else
-/// is made of the case, is the case or one it cites (#1823).
+/// AF-REPORT-018: the file chosen for a report or export
+/// is the case or one it cites (#1823), or an export would replace the
+/// current review report (#1843).
 pub(crate) const REPORT_OVER_CASE: &str = "AF-REPORT-018";
 
 /// AF-SAVE-005: the system refused to write the file.
@@ -509,12 +510,17 @@ impl Desktop {
     /// `revision` is the case's when `bytes` were made: with another case
     /// open since, or this one changed, `path` could not be held against the
     /// files of the case exported, and nothing is written (AF-SAVE-006).
-    /// Refused for the case, or a file it links to (AF-REPORT-018, #1823).
+    /// Refused for the case, a file it links to or the review report
+    /// (AF-REPORT-018, #1823, #1843).
     pub fn export_to(&self, path: &Path, revision: u32, bytes: &[u8]) -> SaveResult {
         if revision != self.core.revision() {
             return save_refused(CHANGED_MEANWHILE);
         }
-        if self.is_case_or_linked(path, false) {
+        if self
+            .review_path()
+            .is_some_and(|report| same_file(report, path))
+            || self.is_case_or_linked(path, false)
+        {
             return save_refused(REPORT_OVER_CASE);
         }
         if write_whole(path, bytes).is_err() {
@@ -1157,14 +1163,21 @@ impl Desktop {
         let target = chosen
             .then(|| Place::of(path))
             .filter(|target| !own.as_ref().is_some_and(|own| own.is(target)));
+        // A dropped case has no folder until this save. Its relative
+        // references will be read from the chosen folder (#1843).
+        let old = self.file.as_ref().and_then(|file| file.path.parent());
+        let from = old
+            .or_else(|| path.parent())
+            .map_or(Path::new(""), folder_named);
         let over = |part: &str| {
-            let named = |target| self.place_of(part).is_some_and(|at| at.is(target));
+            let named =
+                |target| Place::named(from, part, self.look).is_some_and(|at| at.is(target));
             target.as_ref().is_some_and(named)
         };
         if let Some(part) = parts.iter().find(|part| over(part)) {
             return Err((af_api::SAVE_OVER_LINKED, part.clone()));
         }
-        let Some(old) = self.file.as_ref().and_then(|file| file.path.parent()) else {
+        let Some(old) = old else {
             return Ok(None);
         };
         let Some(new) = path.parent() else {
