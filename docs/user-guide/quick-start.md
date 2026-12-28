@@ -58,6 +58,8 @@ The start page offers, among others:
 - **New case** starts an empty case. **File ▸ Save** writes it as a
   `.sacm` file where you choose.
 - **Open a file…** opens a SACM 2.3 file you have.
+  In the browser you can also drop the file on the diagram, start page,
+  menu bar or status bar.
 
 [Your first case](first-case.md) builds a small one step by step, in about
 ten minutes. In short: select an element to read and edit its text, and

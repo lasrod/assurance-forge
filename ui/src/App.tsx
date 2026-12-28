@@ -1773,11 +1773,13 @@ export function App({
   );
 
   const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    // A file dropped on the Linked files dialog is for its rows, never the case.
-    if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
+    if (!file) return;
+    event.preventDefault();
+    // Events from a dialog in a portal bubble to the frame too. Only the
+    // Linked files rows take drops there, and they handle them themselves.
+    if (linkedFiles.shown || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+    guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -3040,7 +3042,16 @@ export function App({
   const diagramWaitsForFaces = useFacesWaiting(facesWait);
   const openWaitsForFaces = facesShown.shown && diagramWaitsForFaces;
   return (
-    <DatumRoot app className="af-app" lang={language} theme={theme === 'system' ? undefined : theme}>
+    <DatumRoot
+      app
+      className="af-app"
+      lang={language}
+      theme={theme === 'system' ? undefined : theme}
+      onDragOver={(event: DragEvent) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={onDrop}
+    >
       <MenuBar
         t={t}
         canOpen={core !== null}
@@ -3231,7 +3242,7 @@ export function App({
       {/* The window's main landmark, between the menu bar's banner and the
           status bar: the welcome page or the case, its docks and their
           handles, so nothing is outside a landmark (#1068). */}
-      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
             <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
