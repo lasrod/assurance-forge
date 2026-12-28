@@ -909,6 +909,8 @@ fn review_proposals_follow_the_passes_and_are_never_part_of_a_challenge() {
     for text in [af_agent::INSTRUCTIONS, &review, &case] {
         for rule in [
             "After merging a node's passes",
+            "each assessed in full",
+            "each current open finding of that node",
             "call propose",
             "answers",
             "why",
@@ -921,7 +923,7 @@ fn review_proposals_follow_the_passes_and_are_never_part_of_a_challenge() {
         }
     }
     let shown: String = af_agent::INSTRUCTIONS.chars().take(4096).collect();
-    assert!(shown.contains("answers"));
+    assert!(shown.contains("Only the user accepts changes"));
     for challenge in [
         af_agent::prompt("challenge_node", &node).expect("challenge_node"),
         af_agent::prompt("challenge_request", &Default::default()).expect("challenge_request"),
