@@ -523,6 +523,33 @@ fn sf8_a_save_over_a_file_only_undo_names_forgets_those_states() {
     }
 }
 
+/// #1843: the same of a dropped case, whose folder is the one first saved to.
+#[test]
+fn sf8_a_first_save_over_a_file_only_undo_names_forgets_those_states() {
+    let folder = scratch("first-over-kept");
+    let src = folder.join("src");
+    let bytes = std::fs::read(src.join("linked-case.sacm.xmi")).expect("case");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    let _ = desktop.open_unplaced_named(&bytes, Some("dropped.sacm.xmi".to_owned()));
+    edited(&mut desktop, |core, at| core.remove("cites_no_file", at));
+    edited(&mut desktop, |core, at| {
+        core.add(Some("G1"), af_api::contract::ElementKind::Goal, at)
+    });
+    let revision = desktop.core_mut().revision();
+    let saved = desktop.save_to(&src.join("linked-absent.sacm.xmi"), revision, true);
+    assert!(
+        matches!(saved, af_api::contract::SaveResult::Saved { .. }),
+        "{saved:?}"
+    );
+    edited(&mut desktop, |core, _| core.undo());
+    assert!(!desktop.core_mut().history().can_undo);
+    assert_eq!(hrefs_now(&mut desktop).len(), 1);
+    // What it cites is read from its folder now.
+    let read = desktop.read_linked_file("linked-steering.sacm.xmi");
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// #1765: saved to another folder and back to the first, the case and each
 /// state undo gives are as they were before.
 #[test]
@@ -958,6 +985,30 @@ fn sf5_the_first_save_leaves_a_relative_reference_intact() {
     assert!(matches!(
         desktop.save_to(&src.join("dropped.sacm.xmi"), revision, true),
         SaveResult::Saved { .. }
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1843: a case dropped by the name its own references give is itself, and
+/// is saved under that name; under the same name as another it cites, not.
+#[test]
+fn a_dropped_case_that_names_itself_is_saved_under_its_name() {
+    use af_api::contract::SaveResult;
+    let folder = scratch("first-own");
+    let own = folder.join("src").join("own.sacm.xmi");
+    let text = std::fs::read_to_string(samples().join("linked-case.sacm.xmi"))
+        .unwrap_or_default()
+        .replace("linked-steering.sacm.xmi#SG1", "own.sacm.xmi#G1");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    let _ = desktop.open_unplaced_named(text.as_bytes(), Some("own.sacm.xmi".to_owned()));
+    let revision = desktop.core_mut().revision();
+    let saved = desktop.save_to(&own, revision, true);
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+    let _ = desktop.open_unplaced_named(text.as_bytes(), Some("another.sacm.xmi".to_owned()));
+    let revision = desktop.core_mut().revision();
+    assert!(matches!(
+        desktop.save_to(&own, revision, true),
+        SaveResult::Refused { ref code, .. } if code == "AF-SAVE-010"
     ));
     let _ = std::fs::remove_dir_all(&folder);
 }

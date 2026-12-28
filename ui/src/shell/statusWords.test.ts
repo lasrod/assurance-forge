@@ -24,9 +24,9 @@ describe('the status line', () => {
     for (const kind of ['reviewSaveRefused', 'findingsExportRefused', 'cseExportRefused', 'svgExportRefused']) {
       const refused = { kind, code: 'AF-REPORT-018' } as DocumentState;
       const words = statusWords(refused, t, 'en');
-      expect(words.text, kind).toContain('the open case, its review report or a linked case');
+      expect(words.text, kind).toContain('the open file, its review report or a file it links to');
       const japanese = statusWords(refused, (key, values) => translate('ja', key, values), 'ja');
-      expect(japanese.text, kind).toContain('レビューレポート');
+      expect(japanese.text, kind).toContain('レビューレポート、またはリンク先のファイルは上書きできません');
       const changed = statusWords({ kind, code: 'AF-SAVE-006' } as DocumentState, t, 'en');
       expect(changed.text, kind).toContain('The case changed meanwhile. Try again.');
     }

@@ -602,6 +602,39 @@ fn a_report_behind_a_link_to_another_computer_is_not_used() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// #1843: an export looks for the report found beside the case as a save of it
+/// does: replaced by a link to another computer, it is not followed, and still
+/// not written over by its own name. The link leads in truth to a file here,
+/// so that following it would show.
+#[cfg(windows)]
+#[test]
+fn an_export_does_not_follow_a_report_that_became_a_link_to_another_computer() {
+    let (directory, file) = scratch("beside-away-export");
+    let report = with_report(&file);
+    let mut desktop = opened_away(&file, "nothing-is-this");
+    assert!(matches!(
+        desktop.open_report_beside(1.0),
+        Ok(Some(ReviewOpened::Opened { .. }))
+    ));
+    let other = directory.join("other.md");
+    assert!(std::fs::write(&other, b"other").is_ok(), "setup");
+    assert!(std::fs::remove_file(&report).is_ok(), "setup");
+    let linked = std::os::windows::fs::symlink_file(&other, &report).is_ok();
+    if crate::tests::tried::tried(linked, "a link") {
+        away::link("case.review.json");
+        let revision = desktop.core.revision();
+        let over = desktop.export_to(&report, revision, b"x");
+        assert!(
+            matches!(over, SaveResult::Refused { ref code, .. } if code == "AF-REPORT-018"),
+            "{over:?}"
+        );
+        let saved = desktop.export_to(&other, revision, b"x");
+        assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+        assert!(away::asked() > 0);
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// Every other name a save dialog is started with that the user did not choose
 /// is a free one too, where the first is such a link.
 #[cfg(windows)]
