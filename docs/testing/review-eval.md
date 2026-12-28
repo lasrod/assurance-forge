@@ -142,7 +142,10 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     them in this build. A nothing-found mark covers the rest of its pass.
     A judge can start while units are missing. A damaged record or one
     belonging to another unit stops judging until the run stage repairs
-    it. The reviewer’s final answer does not supply assessments. The reader rejects repeated assessments
+    it. Even in the right folder, the record must name the pinned commit,
+    SCCG version, dry or live run and SACM element. An interrupted record
+    can still lack passes. A repeated or unplanned pass is damage.
+    The reviewer’s final answer does not supply assessments. The reader rejects repeated assessments
     of a guideline on one node, even across passes. Each `cannot_judge`
     needs a package and, for the SCCG release it was filed under, a state
     before 0.14.0 or a reason from 0.14.0 onwards.

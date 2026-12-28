@@ -677,6 +677,22 @@ export function validRecord(record, version = record?.sccgVersion) {
   );
 }
 
+// A record under the right name can still belong to another build, or
+// reuse a node identifier for another SACM element. An interrupted unit
+// may have only some passes, but each must be planned and occur once.
+export function recordMismatch(record, build, dryRun, node) {
+  if (!build || !node) return 'has no build or node in the plan';
+  if (record.sha !== build.sha) return `ran on commit ${record.sha}, and the manifest pins ${build.sha}`;
+  if (record.sccgVersion !== build.sccgVersion) return `ran on SCCG ${record.sccgVersion}, and the manifest pins ${build.sccgVersion}`;
+  if (record.dryRun !== dryRun) return `is ${record.dryRun ? 'a dry run' : 'a real run'}, and the manifest pins ${dryRun ? 'a dry run' : 'a real run'}`;
+  if (record.sacmId !== node.sacmId) return `reviewed ${record.sacmId}, and the plan names ${node.sacmId}`;
+  const left = new Set(node.passes.map((pass) => pass.id));
+  for (const { pass } of record.passes) {
+    if (!left.delete(pass)) return `records a duplicate or unplanned pass: ${pass}`;
+  }
+  return null;
+}
+
 // What a run going on does with a pass recorded before: keep its result,
 // check its saved review again with the session kept (check-failed: the
 // harness failed, not the session), or run the session again.

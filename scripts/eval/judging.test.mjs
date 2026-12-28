@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { failedPasses } from './eval-lib.mjs';
 import { judgeBatch, judgingManifest, loadEval, manifestDifference, parseJudgeArguments, readJudging } from './judge-findings.mjs';
 import { batchAnswers, batchesOf, batchPrompt, caseOutline, findingPrompt, inNightlyWindow, isOpus, itemId, judgeAnswer, judgeRecord, judgeSystem, majorityOf, pendingJobs, recordProblem, ruling } from './judging.mjs';
 import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
@@ -333,6 +334,32 @@ test('the judging pins its mode: a batched start into a per-finding folder is re
   const { mode: _, ...older } = per;
   assert.equal(manifestDifference(older, per), null, 'a manifest from before the modes is per-finding');
   assert.equal(parseJudgeArguments(['out', '--model', 'claude-opus-5-5', '--batched']).batched, true);
+});
+
+test('a record under the right name still has to match its pinned build, run mode, node and passes', () => {
+  const out = mkdtempSync(join(tmpdir(), 'judging-test-'));
+  try {
+    mkdirSync(join(out, 'unit'));
+    const unit = { dir: 'unit', side: 'candidate', node: 'G1', case: 'case', run: 1 };
+    const build = { sha: 'a'.repeat(40), sccgVersion: '0.12.2' };
+    const node = { identifier: 'G1', sacmId: 'goal', passes: [{ id: 'wording' }, { id: 'structure' }] };
+    const manifest = { units: [unit], sides: { candidate: build }, pins: { dryRun: false }, plan: [{ side: 'candidate', case: 'case', nodes: [node] }] };
+    writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest));
+    // The second pass is yet to arrive. An interruption leaves a valid partial record.
+    const record = { ...build, case: 'case', casePath: 'case', node: 'G1', sacmId: 'goal', side: 'candidate', run: 1, dryRun: false, passes: failedPasses(node.passes.slice(0, 1), []) };
+    const write = (change) => writeFileSync(join(out, 'unit', 'record.json'), JSON.stringify({ ...record, ...change }));
+    write({});
+    assert.equal(loadEval(out).records.length, 1);
+    for (const change of [
+      { sha: 'b'.repeat(40) }, { sccgVersion: '0.11.0' }, { dryRun: true }, { sacmId: 'other' },
+      { passes: [...record.passes, ...record.passes] }, { passes: failedPasses([{ id: 'other' }], []) },
+    ]) {
+      write(change);
+      assert.throws(() => loadEval(out), /record\.json.*damaged/, JSON.stringify(change));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });
 
 test('a missing unit can still arrive, but a damaged evaluation record blocks judging', () => {
