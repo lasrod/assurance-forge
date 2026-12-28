@@ -3254,6 +3254,7 @@ export function App({
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}
             chosen={welcomeChosen}
+            cancelled={state.kind === 'openCancelled'}
           />
         )}
         {hasFile && (
