@@ -7,6 +7,7 @@
 // its repairs unavailable, as the status bar's counts say "Checking…".
 
 import { expect, test, type Page } from '@playwright/test';
+import { holdWorkerQueue } from './holdWorkerQueue';
 import { exactly, testTime, wait } from './waits';
 
 // Each derived read holds the core this long.
@@ -41,32 +42,6 @@ async function opened(page: Page) {
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
 }
 
-/** Keep each requested problem check pending until the action being tested.
- * Preserve the real worker's FIFO order and its slow read. Otherwise on
- * a busy runner it can finish before Playwright has even pressed a key. */
-async function holdChecks(page: Page, count = 1) {
-  const release = await page.evaluateHandle(() => {
-    const send = Worker.prototype.postMessage;
-    const queue: (() => void)[] = [];
-    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
-      const call = args[0] as { method?: string } | null;
-      if (!queue.length && call?.method !== 'problems') return Reflect.apply(send, this, args);
-      queue.push(() => Reflect.apply(send, this, args));
-    } as typeof send;
-    return (last: boolean) => {
-      if (last) Worker.prototype.postMessage = send;
-      const batch = queue.splice(0);
-      for (const post of batch) post();
-      return batch.length;
-    };
-  });
-  return async () => {
-    const last = --count === 0;
-    expect(await release.evaluate((resume, last) => resume(last), last)).toBeGreaterThan(0);
-    if (last) await release.dispose();
-  };
-}
-
 /** Sets cl_sub_2's name, from Element Properties. */
 async function rename(page: Page, name: string) {
   const field = page.getByTestId('element-name');
@@ -79,7 +54,7 @@ test('an edit waits only for the check already sent, and the checks of the revis
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
-  const release = await holdChecks(page, 2);
+  const release = await holdWorkerQueue(page, 'problems', 2);
   await rename(page, 'First name');
   await expect.poll(() => revision(page)).toBe(2);
   await expect.poll(() => sent(page)).toContain('second:problems');
@@ -120,7 +95,7 @@ test('a problem list being made again is kept, quieter and said to be Checking�
   await expect(repair).toBeEnabled();
   await expect(note(page)).toHaveCount(0);
 
-  const release = await holdChecks(page);
+  const release = await holdWorkerQueue(page, 'problems');
   await rename(page, 'A new name');
   await expect.poll(() => revision(page)).toBe(2);
   // The list of revision 1 stays, its row chosen, marked as being checked.
@@ -169,43 +144,43 @@ test('a check that is quick says nothing: no Checking…, nothing quieter', asyn
 });
 
 test('a text set and taken back before the answer that held it was read shows the text taken back', async ({ page }) => {
-  await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
-  await settled(page, 1);
-  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
+  await glossaryOpened(page);
+  const release = await holdWorkerQueue(page, 'problems');
   const source = page.getByTestId('glossary-source');
   await expect(source).toHaveValue('ISO 34503:2023');
   await source.fill('ISO 21448');
   await source.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'second:problems')).toHaveLength(2);
   // Taken back at once: the glossary of revision 2, which holds the text
   // set, is dropped unsent behind revision 2's problem list.
   await source.blur();
   await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => sent(page)).toContain('first:undo');
+  await release();
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: wait(20 * SLOW) }).toBe(3);
+  await glossaryAt(page, 3);
   await expect(source).toHaveValue('ISO 34503:2023');
-  const sent = await page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'glossary').length);
+  const reads = await page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'glossary').length);
   // Read at the open and at revision 3 only.
-  expect(sent).toBe(2);
+  expect(reads).toBe(2);
 });
 
 test('a text set and typed back before the answer that held it was read is applied', async ({ page }) => {
-  await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
-  await settled(page, 1);
-  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
+  await glossaryOpened(page);
+  const release = await holdWorkerQueue(page, 'problems');
   const source = page.getByTestId('glossary-source');
   await source.fill('ISO 21448');
   await source.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'second:problems')).toHaveLength(2);
   // The glossary still shows the text before: typed back, it is a change.
   await source.fill('ISO 34503:2023');
   await source.press('Enter');
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'first:setTermText')).toHaveLength(2);
+  await release();
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: wait(20 * SLOW) }).toBe(3);
+  await glossaryAt(page, 3);
   await expect(source).toHaveValue('ISO 34503:2023');
 });
 
