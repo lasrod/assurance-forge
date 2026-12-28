@@ -348,8 +348,8 @@ docs = ["docs/roadmap/diagram-export.md"]
 [[capability]]
 id = "AF-PLAT-109"
 title = "Installable desktop packages"
-description = "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it and af-mcp, the Claude Desktop bundle and the Claude Code plugin inside; the packages are not yet signed or published."
-status = "in-progress"
+description = "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it and af-mcp, the Claude Desktop bundle and the Claude Code plugin inside. Each release publishes them, with checksums and a build attestation; they are not code-signed yet."
+status = "available"
 milestone = 1
 tests = [
   "crates/af-connect/src/setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package",
@@ -360,8 +360,8 @@ docs = ["docs/roadmap/rust-rebuild-phase-0.md", "docs/architecture/distribution.
 [[capability]]
 id = "AF-PLAT-110"
 title = "The web application, hosted"
-description = "The web application is built and deployed from this repository as static files with a strict content security policy: each night's build of main at daily.assurance-forge.com, each published release at app.assurance-forge.com, and each build names its version, its date and its commit. daily.assurance-forge.com is live since 12 December 2026; app.assurance-forge.com serves the next published release once the maintainer approves its deploy."
-status = "in-progress"
+description = "The web application is built and deployed from this repository as static files with a strict content security policy: each night's build of main at daily.assurance-forge.com, each published release at app.assurance-forge.com, and each build names its version, its date and its commit. A release reaches app.assurance-forge.com once the maintainer approves its deploy."
+status = "available"
 milestone = 1
 tests = [
   "ui/e2e/csp.spec.ts::opening a case, exporting and dialling the web link break no rule of the CSP",
