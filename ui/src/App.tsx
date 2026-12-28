@@ -4756,32 +4756,10 @@ export function App({
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
-          onCopy={(code) => {
-            // Said either way: a copy that fails leaves an older code to paste (#1121).
-            // The dialog says it beside the Copy too (#1133).
-            // Whether it was copied is settled first, so the status line cannot change it.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => {
-              doc.say({ kind: 'pairingCopied', copied: done });
-              // Given to the agent from now: the wait for it to answer starts again (#1465).
-              if (done) core?.agents?.codeCopied?.();
-            });
-            return copied;
-          }}
+          onCopy={agentLink.copy}
           server={agentLink.server}
           web={core?.agents?.web ?? true}
-          onCopySetup={(text, client) => {
-            // What the user pastes next is what was copied, or they are told it was not.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => doc.say({ kind: 'setupCopied', client, copied: done }));
-            return copied;
-          }}
+          onCopySetup={agentLink.copy}
           onOpenFile={
             core?.agents?.openFile
               ? (which) => {

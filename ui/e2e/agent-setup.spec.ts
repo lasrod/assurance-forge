@@ -703,3 +703,31 @@ test('in Japanese, a Copy’s result is shown beside it (#1133)', async ({ page 
   await copy.click();
   await expect(dialog.getByTestId('agents-pairing-copied')).toHaveText('コピーできませんでした。');
 });
+
+test('the status after closing Agents agrees with the latest Copy when the first one was delayed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=en&agents=fake');
+  await page.evaluate(() => {
+    window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } });
+    let first = true;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          if (!first) return;
+          first = false;
+          await new Promise<void>((resolve) => window.addEventListener('refuse-copy', () => resolve(), { once: true }));
+          throw new Error('denied');
+        },
+      },
+    });
+  });
+  const dialog = await agentsDialog(page);
+  await dialog.getByRole('button', { name: 'Copy the pairing code' }).click();
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Code' }).click();
+  await expect(dialog.getByTestId('agents-setup-copied')).toHaveText('Setup for Claude Code copied.');
+  await page.evaluate(() => window.dispatchEvent(new Event('refuse-copy')));
+  await dialog.getByTestId('agents-close').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Setup for Claude Code copied.');
+});
