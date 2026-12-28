@@ -213,15 +213,20 @@ fn step_3_each_element_changes_alone_and_back_and_as_said_beforehand() {
             "evidence",
             "glossary name",
             "line",
+            "line description",
             "mark",
             "module",
             "module name",
             "package description",
             "parent",
+            "participant",
+            "pattern topic",
             "remove",
+            "term categories",
             "term definition",
             "term name",
             "term source",
+            "term text",
             "text",
             "told",
             "top"
@@ -269,4 +274,27 @@ fn the_two_glossaries_and_each_named_entry_and_definition_language_change_once()
     assert_eq!(changed.made.get("term name"), Some(&5));
     assert_eq!(changed.made.get("term definition"), Some(&8));
     assert_eq!(changed.made.get("term source"), Some(&1));
+    assert_eq!(changed.made.get("term text"), Some(&6));
+    assert_eq!(changed.made.get("term categories"), Some(&3));
+}
+
+#[test]
+fn the_patterns_identifier_version_and_translated_topics_and_participant_change_once() {
+    let case = sample("pattern-file.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // Identifier and version, plus applicability and consequences in
+    // both English and Japanese. G2's participant also has both languages.
+    assert_eq!(changed.made.get("pattern topic"), Some(&6));
+    assert_eq!(changed.made.get("participant"), Some(&2));
+}
+
+#[test]
+fn shared_lines_change_their_relationship_description_once_per_language() {
+    let case = sample("description-kept.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // I1 is drawn through a Strategy, I2 has two sources. Each has one
+    // description with English and Japanese values, shared by its lines.
+    assert_eq!(changed.made.get("line description"), Some(&4));
 }

@@ -156,11 +156,14 @@ nothing of the edit. Three things are held, by meaning (RB4):
 | Identifier, name, and statement in each language | The text it had |
 | Case, module and contract module names where present | The original name |
 | Their descriptions in each language with one value, or a new English description where absent | The previous value, or clear the new description |
-| Glossary and category names, term names, sources and definitions in each language with one value | The previous value |
+| Glossary and category names, term names, text, sources and definitions in each language with one value | The previous value |
+| Clear a term's categories where assigned | The original set of categories |
+| Pattern identifier, version, translated topics and participant text with one plain value per language | The previous value |
 | Undeveloped, public and defeated marks; a ball | The mark or ball it had |
 | Two elements added under each node, a counter goal, an ACP on each line | Removed |
 | The node moved to another parent, to the top level, to two other modules | Moved or connected back |
-| Each line removed | Drawn again by Connect |
+| A line's first description with one plain value per language, once per relationship | The previous value |
+| Each support or context line removed | Drawn again by Connect |
 | Each location, version, date, owner and status of evidence | The one it had |
 | Each node removed | Not made again: judged by what was listed |
 
@@ -186,8 +189,7 @@ description. The modular sample checks both of its case languages and
 both initially undescribed modules, once each across the work shared
 between threads.
 
-Not covered: a term's value and category assignments, a pattern's
-texts, the lines of a challenge, and whether an edit raises a problem it
+Not covered: the lines of a challenge, and whether an edit raises a problem it
 should not. The interface's own gestures for these edits are the other browser
 tests' to check.
 

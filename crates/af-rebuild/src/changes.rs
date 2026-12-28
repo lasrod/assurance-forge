@@ -20,12 +20,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{self, AcpKind, Refusal, TextField};
+use af_gsn::pattern::{Carrier, PatternTopic};
 use af_gsn::view::{self, Edge, EdgeKind, MultiplicityKind, Node, NodeKind, View};
 use af_registers::edit::ArtifactField;
 use af_registers::evidence;
 use af_session::{ChangeRecord, Command, RunError, Session};
 use af_terms::edit::TermField;
-use sacm::model::{Document, ElementKind as Sacm, SacmElement};
+use sacm::model::{Document, ElementKind as Sacm, ReferenceEnd, SacmElement};
 
 use crate::meaning::{self, Difference};
 use crate::texts::{self, ENGLISH};
@@ -192,10 +193,20 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         found: Changed::default(),
     };
     let mine = |index: usize| index % parts.max(1) == part;
+    let pattern = af_gsn::pattern::is_pattern(case);
+    if pattern
+        && mine(0)
+        && let Some(root) = case.roots().next()
+    {
+        changer.pattern_topics(root);
+    }
     let nodes = changer.drawn.nodes.clone();
     let edges = changer.drawn.edges.clone();
     for (index, node) in nodes.iter().enumerate().filter(|(index, _)| mine(*index)) {
         changer.texts(node);
+        if pattern {
+            changer.participant(&node.id);
+        }
         changer.marks(node);
         changer.add(node, index);
         changer.challenge(node);
@@ -224,7 +235,12 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         } else if matches!(package.kind(), Sacm::TerminologyPackage | Sacm::Category)
             || texts::is_term(&package)
         {
-            changer.glossary_texts(package);
+            changer.glossary_entry(package);
+        } else if package.descriptions().next().is_some()
+            && commands::draws_line(&changer.drawn, package.id().as_str())
+            && !texts::description_names_a_term(package)
+        {
+            changer.line_description(package);
         }
     }
     let pieces = evidence::evidence(case, &changer.drawn, ENGLISH);
@@ -392,9 +408,117 @@ impl Changer<'_> {
             .collect()
     }
 
+    /// Change one text. Only its own construct may differ, and restoring
+    /// the previous value must bring back the original meaning.
+    fn replace_text(
+        &mut self,
+        kind: &'static str,
+        on: &str,
+        code: &str,
+        construct: &str,
+        set: impl Fn(&str) -> Command,
+        was: &str,
+    ) {
+        self.there_and_back(&Edit {
+            kind,
+            on,
+            there: &set(TEXT),
+            does: &[&|d| d.code == code && d.construct == construct],
+            with_it: &|_| false,
+            back: &|_, _| vec![set(was)],
+            taken: &|_| false,
+            uneven: &[],
+        });
+    }
+
+    /// W109. A relationship may draw several lines, all of which show
+    /// the same description. Edit it once per language on the relationship.
+    fn line_description(&mut self, line: SacmElement<'_>) {
+        let id = line.id().as_str();
+        for (language, values) in texts::statement(line) {
+            let [was] = values.as_slice() else { continue };
+            let set = |text: &str| Command::SetText {
+                element: id.to_owned(),
+                field: TextField::Statement,
+                language: language.clone(),
+                text: text.to_owned(),
+            };
+            self.replace_text(
+                "line description",
+                &format!("{id} ({language})"),
+                meaning::TEXT,
+                &format!("line description {id}"),
+                set,
+                was,
+            );
+        }
+    }
+
+    /// W77. The case name and first description already cover name and intent.
+    fn pattern_topics(&mut self, root: SacmElement<'_>) {
+        for topic in PatternTopic::ALL {
+            let (Carrier::Text(key) | Carrier::Translated(key)) = topic.carrier() else {
+                continue;
+            };
+            if texts::tag_names_a_term(root, key) {
+                continue;
+            }
+            for (language, values) in texts::tag(root, key) {
+                let [was] = values.as_slice() else {
+                    continue;
+                };
+                let construct = format!("pattern {topic:?}@{}", texts::language_key(&language));
+                let set = |text: &str| Command::SetPatternText {
+                    topic,
+                    text: text.to_owned(),
+                    language: if matches!(topic.carrier(), Carrier::Text(_)) {
+                        ENGLISH.to_owned()
+                    } else {
+                        language.clone()
+                    },
+                };
+                self.replace_text(
+                    "pattern topic",
+                    &construct,
+                    meaning::PATTERN,
+                    &construct,
+                    set,
+                    was,
+                );
+            }
+        }
+    }
+
+    /// W78. Set one language of the participant, leaving any others intact.
+    fn participant(&mut self, id: &str) {
+        if texts::participant_names_a_term(self.case, id) {
+            return;
+        }
+        for (language, values) in texts::participant(self.case, id) {
+            let [was] = values.as_slice() else {
+                continue;
+            };
+            let set = |text: &str| Command::SetText {
+                element: id.to_owned(),
+                field: TextField::Participant,
+                language: language.clone(),
+                text: text.to_owned(),
+            };
+            let construct = format!("participant {id}");
+            self.replace_text(
+                "participant",
+                &format!("{id} ({language})"),
+                meaning::TEXT,
+                &construct,
+                set,
+                was,
+            );
+        }
+    }
+
     /// W40 to W42, W110 and W111. Edit only existing names and sources,
     /// and the first definition where a language has a single value.
-    fn glossary_texts(&mut self, entry: SacmElement<'_>) {
+    fn glossary_entry(&mut self, entry: SacmElement<'_>) {
         if af_terms::scope::pattern_package_of(self.case, entry).is_some() {
             return;
         }
@@ -425,16 +549,14 @@ impl Changer<'_> {
                     kind
                 };
                 let construct = format!("{what} {id}");
-                self.there_and_back(&Edit {
+                self.replace_text(
                     kind,
-                    on: &format!("{id} ({language})"),
-                    there: &set(TEXT),
-                    does: &[&|d| d.code == meaning::GLOSSARY && d.construct == construct],
-                    with_it: &|_| false,
-                    back: &|_, _| vec![set(was)],
-                    taken: &|_| false,
-                    uneven: &[],
-                });
+                    &format!("{id} ({language})"),
+                    meaning::GLOSSARY,
+                    &construct,
+                    set,
+                    was,
+                );
             };
         if let Some((language, name)) = texts::name(entry) {
             let (kind, field) = match entry.kind() {
@@ -445,6 +567,9 @@ impl Changer<'_> {
             change(kind, &name, &language, field);
         }
         if texts::is_term(&entry) {
+            if let Some(value) = entry.value() {
+                change("term text", value, ENGLISH, Some(TermField::Text));
+            }
             for (language, values) in texts::statement(entry) {
                 if let [was] = values.as_slice() {
                     change(
@@ -457,6 +582,29 @@ impl Changer<'_> {
             }
             if let Some(source) = entry.external_reference() {
                 change("term source", source, ENGLISH, Some(TermField::Source));
+            }
+            let categories = entry.references(ReferenceEnd::Category);
+            if !categories.is_empty() {
+                let set = |categories| Command::SetTermCategories {
+                    element: id.to_owned(),
+                    categories,
+                };
+                let construct = format!("term categories {id}");
+                self.there_and_back(&Edit {
+                    kind: "term categories",
+                    on: id,
+                    there: &set(Vec::new()),
+                    does: &[&|d| d.code == meaning::GLOSSARY && d.construct == construct],
+                    with_it: &|_| false,
+                    back: &|_, _| {
+                        vec![set(categories
+                            .iter()
+                            .map(|c| c.as_str().to_owned())
+                            .collect())]
+                    },
+                    taken: &|_| false,
+                    uneven: &[],
+                });
             }
         }
     }
@@ -522,16 +670,14 @@ impl Changer<'_> {
                 text: text.to_owned(),
                 language: language.clone(),
             };
-            self.there_and_back(&Edit {
-                kind: "package description",
-                on: &format!("{id} ({language})"),
-                there: &set(TEXT),
-                does: &[&|d| d.code == meaning::TEXT && d.construct == format!("description {id}")],
-                with_it: &|_| false,
-                back: &|_, _| vec![set(was)],
-                taken: &|_| false,
-                uneven: &[],
-            });
+            self.replace_text(
+                "package description",
+                &format!("{id} ({language})"),
+                meaning::TEXT,
+                &format!("description {id}"),
+                set,
+                was,
+            );
         }
     }
 
