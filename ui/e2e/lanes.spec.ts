@@ -41,6 +41,32 @@ async function opened(page: Page) {
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
 }
 
+/** Keep each requested problem check pending until the action being tested.
+ * Preserve the real worker's FIFO order and its slow read. Otherwise on
+ * a busy runner it can finish before Playwright has even pressed a key. */
+async function holdChecks(page: Page, count = 1) {
+  const release = await page.evaluateHandle(() => {
+    const send = Worker.prototype.postMessage;
+    const queue: (() => void)[] = [];
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const call = args[0] as { method?: string } | null;
+      if (!queue.length && call?.method !== 'problems') return Reflect.apply(send, this, args);
+      queue.push(() => Reflect.apply(send, this, args));
+    } as typeof send;
+    return (last: boolean) => {
+      if (last) Worker.prototype.postMessage = send;
+      const batch = queue.splice(0);
+      for (const post of batch) post();
+      return batch.length;
+    };
+  });
+  return async () => {
+    const last = --count === 0;
+    expect(await release.evaluate((resume, last) => resume(last), last)).toBeGreaterThan(0);
+    if (last) await release.dispose();
+  };
+}
+
 /** Sets cl_sub_2's name, from Element Properties. */
 async function rename(page: Page, name: string) {
   const field = page.getByTestId('element-name');
@@ -53,11 +79,16 @@ test('an edit waits only for the check already sent, and the checks of the revis
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
+  const release = await holdChecks(page, 2);
   await rename(page, 'First name');
   await expect.poll(() => revision(page)).toBe(2);
-  // At once, while the checks of revision 2 are being made.
-  const asked = Date.now();
+  await expect.poll(() => sent(page)).toContain('second:problems');
   await rename(page, 'Second name');
+  // Both edits must reach the first lane even with the worker held.
+  // Time the real queue once released, excluding the artificial hold.
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'first:setText')).toHaveLength(2);
+  const asked = Date.now();
+  await release();
   // Looked at closely: the moment revision 3 is on screen.
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW), intervals: [20] }).toBe(3);
   const answered = Date.now() - asked;
@@ -75,6 +106,7 @@ test('an edit waits only for the check already sent, and the checks of the revis
   // Behind one check, not five.
   expect(answered).toBeLessThan(3 * SLOW);
 
+  await release();
   await settled(page, 3);
   // Revision 2's other checks were never sent: each derived read after the
   // second edit is revision 3's, once.
@@ -88,6 +120,7 @@ test('a problem list being made again is kept, quieter and said to be Checkingâ€
   await expect(repair).toBeEnabled();
   await expect(note(page)).toHaveCount(0);
 
+  const release = await holdChecks(page);
   await rename(page, 'A new name');
   await expect.poll(() => revision(page)).toBe(2);
   // The list of revision 1 stays, its row chosen, marked as being checked.
@@ -102,6 +135,7 @@ test('a problem list being made again is kept, quieter and said to be Checkingâ€
   await page.waitForTimeout(200);
   expect(await revision(page)).toBe(2);
 
+  await release();
   // The list of revision 2 comes: current, nothing marked.
   await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: wait(20 * SLOW) });
   await expect(note(page)).toHaveCount(0);
