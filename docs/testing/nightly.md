@@ -129,6 +129,12 @@ For example, the Repair focus test in `ui/e2e/dialog-focus.spec.ts` selects
 `AF-GSN-004` directly and waits for the context repair before
 checking focus. A longer timeout cannot bring back the previous row's action.
 
+When testing a held key, count the time between repeats in the page.
+The canvas treats 600 ms without a repeat as a lost key release. On a
+busy machine a round trip to the test runner can take that long.
+`ui/e2e/canvas-keyboard.spec.ts` advances the browser clock between
+presses and checks the selection at each one.
+
 Each night runs the steps of the commit it tests: when the reset changed
 `run.ps1`, the checkout's new copy runs the rest.
 
