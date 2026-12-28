@@ -823,6 +823,18 @@
     padding: var(--datum-space-4) var(--datum-space-12);
   }
 
+  /* The node identifier in the action can be longer than the dock. */
+  .af-glossary-context {
+    margin-block-end: var(--datum-space-4);
+  }
+
+  .af-glossary-context > .datum-button {
+    max-inline-size: 100%;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
   .af-glossary .datum-list-item-meta {
     white-space: nowrap;
     color: var(--datum-text-secondary);
