@@ -94,6 +94,9 @@ export function passesLeftOpen(perPass, finalText, packages) {
 // report recorded them. A report without assessments
 // reads by its findings and marks alone.
 export function reportAssessments(report, { node, pass, guidelines }) {
+  if (!Array.isArray(guidelines) || !guidelines.length || !guidelines.every((id) => typeof id === 'string' && id.trim())) {
+    throw new Error(`pass ${pass ?? '(the one pass)'} names no guidelines`);
+  }
   const samePass = (entry) => entry?.node === node && (entry.pass ?? null) === pass;
   const current = new Set(guidelines);
   const open = (report?.findings ?? [])

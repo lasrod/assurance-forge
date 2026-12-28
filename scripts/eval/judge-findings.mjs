@@ -46,10 +46,9 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { billingFailure, billingSourceLabel, claudeVersion, killTree, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
-import { validRecord } from './eval-lib.mjs';
 import { JUDGING_FOLDER, JUDGING_FORMAT, JUDGING_VERSION, TIE_BREAKER, batchAnswers, batchesOf, batchLabel, batchPrompt, inNightlyWindow, scriptedAnswer, isOpus, judgeAnswer, judgeRecord, judgeSystem, judgingItems, modeOf, pendingJobs, pinOf, recordName, validJudgingManifest } from './judging.mjs';
 import { WRITTEN_PROFILES, repo, sha256 } from './keys.mjs';
-import { readJsonSafe, runPool, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
+import { readJsonSafe, readPlannedRecord, runPool, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
 
 export const USAGE = 'node scripts/eval/judge-findings.mjs <out> --model <Opus full id> [--concurrency 2] [--cases name,...] [--budget-usd 1] [--timeout-minutes 10] [--claude claude] [--estimate] [--batched] [--dry-run]';
@@ -96,7 +95,8 @@ export function loadEval(out, root = repo) {
   if (!Array.isArray(manifest.units)) throw new Error(`${join(out, 'manifest.json')} plans no unit: the run stage has not run`);
   const records = [];
   for (const unit of manifest.units) {
-    const read = readJsonSafe(join(out, unit.dir, 'record.json'), (record) => validRecord(record, manifest.sides?.[unit.side]?.sccgVersion));
+    const read = readPlannedRecord(out, manifest, unit);
+    if (read.state === 'damaged') throw new Error(`${join(unit.dir, 'record.json')} is damaged (${read.why}): run the run stage again before judging`);
     if (read.state === 'ok') records.push({ unit, record: read.value });
   }
   const keys = (manifest.keys ?? []).map(({ path, sha256: pinned }) => {

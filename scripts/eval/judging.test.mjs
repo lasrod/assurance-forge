@@ -158,7 +158,7 @@ test('a later start with another model, system prompt or catalogue is refused', 
   assert.match(manifestDifference({ ...pinned, version: 0 }, pinned), /damaged/);
 });
 
-test('the judges read an output only with the keys and frozen cases its manifest pins, and a damaged record as none', () => {
+test('the judges read an output only with the keys and frozen cases its manifest pins, and treats a damaged judge record as unjudged', () => {
   const root = mkdtempSync(join(tmpdir(), 'judging-test-'));
   try {
     const out = join(root, 'out');
@@ -333,4 +333,20 @@ test('the judging pins its mode: a batched start into a per-finding folder is re
   const { mode: _, ...older } = per;
   assert.equal(manifestDifference(older, per), null, 'a manifest from before the modes is per-finding');
   assert.equal(parseJudgeArguments(['out', '--model', 'claude-opus-5-5', '--batched']).batched, true);
+});
+
+test('a missing unit can still arrive, but a damaged evaluation record blocks judging', () => {
+  const out = mkdtempSync(join(tmpdir(), 'judging-test-'));
+  try {
+    mkdirSync(join(out, 'unit'));
+    writeFileSync(join(out, 'manifest.json'), JSON.stringify({ units: [{ dir: 'unit', side: 'candidate' }] }));
+    assert.deepEqual(loadEval(out).records, []);
+    const other = { case: 'case', casePath: 'case', node: 'G2', side: 'baseline', run: 1, dryRun: true, passes: [] };
+    for (const damaged of ['{', '{}', JSON.stringify(other)]) {
+      writeFileSync(join(out, 'unit', 'record.json'), damaged);
+      assert.throws(() => loadEval(out), /unit.*record\.json.*damaged/);
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });

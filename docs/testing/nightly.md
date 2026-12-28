@@ -198,7 +198,7 @@ folder alone, and an empty folder for `ASSURANCE_FORGE_INSTANCES`, so a
 desktop application the maintainer has open is never found. The agent has
 no built-in tool and none of the maintainer's own MCP servers or settings.
 It is asked to open the case, review node G3 against SCCG through its review
-packet, file a finding or mark nothing found for each pass, and save the
+packet, assess every guideline of each pass, and save the
 review. Nothing it starts outlives it.
 
 It passes when, checked by a scripted MCP client of the run's own, not by
@@ -210,9 +210,9 @@ what the agent says:
   assessment code, a repeated assessment of a guideline on one node or an
   incomplete `cannot_judge` fails the check. Open findings count in the
   pass that now contains the cited guideline;
-- each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
-  finding or a nothing-found mark in it, or each of its guidelines assessed
-  with `assess`, `cannot_judge` among them (#1397, L6c);
+- each pass of G3's packet names at least one guideline. Every guideline
+  needs an open finding, an assessment (including `cannot_judge`), or
+  coverage by the pass's nothing-found mark (#1397, L6c);
 - the case file is unchanged;
 - no refusal came back but `AF-MCP-006` (a state read again) and the
   review's own (`AF-REVIEW-*`), which tell the agent what to correct: those

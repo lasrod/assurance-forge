@@ -58,7 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { caseParents, CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath, WRITTEN_PROFILES } from './keys.mjs';
-import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
+import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readPlannedRecord, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
   argumentPins,
@@ -98,7 +98,7 @@ import {
   UsageError,
   validRecord,
 } from './eval-lib.mjs';
-import { normalizeReport, passCoverage } from './normalize.mjs';
+import { normalizeReport, passCoverage, passFindings } from './normalize.mjs';
 import { refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
 import { readJudging, writeSpotCheck } from './judge-findings.mjs';
 import { JUDGING_FOLDER, judgeSystem, modeOf } from './judging.mjs';
@@ -432,7 +432,7 @@ async function planCase(build, spec, source, scratch) {
 // The scripted pass of a dry run: what a reviewer does that marks the pass
 // as having found nothing or, where dryFiles says so, files one finding
 // under the pass's first guideline.
-async function dryPass(build, folder, instances, { caseName, sacmId, pass, guideline, file }) {
+async function dryPass(build, folder, instances, { caseName, sacmId, pass, guidelines, file }) {
   const started = Date.now();
   const toolsCalled = {};
   const call = async (mcp, name, args) => {
@@ -445,6 +445,7 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass, guide
     const packet = await call(mcp, 'review_packet', pass ? { node: sacmId, pass } : { node: sacmId });
     if (typeof packet.packet_ref !== 'string') throw new Error(`review_packet answered no packet_ref: ${JSON.stringify(packet).slice(0, 200)}`);
     if (file) {
+      const [guideline, ...rest] = guidelines;
       // af-mcp from L6b (#1440) on takes one `guideline`; an earlier one
       // the list `guidelines`, and each refuses the other's field. The
       // one form first, the other on its refusal; both refused fails.
@@ -458,8 +459,10 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass, guide
           throw new Error(`file_finding refused both forms: ${one.message}; ${other.message}`);
         }
       }
-    }
-    else await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
+      if (rest.length && recordsAssessments(build.sessionTools)) {
+        await call(mcp, 'assess', { packet: packet.packet_ref, assessments: rest.map((guideline) => ({ guideline, code: 'no_finding' })) });
+      }
+    } else await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
     await call(mcp, 'save_review', {});
   }).catch((caught) => {
     error = caught instanceof Error ? caught.message : String(caught);
@@ -562,7 +565,9 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
     }
   }
   // Null where no report was read: what follows says so, never "covered".
-  const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
+  const recorded = recordsAssessments(build.sessionTools);
+  const request = { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines, recordsAssessments: recorded };
+  const coverage = normalized ? passCoverage(normalized, request) : null;
   const { summary } = ran;
   // A pass left open is cannot-judge only where the answer names a
   // guideline of it with the code and a supporting package the packet sent
@@ -571,7 +576,6 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   // A build whose pass reviewer has `assess` (L6c) records it instead, and
   // its answer is not read for it: there a pass with a guideline left
   // unassessed is incomplete, whatever else could not be judged.
-  const recorded = recordsAssessments(build.sessionTools);
   let cannotJudge = recorded ? (coverage?.cannotJudge ?? []).map((each) => each.guideline) : [];
   const answer = summary.final?.result;
   if (!recorded && coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
@@ -616,7 +620,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
     report: reportFile ? relative(unitDir, join(folder, reportFile)).replaceAll('\\', '/') : null,
     reportError,
     shape: normalized === null ? null : normalized.shape,
-    findings: normalized ? normalized.findings.filter(samePass) : [],
+    findings: normalized ? passFindings(normalized, request) : [],
     withdrawn: normalized ? normalized.withdrawn.filter(samePass).length : 0,
     marks: normalized ? normalized.coverage.filter(samePass) : [],
   };
@@ -720,7 +724,7 @@ async function runUnit(unit, context) {
     copyCase(plan.source, folder);
     const prompt = passPrompt({ caseName: plan.caseName, identifier: node.identifier, sacmId: node.sacmId, pass: pass.id });
     const ran = options.dryRun
-      ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id, guideline: pass.guidelines[0], file: dryFiles({ seed: context.seed, side: unit.side, casePath: plan.casePath, node: node.identifier, pass: pass.id, run: unit.run }) })
+      ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id, guidelines: pass.guidelines, file: dryFiles({ seed: context.seed, side: unit.side, casePath: plan.casePath, node: node.identifier, pass: pass.id, run: unit.run }) })
       : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
     pushPass({ ...(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })), earlier: earlierAttempts(before) });
   }
@@ -951,10 +955,9 @@ function plannedRecords(manifest) {
   let missing = 0;
   const damaged = [];
   for (const unit of manifest.units) {
-    const read = readJsonSafe(join(out, unit.dir, 'record.json'), (record) => validRecord(record, manifest.sides?.[unit.side]?.sccgVersion));
+    const read = readPlannedRecord(out, manifest, unit);
     if (read.state === 'missing') missing += 1;
     else if (read.state === 'damaged') damaged.push(`${unit.dir} (${read.why})`);
-    else if (read.value.side !== unit.side || read.value.casePath !== unit.case || read.value.node !== unit.node || read.value.run !== unit.run) damaged.push(`${unit.dir} (another unit's record)`);
     else records.push({ unit, record: read.value });
   }
   return { records, missing, damaged };
