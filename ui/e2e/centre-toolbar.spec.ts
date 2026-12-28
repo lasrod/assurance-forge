@@ -70,7 +70,7 @@ for (const width of [WIDTH, 1400]) {
       // Past the curve along the row, so its square never meets the corner.
       expect.soft(left, 'left').toBeGreaterThanOrEqual(radius);
       expect.soft(right, 'right').toBeGreaterThanOrEqual(radius);
-      // A focus ring is 2 px wide, 2 px out.
+      // The toolbar's own 4 px, as far as a button's focus ring reaches.
       expect.soft(top, 'top').toBeGreaterThanOrEqual(4);
     });
   }
