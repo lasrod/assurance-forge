@@ -20,8 +20,8 @@ describe('the status line', () => {
     expect(words.text).not.toContain('AF-REVIEW-001');
   });
 
-  it('says why the file chosen for a report or an export is not written over, wherever it was chosen (#1823)', () => {
-    for (const kind of ['reviewSaveRefused', 'findingsExportRefused', 'cseExportRefused', 'svgExportRefused']) {
+  it('says why the file chosen for a case, report or export is not written over, wherever it was chosen (#1823)', () => {
+    for (const kind of ['saveRefused', 'reviewSaveRefused', 'findingsExportRefused', 'cseExportRefused', 'svgExportRefused']) {
       const refused = { kind, code: 'AF-REPORT-018' } as DocumentState;
       const words = statusWords(refused, t, 'en');
       expect(words.text, kind).toContain('the open file, its review report or a file it links to');
