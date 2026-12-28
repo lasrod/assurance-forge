@@ -18,7 +18,7 @@
 // the report, but is not a finding: it is in `withdrawn`, never in
 // `findings`, and covers no pass.
 
-const ASSESSMENTS = new Set(['finding', 'no_finding', 'not_applicable', 'cannot_judge']);
+import { checkedAssessments } from '../lib/assessments.mjs';
 
 // Fails closed: a report missing a field the eval counts by (a finding's
 // id, node, pass, guidelines, problem or state; a mark's or assessment's
@@ -93,22 +93,8 @@ const perGuideline = {
   read(report) {
     const findings = list(report, 'findings').map((raw) => finding(raw, typeof raw?.guideline === 'string' ? [raw.guideline] : raw?.guidelines));
     const coverage = [];
-    const seen = new Set();
-    for (const assessment of list(report, 'assessments')) {
-      if (typeof assessment?.node !== 'string' || !isPass(assessment) || typeof assessment.guideline !== 'string') refuse('has an assessment without its node, pass or guideline', assessment);
-      const code = assessment.code;
-      if (!ASSESSMENTS.has(code) || code === 'finding') refuse(`has an assessment ${JSON.stringify(code)} this reader does not know`, assessment);
-      const key = JSON.stringify([assessment.node, assessment.pass, assessment.guideline]);
-      if (seen.has(key)) refuse('has a repeated assessment', assessment);
-      seen.add(key);
-      const stopped = assessment.cannotJudge;
-      if ((code === 'cannot_judge') !== (stopped !== undefined)) refuse('has a cannot_judge without its package, or a package on another code', assessment);
-      if (stopped !== undefined) {
-        const version = assessment.sccgVersion ?? report.sccgVersion;
-        const legacy = typeof stopped?.state === 'string' && stopped.state.trim() && (version === undefined || /^0\.(?:[0-9]|1[0-3])\./.test(version));
-        const current = stopped?.state === undefined && typeof stopped?.reason === 'string' && stopped.reason.trim();
-        if (typeof stopped?.package !== 'string' || !stopped.package.trim() || !(legacy || current)) refuse('has a cannot_judge without its package or state (legacy) or reason', assessment);
-      }
+    for (const assessment of checkedAssessments(list(report, 'assessments'), report.sccgVersion)) {
+      const { code, cannotJudge: stopped } = assessment;
       coverage.push({
         node: assessment.node,
         identifier: assessment.filedAgainst?.identifier ?? null,

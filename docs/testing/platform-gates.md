@@ -31,7 +31,7 @@ happens after a power interruption. Look for that separate argument at **G4**.
 | Where | Guideline | What a useful finding should explain |
 |---|---|---|
 | G1 | CL.3 | The release decision bundles a maintenance condition, the argument plan, four conclusions and a bypass exception. Keep the decision in G1 and use C1, A1 and S1 for the qualifications and reasoning. |
-| G2 and CG1 | SU.11 | The sticking switch is already a challenge. No disposition or tracked open issue tells the board what to do about it. The successful morning test is precisely what the challenge disputes. |
+| G2 and CG1 | SU.11 | The sticking switch is already a challenge. No disposition or tracked open issue tells the board what to do about it. CG1 accepts the successful morning test but disputes A1's inference that the switch stays reliable until the end of service. |
 | Sn1 | EV.4 | TR-41 is identified and revision C is fixed. The reader still has to search 240 pages for two different test series. Cite a specific table or section for each result. |
 | G3 | RD.3 | The claimed 100 ms limit applies from −10 °C to 35 °C. The rig covered only 15 °C to 25 °C, and the second trace was at 20 °C. Surface that gap at G3 or narrow the claim. |
 | Sn2 | EV.7 | The trace is signed, retained and located down to trace 6 of revision B. Its accountable owner is missing. Archiving another copy would leave that gap. |

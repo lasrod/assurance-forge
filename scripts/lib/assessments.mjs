@@ -13,10 +13,46 @@
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+export const beforeContractFive = (version) => /^0\.(?:[0-9]|1[0-3])(?:\.|$)/.test(version);
+
 // Contract 5 permits any supporting package, including an available one.
 // USER_REVIEW_INTENT is a Forge addition outside the profile.
-export function stoppingPackages(dataPackages) {
-  return (dataPackages ?? []).map(({ id }) => id).filter((id) => !id.startsWith('SELECTED_') && id !== 'USER_REVIEW_INTENT');
+export function stoppingPackages(dataPackages, version) {
+  const legacy = beforeContractFive(version);
+  return (dataPackages ?? [])
+    .filter(({ id }) => !id.startsWith('SELECTED_') && id !== 'USER_REVIEW_INTENT')
+    .filter(({ state, required }) => !legacy || state === 'partial' || (required === true && ['not_implemented', 'withheld'].includes(state)))
+    .map(({ id }) => id);
+}
+
+const nonblank = (value) => typeof value === 'string' && value.trim().length > 0;
+
+// Check the whole report before grouping by pass. A guideline can move
+// between passes, and its assessment keeps the version it was filed under.
+export function checkedAssessments(assessments = [], version) {
+  if (!Array.isArray(assessments)) throw new Error('the review report has no list of assessments');
+  const seen = new Set();
+  for (const entry of assessments) {
+    const refuse = (why) => {
+      throw new Error(`the review report ${why}: ${JSON.stringify(entry)?.slice(0, 200)}`);
+    };
+    if (!nonblank(entry?.node) || (entry.pass !== null && !nonblank(entry.pass)) || !nonblank(entry.guideline)) refuse('has an assessment without its node, pass or guideline');
+    const { code, cannotJudge: stopped } = entry;
+    if (!['no_finding', 'not_applicable', 'cannot_judge'].includes(code)) refuse(`has an assessment ${JSON.stringify(code)} this reader does not know`);
+    const key = JSON.stringify([entry.node, entry.guideline]);
+    if (seen.has(key)) refuse('has a repeated assessment');
+    seen.add(key);
+    if ((code === 'cannot_judge') !== (stopped !== undefined)) refuse('has a cannot_judge without its package, or a package on another code');
+    if (stopped !== undefined) {
+      const filed = entry.sccgVersion ?? version;
+      const legacy = beforeContractFive(filed) || (filed === undefined && stopped?.state !== undefined);
+      const valid = legacy
+        ? nonblank(stopped?.state) && (stopped.reason === undefined || nonblank(stopped.reason))
+        : stopped?.state === undefined && nonblank(stopped?.reason);
+      if (!nonblank(stopped?.package) || !valid) refuse('has a cannot_judge without its package or state (legacy) or reason');
+    }
+  }
+  return assessments;
 }
 
 // The guidelines among `guidelines` that `text` states as cannot_judge: on
@@ -59,18 +95,26 @@ export function passesLeftOpen(perPass, finalText, packages) {
 // reads by its findings and marks alone.
 export function reportAssessments(report, { node, pass, guidelines }) {
   const samePass = (entry) => entry?.node === node && (entry.pass ?? null) === pass;
-  const open = (report?.findings ?? []).filter((finding) => samePass(finding) && finding.status?.state === 'open');
-  const cited = new Set(open.flatMap((finding) => (typeof finding.guideline === 'string' ? [finding.guideline] : (finding.guidelines ?? []))));
-  const own = new Map((report?.assessments ?? []).filter(samePass).map((assessment) => [assessment.guideline, assessment]));
+  const current = new Set(guidelines);
+  const open = (report?.findings ?? [])
+    .filter((finding) => finding.node === node && finding.status?.state === 'open')
+    .map((finding) => (typeof finding.guideline === 'string' ? [finding.guideline] : (finding.guidelines ?? [])))
+    .filter((ids) => ids.some((id) => current.has(id)));
+  const cited = new Set(open.flat());
+  const assessments = checkedAssessments(report?.assessments, report?.sccgVersion);
+  const own = new Map(assessments.filter(samePass).map((assessment) => [assessment.guideline, assessment]));
   const marked = (report?.marks ?? []).some(samePass);
   const codes = new Map();
   const cannotJudge = [];
   for (const guideline of guidelines) {
     const assessment = own.get(guideline);
     if (cited.has(guideline)) codes.set(guideline, 'finding');
-    else if (assessment && typeof assessment.code === 'string') {
+    else if (assessment) {
       codes.set(guideline, assessment.code);
-      if (assessment.code === 'cannot_judge') cannotJudge.push({ guideline, package: assessment.cannotJudge?.package ?? null, ...(assessment.cannotJudge?.reason ? { reason: assessment.cannotJudge.reason } : { state: assessment.cannotJudge?.state ?? null }) });
+      if (assessment.code === 'cannot_judge') {
+        const { package: id, state, reason } = assessment.cannotJudge;
+        cannotJudge.push({ guideline, package: id, ...(state === undefined ? { reason } : { state }) });
+      }
     } else if (marked) codes.set(guideline, 'no_finding');
   }
   return { codes, left: guidelines.filter((guideline) => !codes.has(guideline)), cannotJudge, findings: open.length, marked };

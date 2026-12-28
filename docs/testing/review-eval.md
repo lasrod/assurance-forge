@@ -117,6 +117,9 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     finished pass is kept as recorded, and an unfinished one is set aside.
     A unit the harness fails part way through keeps the passes it
     finished, and the others are recorded as `error`.
+  - From SCCG 0.14.0 (contract 5), every completed pass of a node in
+    one review must record the same packet digest. The runner checks this
+    as it goes and when it reads saved results.
   - A pass's session is run again when it did not start, was stopped
     before its first event (both `not-started`), or ended in an error of
     claude's own (`no-result`, `error`: the plan's limit, the network).
@@ -134,11 +137,15 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
   - A build whose pass reviewer has `assess` (#1397, L6c) records each
     guideline it could not judge: the pass is `completed` when each is
     assessed, and its `cannotJudge` lists those that could not be. Its
-    answer is not read for them. What follows is for a build before that.
+    answer is not read for them. The reader rejects repeated assessments
+    of a guideline on one node, even across passes. Each `cannot_judge`
+    needs a package and, for the SCCG release it was filed under, a state
+    before 0.14.0 or a reason from 0.14.0 onwards.
+    What follows is for a build before `assess`.
   - A pass left that way whose reviewer's final answer gives a guideline
     of the pass as its id followed by the code, on a line that names a
-    package the pass's packet sent partial, or required and not
-    implemented
+    package the pass's packet sent partial, or required and either
+    withheld or not implemented
     (`CL.5: cannot_judge, DIRECT_CONTEXT partial`, or a table row; the
     code anywhere else is not read, and the packet is read again to check
     the package) is recorded `cannot-judge`: a result, not a slip. Under SCCG 0.12 the pass reviewer leaves a pass

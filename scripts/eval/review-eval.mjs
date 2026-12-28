@@ -71,8 +71,8 @@ import {
   reuseProblems,
   reusedUnits,
   mergedPasses,
-  MANY_PACKETS,
   onlyDigest,
+  packetProblem,
   parseAgentDefinition,
   parseArguments,
   passOutcome,
@@ -580,7 +580,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
         await mcp.tool('open_case', { path: plan.caseName });
         return mcp.tool('review_packet', pass.id ? { node: node.sacmId, pass: pass.id } : { node: node.sacmId });
       });
-      cannotJudge = cannotJudgeStated(answer, pass.guidelines ?? [], stoppingPackages(packet.packet?.data_packages));
+      cannotJudge = cannotJudgeStated(answer, pass.guidelines ?? [], stoppingPackages(packet.packet?.data_packages, build.sccgVersion));
     } catch (error) {
       reportError = reportError ?? `the check's own client, reading the packet: ${error.message}`;
       checkFailed = true;
@@ -638,7 +638,7 @@ function ranBefore(dir, before) {
 // A unit's record as the run wrote it, or null: one that does not read, or
 // is not this unit's, is set aside as damaged and the unit runs again.
 function readRecord(unit, recordPath) {
-  const read = readJsonSafe(recordPath, (record) => validRecord(record) && sameUnit(unit, record));
+  const read = readJsonSafe(recordPath, (record) => validRecord(record, unit.build.sccgVersion) && sameUnit(unit, record));
   if (read.state === 'ok') return read.value;
   if (read.state === 'damaged') {
     const aside = setAside(recordPath);
@@ -682,10 +682,8 @@ async function runUnit(unit, context) {
   // Each session opens its own copy. Never pool passes from different
   // packet sets in a single review, including after a resumed run.
   const pushPass = (entry) => {
-    if (entry.packetDigest === MANY_PACKETS) throw new Refusal(`${unit.key}: packet data changed within a pass, start a new review`);
-    if (entry.packetDigest && passes.some((pass) => pass.packetDigest && pass.packetDigest !== entry.packetDigest)) {
-      throw new Refusal(`${unit.key}: packet data changed between passes, start a new review`);
-    }
+    const problem = packetProblem([...passes, entry], build.sccgVersion);
+    if (problem) throw new Refusal(`${unit.key}: ${problem}, start a new review`);
     passes.push(entry);
     writeJson(recordPath, record());
   };
@@ -953,7 +951,7 @@ function plannedRecords(manifest) {
   let missing = 0;
   const damaged = [];
   for (const unit of manifest.units) {
-    const read = readJsonSafe(join(out, unit.dir, 'record.json'), validRecord);
+    const read = readJsonSafe(join(out, unit.dir, 'record.json'), (record) => validRecord(record, manifest.sides?.[unit.side]?.sccgVersion));
     if (read.state === 'missing') missing += 1;
     else if (read.state === 'damaged') damaged.push(`${unit.dir} (${read.why})`);
     else if (read.value.side !== unit.side || read.value.casePath !== unit.case || read.value.node !== unit.node || read.value.run !== unit.run) damaged.push(`${unit.dir} (another unit's record)`);

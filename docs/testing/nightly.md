@@ -206,7 +206,10 @@ what the agent says:
 
 - claude exits 0, within 15 minutes and 40 turns (`num_turns` of its result),
   and its result is not an error;
-- the review report beside the scratch case exists and reads;
+- the review report beside the scratch case exists and reads. An unknown
+  assessment code, a repeated assessment of a guideline on one node or an
+  incomplete `cannot_judge` fails the check. Open findings count in the
+  pass that now contains the cited guideline;
 - each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
   finding or a nothing-found mark in it, or each of its guidelines assessed
   with `assess`, `cannot_judge` among them (#1397, L6c);
