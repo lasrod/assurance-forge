@@ -286,10 +286,18 @@ for (const [platform, system, bundle, program] of [
     expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program]);
     await expect(dialog.getByTestId('agents-download-asked')).toHaveText('Asked your browser to download it.');
     await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+    await expect(dialog.getByTestId('agents-download')).toContainText('Use the bundle or the configuration below, never both.');
+    await expect(dialog.getByTestId('agents-download')).toContainText('remove any old assurance-forge entry');
+    const help = dialog.getByTestId('agents-download-tip');
+    await help.getByRole('button').click();
+    await expect(await toggletipSaid(help)).toContainText('remove only assurance-forge under mcpServers');
+    await page.keyboard.press('Escape');
     // What was said of the program is not said of the bundle.
     await expect(dialog.getByTestId('agents-download-asked')).toHaveText('');
     await dialog.getByRole('link', { name: `Download the bundle for ${system}`, exact: true }).click();
     expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program, DOWNLOADS + bundle]);
+    await clients.getByRole('radio', { name: 'Codex', exact: true }).check();
+    await expect(dialog.getByTestId('agents-download')).not.toContainText('Use the bundle');
     // Known from the browser: not asked.
     await expect(dialog.getByRole('radiogroup', { name: 'Your system' })).toHaveCount(0);
     await expect(dialog.getByRole('link', { name: /^Release 0\.5\.0/ })).toHaveAttribute('href', 'https://github.com/lasrod/assurance-forge/releases/tag/0.5.0');
@@ -343,7 +351,7 @@ test('the browser’s dialog is three steps, the code’s place kept while agent
   await opened(page, '&lang=en&agentsRelease=0.5.0');
   const dialog = await agentsDialog(page);
   await expect(dialog.getByTestId('agents-steps').getByRole('heading', { level: 3 })).toHaveText(['Set up your agent', 'Pair your agent', 'Agents that have called']);
-  await expect(dialog.getByTestId('agents-pairing-off')).toBeVisible();
+  await expect(dialog.getByTestId('agents-pairing-off')).toContainText('Turn on “Let my agents reach this case” first');
   const copy = dialog.getByRole('button', { name: 'Copy the pairing code' });
   await expect(copy).toHaveAttribute('aria-disabled', 'true');
   await expect(copy).toHaveAccessibleDescription('Turn on “Let my agents reach this case” first');

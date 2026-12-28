@@ -358,7 +358,13 @@ open **Review ▸ Agents…**:
    agent, or to do it by hand, **Manual setup** has the file for your agent
    and system, from the release's page on GitHub. For Claude
    Desktop that is the bundle: open it, and Claude Desktop asks before it
-   installs af-mcp. For any other client it is af-mcp alone: keep it where
+   installs af-mcp. **Choose one setup method.** If you use the bundle,
+   skip the JSON below the download. Claude Desktop keeps any earlier
+   manual entry alongside the bundle and can start both servers. Before
+   installing, use **Settings ▸ Developer ▸ Edit Config** to remove only
+   the old `assurance-forge` entry under `mcpServers`. Keep your other
+   servers, save and restart Claude Desktop.
+   For any other client the download is af-mcp alone. Keep it where
    it can stay, on macOS and Linux make it executable (`chmod +x`), and give
    its full path in place of `af-mcp` in the setup shown. The files are not
    signed yet, so your system may warn you.
@@ -370,10 +376,10 @@ open **Review ▸ Agents…**:
    with the code. An agent that has no `pair` tool runs the MCP server of the
    earlier C++ application, which was registered as `assurance-forge` too.
    Assurance Forge Connect finds it and offers **Replace**. By hand, remove
-   it, then set the agent up again as in step 1: in Claude Desktop,
-   delete `assurance-forge` from `claude_desktop_config.json` (**Settings ▸
-   Developer ▸ Edit Config**) and restart it; in Claude Code,
-   `claude mcp remove assurance-forge`.
+   only the older entry. In Claude Desktop, follow step 1. If the bundle
+   is already installed, restart Claude Desktop and try pairing again
+   without adding another entry. In Claude Code, use
+   `claude mcp remove assurance-forge` and set up the new server.
 4. If the dialog says the browser does not let the page reach this
    computer, allow local network access in the site's settings.
 

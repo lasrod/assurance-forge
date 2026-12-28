@@ -445,6 +445,7 @@ export function AgentsDialog({
         {download && onDownload && (
           <div data-testid="agents-download" data-kind={bundle ? 'bundle' : 'program'}>
             {!connectFile && systemAsked}
+            {bundle && <p className="datum-meta">{t('agentsBundleChoice')}</p>}
             <p className="af-agents-file">
               <DownloadLink {...downloads(download, onDownload)} data-testid="agents-download-file">
                 {t(bundle ? 'agentsBundleDownload' : 'agentsProgramDownload', { system: systemName(system, t) })}
@@ -766,7 +767,9 @@ export function AgentsDialog({
             {t('agentsPairingCopy')}
           </Button>
           {/* The line Copy's result takes once there is a code. */}
-          <span className="af-agents-copied" />
+          <span className="af-agents-copied">
+            {!agents.on && t('agentsPairingOff', { setting: t('agentsOn') })}
+          </span>
         </p>
       )}
       <div className="af-heading-tip af-agents-pair-state">
