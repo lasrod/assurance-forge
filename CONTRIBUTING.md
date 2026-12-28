@@ -166,8 +166,8 @@ The maintainer releases; a release is built by the **Release** workflow
    when every package link names the published version.
 
 The **Website downloads** workflow checks every six hours, including
-prereleases. After 24 hours it opens or updates one issue here if a link
-still names a different version. If the site cannot be read or no package
+prereleases. It opens or updates one issue here once a link has been
+behind for 24 hours, counted from the first release it does not follow. If the site cannot be read or no package
 links are found, the check fails. Run it again from Actions on `main`
 after the website update and close the issue once the links are current.
 

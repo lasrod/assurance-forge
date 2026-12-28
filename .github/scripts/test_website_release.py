@@ -48,6 +48,13 @@ class WebsiteRelease(unittest.TestCase):
         self.assertIsNone(check.overdue(releases, download("0.9.0"), PUBLISHED + DAY))
         self.assertEqual(check.overdue(releases, download("0.9.0"), PUBLISHED + 2 * DAY), "0.10.0-beta.1")
 
+    def test_a_newer_release_does_not_start_the_day_again(self):
+        releases = [dict(LATEST, tag_name=tag, published_at=(PUBLISHED + hours * timedelta(hours=1)).isoformat())
+                    for tag, hours in [("0.9.0", 40), ("0.8.0", 20), ("0.7.0", 0), ("0.6.0", -48)]]
+        self.assertIsNone(check.overdue(releases[1:], download("0.6.0"), PUBLISHED + timedelta(hours=23)))
+        self.assertEqual(check.overdue(releases, download("0.6.0"), PUBLISHED + timedelta(hours=41)), "0.9.0")
+        self.assertIsNone(check.overdue(releases, download("0.8.0"), PUBLISHED + timedelta(hours=41)))
+
     def test_unreadable_data_never_passes_as_current(self):
         with self.assertRaises(ValueError):
             check.overdue([], download("0.9.0"), PUBLISHED + DAY)

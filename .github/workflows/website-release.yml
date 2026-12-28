@@ -53,8 +53,8 @@ jobs:
             jq -r --arg title "$title" '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and .title == $title) | .number' |
             sed -n '1p')
           cat > body.md <<EOF_BODY
-          [Release $VERSION](https://github.com/$GH_REPO/releases/tag/$VERSION) has been public for at least 24 hours.
-          At least one [website download](https://www.assurance-forge.com/#download) points to a different version.
+          [Release $VERSION](https://github.com/$GH_REPO/releases/tag/$VERSION) is the newest release.
+          At least one [website download](https://www.assurance-forge.com/#download) has been behind the releases for at least 24 hours.
           Check the website update and verify both desktop and Connect links before closing this issue.
 
           [Latest failing check]($RUN)

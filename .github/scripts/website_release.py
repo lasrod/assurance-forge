@@ -53,17 +53,24 @@ def offered(page: str) -> set[str]:
 
 def overdue(releases: list[dict], page: str, now: datetime) -> str | None:
     # GitHub's /latest skips prereleases. The site offers those too.
-    published, version = max(
+    published = sorted(
         (datetime.fromisoformat(item["published_at"].replace("Z", "+00:00")), item["tag_name"])
         for item in releases if not item["draft"]
     )
+    if not published:
+        raise ValueError("No published release")
+    latest, version = published[-1]
     if not VERSION.fullmatch(version):
         raise ValueError("Unexpected release tag")
     versions = offered(page)
-    print(f"Published {version} at {published.isoformat()}, website offers {sorted(versions)}", file=sys.stderr)
-    if versions != {version} and now >= published + timedelta(days=1):
-        return version
-    return None
+    print(f"Published {version} at {latest.isoformat()}, website offers {sorted(versions)}", file=sys.stderr)
+    if versions == {version}:
+        return None
+    # Behind since the first release after the oldest one offered: counted
+    # from the newest, each release would start the day again.
+    oldest = min((time for time, tag in published if tag in versions), default=latest)
+    since = next((time for time, _ in published if time > oldest), latest)
+    return version if now >= since + timedelta(days=1) else None
 
 
 def read(url: str) -> str:
