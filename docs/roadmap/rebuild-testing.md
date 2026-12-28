@@ -156,6 +156,7 @@ nothing of the edit. Three things are held, by meaning (RB4):
 | Identifier, name, and statement in each language | The text it had |
 | Case, module and contract module names where present | The original name |
 | Their descriptions in each language with one value, or a new English description where absent | The previous value, or clear the new description |
+| Glossary and category names, term names, sources and definitions in each language with one value | The previous value |
 | Undeveloped, public and defeated marks; a ball | The mark or ball it had |
 | Two elements added under each node, a counter goal, an ACP on each line | Removed |
 | The node moved to another parent, to the top level, to two other modules | Moved or connected back |
@@ -185,7 +186,7 @@ description. The modular sample checks both of its case languages and
 both initially undescribed modules, once each across the work shared
 between threads.
 
-Not covered: the glossary, a pattern's
+Not covered: a term's value and category assignments, a pattern's
 texts, the lines of a challenge, and whether an edit raises a problem it
 should not. The interface's own gestures for these edits are the other browser
 tests' to check.

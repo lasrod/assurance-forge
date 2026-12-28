@@ -24,6 +24,7 @@ use af_gsn::view::{self, Edge, EdgeKind, MultiplicityKind, Node, NodeKind, View}
 use af_registers::edit::ArtifactField;
 use af_registers::evidence;
 use af_session::{ChangeRecord, Command, RunError, Session};
+use af_terms::edit::TermField;
 use sacm::model::{Document, ElementKind as Sacm, SacmElement};
 
 use crate::meaning::{self, Difference};
@@ -220,6 +221,10 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         ) && commands::describable(case, package)
         {
             changer.package_texts(package);
+        } else if matches!(package.kind(), Sacm::TerminologyPackage | Sacm::Category)
+            || texts::is_term(&package)
+        {
+            changer.glossary_texts(package);
         }
     }
     let pieces = evidence::evidence(case, &changer.drawn, ENGLISH);
@@ -385,6 +390,75 @@ impl Changer<'_> {
             .filter(|node| node.id == id || node.away.as_ref().is_some_and(|away| away.cites == id))
             .map(|node| node.id.clone())
             .collect()
+    }
+
+    /// W40 to W42, W110 and W111. Edit only existing names and sources,
+    /// and the first definition where a language has a single value.
+    fn glossary_texts(&mut self, entry: SacmElement<'_>) {
+        if af_terms::scope::pattern_package_of(self.case, entry).is_some() {
+            return;
+        }
+        let id = entry.id().as_str();
+        let mut change =
+            |kind: &'static str, was: &str, language: &str, field: Option<TermField>| {
+                let set = |text: &str| match field {
+                    Some(field) => Command::SetTermText {
+                        element: id.to_owned(),
+                        field,
+                        text: text.to_owned(),
+                        language: language.to_owned(),
+                    },
+                    None if entry.kind() == Sacm::Category => Command::SetCategoryName {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                        language: Some(language.to_owned()),
+                    },
+                    None => Command::SetGlossaryName {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                        language: Some(language.to_owned()),
+                    },
+                };
+                let what = if field == Some(TermField::Definition) {
+                    "definition"
+                } else {
+                    kind
+                };
+                let construct = format!("{what} {id}");
+                self.there_and_back(&Edit {
+                    kind,
+                    on: &format!("{id} ({language})"),
+                    there: &set(TEXT),
+                    does: &[&|d| d.code == meaning::GLOSSARY && d.construct == construct],
+                    with_it: &|_| false,
+                    back: &|_, _| vec![set(was)],
+                    taken: &|_| false,
+                    uneven: &[],
+                });
+            };
+        if let Some((language, name)) = texts::name(entry) {
+            let (kind, field) = match entry.kind() {
+                Sacm::TerminologyPackage => ("glossary name", None),
+                Sacm::Category => ("category name", None),
+                _ => ("term name", Some(TermField::Name)),
+            };
+            change(kind, &name, &language, field);
+        }
+        if texts::is_term(&entry) {
+            for (language, values) in texts::statement(entry) {
+                if let [was] = values.as_slice() {
+                    change(
+                        "term definition",
+                        was,
+                        &language,
+                        Some(TermField::Definition),
+                    );
+                }
+            }
+            if let Some(source) = entry.external_reference() {
+                change("term source", source, ENGLISH, Some(TermField::Source));
+            }
+        }
     }
 
     /// W58, W93 and W102. A missing description can be added and cleared.

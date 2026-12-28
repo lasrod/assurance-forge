@@ -208,8 +208,10 @@ fn step_3_each_element_changes_alone_and_back_and_as_said_beforehand() {
             "add",
             "ball",
             "case name",
+            "category name",
             "challenge",
             "evidence",
+            "glossary name",
             "line",
             "mark",
             "module",
@@ -217,6 +219,9 @@ fn step_3_each_element_changes_alone_and_back_and_as_said_beforehand() {
             "package description",
             "parent",
             "remove",
+            "term definition",
+            "term name",
+            "term source",
             "text",
             "told",
             "top"
@@ -252,4 +257,16 @@ fn the_case_and_modules_are_renamed_and_each_description_language_is_changed_onc
         changed.made.get("package description"),
         Some(&(modules + 2))
     );
+}
+
+#[test]
+fn the_two_glossaries_and_each_named_entry_and_definition_language_change_once() {
+    let case = sample("terms.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    assert_eq!(changed.made.get("glossary name"), Some(&2));
+    assert_eq!(changed.made.get("category name"), Some(&2));
+    assert_eq!(changed.made.get("term name"), Some(&5));
+    assert_eq!(changed.made.get("term definition"), Some(&8));
+    assert_eq!(changed.made.get("term source"), Some(&1));
 }
