@@ -12,6 +12,7 @@
 
 import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
 import type { RecentFile } from '../core/Core';
+import { storedDate } from '../shared/storedDate';
 import { BrandMark } from './BrandMark';
 import { buildLine } from './build';
 import { AgentIcon, BookOpen, Button, ClipboardCheck, FilePlus, FileText, FolderOpen, HelpTip, ListBox, MessageCircleQuestion, Shapes, Workflow } from '../design';
@@ -103,8 +104,9 @@ function unbroken(text: string): string {
 }
 
 /** When a file was opened, as a date in the interface language. */
-export function openedOn(openedAt: number, language: Language): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(openedAt));
+export function openedOn(openedAt: number, language: Language): string | null {
+  const date = storedDate(openedAt);
+  return date && new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(date);
 }
 
 export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, onAgents, recent, recentRead, onRecent, onClearRecent, keepsCopies, chosen }: WelcomeProps) {
@@ -268,7 +270,8 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                       onRecent(id);
                     }}
                     items={recent.map((file) => {
-                      const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
+                      const date = file.location === null ? openedOn(file.openedAt, language) : null;
+                      const where = file.location !== null ? folderOf(file.location, file.name) : date ? t('recentOpened', { date }) : t('dateUnavailable');
                       // Heard as one name until DATUM's items take a description
                       // (lasrod/datum-ui#136): the parts kept apart by a pause
                       // only a screen reader hears (#1079).
