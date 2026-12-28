@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch17) is accepted.",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), another computer contacted by looking up a file (G1.1.3.7), a search for threats the threat model leaves out (G1.1.5), a case file that freezes the application (G1.2.15) or holds a value that stops it (G1.2.16), a review report that causes later review work to be lost (G1.2.17), harm by a pattern or GSN Metamodel file (G1.2.18), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch17) is accepted.",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -1069,8 +1069,11 @@ fn architecture() -> Node {
                             Context(
                                 "Tauri, the framework of the desktop application, links an HTTP client of its own into af-desktop.",
                             ),
+                            Context(
+                                "Not counted as a connection of the application's: the operating system reaching a network share or drive that the user opens a case from, saves to, or allows as a folder.",
+                            ),
                             Strategy(
-                                "Argument over the four ways a connection could be made: by the page, through what the desktop shell gives it, by the project's own crates, by a dependency, and by the system's webview itself.",
+                                "Argument over the five ways a connection could be made: by the page, through what the desktop shell gives it, by the project's own crates, by a dependency, by the system's webview itself, and by the operating system when a file is looked up on another computer.",
                                 vec![
                                     Goal(
                                         "G1.1.3.1",
@@ -1132,6 +1135,18 @@ fn architecture() -> Node {
                                             "Tauri links the HTTP client reqwest for itself, and cargo-deny refuses it to any other crate. No check yet shows that Tauri's client makes no connection.",
                                         )],
                                     ),
+                                    Undeveloped(
+                                        "G1.1.3.7",
+                                        "No case file, and no link on the disk, makes the desktop application or af-mcp contact another computer by looking up a file.",
+                                        vec![
+                                            Context(
+                                                "Threat MC16. Another computer: any but one whose share the case itself, or a folder the user allowed, is on.",
+                                            ),
+                                            Context(
+                                                "Both programs could be made to do this until release 0.9.0 (advisory GHSA-8pc4-5vmj-c8c6). No check in CI fails when new code looks up a file without the checked function.",
+                                            ),
+                                        ],
+                                    ),
                                 ],
                             ),
                         ],
@@ -1161,6 +1176,18 @@ fn architecture() -> Node {
                             ),
                         ],
                     ),
+                    Undeveloped(
+                        "G1.1.5",
+                        "Before the release, each trust boundary has been searched for threats that the threat model leaves out, and what was found is recorded.",
+                        vec![
+                            Context(
+                                "Searched: a reviewer who has not read this argument tries to break its security goals in the code, and writes down what was tried. This does not show that no threat is left out.",
+                            ),
+                            Context(
+                                "Four vulnerabilities published on 26 and 27 December 2026 came in ways the threat model did not describe until they were found: files made to be slow, the largest number in a file, and a file lookup by the desktop application that reaches another computer.",
+                            ),
+                        ],
+                    ),
                 ],
             ),
         ],
@@ -1186,7 +1213,7 @@ fn data() -> Node {
                 "Argument over the threats of access, modification and loss at each boundary of the threat model the user's data crosses: the user's files (B1), the page and the core (B2), the system's webview (B3), browser storage (B7) and exports (B9).",
                 vec![
                     Context(
-                        "By boundary: G1.2.13 is of a case file from someone else, against harm to the user's computer and files; G1.2.2 to G1.2.5 are of the user's files, against modification and loss, and in G1.2.5 access; G1.2.7 is of browser storage, against access; and G1.2.8 is of exports, against script that reaches their reader.",
+                        "By boundary: G1.2.13 is of a case file from someone else, against harm to the user's computer and files, and G1.2.18 is the same for a pattern or GSN Metamodel file; G1.2.17 is of a review report from someone else, against loss; G1.2.2 to G1.2.5 are of the user's files, against modification and loss, and in G1.2.5 access; G1.2.7 is of browser storage, against access; and G1.2.8 is of exports, against script that reaches their reader.",
                     ),
                     Context(
                         "Argued elsewhere: the boundaries an agent meets (B4 to B6), in Agents (G1.3); and threat NB1, a vulnerability in the webview or in Tauri, by A2 for the webview and by G1.6.1 for Tauri.",
@@ -1199,10 +1226,10 @@ fn data() -> Node {
                                 "Malformed: the file is broken, or breaks the rules of the format of a case file. Hostile: made to do harm.",
                             ),
                             Context(
-                                "Harm: the file runs code, reads or changes other files, starts a program, or makes the application or the computer unusable. A case file is read as data and never run.",
+                                "Harm: the file runs code, reads or changes other files, starts a program, makes the computer contact another without the user asking, or makes the application or the computer unusable. A case file is read as data and never run.",
                             ),
                             Strategy(
-                                "Argument over what such a file could try: to be read though it is malformed or past the limits, to use a memory fault in the reader, to have its text run as script, to have a program or another page opened, and to freeze the application.",
+                                "Argument over what such a file could try: to be read though it is malformed or past the limits, to use a memory fault in the reader, to hold a value that stops the application later, to have its text run as script, to have a program or another page opened, to have another computer contacted, and to freeze the application.",
                                 vec![
                                     Goal(
                                         "G1.2.1",
@@ -1390,6 +1417,14 @@ fn data() -> Node {
                                             "How long a file just under the limits takes to open is not measured.",
                                         )],
                                     ),
+                                    Away("G1.1.3.7"),
+                                    Undeveloped(
+                                        "G1.2.16",
+                                        "No value in a case file that the reader accepts stops the application, when the file is opened or when the case is edited.",
+                                        vec![Context(
+                                            "Before release 0.8.0 an identifier with the largest number did (advisory GHSA-cg74-rv8p-pwgj). The random input of G1.2.14 is opened, drawn, checked for problems and written, but not edited.",
+                                        )],
+                                    ),
                                 ],
                             ),
                             Challenge(
@@ -1556,6 +1591,20 @@ fn data() -> Node {
                                 "docs/security/guide.md#removing-what-the-application-keeps",
                             ),
                         ],
+                    ),
+                    Undeveloped(
+                        "G1.2.17",
+                        "No review report that the reader accepts causes later review work to be lost.",
+                        vec![Context(
+                            "Threat FL6. Before release 0.8.0 a report whose counters were at the largest number could (advisory GHSA-xfcc-2xjx-6hc9). A report with a number above 999,999,999 is now refused.",
+                        )],
+                    ),
+                    Undeveloped(
+                        "G1.2.18",
+                        "A malformed or hostile pattern file or GSN Metamodel file does not harm the user's computer or other files.",
+                        vec![Context(
+                            "Malformed, hostile and harm are as for a case file (G1.2.13). A pattern file is read when it is only listed in the pattern library. Before release 0.8.0 a pattern file could hold the application for over a minute (advisory GHSA-6pgw-4gq8-798m).",
+                        )],
                     ),
                 ],
             ),
@@ -3001,6 +3050,7 @@ impl Made<'_> {
                     &format!("{identifier} undeveloped"),
                     self.core.set_undeveloped(&id, true, revision),
                 )?;
+                self.keep(identifier, ElementKind::Goal, &id);
                 self.under(&id, identifier, under)
             }
             Strategy(statement, under) => {
