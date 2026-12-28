@@ -216,6 +216,13 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         changer.remove(node);
         changer.told_places(node, index);
     }
+    // R17: an ACP description has editable text like a Goal but is
+    // absent from the drawn nodes. One Claim can describe several lines.
+    for (index, description) in changer.drawn.descriptions.clone().iter().enumerate() {
+        if mine(index) {
+            changer.texts(description);
+        }
+    }
     for (_, edge) in edges.iter().enumerate().filter(|(index, _)| mine(*index)) {
         changer.line(edge);
         changer.ball(edge);

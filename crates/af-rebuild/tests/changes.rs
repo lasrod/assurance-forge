@@ -307,3 +307,19 @@ fn further_descriptions_change_separately_from_the_statement() {
     assert!(changed.broken.is_empty(), "{:?}", changed.broken);
     assert_eq!(changed.made.get("further description"), Some(&1));
 }
+
+#[test]
+fn an_acp_description_changes_like_a_goal_even_when_not_drawn_as_one() {
+    let case = sample("acps.sacm.xmi");
+    let drawn = view(&case, "en");
+    assert_eq!(drawn.descriptions.len(), 1);
+    assert_eq!(drawn.descriptions[0].id, "ACP1");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // Each has an identifier, a name and a statement. ACP1 belongs to
+    // the shared inference, so its text is changed only once per field.
+    assert_eq!(
+        changed.made.get("text"),
+        Some(&(3 * (drawn.nodes.len() + drawn.descriptions.len())))
+    );
+}
