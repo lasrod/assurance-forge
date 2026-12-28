@@ -45,7 +45,7 @@
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { itemId, judgingItems, pinOf, ruling, validJudgingManifest } from './judging.mjs';
 import { caseParents } from './keys.mjs';
-import { RESULT_OUTCOMES, slips } from './eval-lib.mjs';
+import { RESULT_OUTCOMES, recordMismatch, slips } from './eval-lib.mjs';
 import { FINAL_INTERVAL, STAGE_ONE_INTERVAL, stageTwoPicks } from './stages.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
@@ -331,21 +331,17 @@ function refusals({ manifest, records, keys, cases, failures }) {
       why.push(`${unit.dir} holds another unit's record`);
       continue;
     }
-    if (record.sccgVersion !== manifest.sides[unit.side].sccgVersion) why.push(`${unit.dir} ran on SCCG ${record.sccgVersion}, and the manifest pins ${manifest.sides[unit.side].sccgVersion} for the ${unit.side}`);
-    if (record.dryRun !== manifest.pins.dryRun) why.push(`${unit.dir} is ${record.dryRun ? 'a dry run' : 'a real run'}, and the manifest pins ${manifest.pins.dryRun ? 'a dry run' : 'a real run'}`);
     const planned = manifest.plan.find((entry) => entry.side === unit.side && entry.case === unit.case)?.nodes.find((node) => node.identifier === unit.node);
-    if (!planned) {
-      why.push(`the manifest plans unit ${unit.dir} and no node for it`);
+    const mismatch = recordMismatch(record, manifest.sides[unit.side], manifest.pins.dryRun, planned);
+    if (mismatch) {
+      why.push(`${unit.dir} ${mismatch}`);
       continue;
     }
-    if (record.sacmId !== planned.sacmId) why.push(`${unit.dir} reviewed ${record.sacmId}, and the plan names ${planned.sacmId}`);
     for (const pass of planned.passes) {
       const entries = record.passes.filter((entry) => entry.pass === pass.id);
       if (entries.length !== 1) notCompleted += 1;
       else if (!RESULT_OUTCOMES.includes(entries[0].outcome)) notCompleted += 1;
     }
-    const unplanned = record.passes.filter((entry) => !planned.passes.some((pass) => pass.id === entry.pass));
-    if (unplanned.length) why.push(`${unit.dir} records a pass the plan does not hold`);
   }
   if (records.length !== byDir.size) why.push('a unit is given twice');
   if (missing) why.push(`${missing} of ${manifest.units.length} planned unit(s) have no record`);

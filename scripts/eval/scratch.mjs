@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { validRecord } from './eval-lib.mjs';
+import { recordMismatch, validRecord } from './eval-lib.mjs';
 import { keysInFolder } from './keys.mjs';
 
 // Judging and reporting must agree on which planned records can be used.
@@ -14,7 +14,9 @@ export function readPlannedRecord(out, manifest, unit) {
   if (read.state !== 'ok') return read;
   const { side, casePath, node, run } = read.value;
   if (side !== unit.side || casePath !== unit.case || node !== unit.node || run !== unit.run) return { state: 'damaged', why: "another unit's record" };
-  return read;
+  const nodePlan = manifest.plan?.find((entry) => entry.side === side && entry.case === casePath)?.nodes.find((entry) => entry.identifier === node);
+  const why = recordMismatch(read.value, manifest.sides?.[side], manifest.pins?.dryRun, nodePlan);
+  return why ? { state: 'damaged', why } : read;
 }
 
 // The case's folder, copied whole, so the files its Solutions and Contexts

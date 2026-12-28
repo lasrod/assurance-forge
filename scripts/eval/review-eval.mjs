@@ -96,6 +96,7 @@ import {
   unitDone,
   USAGE,
   UsageError,
+  recordMismatch,
   validRecord,
 } from './eval-lib.mjs';
 import { normalizeReport, passCoverage, passFindings } from './normalize.mjs';
@@ -341,9 +342,10 @@ function takeReused(manifest, units, planned) {
     if (read.state !== 'ok') throw new Refusal(`the reused record ${unit.dir} does not read (${read.why ?? read.state})`);
     const record = read.value;
     if (record.side !== unit.side || record.casePath !== unit.case || record.node !== unit.node || record.run !== unit.run) throw new Refusal(`the reused record ${unit.dir} is another unit's`);
-    if (record.sccgVersion !== manifest.sides[REUSED].sccgVersion || record.dryRun !== manifest.pins.dryRun) throw new Refusal(`the reused record ${unit.dir} is of SCCG ${record.sccgVersion}${record.dryRun ? ', a dry run' : ''}`);
     const node = planned.find((entry) => entry.case === unit.case)?.nodes.find((one) => one.identifier === unit.node);
-    if (!node || !node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
+    const mismatch = recordMismatch(record, manifest.sides[REUSED], manifest.pins.dryRun, node);
+    if (mismatch) throw new Refusal(`the reused record ${unit.dir} ${mismatch}`);
+    if (!node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
     const hash = sha256File(path);
     if (pinned.has(unit.dir) && pinned.get(unit.dir) !== hash) throw new Refusal(`the reused record ${unit.dir} changed since this run took it; use a new output folder`);
     records.push({ dir: unit.dir, sha256: hash });
@@ -643,11 +645,11 @@ function ranBefore(dir, before) {
 // is not this unit's, is set aside as damaged and the unit runs again.
 function readRecord(unit, recordPath) {
   const read = readJsonSafe(recordPath, (record) => validRecord(record, unit.build.sccgVersion) && sameUnit(unit, record));
-  if (read.state === 'ok') return read.value;
-  if (read.state === 'damaged') {
-    const aside = setAside(recordPath);
-    log(`${unit.key}: record.json is damaged (${read.why}); set aside as ${relative(out, aside)}, and the unit runs again`);
-  }
+  if (read.state === 'missing') return null;
+  const why = read.state === 'damaged' ? read.why : recordMismatch(read.value, unit.build, options.dryRun, unit.node);
+  if (!why) return read.value;
+  const aside = setAside(recordPath);
+  log(`${unit.key}: record.json is damaged (${why}); set aside as ${relative(out, aside)}, and the unit runs again`);
   return null;
 }
 const sameUnit = (unit, record) => record.side === unit.side && record.casePath === unit.plan.casePath && record.node === unit.node.identifier && record.run === unit.run;
