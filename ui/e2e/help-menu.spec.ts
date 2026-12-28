@@ -107,6 +107,7 @@ for (const language of ['en', 'ja'] as const) {
     await expect(guide).toContainText('KT-04');
     await expect(guide).toContainText(ja ? '未展開' : 'Undeveloped');
     await expect(guide).toContainText(ja ? 'ダウンロード' : 'download');
+    await expect(guide).toContainText(ja ? '復旧' : 'recovery');
     expect(await guide.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     await page.keyboard.press('Escape');
     await expect(guide).toBeHidden();
