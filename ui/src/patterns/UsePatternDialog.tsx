@@ -24,6 +24,7 @@
 // parameter means is behind its (?), how to write several columns behind
 // the list's, and why Apply cannot be chosen yet on the button itself.
 
+import { composing } from '../shared/composing';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { PreviewPicture } from '../canvas/PreviewPicture';
@@ -325,7 +326,7 @@ function Answering({
   };
   const applyButton = useRef<HTMLButtonElement>(null);
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (!composing(event.nativeEvent) && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       // Not all answered: Apply takes the focus and says what is missing
       // first, and the line it is asked for is shown.

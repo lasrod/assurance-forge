@@ -3,6 +3,7 @@
 // what they are cited for, and what is not known, which is never said to be
 // unaffected. Everything is read from the core.
 
+import { composing } from '../shared/composing';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ChangeMark } from '../canvas/draw';
 import type { ChangeDecision, ChangeImpact, ChangeReport, ChangeSuggestion, KeptSuggestion, OutlineRow } from '../core/Core';
@@ -479,7 +480,7 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
         role="group"
         aria-labelledby={`${label} ${nameId}`}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || !form || decision === null || busy) return;
+          if (event.key !== 'Escape' || composing(event.nativeEvent) || !form || decision === null || busy) return;
           event.stopPropagation();
           cancel();
         }}

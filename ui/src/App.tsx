@@ -1,3 +1,4 @@
+import { composing } from './shared/composing';
 import { createRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
@@ -2663,6 +2664,7 @@ export function App({
   const beforeMenuBar = useRef<Element | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (composing(event)) return;
       const target = event.target instanceof Element ? event.target : null;
       // Ctrl+S and Ctrl+Shift+S (⌘S and ⇧⌘S), as File ▸ Save and Save As…
       // say: never the browser's own Save Page. Not under an open menu or
