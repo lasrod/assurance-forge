@@ -606,6 +606,10 @@ step ends with `owasp.md` brought up to date.
       `--pin <commit> <date>`, which gives each Solution an artifact whose
       version is the release commit and whose date the release's (SD17),
       and a person's review and acceptance (G1.8.5).
+      Before that, the search for threats the threat model leaves out
+      (G1.1.5): for each trust boundary, a reviewer who has not read the
+      case tries to break its security goals in the code, and what was
+      tried and found is written down, for the case to open.
 - [ ] **SR15. The release checkpoint** (items 10 and 11): the
       [nightly run](../testing/nightly.md) green on the release candidate,
       ZAP among it, and `run.ps1 -BeforeRelease` with the agent passing; every
@@ -786,8 +790,9 @@ On 28 December 2026 the maintainer accepted five proposals made after four
 vulnerabilities were published on 26 and 27 December. The case had divided its
 argument by the threats already known, so what the threat model left out was
 missing from it too. Five claims were added, all undeveloped until a result
-supports them: no file makes the application contact another computer by a lookup
-(G1.1.3.7); no value in a case file that is accepted stops it (G1.2.16); no review
+supports them: no case file, and no link on the disk, makes the desktop application or
+af-mcp contact another computer by a lookup, but for one on the share or drive that the
+case itself or a folder the user allowed is on (G1.1.3.7); no value in a case file that is accepted stops it (G1.2.16); no review
 report that is accepted causes later review work to be lost (G1.2.17); a pattern or
 GSN Metamodel file does no harm (G1.2.18); and before the release each trust
 boundary is searched for threats the threat model leaves out (G1.1.5), by a reviewer

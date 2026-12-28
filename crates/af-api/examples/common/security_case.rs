@@ -1140,7 +1140,7 @@ fn architecture() -> Node {
                                         "No case file, and no link on the disk, makes the desktop application or af-mcp contact another computer by looking up a file.",
                                         vec![
                                             Context(
-                                                "Threat MC16. Another computer: any but one whose share the case itself, or a folder the user allowed, is on.",
+                                                "Threat MC16. Not counted: a lookup on the same network share or drive that the case itself, or a folder the user allowed, is on.",
                                             ),
                                             Context(
                                                 "Both programs could be made to do this until release 0.9.0 (advisory GHSA-8pc4-5vmj-c8c6). No check in CI fails when new code looks up a file without the checked function.",
@@ -1184,7 +1184,7 @@ fn architecture() -> Node {
                                 "Searched: a reviewer who has not read this argument tries to break its security goals in the code, and writes down what was tried. This does not show that no threat is left out.",
                             ),
                             Context(
-                                "Four vulnerabilities published on 26 and 27 December 2026 came in ways the threat model did not describe until they were found: files made to be slow, the largest number in a file, and a file lookup by the desktop application that reaches another computer.",
+                                "Four vulnerabilities published on 26 and 27 December 2026 came, one of them in part, in ways the threat model did not describe when they were found: files made to be slow, the largest number in a file, and a file lookup by the desktop application that reaches another computer.",
                             ),
                         ],
                     ),

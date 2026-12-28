@@ -2174,7 +2174,7 @@
       </taggedValue>
       <description xmi:id="description_192">
         <content>
-          <value lang="en" content="Threat MC16. Another computer: any but one whose share the case itself, or a folder the user allowed, is on." />
+          <value lang="en" content="Threat MC16. Not counted: a lookup on the same network share or drive that the case itself, or a folder the user allowed, is on." />
         </content>
       </description>
     </argumentElement>
@@ -2372,7 +2372,7 @@
       </taggedValue>
       <description xmi:id="description_202">
         <content>
-          <value lang="en" content="Four vulnerabilities published on 26 and 27 December 2026 came in ways the threat model did not describe until they were found: files made to be slow, the largest number in a file, and a file lookup by the desktop application that reaches another computer." />
+          <value lang="en" content="Four vulnerabilities published on 26 and 27 December 2026 came, one of them in part, in ways the threat model did not describe when they were found: files made to be slow, the largest number in a file, and a file lookup by the desktop application that reaches another computer." />
         </content>
       </description>
     </argumentElement>
