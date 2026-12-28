@@ -136,6 +136,13 @@ For an unattended install, the installer takes NSIS's usual options:
 folder. The folder you give becomes the default for later installs on that
 account.
 
+If a script upgrades or uninstalls immediately after installation, it
+can [exit with code 2](https://github.com/lasrod/assurance-forge/issues/1287)
+while Windows is still reading the new file. Check that Assurance Forge
+is closed, including in other user sessions. Wait a few seconds and retry
+once. If it still exits with 2, stop the script and check what is using
+`af-desktop.exe` before continuing.
+
 ### macOS
 
 1. Open the `.dmg` and drag Assurance Forge to **Applications**. Opened from
@@ -483,6 +490,9 @@ uninstall (`/S`), those stay: delete the two folders by hand. The
 uninstaller gives `.sacm` back to what had it before. Then delete
 `%LOCALAPPDATA%\AssuranceForge`: it holds an empty `instances` folder, or,
 after a crash, an instance record with its token.
+
+If a silent uninstall exits with 2, [follow the retry steps](#windows)
+before deleting any folders.
 
 **macOS.** Drag the application from **Applications** to the Trash. Then
 delete `~/Library/Application Support/com.assuranceforge.desktop`,
