@@ -159,6 +159,17 @@ The maintainer releases; a release is built by the **Release** workflow
    lasrod/assurance-forge`), then publish it. Publishing starts the **Web
    application** workflow, which deploys the site from the release to `app.`
    once the maintainer approves.
+4. Once [the web application](https://app.assurance-forge.com/) serves
+   the release, confirm that the update in the website repository has
+   merged. Check the [public downloads](https://www.assurance-forge.com/#download)
+   for both the desktop application and Connect. The release is complete
+   when every package link names the published version.
+
+The **Website downloads** workflow checks every six hours, including
+prereleases. After 24 hours it opens or updates one issue here if a link
+still names a different version. If the site cannot be read or no package
+links are found, the check fails. Run it again from Actions on `main`
+after the website update and close the issue once the links are current.
 
 To make it again, delete the draft (not the tag) and re-run the workflow's
 failed or all jobs on the tag. That is for a draft alone: a published release is
