@@ -535,11 +535,13 @@ impl Desktop {
     /// to another computer, and is told by its words there.
     fn is_review_report(&self, path: &Path) -> bool {
         self.review_path().is_some_and(|report| {
-            let place = match self.report_at(report, false) {
-                Beside::At(at) => Place::of(&at),
-                Beside::Elsewhere | Beside::NotTold(_) => Place::not_asked(report),
-            };
-            place.is(&Place::of(path)) || Place::not_asked(report).is(&Place::not_asked(path))
+            report == path
+                || match self.report_at(report, false) {
+                    Beside::At(at) => Place::of(&at).is(&Place::of(path)),
+                    Beside::Elsewhere | Beside::NotTold(_) => {
+                        Place::not_asked(report).is(&Place::not_asked(path))
+                    }
+                }
         })
     }
 
@@ -1177,9 +1179,11 @@ impl Desktop {
         let old = self.file.as_ref().and_then(|file| file.path.parent());
         let old = old.or_else(|| path.parent());
         let from = old.map_or(Path::new(""), folder_named);
-        // By the name it was dropped with, it names itself (#970).
+        // By the name it was dropped with, it names itself (#970), where it
+        // is saved under that name.
         let itself = self.unplaced_name.as_ref().map(|name| from.join(name));
-        let itself = itself.filter(|_| self.file.is_none());
+        let itself = itself
+            .filter(|own| self.file.is_none() && Place::not_asked(own).is(&Place::not_asked(path)));
         let over = |part: &str| {
             if itself.is_some() && af_api::linked_path(from, part) == itself {
                 return false;
