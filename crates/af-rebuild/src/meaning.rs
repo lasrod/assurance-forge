@@ -203,8 +203,9 @@ impl Compare<'_> {
                 }
             }
         }
-        let (s_name, s_statement) = texts::of_alike(self.sample, &s.id);
-        let (r_name, r_statement) = texts::of_alike(self.rebuilt, &r.id);
+        let s_name = texts::name_alike(self.sample.get(id).and_then(texts::name));
+        let r_name = texts::name_alike(self.rebuilt.get(&r.id).and_then(texts::name));
+        let (s_statement, r_statement) = self.descriptions(id, &r.id);
         if s_name != r_name && !choice {
             self.differ(
                 format!("name {id}"),
@@ -767,6 +768,19 @@ impl Compare<'_> {
     }
 
     fn description(&mut self, id: &str, rebuilt: &str) {
+        let (first_a, first_b) = self.descriptions(id, rebuilt);
+        if first_a != first_b {
+            self.differ(
+                format!("description {id}"),
+                TEXT,
+                format!("description {first_a:?} rebuilt as {first_b:?}"),
+            );
+        }
+    }
+
+    /// Compare further descriptions in file order. The first is a statement
+    /// on a node, checked language by language, and a description on a package.
+    fn descriptions(&mut self, id: &str, rebuilt: &str) -> (texts::Texts, texts::Texts) {
         let every = |element: Option<SacmElement<'_>>| -> Vec<texts::Texts> {
             element
                 .map(texts::every_description)
@@ -778,13 +792,6 @@ impl Compare<'_> {
         let mut a = every(self.sample.get(id)).into_iter();
         let mut b = every(self.rebuilt.get(rebuilt)).into_iter();
         let (first_a, first_b) = (a.next().unwrap_or_default(), b.next().unwrap_or_default());
-        if first_a != first_b {
-            self.differ(
-                format!("description {id}"),
-                TEXT,
-                format!("description {first_a:?} rebuilt as {first_b:?}"),
-            );
-        }
         // Every description after the first, as the plan names them.
         let (further_a, further_b): (Vec<_>, Vec<_>) = (a.collect(), b.collect());
         if further_a != further_b {
@@ -794,6 +801,7 @@ impl Compare<'_> {
                 format!("further descriptions {further_a:?} rebuilt as {further_b:?}"),
             );
         }
+        (first_a, first_b)
     }
 
     /// Each location and each Artifact a piece of evidence cites, by the

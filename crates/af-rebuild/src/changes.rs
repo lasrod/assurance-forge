@@ -686,7 +686,31 @@ impl Changer<'_> {
         let Some(element) = self.case.get(&id) else {
             return;
         };
-        let (name, statement) = (texts::name(element), texts::statement(element));
+        let name = texts::name(element);
+        let mut descriptions = texts::every_description(element).into_iter().enumerate();
+        let statement = descriptions
+            .next()
+            .map(|(_, texts)| texts)
+            .unwrap_or_default();
+        // W98 numbers further descriptions from one, in file order.
+        for (index, description) in descriptions {
+            for (language, values) in description {
+                let [was] = values.as_slice() else { continue };
+                self.replace_text(
+                    "further description",
+                    &format!("description {index}@{language} {id}"),
+                    meaning::TEXT,
+                    &format!("descriptions {id}"),
+                    |text| Command::SetDescriptionText {
+                        element: id.clone(),
+                        index,
+                        text: text.to_owned(),
+                        language: language.clone(),
+                    },
+                    was,
+                );
+            }
+        }
         let set = |field, text: &str, language: &str| Command::SetText {
             element: id.clone(),
             field,

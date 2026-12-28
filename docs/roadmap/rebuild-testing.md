@@ -154,6 +154,7 @@ nothing of the edit. Three things are held, by meaning (RB4):
 | Changed | And back |
 |---|---|
 | Identifier, name, and statement in each language | The text it had |
+| Each further node description with one plain value per language, in file order | The original text in that language, with the statement and other descriptions unchanged |
 | Case, module and contract module names where present | The original name |
 | Their descriptions in each language with one value, or a new English description where absent | The previous value, or clear the new description |
 | Glossary and category names, term names, text, sources and definitions in each language with one value | The previous value |

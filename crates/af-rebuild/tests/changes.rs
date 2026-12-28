@@ -211,6 +211,7 @@ fn step_3_each_element_changes_alone_and_back_and_as_said_beforehand() {
             "category name",
             "challenge",
             "evidence",
+            "further description",
             "glossary name",
             "line",
             "line description",
@@ -297,4 +298,12 @@ fn shared_lines_change_their_relationship_description_once_per_language() {
     // I1 is drawn through a Strategy, I2 has two sources. Each has one
     // description with English and Japanese values, shared by its lines.
     assert_eq!(changed.made.get("line description"), Some(&4));
+}
+
+#[test]
+fn further_descriptions_change_separately_from_the_statement() {
+    let case = sample("sample.sacm.xmi");
+    let changed = change_each(&case, 0, 1);
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    assert_eq!(changed.made.get("further description"), Some(&1));
 }

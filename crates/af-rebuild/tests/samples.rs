@@ -571,16 +571,26 @@ fn rb4_a_nodes_further_descriptions_are_made_in_order_and_language() {
     // Japanese and English, the second in English alone, are each added and
     // their other language set, as Element Properties makes them, in the
     // file's order: the case rebuilds with no issue.
-    let document = case(
-        r#"  <argumentPackage xmi:id="pkg_1">
+    let body = r#"  <argumentPackage xmi:id="pkg_1">
     <name content="One" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
       <description xmi:id="d_G1"><content><value lang="en" content="Statement of G1." /><value lang="ja" content="G1の主張。" /></content></description>
       <description xmi:id="d_G1b"><content><value lang="ja" content="二つ目の説明" /><value lang="en" content="Second description" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third description" /></content></description>
     </argumentElement>
-  </argumentPackage>"#,
-    );
+  </argumentPackage>"#;
+    let document = case(body);
+    // A changed translation or two swapped English values must be noticed
+    // even when the statement and all other nodes stay the same.
+    for changed in [
+        body.replace("二つ目の説明", "変更した説明"),
+        body.replace("Third description", "Second description")
+            .replacen("Second description", "Third description", 1),
+    ] {
+        let found = af_rebuild::meaning::compare(&document, &case(&changed), &itself(&document));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].construct, "descriptions G1");
+    }
     let plan = af_rebuild::plan(&document);
     let made: Vec<String> = plan
         .steps
@@ -866,7 +876,7 @@ fn itself(document: &sacm::model::Document) -> std::collections::HashMap<String,
 }
 
 #[test]
-fn rb4_the_glossary_patterns_choices_and_what_a_report_covers_are_compared() {
+fn rb4_further_descriptions_glossary_patterns_choices_and_report_coverage_are_compared() {
     // One text of a sample changed: the comparison names that, and nothing
     // else. A comparison that read none of these would rebuild with no gap
     // unseen.
@@ -875,6 +885,12 @@ fn rb4_the_glossary_patterns_choices_and_what_a_report_covers_are_compared() {
     let ball = "pattern-choice-ball.sacm.xmi";
     let braking = "assurance-forge-braking-example.sacm.xmi";
     for (sample, from, to, construct) in [
+        (
+            "sample.sacm.xmi",
+            "Top-level safety claim",
+            "Changed further description",
+            "descriptions G1",
+        ),
         (
             terms,
             r#"value="ODD""#,
