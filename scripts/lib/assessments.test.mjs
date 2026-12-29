@@ -82,3 +82,10 @@ test('nightly follows the guideline into its current pass, without counting an o
   assert.equal(now.findings, 1);
   assert.equal(reportAssessments(report, { ...at, pass: 'structure', guidelines: ['SU.1'] }).findings, 0);
 });
+
+test('a nightly pass without guidelines cannot pass even with a mark', () => {
+  const report = { marks: [{ node: at.node, pass: at.pass }] };
+  for (const guidelines of [[], null, 'CL.1', ['']]) {
+    assert.throws(() => reportAssessments(report, { ...at, guidelines }), /wording.*no guidelines/);
+  }
+});

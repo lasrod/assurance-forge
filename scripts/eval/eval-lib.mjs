@@ -677,11 +677,43 @@ export function validRecord(record, version = record?.sccgVersion) {
   );
 }
 
+// A record under the right name can still belong to another build, or
+// reuse a node identifier for another SACM element. An interrupted unit
+// may have only some passes, but each must be planned and occur once.
+export function recordMismatch(record, build, dryRun, node) {
+  if (!build || !node) return 'has no build or node in the plan';
+  if (record.sha !== build.sha) return `ran on commit ${record.sha}, and the manifest pins ${build.sha}`;
+  if (record.sccgVersion !== build.sccgVersion) return `ran on SCCG ${record.sccgVersion}, and the manifest pins ${build.sccgVersion}`;
+  if (record.dryRun !== dryRun) return `is ${record.dryRun ? 'a dry run' : 'a real run'}, and the manifest pins ${dryRun ? 'a dry run' : 'a real run'}`;
+  if (record.sacmId !== node.sacmId) return `reviewed ${record.sacmId}, and the plan names ${node.sacmId}`;
+  const left = new Set(node.passes.map((pass) => pass.id));
+  for (const { pass } of record.passes) {
+    if (!left.delete(pass)) return `records a duplicate or unplanned pass: ${pass}`;
+  }
+  return null;
+}
+
+// Whether a pass recorded as completed by a reviewer with `assess` left a
+// guideline of the plan open. Until #1872 one finding closed its pass.
+export const leftOpen = (pass, guidelines) =>
+  pass.outcome === 'completed' &&
+  pass.shape === 'per-guideline' &&
+  pass.coverage?.marked !== true &&
+  Array.isArray(guidelines) &&
+  !((pass.coverage?.assessed ?? 0) >= guidelines.length);
+
+// How many of a record's passes were counted complete that way.
+export const passesLeftOpen = (plannedPasses, record) =>
+  plannedPasses.filter((pass) => record.passes.some((entry) => samePassId(entry.pass, pass.id) && leftOpen(entry, pass.guidelines))).length;
+
 // What a run going on does with a pass recorded before: keep its result,
 // check its saved review again with the session kept (check-failed: the
 // harness failed, not the session), or run the session again.
-export function resumeAction(before) {
+// `guidelines` are the pass's in the plan: a pass counted complete by an
+// earlier rule is checked again, with no new session (#1872).
+export function resumeAction(before, guidelines = null) {
   if (!before) return 'run';
+  if (leftOpen(before, guidelines)) return 'recheck';
   if (!RETRIED_OUTCOMES.includes(before.outcome)) return 'keep';
   return before.outcome === 'check-failed' ? 'recheck' : 'run';
 }
@@ -771,7 +803,7 @@ export function unitDone(plannedPasses, record) {
   if (!record) return false;
   return plannedPasses.every((pass) => {
     const entry = record.passes.find((recorded) => samePassId(recorded.pass, pass.id));
-    return entry !== undefined && resumeAction(entry) === 'keep';
+    return entry !== undefined && resumeAction(entry, pass.guidelines) === 'keep';
   });
 }
 

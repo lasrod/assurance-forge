@@ -178,3 +178,14 @@ test('a guideline can occur only once per node even across passes', () => {
   const one = after.assessments[0];
   assert.throws(() => normalizeReport({ ...after, assessments: [one, { ...one, pass: 'structure' }] }), /repeated assessment/);
 });
+
+test('a reviewer with assess must cover the current guidelines, even if a finding moved passes', () => {
+  const read = normalizeReport({ ...after, findings: after.findings.slice(0, 1), assessments: [], marks: [] });
+  const pass = { node: 'n2', pass: 'wording', guidelines: ['CL.5', 'CL.6'] };
+  assert.deepEqual(passCoverage(read, pass), { findings: 1, marked: false, assessed: 1, covered: false, cannotJudge: [] });
+  assert.equal(passCoverage(read, { ...pass, guidelines: ['CL.6'] }).findings, 0);
+  assert.equal(passCoverage(read, { ...pass, pass: 'structure', guidelines: ['CL.5'] }).covered, true);
+  assert.equal(passCoverage(read, { ...pass, recordsAssessments: false }).covered, true);
+  assert.equal(passCoverage(read, { ...pass, guidelines: [] }).covered, false);
+  assert.equal(passCoverage(normalizeReport(after), { ...pass, pass: 'structure' }).covered, true);
+});

@@ -36,6 +36,7 @@ import {
   sccgMatches,
   planFailures,
   planNodes,
+  passesLeftOpen,
   resumeAction,
   earlierAttempts,
   slips,
@@ -296,6 +297,22 @@ test('an incomplete pass is run again when the run goes on, never kept as nothin
   // Run again and still incomplete: the outcome is incomplete, never
   // completed, so the run and the report fail with it.
   assert.equal(passOutcome({ exitCode: 0, timedOut: false, spawnError: null, final: { subtype: 'success', is_error: false }, saved: true, covered: false }), 'incomplete');
+});
+
+test('a pass one finding closed before every guideline had to be assessed is checked again, with no new session (#1872)', () => {
+  const guidelines = ['CL.5', 'CL.6'];
+  const old = { pass: 'wording', outcome: 'completed', shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } };
+  assert.equal(resumeAction(old, guidelines), 'recheck');
+  assert.equal(unitDone([{ id: 'wording', guidelines }], { passes: [old] }), false);
+  // The run and the report count it, so neither passes over it.
+  const planned = [{ id: 'wording', guidelines }, { id: 'scope', guidelines }];
+  assert.equal(passesLeftOpen(planned, { passes: [old] }), 1);
+  assert.equal(passesLeftOpen(planned, { passes: [old, { ...old, pass: 'scope', coverage: { ...old.coverage, assessed: 2 } }] }), 1);
+  for (const whole of [
+    { ...old, coverage: { ...old.coverage, assessed: 2 } },
+    { ...old, coverage: { ...old.coverage, marked: true, assessed: 0 } },
+    { ...old, shape: 'pass-marks' },
+  ]) assert.equal(resumeAction(whole, guidelines), 'keep');
 });
 
 test('the attempts set aside are kept on the pass that replaces them, oldest first', () => {

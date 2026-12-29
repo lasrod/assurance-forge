@@ -69,7 +69,8 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
 - **`--dry-run`** runs every stage without a model. A scripted MCP client
   stands in for each session: it opens the case, reads the packet, files one
   scripted finding under the pass's first guideline in about half the
-  passes (the same ones for one seed, differing between runs) and marks the
+  passes (the same ones for one seed, differing between runs). With
+  `assess` it records `no_finding` for the remaining guidelines. It marks the
   others as having found nothing, and saves. `judge-findings.mjs --dry-run`
   then stands a scripted judge in for each session, so the judging, the
   score and stage 2 run too. A dry run's judging is refused for a real run,
@@ -136,8 +137,19 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     never read as having found nothing (#1428).
   - A build whose pass reviewer has `assess` (#1397, L6c) records each
     guideline it could not judge: the pass is `completed` when each is
-    assessed, and its `cannotJudge` lists those that could not be. Its
-    answer is not read for them. The reader rejects repeated assessments
+    assessed, and its `cannotJudge` lists those that could not be. An open
+    finding covers only the guidelines it cites, in the passes that name
+    them in this build. A nothing-found mark covers the rest of its pass.
+    A judge can start while units are missing. A damaged record or one
+    belonging to another unit stops judging until the run stage repairs
+    it. Even in the right folder, the record must name the pinned commit,
+    SCCG version, dry or live run and SACM element. An interrupted record
+    can still lack passes. A repeated or unplanned pass is damage.
+    A pass recorded before #1872 as completed with a guideline open is
+    checked again by the run stage, with no new session while its
+    transcript and saved review are there. Until then it is neither scored
+    nor reused as a baseline, and the report is not comparable.
+    The reviewer’s final answer does not supply assessments. The reader rejects repeated assessments
     of a guideline on one node, even across passes. Each `cannot_judge`
     needs a package and, for the SCCG release it was filed under, a state
     before 0.14.0 or a reason from 0.14.0 onwards.
