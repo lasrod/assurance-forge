@@ -374,7 +374,11 @@ open **Review ▸ Agents…**:
    For any other client the download is af-mcp alone. Keep it where
    it can stay, on macOS and Linux make it executable (`chmod +x`), and give
    its full path in place of `af-mcp` in the setup shown. The files are not
-   signed yet, so your system may warn you.
+   signed yet, so your system may warn you. macOS stops af-mcp the first time
+   it is started: choose **Done**, then **System Settings ▸ Privacy &
+   Security ▸ Open Anyway** beside the line about af-mcp (offered for about an
+   hour), and have your agent start it again. Each version you download needs
+   this once. The bundle needs none of this in Claude Desktop.
 2. Tick **Let my agents reach this case**. A pairing code appears.
    Copy it and give it to your agent: "Pair with Assurance Forge, code …".
    af-mcp then listens on `127.0.0.1` port 47613, on your computer only,
