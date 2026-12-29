@@ -49,8 +49,9 @@ pub(crate) const NOT_READ: &str = "AF-SAVE-015";
 /// AF-REPORT-017: the same of the review's report (#1746).
 pub(crate) const REPORT_NOT_READ: &str = "AF-REPORT-017";
 
-/// AF-REPORT-018: the file chosen for the review's report, or for what else
-/// is made of the case, is the case or one it cites (#1823).
+/// AF-REPORT-018: the file chosen for a report or export
+/// is the case or one it cites (#1823), or an export would replace the
+/// current review report (#1843).
 pub(crate) const REPORT_OVER_CASE: &str = "AF-REPORT-018";
 
 /// AF-SAVE-005: the system refused to write the file.
@@ -509,12 +510,13 @@ impl Desktop {
     /// `revision` is the case's when `bytes` were made: with another case
     /// open since, or this one changed, `path` could not be held against the
     /// files of the case exported, and nothing is written (AF-SAVE-006).
-    /// Refused for the case, or a file it links to (AF-REPORT-018, #1823).
+    /// Refused for the case, a file it links to or the review report
+    /// (AF-REPORT-018, #1823, #1843).
     pub fn export_to(&self, path: &Path, revision: u32, bytes: &[u8]) -> SaveResult {
         if revision != self.core.revision() {
             return save_refused(CHANGED_MEANWHILE);
         }
-        if self.is_case_or_linked(path, false) {
+        if self.is_review_report(path) || self.is_case_or_linked(path, false) {
             return save_refused(REPORT_OVER_CASE);
         }
         if write_whole(path, bytes).is_err() {
@@ -526,6 +528,21 @@ impl Desktop {
             relinked: None,
             review: None,
         }
+    }
+
+    /// Whether `path` is the review's report (#1843), found as it is when it
+    /// is written: one the user did not name is not looked for behind a link
+    /// to another computer, and is told by its words there.
+    fn is_review_report(&self, path: &Path) -> bool {
+        self.review_path().is_some_and(|report| {
+            report == path
+                || match self.report_at(report, false) {
+                    Beside::At(at) => Place::of(&at).is(&Place::of(path)),
+                    Beside::Elsewhere | Beside::NotTold(_) => {
+                        Place::not_asked(report).is(&Place::not_asked(path))
+                    }
+                }
+        })
     }
 
     /// Whether `path` is the file of the case open, or one named by an `href`
@@ -978,7 +995,7 @@ impl Desktop {
         };
         if chosen
             && leads_elsewhere(path)
-            && self.file.as_ref().is_some_and(|file| file.path != path)
+            && self.file.as_ref().is_none_or(|file| file.path != path)
             && let Some(document) = af_api::href_documents(&xmi)
                 .into_iter()
                 .find(|part| !af_api::linked_from_any_folder(part))
@@ -1101,7 +1118,7 @@ impl Desktop {
         // unless the save told what each is named from there (SF8), and the
         // core keeps them under their new names.
         let folder = |file: &FileOnDisk| file.path.parent().map(Path::to_path_buf);
-        if moved_to.is_none()
+        if (moved_to.is_none() || had_no_file)
             && self.file.as_ref().and_then(folder) != path.parent().map(Path::to_path_buf)
         {
             self.core.forget_linked_files();
@@ -1132,8 +1149,8 @@ impl Desktop {
 
     /// What a save of the case, written as `xmi`, to `path` rewrites of its
     /// relative `href`s (module files plan SF8): `None` in the case's own
-    /// folder, or for a case with no folder, whose references name nothing
-    /// on disk yet; otherwise each document part whose file, found from the
+    /// folder, which for a case with none yet is the one it is saved to
+    /// (#1843); otherwise each document part whose file, found from the
     /// case's folder, is named otherwise from the new one. Refused, with
     /// the document part, when its file is not there now or cannot be read
     /// (AF-SAVE-008),
@@ -1157,14 +1174,28 @@ impl Desktop {
         let target = chosen
             .then(|| Place::of(path))
             .filter(|target| !own.as_ref().is_some_and(|own| own.is(target)));
+        // A dropped case has no folder until this save. Its relative
+        // references will be read from the chosen folder (#1843).
+        let old = self.file.as_ref().and_then(|file| file.path.parent());
+        let old = old.or_else(|| path.parent());
+        let from = old.map_or(Path::new(""), folder_named);
+        // By the name it was dropped with, it names itself (#970), where it
+        // is saved under that name.
+        let itself = self.unplaced_name.as_ref().map(|name| from.join(name));
+        let itself = itself
+            .filter(|own| self.file.is_none() && Place::not_asked(own).is(&Place::not_asked(path)));
         let over = |part: &str| {
-            let named = |target| self.place_of(part).is_some_and(|at| at.is(target));
+            if itself.is_some() && af_api::linked_path(from, part) == itself {
+                return false;
+            }
+            let named =
+                |target| Place::named(from, part, self.look).is_some_and(|at| at.is(target));
             target.as_ref().is_some_and(named)
         };
         if let Some(part) = parts.iter().find(|part| over(part)) {
             return Err((af_api::SAVE_OVER_LINKED, part.clone()));
         }
-        let Some(old) = self.file.as_ref().and_then(|file| file.path.parent()) else {
+        let Some(old) = old else {
             return Ok(None);
         };
         let Some(new) = path.parent() else {

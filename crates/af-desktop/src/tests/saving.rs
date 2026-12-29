@@ -289,6 +289,26 @@ fn issue_1795_a_case_with_references_is_not_saved_through_a_link_to_another_fold
         assert_eq!(std::fs::read(&file).ok(), Some(b"another case".to_vec()));
         leads_to_file(link);
     }
+    // Nor the first save of a dropped case (#1843).
+    let bytes = std::fs::read(&case).unwrap_or_default();
+    let (mut dropped, _) = Desktop::start(&crate::Args::default());
+    let _ = dropped.open_unplaced(&bytes);
+    let first = dropped.core.revision();
+    assert!(matches!(
+        dropped.save_to(&there, first, true),
+        SaveResult::Refused { ref code, .. } if code == "AF-SAVE-016"
+    ));
+    assert_eq!(std::fs::read(&file).ok(), Some(b"another case".to_vec()));
+    // Nor over a file that the dropped case's own name leads to there.
+    let _ = dropped.open_unplaced_named(&bytes, Some("linked-steering.sacm.xmi".to_owned()));
+    let first = dropped.core.revision();
+    let named = real.join("linked-steering.sacm.xmi");
+    assert!(link_file(&file, &named), "setup");
+    assert!(matches!(
+        dropped.save_to(&file, first, true),
+        SaveResult::Refused { ref code, .. } if code == "AF-SAVE-010"
+    ));
+    assert_eq!(std::fs::read(&file).ok(), Some(b"another case".to_vec()));
     assert_eq!(desktop.save_path(), Some(case.as_path()));
     assert!(matches!(
         desktop.save_to(&beside, revision, true),
