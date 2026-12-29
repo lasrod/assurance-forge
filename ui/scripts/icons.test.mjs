@@ -58,11 +58,11 @@ function png(width, rgba, filters) {
 }
 
 test('a PNG is read under each filter, and its drawing packed whole', () => {
-  // Runs, and none, longer than one packet holds.
-  const rgba = Buffer.from(Array.from({ length: 40 * 5 * 4 }, (_, at) => (at < 600 ? (at * 37 + (at >> 3)) & 255 : at % 4)));
-  const drawn = png(40, rgba, [0, 1, 2, 3, 4]);
+  // Runs, and none, longer than one packet holds: 150 pixels unlike their neighbours, then 450 alike.
+  const rgba = Buffer.from(Array.from({ length: 120 * 5 * 4 }, (_, at) => (at < 600 ? (at * 37 + (at >> 3)) & 255 : at % 4)));
+  const drawn = png(120, rgba, [4, 1, 2, 3, 0]);
   assert.deepEqual(pixels(drawn), rgba);
-  assert.deepEqual(unpacked(argb(drawn), 200), rgba);
+  assert.deepEqual(unpacked(argb(drawn), 600), rgba);
 });
 
 test("the macOS icon's 16 and 32 px are ARGB, never PNG under icp4 and icp5, which Finder draws as noise (#1112)", () => {
