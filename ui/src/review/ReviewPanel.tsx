@@ -12,7 +12,8 @@
 // a counter goal (CR7), and one recorded whose counter goal is gone is open
 // again.
 
-import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { composing } from '../shared/composing';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from '../shell/barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, NodeCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
@@ -431,15 +432,6 @@ export function rowAfterRemoval(lists: ReadonlyArray<ReadonlyArray<ReadonlyArray
     return rows[place + 1] ?? rows[place - 1] ?? null;
   }
   return null;
-}
-
-/**
- * Whether a key is pressed while an input method composes (#1054): its
- * Escape drops what is not converted yet and its Enter converts, not ours.
- * WebKit sends the key as composition ends, with the key code 229.
- */
-function composing(event: ReactKeyboardEvent): boolean {
-  return event.nativeEvent.isComposing || event.keyCode === 229;
 }
 
 /**
@@ -1417,7 +1409,7 @@ export function ReviewPanel({
               data-testid="review-actions"
               // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
               onKeyDown={(event) => {
-                if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
+                if (event.key === 'Escape' && !composing(event.nativeEvent) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
               }}
             >
               <span className="af-review-item-id datum-mono" aria-hidden="true">
@@ -1439,7 +1431,7 @@ export function ReviewPanel({
             className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || composing(event) || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              if (event.key !== 'Enter' || composing(event.nativeEvent) || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
               // The row Enter is on: one focused but not chosen yet, as the list's first stop is before any choice, or another group's, is chosen first.
               const focused = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
               const key = (focused ? keyOf(focused) : null) ?? value;
@@ -1508,7 +1500,7 @@ export function ReviewPanel({
             data-testid="review-detail"
             onKeyDown={(event) => {
               const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-              if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !typing) showPane('list');
+              if (event.key === 'Escape' && !composing(event.nativeEvent) && pane === 'detail' && !typing) showPane('list');
             }}
           >
             <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => showPane('list')}>
@@ -1632,7 +1624,7 @@ export function ItemAsks({
       ref={top}
       className="af-review-asks"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || composing(event) || asking === null || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+        if (event.key !== 'Escape' || composing(event.nativeEvent) || asking === null || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         event.stopPropagation();
         onCancel();
