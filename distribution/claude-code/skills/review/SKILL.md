@@ -51,8 +51,9 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   the user which to review. With no request and no selection, ask the user
   to choose **Ask an agent to review** in Assurance Forge.
 - **A node the user names**: find its SACM id with `argument_tree`.
-- **The whole case**: list its nodes with `argument_tree`, following
-  `cursor` while there are more.
+- **The whole case**: list its nodes with `argument_tree`.
+- Ask `argument_tree` again with `cursor` set to `next` until there is no
+  `next`, and from a lower node where the tree goes deeper than the answer.
 - For a requested node, before an allowed read with your own tools, call
   `review_request` with `request` set to the active request id and `reading`
   to the requested node's SACM id. This tells the user what you are doing.
@@ -103,7 +104,8 @@ the case's texts as they read them, and you sum up in it.
 If this client cannot start the named agent, review each pass yourself in turn: call
 `review_packet` with the node and the pass's id as `pass` (without `pass`
 for the one pass with no id), and judge from that packet, citing only that
-pass's guidelines. Assess each guideline of the pass once, with a code
+pass's guidelines. Read a file the node cites with `cited_file` to its end,
+while there is `more`. Assess each guideline of the pass once, with a code
 of the packet's `review_result`, as its `instruction` says. File each
 problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are

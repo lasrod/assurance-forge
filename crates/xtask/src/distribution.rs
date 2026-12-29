@@ -591,12 +591,16 @@ const BUILD_SAYS: &[&str] = &[
     "`next`",
     "`selected`",
     "build only under it",
+    "`reference`",
+    "`more`",
 ];
 
 /// What the challenge skill cannot be without: every page read, and the
 /// method itself, as Gemini CLI is given no challenger agent (#1321).
 const CHALLENGE_SAYS: &[&str] = &[
     "`next`",
+    "`more`",
+    "`selected`",
     "`guideline_ids`",
     "SU.1",
     "Rebutting",

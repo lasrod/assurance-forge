@@ -49,9 +49,11 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   A request of kind `review` is a review: use the review skill. With no
   request, ask the user to choose **Ask an agent to challenge** in
   Assurance Forge.
-- **A node the user names, or the whole case**, only where the user's
+- **The selection, a node the user names, or the whole case**, only where the user's
   setting is While it builds (on a file, af-mcp started with
-  --challenges whileBuilding): find the nodes with `argument_tree`. Ask
+  --challenges whileBuilding): the selection is `selected` in
+  `review_request`'s answer, and with none, ask which node they mean. Find
+  the others with `argument_tree`. Ask
   again with `cursor` set to `next` until there is no `next`, and from a
   lower node where the tree goes deeper than the answer.
   Otherwise AF-MCP-029 says the setting does not take it: ask the user to
@@ -111,7 +113,9 @@ fresh challenger has not. For each node:
   A challenge judges SU.1 alone, so do not call `assess`. A node with no
   SU.1 is not challenged.
 - Read the node with `element`, and what is under it and its context with
-  `argument_tree`.
+  `argument_tree`, every page and level. Read a cited file with
+  `cited_file` to its end, while there is `more`. Conclude nothing from a
+  part.
 - Take one kind of doubt at a time. **Rebutting**: could the claim be false,
   as stated, in its context and under its assumptions? **Undercutting**:
   does the reasoning follow, and does what supports the claim show it?
@@ -120,9 +124,10 @@ fresh challenger has not. For each node:
 - An Assumption and a Context are doubted by rebutting alone, a
   Justification by rebutting or undercutting. Their one pass has no id:
   file with no `pass`.
-- A doubt about the reasoning from a Goal through its Strategy is filed on
-  the Strategy when it is among the nodes to challenge, otherwise on the
-  Goal, naming the Strategy.
+- Everything you file is on the node whose packet you have. Leave a doubt
+  about the reasoning from a Goal through its Strategy to the Strategy's
+  own turn when it is among the nodes to challenge. Otherwise file it on
+  the Goal and name the Strategy.
 - Call `file_finding` once for each doubt a reviewer could reasonably hold:
   `packet_ref` as `packet`, the pass's id as `pass`, SU.1 as `guideline`,
   `doubt` set to its kind, the `problem` saying what is doubted and why it

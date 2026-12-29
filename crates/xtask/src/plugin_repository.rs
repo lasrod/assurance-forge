@@ -244,7 +244,8 @@ pub fn problems(files: &[File]) -> Vec<String> {
         if file.path.starts_with("server/") && !server.contains(&file.path) {
             problems.push(format!("{}: not a file server/ is made of", file.path));
         }
-        if !seen.insert(&file.path) {
+        // Windows and macOS take two names that differ in case alone as one.
+        if !seen.insert(file.path.to_lowercase()) {
             problems.push(format!("{}: there twice", file.path));
         }
     }
@@ -257,13 +258,20 @@ pub fn problems(files: &[File]) -> Vec<String> {
             }
         }
     }
-    if value("server/gemini-extension.json")["mcpServers"]
-        != json!({ NAME: { "command": "${extensionPath}/af-mcp" } })
-    {
+    let gemini = value("server/gemini-extension.json");
+    if gemini["mcpServers"] != json!({ NAME: { "command": "${extensionPath}/af-mcp" } }) {
         problems.push(
             "server/gemini-extension.json: its server must only start the bundled af-mcp"
                 .to_owned(),
         );
+    }
+    // Another key can have Gemini load a file or leave out a tool.
+    for key in gemini.as_object().into_iter().flat_map(|all| all.keys()) {
+        if !["name", "version", "description", "mcpServers"].contains(&key.as_str()) {
+            problems.push(format!(
+                "server/gemini-extension.json: {key} is not a key here"
+            ));
+        }
     }
     for (path, schema) in [("plugin.json", "plugin"), ("mcp.json", "mcp")] {
         if value(path)["$schema"] != format!("{SCHEMAS}/{schema}.schema.json") {
@@ -280,8 +288,11 @@ pub fn problems(files: &[File]) -> Vec<String> {
     if names("mcp.json").is_none() || names("mcp.json") != names(".mcp.json") {
         problems.push("mcp.json: not the servers of .mcp.json".to_owned());
     }
-    if value("mcp.json")["mcpServers"][NAME]["command"] != "./server/af-mcp" {
-        problems.push("mcp.json: its command is not ./server/af-mcp".to_owned());
+    // Whole: an argument could allow a folder the user did not.
+    if value("mcp.json")["mcpServers"]
+        != json!({ NAME: { "type": "stdio", "command": "./server/af-mcp" } })
+    {
+        problems.push("mcp.json: its server must only start ./server/af-mcp".to_owned());
     }
     problems
 }
@@ -379,7 +390,7 @@ mod tests {
                 "mcp.json",
                 "./server",
                 "${PLUGIN_ROOT}/server",
-                "its command",
+                "its server must only start",
             ),
             (
                 "mcp.json",
@@ -399,6 +410,18 @@ mod tests {
                 "${extensionPath}",
                 ".",
                 "its server",
+            ),
+            (
+                "server/gemini-extension.json",
+                r#""version""#,
+                r#""contextFileName": "skills/build/SKILL.md", "version""#,
+                "contextFileName is not a key",
+            ),
+            (
+                "mcp.json",
+                r#""command""#,
+                r#""args": ["--allow", "/home"], "command""#,
+                "its server must only start",
             ),
             (
                 "server/gemini-extension.json",
@@ -450,6 +473,9 @@ mod tests {
             problems(&files),
             ["server/skills/build/SKILL.md: there twice"]
         );
+        let mut files = made();
+        files.push(File::new("Plugin.json", Vec::new()));
+        assert!(problems(&files).contains(&"Plugin.json: there twice".to_owned()));
         assert!(
             broken("server/skills/build/SKILL.md", "name: build", "name: other")
                 .iter()

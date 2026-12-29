@@ -45,20 +45,25 @@ the state again and check that the case and intended change still match.
   Keep the Strategies and Goals already under it, and add to them. Where
   the argument above needs a change, tell the user and wait for them to
   widen the scope.
+- **An element that other Goals rest on too**: `argument_tree` marks one
+  drawn again under another parent with `reference`. A change to it, or
+  under it, changes what supports those Goals. Say which they are and ask
+  the user before you propose it.
 
 ## Read what the case already cites
 
 The files the user gave you are read with your own tools. A file that a
-Solution or Context of the case cites is another matter: read it only with
-`cited_file`, page by page while there is `more`, and never open its path
-yourself, even when you know it.
+Solution or Context of the case cites, also when the user gave it to you,
+is read with `cited_file` first, every page while there is `more`. Open its
+path with your own tools in one case only, AF-MCP-044 below.
 
 - AF-MCP-036 means Assurance Forge is asking its user whether you may read
   the files the case cites: tell the user, and call `outcome` with the
   request id until it is answered.
-- Refused, or AF-MCP-045: go on without the file and do not ask again.
-- AF-MCP-044 is a format Assurance Forge does not read. Read it with your
-  own tools only where the user allows it.
+- Refused, or AF-MCP-045: go on without the file, do not ask again and do
+  not open it another way.
+- AF-MCP-044 is a format Assurance Forge does not read. Ask the user, and
+  read that file with your own tools only when they say yes.
 
 Where a cited file could not be read, say so in `why`. Rest no new claim on
 it: leave the Goal that needs it undeveloped.
