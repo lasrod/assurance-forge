@@ -367,6 +367,15 @@ pub fn report(
                 evidence.location
             ));
         }
+        // The report is shown once, with the job of the first that names it.
+        if let Some(other) = named(baseline, report, &located)
+            && other.location != evidence.location
+        {
+            return Err(format!(
+                "{CASE}: one report at {} and {}, which {BASELINE} names apart",
+                other.location, evidence.location
+            ));
+        }
         check_scope(baseline, evidence, report)?;
     }
     Ok(markdown(baseline, &file, &impact, &view, &located, checks))

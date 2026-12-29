@@ -335,7 +335,8 @@ fn a_report_that_covers_more_than_the_baseline_says_is_refused() {
 #[test]
 fn the_release_is_named_by_its_commit_which_cannot_move() {
     let good = baseline().commit;
-    for name in ["HEAD", "v0.5.0", &good[..12]] {
+    let not_hex = "g".repeat(40);
+    for name in ["HEAD", "v0.5.0", &good[..12], &not_hex] {
         let moved = text(BASELINE).replace(&good, name);
         let error = read(&moved).expect_err(name);
         assert!(error.contains("full id"), "{error}");
