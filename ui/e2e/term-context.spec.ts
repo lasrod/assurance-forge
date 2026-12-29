@@ -178,7 +178,7 @@ for (const ja of [false, true]) {
     await page.getByRole('button', { name: ja ? '用語集' : 'Glossary', exact: true }).click();
     await page.getByTestId('glossary-list').locator('[data-value="t:term_safety"]').click();
     const add = page.getByTestId('glossary-add-context');
-    await expect(add).toHaveAccessibleName(ja ? 'G3 のコンテキストとして追加' : 'Add as context of G3');
+    await expect(add).toHaveAccessibleName(ja ? 'G3 のコンテキストとして追加' : 'Add as Context of G3');
     await add.focus();
     await page.keyboard.press('Enter');
     await expect.poll(async () => (await hook(page)).revision).toBe(2);

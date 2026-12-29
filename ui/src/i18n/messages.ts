@@ -63,7 +63,7 @@ const en = {
   problems: 'Problems',
   problemsInText: 'problems',
   glossary: 'Glossary',
-  glossaryAddContext: 'Add as context of {identifier}',
+  glossaryAddContext: 'Add as Context of {identifier}',
   glossaryInText: 'glossary',
   glossaryNone: 'The case has no terms.',
   glossaryNoneInPattern: 'The pattern has no terms.',
