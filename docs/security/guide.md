@@ -209,7 +209,7 @@ A case that has never been saved to a file has no recovery copy.
 |---|---|---|---|
 | Recent files (the latest 10 paths) and the pattern library's folders: `recent.json`, `pattern-folders.json` | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.config/<id>` |
 | The security event log: `security-events.jsonl` and `security-events.1.jsonl`, at most 512 KiB each | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.local/share/<id>` |
-| Settings: the layout and panels, **Draw shared elements once**, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings (when an agent may challenge, the findings before you are asked, **Save when I accept a proposal**). Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-2` (the window's whole profile; releases up to 0.7.0 used `webview-1` beside it, and a development build, and releases before 0.4.0-alpha.2, `EBWebView`; an update copies the settings and leaves the earlier folder) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
+| Settings: the layout and panels, **Draw shared elements once**, **Hide recent files**, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings (when an agent may challenge, the findings before you are asked, **Save when I accept a proposal**). Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-2` (the window's whole profile; releases up to 0.7.0 used `webview-1` beside it, and a development build, and releases before 0.4.0-alpha.2, `EBWebView`; an update copies the settings and leaves the earlier folder) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
 | While Agents (MCP) is on: the instance record, with the link's 256-bit token | `%LOCALAPPDATA%\AssuranceForge\instances`, readable by you and the system alone | `~/Library/Caches/AssuranceForge/instances`, mode 700; the link's socket there or, under a long home folder, in `/tmp/assurance-forge-<user id>`, mode 700 | `$XDG_RUNTIME_DIR/assurance-forge`, or `~/.local/state/assurance-forge`; the link's socket there or in `/tmp/assurance-forge-<user id>`, mode 700 |
 
 The instance record is removed when you turn Agents (MCP) off or close the
@@ -462,12 +462,24 @@ no log; af-mcp writes the same kind of line to its standard error.
 
 The full statement is [the OWASP assessment's](owasp.md#ai-risks-and-known-limitations).
 
+## When sharing your screen
+
+Turn on **View ▸ Hide recent files** before sharing. It hides the list on
+the start page and under **File ▸ Open Recent** in this window. Check each
+window you plan to show. The choice is saved with your settings when web
+storage is available.
+
+Files you open still enter the history as usual, including browser copies.
+Anyone can turn the setting off again. The open case, recovery prompts and
+system file dialogs can still show names or paths.
+
 ## Removing what the application keeps
 
 ### From the application
 
 - **Recent files**: **Clear recent files** on the start page (close the
-  case first). In the browser it removes the copies too.
+  case first and turn off **View ▸ Hide recent files** if needed). In the
+  browser it removes the copies too.
 - **The pattern library**: **Remove Folder** or **Remove from Library** in
   the Patterns tab. The files in your folders are not touched.
 - **A recovery copy**: save, or choose **Discard** when it is offered.

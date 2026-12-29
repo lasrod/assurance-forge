@@ -127,6 +127,7 @@ import {
   listedPanels,
   keptLayout,
   loadDevelopment,
+  loadHideRecent,
   loadSharedOnce,
   loadLayout,
   panelsSizable,
@@ -134,6 +135,7 @@ import {
   loadProblemFilters,
   panelOn,
   saveDevelopment,
+  saveHideRecent,
   saveSharedOnce,
   saveLayout,
   savePanels,
@@ -267,6 +269,14 @@ export function App({
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
   const input = useRef<HTMLInputElement>(null);
 
+  // View ▸ Hide recent files (#1899). Where the choice could not be kept, it
+  // is said until one is.
+  const [hideRecent, setHideRecent] = useState(loadHideRecent);
+  const [recentChoiceUnsaved, setRecentChoiceUnsaved] = useState(false);
+  const changeHideRecent = (on: boolean) => {
+    setHideRecent(on);
+    setRecentChoiceUnsaved(!saveHideRecent(on));
+  };
   // View ▸ Draw shared elements once (#996): the core lays the diagram out
   // again when it changes.
   const [sharedOnce, setSharedOnceOn] = useState(loadSharedOnce);
@@ -280,6 +290,7 @@ export function App({
   const isPattern = doc.pattern !== null;
   const t: T = useCallback((key, values) => translate(language, key, values, isPattern), [language, isPattern]);
   const { core, state, diagram, outline, descriptions, packages, fileName, recent, reading, asked, history, opened } = doc;
+  const visibleRecent = hideRecent ? [] : recent;
   // A link of Element Properties asks that the canvas take the focus once the
   // package it shows is shown (`focusWhenShown`, #877). Any other diagram
   // asked for since, or another file, takes that back: the diagram arriving
@@ -3085,7 +3096,7 @@ export function App({
         onNewCase={newCase}
         onNewPattern={newPattern}
         newCaseShortcut={core?.newCaseShortcut ?? false}
-        recent={recent}
+        recent={visibleRecent}
         onRecent={openRecent}
         importGsn={{ reason: hasFile && fileReadOnly !== null ? null : t('AF-IMPORT-007'), onAction: startImport }}
         canClose={hasFile}
@@ -3143,6 +3154,8 @@ export function App({
         }
         development={development}
         onDevelopmentChange={setDevelopment}
+        hideRecent={hideRecent}
+        onHideRecentChange={changeHideRecent}
         sharedOnce={sharedOnce}
         onSharedOnceChange={setSharedOnce}
         centre={{
@@ -3285,7 +3298,7 @@ export function App({
             newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={() => doc.openExample()}
             onAgents={core?.agents ? agentLink.show : null}
-            recent={recent}
+            recent={visibleRecent}
             recentRead={doc.recentRead}
             onRecent={doc.openRecent}
             onClearRecent={doc.clearRecent}
@@ -4686,6 +4699,7 @@ export function App({
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewRequest.announced}
         </span>
+        {recentChoiceUnsaved && <Status tone="warning" data-testid="recent-choice-unsaved"><span role="alert">{t('recentChoiceUnsaved')}</span></Status>}
         {hasFile && linkedFiles.unread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).
           <StatusBarButton onClick={linkedFiles.show} data-testid="linked-status">

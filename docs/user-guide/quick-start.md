@@ -63,6 +63,11 @@ The start page offers, among others:
   In the browser you can also drop the file on the diagram, start page,
   menu bar or status bar.
 
+**Sharing your screen?** Before you share, turn on **View ▸ Hide recent
+files** and close your case. The start page and **File ▸ Open Recent** now
+hide the list. Try **Explore an example** for your walkthrough. Stop sharing
+before turning the setting off to see your files again.
+
 [Your first case](first-case.md) builds a small one step by step, in about
 ten minutes. In short: select an element to read and edit its text, and
 right-click one to add elements under it.
