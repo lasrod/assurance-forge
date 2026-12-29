@@ -56,6 +56,27 @@ ended:
 `cargo xtask results record <page> <commit>` does the first step on a person's
 computer, to see whether it would succeed. Its record is not signed.
 
+## Recording a weekly page
+
+A page holds results for **one commit**. The two weekly workflows run on
+different days. To include all three checks, use a Monday run of **Security**
+on `main` for the five fuzzing jobs. While that commit is still the tip of
+`main`, start **Properties** once on `main`. Check the full commit ID on
+both runs. Let every run finish, then use **Test results** as above with
+`page=weekly`, that commit and no selection of checks.
+
+The two Properties checks use `by_hand`. If Properties already ran on its
+schedule at that commit, the recorder refuses to substitute a manual run.
+If the commits differ or a second manual run was started, wait for a fresh
+scheduled Security run at a new commit. The previous signed page remains
+in place until its replacement is reviewed.
+
+The Windows check requires the monitor's control run and a run with the
+interface that ships. The idle test on the development page cannot supply
+either result. The Linux timing check covers work in the core. It does
+not measure when a window responds to the user. Adding a check to the
+list alone gives the security case no new evidence.
+
 ## Checking a page
 
 The signature shows that a record is, to the last character, one this workflow
