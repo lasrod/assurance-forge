@@ -1096,7 +1096,7 @@ function reportClean(manifest, found, failures) {
   const { dryRun, seed, model } = manifest.pins;
   const note = (dryRun ? 'Scripted dry run. ' : '') + 'Only findings on nodes marked clean in the frozen keys. No verdict on the comparison.';
   log(note);
-  if (sample.passesLeftOpen) log(`${sample.passesLeftOpen} pass(es) left a guideline open and count as recorded: the rate per clean node may be too low (#1872)`);
+  if (sample.passesLeftOpen) log(`${sample.passesLeftOpen} pass(es) on clean nodes left a guideline open and count as recorded: the rate per clean node may be too low (#1872)`);
   for (const side of SIDES) {
     const { upheld, refuted, unresolved } = counts[side];
     const share = refutedShare[side] === null ? 'no rulings' : round(100 * refutedShare[side], 1) + '% refuted';

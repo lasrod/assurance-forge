@@ -668,8 +668,18 @@ test('the sample still needs a complete run, the same pins and every clean rulin
 test('the clean sample reads an older pass with a guideline left open, and says how many', () => {
   const run = evalOf({ runs: 1, falseOn: () => 1 });
   assert.equal(cleanSample(run).passesLeftOpen, 0);
-  Object.assign(run.records[0].record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });
-  assert.equal(cleanSample(run).passesLeftOpen, 1);
+  const whole = cleanSample(run);
+  const leave = (node) => {
+    for (const { unit, record } of run.records) if (unit.node === node) Object.assign(record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });
+  };
+  // A node that is not clean has no part in the rate.
+  leave('G1');
+  assert.equal(cleanSample(run).passesLeftOpen, 0);
+  // One on each side, and their findings still count.
+  leave('K1');
+  const sample = cleanSample(run);
+  assert.equal(sample.passesLeftOpen, 2);
+  assert.deepEqual(sample.counts, whole.counts);
   assert.throws(() => scoreEval(run), ScoreRefusal);
 });
 

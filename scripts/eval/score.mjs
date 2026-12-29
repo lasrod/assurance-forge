@@ -45,7 +45,7 @@
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { itemId, judgingItems, pinOf, ruling, validJudgingManifest } from './judging.mjs';
 import { caseParents } from './keys.mjs';
-import { RESULT_OUTCOMES, leftOpen, recordMismatch, slips } from './eval-lib.mjs';
+import { RESULT_OUTCOMES, leftOpen, passesLeftOpen, recordMismatch, slips } from './eval-lib.mjs';
 import { FINAL_INTERVAL, STAGE_ONE_INTERVAL, stageTwoPicks } from './stages.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
@@ -617,7 +617,9 @@ function measureEval({ manifest, records, keys, cases, failures = [], judging = 
     // The interval is for the difference in counts per node, not for
     // either share of findings. Nodes with no findings count too.
     const planned = (unit) => manifest.plan.find((entry) => entry.side === unit.side && entry.case === unit.case).nodes.find((node) => node.identifier === unit.node).passes;
-    const open = records.reduce((sum, { unit, record }) => sum + planned(unit).filter((pass) => leftOpen(record.passes.find((entry) => entry.pass === pass.id), pass.guidelines)).length, 0);
+    // Only a clean node's: another node's count for nothing here.
+    const clean = new Set(cleanItems.map((item) => `${item.case}@${item.node}`));
+    const open = records.reduce((sum, { unit, record }) => sum + (clean.has(`${unit.case}@${unit.node}`) ? passesLeftOpen(planned(unit), record) : 0), 0);
     return { counts, refutedShare, perCleanNode: cleanRate(cleanItems, INTERVAL), level: INTERVAL, judged, passesLeftOpen: open };
   }
 
