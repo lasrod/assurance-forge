@@ -100,6 +100,33 @@ function breakable(text: string, after: RegExp): ReactNode {
   ));
 }
 
+/** A word of a folder's name that a browser would break after a hyphen, short enough for any line. */
+const HYPHENED = /([^\s\\/]*-[^\s\\/]*)/;
+const HYPHENED_WHOLE_MAX = 20;
+
+/**
+ * The folder `path`, broken first after its separators and between words:
+ * "2026-12" is kept whole, which a browser would end a line inside. A word
+ * longer than a line may have to be is left to break. The words heard are
+ * the same: each piece stays inline.
+ */
+function folder(path: string): ReactNode {
+  return path.split(PATH_BREAKS).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part.split(HYPHENED).map((piece, at) =>
+        piece.includes('-') && piece.length <= HYPHENED_WHOLE_MAX ? (
+          <span key={at} className="af-recent-whole">
+            {piece}
+          </span>
+        ) : (
+          piece
+        ),
+      )}
+    </Fragment>
+  ));
+}
+
 /** `text` with no break between its words: "8 nodes" stays one piece. */
 function unbroken(text: string): string {
   return text.replaceAll(' ', '\u00a0');
@@ -291,7 +318,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                             </span>
                             {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
                             <span className="datum-meta af-recent-where">
-                              {breakable(where, PATH_BREAKS)}
+                              {folder(where)}
                               {pause}
                             </span>
                           </span>

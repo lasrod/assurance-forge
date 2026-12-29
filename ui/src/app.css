@@ -3225,6 +3225,10 @@
     overflow-wrap: anywhere;
   }
 
+  .af-recent-whole {
+    white-space: nowrap;
+  }
+
   /* Where the list is narrow, the counts give way before the name, as in
      DATUM's list, between the counts: in Japanese too, not a character a line. */
   @container af-recent-files (width < 28rem) {
