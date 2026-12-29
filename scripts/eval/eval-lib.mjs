@@ -7,13 +7,13 @@ import { beforeContractFive } from '../lib/assessments.mjs';
 import { createHash } from 'node:crypto';
 import { billingFailure } from '../lib/claude-session.mjs';
 
-export const STAGES = ['build', 'run', 'stage2', 'report', 'all'];
+export const STAGES = ['build', 'run', 'stage2', 'report', 'clean-report', 'all'];
 export const DEFAULT_CASES = ['testdata/sacm/sacm_example_core_argument.sacm.xmi'];
 // SCCG of the parent of #1411's merge, and of 0.12 itself: any 0.12.x
 // release, since a patch release (0.12.1, 0.12.2) changes no guideline.
 export const DEFAULT_SCCG = { baseline: '0.11.0', candidate: '0.12.x' };
 
-export const USAGE = `usage: node scripts/eval/review-eval.mjs <build|run|stage2|report|all> <out>
+export const USAGE = `usage: node scripts/eval/review-eval.mjs <build|run|stage2|report|clean-report|all> <out>
   --baseline <sha> --candidate <sha>
   [--cases <path[#ID+ID],...>] [--runs n] [--model <full model id>]
   [--concurrency 2] [--budget-usd 1] [--timeout-minutes 15] [--seed n]

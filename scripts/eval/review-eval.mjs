@@ -3,7 +3,7 @@
 // the baseline (SCCG 0.11) and the candidate (0.12), with no API key and no
 // provider call from Assurance Forge (RA1).
 //
-//   node scripts/eval/review-eval.mjs <build|run|stage2|report|all> <out>
+//   node scripts/eval/review-eval.mjs <build|run|stage2|report|clean-report|all> <out>
 //     --baseline <sha> --candidate <sha> [--cases <path[#ID+ID],...>]
 //     [--runs n] [--model <full id>] [--concurrency 2] [--budget-usd 1]
 //     [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.x]
@@ -26,6 +26,7 @@
 //   (cannot-judge) is kept, listed and counted not closed.
 // report: report.md and report.json from the records; it refuses to compare
 //   when the model or Claude Code version differs between sessions.
+// clean-report: a one-stage sample of clean nodes, no verdict (#1614).
 // all: build, run, then report, each only if the one before succeeded.
 // stage2: with --stage2, once stage 1 is run and judged, decides from its
 //   score which items get more runs (stages.mjs), pins them, and runs them.
@@ -102,7 +103,7 @@ import {
   validRecord,
 } from './eval-lib.mjs';
 import { normalizeReport, passCoverage, passFindings } from './normalize.mjs';
-import { refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
+import { cleanSample, refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
 import { readJudging, writeSpotCheck } from './judge-findings.mjs';
 import { JUDGING_FOLDER, judgeSystem, modeOf } from './judging.mjs';
 
@@ -1084,14 +1085,42 @@ async function stageTwo(manifest) {
   return runAll(manifest);
 }
 
+// Separate files for the first part of #1614. A sample never supplies
+// score.json, a stage 2 decision or the full report's spot check.
+function reportClean(manifest, found, failures) {
+  const folder = join(out, JUDGING_FOLDER, 'clean-only');
+  for (const name of ['summary.json', 'spot-check.html', 'spot-check.json']) rmSync(join(folder, name), { force: true });
+  const inputs = scoringInputs(manifest);
+  const sample = cleanSample({ manifest, records: found, failures, ...inputs });
+  const { counts, refutedShare, perCleanNode, level } = sample;
+  const { dryRun, seed, model } = manifest.pins;
+  const note = (dryRun ? 'Scripted dry run. ' : '') + 'Only findings on nodes marked clean in the frozen keys. No verdict on the comparison.';
+  log(note);
+  if (sample.passesLeftOpen) log(`${sample.passesLeftOpen} pass(es) on clean nodes left a guideline open and count as recorded: the rate per clean node may be too low (#1872)`);
+  for (const side of SIDES) {
+    const { upheld, refuted, unresolved } = counts[side];
+    const share = refutedShare[side] === null ? 'no rulings' : round(100 * refutedShare[side], 1) + '% refuted';
+    log(`${side}: ${upheld} upheld, ${refuted} refuted, ${unresolved} unresolved (${share})`);
+  }
+  const interval = perCleanNode.differenceInterval.map((v) => round(v, 4)).join(' to ');
+  log(`Refuted findings per clean node, candidate minus baseline: ${round(perCleanNode.difference, 4)} (${level * 100}% interval ${interval})`);
+  if (sample.judged.length) {
+    const page = writeSpotCheck(folder, { score: sample, cases: inputs.cases, keys: inputs.keys, seed, note });
+    log('spot check: ' + page);
+  }
+  const path = join(folder, 'summary.json');
+  writeJson(path, { note, dryRun, seed, model, sides: manifest.sides, judge: inputs.judging?.manifest.model ?? null, counts, refutedShare, perCleanNode, level, passesLeftOpen: sample.passesLeftOpen });
+  log('sample: ' + path);
+  return true;
+}
+
 // The report: what ran, what each pass cost, what each side filed, and the
 // score against the answer keys with its verdict (scoreOf).
-function report(manifest) {
+function report(manifest, cleanOnly = false) {
   const { pins } = manifest;
-  // No verdict outlives the records it was made from: whatever stops this
-  // report, an earlier score.json is gone, and scoreOf writes it again
-  // only when it scores.
-  rmSync(join(out, 'score.json'), { force: true });
+  // Only a full report replaces score.json. Remove its previous verdict
+  // before scoring so a refused comparison cannot leave one behind.
+  if (!cleanOnly) rmSync(join(out, 'score.json'), { force: true });
   if (manifest.sides === null || manifest.plan === null) throw new Refusal(`${MANIFEST} pins no plan yet: run the run stage first`);
   const { records: found, missing, damaged } = plannedRecords(manifest);
   const records = found.map(({ record }) => record);
@@ -1105,6 +1134,7 @@ function report(manifest) {
     reused: reusedPin(manifest),
   });
   if (manifest.finished === null) failures.push('the run stage has not finished');
+  if (cleanOnly) return reportClean(manifest, found, failures);
   const sides = {};
   for (const side of SIDES) {
     const own = sessions.filter((session) => session.side === side);
@@ -1349,9 +1379,9 @@ try {
   const { manifest: pinned, asked } = openManifest();
   let manifest = pinned;
   let passed = true;
-  if (options.stage === 'report') {
+  if (options.stage === 'report' || options.stage === 'clean-report') {
     if (manifest === null) throw new Refusal(`no ${MANIFEST}: nothing has run here`);
-    passed = report(manifest);
+    passed = report(manifest, options.stage === 'clean-report');
   } else {
     if (manifest === null) {
       // Only a build starts an output folder: the run stage needs its pins.

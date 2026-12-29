@@ -377,3 +377,11 @@ test('a missing unit can still arrive, but a damaged evaluation record blocks ju
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('the clean sample is opt-in and can be estimated before judging (#1614)', () => {
+  const args = ['out', '--model', 'claude-opus-5-5'];
+  assert.equal(parseJudgeArguments(args).cleanOnly, false);
+  const options = parseJudgeArguments([...args, '--cases', 'a', '--clean-only', '--estimate', '--batched']);
+  assert.deepEqual(options.cases, ['a']);
+  assert.ok(options.cleanOnly && options.estimate && options.batched);
+});

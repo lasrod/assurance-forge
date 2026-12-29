@@ -45,7 +45,7 @@
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { itemId, judgingItems, pinOf, ruling, validJudgingManifest } from './judging.mjs';
 import { caseParents } from './keys.mjs';
-import { RESULT_OUTCOMES, leftOpen, recordMismatch, slips } from './eval-lib.mjs';
+import { RESULT_OUTCOMES, leftOpen, passesLeftOpen, recordMismatch, slips } from './eval-lib.mjs';
 import { FINAL_INTERVAL, STAGE_ONE_INTERVAL, stageTwoPicks } from './stages.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
@@ -314,7 +314,9 @@ const category = (guideline) => guideline.split('.')[0];
 
 // The refusals before anything is scored: the runner's own failures, and
 // every unit, pass, key and case checked against the manifest.
-function refusals({ manifest, records, keys, cases, failures }) {
+// The clean sample alone reads a pass that an earlier rule closed with a
+// guideline left open (#1872): it rules on what was filed, and counts them.
+function refusals({ manifest, records, keys, cases, failures }, cleanOnly) {
   const why = [...failures];
   if (!manifest.plan || !manifest.units || !manifest.sides) return [...why, 'the manifest pins no plan: the run stage has not run'];
   if (manifest.finished === null) why.push('the run stage has not finished');
@@ -340,7 +342,7 @@ function refusals({ manifest, records, keys, cases, failures }) {
     for (const pass of planned.passes) {
       const entries = record.passes.filter((entry) => entry.pass === pass.id);
       if (entries.length !== 1) notCompleted += 1;
-      else if (!RESULT_OUTCOMES.includes(entries[0].outcome) || leftOpen(entries[0], pass.guidelines)) notCompleted += 1;
+      else if (!RESULT_OUTCOMES.includes(entries[0].outcome) || (!cleanOnly && leftOpen(entries[0], pass.guidelines))) notCompleted += 1;
     }
   }
   if (records.length !== byDir.size) why.push('a unit is given twice');
@@ -375,8 +377,18 @@ function refusals({ manifest, records, keys, cases, failures }) {
 // judged by judges 1 and 2 as pinned, and a split by the third: one that is
 // not refuses the score. Throws ScoreRefusal with
 // every reason it may not be made.
-export function scoreEval({ manifest, records, keys, cases, failures = [], judging = null, iterations = BOOTSTRAP_ITERATIONS }) {
-  const refused = refusals({ manifest, records, keys, cases, failures });
+export function scoreEval(input) {
+  return measureEval(input, false);
+}
+
+// #1614: a descriptive sample from a one-stage run. Keep the entry point
+// separate so no option passed to the full scorer can relax its requirements.
+export function cleanSample(input) {
+  return measureEval(input, true);
+}
+
+function measureEval({ manifest, records, keys, cases, failures = [], judging = null, iterations = BOOTSTRAP_ITERATIONS }, cleanOnly) {
+  const refused = refusals({ manifest, records, keys, cases, failures }, cleanOnly);
   if (judging !== null) {
     if (!validJudgingManifest(judging.manifest)) refused.push('the judging manifest is damaged or not of this version');
     else if ((judging.manifest.dryRun === true) !== (manifest.pins.dryRun === true)) refused.push(judging.manifest.dryRun ? "the judging is a dry run's, and the eval is real" : 'the eval is a dry run, and its judging is real')
@@ -401,6 +413,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
     runsAt.get(at).add(unit.run);
   }
   const staged = (pins.stage2Runs ?? 0) > 0;
+  if (cleanOnly && staged) throw new ScoreRefusal(['the clean sample needs a one-stage run']);
   const reusedSide = manifest.baselineFrom ? 'baseline' : null;
   // The runs of stage 1: run 1 to `runs`, and every run of a reused side.
   const stageOne = (side, run) => side === reusedSide || run <= pins.runs;
@@ -472,7 +485,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
       ownAbove: defect.countOn.filter((id) => defect.countOn.some((other) => other !== id && aboveOf([other], tree.parents).includes(id))),
     }));
     // The judges' ruling on each finding of the case.
-    const items = new Map(judgingItems({ records, keys: [{ key }], cases, titles: judging?.system.titles }).map((item) => [item.id, item]));
+    const items = new Map(judgingItems({ records, keys: [{ key }], cases, titles: judging?.system.titles, cleanOnly }).map((item) => [item.id, item]));
     for (const item of items.values()) {
       const one = judging === null ? { state: 'missing', why: 'nothing was judged' } : ruling(item, judging.records.get(item.id), pin);
       if (one.state === 'missing' || one.state === 'damaged') {
@@ -503,6 +516,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
             continue;
           }
           const role = clean.has(finding.node) ? 'clean' : own.some((defect) => defect.node === finding.node) ? 'planted' : 'other';
+          if (cleanOnly && role !== 'clean') continue;
           const ruled = rulings.get(itemId(unit.dir, pass.pass, finding.id));
           if (!ruled || ruled.state === 'missing' || ruled.state === 'damaged') continue;
           // M3 counts a finding on a clean node only when the judges ruled
@@ -596,6 +610,19 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
   if (faults.damaged) problems.push(`${faults.damaged} finding(s) have a judge's record that is not a judgement of the finding as it is now: judge them again (${faults.examples.join('; ')})`);
   if (problems.length) throw new ScoreRefusal(problems);
 
+  const cleanRate = (items, interval) => ratioBootstrap(items, { iterations, seed: streamSeed(seed, 'M3'), interval, floor: M3_FLOOR });
+  if (cleanOnly) {
+    if (!cleanItems.length) throw new ScoreRefusal(['the pinned keys and plan have no clean nodes in common']);
+    const { judged: counts, refutedShare } = cleanVerdicts(judged);
+    // The interval is for the difference in counts per node, not for
+    // either share of findings. Nodes with no findings count too.
+    const planned = (unit) => manifest.plan.find((entry) => entry.side === unit.side && entry.case === unit.case).nodes.find((node) => node.identifier === unit.node).passes;
+    // Only a clean node's: another node's count for nothing here.
+    const clean = new Set(cleanItems.map((item) => `${item.case}@${item.node}`));
+    const open = records.reduce((sum, { unit, record }) => sum + (clean.has(`${unit.case}@${unit.node}`) ? passesLeftOpen(planned(unit), record) : 0), 0);
+    return { counts, refutedShare, perCleanNode: cleanRate(cleanItems, INTERVAL), level: INTERVAL, judged, passesLeftOpen: open };
+  }
+
   const compared = defects.filter((defect) => defect.group === 'compared');
   const bootstrap = (name, items, interval) => pairedBootstrap(items, { iterations, seed: streamSeed(seed, name), interval });
   // The deciding measures and M2 over the runs `keep(side, run)` keeps, at
@@ -610,7 +637,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
     };
     const m2 = measure('M2', items('right'), null, 'higher');
     m2.verdict = !m2.interval ? 'not measured' : m2.interval[0] > EPSILON ? 'better' : m2.interval[1] < -EPSILON ? 'worse' : 'no difference shown';
-    const m3result = ratioBootstrap(cleanRuns, { iterations, seed: streamSeed(seed, 'M3'), interval, floor: M3_FLOOR });
+    const m3result = cleanRate(cleanRuns, interval);
     const m3 = {
       ...(m3result ?? { baseline: null, candidate: null, difference: null, ratio: null, interval: null, differenceInterval: null, floor: M3_FLOOR, items: 0 }),
       level: interval,
