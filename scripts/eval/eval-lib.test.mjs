@@ -36,6 +36,7 @@ import {
   sccgMatches,
   planFailures,
   planNodes,
+  passesLeftOpen,
   resumeAction,
   earlierAttempts,
   slips,
@@ -303,6 +304,10 @@ test('a pass one finding closed before every guideline had to be assessed is che
   const old = { pass: 'wording', outcome: 'completed', shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } };
   assert.equal(resumeAction(old, guidelines), 'recheck');
   assert.equal(unitDone([{ id: 'wording', guidelines }], { passes: [old] }), false);
+  // The run and the report count it, so neither passes over it.
+  const planned = [{ id: 'wording', guidelines }, { id: 'scope', guidelines }];
+  assert.equal(passesLeftOpen(planned, { passes: [old] }), 1);
+  assert.equal(passesLeftOpen(planned, { passes: [old, { ...old, pass: 'scope', coverage: { ...old.coverage, assessed: 2 } }] }), 1);
   for (const whole of [
     { ...old, coverage: { ...old.coverage, assessed: 2 } },
     { ...old, coverage: { ...old.coverage, marked: true, assessed: 0 } },

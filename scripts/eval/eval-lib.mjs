@@ -702,6 +702,10 @@ export const leftOpen = (pass, guidelines) =>
   Array.isArray(guidelines) &&
   !((pass.coverage?.assessed ?? 0) >= guidelines.length);
 
+// How many of a record's passes were counted complete that way.
+export const passesLeftOpen = (plannedPasses, record) =>
+  plannedPasses.filter((pass) => record.passes.some((entry) => samePassId(entry.pass, pass.id) && leftOpen(entry, pass.guidelines))).length;
+
 // What a run going on does with a pass recorded before: keep its result,
 // check its saved review again with the session kept (check-failed: the
 // harness failed, not the session), or run the session again.
