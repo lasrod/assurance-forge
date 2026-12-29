@@ -384,6 +384,7 @@ fn the_weekly_properties_checks_require_the_active_session_and_all_files() {
     };
     let active = source("crates/af-desktop/packaging/network-use.mjs#use");
     assert_eq!(active.job, "Connections while the application is used");
+    assert_eq!(active.on, "Windows");
     let passed = job(Some("success"));
     let lines = [
         "network-check: a request of the page to another computer is noticed, and so is a connection",
@@ -397,13 +398,16 @@ fn the_weekly_properties_checks_require_the_active_session_and_all_files() {
     let idle =
         "network-check: the webview of the release build made no connection beyond the computer";
     for line in lines {
-        assert!(
-            shows(active, &passed, &log.replace(line, idle)).is_err(),
-            "{line}"
-        );
+        for instead in [idle, ""] {
+            assert!(
+                shows(active, &passed, &log.replace(line, instead)).is_err(),
+                "{line}, with {instead:?}"
+            );
+        }
     }
     let files = source("crates/af-api/examples/hostile.rs#all");
     assert_eq!(files.job, "Files made to be slow");
+    assert_eq!(files.on, "Linux");
     assert_eq!(shows(files, &passed, "23 files opened, 0 failed"), Ok(()));
     for wrong in ["22 files opened, 0 failed", "23 files opened, 1 failed"] {
         assert!(shows(files, &passed, wrong).is_err());
