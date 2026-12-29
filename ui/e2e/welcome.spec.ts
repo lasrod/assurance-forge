@@ -128,6 +128,8 @@ for (const by of ['keyboard', 'mouse'] as const) {
 }
 
 test('an open started with focus on the page leaves it there, though a control that had focus earlier is gone', async ({ page }) => {
+  // Enable file chooser interception before the shortcut can run.
+  const chooser = page.waitForEvent('filechooser');
   await page.goto(`/?sample=${SAMPLE}`);
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
   // A control focused, then gone long before the open: focus is on the page.
@@ -138,8 +140,7 @@ test('an open started with focus on the page leaves it there, though a control t
     control.remove();
   });
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
+  await page.keyboard.press('ControlOrMeta+o');
   await (await chooser).setFiles('../testdata/sacm/prechecks.sacm.xmi');
   await expect(page).toHaveTitle('prechecks.sacm.xmi – Assurance Forge');
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
@@ -671,8 +672,8 @@ test('a file that does not open leaves the focus on what was chosen (#1571)', as
   await expect(page.getByTestId('status')).toContainText('SACM-XML');
   await expect(open).toBeFocused();
   // Ctrl+O, pressed on another button: the file was Open's.
-  await example.focus();
   const again = page.waitForEvent('filechooser');
+  await example.focus();
   await page.keyboard.press('ControlOrMeta+o');
   await (await again).setFiles({ name: 'broken.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from('<?xml version="1.0"?><b') });
   await expect(open).toBeFocused();
