@@ -232,23 +232,31 @@ test('a double-click on a node does what Enter does; on the empty canvas, nothin
 });
 
 test('holding ↓ moves the selection at each step; Element Properties reads the node once the key has rested', async ({ page }) => {
+  await page.clock.install();
   await opened(page);
   await clickNode(page, 'cl_top');
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+  // A gap of 600 ms means a lost keyup (#1293). Time spent waiting for
+  // the test runner between repeats must not look like that gap.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2_000);
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
   const rows = await navigatorRows(page);
   // The key down, and repeating, as a held key does.
-  await page.keyboard.down('ArrowDown');
-  for (let step = 0; step < 3; step += 1) await page.keyboard.down('ArrowDown');
-  await expect.poll(async () => (await hook(page)).selected).toBe(rows[4]!.value);
+  for (let step = 1; step <= 4; step += 1) {
+    await page.keyboard.down('ArrowDown');
+    await page.clock.runFor(125);
+    await expect.poll(async () => (await hook(page)).selected).toBe(rows[step]!.value);
+  }
   // Still held: no element read since.
-  await page.waitForTimeout(250);
+  await page.clock.runFor(250);
   const held = await page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'element').length);
   expect(held).toBe(0);
   await expect(page.getByTestId('element-properties')).toHaveAttribute('aria-busy', 'true');
   await page.keyboard.up('ArrowDown');
+  await page.clock.runFor(100);
+  await page.clock.resume();
   await expect(page.getByTestId('element-identifier')).toHaveValue(rows[4]!.value);
   const read = await page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'element').length);
   expect(read).toBe(1);

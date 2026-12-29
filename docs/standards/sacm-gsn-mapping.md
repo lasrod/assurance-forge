@@ -118,6 +118,8 @@ preserves Context and diagnoses it rather than picking one, because picking woul
 be reinterpreting the argument. A tool with a human in the loop can resolve it;
 a parser cannot.
 
+<a id="choice--no-sacm-equivalent"></a>
+
 ### Choice — no SACM equivalent
 
 v2.2 models it as an `ArgumentAsset` purely *"to enable its connection to

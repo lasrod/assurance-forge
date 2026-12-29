@@ -1,4 +1,4 @@
-// View ▸ Agents (MCP)… (milestone 5, steps 2 to 4; DL5, DL10, WL11, RA17):
+// Review ▸ Agents… (milestone 5, steps 2 to 4; DL5, DL10, WL11, RA17):
 // the setting that lets the user's own agents reach the case open here,
 // what it means, in the browser the code that pairs the page with the
 // agent's af-mcp, the setup of each client, and each client that has
@@ -445,6 +445,7 @@ export function AgentsDialog({
         {download && onDownload && (
           <div data-testid="agents-download" data-kind={bundle ? 'bundle' : 'program'}>
             {!connectFile && systemAsked}
+            {bundle && <p className="datum-meta">{t('agentsBundleChoice')}</p>}
             <p className="af-agents-file">
               <DownloadLink {...downloads(download, onDownload)} data-testid="agents-download-file">
                 {t(bundle ? 'agentsBundleDownload' : 'agentsProgramDownload', { system: systemName(system, t) })}
@@ -766,7 +767,9 @@ export function AgentsDialog({
             {t('agentsPairingCopy')}
           </Button>
           {/* The line Copy's result takes once there is a code. */}
-          <span className="af-agents-copied" />
+          <span className="af-agents-copied">
+            {!agents.on && t('agentsPairingOff', { setting: t('agentsOn') })}
+          </span>
         </p>
       )}
       <div className="af-heading-tip af-agents-pair-state">

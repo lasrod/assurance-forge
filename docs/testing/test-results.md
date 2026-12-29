@@ -10,6 +10,9 @@ results are on pages made for a reader who does not know the code:
 show, and [release 0.5.0](../assurance/results/0.5.0.md), for the evidence the
 case holds to that release.
 
+[Release 0.8.0](../assurance/results/0.8.0.md) has its own report.
+The case still cites the release results above.
+
 ## How a page is made
 
 `docs/assurance/checks.toml`, written by hand, says what each check looks at.

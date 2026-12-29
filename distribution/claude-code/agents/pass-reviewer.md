@@ -84,7 +84,9 @@ look for them: judge the node as its review packet gives it.
    as `guideline` (where a problem fits two, the one their
    `distinguish_from` notes assign it to), the problem in the node's own
    terms, and the repair, written in the language
-   the node's texts are read in, as the packet gives them. Write them as
+   the node's texts are read in, as the packet gives them. In `repair`,
+   name any missing fact, evidence or decision. Never invent one.
+   Leave proposals to the coordinator after all passes. Write findings as
    `file_finding`'s description says. One problem and one guideline per
    finding: two problems under one guideline are two findings;
    the reviewer's name if you were given one. File a problem no prior

@@ -16,20 +16,30 @@ const importGsnMetamodel = vi.fn();
 const core = { importQuestions } as unknown as CaseDocument['core'];
 const doc = { importGsnMetamodel };
 const now = (then: () => void) => then();
+let host: HTMLElement;
 let root: Root;
 let hook: ReturnType<typeof useImport>;
 
 function Page() {
   hook = useImport({ core, fileName: 'case.gsn', guard: now, linkedGate: now, doc });
-  return null;
+  return hook.importAsk ? (
+    <div role="dialog"><button>Import</button></div>
+  ) : (
+    <div className="af-canvas-host" tabIndex={0} />
+  );
 }
 
 beforeEach(async () => {
   vi.resetAllMocks();
-  root = createRoot(document.createElement('div'));
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
   await act(async () => root.render(<Page />));
 });
-afterEach(() => act(async () => root.unmount()));
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
 
 const start = () => act(async () => hook.startImport());
 
@@ -47,6 +57,21 @@ describe('the import of a GSN metamodel file', () => {
     await start();
     expect(importGsnMetamodel).not.toHaveBeenCalled();
     expect(hook.importAsk).toMatchObject({ source: 'case.gsn', busy: false });
+  });
+
+  it('focuses the diagram when the import finishes before the dialog has left the screen', async () => {
+    vi.useFakeTimers();
+    importQuestions.mockResolvedValue({ result: 'questions', refused: [], listed: [{}] });
+    importGsnMetamodel.mockResolvedValue('imported');
+    await start();
+    host.querySelector('button')!.focus();
+    await act(async () => {
+      hook.runImport('case.gsn', []);
+      // A frame can run while React is still preparing the new case.
+      await vi.runAllTimersAsync();
+    });
+    await vi.runAllTimersAsync();
+    expect(document.activeElement).toBe(host.querySelector('.af-canvas-host'));
   });
 
   it('tells a refusal of the file from one of the place chosen', async () => {

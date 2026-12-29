@@ -137,16 +137,23 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
   }, [seen]);
   const view = splashView(snapshot, shownFailure, stalled, t, updated(site, BUILD));
   // The details shown to copy by hand, where the browser copies nothing.
-  const [copied, setCopied] = useState<'copied' | { text: string } | null>(null);
+  const [copied, setCopied] = useState<'copied' | { text: string; select: boolean } | null>(null);
+  const attempt = useRef(0);
   const detailsId = useId();
-  const copy = () => {
+  const copy = async () => {
     if (!cause) return;
     const text = startDetails(cause, snapshot, BUILD, site, { origin: location.origin, browser: navigator.userAgent, at: failedAt.current ?? new Date() });
+    const mine = ++attempt.current;
+    const before = document.activeElement;
     setCopied(null);
-    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
-      () => setCopied('copied'),
-      () => setCopied({ text }),
-    );
+    try {
+      await navigator.clipboard.writeText(text);
+      if (mine === attempt.current) setCopied('copied');
+    } catch {
+      // A late refusal must neither undo a later copy nor take focus
+      // back from the control the user moved to while waiting.
+      if (mine === attempt.current) setCopied({ text, select: document.activeElement === before });
+    }
   };
   const leaving = ready && view.phase !== 'failed';
   const [gone, setGone] = useState(false);
@@ -185,7 +192,8 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
   // The site's answer comes after the alert, which would be read whole again:
   // that it was updated is said alone, as a status.
   const siteUpdated = cause !== null && advice(cause, updated(site, BUILD)).next === 'startupNextUpdated';
-  const said = view.phase === 'failed' ? (copied === 'copied' ? t('startupCopied') : siteUpdated ? t('startupNextUpdated') : '') : view.detail ?? view.label;
+  const copyStatus = copied === 'copied' ? t('startupCopied') : copied && !copied.select ? t('startupDetails') : null;
+  const said = view.phase === 'failed' ? copyStatus ?? (siteUpdated ? t('startupNextUpdated') : '') : view.detail ?? view.label;
   const nextAtFirst = cause && t(advice(cause, false).next);
   return (
     <div
@@ -235,7 +243,7 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
             <Button ref={reload} onClick={() => location.reload()} data-testid="startup-reload">
               {t('startupReload')}
             </Button>
-            <Button variant="ghost" onClick={copy} data-testid="startup-copy">
+            <Button variant="ghost" onClick={() => void copy()} data-testid="startup-copy">
               {t('startupCopy')}
             </Button>
             {copied === 'copied' && <span aria-hidden="true">{t('startupCopied')}</span>}
@@ -248,7 +256,7 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
         {copied !== null && copied !== 'copied' && (
           <div className="af-splash-by-hand">
             <label htmlFor={detailsId}>{t('startupDetails')}</label>
-            <textarea id={detailsId} className="datum-input af-splash-details" lang="en" readOnly rows={10} value={copied.text} ref={selected} data-testid="startup-details" />
+            <textarea id={detailsId} className="datum-input af-splash-details" lang="en" readOnly rows={10} value={copied.text} ref={copied.select ? selected : undefined} data-testid="startup-details" />
           </div>
         )}
         <span className="af-visually-hidden" role="status" data-testid="startup-said">

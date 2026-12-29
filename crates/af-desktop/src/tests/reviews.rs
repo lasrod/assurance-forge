@@ -739,6 +739,34 @@ fn the_closing_questions_save_over_another_file_leaves_that_files_copy() {
 }
 
 #[test]
+fn issue_1871_saving_the_case_never_overwrites_its_review_report() {
+    let (directory, copy) = scratch("case-over-report");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    review_change(&mut desktop);
+    let report = directory.join("elsewhere.review.json");
+    let revision = desktop.core.revision();
+    let review_revision = desktop.core.review_revision().unwrap_or_default();
+    assert!(matches!(
+        desktop.save_review_to(&report, revision, review_revision, 1.0, true),
+        SaveResult::Saved { .. }
+    ));
+    let before = std::fs::read(&report).unwrap_or_else(|error| panic!("{error}"));
+    change(&mut desktop);
+    std::fs::create_dir(directory.join("src")).unwrap_or_else(|error| panic!("{error}"));
+    for target in [&report, &directory.join("src/../elsewhere.review.json")] {
+        let then = save_both(&mut desktop, target, true);
+        assert!(
+            matches!(&then, SavedThenReview::Done(SaveResult::Refused { code, .. }) if code == "AF-REPORT-018"),
+            "{then:?}"
+        );
+        assert_eq!(std::fs::read(&report).unwrap_or_default(), before);
+        assert_eq!(desktop.review_path(), Some(report.as_path()));
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
 fn save_as_to_the_file_it_is_in_is_a_save_and_moves_no_report() {
     let (directory, copy) = scratch("one-save-as-same");
     let (mut desktop, _) = Desktop::start(&Args::default());
@@ -749,7 +777,7 @@ fn save_as_to_the_file_it_is_in_is_a_save_and_moves_no_report() {
     let revision = desktop.core.revision();
     let review_revision = desktop.core.review_revision().unwrap_or_default();
     assert!(matches!(
-        desktop.save_review_to(&elsewhere, revision, review_revision, 1.0, false),
+        desktop.save_review_to(&elsewhere, revision, review_revision, 1.0, true),
         SaveResult::Saved { .. }
     ));
     // Save As… to the same file: a Save, and the saved review stays in
@@ -764,6 +792,18 @@ fn save_as_to_the_file_it_is_in_is_a_save_and_moves_no_report() {
     );
     assert!(!directory.join("case.review.json").exists());
     assert_eq!(desktop.review_path(), Some(elsewhere.as_path()));
+    std::fs::create_dir(directory.join("src")).unwrap_or_else(|error| panic!("{error}"));
+    let alias = directory.join("src/../case.sacm.xmi");
+    let then = save_both(&mut desktop, &alias, true);
+    assert!(
+        matches!(
+            then,
+            SavedThenReview::Done(SaveResult::Saved { review: None, .. })
+        ),
+        "{then:?}"
+    );
+    assert_eq!(desktop.review_path(), Some(elsewhere.as_path()));
+    assert!(!directory.join("case.review.json").exists());
     let _ = std::fs::remove_dir_all(&directory);
 }
 

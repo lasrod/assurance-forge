@@ -127,6 +127,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     // The Welcome screen says how to start (R11).
     case 'empty':
       return { text: '' };
+    case 'recentClearFailed':
+      return { text: t('recentClearFailed'), tone: 'error' };
     case 'recentCleared':
       return { text: t('recentCleared') };
     case 'openCancelled':
