@@ -507,6 +507,7 @@ Assurance Forge Connect (#1621, DI17): a small Tauri program for a user of the w
 Built:
 
 - the window and its commands (`agents_server`, `agent_tools`, `connect_agent_tool`, `disconnect_agent_tool`, `open_agent_file`, `open_web_application`, `quit`), none of which takes a path or an address from the page
+- the result of the latest setup action in the footer, cleared when another client is chosen, even if the earlier action answers later
 - a newer release's bundle opened as its download on GitHub, the address made by the shell
 - its packages for each system (`pnpm --dir ui package --connect`), checked in CI on Windows and Linux and on a release on macOS too; on Windows installed again while an agent runs its af-mcp
 
