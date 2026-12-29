@@ -176,26 +176,26 @@ export function useFindings({
   const decideOn = async (report: ChangeReport, verdict: ChangeVerdict, reason: string): Promise<string | null> => {
     const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), named, Date.now()));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'changeDecided', name: report.name, verdict });
+    doc.say({ kind: 'changeDecided', name: report.name || report.artifact, verdict });
     return null;
   };
   const undecideOn = async (report: ChangeReport): Promise<string | null> => {
     const result = await doc.changeReview((runs) => runs.undecideChange(report.artifact, report.question));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
+    doc.say({ kind: 'changeDecided', name: report.name || report.artifact, verdict: null });
     return null;
   };
   // Each of the suggestion read: another in its place is refused.
   const acceptOn = async (report: ChangeReport, { at, verdict }: ChangeSuggestion): Promise<string | null> => {
     const result = await doc.changeReview((runs) => runs.acceptSuggestion(report.artifact, report.question, at, named, Date.now()));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'changeDecided', name: report.name, verdict });
+    doc.say({ kind: 'changeDecided', name: report.name || report.artifact, verdict });
     return null;
   };
   const dismissOn = async (report: Pick<ChangeReport, 'artifact' | 'question' | 'name'>, { at }: ChangeSuggestion): Promise<string | null> => {
     const result = await doc.changeReview((runs) => runs.dismissSuggestion(report.artifact, report.question, at));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'suggestionDismissed', name: report.name });
+    doc.say({ kind: 'suggestionDismissed', name: report.name || report.artifact });
     return null;
   };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
