@@ -188,7 +188,7 @@ import { useImport } from './modules/useImport';
 import { ZoomBar } from './diagram/ZoomBar';
 import { useMoving } from './diagram/useMoving';
 import {
-  REMOVE, OPEN_ADDRESS, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
+  REMOVE, OPEN_ADDRESS, SHOW_ACP, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
   MOVE_TO_MODULE, JOIN_SUPPORT, JOIN_CONTEXT, SELECT_LINE, UNDEVELOPED, NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES,
   RENAME_MODULE, RENAME_CASE, NEW_GLOSSARY, RENAME_GLOSSARY, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
   MULTIPLICITY_CHOICE, CHALLENGE, DEFEAT, AWAY, MODULE_REFERENCE, ACP, ACP_NODE, ASK_REVIEW, ASK_CHALLENGE, USE_PATTERN, INSTANTIATE, type AddMenu,
@@ -1201,6 +1201,21 @@ export function App({
   const openLineMenu = useCallback(
     (edge: DiagramEdge, at: { x: number; y: number }, source: ContextMenuSource) => {
       const request = ++menuRequest.current;
+      // In a read-only view a line can still show its ACPs. Never ask
+      // for, or offer, an edit of that line.
+      if (readOnlyView) {
+        if (!diagram || !edge.acps.length) {
+          if (elementOpenRef.current) elementNothing(null);
+          return;
+        }
+        setSelected(edgeKey(edge));
+        setAddMenu({
+          revision: diagram.revision, parent: null, about: null, at, source, choices: [], reviewOnly: true,
+          line: { relationship: edge.relationship, from: edge.from, to: edge.to },
+          acpsOn: edge.acps.map((acp) => ({ claim: acp.claim, label: acp.label.text, argument: null })),
+        });
+        return;
+      }
       // While a move is chosen the selection stays the node moved, and the
       // menu holds the move: Move here, where the line takes it, and Cancel.
       // Only a challenge goes onto a line: for another node, nothing opens.
@@ -1285,7 +1300,7 @@ export function App({
         });
       });
     },
-    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core, elementNothing],
+    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, diagram, readOnlyView, setSelected, moving, moveRefused, isPattern, core, elementNothing],
   );
 
   // An away element being chosen: a module, then an element of it (W60).
@@ -1644,6 +1659,12 @@ export function App({
       }
       const { relationship, ...ends } = menu.line;
       void setMultiplicityWith(relationship, ends, kind, offered, followEdit);
+      return;
+    }
+    if (id.startsWith(SHOW_ACP)) {
+      const line = menu.line && diagram && findEdge(diagram.diagram, edgeKey(menu.line));
+      const acp = line?.acps.find((item) => item.claim === id.slice(SHOW_ACP.length));
+      if (acp) openAcp(acp);
       return;
     }
     if (id.startsWith(REMOVE_ACP_ARGUMENT)) {
@@ -2904,8 +2925,7 @@ export function App({
       return;
     }
     if (line) {
-      if (readOnlyView) elementNothing(null);
-      else openLineMenu(line, at, 'keyboard');
+      openLineMenu(line, at, 'keyboard');
       elementRequest.current = menuRequest.current;
       return;
     }
@@ -3921,14 +3941,10 @@ export function App({
                 menuTree.current = null;
                 ((fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu)(id, at, source, line);
               }}
-              onLineMenu={
-                readOnlyView
-                  ? undefined
-                  : (edge, at, source) => {
-                      menuTree.current = null;
-                      openLineMenu(edge, at, source);
-                    }
-              }
+              onLineMenu={(edge, at, source) => {
+                menuTree.current = null;
+                openLineMenu(edge, at, source);
+              }}
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
               onMoveTo={moveTo}
