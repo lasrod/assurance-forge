@@ -195,7 +195,8 @@ jobs:
       - run: cargo xtask check records
       # What the change asks to be looked at again in the security case
       # (#1503), in the run's summary. Advisory: it fails only when the
-      # baseline is not what its release's commit holds.
+      # baseline is not what its release's commit holds, or the case does not
+      # say the same of the baseline's evidence.
       - name: Evidence to look at again
         if: github.event_name == 'pull_request'
         run: |

@@ -85,6 +85,14 @@ pub type Versions = BTreeMap<String, Option<String>>;
 pub fn read(text: &str) -> Result<Baseline, String> {
     let baseline: Baseline =
         serde_json::from_str(text).map_err(|error| format!("{BASELINE}: {error}"))?;
+    // A branch or a tag can move, and the release accepted with it.
+    let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    if baseline.commit.len() != 40 || !baseline.commit.bytes().all(hex) {
+        return Err(format!(
+            "{BASELINE}: {} is not a commit's full id",
+            baseline.commit
+        ));
+    }
     for (at, input) in baseline.inputs.iter().enumerate() {
         if baseline.inputs[..at].iter().any(|it| it.key == input.key) {
             return Err(format!("{BASELINE}: {} is there twice", input.key));
@@ -345,7 +353,7 @@ pub fn report(
     let located = located(&document, &view)?;
     for evidence in &baseline.evidence {
         let mut matches = impact.reports.iter().filter(|report| {
-            named(baseline, report, &located).is_some_and(|it| it.location == evidence.location)
+            (report.evidence.iter()).any(|id| located.get(id) == Some(&evidence.location))
         });
         let Some(report) = matches.next() else {
             return Err(format!(
