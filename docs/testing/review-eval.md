@@ -145,6 +145,9 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     it. Even in the right folder, the record must name the pinned commit,
     SCCG version, dry or live run and SACM element. An interrupted record
     can still lack passes. A repeated or unplanned pass is damage.
+    A pass recorded before #1872 as completed with a guideline open is
+    checked again by the run stage, with no new session. Until then it is
+    neither scored nor reused as a baseline.
     The reviewer’s final answer does not supply assessments. The reader rejects repeated assessments
     of a guideline on one node, even across passes. Each `cannot_judge`
     needs a package and, for the SCCG release it was filed under, a state

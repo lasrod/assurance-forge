@@ -423,6 +423,12 @@ test('the score refuses a record from another commit of the same SCCG version', 
   assert.throws(() => scoreEval(evaluation), /commit/);
 });
 
+test('the score refuses a pass that one finding closed with a guideline left open (#1872)', () => {
+  const evaluation = evalOf();
+  Object.assign(evaluation.records[0].record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });
+  assert.throws(() => scoreEval(evaluation), /1 planned pass\(es\) did not complete/);
+});
+
 test('the score refuses while any unit is not completed, never scoring a failed session as a miss', () => {
   assert.throws(() => scoreEval(evalOf({ outcome: (side, id, run) => (side === 'candidate' && id === 'Sn1' && run === 2 ? 'timed-out' : 'completed') })), (error) => error instanceof ScoreRefusal && /1 planned pass\(es\) did not complete/.test(error.message));
   const missing = evalOf();

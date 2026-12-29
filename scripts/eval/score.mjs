@@ -45,7 +45,7 @@
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { itemId, judgingItems, pinOf, ruling, validJudgingManifest } from './judging.mjs';
 import { caseParents } from './keys.mjs';
-import { RESULT_OUTCOMES, recordMismatch, slips } from './eval-lib.mjs';
+import { RESULT_OUTCOMES, leftOpen, recordMismatch, slips } from './eval-lib.mjs';
 import { FINAL_INTERVAL, STAGE_ONE_INTERVAL, stageTwoPicks } from './stages.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
@@ -340,7 +340,7 @@ function refusals({ manifest, records, keys, cases, failures }) {
     for (const pass of planned.passes) {
       const entries = record.passes.filter((entry) => entry.pass === pass.id);
       if (entries.length !== 1) notCompleted += 1;
-      else if (!RESULT_OUTCOMES.includes(entries[0].outcome)) notCompleted += 1;
+      else if (!RESULT_OUTCOMES.includes(entries[0].outcome) || leftOpen(entries[0], pass.guidelines)) notCompleted += 1;
     }
   }
   if (records.length !== byDir.size) why.push('a unit is given twice');
