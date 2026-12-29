@@ -30,12 +30,14 @@ async function showModule(page: Page, name: RegExp, id: string) {
   expect((await hook(page)).selected).toBeNull();
 }
 
-type Placement = { scrollTop: number; scrollMax: number; boxTop: number; boxBottom: number; rowTop: number; rowBottom: number };
+type Placement = { scrollTop: number; scrollMax: number; boxTop: number; boxBottom: number; clear: number; rowTop: number; rowBottom: number };
 
 /**
  * The Navigator's scroll box, the nearest of the tree's ancestors that
  * scrolls, and `value`'s row in it: the box's inside and the row, in page
- * px. With `scrollTop`, the box is scrolled there first, as by the user.
+ * px. `clear` is what a row scrolled to keeps from the edge, for its focus
+ * ring (datum-ui#386). With `scrollTop`, the box is scrolled there first, as
+ * by the user.
  */
 function placement(page: Page, value: string, scrollTop?: number): Promise<Placement> {
   return page.evaluate(
@@ -51,6 +53,7 @@ function placement(page: Page, value: string, scrollTop?: number): Promise<Place
         scrollMax: box.scrollHeight - box.clientHeight,
         boxTop: inside,
         boxBottom: inside + box.clientHeight,
+        clear: parseFloat(getComputedStyle(box).scrollPaddingBlockEnd) || 0,
         rowTop: row.top,
         rowBottom: row.bottom,
       };
@@ -97,7 +100,7 @@ async function expectBroughtIn(page: Page, value: string) {
   await expect.poll(async () => wholly(await placement(page, value))).toBe(true);
   const at = await placement(page, value);
   expect(at.scrollTop).toBeGreaterThan(0);
-  expect(Math.abs(at.rowBottom - at.boxBottom)).toBeLessThan(1.5);
+  expect(Math.abs(at.rowBottom + at.clear - at.boxBottom)).toBeLessThan(1.5);
 }
 
 /** A node's centre on the page, from the diagram as drawn. */

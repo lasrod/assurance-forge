@@ -93,6 +93,7 @@ test('a row chosen in the tree comes into view when the canvas does not show it'
   const last = rows.last();
   await last.scrollIntoViewIfNeeded();
   await last.click();
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
   const state = await hook(page);
   expect(state.selected).not.toBeNull();
   const bounds = state.diagram!.diagram.nodes.find((node) => node.id === state.selected)!.bounds;

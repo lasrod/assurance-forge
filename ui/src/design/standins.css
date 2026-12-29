@@ -1,18 +1,8 @@
 /* What the interface adds to DATUM's parts, on DATUM's tokens and in its
-   layer, until DATUM has it: a dialog's empty body, and hidden words that
-   make a dialog's body scroll for nothing (#1848). */
+   layer, until DATUM has it: a dialog's empty body (#1848). */
 @layer datum.components {
   /* A body left with nothing to say takes no room. */
   .datum-dialog-body:empty {
     display: none;
-  }
-
-  /* Hidden words at a body's end take no gap before them. */
-  .datum-dialog-body > .datum-visually-hidden {
-    margin-block-start: -1px;
-  }
-  /* The hidden words of a list scroll with it, not with the dialog. */
-  .datum-radio-list-body {
-    position: relative;
   }
 }
