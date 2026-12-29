@@ -152,9 +152,9 @@ export type AddMenu = {
    */
   acpsOn?: { claim: string; label: string; argument: number | null; stays?: HeldLine | null }[];
   /**
-   * A line's menu here only shows the ACPs on it.
-   * A node's menu in a file open read-only (GF-1) or a pattern's copy
-   * (TP14): it opens what the node's text holds (#1038, CS5), asks an
+   * A menu that changes nothing. A line's only shows the ACPs on it. A
+   * node's, in a file open read-only (GF-1) or a pattern's copy
+   * (TP14), opens what the node's text holds (#1038, CS5), asks an
    * agent where `askable`, and changes nothing.
    */
   reviewOnly?: boolean;
