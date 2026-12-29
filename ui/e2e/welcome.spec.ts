@@ -407,6 +407,34 @@ async function openRecent(page: Page, name: string) {
   await page.getByRole('menuitem', { name }).click();
 }
 
+test('an unreadable date on a recent file still lets the user open its copy', async ({ page }) => {
+  await twoRecent(page);
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('assurance-forge');
+        opening.onsuccess = () => {
+          const transaction = opening.result.transaction('recent', 'readwrite');
+          const store = transaction.objectStore('recent');
+          const file = store.get(id);
+          file.onsuccess = () => store.put({ ...file.result, openedAt: Number.MAX_SAFE_INTEGER });
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+          opening.result.close();
+        };
+        opening.onerror = () => reject(opening.error);
+      }),
+    SAMPLE,
+  );
+  await page.goto('/');
+  const files = recent(page).getByRole('option');
+  await expect(files).toHaveCount(2);
+  const dated = files.filter({ hasText: 'Date unavailable' });
+  await expect(dated).toContainText(SAMPLE);
+  await dated.click();
+  await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
+});
+
 test('a recent file that is gone is said so, and the file that is open stays open', async ({ page }) => {
   await twoRecent(page);
   // Take its copy away, as clearing site data elsewhere would, but leave it listed.
