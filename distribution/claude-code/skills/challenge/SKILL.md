@@ -44,7 +44,7 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 
 ## What to challenge
 
-- **The user's request in Assurance Forge**: call `review_request` without
+- **The user's request in Assurance Forge**: before planning or reading, call `review_request` without
   `request`. When its request's `kind` is `challenge`, challenge its nodes.
   A request of kind `review` is a review: use the review skill. With no
   request, ask the user to choose **Ask an agent to challenge** in
@@ -59,6 +59,10 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   on it or under it waits for the user to accept or reject it, so what
   supports it is not settled; it is challenged in a later round. Tell the
   user which nodes you skipped and why.
+- For a requested node, before an allowed read with your own tools, call
+  `review_request` with `request` set to the active request id and `reading`
+  to the requested node's SACM id. This tells the user what you are doing.
+  It grants no access and counts as no check.
 - **Nothing open**: `status` says so. On a file, list `cases` and open the
   one the user chooses with `open_case`. In a browser, the user gives you a
   pairing code from Assurance Forge: call `pair` with it.

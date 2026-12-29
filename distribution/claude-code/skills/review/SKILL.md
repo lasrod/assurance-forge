@@ -45,7 +45,7 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 
 ## What to review
 
-- **The user's request, or the selection, in Assurance Forge**: call
+- **The user's request, or the selection, in Assurance Forge**: before planning or reading, call
   `review_request` without `request`. Give `request` only when the user names
   one (R1, R2, …); if it is refused as not the active one (AF-MCP-018), ask
   the user which to review. With no request and no selection, ask the user
@@ -53,6 +53,10 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 - **A node the user names**: find its SACM id with `argument_tree`.
 - **The whole case**: list its nodes with `argument_tree`, following
   `cursor` while there are more.
+- For a requested node, before an allowed read with your own tools, call
+  `review_request` with `request` set to the active request id and `reading`
+  to the requested node's SACM id. This tells the user what you are doing.
+  It grants no access and counts as no check.
 - **Nothing open**: `status` says so. On a file, list `cases` and open the
   one the user chooses with `open_case`. In a browser, the user gives you a
   pairing code from Assurance Forge: call `pair` with it.

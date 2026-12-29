@@ -4379,10 +4379,15 @@ pickedUp: number,
  */
 last: number, 
 /**
- * The SACM id of the request's node the last `review_packet` or
- * filing named; null before one did.
+ * The SACM id of the last request node named by a packet, filing or file read.
  */
-node: string | null, };
+node: string | null, 
+/**
+ * How the last call indicated a cited file read for this node.
+ */
+reading: FileReading | null, };
+
+export type FileReading = "requested" | "reported";
 
 export type AgentFiled = { 
 /**

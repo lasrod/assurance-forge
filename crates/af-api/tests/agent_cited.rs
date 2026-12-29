@@ -351,3 +351,39 @@ fn on_a_file_the_core_gives_the_location_and_refuses_what_is_no_file() {
         .map(|refusal| refusal.code);
     assert_eq!(refused.as_deref(), Some("AF-MCP-041"));
 }
+
+#[test]
+fn a_pass_session_reading_a_requested_nodes_file_is_seen_without_taking_the_request() {
+    use af_api::contract::{FileReading, ReviewAsk, ReviewScope};
+    let (mut core, mut side) = reading();
+    side.tell(
+        Some(&ReviewAsk {
+            id: "R1".to_owned(),
+            scope: ReviewScope::Element,
+            nodes: vec!["Sn1".to_owned()],
+            at: AT,
+        }),
+        None,
+    );
+    let read = |core: &mut Core, side: &mut AgentSide| {
+        side.reply_or_save(core, Some(CASE), "app-1", call("s1", json!({"node":"Sn1"})))
+    };
+    let (code, asked) = refused(read(&mut core, &mut side));
+    assert_eq!(code, "AF-MCP-036");
+    assert_eq!(
+        side.agents(true, true, None)
+            .activity
+            .and_then(|activity| activity.reading),
+        None
+    );
+    side.answer_ask(&asked[0], Answer::Once, false)
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    let handed = cited(read(&mut core, &mut side));
+    let _ = side.cited(&core, handed, Some("C:/cases".to_owned()));
+    let activity = side
+        .agents(true, true, None)
+        .activity
+        .unwrap_or_else(|| panic!("no activity"));
+    assert_eq!(activity.node.as_deref(), Some("Sn1"));
+    assert_eq!(activity.reading, Some(FileReading::Requested));
+}
