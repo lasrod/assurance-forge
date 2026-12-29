@@ -156,22 +156,25 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   const { removing, reason: removeReason } = removal(adds, group, entry);
 
   // An earlier answer must not replace the latest one of its kind. An add
-  // and a removal at once each say what failed.
-  const begin = (kind: { current: number }) => {
+  // and a removal each say what failed, and take away their own news alone.
+  const beginAdd = () => {
     setRefused({ refused: [], unkept: [] });
+    return ++lastAdd.current;
+  };
+  const beginRemoval = () => {
     setNotRemoved(null);
-    return ++kind.current;
+    return ++lastRemoval.current;
   };
   const remove = async () => {
     if (!removing) return;
-    const mine = begin(lastRemoval);
+    const mine = beginRemoval();
     const removed = await onRemove(removing.id);
     if (!removed && mine === lastRemoval.current) setNotRemoved(entry?.file.name ?? '');
   };
   const add = () => {
     // A file chooser cancelled is no action: what is on its way is still said.
     if (adds !== 'folders') return input.current?.click();
-    begin(lastAdd);
+    beginAdd();
     onAddFolder();
   };
 
@@ -208,7 +211,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
             const files = Array.from(event.target.files ?? []);
             event.target.value = '';
             if (files.length === 0) return;
-            const mine = begin(lastAdd);
+            const mine = beginAdd();
             void onAddFiles(files).then((answer) => {
               if (mine === lastAdd.current) setRefused(answer);
             });

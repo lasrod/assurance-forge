@@ -220,8 +220,13 @@ test('a pattern removal that rolls back is announced and can be retried', async 
   await button.click();
   await expect(status).toHaveText('Could not remove pattern-use.sacm.xmi from the library. Try again.');
   await expect(pattern).toBeVisible();
+  // An add refused meanwhile is said beside it, and does not take it away.
+  await addFiles(page, NOT_A_PATTERN);
+  await expect(status.locator('p')).toHaveText(['Could not remove pattern-use.sacm.xmi from the library. Try again.', 'sacm_example_core_argument.sacm.xmi is not a pattern file.']);
   await button.click();
   await expect(pattern).toHaveCount(0);
+  await expect(status).toHaveText('sacm_example_core_argument.sacm.xmi is not a pattern file.');
+  await addFiles(page, PATTERN);
   await expect(status).toBeEmpty();
 });
 
