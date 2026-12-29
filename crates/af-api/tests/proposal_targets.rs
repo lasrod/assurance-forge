@@ -1497,6 +1497,7 @@ fn issue_1782_redo_keeps_the_goal_when_an_agent_files_in_between() {
         Some(&first),
     );
     done(core.undo());
+    assert_eq!(core.element(&original), None, "undone");
     let packet = match core.answer(
         Request::ReviewPacket(af_agent::PacketRequest {
             node: "G3".to_owned(),
@@ -1524,6 +1525,7 @@ fn issue_1782_redo_keeps_the_goal_when_an_agent_files_in_between() {
     );
     assert!(matches!(filed, Ok(Answer::Filed(_))), "{filed:?}");
     done(core.redo());
+    assert!(core.element(&original).is_some(), "brought back");
     done(core.close_proposal(AT));
     done(core.accept_chain(&[first, second], &[None, None], None, AT));
     assert_eq!(

@@ -281,11 +281,13 @@ impl Open {
             && !(self.review.is_empty() && self.review_saved_empty)
     }
 
-    /// The case's session, whether or not a proposal is shown.
+    /// The case's session, whether or not a proposal is shown, while an
+    /// agent is answered too.
     fn case(&self) -> &Session {
-        self.proposed
-            .as_ref()
-            .map_or(&self.session, |proposed| &proposed.case)
+        match self.proposed.as_ref() {
+            Some(proposed) if !proposed.answering => &proposed.case,
+            _ => &self.session,
+        }
     }
 
     /// The case's document and the review, borrowed apart: what the rebase
@@ -305,8 +307,8 @@ impl Open {
 
     fn case_mut(&mut self) -> &mut Session {
         match self.proposed.as_mut() {
-            Some(proposed) => &mut proposed.case,
-            None => &mut self.session,
+            Some(proposed) if !proposed.answering => &mut proposed.case,
+            _ => &mut self.session,
         }
     }
 }
