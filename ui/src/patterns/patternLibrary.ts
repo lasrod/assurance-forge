@@ -331,10 +331,10 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
 
   const remove = useCallback(
     async (id: string) => {
-      if (!core) return;
-      // What could not be removed is listed again as it is.
-      await core.library.remove(id).catch(() => undefined);
+      if (!core) return false;
+      const removed = await core.library.remove(id).then(() => true, () => false);
       await refresh();
+      return removed;
     },
     [core, refresh],
   );
