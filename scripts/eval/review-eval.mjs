@@ -90,6 +90,7 @@ import {
   resumeAction,
   earlierAttempts,
   leftOpen,
+  passesLeftOpen,
   PROMPT_TEMPLATE,
   schedule,
   sccgMatches,
@@ -894,6 +895,7 @@ async function runAll(manifest) {
     writeJson(MANIFEST, manifest);
   }
   const records = [];
+  let stillOpen = 0;
   const context = { agents, tools, env, seed: pins.seed };
   const runOne = async (unit) => {
     let record;
@@ -906,6 +908,8 @@ async function runAll(manifest) {
       writeJson(join(out, unit.dir, 'record.json'), record);
     }
     records.push(record);
+    // Checking again failed, so the pass is as the older rule left it.
+    stillOpen += passesLeftOpen(unit.node.passes, record);
     const line = record.passes.map((pass) => `${pass.pass === null ? 'one' : pass.pass} ${pass.outcome} ${pass.seconds}s ${pass.turns ?? '-'}t ${pass.costUsd ?? '-'}$`).join(', ');
     log(`${unit.key}: ${line}`);
     // A session on another model than the one pinned, or billing an API
@@ -946,7 +950,8 @@ async function runAll(manifest) {
   const failedSessions = sessions.filter((session) => !RESULT_OUTCOMES.includes(session.outcome)).length;
   for (const failure of manifest.pinFailures) console.error(`pin failed: ${failure}`);
   if (failedSessions) console.error(`${failedSessions} of ${sessions.length} session(s) did not complete`);
-  return manifest.pinFailures.length === 0 && failedSessions === 0;
+  if (stillOpen) console.error(`${stillOpen} pass(es) could not be checked again and still leave a guideline open`);
+  return manifest.pinFailures.length === 0 && failedSessions === 0 && stillOpen === 0;
 }
 
 // ===== report =====
@@ -1136,12 +1141,15 @@ function report(manifest) {
   if (damaged.length) failures.push(`${damaged.length} planned unit(s) have a damaged record, counted as missing (a run going on sets each aside and runs it again): ${damaged.join(', ')}`);
   // A record written part way through a unit lacks the passes not yet run.
   let missingPasses = 0;
+  let open = 0;
   for (const { unit, record } of found) {
     const planned = manifest.plan.find((entry) => entry.side === unit.side && entry.case === unit.case)?.nodes.find((node) => node.identifier === unit.node);
     if (planned === undefined) throw new Refusal(`${MANIFEST} plans unit ${unit.dir} and no node for it: use a new output folder`);
     missingPasses += planned.passes.filter((pass) => !record.passes.some((entry) => entry.pass === pass.id)).length;
+    open += passesLeftOpen(planned.passes, record);
   }
   if (missingPasses) failures.push(`${missingPasses} planned pass(es) of recorded units have no result`);
+  if (open) failures.push(`${open} pass(es) recorded as completed leave a guideline open: a run going on checks them again (#1872)`);
   const notCompleted = sessions.filter((session) => !RESULT_OUTCOMES.includes(session.outcome)).length;
   const result = {
     comparable: failures.length === 0,
