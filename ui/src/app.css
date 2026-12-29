@@ -2451,8 +2451,10 @@
 
   /* A tree row is one line: a name too long for the dock is cut with an
      ellipsis, and the dock can be widened. Its trailing text (an identifier,
-     a kind) is kept whole. */
+     a kind) is kept whole, and beside it: DATUM would put it on a line of its
+     own, with the name still cut above it. */
   .datum-tree > .datum-list-item {
+    flex-wrap: nowrap;
     padding-block: 0;
     gap: var(--datum-space-4);
   }
@@ -3229,8 +3231,16 @@
     white-space: nowrap;
   }
 
-  /* Where the list is narrow, the counts give way before the name, as in
-     DATUM's list, between the counts: in Japanese too, not a character a line. */
+  /* With room, the counts stay on the name's line, however long the folder
+     under it is. */
+  @container af-recent-files (width >= 28rem) {
+    .af-welcome-recent > .datum-list-item > .datum-list-item-label {
+      flex-basis: 0;
+    }
+  }
+
+  /* Where the list is narrow, the counts go under the name, and wrap between
+     them where one line is too short: in Japanese too, not a character a line. */
   @container af-recent-files (width < 28rem) {
     .af-welcome-recent .af-tree-meta {
       white-space: normal;
