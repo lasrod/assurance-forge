@@ -326,6 +326,11 @@ const CELL: f32 = 64.0;
 /// The most cells one box is filed under; one larger is read by every
 /// query.
 const MAX_CELLS: i64 = 4_096;
+/// How many cells all the boxes are filed under, after which a box is read by
+/// every query unless it is under [`FEW_CELLS`]: tens of thousands of long
+/// lines, each under thousands, would take gigabytes.
+const FILED_MAX: i64 = 20_000_000;
+const FEW_CELLS: i64 = 16;
 
 /// The smallest box holding `a` and `b`, as its least and greatest corners.
 pub(crate) fn bounds(a: Point, b: Point) -> (Point, Point) {
@@ -412,6 +417,8 @@ pub(crate) struct Buckets {
     cells: HashMap<(i32, i32), Vec<u32>, BuildHasherDefault<CellHasher>>,
     /// Boxes too large, or not finite: read by every query.
     everywhere: Vec<u32>,
+    /// How many cells the boxes are filed under, each box's counted.
+    filed: i64,
     /// How many ids were filed.
     count: usize,
     /// How many cells and ids the queries have read, until it is taken.
@@ -433,7 +440,11 @@ impl Buckets {
         let id = id as u32;
         let range = cells(lo.x - PAD, hi.x + PAD).zip(cells(lo.y - PAD, hi.y + PAD));
         match range {
-            Some(((x0, x1), (y0, y1))) if within_cells(x0, x1, y0, y1) => {
+            Some(((x0, x1), (y0, y1)))
+                if within_cells(x0, x1, y0, y1)
+                    && (self.filed < FILED_MAX || (x1 - x0 + 1) * (y1 - y0 + 1) <= FEW_CELLS) =>
+            {
+                self.filed += (x1 - x0 + 1) * (y1 - y0 + 1);
                 for x in x0..=x1 {
                     for y in y0..=y1 {
                         self.cells.entry((x as i32, y as i32)).or_default().push(id);

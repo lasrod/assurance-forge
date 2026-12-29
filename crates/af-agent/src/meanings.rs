@@ -1551,7 +1551,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-019",
-        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
+        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns, leaves the module it publishes or goes through more than 100 interfaces.",
     ),
     // A file the case cites by href, read beside it (modular-files plan SF2).
     (

@@ -1670,7 +1670,19 @@ pub(super) fn use_in(
             BallAnswer::Optional { .. } => 0,
         })
         .sum();
-    if crate::lines::too_many_instances(request.pattern, rows) {
+    let longest = request
+        .balls
+        .iter()
+        .filter_map(|ball| match ball {
+            BallAnswer::Many { instances, .. } => Some(instances.iter().flatten()),
+            BallAnswer::Optional { .. } => None,
+        })
+        .flatten()
+        .chain(request.values)
+        .map(|(_, value)| value.len())
+        .max()
+        .unwrap_or(0);
+    if crate::lines::too_many_instances(request.pattern, rows, longest) {
         return refused(Refusal::PatternLines);
     }
     // TP10: on a Goal with no support line below it.

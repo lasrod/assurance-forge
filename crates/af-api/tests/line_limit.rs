@@ -11,6 +11,7 @@ use af_api::contract::{
 };
 use af_gsn::lines::{LINES_MAX, REPEATED_MAX};
 use af_layout::Style;
+use sacm::xmi::{self, ReadOptions};
 
 /// `goals` goals, each under every one before it, `named` times over in the
 /// relationship: n (n - 1) / 2 lines, however often they are named.
@@ -335,4 +336,203 @@ fn a_long_text_shared_by_many_goals_is_refused() {
     let opened = core.open(sharing(100_000).as_bytes());
     assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
     assert_eq!(refused_with(&mut core, &sharing(400_000)), "AF-OPEN-009");
+}
+
+/// 1,000 elements in a package whose id is `long` bytes.
+fn in_a_long_package(long: usize) -> String {
+    let goals: String = (0..1_000)
+        .map(|at| goal(&format!("c{at}"), "Safe."))
+        .collect();
+    case(&goals).replace("\"arg\"", &format!("\"{}\"", "p".repeat(long)))
+}
+
+#[test]
+fn a_long_package_id_repeated_at_each_element_is_refused() {
+    let mut core = core();
+    let opened = core.open(in_a_long_package(1_000).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    assert_eq!(
+        refused_with(&mut core, &in_a_long_package(70_000)),
+        "AF-OPEN-009"
+    );
+}
+
+#[test]
+fn claim_points_whose_argument_is_large_are_refused() {
+    // `points` lines, each with a point on the top of one chain of 2,000
+    // goals: each goal of it is told of every point.
+    let chain = |points: usize| {
+        let mut elements: String = (0..=2_000)
+            .map(|at| goal(&format!("c{at}"), "Safe."))
+            .collect();
+        for at in 1..2_000 {
+            let _ = write!(
+                elements,
+                "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"i{at}\" source=\"c{}\" target=\"c{at}\"/>",
+                at + 1
+            );
+        }
+        for at in 0..points {
+            let _ = write!(
+                elements,
+                "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"p{at}\" source=\"c2000\" target=\"c0\" metaClaim=\"c1\"/>"
+            );
+        }
+        case(&elements)
+    };
+    let mut core = core();
+    let opened = core.open(chain(100).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    assert_eq!(refused_with(&mut core, &chain(5_000)), "AF-OPEN-009");
+}
+
+#[test]
+fn a_long_text_read_through_a_term_or_a_strategy_is_refused() {
+    let long = "b".repeat(100_000);
+    // 700 contexts that name one term.
+    let contexts: String = (0..700)
+        .map(|at| {
+            format!(
+                "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"x{at}\" referencedArtifactElement=\"term\"/>"
+            )
+        })
+        .collect();
+    let terms = format!(
+        "</argumentPackage><terminologyPackage xmi:id=\"terms\"><name content=\"T\"/><terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"term\" value=\"{long}\"><name content=\"t\"/></terminologyElement></terminologyPackage><argumentPackage xmi:id=\"last\"><name content=\"L\"/>"
+    );
+    let named = case(&format!("{contexts}{terms}"));
+    assert_eq!(refused_with(&mut core(), &named), "AF-OPEN-009");
+    // 700 citations of one context that names it: the citations repeat what
+    // the context reads, not what it says.
+    let through = case(&format!(
+        "{}{terms}<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"ctx\" referencedArtifactElement=\"term\"/>",
+        citing(700, "ctx")
+            .replace("sacm:Claim", "sacm:ArtifactReference")
+            .replace(" assertionDeclaration=\"asCited\"", "")
+    ));
+    assert_eq!(refused_with(&mut core(), &through), "AF-OPEN-009");
+    // 700 inferences by one Strategy.
+    let mut elements: String = (0..=700)
+        .map(|at| goal(&format!("c{at}"), "Safe."))
+        .collect();
+    let _ = write!(
+        elements,
+        "<argumentElement xmi:type=\"sacm:ArgumentReasoning\" xmi:id=\"s\"><name content=\"S1\"/><description xmi:id=\"ds\"><content><value content=\"{long}\"/></content></description></argumentElement>"
+    );
+    for at in 1..=700 {
+        let _ = write!(
+            elements,
+            "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"i{at}\" source=\"c{at}\" target=\"c0\" reasoning=\"s\"/>"
+        );
+    }
+    assert_eq!(refused_with(&mut core(), &case(&elements)), "AF-OPEN-009");
+}
+
+#[test]
+fn a_long_identifier_cited_many_times_is_refused() {
+    let elements = format!(
+        "{}</argumentPackage><argumentPackage xmi:id=\"other\"><name content=\"Other\"/><argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"big\"><name content=\"B\"/><taggedValue xmi:id=\"t\"><key><value content=\"assuranceForge.gsn.identifier\"/></key><content><value content=\"{}\"/></content></taggedValue></argumentElement>",
+        citing(700, "big"),
+        "b".repeat(100_000)
+    );
+    assert_eq!(refused_with(&mut core(), &case(&elements)), "AF-OPEN-009");
+}
+
+/// One file under many spellings is as many files, and together they may
+/// hold no more than one file does.
+#[test]
+fn linked_files_are_held_to_the_limits_together() {
+    let spelled: Vec<String> = (0..5)
+        .map(|at| format!("{}other.sacm", "./".repeat(at)))
+        .collect();
+    let citations: String = spelled
+        .iter()
+        .enumerate()
+        .map(|(at, part)| citing(1, &format!("{part}#c0")).replace("\"a0\"", &format!("\"a{at}\"")))
+        .collect();
+    let mut core = core();
+    let opened = core.open(case(&citations).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    // 400 goals have 79,800 lines: two such files are read, not a third.
+    let file = dense(400, 1, false);
+    let read = |core: &mut Core, at: usize| {
+        matches!(
+            core.link_file(&spelled[at], file.as_bytes()),
+            LinkResult::Read { .. }
+        )
+    };
+    assert!(read(&mut core, 0));
+    assert!(read(&mut core, 1));
+    assert!(!read(&mut core, 2), "a third is over the limit");
+    // One read again takes the place of what it was.
+    assert!(read(&mut core, 1));
+    // Bytes count, read as SACM or not: 40 MB twice.
+    let junk = vec![b'x'; 40 * 1024 * 1024];
+    for at in [3, 4] {
+        let LinkResult::Refused { code, .. } = core.link_file(&spelled[at], &junk) else {
+            panic!("junk was read");
+        };
+        assert_eq!(code == LINKED_TOO_MUCH, at == 4, "{at}: {code}");
+    }
+}
+
+#[test]
+fn a_long_value_at_very_many_tokens_is_refused_before_it_is_put_there() {
+    let text = dense(2, 1, true).replace("The part is safe.", &"{a} ".repeat(10_000));
+    let mut core = core();
+    assert!(matches!(
+        core.new_case("Shell case", "Main argument"),
+        OpenResult::Opened { .. }
+    ));
+    let mut asked = ask();
+    let revision = core.revision();
+    asked.values = vec![PatternValue {
+        token: "{a}".to_owned(),
+        value: "a".repeat(10_000),
+    }];
+    assert_eq!(
+        core.use_pattern(&text, &asked, revision),
+        EditResult::Refused {
+            code: "AF-EDIT-146".to_owned()
+        }
+    );
+    asked.values[0].value = "the part".to_owned();
+    let used = core.use_pattern(&text, &asked, revision);
+    assert!(matches!(used, EditResult::Applied { .. }), "{used:?}");
+}
+
+/// A citation read through `through` interfaces, each citing in the next.
+fn promoted(through: usize) -> String {
+    let mut interfaces = String::new();
+    for at in 0..through {
+        let cited = if at + 1 == through {
+            "g".to_owned()
+        } else {
+            format!("n{}", at + 1)
+        };
+        let _ = write!(
+            interfaces,
+            "<argumentPackage xmi:type=\"sacm:ArgumentPackageInterface\" xmi:id=\"f{at}\" implements=\"m\"><name content=\"F{at}\"/><argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"n{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\" citedElement=\"{cited}\"><name content=\"N\"/></argumentElement></argumentPackage>"
+        );
+    }
+    case(&format!(
+        "{}</argumentPackage>{interfaces}<argumentPackage xmi:id=\"m\"><name content=\"M\"/>{}",
+        citing(1, "n0"),
+        goal("g", "The part is safe.")
+    ))
+}
+
+#[test]
+fn a_citation_is_read_through_a_hundred_interfaces_and_no_more() {
+    let shown = |through: usize| {
+        let document = xmi::read(promoted(through).as_bytes(), &ReadOptions::default())
+            .expect("setup")
+            .into_document();
+        let view = af_gsn::view::view(&document, "en");
+        let citation = view.nodes.iter().find(|node| node.id == "a0");
+        citation.expect("the citation is drawn").away.is_some()
+    };
+    assert!(shown(1));
+    assert!(shown(100));
+    assert!(!shown(101));
 }

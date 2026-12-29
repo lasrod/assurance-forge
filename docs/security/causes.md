@@ -127,11 +127,16 @@ the one security fault closed since 0.9.0.
 26 December had at most half a million lines between their elements. A file under
 the size limit can have millions, and it ended the browser's core. The reviewer
 of the first repair, told to get past it, found four more ways with few lines:
-claim points, long ids, and long texts shared or cited by many.
+claim points, long ids, and long texts shared or cited by many. Told so again,
+it found nine more, such as a package's id at each of its elements.
 
 - **Cause:** the sizes in the list were chosen so that each file opened in some
   tens of seconds. The largest file that is still read was not tried for every
-  shape.
+  shape. And the first two repairs listed what the view repeats today, one kind
+  at a time, which misses the kind nobody thought of.
 - **Changed:** what a view holds is counted before it is made, lines and points
-  by number and repeated text by size, on every way a file comes in. Each shape
-  is in the list, at about the largest size that opens.
+  by number and repeated text by size, on every way a file comes in but the
+  three FL2 names. The text is counted by one rule for every kind of reference,
+  so a new use of one is counted already. The shapes known are in the list, near
+  the largest size that opens. Measuring them found two more that held a Cancel
+  unheard: claim points on very long lines, and very many defeated lines.

@@ -19,9 +19,10 @@ use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 23] = [
+const SHAPES: [(&str, &str); 28] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
+    ("defeated", "as lines, each of them defeated"),
     ("chain", "n goals, each under the one before"),
     ("dense", "n goals, each under every one before it"),
     ("cycle", "n goals, each under every other"),
@@ -40,6 +41,16 @@ const SHAPES: [(&str, &str); 23] = [
     (
         "away",
         "a goal of n bytes of words, cited by 1,000 goals of another module",
+    ),
+    ("module", "10,000 goals in a module whose id is of n bytes"),
+    (
+        "confidence",
+        "a chain of 2,000 goals, and n lines with a claim point on its top",
+    ),
+    ("claims", "one line with n claim points"),
+    (
+        "promoted",
+        "n goals, each citing the next in an interface of its own",
     ),
     ("texts", "100 goals, n bytes of words in each"),
     ("word", "one goal, one word of n bytes"),
@@ -83,7 +94,7 @@ const SHAPES: [(&str, &str); 23] = [
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 27] = [
+const ALL: [(&str, usize); 32] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -91,6 +102,7 @@ const ALL: [(&str, usize); 27] = [
     ("brackets", 170_000),
     ("wide", 110_000),
     ("lines", 60_000),
+    ("defeated", 60_000),
     ("chain", 90_000),
     ("dense", 632),
     ("cycle", 400),
@@ -98,6 +110,10 @@ const ALL: [(&str, usize); 27] = [
     ("named", 6_000),
     ("leaf", 60_000),
     ("away", 60_000),
+    ("module", 6_000),
+    ("confidence", 2_000),
+    ("claims", 100_000),
+    ("promoted", 20_000),
     ("texts", 300_000),
     ("word", 4_000_000),
     ("addresses", 1_000_000),
@@ -244,14 +260,18 @@ fn case(shape: &str, n: usize) -> Option<String> {
         }
         _ => {}
     }
-    let mut xml = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"Case\"/><argumentPackage xmi:id=\"pkg\"><name content=\"Argument\"/>",
+    let package = "p".repeat(if shape == "module" { n } else { 3 });
+    let mut xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"Case\"/><argumentPackage xmi:id=\"{package}\"><name content=\"Argument\"/>",
     );
     let short = "The part is acceptably safe.";
     let (goals, text) = match shape {
         "points" => (500.max(n + 1), short.to_owned()),
         "named" => (10_001, short.to_owned()),
         "leaf" | "away" => (1_001, short.to_owned()),
+        "module" => (10_000, short.to_owned()),
+        "confidence" => (2_001, short.to_owned()),
+        "promoted" => (1, short.to_owned()),
         "texts" => (100, "brake ".repeat(n / 6)),
         "word" => (1, "b".repeat(n)),
         "addresses" => (1, "http://a.b ".repeat(n)),
@@ -269,6 +289,11 @@ fn case(shape: &str, n: usize) -> Option<String> {
     match shape {
         "wide" | "texts" => line(&mut xml, 0, 1..goals, 0),
         "lines" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, 0)),
+        "defeated" => {
+            (1..n).for_each(|at| line(&mut xml, at, at..at + 1, 0));
+            let defeated = "target=\"c0\" assertionDeclaration=\"defeated\"";
+            xml = xml.replace("target=\"c0\"", defeated);
+        }
         "chain" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, at - 1)),
         "dense" => (0..n - 1).for_each(|at| line(&mut xml, at, at + 1..n, at)),
         "cycle" => (0..n).for_each(|at| line(&mut xml, at, (0..n).filter(|each| *each != at), at)),
@@ -324,7 +349,45 @@ fn case(shape: &str, n: usize) -> Option<String> {
                 "brake ".repeat(n / 6)
             );
         }
-        "word" | "addresses" | "brackets" | "files" | "shared" | "paired" => {}
+        "confidence" => {
+            (2..goals).for_each(|at| line(&mut xml, at, at..at + 1, at - 1));
+            for at in 0..n {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"p{at}\" source=\"c2000\" target=\"c0\" metaClaim=\"c1\"/>"
+                );
+            }
+        }
+        "claims" => {
+            let named: Vec<String> = (1..n).map(|at| format!("c{at}")).collect();
+            let _ = write!(
+                xml,
+                "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"i\" source=\"c1\" target=\"c0\" metaClaim=\"{}\"/>",
+                named.join(" ")
+            );
+        }
+        "promoted" => {
+            xml.push_str("</argumentPackage>");
+            for at in 0..n {
+                let cited = if at + 1 == n {
+                    "c0".to_owned()
+                } else {
+                    format!("n{}", at + 1)
+                };
+                let _ = write!(
+                    xml,
+                    "<argumentPackage xmi:type=\"sacm:ArgumentPackageInterface\" xmi:id=\"f{at}\" implements=\"ppp\"><name content=\"F{at}\"/><argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"n{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\" citedElement=\"{cited}\"><name content=\"N{at}\"/></argumentElement></argumentPackage>"
+                );
+            }
+            xml.push_str("<argumentPackage xmi:id=\"citing\"><name content=\"Citing\"/>");
+            for at in 0..n {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"a{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\" citedElement=\"n{at}\"><name content=\"A{at}\"/></argumentElement>"
+                );
+            }
+        }
+        "word" | "addresses" | "brackets" | "files" | "shared" | "paired" | "module" => {}
         _ => return None,
     }
     xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
@@ -454,6 +517,12 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1).peekable();
     if args.next_if(|first| first == "all").is_some() {
         return all();
+    }
+    if args.next_if(|first| first == "read").is_some() {
+        let path = args.next().expect("a file");
+        let xml = std::fs::read_to_string(path).expect("the file is read");
+        let _ = open(&xml);
+        return ExitCode::SUCCESS;
     }
     let made = args.next().zip(args.next().and_then(|n| n.parse().ok()));
     let Some((shape, n, xml)) =

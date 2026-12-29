@@ -391,7 +391,7 @@ fn draw(
         style,
     ));
     // DF4: the crosses, last, clear of every point and ball.
-    place_crosses(view, links, &nodes, &mut diagram_edges);
+    place_crosses(view, links, &nodes, &mut diagram_edges, &around, placing);
     (nodes, diagram_edges, unplaced)
 }
 

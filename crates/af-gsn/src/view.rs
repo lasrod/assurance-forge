@@ -14,8 +14,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use sacm::model::{
-    AssertionDeclaration, Document, ElementKind as SacmKind, MetamodelPackage, ReferenceEnd,
-    SacmElement,
+    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, MetamodelPackage,
+    ReferenceEnd, SacmElement,
 };
 
 use crate::ElementKind;
@@ -1184,34 +1184,42 @@ fn multiplicities(
 /// E11: each `metaClaim` of a drawn live relationship that names a `Claim`
 /// is an ACP; one naming anything else is not drawn.
 fn acps(document: &Document, names: &ModuleNames, builder: &mut Builder) {
-    let mut unnamed: Vec<(String, String)> = Vec::new();
-    for (relationship, claim) in std::mem::take(&mut builder.acp_links) {
+    let links = std::mem::take(&mut builder.acp_links);
+    if links.is_empty() {
+        return;
+    }
+    let mut unnamed: HashSet<(String, String)> = HashSet::new();
+    let ids =
+        |nodes: &[Node]| -> HashSet<String> { nodes.iter().map(|node| node.id.clone()).collect() };
+    let (nodes, descriptions) = (ids(&builder.nodes), ids(&builder.descriptions));
+    // The ends of each relationship's first edge.
+    let mut first: HashMap<String, (String, String)> = HashMap::new();
+    for edge in &builder.edges {
+        if !first.contains_key(&edge.relationship) {
+            let ends = (edge.from.clone(), edge.to.clone());
+            first.insert(edge.relationship.clone(), ends);
+        }
+    }
+    for (relationship, claim) in links {
         // A Claim the view draws, or keeps as a description; one it hides,
         // such as one inside an interface (R15), has no ACP to open.
-        let shown = builder.nodes.iter().any(|node| node.id == claim)
-            || builder.descriptions.iter().any(|node| node.id == claim);
+        let description = descriptions.contains(&claim);
+        let shown = nodes.contains(&claim) || description;
         let named = document
             .get(claim.as_str())
             .filter(|element| element.kind() == SacmKind::Claim && shown);
         let Some(named) = named else {
             // The one it names, which is not drawn, while others may be.
             let pair = (relationship.clone(), claim.clone());
-            if !unnamed.contains(&pair) {
+            if unnamed.insert(pair) {
                 builder.finding(Code::MetaClaimNotDrawn, &relationship, Some(&claim));
-                unnamed.push(pair);
             }
             continue;
         };
         let (label, elsewhere) = label_of(document, names, &relationship, named);
-        let Some((from, to)) = builder
-            .edges
-            .iter()
-            .find(|edge| edge.relationship == relationship)
-            .map(|edge| (edge.from.clone(), edge.to.clone()))
-        else {
+        let Some((from, to)) = first.get(&relationship).cloned() else {
             continue;
         };
-        let description = builder.descriptions.iter().any(|node| node.id == claim);
         builder.acps.push(Acp {
             description,
             relationship,
@@ -1462,18 +1470,16 @@ fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence
         }
     }
     let mut of: HashMap<&str, Vec<(String, String)>> = HashMap::new();
+    let mut walked: HashSet<(&str, &str)> = HashSet::new();
     for acp in acps {
-        if !drawn.contains(acp.claim.as_str()) {
+        if !drawn.contains(acp.claim.as_str()) || !walked.insert((&acp.relationship, &acp.claim)) {
             continue;
         }
         let pair = (acp.relationship.clone(), acp.claim.clone());
         let mut seen: HashSet<&str> = HashSet::from([acp.claim.as_str()]);
         let mut todo = vec![acp.claim.as_str()];
         while let Some(at) = todo.pop() {
-            let listed = of.entry(at).or_default();
-            if !listed.contains(&pair) {
-                listed.push(pair.clone());
-            }
+            of.entry(at).or_default().push(pair.clone());
             for &to in down.get(at).into_iter().flatten() {
                 if seen.insert(to) {
                     todo.push(to);
@@ -1603,6 +1609,15 @@ impl<'v> AcpsOwn<'v> {
             _ => false,
         }
     }
+}
+
+/// The names in `ids`, each once, in order.
+fn each_once(ids: &[ElementId]) -> Vec<&str> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    ids.iter()
+        .map(ElementId::as_str)
+        .filter(|id| seen.insert(id))
+        .collect()
 }
 
 /// Draws one relationship that is not hidden (E1 to E11).
@@ -1766,12 +1781,8 @@ fn relationship<'a>(
                 .edgeless_challenges
                 .push((id.to_owned(), target.to_owned()));
         }
-        let mut named: Vec<&str> = Vec::new();
-        for claim in element.meta_claims() {
-            if !named.contains(&claim.as_str()) {
-                named.push(claim.as_str());
-                builder.finding(Code::MetaClaimNotDrawn, id, Some(claim.as_str()));
-            }
+        for claim in each_once(element.meta_claims()) {
+            builder.finding(Code::MetaClaimNotDrawn, id, Some(claim));
         }
         builder.unplaced(id, Code::EndNotPlaced);
         return;
@@ -1779,13 +1790,7 @@ fn relationship<'a>(
     // E11: an ACP on a line GSN puts one on (Table 1:5-1); on a challenge or
     // a line drawn neutral, the link is not drawn.
     if !element.meta_claims().is_empty() {
-        let mut named: Vec<&str> = Vec::new();
-        for claim in element.meta_claims() {
-            if !named.contains(&claim.as_str()) {
-                named.push(claim.as_str());
-            }
-        }
-        for claim in named {
+        for claim in each_once(element.meta_claims()) {
             if style == Style::Live {
                 builder.acp_links.push((id.to_owned(), claim.to_owned()));
             } else {
@@ -1845,11 +1850,7 @@ fn gsn_direction<'a>(
         builder.finding(Code::EndNotPlaced, id, None);
     }
     let mut conclusions: Vec<&'a str> = Vec::new();
-    for source in element.sources() {
-        let source = source.as_str();
-        if conclusions.contains(&source) {
-            continue;
-        }
+    for source in each_once(element.sources()) {
         if placed(source) {
             conclusions.push(source);
         } else {
@@ -1875,12 +1876,7 @@ fn gsn_direction<'a>(
     for edge in &mut builder.edges[before..] {
         edge.defeated = defeated;
     }
-    let mut named: Vec<&str> = Vec::new();
-    for claim in element.meta_claims() {
-        if !named.contains(&claim.as_str()) {
-            named.push(claim.as_str());
-        }
-    }
+    let named = each_once(element.meta_claims());
     if builder.edges.len() == before {
         for claim in named {
             builder.finding(Code::MetaClaimNotDrawn, id, Some(claim));
@@ -2438,8 +2434,9 @@ pub(crate) struct Through<'d, 'l> {
 /// repeats none: an `href` into a file not read (AF-VIEW-020), into one
 /// tried and not read (AF-VIEW-026), or of an id the file does not hold
 /// (AF-VIEW-027); or a citation that names nothing, a citation of a
-/// citation outside an interface, a chain that returns, or an interface
-/// that does not implement a package holding what it cites (AF-VIEW-019).
+/// citation outside an interface, a chain that returns or goes through more
+/// than [`crate::interfaces::PROMOTED_MAX`] interfaces, or an interface that
+/// does not implement a package holding what it cites (AF-VIEW-019).
 pub(crate) fn cited_through<'d, 'l>(
     document: &'d Document,
     linked: &'l Linked<'d>,
@@ -2514,6 +2511,9 @@ pub(crate) fn cited_through<'d, 'l>(
             .parent()
             .filter(|parent| parent.kind() == SacmKind::ArgumentPackageInterface)
             .ok_or(Code::NotAway)?;
+        if interfaces.len() == crate::interfaces::PROMOTED_MAX {
+            return Err(Code::NotAway);
+        }
         interfaces.push(interface);
         citing = cited;
     }

@@ -33,7 +33,25 @@ pub(crate) struct LinkedFiles {
     files: BTreeMap<String, Linked>,
     /// The digest of each file read, of its bytes as handed in (SF6).
     digests: BTreeMap<String, String>,
+    /// How large each file handed in is, read or not: together they are held
+    /// to what one file is ([`LinkedFiles::link`]).
+    sizes: BTreeMap<String, Size>,
 }
+
+/// How large a linked file is.
+#[derive(Clone, Copy, Default)]
+struct Size {
+    bytes: usize,
+    /// Its lines and the text its view repeats, as [`af_gsn::lines`] counts
+    /// them; none for a file not read.
+    lines: usize,
+    repeated: usize,
+}
+
+/// The most bytes the linked files of a case may have together, those handed
+/// in and not read among them: one file under many spellings of its name is
+/// as many files.
+const LINKED_BYTES_MAX: usize = 64 * 1024 * 1024;
 
 /// The document parts `document` cites by `href`, as written, in document
 /// order, each once, with how many citations name it. An `href` whose
@@ -420,6 +438,7 @@ impl LinkedFiles {
         // Taken from the old names into a map of the new, so that a new
         // name that is another file's old one takes nothing of that file's.
         let mut digests = std::mem::take(&mut self.digests);
+        let mut sizes = std::mem::take(&mut self.sizes);
         for (part, file) in std::mem::take(&mut self.files) {
             let Some(to) = documents
                 .iter()
@@ -449,11 +468,14 @@ impl LinkedFiles {
                         self.digests.remove(&to);
                     }
                 }
+                self.sizes
+                    .insert(to.clone(), sizes.remove(&part).unwrap_or_default());
                 renamed.insert(to, file);
             }
         }
         for to in &differ {
             renamed.remove(to);
+            self.sizes.remove(to);
             self.digests.remove(to);
         }
         self.files = renamed;
@@ -522,7 +544,9 @@ impl LinkedFiles {
 
     /// Reads `bytes` as the file `part` names, which `document` must cite
     /// by a relative reference: strictly, as a case is opened (D8). What it
-    /// gave replaces what that file gave before.
+    /// gave replaces what that file gave before. Refused when the files of
+    /// the case together would be more than is read, or hold or repeat more
+    /// than one file is opened with (FL2 of the threat model).
     pub(crate) fn link(&mut self, document: &Document, part: &str, bytes: &[u8]) -> LinkResult {
         if let Err(code) = cites(document, part) {
             return LinkResult::Refused {
@@ -530,18 +554,40 @@ impl LinkedFiles {
                 cause: None,
             };
         }
+        let too_much = || LinkResult::Refused {
+            code: contract::LINKED_TOO_MUCH.to_owned(),
+            cause: None,
+        };
+        let others = self.others(part);
+        if others.bytes.saturating_add(bytes.len()) > LINKED_BYTES_MAX {
+            self.fail(document, part, contract::LINKED_TOO_MUCH);
+            return too_much();
+        }
+        let mut size = Size {
+            bytes: bytes.len(),
+            ..Size::default()
+        };
         match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
             Ok(output) => {
                 let linked = output.into_document();
                 // Its view is made as soon as it is read.
-                if af_gsn::lines::too_many(&linked) || repeats_too_much(document, part, &linked) {
+                let read = Size {
+                    lines: af_gsn::lines::lines(&linked),
+                    repeated: af_gsn::lines::repeated(&linked),
+                    ..size
+                };
+                let repeated = others.repeated.saturating_add(read.repeated);
+                if others.lines.saturating_add(read.lines) > af_gsn::lines::LINES_MAX
+                    || repeated.saturating_add(self.repeated_with(document, part, &linked))
+                        > af_gsn::lines::REPEATED_MAX
+                {
                     self.fail(document, part, contract::LINKED_TOO_MUCH);
-                    return LinkResult::Refused {
-                        code: contract::LINKED_TOO_MUCH.to_owned(),
-                        cause: None,
-                    };
+                    self.sizes.insert(part.to_owned(), size);
+                    return too_much();
                 }
+                size = read;
                 let elements = u32::try_from(linked.elements().count()).unwrap_or(u32::MAX);
+                self.sizes.insert(part.to_owned(), size);
                 self.files
                     .insert(part.to_owned(), Linked::Read(Box::new(linked), None));
                 self.digests
@@ -553,6 +599,7 @@ impl LinkedFiles {
             }
             Err(error) => {
                 self.digests.remove(part);
+                self.sizes.insert(part.to_owned(), size);
                 let cause = Some(error.code().as_str().to_owned());
                 self.files.insert(
                     part.to_owned(),
@@ -584,7 +631,38 @@ impl LinkedFiles {
             },
         );
         self.digests.remove(part);
+        self.sizes.remove(part);
         true
+    }
+
+    /// How large the files handed in are together, but for `part`, which is
+    /// handed in again.
+    fn others(&self, part: &str) -> Size {
+        self.sizes.iter().filter(|(name, _)| *name != part).fold(
+            Size::default(),
+            |sum, (_, size)| Size {
+                bytes: sum.bytes.saturating_add(size.bytes),
+                lines: sum.lines.saturating_add(size.lines),
+                repeated: sum.repeated.saturating_add(size.repeated),
+            },
+        )
+    }
+
+    /// The text of the files read, with `read` as `part`, that the elements
+    /// of `document` that cite into them would repeat.
+    fn repeated_with(&self, document: &Document, part: &str, read: &Document) -> usize {
+        // Their texts are looked up, not their views: `read` has none yet.
+        let view = af_gsn::view::View::default();
+        let mut linked = af_gsn::view::Linked::default();
+        for (name, file) in &self.files {
+            if let Linked::Read(held, _) = file
+                && name != part
+            {
+                linked.read(name, held, &view);
+            }
+        }
+        linked.read(part, read, &view);
+        af_gsn::lines::repeated_of_linked(document, &linked)
     }
 
     /// Whether any file is read: only then does the view draw an element
@@ -600,6 +678,7 @@ impl LinkedFiles {
     pub(crate) fn forget(&mut self) {
         self.files.clear();
         self.digests.clear();
+        self.sizes.clear();
     }
 
     /// Draws each file read in `language`, unless it is drawn in it
@@ -641,16 +720,6 @@ impl LinkedFiles {
     ) -> af_gsn::view::View {
         af_gsn::view::view_linked(document, language, &self.linked())
     }
-}
-
-/// Whether the elements of `document` that cite into `read`, the file `part`
-/// names, would repeat more of its text than a file is opened with.
-fn repeats_too_much(document: &Document, part: &str, read: &Document) -> bool {
-    // Its texts are looked up, not its view, which is not made yet.
-    let view = af_gsn::view::View::default();
-    let mut linked = af_gsn::view::Linked::default();
-    linked.read(part, read, &view);
-    af_gsn::lines::repeated(document, &linked) > af_gsn::lines::REPEATED_MAX
 }
 
 /// Whether `document` cites `part` by a relative reference, or the code of

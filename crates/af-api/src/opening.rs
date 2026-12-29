@@ -68,7 +68,7 @@ fn too_much(document: &sacm::model::Document) -> Option<Refusal> {
     if lines > LINES_MAX {
         return refusal(contract::TOO_MANY_LINES, "lines", lines, LINES_MAX);
     }
-    let size = af_gsn::lines::repeated(document, &view::Linked::default());
+    let size = af_gsn::lines::repeated(document);
     if size > REPEATED_MAX {
         return refusal(contract::TOO_MUCH_REPEATED, "size", size, REPEATED_MAX);
     }

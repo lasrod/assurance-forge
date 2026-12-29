@@ -1021,12 +1021,93 @@ pub(crate) fn crosses(points: &[Point], rect: &Rect) -> bool {
             return false;
         }
         let steps = (b.x - a.x).hypot(b.y - a.y).ceil().max(1.0) as usize;
-        (0..=steps).any(|step| {
+        samples_near(a, b, rect, steps).any(|step| {
             let t = step as f32 / steps as f32;
             let (x, y) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
             x > rect.x && x < rect.right() && y > rect.y && y < rect.bottom()
         })
     })
+}
+
+/// Which of the samples `0..=steps` along the segment from `a` to `b` may be
+/// inside `rect`: those before and after are not, and there are as many as a
+/// line past thousands of rows is long.
+fn samples_near(a: Point, b: Point, rect: &Rect, steps: usize) -> std::ops::RangeInclusive<usize> {
+    let (mut from, mut to) = (0.0_f64, 1.0_f64);
+    for (start, end, least, greatest) in [
+        (a.x, b.x, rect.x, rect.right()),
+        (a.y, b.y, rect.y, rect.bottom()),
+    ] {
+        let (start, along) = (f64::from(start), f64::from(end) - f64::from(start));
+        // One that runs along this axis is beside the box or not all the way,
+        // which was asked before.
+        if along.abs() < 1.0 {
+            continue;
+        }
+        // A pixel wider each way than the box, for what a sample is rounded.
+        let one = (f64::from(least) - 1.0 - start) / along;
+        let other = (f64::from(greatest) + 1.0 - start) / along;
+        from = from.max(one.min(other));
+        to = to.min(one.max(other));
+    }
+    let at = |t: f64| (t * steps as f64).max(0.0);
+    (at(from).floor() as usize).saturating_sub(1)..=(at(to).ceil() as usize + 1).min(steps)
+}
+
+#[cfg(test)]
+mod crossing {
+    use super::{Point, Rect, crosses};
+
+    /// Every sample of the line tried, as before the ones near were chosen.
+    fn sampled(a: Point, b: Point, rect: &Rect) -> bool {
+        let steps = (b.x - a.x).hypot(b.y - a.y).ceil().max(1.0) as usize;
+        (0..=steps).any(|step| {
+            let t = step as f32 / steps as f32;
+            let (x, y) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            x > rect.x && x < rect.right() && y > rect.y && y < rect.bottom()
+        })
+    }
+
+    #[test]
+    fn a_line_crosses_a_box_as_when_every_sample_of_it_is_tried() {
+        // A fixed sequence of numbers, the same in every run.
+        let mut seed = 7_u64;
+        let mut next = |most: f32| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 40) as f32 / 16_777_216.0 * most
+        };
+        let (mut inside, mut outside) = (0, 0);
+        for turn in 0..20_000 {
+            let size = [40.0, 900.0, 30_000.0][turn % 3];
+            let a = Point {
+                x: next(size),
+                y: next(size),
+            };
+            let mut b = Point {
+                x: next(size),
+                y: next(size),
+            };
+            // Lines straight across and down, and nearly so.
+            match turn % 7 {
+                0 => b.x = a.x,
+                1 => b.y = a.y,
+                2 => b.x = a.x + 0.4,
+                _ => {}
+            }
+            let rect = Rect {
+                x: next(size),
+                y: next(size),
+                width: next(size / 9.0),
+                height: next(30.0),
+            };
+            let crossed = crosses(&[a, b], &rect);
+            assert_eq!(crossed, sampled(a, b, &rect), "{a:?} {b:?} {rect:?}");
+            if crossed { inside += 1 } else { outside += 1 }
+        }
+        assert!(inside > 100 && outside > 100, "{inside} {outside}");
+    }
 }
 
 /// Whether any segment of one line properly crosses a segment of the other:

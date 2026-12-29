@@ -1,23 +1,25 @@
 //! How much a document would have drawn, counted before anything is made of
 //! it (FL2 of `docs/security/threat-model.md`): a view and its layout hold an
 //! entry for each line and each assurance claim point, with the ids it names,
-//! and a text again at each element that cites it and under each parent that
-//! shares it. A file of a few
+//! and an element's text again wherever another names it. A file of a few
 //! megabytes can ask for gigabytes of either.
+//!
+//! The text is counted by one rule for every kind of reference, not by what
+//! each part of the view repeats today: an element's whole text is charged
+//! for every reference to it after the first. It comes to more than is held.
 
-use sacm::model::{Document, LangString, SacmElement};
+use sacm::model::{AbstractClass, Document, ElementId, LangString, ReferenceEnd, SacmElement};
 use std::collections::{HashMap, HashSet};
 
-use crate::view::{Linked, cited_through};
+use crate::view::{Linked, cited_through, package_of};
 
 /// The most lines and assurance claim points a file is opened with, and a
 /// pattern may bring a case to. Goals with a name and a statement, one line
 /// each, are over the size a file may have before they have as many.
 pub const LINES_MAX: usize = 200_000;
 
-/// The most text, in bytes, that a view may hold again: ids at the lines that
-/// name them, cited texts at the elements that cite them, and texts of shared
-/// elements under each of their parents. Twice the size a file may have.
+/// The most text, in bytes, that a view may hold again ([`repeated`]). Twice
+/// the size a file may have.
 pub const REPEATED_MAX: usize = 64 * 1024 * 1024;
 
 /// How many times [`LINES_MAX`] and [`REPEATED_MAX`] the instances of a
@@ -27,8 +29,18 @@ pub const REPEATED_MAX: usize = 64 * 1024 * 1024;
 const BEFORE_BUILDING: usize = 5;
 
 /// The names in `ids`, each once.
-fn distinct<'d>(ids: impl Iterator<Item = &'d str>) -> HashSet<&'d str> {
-    ids.collect()
+fn distinct(ids: &[ElementId]) -> HashSet<&str> {
+    ids.iter().map(ElementId::as_str).collect()
+}
+
+/// How many names there are in `ids`, each counted once.
+fn count(ids: &[ElementId]) -> usize {
+    // Most hold one: no set is made for it.
+    if ids.len() < 2 {
+        ids.len()
+    } else {
+        distinct(ids).len()
+    }
 }
 
 /// The lines and assurance claim points of `document`: for each relationship,
@@ -37,85 +49,271 @@ fn distinct<'d>(ids: impl Iterator<Item = &'d str>) -> HashSet<&'d str> {
 pub fn lines(document: &Document) -> usize {
     document
         .elements()
-        .map(|element| {
-            // Most name one: no set is made for it.
-            let sources = match element.sources() {
-                [] => 0,
-                [_] => 1,
-                sources => distinct(sources.iter().map(|id| id.as_str())).len(),
-            };
-            let points = match element.meta_claims() {
-                [] => 0,
-                [_] => 1,
-                claims => distinct(claims.iter().map(|id| id.as_str())).len(),
-            };
-            sources + points
-        })
+        .map(|element| count(element.sources()) + count(element.meta_claims()))
         .sum()
 }
 
-/// The text of `element` drawn again where it is cited or shared: its name
-/// and its descriptions, in every language.
-fn text_of(element: SacmElement<'_>) -> usize {
-    let long = |value: &LangString| value.content().map_or(0, str::len);
-    let name = element.name().map_or(0, long);
-    let said: usize = element
-        .descriptions()
-        .filter_map(|description| description.content())
-        .flat_map(|content| content.values())
-        .map(long)
-        .sum();
-    name + said
+/// The bytes of `value` and of its language.
+fn long(value: &LangString) -> usize {
+    value.content().map_or(0, str::len) + value.lang().map_or(0, str::len)
 }
 
-/// The text, in bytes, that the view of `document`, read through to the files
-/// `linked`, would hold again ([`REPEATED_MAX`]).
-pub fn repeated(document: &Document, linked: &Linked<'_>) -> usize {
-    // A solution or a context is drawn under each parent, and any element is
-    // listed under each in the outline.
-    let mut parents: HashMap<&str, usize> = HashMap::new();
-    for element in document.elements() {
-        for source in distinct(element.sources().iter().map(|id| id.as_str())) {
-            *parents.entry(source).or_default() += 1;
+/// The bytes of what `element` itself says: its id, name, content, key and
+/// value.
+fn said(element: SacmElement<'_>) -> usize {
+    let texts = [element.content(), element.key()];
+    element.id().as_str().len()
+        + element.name().map_or(0, long)
+        + element.value().map_or(0, str::len)
+        + texts
+            .into_iter()
+            .flatten()
+            .flat_map(|text| text.values())
+            .map(long)
+            .sum::<usize>()
+}
+
+/// Whether `element` is part of what another says: a description, a note, a
+/// tagged value or an implementation constraint.
+fn is_part(element: SacmElement<'_>) -> bool {
+    element.kind().is_a(AbstractClass::UtilityElement)
+}
+
+/// The texts of the elements of one document, each worked out once.
+struct Texts<'d> {
+    document: &'d Document,
+    own: HashMap<&'d str, usize>,
+    names: HashMap<&'d str, usize>,
+}
+
+impl<'d> Texts<'d> {
+    fn of(document: &'d Document) -> Self {
+        Self {
+            document,
+            own: HashMap::new(),
+            names: HashMap::new(),
         }
     }
-    let shared = parents
-        .into_iter()
-        .filter(|(_, parents)| *parents > 1)
-        .filter_map(|(id, parents)| Some(text_of(document.get(id)?).saturating_mul(parents - 1)))
-        .fold(0, usize::saturating_add);
-    document
-        .elements()
-        .map(|element| {
-            let own = element.id().as_str().len();
-            let target = element.target().map_or(0, |id| id.as_str().len());
-            let sources: usize = distinct(element.sources().iter().map(|id| id.as_str()))
-                .iter()
-                .map(|id| id.len() + target + own)
-                .sum();
-            let points: usize = distinct(element.meta_claims().iter().map(|id| id.as_str()))
-                .iter()
-                .map(|id| id.len() + own)
-                .sum();
-            let cited = if element.is_citation() {
-                cited_through(document, linked, element).map_or(0, |through| text_of(through.cited))
-            } else {
-                0
-            };
-            sources + points + cited
+
+    /// The bytes of what `element` says and its descriptions, notes, tagged
+    /// values and constraints do, with what those read of the terms and
+    /// elements they name: an expression is read as its term's value (L8),
+    /// and a term context as its term (T4).
+    fn own(&mut self, element: SacmElement<'d>) -> usize {
+        let id = element.id().as_str();
+        if let Some(own) = self.own.get(id) {
+            return *own;
+        }
+        let mut own = 0_usize;
+        let mut todo = vec![element];
+        while let Some(part) = todo.pop() {
+            own = own.saturating_add(said(part));
+            for end in [
+                ReferenceEnd::Expression,
+                ReferenceEnd::ReferencedArtifactElement,
+            ] {
+                for read in distinct(part.references(end)) {
+                    if let Some(read) = self.document.get(read) {
+                        let parts = read.children().filter(|child| is_part(*child));
+                        own = parts.fold(own.saturating_add(said(read)), |sum, part| {
+                            sum.saturating_add(said(part))
+                        });
+                    }
+                }
+            }
+            todo.extend(part.children().filter(|child| is_part(*child)));
+        }
+        self.own.insert(id, own);
+        own
+    }
+
+    /// The bytes that name the argument package `element` is in, which stand
+    /// at each element of it: its id, its name and its tags.
+    fn package(&mut self, element: SacmElement<'d>) -> usize {
+        let Some(package) = package_of(element) else {
+            return 0;
+        };
+        let id = package.id().as_str();
+        if let Some(named) = self.names.get(id) {
+            return *named;
+        }
+        let tags = package.children().filter(|child| child.key().is_some());
+        let named = tags.map(said).fold(said(package), usize::saturating_add);
+        self.names.insert(id, named);
+        named
+    }
+}
+
+/// The bytes of `id`.
+fn length(id: Option<&ElementId>) -> usize {
+    id.map_or(0, |id| id.as_str().len())
+}
+
+/// The text, in bytes, that the view of `document` would hold again, of the
+/// document alone ([`REPEATED_MAX`]): each element's text for every reference
+/// to it after the first and for every element that cites it, read through;
+/// the ids of a relationship, its target and its reasoning at each of its
+/// lines and points; the name of each element's package at it; and the ids of
+/// each claim point at every line of the argument below it.
+pub fn repeated(document: &Document) -> usize {
+    let mut texts = Texts::of(document);
+    let mut total = 0_usize;
+    let mut named: HashMap<&str, usize> = HashMap::new();
+    let nothing = Linked::default();
+    for element in document.elements() {
+        for end in ReferenceEnd::ALL {
+            let ids = element.references(*end);
+            match ids {
+                [] => {}
+                [id] => *named.entry(id.as_str()).or_default() += 1,
+                ids => {
+                    for id in distinct(ids) {
+                        *named.entry(id).or_default() += 1;
+                    }
+                }
+            }
+        }
+        if is_part(element) {
+            continue;
+        }
+        total = total.saturating_add(texts.package(element));
+        let at_each = count(element.sources()) + count(element.meta_claims());
+        if at_each > 0 {
+            let ids = length(Some(element.id()))
+                + length(element.target())
+                + length(element.reasoning())
+                + length(element.sources().first());
+            total = total.saturating_add(ids.saturating_mul(at_each));
+        }
+        if element.is_citation()
+            && element.hrefs(ReferenceEnd::CitedElement).is_empty()
+            && let Ok(through) = cited_through(document, &nothing, element)
+        {
+            let cited = texts
+                .own(through.cited)
+                .saturating_add(texts.package(through.cited));
+            total = total.saturating_add(cited);
+        }
+    }
+    for (id, times) in named {
+        if times > 1
+            && let Some(element) = document.get(id)
+        {
+            let again = texts
+                .own(element)
+                .saturating_add(texts.package(element))
+                .saturating_mul(times - 1);
+            total = total.saturating_add(again);
+        }
+    }
+    total.saturating_add(confidence(document))
+}
+
+/// The bytes of the ids of each claim point, at every line of the argument
+/// below the claim it names (A11): counted no further than past
+/// [`REPEATED_MAX`], as each step of the walk adds to it.
+fn confidence(document: &Document) -> usize {
+    let points = || {
+        document.elements().flat_map(|element| {
+            distinct(element.meta_claims())
+                .into_iter()
+                .map(move |claim| (element, claim))
         })
-        .fold(shared, usize::saturating_add)
+    };
+    if points().next().is_none() {
+        return 0;
+    }
+    // The lines down from each element, as the view runs them.
+    let mut down: HashMap<&str, Vec<&str>> = HashMap::new();
+    for element in document.elements() {
+        if element.is_counter() || element.sources().is_empty() {
+            continue;
+        }
+        let Some(target) = element.target().map(ElementId::as_str) else {
+            continue;
+        };
+        if crate::metamodel::in_gsn_direction(document, element) {
+            for source in distinct(element.sources()) {
+                down.entry(source).or_default().push(target);
+            }
+            continue;
+        }
+        let from = match element.reasoning().map(ElementId::as_str) {
+            Some(reasoning) => {
+                down.entry(target).or_default().push(reasoning);
+                reasoning
+            }
+            None => target,
+        };
+        down.entry(from)
+            .or_default()
+            .extend(distinct(element.sources()));
+    }
+    let mut total = 0_usize;
+    for (relationship, claim) in points() {
+        let ids = relationship.id().as_str().len() + claim.len();
+        let mut seen: HashSet<&str> = HashSet::from([claim]);
+        let mut todo = vec![claim];
+        while let Some(at) = todo.pop() {
+            let lines = down.get(at).map_or(&[][..], Vec::as_slice);
+            total = total.saturating_add(ids.saturating_mul(1 + lines.len()));
+            if total > REPEATED_MAX {
+                return total;
+            }
+            todo.extend(lines.iter().filter(|to| seen.insert(to)));
+        }
+    }
+    total
+}
+
+/// The text, in bytes, that the view of `document` would hold again of the
+/// files `linked` it cites into: the text of each element cited, at each
+/// element that cites it.
+pub fn repeated_of_linked(document: &Document, linked: &Linked<'_>) -> usize {
+    let mut files: HashMap<&str, Texts<'_>> = HashMap::new();
+    let mut total = 0_usize;
+    for element in document.elements() {
+        if element.hrefs(ReferenceEnd::CitedElement).is_empty() || !element.is_citation() {
+            continue;
+        }
+        let Ok(through) = cited_through(document, linked, element) else {
+            continue;
+        };
+        let Some((part, file)) = through.file else {
+            continue;
+        };
+        let texts = files
+            .entry(part)
+            .or_insert_with(|| Texts::of(file.document));
+        total = total
+            .saturating_add(texts.own(through.cited))
+            .saturating_add(texts.package(through.cited));
+    }
+    total
 }
 
 /// Whether `document`, on its own, is over [`LINES_MAX`] or [`REPEATED_MAX`].
 pub fn too_many(document: &Document) -> bool {
-    lines(document) > LINES_MAX || repeated(document, &Linked::default()) > REPEATED_MAX
+    lines(document) > LINES_MAX || repeated(document) > REPEATED_MAX
 }
 
-/// Whether `rows` instances of `pattern` are too many to make, to count what
-/// they come to after.
-pub(crate) fn too_many_instances(pattern: &Document, rows: usize) -> bool {
-    let text: usize = pattern.elements().map(text_of).sum();
+/// Whether `rows` instances of `pattern`, whose longest value given is of
+/// `longest` bytes, are too many to make, to count what they come to after.
+pub(crate) fn too_many_instances(pattern: &Document, rows: usize, longest: usize) -> bool {
+    let (mut text, mut tokens) = (0_usize, 0_usize);
+    for element in pattern.elements() {
+        text = text.saturating_add(said(element));
+        let texts = element.content().into_iter().chain(element.key());
+        tokens += texts
+            .flat_map(|text| text.values())
+            .chain(element.name())
+            .filter_map(LangString::content)
+            .map(|text| af_terms::tokens::tokens(text).len())
+            .sum::<usize>();
+    }
     lines(pattern).saturating_mul(rows) > BEFORE_BUILDING * LINES_MAX
         || text.saturating_mul(rows) > BEFORE_BUILDING * REPEATED_MAX
+        // A value stands at each token in each instance, and once more where
+        // the pattern asks it once.
+        || tokens.saturating_mul(longest).saturating_mul(rows + 1) > REPEATED_MAX
 }
