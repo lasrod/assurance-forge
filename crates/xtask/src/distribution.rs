@@ -264,10 +264,16 @@ pub fn plugin(
 
 fn walk(folder: &Path, prefix: &str, files: &mut Vec<File>) -> Result<(), String> {
     let entries = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+    // An entry that cannot be read is an error, never a file left out.
+    let mut entries = entries
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("{}: {e}", folder.display()))?;
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
-        let name = entry.file_name().to_string_lossy().into_owned();
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|name| format!("{prefix}{}: not a name in UTF-8", name.display()))?;
         let path = format!("{prefix}{name}");
         let kind = entry.file_type().map_err(|e| format!("{path}: {e}"))?;
         if kind.is_dir() {
@@ -276,7 +282,8 @@ fn walk(folder: &Path, prefix: &str, files: &mut Vec<File>) -> Result<(), String
             let bytes = std::fs::read(entry.path()).map_err(|e| format!("{path}: {e}"))?;
             // A checkout on Windows may turn line ends to CRLF; the plugin's are LF.
             let bytes = if name.ends_with(".md") || name.ends_with(".json") {
-                String::from_utf8_lossy(&bytes)
+                String::from_utf8(bytes)
+                    .map_err(|e| format!("{path}: {e}"))?
                     .replace("\r\n", "\n")
                     .into_bytes()
             } else {
@@ -576,6 +583,16 @@ fn is_uri(text: &str) -> bool {
 // themselves, bring in another server or give an agent more tools (RL6). A
 // key the plugin comes to need is read about there, then added here.
 
+/// The skills and agents the plugin has, each of which must be there: one
+/// left out would otherwise be missed only by who asks for it.
+const PARTS: &[&str] = &[
+    "skills/build/SKILL.md",
+    "skills/challenge/SKILL.md",
+    "skills/review/SKILL.md",
+    "agents/challenger.md",
+    "agents/pass-reviewer.md",
+];
+
 /// What the build skill cannot be without: proposals the user decides on,
 /// gaps left open, the cited files' own permission, every page read, and
 /// the Goal the user selected.
@@ -852,7 +869,11 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
     }
 
     // Skills and agents.
-    let mut skills = 0;
+    for part in PARTS {
+        if file(part).is_none() {
+            problems.push(format!("{part}: missing"));
+        }
+    }
     for each in files {
         let path = each.path.as_str();
         if path.starts_with("bin/") {
@@ -928,7 +949,6 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             problems.push(format!("{path}: no description"));
         }
         if let Some(dir) = skill {
-            skills += 1;
             if keys.get("name").is_some_and(|n| n != dir) {
                 problems.push(format!("{path}: its name is not its folder's"));
             }
@@ -1084,9 +1104,6 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to cite an open prior finding instead of filing it again"
             ));
         }
-    }
-    if skills == 0 {
-        problems.push("skills/: no skill".to_owned());
     }
     problems
 }
@@ -1324,6 +1341,31 @@ mod tests {
         );
     }
 
+    /// The reading of the plugin's folder stops at what it cannot read,
+    /// rather than make a plugin with less in it.
+    #[test]
+    fn a_file_of_the_plugin_that_cannot_be_read_stops_it() {
+        let folder = std::env::temp_dir().join(format!("af-plugin-walk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let said = |name: &str, bytes: &[u8]| {
+            std::fs::create_dir_all(folder.join("skills")).unwrap_or_else(|e| panic!("{e}"));
+            std::fs::write(folder.join("skills").join(name), bytes)
+                .unwrap_or_else(|e| panic!("{e}"));
+            let mut files = Vec::new();
+            let read = walk(&folder, "", &mut files);
+            let _ = std::fs::remove_dir_all(&folder);
+            read.map(|()| files)
+        };
+        assert_eq!(
+            said("SKILL.md", b"one\r\ntwo\n"),
+            Ok(vec![File::new("skills/SKILL.md", b"one\ntwo\n".to_vec())])
+        );
+        let error = said("SKILL.md", b"one \xff two").err().unwrap_or_default();
+        assert!(error.starts_with("skills/SKILL.md: "), "{error}");
+        let gone = walk(&folder, "", &mut Vec::new());
+        assert!(gone.is_err(), "{gone:?}");
+    }
+
     #[test]
     fn the_plugin_keeps_to_claude_codes_plugin_reference_on_each_system() {
         let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
@@ -1396,6 +1438,11 @@ mod tests {
                 problems.contains(&format!("skills/challenge/SKILL.md: missing {word}")),
                 "{word}: {problems:?}"
             );
+        }
+        for part in PARTS {
+            let mut files = good.clone();
+            files.retain(|file| file.path != *part);
+            assert_eq!(plugin_problems(&files), [format!("{part}: missing")]);
         }
         // A file the source should not hold, as a file manager leaves one.
         let mut stray = good.clone();

@@ -33,7 +33,10 @@ command starts at `${extensionPath}`,
 so a different working folder cannot change the program it names.
 The check of these files refuses anything under `server/` that is neither a
 build nor a copy of a checked file, as Claude Code's own check does not look
-there. Without the challenger agent, the challenge skill carries the method.
+there. It also refuses a program that is not one of its system and processor
+(read from its header), a start script that is not the repository's, a
+manifest with another value than Claude Code's or a key it does not need, and
+a missing skill or agent. A test runs the script on each system it names. Without the challenger agent, the challenge skill carries the method.
 The build skill follows the `build_case` prompt, with the case open in
 the application and the user deciding each proposal. The Release workflow makes it, starts af-mcp
 from it on Linux, and keeps it as an artifact; it is not published yet.
