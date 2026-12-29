@@ -2,7 +2,7 @@
 
 use crate::copy_lock::{self, Asked};
 use crate::named::Look;
-use crate::saving::{REPORT_ELSEWHERE, digest};
+use crate::saving::{REPORT_ELSEWHERE, digest, opened_elsewhere};
 use crate::{Desktop, file_name, named, recent, recovery};
 use af_api::contract::{EditResult, FoundRecovery, KeepResult, RecoveryCopy};
 use af_files::{Capped, There};
@@ -17,6 +17,12 @@ pub(crate) const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
 /// AF-RECOVER-010: the folder could not be listed, so that copies may be there
 /// that are not known (#1828); the browser says it of its store.
 pub(crate) const RECOVER_NOT_LISTED: &str = "AF-RECOVER-010";
+
+/// AF-OPEN-007: the file was opened through a link into another folder than the
+/// link's, and cites files by relative references, which are read from the
+/// link's folder and so may name others than the file means (#1901). Not a
+/// refusal: it is opened, and saved through the link.
+pub(crate) const OPENED_THROUGH_LINK: &str = "AF-OPEN-007";
 
 /// AF-RECOVER-011: another window at work keeps a copy of changes to the file,
 /// which is that window's (#1828).
@@ -229,6 +235,9 @@ impl Desktop {
     /// work is let be, and that said after those offered (#1828).
     pub(crate) fn look_for_recovery(&mut self) {
         self.look();
+        if self.opened_through_link() {
+            self.elsewhere_unsaid.push(OPENED_THROUGH_LINK);
+        }
         self.release();
     }
 
@@ -360,6 +369,19 @@ impl Desktop {
         }) {
             self.elsewhere_unsaid.push(REPORT_ELSEWHERE);
         }
+    }
+
+    /// Whether the file just opened was by a link into another folder, and the
+    /// case cites files by relative references, which name others there (#1901).
+    fn opened_through_link(&self) -> bool {
+        self.file
+            .as_ref()
+            .is_some_and(|file| opened_elsewhere(&file.path, self.look))
+            && self
+                .core
+                .cited_documents()
+                .iter()
+                .any(|part| !af_api::linked_from_any_folder(part))
     }
 
     fn copies_elsewhere(&mut self) {
@@ -660,7 +682,8 @@ impl Desktop {
     }
 
     /// The next of what is beside the file, behind a link to another computer
-    /// and so not used, that is still to be said.
+    /// and so not used, that is still to be said; last, that the file was opened
+    /// through a link into another folder.
     fn say_unused(&mut self) -> Option<FoundRecovery> {
         (!self.elsewhere_unsaid.is_empty()).then(|| FoundRecovery::Unreadable {
             code: self.elsewhere_unsaid.remove(0).to_owned(),

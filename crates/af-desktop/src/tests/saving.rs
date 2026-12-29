@@ -586,3 +586,93 @@ fn issue_1746_a_file_held_open_is_read_again_and_then_not_overwritten() {
     assert!(let_go.join().is_ok());
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+/// #1901: what another program puts at a chosen place during the save, while
+/// the case is written out (`at` 0) or just before a new file is made (`at` 1),
+/// is left as it is and said to have changed: at a free name and, while the case
+/// is written out, over the file the dialog asked about; for the case and for
+/// its review.
+#[test]
+fn issue_1901_a_file_put_at_a_chosen_place_during_the_save_is_kept() {
+    const THEIRS: &[u8] = b"made by another program";
+    let (directory, case) = scratch("save-as-made-since");
+    let mut desktop = crate::tests::opened(&case);
+    review_change(&mut desktop);
+    let revision = desktop.core.revision();
+    let shown = desktop.core.review_revision().unwrap_or_default();
+    for (at, asked) in [(0, false), (1, false), (0, true)] {
+        let new_case = directory.join(format!("new-{at}-{asked}.sacm.xmi"));
+        let new_report = directory.join(format!("new-{at}-{asked}.review.json"));
+        for (file, refused) in [(&new_case, "AF-SAVE-004"), (&new_report, "AF-REPORT-016")] {
+            if asked {
+                assert!(std::fs::write(file, b"what was there").is_ok());
+            }
+            let (written, mut looks) = (file.clone(), 0);
+            crate::saving::between::between_tries(move |path| {
+                if path == written {
+                    if looks == at {
+                        assert!(std::fs::write(path, THEIRS).is_ok());
+                    }
+                    looks += 1;
+                }
+            });
+            let saved = if refused == "AF-SAVE-004" {
+                desktop.save_to(file, revision, true)
+            } else {
+                desktop.save_review_to(file, revision, shown, 1.0, true)
+            };
+            crate::saving::between::between_tries(|_| ());
+            assert!(
+                matches!(saved, SaveResult::Refused { ref code, .. } if code == refused),
+                "{at} {asked} {saved:?}"
+            );
+            assert_eq!(std::fs::read(file).ok().as_deref(), Some(THEIRS));
+        }
+        assert_eq!(desktop.save_path(), Some(case.as_path()));
+        assert!(desktop.is_review_modified());
+    }
+    // Chosen again, now that it is there to be asked about, it is replaced.
+    assert!(matches!(
+        desktop.save_to(&directory.join("new-0-false.sacm.xmi"), revision, true),
+        SaveResult::Saved { .. }
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1901: a case with relative references, opened through a link into another
+/// folder, is said to be so, once; not one opened itself, through a link
+/// beside it, or with no such reference.
+#[test]
+fn issue_1901_a_case_opened_through_a_link_into_another_folder_is_said_to_be() {
+    let (directory, plain) = scratch("open-by-link");
+    let case = linked_case(&directory.join("src"));
+    let links = directory.join("links");
+    assert!(std::fs::create_dir_all(&links).is_ok());
+    let away = links.join("away.sacm.xmi");
+    let beside = directory.join("src").join("beside.sacm.xmi");
+    let unlinked = links.join("plain.sacm.xmi");
+    if !(link_file(&case, &away) && link_file(&case, &beside) && link_file(&plain, &unlinked)) {
+        let _ = std::fs::remove_dir_all(&directory);
+        return;
+    }
+    let said = |desktop: &mut Desktop| {
+        assert_eq!(desktop.recovery_found(), None);
+        std::iter::from_fn(|| desktop.recovery_next()).collect::<Vec<_>>()
+    };
+    let warned = [af_api::contract::FoundRecovery::Unreadable {
+        code: "AF-OPEN-007".to_owned(),
+    }];
+    let mut desktop = crate::tests::opened(&away);
+    assert_eq!(said(&mut desktop), warned);
+    // Named on the command line too.
+    let (mut started, _) = Desktop::start(&Args {
+        file: Some(away),
+        smoke: false,
+    });
+    assert_eq!(said(&mut started), warned);
+    for quiet in [&case, &beside, &unlinked] {
+        assert!(desktop.open_path(quiet).is_ok());
+        assert_eq!(said(&mut desktop), [], "{}", quiet.display());
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}

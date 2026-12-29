@@ -158,6 +158,10 @@ describe('what the status says of copies that cannot be read (R7, #1106)', () =>
 
   it('says one set aside with its reason', () => {
     expect(unreadableSaid(['AF-RECOVER-011'], en)).toBe('Another window has changes to this file that are not saved.');
+    expect(unreadableSaid(['AF-OPEN-007', 'AF-RECOVER-011'], en)).toBe(
+      'Another window has changes to this file that are not saved. This file was opened through a link into another folder. References to other files may lead to the wrong ones. Open the file itself.',
+    );
+    expect(unreadableSaid(['AF-OPEN-007'], ja)).toContain('リンク先のファイルを直接開いてください。');
     expect(unreadableSaid(['AF-RECOVER-011'], ja)).toBe('別のウィンドウに、このファイルへの保存されていない変更があります。');
     expect(unreadableSaid(['AF-RECOVER-011', 'AF-RECOVER-007'], en)).toBe(
       'A copy of changes to this file could not be read just now. It is kept, and offered again when the file is next opened. Another window has changes to this file that are not saved.',

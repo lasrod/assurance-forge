@@ -1018,3 +1018,57 @@ fn remove_copy_of(path: &std::path::Path) {
         copy.is_some_and(|copy| recovery::remove_copy(&af_files::paths::System, &copy).is_ok())
     );
 }
+
+/// #1901: an agent's save writes the case and not its review: a copy with the
+/// case as saved and the findings is there at once, as after the page's save,
+/// and not the one from before, which would take the saved edit back.
+#[test]
+fn issue_1901_an_agents_save_leaves_a_new_copy_of_a_review_not_saved() {
+    let (mut desktop, case, report) = report_changed_elsewhere("agent-save-copy");
+    change(&mut desktop);
+    assert!(matches!(
+        desktop.keep_recovery(desktop.core.revision()),
+        KeepResult::Kept
+    ));
+    // Neither is in the copy yet.
+    change(&mut desktop);
+    review_change(&mut desktop);
+    let written = desktop.agent_save(false);
+    assert_eq!(written.case.as_deref(), Some("case.sacm.xmi"));
+    assert_eq!(written.review, None);
+    assert!(desktop.is_review_modified());
+
+    // The application crashes, and the file is opened again.
+    desktop.locks.clear();
+    let mut after = opened(&case);
+    let found = after.recovery_found();
+    let Some(FoundRecovery::Found {
+        base_matches,
+        findings: kept,
+        ..
+    }) = found
+    else {
+        panic!("no copy: {found:?}")
+    };
+    assert!(base_matches, "of the case as it was saved");
+    assert_eq!(kept, 3, "the last one filed too");
+    let restored = after.restore_recovery();
+    assert!(
+        matches!(restored, EditResult::Reviewed { .. }),
+        "{restored:?}"
+    );
+    let text = |desktop: &mut Desktop| match desktop.core.write() {
+        af_api::contract::WriteResult::Written { xmi, .. } => xmi,
+        refused @ af_api::contract::WriteResult::Refused { .. } => panic!("{refused:?}"),
+    };
+    assert_eq!(text(&mut after), text(&mut desktop), "the case as saved");
+    let findings = |desktop: &Desktop| {
+        let review = desktop.core.review().map(|review| review.findings);
+        serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"))
+    };
+    assert!(after.is_review_modified() && !after.is_modified());
+    assert_eq!(findings(&after), findings(&desktop));
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
+    drop(after);
+    let _ = std::fs::remove_dir_all(case.parent().unwrap_or(&case));
+}
