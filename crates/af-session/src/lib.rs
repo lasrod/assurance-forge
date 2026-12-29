@@ -176,7 +176,9 @@ impl Session {
         self.undo
             .iter()
             .chain(&self.redo)
-            .flat_map(|step| &step.record.given)
+            // Created too: a Strategy's placeholder is given to no list until
+            // a Goal takes it (W3), yet a replay is to make it with its id.
+            .flat_map(|step| step.record.created.iter().chain(&step.record.given))
     }
 
     /// The state the document is in: the revision of the command that made
