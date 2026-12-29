@@ -138,11 +138,11 @@ export function useReviewRequest(
   const reading = activity?.reading ?? null;
   const shown = request && state && progress ? { id: request.id, kind, state, checked: progress.checked.size, total: progress.nodes.length, node: checking, reading, last: activity?.last } : null;
   // What the status bar's review button says, said for a screen reader as
-  // the state changes (WCAG 4.1.3): not each count or minute, and not
+  // the state changes (WCAG 4.1.3): not each count, minute or file read, and not
   // finished, which the Notice says. A cancel is the status line's.
   const [announced, setAnnounced] = useState('');
   const stateSaid = useRef<string | null>(null);
-  const stateKey = request && state ? `${request.id} ${state.state} ${reading ?? ''}` : null;
+  const stateKey = request && state ? `${request.id} ${state.state}` : null;
   useEffect(() => {
     if (stateKey === stateSaid.current) return;
     stateSaid.current = stateKey;

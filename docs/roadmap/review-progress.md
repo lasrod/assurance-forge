@@ -29,7 +29,8 @@ including pauses to sample the bar, and do not measure app latency.
 For a review or challenge in the application, the agent takes the request
 before planning or reading. The bar says “started” at pickup, then names
 the node while work is under way. Its tooltip gives the last call time.
-After two minutes the bar gives the elapsed minutes in a neutral tone.
+After two minutes with no call and nothing filed, by an agent or a person,
+the bar gives the minutes since the last activity in a neutral tone.
 The last action can remain visible during a long read.
 
 - A desktop `cited_file` call for a requested node counts from any session.
@@ -151,7 +152,7 @@ Rejected, with reasons:
 | started | 開始 |
 | Reading file for {node} | {node} のファイルを確認中 |
 | Agent reports reading file for {node} | エージェントの報告：{node} のファイルを確認中 |
-| last call {minutes} min ago | 最後の呼び出しは {minutes} 分前 |
+| last activity {minutes} min ago | 最後の動きは {minutes} 分前 |
 | Review {id}: agents are off | レビュー {id}：エージェントがオフです |
 | Review {id}: agents can't connect | レビュー {id}：エージェントが接続できません |
 | Review {id}: pairing lost | レビュー {id}：ペアリングが切れました |
@@ -175,7 +176,7 @@ The status bar, in its right-hand group:
 ```
 waiting       | Review R2: waiting for your agent                 | Agent: … | Zoom 82% |
 in progress   | Review R2  [######....]  3 of 5 checked           | Agent: Claude Code | Zoom 82% |
-quiet         | Review R2: 3 of 5 checked, last call 4 min ago    | Zoom 82% |
+quiet         | Review R2: 3 of 5 checked, last activity 4 min ago | Zoom 82% |
 disconnected  | ! Review R2: agents are off (or: agents can't connect, pairing lost) | Zoom 82% |
 done          | Review R2 finished: 5 of 5 checked                | Zoom 82% |
 ```

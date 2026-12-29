@@ -27,8 +27,9 @@ export interface ReviewStatusShown {
 }
 
 /** The last work seen on the request. A report never changes the count. */
-function action({ kind, checked, node, reading }: ReviewStatusShown, t: T): string {
-  if (!node) return checked === 0 ? t('reviewStatusStarted') : '';
+function action({ kind, checked, node, reading, last }: ReviewStatusShown, t: T): string {
+  // Only an agent's call starts it: what a person filed is no call.
+  if (!node) return checked === 0 && last !== undefined ? t('reviewStatusStarted') : '';
   if (reading) return t(reading === 'reported' ? 'reviewStatusReported' : 'reviewStatusReading', { node });
   return t(kind === 'challenge' ? 'challengeRequestChecking' : 'reviewRequestChecking', { node });
 }

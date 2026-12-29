@@ -109,9 +109,9 @@ test('the status bar says the request is waiting, in progress, quiet, without ag
   // Quiet once the last call is more than two minutes ago, without a warning tone.
   await page.clock.fastForward('02:30');
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'quiet');
-  await expect(reviewStatus(page)).toHaveText('Review R1: 0 of 1 checked, last call 2 min ago · Checking G3');
+  await expect(reviewStatus(page)).toHaveText('Review R1: 0 of 1 checked, last activity 2 min ago · Checking G3');
   await expect(reviewStatus(page)).not.toHaveAttribute('data-tone', 'warning');
-  await expect(page.getByTestId('review-announced')).toHaveText('Review R1: 0 of 1 checked, last call 2 min ago · Checking G3');
+  await expect(page.getByTestId('review-announced')).toHaveText('Review R1: 0 of 1 checked, last activity 2 min ago · Checking G3');
 
   // Disconnected, as known: the link not listening, the pairing lost, agents off.
   await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: false, failed: 'AF-LINK-001' }));
