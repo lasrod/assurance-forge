@@ -567,6 +567,25 @@ test('Clear recent files keeps why an open was refused on the status line', asyn
   await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
 });
 
+test('a clear that fails is said over why an open was refused', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  await page.getByTestId('open-file').setInputFiles({ name: 'broken.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from('<oops') });
+  await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
+  await page.evaluate(() => {
+    const clear = IDBObjectStore.prototype.clear;
+    IDBObjectStore.prototype.clear = function (this: IDBObjectStore) {
+      const request = clear.call(this);
+      request.addEventListener('success', () => this.transaction.abort());
+      return request;
+    };
+  });
+  await page.getByRole('button', { name: 'Clear recent files' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Could not clear recent files. Try again.');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+});
+
 test('a refused file is not a recent file, and the welcome page shows why it did not open', async ({ page }) => {
   await page.goto('/');
   await expect(welcome(page)).toBeVisible();

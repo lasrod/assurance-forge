@@ -110,7 +110,8 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<AddedFiles>({ refused: [], unkept: [] });
   const [notRemoved, setNotRemoved] = useState<string | null>(null);
-  const action = useRef(0);
+  const lastAdd = useRef(0);
+  const lastRemoval = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
   const entries = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
@@ -154,22 +155,24 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
 
   const { removing, reason: removeReason } = removal(adds, group, entry);
 
-  // An earlier answer must not replace feedback on the latest action.
-  const begin = () => {
+  // An earlier answer must not replace the latest one of its kind. An add
+  // and a removal at once each say what failed.
+  const begin = (kind: { current: number }) => {
     setRefused({ refused: [], unkept: [] });
     setNotRemoved(null);
-    return ++action.current;
+    return ++kind.current;
   };
   const remove = async () => {
     if (!removing) return;
-    const mine = begin();
+    const mine = begin(lastRemoval);
     const removed = await onRemove(removing.id);
-    if (!removed && mine === action.current) setNotRemoved(entry?.file.name ?? '');
+    if (!removed && mine === lastRemoval.current) setNotRemoved(entry?.file.name ?? '');
   };
   const add = () => {
-    begin();
-    if (adds === 'folders') onAddFolder();
-    else input.current?.click();
+    // A file chooser cancelled is no action: what is on its way is still said.
+    if (adds !== 'folders') return input.current?.click();
+    begin(lastAdd);
+    onAddFolder();
   };
 
   return (
@@ -205,9 +208,9 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
             const files = Array.from(event.target.files ?? []);
             event.target.value = '';
             if (files.length === 0) return;
-            const mine = begin();
+            const mine = begin(lastAdd);
             void onAddFiles(files).then((answer) => {
-              if (mine === action.current) setRefused(answer);
+              if (mine === lastAdd.current) setRefused(answer);
             });
           }}
         />
