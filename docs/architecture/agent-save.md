@@ -62,6 +62,8 @@ are only in the recovery copy is an unsaved review.
   the file before removed by a Save As… until one beside the new file is
   written or the review is saved or answered. No copy of unsaved work is
   removed before another durable place holds that work.
+  A save of the case that leaves the review not saved writes the new copy
+  itself, a save asked for on the page and an agent's alike (#1901).
   **Each window keeps a copy of its own** (#1828, decided by the maintainer
   on 27 December 2026, for the desktop's windows and the browser's tabs
   alike): one that is another window's, an earlier session's, or the file's

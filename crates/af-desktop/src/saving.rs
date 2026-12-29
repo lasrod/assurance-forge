@@ -437,7 +437,6 @@ impl Desktop {
                 };
             }
         };
-        let mut found = OnDisk::AsKnown;
         let read = || af_files::read_capped(&at, af_review::report::BYTES_MAX);
         let known = self.review_file.as_ref();
         // Known by the path it is written by; another one is looked at
@@ -451,15 +450,12 @@ impl Desktop {
             },
             content: file.content,
         });
-        if !chosen {
-            found = on_disk(&at, known.as_ref(), read);
-            match found {
-                OnDisk::AsKnown | OnDisk::Gone => {}
-                OnDisk::Changed => return save_refused(REPORT_CHANGED_ON_DISK),
-                OnDisk::NotRead => return save_refused(REPORT_NOT_READ),
-            }
+        let (found, known) = to_replace(&at, known.as_ref(), chosen, read);
+        match found {
+            OnDisk::AsKnown | OnDisk::Gone => {}
+            OnDisk::Changed => return save_refused(REPORT_CHANGED_ON_DISK),
+            OnDisk::NotRead => return save_refused(REPORT_NOT_READ),
         }
-        let known = replaced(&at, known.as_ref(), chosen, read);
         let mut within = self.save_waits.take().unwrap_or(SAVE_WAITS);
         // One the user named is written as they named it, a link followed.
         let still = || match self.report_at(path, false) {
@@ -598,6 +594,9 @@ impl Desktop {
     pub fn agent_save(&mut self, review_only: bool) -> af_api::agents::SaveWritten {
         let written = self.agent_save_now(review_only);
         self.save_waits = None;
+        if written.case.is_some() {
+            self.keep_review_left();
+        }
         written
     }
 
@@ -816,14 +815,21 @@ impl Desktop {
                 matches!(result, SaveResult::Saved { .. })
             }
         };
-        if case_saved
-            && review_revision.is_some()
-            && self.is_review_modified()
+        if case_saved && review_revision.is_some() {
+            self.keep_review_left();
+        }
+        done
+    }
+
+    /// After a save of the case: a copy of a review not saved with it is
+    /// written at once, with the case as saved, whoever saved it (R2; an
+    /// agent, #1901). Only then does the one from before go.
+    fn keep_review_left(&mut self) {
+        if self.is_review_modified()
             && matches!(self.keep_copy(self.core.revision()), KeepResult::Kept)
         {
             self.remove_superseded();
         }
-        done
     }
 
     /// The review's half of [`Desktop::save_with_review`], after the case's
@@ -1055,17 +1061,13 @@ impl Desktop {
         // The copy is found by the file's path as it is written, so a second
         // spelling of the same file leaves the old one as another file does.
         let respelled = self.file.as_ref().is_some_and(|file| file.path != path);
-        let mut found = OnDisk::AsKnown;
-        if !chosen {
-            found = on_disk(path, self.file.as_ref(), || read_case(path));
-            match found {
-                OnDisk::AsKnown | OnDisk::Gone => {}
-                OnDisk::Changed => return save_refused(CHANGED_ON_DISK),
-                OnDisk::NotRead => return save_refused(NOT_READ),
-            }
-        }
         let read = || read_case(path);
-        let known = replaced(path, self.file.as_ref(), chosen, read);
+        let (found, known) = to_replace(path, self.file.as_ref(), chosen, read);
+        match found {
+            OnDisk::AsKnown | OnDisk::Gone => {}
+            OnDisk::Changed => return save_refused(CHANGED_ON_DISK),
+            OnDisk::NotRead => return save_refused(NOT_READ),
+        }
         let mut within = SAVE_WAITS;
         let written = write_over(
             path,
@@ -1326,6 +1328,25 @@ fn leads_elsewhere(path: &Path) -> bool {
     !matches!((file.parent(), folder), (Some(at), Some(folder)) if same_path(at, &folder))
 }
 
+/// Whether `path`, of a file opened, is a link to one in another folder than
+/// the link's, or to one on another computer, which nothing is asked of here.
+pub(crate) fn opened_elsewhere(path: &Path, look: Look) -> bool {
+    let Some(folder) = path.parent().map(folder_named) else {
+        return false;
+    };
+    let file = match leads_to(path, folder, look) {
+        Resolved::Found(file) | Resolved::Unresolved(file) => file,
+        Resolved::Unreachable(_) => return true,
+        Resolved::Missing(..) | Resolved::TooManyLinks => return false,
+    };
+    match leads_to(folder, folder, look) {
+        Resolved::Found(folder) | Resolved::Unresolved(folder) => {
+            !file.parent().is_some_and(|at| same_path(at, &folder))
+        }
+        Resolved::Unreachable(_) | Resolved::Missing(..) | Resolved::TooManyLinks => false,
+    }
+}
+
 /// Whether nothing is at `path`, as the system answers for the path itself.
 fn absent(path: &Path) -> bool {
     std::fs::metadata(path).is_err_and(|error| gone(&error))
@@ -1467,24 +1488,35 @@ fn judged(path: &Path, known: Option<&FileOnDisk>, now: std::io::Result<Capped>)
 /// replacement the system refuses again.
 pub(crate) const SAVE_WAITS: Duration = Duration::from_secs(2);
 
-/// What the file at `path` holds that a save may write over: what `known` was
-/// read or written with, or, for one the user `chose` to replace, what it
-/// holds now. `None` where that cannot be told, or nothing is there.
-fn replaced(
+/// What is at `path` as a save begins, and what it may write over there: the
+/// file only while it holds what `known` was read or written with, or, for one
+/// the user `chose`, which the save dialog asks about before it is replaced,
+/// while it holds what it does now. Where nothing is, a new file is made, never
+/// over one made there since (#1783), chosen or not (#1901). The second is
+/// `None` where what is there cannot be told, or nothing is.
+fn to_replace(
     path: &Path,
     known: Option<&FileOnDisk>,
     chosen: bool,
     read: impl Fn() -> std::io::Result<Capped>,
-) -> Option<FileOnDisk> {
+) -> (OnDisk, Option<FileOnDisk>) {
     if !chosen {
-        return known.cloned();
+        return (on_disk(path, known, read), known.cloned());
     }
     match read() {
-        Ok(Capped::Bytes(now)) => Some(FileOnDisk {
-            path: path.to_owned(),
-            content: digest(&now),
-        }),
-        _ => None,
+        Ok(Capped::Bytes(now)) => {
+            let now = FileOnDisk {
+                path: path.to_owned(),
+                content: digest(&now),
+            };
+            (OnDisk::AsKnown, Some(now))
+        }
+        Err(error) if gone(&error) => match judged(path, None, Err(error)) {
+            // It could not be told, and the user chose it: written as named.
+            OnDisk::NotRead => (OnDisk::AsKnown, None),
+            found => (found, None),
+        },
+        Ok(Capped::TooLarge(_)) | Err(_) => (OnDisk::AsKnown, None),
     }
 }
 
@@ -1503,6 +1535,8 @@ fn write_over(
     way: &Way<'_>,
 ) -> std::io::Result<()> {
     if found == OnDisk::Gone {
+        #[cfg(test)]
+        between::before_a_try(path);
         return create_whole(path, bytes);
     }
     let Some(known) = known else {
@@ -1574,7 +1608,7 @@ pub(crate) mod between {
     }
 
     /// `does` is called before each further try of this thread's saves and
-    /// keeps, with the file to be written.
+    /// keeps, and before a save makes a new file, with the file to be written.
     pub(crate) fn between_tries(does: impl FnMut(&Path) + 'static) {
         BETWEEN.with(|between| *between.borrow_mut() = Some(Box::new(does)));
     }

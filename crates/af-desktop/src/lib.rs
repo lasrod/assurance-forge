@@ -266,7 +266,8 @@ pub struct Desktop {
     /// (#1828) has been said, once while the file is open.
     other_said: bool,
     /// What is still to be said of the copies and the report beside the file
-    /// that are behind a link to another computer, by its codes.
+    /// that are behind a link to another computer, and of the file opened
+    /// through a link into another folder (#1901), by its codes.
     elsewhere_unsaid: Vec<&'static str>,
     /// That the copies there are not used has been said, or will be.
     copies_said_elsewhere: bool,

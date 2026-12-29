@@ -31,6 +31,9 @@ export const RECOVER_ELSEWHERE = 'AF-RECOVER-013';
 /** The review's report beside the file is (AF-REPORT-020): not offered. */
 export const REPORT_ELSEWHERE = 'AF-REPORT-020';
 
+/** The file was opened through a link into another folder, and has relative references (#1901): the desktop's, said once as it opens. */
+export const OPENED_THROUGH_LINK = 'AF-OPEN-007';
+
 /** What the question shows of a copy found; `earlier` for one set aside by an earlier session. */
 export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, earlier: boolean): OfferedRecovery {
   return {
@@ -65,8 +68,9 @@ export function recoveryReason(code: string, t: T): string {
  * browser, that it did not answer of any more (AF-RECOVER-010); last, that
  * it did not of the reviews it keeps (AF-REPORT-019); on the desktop, what
  * beside the file is behind a link to another computer and not used
- * (AF-RECOVER-013, AF-REPORT-020); and that another window has changes not
- * saved (AF-RECOVER-011). Null for none.
+ * (AF-RECOVER-013, AF-REPORT-020); that another window has changes not
+ * saved (AF-RECOVER-011); and that the file was opened through a link into
+ * another folder (AF-OPEN-007). Null for none.
  */
 export function unreadableSaid(codes: readonly string[], t: T): string | null {
   const own: Partial<Record<string, MessageKey>> = {
@@ -74,6 +78,7 @@ export function unreadableSaid(codes: readonly string[], t: T): string | null {
     [REPORT_NOT_READ]: 'reviewNotKnown',
     [REPORT_ELSEWHERE]: 'reviewElsewhere',
     [RECOVER_AT_WORK]: 'recoveryAtWork',
+    [OPENED_THROUGH_LINK]: 'openedThroughLink',
   };
   const copies = copiesSaid(codes.filter((code) => !own[code]), t);
   const others = Object.entries(own).flatMap(([code, key]) => (key && codes.includes(code) ? [t(key)] : []));
