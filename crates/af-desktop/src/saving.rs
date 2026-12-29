@@ -1052,6 +1052,9 @@ impl Desktop {
             };
         }
         let moved = self.file.is_some() && self.saves_elsewhere(path);
+        // The copy is found by the file's path as it is written, so a second
+        // spelling of the same file leaves the old one as another file does.
+        let respelled = self.file.as_ref().is_some_and(|file| file.path != path);
         let mut found = OnDisk::AsKnown;
         if !chosen {
             found = on_disk(path, self.file.as_ref(), || read_case(path));
@@ -1106,7 +1109,7 @@ impl Desktop {
         // new one (R2) while the review is not saved; only once that is
         // written, when the review is in the old copy alone (#1795).
         let had_no_file = self.file.is_none();
-        if (moved || !self.is_review_modified())
+        if (respelled || !self.is_review_modified())
             && let Some(old) = self.file.as_ref().map(|file| file.path.clone())
         {
             if self.is_review_modified() {
@@ -1117,7 +1120,7 @@ impl Desktop {
         }
         // Another's copy beside the old file and not yet said is that
         // file's, offered when it is opened (I5): not said beside this one.
-        if moved {
+        if respelled {
             self.other_said = false;
             // The old file's own copy held unread is that file's, there for
             // its next open: this case is kept beside the new one (#1116).
