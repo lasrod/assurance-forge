@@ -100,6 +100,8 @@ interface MenuBarProps {
   /** View ▸ Development mode (DL18): what is for developing the review, such as the review packet, is shown only while it is on. */
   development: boolean;
   onDevelopmentChange: (on: boolean) => void;
+  hideRecent: boolean;
+  onHideRecentChange: (on: boolean) => void;
   /** View ▸ Draw shared elements once (#996): a shared leaf drawn once, with a line from each node that uses it, rather than under each. */
   sharedOnce: boolean;
   onSharedOnceChange: (on: boolean) => void;
@@ -273,6 +275,8 @@ function Menus({
   onAgents,
   development,
   onDevelopmentChange,
+  hideRecent,
+  onHideRecentChange,
   sharedOnce,
   onSharedOnceChange,
   centre,
@@ -322,7 +326,7 @@ function Menus({
             ))}
           </Submenu>
         ) : (
-          <MenuItem mnemonic={mnemonic('openRecent')} id="recent" unavailable reason={t('noRecent')}>
+          <MenuItem mnemonic={mnemonic('openRecent')} id="recent" unavailable reason={t(hideRecent ? 'recentHidden' : 'noRecent')}>
             {t('openRecent')}
           </MenuItem>
         )}
@@ -548,6 +552,14 @@ function Menus({
           onSelectionChange={(on) => onDevelopmentChange(on.includes('development'))}
         >
           <MenuItem mnemonic={mnemonic('developmentMode')} id="development">{t('developmentMode')}</MenuItem>
+        </MenuSection>
+        <MenuSection
+          label={t('hideRecent')}
+          selection="multiple"
+          selected={hideRecent ? ['hideRecent'] : []}
+          onSelectionChange={(on) => onHideRecentChange(on.includes('hideRecent'))}
+        >
+          <MenuItem mnemonic={mnemonic('hideRecent')} id="hideRecent">{t('hideRecent')}</MenuItem>
         </MenuSection>
         <Submenu id="appearance" label={t('appearance')} mnemonic={mnemonic('appearance')}>
           <Submenu id="theme" label={t('theme')} mnemonic={mnemonic('theme')}>
