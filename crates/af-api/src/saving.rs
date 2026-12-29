@@ -92,7 +92,20 @@ pub(crate) fn reads_back_as(xmi: &str, document: &Document) -> bool {
 /// beside it, so that no element the application numbers is given one
 /// (#1094, #1536), nor one a pattern copies in (#1136).
 pub(crate) fn reserve_named(open: &mut Open) {
-    let named = open.review.ids_named();
+    let mut named = open.review.ids_named();
+    if let Some(proposed) = open.proposed.as_ref() {
+        // The review still holds the previous step list here. An id the
+        // draft just gave back or Redo can restore remains the draft's,
+        // while an agent is answered too: only its own, never the case's.
+        let draft = if proposed.answering {
+            &proposed.case
+        } else {
+            &open.session
+        };
+        for id in draft.replayable_ids() {
+            named.remove(id);
+        }
+    }
     let ids = || named.iter().map(String::as_str);
     open.session.reserve_ids(ids());
     // The case set aside: what is proposed names its elements too.

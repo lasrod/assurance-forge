@@ -1338,6 +1338,7 @@ impl Core {
         let open = self.open.as_mut()?;
         let proposed = open.proposed.as_mut()?;
         std::mem::swap(&mut open.session, &mut proposed.case);
+        proposed.answering = true;
         open.kept = crate::Kept::default();
         let view = open.linked.view(open.session.document(), &open.reads);
         Some((
@@ -1358,6 +1359,7 @@ impl Core {
             return;
         };
         std::mem::swap(&mut open.session, &mut proposed.case);
+        proposed.answering = false;
         open.view = view;
         open.problems = problems;
         open.kept = crate::Kept::default();

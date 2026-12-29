@@ -2310,7 +2310,7 @@ impl Review {
         names_gone(id, &proposal.steps, &HashMap::new())?;
         let (made, records) = Session::replayed_each(base.clone(), 0, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
-        self.same_descriptions(proposal, &records, language, &HashMap::new())?;
+        self.same_descriptions(proposal, &base, &records, language, &HashMap::new())?;
         // The identifiers its elements had, from the case it was last made
         // against, when it has one (AU3).
         let then = proposal
@@ -2414,7 +2414,7 @@ impl Review {
                 let (made, records) =
                     Session::replayed_given(base.clone(), 0, &proposal.steps, language, &ids)
                         .map_err(|replayed| not_made(&this, &replayed))?;
-                self.same_descriptions(proposal, &records, language, &ids)?;
+                self.same_descriptions(proposal, base, &records, language, &ids)?;
                 Ok::<_, Refusal>((made, records))
             });
             let proposal = &mut self.proposals[index];
@@ -2472,6 +2472,7 @@ impl Review {
     fn same_descriptions(
         &self,
         proposal: &Proposal,
+        base: &Document,
         records: &[Option<ChangeRecord>],
         language: &str,
         given: &HashMap<String, String>,
@@ -2492,12 +2493,12 @@ impl Review {
                 let there = there.get(now).unwrap_or(now);
                 (named.clone(), there.clone())
             }));
-            let (_, last) = Session::replayed_given(on, 0, steps, language, &ids).ok()?;
-            Some((last, there))
+            let (_, last) = Session::replayed_given(on.clone(), 0, steps, language, &ids).ok()?;
+            Some((on, last, there))
         });
-        let (last, mut there) = match last {
-            Some((last, there)) => (Some(last), there),
-            None => (None, HashMap::new()),
+        let (on, last, mut there) = match last {
+            Some((on, last, there)) => (Some(on), Some(last), there),
+            None => (None, None, HashMap::new()),
         };
         let mut own: HashSet<&str> = HashSet::new();
         for (index, step) in steps.iter().enumerate() {
@@ -2509,12 +2510,22 @@ impl Review {
                 && !own.contains(node)
             {
                 let made_then = |id: &str| there.values().any(|there| there == id);
-                let now = written_in(now, node).and_then(|id| match there.get(id) {
+                let target = written_in(now, node);
+                let now = target.and_then(|id| match there.get(id) {
                     Some(there) => Some(there.as_str()),
                     None => (!made_then(id)).then_some(id),
                 });
                 let then = then.and_then(|then| written_in(then, node));
-                if now.is_none() || now != then {
+                // The same id and position can hold a replacement after
+                // Undo, or text the user has since changed (#1782). Compare
+                // every language on the two inputs, before our own edits.
+                let current = target
+                    .and_then(|id| base.get(id))
+                    .map(|element| element.content());
+                let original = then
+                    .and_then(|id| on.as_ref()?.get(id))
+                    .map(|element| element.content());
+                if now.is_none() || now != then || current != original {
                     let place = (index + 1).to_string();
                     let arguments = vec![proposal.id.clone(), place];
                     return Err(Refusal::new(PROPOSAL_REACHES, arguments));
@@ -2642,7 +2653,43 @@ impl Review {
         for (id, other) in &mut gone {
             *other = unnamed_like(id, &mut named);
         }
-        for (index, steps) in self.naming_gone(revision, &gone) {
+        self.hold_naming_gone(revision, &gone);
+        for node in self.told_of_mut() {
+            if let Some(other) = gone.get(node) {
+                node.clone_from(other);
+            }
+        }
+        self.revision += 1;
+        gone
+    }
+
+    /// A fresh edit inside the open proposal gave these ids to new
+    /// elements. Undo followed by the same Add can leave indistinguishable
+    /// command lists. Retire the earlier targets now, before recording the
+    /// edit, and only in proposals built on this draft (#1782).
+    pub fn given_in_proposal<'a>(
+        &mut self,
+        revision: u32,
+        case: &Document,
+        ids: impl Iterator<Item = &'a String>,
+    ) {
+        let Some(open) = &self.open else { return };
+        if !self
+            .proposals
+            .iter()
+            .any(|p| p.after.as_ref() == Some(open))
+        {
+            return;
+        }
+        let mut named = self.named_in(case);
+        let gone = ids
+            .map(|id| (id.clone(), unnamed_like(id, &mut named)))
+            .collect();
+        self.hold_naming_gone(revision, &gone);
+    }
+
+    fn hold_naming_gone(&mut self, revision: u32, gone: &HashMap<String, String>) {
+        for (index, steps) in self.naming_gone(revision, gone) {
             let proposal = &mut self.proposals[index];
             let held = names_gone(&proposal.id, &steps, &HashMap::new()).err();
             proposal.steps = steps;
@@ -2652,13 +2699,6 @@ impl Review {
                 arguments: refusal.arguments,
             });
         }
-        for node in self.told_of_mut() {
-            if let Some(other) = gone.get(node) {
-                node.clone_from(other);
-            }
-        }
-        self.revision += 1;
-        gone
     }
 
     /// The proposals that name an element by an id of `gone`, each by its
@@ -2677,6 +2717,14 @@ impl Review {
         }
         for (index, proposal) in self.proposals.iter().enumerate() {
             if proposal.accepted_at(revision) {
+                continue;
+            }
+            if let Some(open) = &self.open
+                && !proposal
+                    .after
+                    .as_ref()
+                    .is_some_and(|after| self.chain_reaches(after, open))
+            {
                 continue;
             }
             let above = self.made_above(proposal, revision);
@@ -2712,6 +2760,9 @@ impl Review {
             let Some(above) = self.proposal(above) else {
                 break;
             };
+            if self.open.as_ref() == Some(&above.id) {
+                break;
+            }
             if !matches!(above.status, ProposalStatus::Accepted { .. })
                 || above.accepted_at(revision)
             {

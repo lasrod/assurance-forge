@@ -264,7 +264,12 @@ fn kept<T: Clone>(cell: &std::cell::OnceCell<T>, make: impl FnOnce() -> Option<T
 /// The proposal open, and the case's session put by while it is.
 struct Proposed {
     id: String,
+    /// The case, set aside while the proposal is shown; the proposal's own
+    /// session while `answering`.
     case: Session,
+    /// Whether an agent is being answered: the case is then in
+    /// [`Open::session`] and the proposal here (`agent.rs`, `case_in_view`).
+    answering: bool,
 }
 
 impl Open {
@@ -276,11 +281,13 @@ impl Open {
             && !(self.review.is_empty() && self.review_saved_empty)
     }
 
-    /// The case's session, whether or not a proposal is shown.
+    /// The case's session, whether or not a proposal is shown, while an
+    /// agent is answered too.
     fn case(&self) -> &Session {
-        self.proposed
-            .as_ref()
-            .map_or(&self.session, |proposed| &proposed.case)
+        match self.proposed.as_ref() {
+            Some(proposed) if !proposed.answering => &proposed.case,
+            _ => &self.session,
+        }
     }
 
     /// The case's document and the review, borrowed apart: what the rebase
@@ -300,8 +307,8 @@ impl Open {
 
     fn case_mut(&mut self) -> &mut Session {
         match self.proposed.as_mut() {
-            Some(proposed) => &mut proposed.case,
-            None => &mut self.session,
+            Some(proposed) if !proposed.answering => &mut proposed.case,
+            _ => &mut self.session,
         }
     }
 }
@@ -387,6 +394,15 @@ impl Core {
                     session.gave_anew(id)
                 });
                 open.sessions.named_anew(&gone);
+            } else if !record.given.is_empty() {
+                // Before record adds the replacement to the proposal's own
+                // steps. Only proposals built on it see the draft (#1782).
+                let session = &open.session;
+                open.review.given_in_proposal(
+                    record.revision,
+                    session.document(),
+                    record.given.iter().filter(|id| session.gave_anew(id)),
+                );
             }
             // Before the open proposals are made again on the case: a review
             // a recovery copy restored names ids the case may not reserve
