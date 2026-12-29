@@ -17,6 +17,7 @@
 // written only in the other is a row read only where the missing one would
 // be, so it is never taken for a text of the language chosen.
 
+import { composing } from '../shared/composing';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { sideOf, switched, tagOf, useLanguageView, type LanguageSide } from '../languages/languageView';
@@ -926,7 +927,7 @@ function SwitchedName({
       onKeyDown={(event) => {
         // Escape with nothing typed: the name stays as it is.
         // While an input method is composing, Escape is its own.
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing || !typing || event.target !== field() || field()?.value !== '') return;
+        if (event.key !== 'Escape' || composing(event.nativeEvent) || !typing || event.target !== field() || field()?.value !== '') return;
         event.preventDefault();
         event.stopPropagation();
         flushSync(() => replace(null));

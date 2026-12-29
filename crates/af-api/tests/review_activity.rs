@@ -210,6 +210,7 @@ fn a_session_that_takes_the_request_picks_it_up_and_its_calls_are_activity() {
             picked_up: AT + 100.0,
             last: AT + 100.0,
             node: None,
+            reading: None,
         })
     );
     // Any call of the session that took it: a read of the tree too.
@@ -402,7 +403,7 @@ fn the_activity_goes_with_the_case() {
 }
 
 #[test]
-fn the_activity_is_ids_and_times_only() {
+fn the_activity_is_ids_times_and_reading_kind_only() {
     let mut core = opened();
     let mut side = AgentSide::default();
     ask(&mut core, &mut side, &["G3"], AT);
@@ -420,9 +421,56 @@ fn the_activity_is_ids_and_times_only() {
     assert_eq!(
         fields,
         [
-            "asked", "client", "last", "node", "pickedUp", "request", "title"
+            "asked", "client", "last", "node", "pickedUp", "reading", "request", "title"
         ]
     );
     assert_eq!(read["node"], "G3");
     assert!(!read.to_string().contains("Unintended braking"), "{read}");
+}
+
+#[test]
+fn an_agents_report_of_reading_is_scoped_to_the_request_and_is_transient() {
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    let asked = ask(&mut core, &mut side, &["Sn1"], AT);
+    for args in [
+        json!({"reading":"Sn1"}),
+        json!({"request":"R99","reading":"Sn1"}),
+        json!({"request":asked.id,"reading":"G3"}),
+    ] {
+        assert!(
+            call(
+                &mut core,
+                &mut side,
+                "pass",
+                "review_request",
+                args,
+                AT + 10.0
+            )
+            .is_err()
+        );
+    }
+    assert_eq!(activity(&side), None);
+    call(
+        &mut core,
+        &mut side,
+        "pass",
+        "review_request",
+        json!({"request":asked.id,"reading":"Sn1"}),
+        AT + 20.0,
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    let read = serde_json::to_value(activity(&side)).unwrap_or_default();
+    assert_eq!(read["reading"], "reported");
+    assert_eq!(read["node"], "Sn1");
+    call(
+        &mut core,
+        &mut side,
+        "pass",
+        "argument_tree",
+        json!({}),
+        AT + 30.0,
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    assert!(serde_json::to_value(activity(&side)).unwrap_or_default()["reading"].is_null());
 }

@@ -136,6 +136,13 @@ For an unattended install, the installer takes NSIS's usual options:
 folder. The folder you give becomes the default for later installs on that
 account.
 
+If a script upgrades or uninstalls immediately after installation, it
+can [exit with code 2](https://github.com/lasrod/assurance-forge/issues/1287)
+while Windows is still reading the new file. Check that Assurance Forge
+is closed, including in other user sessions. Wait a few seconds and retry
+once. If it still exits with 2, stop the script and check what is using
+`af-desktop.exe` before continuing.
+
 ### macOS
 
 1. Open the `.dmg` and drag Assurance Forge to **Applications**. Opened from
@@ -358,7 +365,13 @@ open **Review ▸ Agents…**:
    agent, or to do it by hand, **Manual setup** has the file for your agent
    and system, from the release's page on GitHub. For Claude
    Desktop that is the bundle: open it, and Claude Desktop asks before it
-   installs af-mcp. For any other client it is af-mcp alone: keep it where
+   installs af-mcp. **Choose one setup method.** If you use the bundle,
+   skip the JSON below the download. Claude Desktop keeps any earlier
+   manual entry alongside the bundle and can start both servers. Before
+   installing, use **Settings ▸ Developer ▸ Edit Config** to remove only
+   the old `assurance-forge` entry under `mcpServers`. Keep your other
+   servers, save and restart Claude Desktop.
+   For any other client the download is af-mcp alone. Keep it where
    it can stay, on macOS and Linux make it executable (`chmod +x`), and give
    its full path in place of `af-mcp` in the setup shown. The files are not
    signed yet, so your system may warn you.
@@ -370,10 +383,10 @@ open **Review ▸ Agents…**:
    with the code. An agent that has no `pair` tool runs the MCP server of the
    earlier C++ application, which was registered as `assurance-forge` too.
    Assurance Forge Connect finds it and offers **Replace**. By hand, remove
-   it, then set the agent up again as in step 1: in Claude Desktop,
-   delete `assurance-forge` from `claude_desktop_config.json` (**Settings ▸
-   Developer ▸ Edit Config**) and restart it; in Claude Code,
-   `claude mcp remove assurance-forge`.
+   only the older entry. In Claude Desktop, follow step 1. If the bundle
+   is already installed, restart Claude Desktop and try pairing again
+   without adding another entry. In Claude Code, use
+   `claude mcp remove assurance-forge` and set up the new server.
 4. If the dialog says the browser does not let the page reach this
    computer, allow local network access in the site's settings.
 
@@ -489,6 +502,9 @@ uninstall (`/S`), those stay: delete the two folders by hand. The
 uninstaller gives `.sacm` back to what had it before. Then delete
 `%LOCALAPPDATA%\AssuranceForge`: it holds an empty `instances` folder, or,
 after a crash, an instance record with its token.
+
+If a silent uninstall exits with 2, [follow the retry steps](#windows)
+before deleting any folders.
 
 **macOS.** Drag the application from **Applications** to the Trash. Then
 delete `~/Library/Application Support/com.assuranceforge.desktop`,

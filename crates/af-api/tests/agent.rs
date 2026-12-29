@@ -2978,6 +2978,7 @@ fn a_review_request_named_is_answered_only_while_it_is_active() {
     };
     let named = |id: &str| af_agent::WhichRequest {
         request: Some(id.to_owned()),
+        reading: None,
     };
     let replaced = refusal(
         &mut core,

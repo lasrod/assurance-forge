@@ -52,10 +52,12 @@ test('Open… opens the file chooser while the core is at work', async ({ page }
 });
 
 test('Ctrl+O opens the file chooser', async ({ page }) => {
-  await opened(page);
+  // Start listening before navigation so the browser has enabled file
+  // chooser interception by the time the keyboard shortcut runs.
   const chooser = page.waitForEvent('filechooser');
+  await opened(page);
   await page.keyboard.press('ControlOrMeta+o');
-  expect(await chooser).toBeTruthy();
+  expect(await (await chooser).element().getAttribute('data-testid')).toBe('open-file');
 });
 
 test('View holds the panels, the Legend among them, Draw shared elements once and Appearance; File holds the case’s files; Review the review’s (#1453)', async ({ page }) => {
