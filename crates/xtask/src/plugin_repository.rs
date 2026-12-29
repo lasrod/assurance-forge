@@ -208,7 +208,8 @@ fn is_program(bytes: &[u8], os: Os, arch: &str) -> bool {
 fn pe_x86_64(bytes: &[u8]) -> Option<bool> {
     let pe = bytes.get(number::<4>(bytes, 0x3c)?..)?;
     let optional = number::<2>(pe, 20)?;
-    let whole = (0..number::<2>(pe, 6)?).try_fold(true, |whole, at| {
+    let sections = number::<2>(pe, 6)?;
+    let whole = (0..sections).try_fold(sections > 0, |whole, at| {
         let section = 24 + optional + 40 * at;
         let length = number::<4>(pe, section + 16)?;
         Some(whole && holds(bytes, number::<4>(pe, section + 20)?, length))
@@ -228,19 +229,26 @@ fn pe_x86_64(bytes: &[u8]) -> Option<bool> {
 
 /// ELF of 64 bits, the lowest byte first. A program that can lie anywhere is
 /// of a library's type; what it names to start it tells it from one, and that
-/// it is of Linux.
+/// it is of Linux. One linked statically names none, and is refused: the
+/// release has none. The sections' table ends the file as the linker writes it.
 fn elf_x86_64(bytes: &[u8]) -> Option<bool> {
     let (table, size) = (number::<8>(bytes, 32)?, number::<2>(bytes, 54)?);
-    let (mut whole, mut started) = (true, false);
+    let sections = number::<2>(bytes, 60)? * number::<2>(bytes, 58)?;
+    let mut whole = sections > 0 && holds(bytes, number::<8>(bytes, 40)?, sections);
+    let (mut loaded, mut started) = (false, false);
     for at in 0..number::<2>(bytes, 56)? {
         let part = table.checked_add(at * size)?;
         let from = number::<8>(bytes, part.checked_add(8)?)?;
         let length = number::<8>(bytes, part.checked_add(32)?)?;
         whole &= holds(bytes, from, length);
-        if number::<4>(bytes, part)? == 3 {
-            started = bytes
-                .get(from..)?
-                .starts_with(b"/lib64/ld-linux-x86-64.so.2\0");
+        match number::<4>(bytes, part)? {
+            1 => loaded = true,
+            3 => {
+                started = bytes
+                    .get(from..)?
+                    .starts_with(b"/lib64/ld-linux-x86-64.so.2\0");
+            }
+            _ => {}
         }
     }
     Some(
@@ -248,17 +256,19 @@ fn elf_x86_64(bytes: &[u8]) -> Option<bool> {
             && matches!(number::<2>(bytes, 16)?, 2 | 3)
             && number::<2>(bytes, 18)? == 62
             && whole
+            && loaded
             && started,
     )
 }
 
 /// Mach-O of 64 bits, for one processor (`mach-o/loader.h`).
 fn macho_arm64(bytes: &[u8]) -> Option<bool> {
-    let (mut at, mut whole, mut macos) = (32_usize, true, false);
+    let (mut at, mut whole, mut loaded, mut macos) = (32_usize, true, false, false);
     for _ in 0..number::<4>(bytes, 16)? {
         match number::<4>(bytes, at)? {
             // LC_SEGMENT_64, and LC_BUILD_VERSION with PLATFORM_MACOS.
             0x19 => {
+                loaded = true;
                 let from = number::<8>(bytes, at.checked_add(40)?)?;
                 whole &= holds(bytes, from, number::<8>(bytes, at.checked_add(48)?)?);
             }
@@ -277,6 +287,7 @@ fn macho_arm64(bytes: &[u8]) -> Option<bool> {
             && number::<4>(bytes, 4)? == 0x0100_000c
             && number::<4>(bytes, 12)? == 2
             && whole
+            && loaded
             && macos,
     )
 }
@@ -470,8 +481,11 @@ mod tests {
             0x78 + 24 + 240 + 16,
             &[0x10, 0, 0, 0, 0xf0, 1],
         );
-        // Two program headers at 64: what starts it, and what is loaded.
-        let mut linux = vec![0; 0x100];
+        // Two program headers at 64: what starts it, and what is loaded. A
+        // table of one section at 0x100, after both.
+        let mut linux = vec![0; 0x140];
+        put(&mut linux, 40, &[0, 1]);
+        put(&mut linux, 58, &[64, 0, 1]);
         put(&mut linux, 0, b"\x7fELF\x02\x01\x01");
         put(&mut linux, 16, &[3, 0, 62]);
         put(&mut linux, 32, &[64]);
@@ -724,6 +738,7 @@ mod tests {
                 (0x78 + 25, 0x01, "32 bits"),
                 (0x78 + 24 + 68, 2, "no console"),
                 (0x78 + 24 + 240 + 16, 0x11, "a section past the end"),
+                (0x78 + 6, 0, "no section"),
             ],
             &[
                 (0, 0, "no ELF"),
@@ -734,7 +749,10 @@ mod tests {
                 (39, 0xff, "headers far beyond the file"),
                 (64, 4, "a library, which names nothing to start it"),
                 (0xb0 + 8, b'm', "started by another system's"),
-                (120 + 32, 1, "a part past the end"),
+                (120 + 33, 2, "a part past the end"),
+                (120, 2, "nothing loaded"),
+                (60, 0, "no section"),
+                (60, 2, "its last section past the end"),
                 (120 + 39, 0xff, "a part of a length that overflows"),
             ],
             &[
@@ -745,6 +763,7 @@ mod tests {
                 (36, 0, "a command of no length"),
                 (32 + 48, 1, "a segment past the end"),
                 (112, 2, "iOS"),
+                (32, 0x1a, "no segment"),
             ],
         ];
         for (at, (os, arch)) in BUILDS.into_iter().enumerate() {
@@ -815,7 +834,7 @@ chmod 755 "$1/tools/uname" "$1/tools/sysctl" "$1/a plugin/server/af-mcp" "$1/a p
                 .args(["--allow", "/a folder", "", "$HOME *"])
                 .current_dir(&folder)
                 .env("PATH", format!("{}:{path}", folder.join("tools").display()))
-                // One that would send `cd` elsewhere, and have it say where.
+                // With it, `cd` looks elsewhere first, and says where it went.
                 .env("CDPATH", &folder)
                 .env("SYSTEM", system)
                 .env("PROCESSOR", processor)
