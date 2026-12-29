@@ -1547,17 +1547,17 @@ fn issue_1782_a_strategy_and_its_goal_made_again_keep_their_ids_when_read_again(
         );
         done(core.undo());
         done(core.undo());
-        let parent = done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+        let strategy =
+            done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+        assert_eq!(strategy, parent, "{again:?}");
         let next = another(&mut core, &parent);
+        assert_eq!(next, original, "{again:?}");
         let (third, _) = propose(&mut core, &says(&next, "For the new goal."), Some(&first));
         if again != Again::RecoveredOpen {
             done(core.close_proposal(AT));
         }
         let mut core = read_again(core, "prechecks", again);
-        if again == Again::RecoveredOpen {
-            let _ = core.close_proposal(AT);
-        }
-        not_made(&mut core, &second);
+        assert_eq!(not_made(&mut core, &second).0, "AF-REVIEW-014", "{again:?}");
         done(core.accept_chain(&[first, third], &[None, None], None, AT));
         assert_eq!(
             statement(&core, &next).as_deref(),
@@ -1686,6 +1686,8 @@ fn issue_1782_a_proposal_cannot_replace_the_users_new_description() {
             if undo {
                 done(core.undo());
                 done(core.add_description("G1", "Replacement", "en"));
+                let now = core.element("G1").expect("G1").further_description_keys;
+                assert_eq!(now, keys, "the replacement has the same id");
             } else {
                 done(core.set_description_text("G1", &keys[2], "Replacement", "en"));
             }

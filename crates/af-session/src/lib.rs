@@ -171,14 +171,20 @@ impl Session {
 
     /// The ids this proposal can still replay, including the ones Redo can
     /// bring back. Reserving them on its base would change what replay
-    /// gives to the same commands (#1782).
+    /// gives to the same commands (#1782). Not one the document held before
+    /// the first of them, as a pattern package used again is.
     pub fn replayable_ids(&self) -> impl Iterator<Item = &String> {
+        let base = self
+            .undo
+            .first()
+            .map_or(&self.document, |step| &step.before);
         self.undo
             .iter()
             .chain(&self.redo)
             // Created too: a Strategy's placeholder is given to no list until
             // a Goal takes it (W3), yet a replay is to make it with its id.
             .flat_map(|step| step.record.created.iter().chain(&step.record.given))
+            .filter(|id| base.get(id).is_none())
     }
 
     /// The state the document is in: the revision of the command that made
