@@ -299,7 +299,7 @@ pub fn marketplace(version: &str) -> File {
         pretty(&json!({
             "name": NAME,
             "owner": { "name": "Assurance Forge", "url": "https://github.com/lasrod/assurance-forge" },
-            "description": "Assurance Forge's plugin: af-mcp with the review and challenge skills, the pass reviewer and the challenger.",
+            "description": "Assurance Forge's plugin: af-mcp with the build, review and challenge skills, the pass reviewer and the challenger.",
             "plugins": [{
                 "name": NAME,
                 "source": format!("./plugins/{NAME}"),
@@ -575,6 +575,39 @@ fn is_uri(text: &str) -> bool {
 // references give many more keys, and some of them run a command by
 // themselves, bring in another server or give an agent more tools (RL6). A
 // key the plugin comes to need is read about there, then added here.
+
+/// What the build skill cannot be without: proposals the user decides on,
+/// gaps left open, the cited files' own permission, every page read, and
+/// the Goal the user selected.
+const BUILD_SAYS: &[&str] = &[
+    "`propose`",
+    "`review_changes`",
+    "setUndeveloped",
+    "acceptance",
+    "`cited_file`",
+    "AF-MCP-036",
+    "AF-MCP-044",
+    "AF-MCP-045",
+    "`next`",
+    "`selected`",
+    "build only under it",
+    "`reference`",
+    "`more`",
+];
+
+/// What the challenge skill cannot be without: every page read, and the
+/// method itself, as Gemini CLI is given no challenger agent (#1321).
+const CHALLENGE_SAYS: &[&str] = &[
+    "`next`",
+    "`more`",
+    "`selected`",
+    "`guideline_ids`",
+    "SU.1",
+    "Rebutting",
+    "Undercutting",
+    "Undermining",
+    "`mark_nothing_found`",
+];
 
 /// The keys of the plugin's manifest.
 const PLUGIN_KEYS: &[&str] = &[
@@ -927,6 +960,16 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 }
             } else {
                 problems.push(format!("{path}: no tools, which gives it every tool"));
+            }
+        }
+        let says = match skill {
+            Some("build") => BUILD_SAYS,
+            Some("challenge") => CHALLENGE_SAYS,
+            _ => &[],
+        };
+        for word in says {
+            if !body.contains(word) {
+                problems.push(format!("{path}: missing {word}"));
             }
         }
         // The rules every skill and agent states (RA10, RA15).
@@ -1301,6 +1344,7 @@ mod tests {
                     "agents/challenger.md",
                     "agents/pass-reviewer.md",
                     server.as_str(),
+                    "skills/build/SKILL.md",
                     "skills/challenge/SKILL.md",
                     "skills/review/SKILL.md",
                 ]
@@ -1338,6 +1382,21 @@ mod tests {
             file.bytes = change(String::from_utf8_lossy(&file.bytes).into_owned()).into_bytes();
             plugin_problems(&files)
         };
+        for word in BUILD_SAYS {
+            let problems = broken("skills/build/SKILL.md", &|t| t.replace(word, ""));
+            assert!(
+                problems.contains(&format!("skills/build/SKILL.md: missing {word}")),
+                "{word}: {problems:?}"
+            );
+        }
+        // A client that cannot start the challenger has the skill alone.
+        for word in CHALLENGE_SAYS {
+            let problems = broken("skills/challenge/SKILL.md", &|t| t.replace(word, ""));
+            assert!(
+                problems.contains(&format!("skills/challenge/SKILL.md: missing {word}")),
+                "{word}: {problems:?}"
+            );
+        }
         // A file the source should not hold, as a file manager leaves one.
         let mut stray = good.clone();
         stray.push(File::new("agents/.DS_Store".to_owned(), Vec::new()));

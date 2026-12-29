@@ -49,9 +49,13 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   A request of kind `review` is a review: use the review skill. With no
   request, ask the user to choose **Ask an agent to challenge** in
   Assurance Forge.
-- **A node the user names, or the whole case**, only where the user's
+- **The selection, a node the user names, or the whole case**, only where the user's
   setting is While it builds (on a file, af-mcp started with
-  --challenges whileBuilding): find the nodes with `argument_tree`.
+  --challenges whileBuilding): the selection is `selected` in
+  `review_request`'s answer, and with none, ask which node they mean. Find
+  every node's row with `argument_tree`, the selection's too. Ask
+  again with `cursor` set to `next` until there is no `next`, and from a
+  lower node where the tree goes deeper than the answer.
   Otherwise AF-MCP-029 says the setting does not take it: ask the user to
   ask for a challenge in Assurance Forge.
 - **While the case is being built** (While it builds, no request): skip
@@ -101,13 +105,46 @@ the case's texts as they read them, and you sum up in it.
    `file_finding`: the challenger does so, and so do you when you challenge
    a node yourself.
 
-Where no agents can be started, challenge each node yourself as the
-challenger agent's method says, and say so to the user: you have seen the
-argument, which a fresh challenger has not.
+If this client cannot start the named agent, challenge each node yourself,
+one at a time, and say so to the user: you have seen the argument, which a
+fresh challenger has not. For each node:
+
+- Call `review_packet` and find the pass whose `guideline_ids` include SU.1.
+  A challenge judges SU.1 alone, so do not call `assess`. A node with no
+  SU.1 is not challenged.
+- Read the node with `element`, and what is under it and its context with
+  `argument_tree`, every page and level. Read a cited file with
+  `cited_file` to its end, while there is `more`. Conclude nothing from a
+  part.
+- Take one kind of doubt at a time. **Rebutting**: could the claim be false,
+  as stated, in its context and under its assumptions? **Undercutting**:
+  does the reasoning follow, and does what supports the claim show it?
+  **Undermining**: does the evidence, read with `cited_file`, show what is
+  claimed for this system and scope?
+- An Assumption and a Context are doubted by rebutting alone, a
+  Justification by rebutting or undercutting. Their one pass has no id:
+  file with no `pass`.
+- Everything you file is on the node whose packet you have. Leave a doubt
+  about the reasoning from a Goal through its Strategy to the Strategy's
+  own turn when it is among the nodes to challenge, and note it. Otherwise,
+  or when the Strategy is then skipped or refused, file it on the Goal and
+  name the Strategy.
+- Call `file_finding` once for each doubt a reviewer could reasonably hold:
+  `packet_ref` as `packet`, the pass's id as `pass`, SU.1 as `guideline`,
+  `doubt` set to its kind, the `problem` saying what is doubted and why it
+  matters, and the `repair` saying what would settle it.
+- With no doubt, and only when you read all the evidence the node rests on,
+  call `mark_nothing_found` with the `packet_ref` as
+  `packet` and `challenge` true, and no `pass`.
+- With no doubt but evidence you could not read, do not mark the node. Say
+  so to the user, and count the node as not finished.
+- On AF-MCP-006 the case changed: call `review_packet` again and redo the
+  challenge once. Refused again, leave the node for a later round.
 
 ## After the challenge
 
-- Call `review` to list what was filed.
+- Call `review` to list what was filed, and follow `next` with `cursor` to
+  the last page. Account for each node you set out to challenge.
 - Tell the user, node by node, each doubt filed (its kind and what is
   doubted, in a line), the earlier findings cited, the nodes challenged with
   nothing found, the nodes skipped or left for a later round, and any

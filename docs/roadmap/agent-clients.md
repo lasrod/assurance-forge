@@ -160,9 +160,19 @@ downloads, which would fetch and run a program at start.
 **Built in part on 24 December 2026:** `cargo xtask plugin-repository` writes
 the repository for Claude Code and Codex from a release's files, and the
 Release workflow makes it as an artifact. Made from release 0.6.0, it was
-installed in both on Windows and Linux, and af-mcp started. **Left:** the
-repository itself and the push to it, the install lines in the dialog and
-the guide, a build skill, and Gemini's file.
+installed in both on Windows and Linux, and af-mcp started. The shared skills now include build, and the plugin
+folder carries
+Gemini CLI's extension manifest (#1321). Gemini CLI 0.74.1 tried to load
+both Claude agents when installed at the plugin root, and rejected their
+tool lists. Installing from `plugins/assurance-forge/server` gives Gemini
+the same binaries, notices and skills without those agent files. In an isolated Linux install, Gemini CLI
+0.74.1 enabled all three skills and connected to the bundled af-mcp
+over stdio. This checked startup only. The marketplace
+root is for clients that can select a plugin from a catalogue.
+
+**Left:** the repository itself and the push to it, and the install
+lines in the dialog and guide once there is a public source to install
+from.
 
 - `cargo xtask distribution` writes one folder:
   - Claude's `.claude-plugin/plugin.json`, `.mcp.json` and `marketplace.json`;

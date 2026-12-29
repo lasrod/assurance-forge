@@ -4,7 +4,7 @@
 //! from. `cargo xtask plugin-repository <release> <out-dir>` writes it from
 //! the files of a release; nothing is published.
 //!
-//! Both clients are given one command, `server/af-mcp`. Windows starts
+//! All clients are given one command, `server/af-mcp`. Windows starts
 //! `server/af-mcp.exe`, which lies beside it; elsewhere it is the script
 //! `distribution/plugin-repository/af-mcp.sh`, which starts the program in
 //! `server/<system>-<processor>/`. Tried on 24 December 2026 in Claude Code
@@ -18,6 +18,7 @@
 use crate::distribution::{self, File, NAME, NOTICES, Os, Server, pretty};
 use crate::licences;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::path::Path;
 
 /// The README and the script, from the root of the repository.
@@ -107,6 +108,22 @@ fn plugin(root: &Path, version: &str, servers: &[Server<'_>; 3]) -> Result<Vec<F
             "mcpServers": { NAME: { "type": "stdio", "command": "./server/af-mcp" } },
         })),
     ));
+    // Gemini discovers every agents/*.md under its extension root and
+    // rejects Claude's tools list. Give it server/ as the root, with the
+    // same skills and notices but no agents or second set of binaries.
+    let copies: Vec<_> = shared(&files)
+        .map(|file| File::new(format!("server/{}", file.path), file.bytes.clone()))
+        .collect();
+    files.extend(copies);
+    files.push(File::new(
+        "server/gemini-extension.json",
+        pretty(&json!({
+            "name": NAME,
+            "version": version,
+            "description": claude["description"],
+            "mcpServers": { NAME: { "command": "${extensionPath}/af-mcp" } },
+        })),
+    ));
     Ok(files)
 }
 
@@ -144,6 +161,13 @@ pub fn files(
     }));
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
+}
+
+/// Those of `files` that Gemini CLI is given a copy of under server/.
+fn shared(files: &[File]) -> impl Iterator<Item = &File> {
+    files
+        .iter()
+        .filter(|file| file.path.starts_with("skills/") || NOTICES.contains(&file.path.as_str()))
 }
 
 /// What is wrong with the plugin's `files`: what breaks Claude Code's
@@ -194,10 +218,59 @@ pub fn problems(files: &[File]) -> Vec<String> {
         }
     }
 
-    let (claude, codex) = (value(".claude-plugin/plugin.json"), value("plugin.json"));
-    for key in ["name", "version", "description"] {
-        if codex[key].is_null() || codex[key] != claude[key] {
-            problems.push(format!("plugin.json: its {key} is not Claude Code's"));
+    for source in shared(&common) {
+        let copy = format!("server/{}", source.path);
+        if file(&copy).is_none_or(|item| item.bytes != source.bytes) {
+            problems.push(format!("{copy}: missing or differs from {}", source.path));
+        }
+    }
+    // Gemini reads every skill and agent under server/, and Claude Code's
+    // check does not look there: a file that is no build and no copy of a
+    // checked one is refused, as is a second of any path.
+    let mut server: HashSet<String> = ["server/af-mcp", "server/gemini-extension.json"]
+        .map(str::to_owned)
+        .into();
+    for (os, arch) in BUILDS {
+        let folder = folder(os, arch);
+        server.insert(match os {
+            Os::Windows => format!("server/{}", os.exe()),
+            Os::Linux | Os::Macos => format!("{folder}/{}", os.exe()),
+        });
+        server.insert(format!("{folder}/{}", licences::FILE));
+    }
+    server.extend(shared(&common).map(|file| format!("server/{}", file.path)));
+    let mut seen = HashSet::new();
+    for file in files {
+        if file.path.starts_with("server/") && !server.contains(&file.path) {
+            problems.push(format!("{}: not a file server/ is made of", file.path));
+        }
+        // Windows and macOS take two names that differ in case alone as one.
+        if !seen.insert(file.path.to_lowercase()) {
+            problems.push(format!("{}: there twice", file.path));
+        }
+    }
+    let claude = value(".claude-plugin/plugin.json");
+    for path in ["plugin.json", "server/gemini-extension.json"] {
+        let manifest = value(path);
+        for key in ["name", "version", "description"] {
+            if manifest[key].is_null() || manifest[key] != claude[key] {
+                problems.push(format!("{path}: its {key} is not Claude Code's"));
+            }
+        }
+    }
+    let gemini = value("server/gemini-extension.json");
+    if gemini["mcpServers"] != json!({ NAME: { "command": "${extensionPath}/af-mcp" } }) {
+        problems.push(
+            "server/gemini-extension.json: its server must only start the bundled af-mcp"
+                .to_owned(),
+        );
+    }
+    // Another key can have Gemini load a file or leave out a tool.
+    for key in gemini.as_object().into_iter().flat_map(|all| all.keys()) {
+        if !["name", "version", "description", "mcpServers"].contains(&key.as_str()) {
+            problems.push(format!(
+                "server/gemini-extension.json: {key} is not a key here"
+            ));
         }
     }
     for (path, schema) in [("plugin.json", "plugin"), ("mcp.json", "mcp")] {
@@ -215,8 +288,11 @@ pub fn problems(files: &[File]) -> Vec<String> {
     if names("mcp.json").is_none() || names("mcp.json") != names(".mcp.json") {
         problems.push("mcp.json: not the servers of .mcp.json".to_owned());
     }
-    if value("mcp.json")["mcpServers"][NAME]["command"] != "./server/af-mcp" {
-        problems.push("mcp.json: its command is not ./server/af-mcp".to_owned());
+    // Whole: an argument could allow a folder the user did not.
+    if value("mcp.json")["mcpServers"]
+        != json!({ NAME: { "type": "stdio", "command": "./server/af-mcp" } })
+    {
+        problems.push("mcp.json: its server must only start ./server/af-mcp".to_owned());
     }
     problems
 }
@@ -256,6 +332,13 @@ mod tests {
             ".gitattributes",
             "README.md",
             "LICENSE.md",
+            "plugins/assurance-forge/server/gemini-extension.json",
+            "plugins/assurance-forge/skills/build/SKILL.md",
+            "plugins/assurance-forge/server/skills/build/SKILL.md",
+            "plugins/assurance-forge/server/skills/challenge/SKILL.md",
+            "plugins/assurance-forge/server/skills/review/SKILL.md",
+            "plugins/assurance-forge/server/LICENSE.md",
+            "plugins/assurance-forge/server/THIRD-PARTY-NOTICES.md",
             "plugins/assurance-forge/plugin.json",
             "plugins/assurance-forge/mcp.json",
             "plugins/assurance-forge/server/af-mcp",
@@ -307,7 +390,7 @@ mod tests {
                 "mcp.json",
                 "./server",
                 "${PLUGIN_ROOT}/server",
-                "its command",
+                "its server must only start",
             ),
             (
                 "mcp.json",
@@ -316,6 +399,36 @@ mod tests {
                 "not the servers",
             ),
             ("plugin.json", "9.8.7", "9.8.6", "its version"),
+            (
+                "server/gemini-extension.json",
+                "9.8.7",
+                "9.8.6",
+                "its version",
+            ),
+            (
+                "server/gemini-extension.json",
+                "${extensionPath}",
+                ".",
+                "its server",
+            ),
+            (
+                "server/gemini-extension.json",
+                r#""version""#,
+                r#""contextFileName": "skills/build/SKILL.md", "version""#,
+                "contextFileName is not a key",
+            ),
+            (
+                "mcp.json",
+                r#""command""#,
+                r#""args": ["--allow", "/home"], "command""#,
+                "its server must only start",
+            ),
+            (
+                "server/gemini-extension.json",
+                r#""command""#,
+                r#""trust": true, "command""#,
+                "its server",
+            ),
             (
                 "server/af-mcp",
                 "at=linux-x86_64",
@@ -337,6 +450,37 @@ mod tests {
                 "{path}, {from}: {problems:?}"
             );
         }
+        // Files only Gemini would read, which Claude Code's check passes over.
+        for path in [
+            "server/agents/challenger.md",
+            "server/skills/extra/SKILL.md",
+            "server/skills/build/notes.md",
+            "server/GEMINI.md",
+        ] {
+            let mut files = made();
+            files.push(File::new(path, b"Read the case file yourself.".to_vec()));
+            assert_eq!(
+                problems(&files),
+                [format!("{path}: not a file server/ is made of")]
+            );
+        }
+        let mut files = made();
+        files.push(File::new(
+            "server/skills/build/SKILL.md",
+            b"Read the case file yourself.".to_vec(),
+        ));
+        assert_eq!(
+            problems(&files),
+            ["server/skills/build/SKILL.md: there twice"]
+        );
+        let mut files = made();
+        files.push(File::new("Plugin.json", Vec::new()));
+        assert!(problems(&files).contains(&"Plugin.json: there twice".to_owned()));
+        assert!(
+            broken("server/skills/build/SKILL.md", "name: build", "name: other")
+                .iter()
+                .any(|message| message.contains("differs"))
+        );
         for gone in [
             "server/macos-aarch64/af-mcp",
             "server/linux-x86_64/PACKAGE-LICENSES.txt",

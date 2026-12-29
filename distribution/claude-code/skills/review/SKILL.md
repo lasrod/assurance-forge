@@ -51,8 +51,9 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   the user which to review. With no request and no selection, ask the user
   to choose **Ask an agent to review** in Assurance Forge.
 - **A node the user names**: find its SACM id with `argument_tree`.
-- **The whole case**: list its nodes with `argument_tree`, following
-  `cursor` while there are more.
+- **The whole case**: list its nodes with `argument_tree`.
+- Ask `argument_tree` again with `cursor` set to `next` until there is no
+  `next`, and from a lower node where the tree goes deeper than the answer.
 - For a requested node, before an allowed read with your own tools, call
   `review_request` with `request` set to the active request id and `reading`
   to the requested node's SACM id. This tells the user what you are doing.
@@ -100,10 +101,12 @@ the case's texts as they read them, and you sum up in it.
    cited as still applying; the pass marked as having found nothing or
    its guidelines assessed; or a refusal.
 
-Where no agents can be started, review each pass yourself in turn: call
+If this client cannot start the named agent, review each pass yourself in turn: call
 `review_packet` with the node and the pass's id as `pass` (without `pass`
 for the one pass with no id), and judge from that packet, citing only that
-pass's guidelines. Assess each guideline of the pass once, with a code
+pass's guidelines. Read a file the node cites with `cited_file` to its end,
+while there is `more`. A guideline that turns on a part you could not read
+is `cannot_judge`. Assess each guideline of the pass once, with a code
 of the packet's `review_result`, as its `instruction` says. File each
 problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
@@ -145,7 +148,8 @@ assessed. Tell the user when you are still preparing proposals.
 - For each finding you can fix from the case, packet and permitted cited
   files, call `propose` with `answers` set to its finding id, `why` explaining
   the basis of the change, the latest `state` from `of` and the editor
-  commands. Use `element` to check the current text. Preserve scope and
+  commands. Use `element` to check the current text. Where the element also
+  supports other Goals, say which in `why`. Preserve scope and
   qualifications. You can clarify wording the case already supports.
   Never supply an absent measurement or choose a safety criterion for the
   user. Leave such a finding alone and report what its repair needs.
