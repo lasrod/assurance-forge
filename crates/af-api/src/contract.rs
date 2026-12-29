@@ -25,8 +25,8 @@ mod registers;
 mod review;
 
 pub use agents::{
-    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
-    ReviewAsk, ReviewScope,
+    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, FileReading,
+    ReviewActivity, ReviewAsk, ReviewScope,
 };
 pub use changes::{
     ChangeDecision, ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState,
@@ -391,6 +391,7 @@ pub fn typescript() -> String {
         AgentClient::decl(&cfg),
         AgentRequest::decl(&cfg),
         ReviewActivity::decl(&cfg),
+        FileReading::decl(&cfg),
         AgentFiled::decl(&cfg),
         AgentSaved::decl(&cfg),
         ReviewAsk::decl(&cfg),
