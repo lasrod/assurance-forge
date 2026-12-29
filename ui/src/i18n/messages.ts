@@ -1885,7 +1885,7 @@ const en = {
   firstGapHow: 'Select S1 and choose {add}. G3 claims the fuse keeps the same limit if the thermostat fails. Without evidence yet, choose {mark} under {field}.',
   firstSave: 'Check the gap and save',
   firstSaveDesktop: 'Find G3 in {overview}, above the diagram. Choose {save} and select where to keep the .sacm file.',
-  firstSaveBrowser: 'Find G3 in {overview}, above the diagram. {save} downloads the .sacm file. For recovery copies, give it a unique name and open it here again.',
+  firstSaveBrowser: 'Find G3 in {overview}, above the diagram. Choose {save} to download the .sacm file. For recovery copies, name it uniquely and reopen it here.',
   keysMenuItem: 'Keyboard Shortcuts…',
   keysTitle: 'Keyboard shortcuts',
   keysMoving: 'Move in the diagram',
