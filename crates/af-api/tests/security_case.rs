@@ -370,8 +370,8 @@ fn the_asvs_challenge_states_the_assessments_counts() {
 #[test]
 fn the_top_module_names_every_undeveloped_goal_as_open() {
     // Its context on what is not yet established left five out until
-    // 29 December 2026 (#1870). Read from the generator, whose file the
-    // committed case is.
+    // 29 December 2026 (#1870). The numbers are read from the generator, and
+    // held to be the case's own: as many as it marks, in a text it holds.
     let path = root().join("crates/af-api/examples/common/security_case.rs");
     let source = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -400,6 +400,14 @@ fn the_top_module_names_every_undeveloped_goal_as_open() {
         .collect();
     undeveloped.sort();
     named.sort();
-    assert!(!undeveloped.is_empty(), "none read");
+    let case = committed();
+    assert_eq!(
+        undeveloped.len(),
+        case.matches("assertionDeclaration=\"needsSupport\"")
+            .count(),
+        "read from the generator, and marked in the case"
+    );
+    let held = format!("\"Not yet established:{context}\"");
+    assert_eq!(case.matches(&held).count(), 1, "the context in the case");
     assert_eq!(named, undeveloped, "named as open, and undeveloped");
 }
