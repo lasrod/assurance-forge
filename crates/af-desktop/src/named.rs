@@ -30,6 +30,15 @@ impl Place {
         }
     }
 
+    /// `path` by its words alone: nothing is asked of it.
+    pub(crate) fn not_asked(path: &Path) -> Self {
+        Self {
+            found: None,
+            words: words(path),
+            led: None,
+        }
+    }
+
     /// Where the file is that `document`, an `href`'s document part of a case
     /// in `folder`, names on this computer or on the share `folder` is on, as
     /// [`leads_to`] finds it: the file a linked file is read from, on every

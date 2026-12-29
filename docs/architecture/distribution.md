@@ -1,7 +1,7 @@
 # Distribution
 
 Milestone 5, step 4 of the [plan for review and agents](../roadmap/review-and-agents.md):
-RA17, built on 7 December 2026. View ▸ Agents (MCP)… shows the setup of
+RA17, built on 7 December 2026. Review ▸ Agents… shows the setup of
 each client: Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini
 CLI and any other MCP client, each with what the user runs or pastes and a
 Copy button, each in the form its maker documents (the pages are cited in

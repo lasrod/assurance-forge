@@ -887,3 +887,20 @@ test('a pass is of one packet: its digest, none recorded, or several', () => {
   assert.equal(onlyDigest(undefined, 'G1'), null);
   assert.equal(onlyDigest([of('a'), of('b')], 'G1'), MANY_PACKETS);
 });
+
+test('completed contract 5 passes all need the same packet digest, including saved runs', () => {
+  const pass = Object.fromEntries(PASS_FIELDS.map((name) => [name, null]));
+  Object.assign(pass, { pass: 'wording', outcome: 'completed', findings: [], refusals: [], marks: [], modelsUsed: [], toolsCalled: {}, timedOut: false });
+  const digest = 'a'.repeat(64);
+  const record = { case: 'c', casePath: 'c', node: 'G1', side: 'candidate', run: 1, dryRun: false, sccgVersion: '0.15.0' };
+  const first = { ...pass, pass: 'structure', packetDigest: digest };
+  for (const packetDigest of [undefined, null, '', ' ', 'b'.repeat(64), MANY_PACKETS]) {
+    assert.ok(!validRecord({ ...record, passes: [first, { ...pass, packetDigest }] }));
+  }
+  assert.ok(!validRecord({ ...record, sccgVersion: '0.14.0', passes: [pass] }));
+  assert.ok(!validRecord({ ...record, sccgVersion: '0.12.2', passes: [pass] }, '0.15.0'));
+  assert.ok(!validRecord({ ...record, passes: [{ ...pass, packetDigest: 'invalid' }] }));
+  assert.ok(validRecord({ ...record, sccgVersion: '0.12.2', passes: [pass] }));
+  assert.ok(validRecord({ ...record, passes: [first, { ...pass, packetDigest: digest }] }));
+  assert.ok(validRecord({ ...record, passes: [first, { ...pass, outcome: 'incomplete' }] }));
+});

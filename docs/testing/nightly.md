@@ -123,6 +123,18 @@ own ports (4194, 4195; the browser tests' server with the hosting's headers
 checkout cannot stop the run. It needs more than 20 GB free: a full disk once
 truncated the WebAssembly build without an error.
 
+When a browser test times out, check which row the failure snapshot shows
+as selected. A worker can answer after the test has moved to another row.
+For example, the Repair focus test in `ui/e2e/dialog-focus.spec.ts` selects
+`AF-GSN-004` directly and waits for the context repair before
+checking focus. A longer timeout cannot bring back the previous row's action.
+
+When testing a held key, count the time between repeats in the page.
+The canvas treats 600 ms without a repeat as a lost key release. On a
+busy machine a round trip to the test runner can take that long.
+`ui/e2e/canvas-keyboard.spec.ts` advances the browser clock between
+presses and checks the selection at each one.
+
 Each night runs the steps of the commit it tests: when the reset changed
 `run.ps1`, the checkout's new copy runs the rest.
 
@@ -206,7 +218,10 @@ what the agent says:
 
 - claude exits 0, within 15 minutes and 40 turns (`num_turns` of its result),
   and its result is not an error;
-- the review report beside the scratch case exists and reads;
+- the review report beside the scratch case exists and reads. An unknown
+  assessment code, a repeated assessment of a guideline on one node or an
+  incomplete `cannot_judge` fails the check. Open findings count in the
+  pass that now contains the cited guideline;
 - each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
   finding or a nothing-found mark in it, or each of its guidelines assessed
   with `assess`, `cannot_judge` among them (#1397, L6c);

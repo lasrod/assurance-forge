@@ -2004,6 +2004,7 @@ fn contract_five_records_all_packages_and_validates_the_selected_element() {
         "not_implemented",
         "bad_count",
         "bad_field",
+        "scalar_field",
     ] {
         let mut value = saved.clone();
         let packages = &mut value["snapshots"][0]["packageAvailability"];
@@ -2017,6 +2018,10 @@ fn contract_five_records_all_packages_and_validates_the_selected_element() {
             "bad_count" => {
                 packages["PARENT"] =
                     serde_json::json!({"state":"partial","omitted":{"parent_elements":0}});
+            }
+            "scalar_field" => {
+                packages["EVIDENCE_ITEM"] =
+                    serde_json::json!({"state":"partial","omitted":{"version":1}});
             }
             "bad_field" => {
                 packages["PARENT"] =
@@ -2034,6 +2039,10 @@ fn contract_five_records_all_packages_and_validates_the_selected_element() {
     let mut counted = saved.clone();
     counted["snapshots"][0]["packageAvailability"]["PARENT"] =
         serde_json::json!({"state":"partial","omitted":{"parent_elements":1}});
+    read_back(&serde_json::to_vec(&counted).expect("json"), &document);
+    // A list can have omissions even without a catalogue limit.
+    counted["snapshots"][0]["packageAvailability"]["PROJECT_GLOSSARY"] =
+        serde_json::json!({"state":"partial","omitted":{"terms":1}});
     read_back(&serde_json::to_vec(&counted).expect("json"), &document);
     // Of another release, whose packages are not known here, a snapshot
     // still says of what profile and what was supplied.

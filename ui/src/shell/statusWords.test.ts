@@ -22,8 +22,11 @@ describe('the status line', () => {
 
   it('says why the file chosen for a report or an export is not written over, wherever it was chosen (#1823)', () => {
     for (const kind of ['reviewSaveRefused', 'findingsExportRefused', 'cseExportRefused', 'svgExportRefused']) {
-      const words = statusWords({ kind, code: 'AF-REPORT-018' } as DocumentState, t, 'en');
-      expect(words.text, kind).toContain('That is the open file, or a case file it links to');
+      const refused = { kind, code: 'AF-REPORT-018' } as DocumentState;
+      const words = statusWords(refused, t, 'en');
+      expect(words.text, kind).toContain('the open file, its review report or a file it links to');
+      const japanese = statusWords(refused, (key, values) => translate('ja', key, values), 'ja');
+      expect(japanese.text, kind).toContain('レビューレポート、またはリンク先のファイルは上書きできません');
       const changed = statusWords({ kind, code: 'AF-SAVE-006' } as DocumentState, t, 'en');
       expect(changed.text, kind).toContain('The case changed meanwhile. Try again.');
     }

@@ -116,6 +116,9 @@ for (const place of ['the case', 'a proposal'] as const) {
     if (place === 'a proposal') {
       await page.getByTestId('element-review-propose').click();
       await expect(page.getByTestId('proposal-banner')).toBeVisible();
+      // History can show the banner before the preview is drawn (#1744).
+      // Count the four edits from the preview, not from opening the case.
+      await expect.poll(() => revision(page)).toBe(2);
     }
     const before = (await revision(page))!;
     // A new Goal, which holds no text yet.

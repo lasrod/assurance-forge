@@ -180,10 +180,15 @@ else {
 // #1397, L6c): by a finding, the agent's assess (cannot_judge with the
 // package that stopped it among them), or the pass's nothing-found mark. A
 // pass with a guideline left unassessed is not done.
-const perPass = passes.map(({ id: pass, guidelines }) => {
-  const stands = reportAssessments(report, { node, pass, guidelines });
-  return { pass, guidelines, findings: stands.findings, marked: stands.marked, left: stands.left, cannotJudge: stands.cannotJudge };
-});
+const perPass = [];
+try {
+  for (const { id: pass, guidelines } of passes) {
+    const { findings, marked, left, cannotJudge } = reportAssessments(report, { node, pass, guidelines });
+    perPass.push({ pass, guidelines, findings, marked, left, cannotJudge });
+  }
+} catch (error) {
+  failures.push(error.message);
+}
 if (report && passes.length === 0) failures.push(`the packet of ${node} has no passes`);
 for (const entry of report ? perPass : []) {
   if (entry.left.length > 0) failures.push(`pass ${entry.pass ?? '(the one pass)'} leaves ${entry.left.join(', ')} unassessed: no finding, assessment or nothing-found mark`);

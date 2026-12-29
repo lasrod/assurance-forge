@@ -523,6 +523,33 @@ fn sf8_a_save_over_a_file_only_undo_names_forgets_those_states() {
     }
 }
 
+/// #1843: the same of a dropped case, whose folder is the one first saved to.
+#[test]
+fn sf8_a_first_save_over_a_file_only_undo_names_forgets_those_states() {
+    let folder = scratch("first-over-kept");
+    let src = folder.join("src");
+    let bytes = std::fs::read(src.join("linked-case.sacm.xmi")).expect("case");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    let _ = desktop.open_unplaced_named(&bytes, Some("dropped.sacm.xmi".to_owned()));
+    edited(&mut desktop, |core, at| core.remove("cites_no_file", at));
+    edited(&mut desktop, |core, at| {
+        core.add(Some("G1"), af_api::contract::ElementKind::Goal, at)
+    });
+    let revision = desktop.core_mut().revision();
+    let saved = desktop.save_to(&src.join("linked-absent.sacm.xmi"), revision, true);
+    assert!(
+        matches!(saved, af_api::contract::SaveResult::Saved { .. }),
+        "{saved:?}"
+    );
+    edited(&mut desktop, |core, _| core.undo());
+    assert!(!desktop.core_mut().history().can_undo);
+    assert_eq!(hrefs_now(&mut desktop).len(), 1);
+    // What it cites is read from its folder now.
+    let read = desktop.read_linked_file("linked-steering.sacm.xmi");
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// #1765: saved to another folder and back to the first, the case and each
 /// state undo gives are as they were before.
 #[test]
@@ -828,7 +855,7 @@ fn sf5_a_report_or_an_export_is_never_written_over_the_case_or_a_file_it_cites()
         assert_eq!(std::fs::read(&chosen).unwrap_or_default(), before);
     }
     assert_eq!(desktop.review_path(), None);
-    // Any other file, there or not, is written.
+    // A report may replace its own file, but an export must leave it intact (#1843).
     let other = src.join("other.json");
     for _ in 0..2 {
         assert!(matches!(
@@ -836,14 +863,19 @@ fn sf5_a_report_or_an_export_is_never_written_over_the_case_or_a_file_it_cites()
             SaveResult::Saved { .. }
         ));
         let report = std::fs::read(&other).unwrap_or_default();
-        let report: serde_json::Value = serde_json::from_slice(&report).unwrap_or_default();
-        assert_eq!(report["case"]["file"], "linked-case.sacm.xmi", "{report}");
-        assert!(matches!(
-            desktop.export_to(&other, revision, b"# Review"),
-            SaveResult::Saved { .. }
-        ));
-        assert_eq!(std::fs::read(&other).unwrap_or_default(), b"# Review");
+        let json: serde_json::Value = serde_json::from_slice(&report).unwrap_or_default();
+        assert_eq!(json["case"]["file"], "linked-case.sacm.xmi", "{json}");
+        for path in [&other, &src.join("../src/other.json")] {
+            assert_eq!(desktop.export_to(path, revision, b"# Review"), refused);
+        }
+        assert_eq!(std::fs::read(&other).unwrap_or_default(), report);
     }
+    let export = src.join("other.md");
+    assert!(matches!(
+        desktop.export_to(&export, revision, b"# Review"),
+        SaveResult::Saved { .. }
+    ));
+    assert_eq!(std::fs::read(export).unwrap_or_default(), b"# Review");
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -926,6 +958,58 @@ fn sf5_a_dropped_case_is_not_saved_over_a_file_it_cites() {
     let (mut desktop, _) = Desktop::start(&Args::default());
     let _ = desktop.open_unplaced_named(text.as_bytes(), Some("linked-case.sacm.xmi".to_owned()));
     never_written_over(&mut desktop, &file, Some(&cited));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1843: the first save gives relative references their folder.
+#[test]
+fn sf5_the_first_save_leaves_a_relative_reference_intact() {
+    use af_api::contract::SaveResult;
+    let folder = scratch("first-relative");
+    let src = folder.join("src");
+    let document = "linked-steering.sacm.xmi";
+    let cited = src.join(document);
+    let before = std::fs::read(&cited).expect("cited file");
+    let bytes = std::fs::read(src.join("linked-case.sacm.xmi")).expect("case");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    let _ = desktop.open_unplaced_named(&bytes, Some("dropped.sacm.xmi".to_owned()));
+    let revision = desktop.core_mut().revision();
+    assert_eq!(
+        desktop.save_to(&cited, revision, true),
+        SaveResult::Refused {
+            code: "AF-SAVE-010".to_owned(),
+            document: Some(document.to_owned()),
+        }
+    );
+    assert_eq!(std::fs::read(cited).expect("still there"), before);
+    assert!(matches!(
+        desktop.save_to(&src.join("dropped.sacm.xmi"), revision, true),
+        SaveResult::Saved { .. }
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1843: a case dropped by the name its own references give is itself, and
+/// is saved under that name; under the same name as another it cites, not.
+#[test]
+fn a_dropped_case_that_names_itself_is_saved_under_its_name() {
+    use af_api::contract::SaveResult;
+    let folder = scratch("first-own");
+    let own = folder.join("src").join("own.sacm.xmi");
+    let text = std::fs::read_to_string(samples().join("linked-case.sacm.xmi"))
+        .unwrap_or_default()
+        .replace("linked-steering.sacm.xmi#SG1", "own.sacm.xmi#G1");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    let _ = desktop.open_unplaced_named(text.as_bytes(), Some("own.sacm.xmi".to_owned()));
+    let revision = desktop.core_mut().revision();
+    let saved = desktop.save_to(&own, revision, true);
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+    let _ = desktop.open_unplaced_named(text.as_bytes(), Some("another.sacm.xmi".to_owned()));
+    let revision = desktop.core_mut().revision();
+    assert!(matches!(
+        desktop.save_to(&own, revision, true),
+        SaveResult::Refused { ref code, .. } if code == "AF-SAVE-010"
+    ));
     let _ = std::fs::remove_dir_all(&folder);
 }
 

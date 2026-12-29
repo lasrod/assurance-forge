@@ -3,6 +3,7 @@
 // run in, and the pass reviewer's definition read from a commit's own
 // distribution/. No I/O here, so node --test checks them alone.
 
+import { beforeContractFive } from '../lib/assessments.mjs';
 import { createHash } from 'node:crypto';
 import { billingFailure } from '../lib/claude-session.mjs';
 
@@ -660,7 +661,7 @@ const validPass = (pass) =>
   typeof pass.timedOut === 'boolean';
 
 // A unit's record as the run writes it: anything else is damaged.
-export function validRecord(record) {
+export function validRecord(record, version = record?.sccgVersion) {
   return (
     record !== null &&
     typeof record === 'object' &&
@@ -671,7 +672,8 @@ export function validRecord(record) {
     Number.isInteger(record.run) &&
     typeof record.dryRun === 'boolean' &&
     Array.isArray(record.passes) &&
-    record.passes.every(validPass)
+    record.passes.every(validPass) &&
+    packetProblem(record.passes, version) === null
   );
 }
 
@@ -745,6 +747,22 @@ export const MANY_PACKETS = 'several';
 export function onlyDigest(snapshots, node) {
   const digests = new Set((snapshots ?? []).filter((snapshot) => snapshot.node === node).map((snapshot) => snapshot.digest));
   return digests.size > 1 ? MANY_PACKETS : ([...digests][0] ?? null);
+}
+
+// Use the same rule for live sessions and records read back from disk.
+export function packetProblem(passes, version) {
+  const required = version !== undefined && !beforeContractFive(version);
+  let digest;
+  for (const { outcome, packetDigest } of passes) {
+    if (packetDigest === MANY_PACKETS) return 'packet data changed within a pass';
+    if (required && RESULT_OUTCOMES.includes(outcome) && (typeof packetDigest !== 'string' || !/^[0-9a-f]{64}$/.test(packetDigest))) {
+      return 'a completed pass has no valid packet digest';
+    }
+    if (!packetDigest) continue;
+    if (digest && packetDigest !== digest) return 'packet data changed between passes';
+    digest = packetDigest;
+  }
+  return null;
 }
 
 // Whether a unit is done: every pass it plans has a result that a run going

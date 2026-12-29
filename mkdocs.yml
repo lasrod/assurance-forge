@@ -79,6 +79,7 @@ nav:
     - "Release 0.5.0: the assurance pilot's report": security/releases/0.5.0.md
     - "Test results the security case cites: the development version": assurance/results/main.md
     - "Test results the security case cites: the weekly checks": assurance/results/weekly.md
+    - "Test results: release 0.8.0": assurance/results/0.8.0.md
     - "Test results the security case cites: release 0.7.0": assurance/results/0.7.0.md
     - "Test results the security case cites: release 0.5.0": assurance/results/0.5.0.md
   - Accessibility:
@@ -86,6 +87,7 @@ nav:
   - Testing:
     - The nightly run: testing/nightly.md
     - The review-quality eval: testing/review-eval.md
+    - "Review walkthrough: North Quay platform 2": testing/platform-gates.md
     - Code coverage: testing/coverage.md
     - What must hold after any edit: testing/properties.md
     - The test results the security case cites: testing/test-results.md

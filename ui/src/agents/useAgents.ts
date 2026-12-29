@@ -311,6 +311,30 @@ export function useAgents(
       },
     );
   };
+  // The status line is read again once Agents closes. Like the result
+  // beside Copy, it must belong to the latest press, even if a browser
+  // permission prompt delayed the first answer (#1133).
+  const lastCopy = useRef(0);
+  const copy = async (text: string, client?: string): Promise<boolean> => {
+    const press = ++lastCopy.current;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      // The clipboard may be unavailable, or permission refused.
+    }
+    if (press === lastCopy.current) {
+      if (client === undefined) {
+        doc.say({ kind: 'pairingCopied', copied });
+        // Give the agent time to answer once the code was copied (#1465).
+        if (copied) core?.agents?.codeCopied?.();
+      } else {
+        doc.say({ kind: 'setupCopied', client, copied });
+      }
+    }
+    return copied;
+  };
   // The dialog shows the agents as the shell has them now.
   const show = () => {
     const link = core?.agents;
@@ -378,6 +402,7 @@ export function useAgents(
         return next;
       }),
     setOn,
+    copy,
     turnOn,
     challenges,
     setChallenges,
