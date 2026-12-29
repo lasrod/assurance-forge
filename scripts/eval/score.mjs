@@ -314,7 +314,9 @@ const category = (guideline) => guideline.split('.')[0];
 
 // The refusals before anything is scored: the runner's own failures, and
 // every unit, pass, key and case checked against the manifest.
-function refusals({ manifest, records, keys, cases, failures }) {
+// The clean sample alone reads a pass that an earlier rule closed with a
+// guideline left open (#1872): it rules on what was filed, and counts them.
+function refusals({ manifest, records, keys, cases, failures }, cleanOnly) {
   const why = [...failures];
   if (!manifest.plan || !manifest.units || !manifest.sides) return [...why, 'the manifest pins no plan: the run stage has not run'];
   if (manifest.finished === null) why.push('the run stage has not finished');
@@ -340,7 +342,7 @@ function refusals({ manifest, records, keys, cases, failures }) {
     for (const pass of planned.passes) {
       const entries = record.passes.filter((entry) => entry.pass === pass.id);
       if (entries.length !== 1) notCompleted += 1;
-      else if (!RESULT_OUTCOMES.includes(entries[0].outcome) || leftOpen(entries[0], pass.guidelines)) notCompleted += 1;
+      else if (!RESULT_OUTCOMES.includes(entries[0].outcome) || (!cleanOnly && leftOpen(entries[0], pass.guidelines))) notCompleted += 1;
     }
   }
   if (records.length !== byDir.size) why.push('a unit is given twice');
@@ -386,7 +388,7 @@ export function cleanSample(input) {
 }
 
 function measureEval({ manifest, records, keys, cases, failures = [], judging = null, iterations = BOOTSTRAP_ITERATIONS }, cleanOnly) {
-  const refused = refusals({ manifest, records, keys, cases, failures });
+  const refused = refusals({ manifest, records, keys, cases, failures }, cleanOnly);
   if (judging !== null) {
     if (!validJudgingManifest(judging.manifest)) refused.push('the judging manifest is damaged or not of this version');
     else if ((judging.manifest.dryRun === true) !== (manifest.pins.dryRun === true)) refused.push(judging.manifest.dryRun ? "the judging is a dry run's, and the eval is real" : 'the eval is a dry run, and its judging is real')
@@ -614,7 +616,9 @@ function measureEval({ manifest, records, keys, cases, failures = [], judging = 
     const { judged: counts, refutedShare } = cleanVerdicts(judged);
     // The interval is for the difference in counts per node, not for
     // either share of findings. Nodes with no findings count too.
-    return { counts, refutedShare, perCleanNode: cleanRate(cleanItems, INTERVAL), level: INTERVAL, judged };
+    const planned = (unit) => manifest.plan.find((entry) => entry.side === unit.side && entry.case === unit.case).nodes.find((node) => node.identifier === unit.node).passes;
+    const open = records.reduce((sum, { unit, record }) => sum + planned(unit).filter((pass) => leftOpen(record.passes.find((entry) => entry.pass === pass.id), pass.guidelines)).length, 0);
+    return { counts, refutedShare, perCleanNode: cleanRate(cleanItems, INTERVAL), level: INTERVAL, judged, passesLeftOpen: open };
   }
 
   const compared = defects.filter((defect) => defect.group === 'compared');

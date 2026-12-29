@@ -665,6 +665,14 @@ test('the sample still needs a complete run, the same pins and every clean rulin
   assert.throws(() => cleanSample(run), /another prompt/);
 });
 
+test('the clean sample reads an older pass with a guideline left open, and says how many', () => {
+  const run = evalOf({ runs: 1, falseOn: () => 1 });
+  assert.equal(cleanSample(run).passesLeftOpen, 0);
+  Object.assign(run.records[0].record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });
+  assert.equal(cleanSample(run).passesLeftOpen, 1);
+  assert.throws(() => scoreEval(run), ScoreRefusal);
+});
+
 test('no findings gives an unknown refuted share, distinct from zero', () => {
   const sample = cleanSample(evalOf({ runs: 1, falseOn: () => 0 }));
   assert.deepEqual(sample.refutedShare, { baseline: null, candidate: null });

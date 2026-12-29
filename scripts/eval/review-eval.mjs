@@ -1080,8 +1080,6 @@ async function stageTwo(manifest) {
   return runAll(manifest);
 }
 
-// The report: what ran, what each pass cost, what each side filed, and the
-// score against the answer keys with its verdict (scoreOf).
 // Separate files for the first part of #1614. A sample never supplies
 // score.json, a stage 2 decision or the full report's spot check.
 function reportClean(manifest, found, failures) {
@@ -1093,6 +1091,7 @@ function reportClean(manifest, found, failures) {
   const { dryRun, seed, model } = manifest.pins;
   const note = (dryRun ? 'Scripted dry run. ' : '') + 'Only findings on nodes marked clean in the frozen keys. No verdict on the comparison.';
   log(note);
+  if (sample.passesLeftOpen) log(`${sample.passesLeftOpen} pass(es) left a guideline open and count as recorded: the rate per clean node may be too low (#1872)`);
   for (const side of SIDES) {
     const { upheld, refuted, unresolved } = counts[side];
     const share = refutedShare[side] === null ? 'no rulings' : round(100 * refutedShare[side], 1) + '% refuted';
@@ -1105,11 +1104,13 @@ function reportClean(manifest, found, failures) {
     log('spot check: ' + page);
   }
   const path = join(folder, 'summary.json');
-  writeJson(path, { note, dryRun, seed, model, sides: manifest.sides, judge: inputs.judging?.manifest.model ?? null, counts, refutedShare, perCleanNode, level });
+  writeJson(path, { note, dryRun, seed, model, sides: manifest.sides, judge: inputs.judging?.manifest.model ?? null, counts, refutedShare, perCleanNode, level, passesLeftOpen: sample.passesLeftOpen });
   log('sample: ' + path);
   return true;
 }
 
+// The report: what ran, what each pass cost, what each side filed, and the
+// score against the answer keys with its verdict (scoreOf).
 function report(manifest, cleanOnly = false) {
   const { pins } = manifest;
   // Only a full report replaces score.json. Remove its previous verdict
