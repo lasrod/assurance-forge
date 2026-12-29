@@ -693,11 +693,23 @@ export function recordMismatch(record, build, dryRun, node) {
   return null;
 }
 
+// Whether a pass recorded as completed by a reviewer with `assess` left a
+// guideline of the plan open. Until #1872 one finding closed its pass.
+export const leftOpen = (pass, guidelines) =>
+  pass.outcome === 'completed' &&
+  pass.shape === 'per-guideline' &&
+  pass.coverage?.marked !== true &&
+  Array.isArray(guidelines) &&
+  !((pass.coverage?.assessed ?? 0) >= guidelines.length);
+
 // What a run going on does with a pass recorded before: keep its result,
 // check its saved review again with the session kept (check-failed: the
 // harness failed, not the session), or run the session again.
-export function resumeAction(before) {
+// `guidelines` are the pass's in the plan: a pass counted complete by an
+// earlier rule is checked again, with no new session (#1872).
+export function resumeAction(before, guidelines = null) {
   if (!before) return 'run';
+  if (leftOpen(before, guidelines)) return 'recheck';
   if (!RETRIED_OUTCOMES.includes(before.outcome)) return 'keep';
   return before.outcome === 'check-failed' ? 'recheck' : 'run';
 }
@@ -787,7 +799,7 @@ export function unitDone(plannedPasses, record) {
   if (!record) return false;
   return plannedPasses.every((pass) => {
     const entry = record.passes.find((recorded) => samePassId(recorded.pass, pass.id));
-    return entry !== undefined && resumeAction(entry) === 'keep';
+    return entry !== undefined && resumeAction(entry, pass.guidelines) === 'keep';
   });
 }
 

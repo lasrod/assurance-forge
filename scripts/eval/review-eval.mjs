@@ -89,6 +89,7 @@ import {
   planNodes,
   resumeAction,
   earlierAttempts,
+  leftOpen,
   PROMPT_TEMPLATE,
   schedule,
   sccgMatches,
@@ -345,7 +346,7 @@ function takeReused(manifest, units, planned) {
     const node = planned.find((entry) => entry.case === unit.case)?.nodes.find((one) => one.identifier === unit.node);
     const mismatch = recordMismatch(record, manifest.sides[REUSED], manifest.pins.dryRun, node);
     if (mismatch) throw new Refusal(`the reused record ${unit.dir} ${mismatch}`);
-    if (!node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
+    if (!node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome) && !leftOpen(entry, pass.guidelines)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
     const hash = sha256File(path);
     if (pinned.has(unit.dir) && pinned.get(unit.dir) !== hash) throw new Refusal(`the reused record ${unit.dir} changed since this run took it; use a new output folder`);
     records.push({ dir: unit.dir, sha256: hash });
@@ -702,7 +703,7 @@ async function runUnit(unit, context) {
     const instances = join(dir, 'instances');
     // Undefined when the record has no entry for the pass: run it.
     const before = previous === null ? null : (previous.passes.find((entry) => entry.pass === pass.id) ?? null);
-    const action = resumeAction(before);
+    const action = resumeAction(before, pass.guidelines);
     if (action === 'keep') {
       pushPass(before);
       continue;

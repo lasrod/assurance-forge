@@ -298,6 +298,18 @@ test('an incomplete pass is run again when the run goes on, never kept as nothin
   assert.equal(passOutcome({ exitCode: 0, timedOut: false, spawnError: null, final: { subtype: 'success', is_error: false }, saved: true, covered: false }), 'incomplete');
 });
 
+test('a pass one finding closed before every guideline had to be assessed is checked again, with no new session (#1872)', () => {
+  const guidelines = ['CL.5', 'CL.6'];
+  const old = { pass: 'wording', outcome: 'completed', shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } };
+  assert.equal(resumeAction(old, guidelines), 'recheck');
+  assert.equal(unitDone([{ id: 'wording', guidelines }], { passes: [old] }), false);
+  for (const whole of [
+    { ...old, coverage: { ...old.coverage, assessed: 2 } },
+    { ...old, coverage: { ...old.coverage, marked: true, assessed: 0 } },
+    { ...old, shape: 'pass-marks' },
+  ]) assert.equal(resumeAction(whole, guidelines), 'keep');
+});
+
 test('the attempts set aside are kept on the pass that replaces them, oldest first', () => {
   assert.deepEqual(earlierAttempts(null), []);
   const first = { outcome: 'incomplete', seconds: 9, turns: 4, costUsd: 0.04, findings: [] };
