@@ -104,7 +104,7 @@ impl Core {
     /// it with [`Core::open_proposed_pattern`], once the user has answered
     /// for the case open. `AF-REVIEW-041` for a proposal of commands, which
     /// [`Core::accept_proposal`] takes, and `AF-EDIT-094` for a text that is
-    /// no pattern file.
+    /// no pattern file, or has more lines than a file is opened with.
     pub fn accept_pattern_proposal(
         &mut self,
         id: &str,
@@ -123,7 +123,10 @@ impl Core {
                     text.as_bytes(),
                     &ReadOptions::default().with_mode(Mode::Strict),
                 )
-                .is_ok_and(|read| af_gsn::pattern::is_pattern(read.document()))
+                .is_ok_and(|read| {
+                    af_gsn::pattern::is_pattern(read.document())
+                        && !af_gsn::lines::too_many(read.document())
+                })
             });
         if !readable {
             return contract::ReviewResult::Refused {

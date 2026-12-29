@@ -641,6 +641,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code.",
     ),
     (
+        "AF-OPEN-008",
+        "The file has more than 200,000 lines between its elements (each source of each relationship is one), more than Assurance Forge opens: drawing them would take minutes. Nothing is open. In AF-MCP-003 how many it has, and the most there may be, follow this code.",
+    ),
+    (
         "AF-EDIT-126",
         "The case is a GSN Metamodel file, open read-only: nothing is changed in it, and nothing is proposed to change it. File findings and marks instead.",
     ),
@@ -1317,6 +1321,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-145",
         "A line of the pattern holds a text a use cannot build: a note, a tag or a description that names an element by reference, which would name the pattern's element from the case; or a description with a token that a solid ball's list below the line gives a value per instance, where the line, made once for all of them, keeps the token and no warning would say so. The token is kept with the warning AF-GSN-033, and not refused, where the pattern declares it and an end of the line that is always built, a choice aside, is uninstantiated in the pattern. In the pattern's file, write the reference as text, or take the token out of the line's description (setText on the line's relationship).",
+    ),
+    (
+        "AF-EDIT-146",
+        "The pattern has more than 200,000 lines between its elements, or would leave the case with more: Assurance Forge opens no file with more, so nothing is changed.",
     ),
     (
         "AF-EDIT-101",

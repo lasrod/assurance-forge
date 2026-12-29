@@ -82,7 +82,7 @@ pub use languages::{
 };
 pub use opening::{
     ArgumentValue, DiagnosticCounts, FACES_WANTED, MessageArgument, OPEN_CANCELLED, OpenPhase,
-    OpenResult, OpenedFile, Refusal,
+    OpenResult, OpenedFile, Refusal, TOO_MANY_LINES,
 };
 pub use overview::{
     Overview, OverviewCounts, OverviewElement, OverviewGap, OverviewIncomplete, OverviewModule,

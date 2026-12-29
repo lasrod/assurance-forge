@@ -41,6 +41,11 @@ pub enum OpenResult {
 /// Nothing is open after it.
 pub const OPEN_CANCELLED: &str = "AF-OPEN-004";
 
+/// AF-OPEN-008: the file has more lines between its elements than one is
+/// opened with (`af_gsn::lines::LINES_MAX`; FL2 of the threat model):
+/// refused before anything is drawn, with `lines` and `max`. Nothing is open.
+pub const TOO_MANY_LINES: &str = "AF-OPEN-008";
+
 /// A diagram, a pattern's preview or an export wants the Japanese faces,
 /// which the web application has not handed in yet (#1124): never said to
 /// the user or an agent, since the shell hands the faces in and asks again

@@ -22,6 +22,7 @@ pub mod commands;
 pub mod contract_table;
 pub mod evidence;
 pub mod interfaces;
+pub mod lines;
 pub mod metamodel;
 pub mod parameters;
 pub mod pattern;

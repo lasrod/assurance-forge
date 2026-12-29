@@ -570,6 +570,9 @@ pub enum Refusal {
     /// instance, where the line is made once for all of them and
     /// AF-GSN-033 would not say it was left. `unbuilt_line` names the line.
     PatternLine,
+    /// AF-EDIT-146: the pattern has more lines than a file is opened with
+    /// ([`crate::lines::LINES_MAX`]), or would leave the case with more.
+    PatternLines,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing
     /// or empty, a ball not answered, or an answer for what the pattern
     /// does not have (TP11).
@@ -839,6 +842,7 @@ impl Refusal {
             Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
             Refusal::PatternNotBuilt => "AF-EDIT-100",
             Refusal::PatternLine => "AF-EDIT-145",
+            Refusal::PatternLines => "AF-EDIT-146",
             Refusal::PatternAnswers => "AF-EDIT-101",
             Refusal::PatternChoiceCount => "AF-EDIT-115",
             Refusal::PatternInPattern => "AF-EDIT-102",

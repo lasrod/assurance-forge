@@ -1019,17 +1019,20 @@ impl Server {
             // a value it does not know, and a refusal carries ids and codes,
             // never a case's text (MF10). AF-OPEN-006's are an id and a
             // code: the line that cannot be turned round, and libSACM's
-            // code of why (#1027), which follow it.
+            // code of why (#1027), which follow it. So do AF-OPEN-008's two
+            // counts: the lines the file has, and the most there may be.
             OpenResult::Refused(refusal) => {
                 let mut why = Vec::new();
-                if refusal.code == af_api::gsn_metamodel::LINE_NOT_TURNED {
-                    why.extend(refusal.arguments.into_iter().filter_map(|argument| {
-                        match argument.value {
-                            af_api::contract::ArgumentValue::Text(text) => Some(text),
-                            af_api::contract::ArgumentValue::Count(_) => None,
+                let turned = refusal.code == af_api::gsn_metamodel::LINE_NOT_TURNED;
+                let counted = refusal.code == af_api::contract::TOO_MANY_LINES;
+                why.extend(refusal.arguments.into_iter().filter_map(
+                    |argument| match argument.value {
+                        af_api::contract::ArgumentValue::Text(text) => turned.then_some(text),
+                        af_api::contract::ArgumentValue::Count(count) => {
+                            counted.then(|| count.to_string())
                         }
-                    }));
-                }
+                    },
+                ));
                 why.insert(0, refusal.code);
                 return Err(not_a_case(why));
             }

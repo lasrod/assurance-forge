@@ -1109,8 +1109,12 @@ fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<Choi
 /// AF-EDIT-094 for a file that is not a pattern; AF-EDIT-095 for one with
 /// no identifier or no version (TP14); AF-EDIT-098 when its top is not one
 /// Goal; AF-EDIT-100 for what a use does not build, AF-EDIT-145 for a line
-/// whose texts it cannot ([`unbuilt_line`] names it).
+/// whose texts it cannot ([`unbuilt_line`] names it); AF-EDIT-146 for more
+/// lines than a file is opened with.
 pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, Refusal> {
+    if crate::lines::too_many(pattern) {
+        return Err(Refusal::PatternLines);
+    }
     let shape = shape(pattern, language)?;
     let declared = crate::parameters::parameters(pattern, language);
     // The `lang` of the value a text of the element `id` is read in (#1190).

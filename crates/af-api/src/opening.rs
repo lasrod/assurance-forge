@@ -41,18 +41,37 @@ pub fn case_bytes_max() -> u64 {
     xmi::Limits::default().max_input_bytes()
 }
 
-/// libSACM's refusal of an input of `length` bytes, over its size limit
-/// (SACM-SEC-003), as its strict read gives it.
-fn too_large(length: u64) -> Refusal {
-    let count = |name: &str, count: u64| MessageArgument {
+/// `count` as the argument `name` of a refusal.
+fn counted(name: &str, count: u64) -> MessageArgument {
+    MessageArgument {
         name: name.to_owned(),
         value: ArgumentValue::Count(count),
         language: None,
-    };
+    }
+}
+
+/// The refusal of a file of `lines` lines, over [`af_gsn::lines::LINES_MAX`].
+fn too_many_lines(lines: usize) -> Refusal {
+    let number = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+    Refusal {
+        code: contract::TOO_MANY_LINES.to_owned(),
+        template: String::new(),
+        arguments: vec![
+            counted("lines", number(lines)),
+            counted("max", number(af_gsn::lines::LINES_MAX)),
+        ],
+        line: None,
+        column: None,
+    }
+}
+
+/// libSACM's refusal of an input of `length` bytes, over its size limit
+/// (SACM-SEC-003), as its strict read gives it.
+fn too_large(length: u64) -> Refusal {
     Refusal {
         code: "SACM-SEC-003".to_owned(),
         template: "SACM-SEC-003/input-bytes".to_owned(),
-        arguments: vec![count("size", length), count("max", case_bytes_max())],
+        arguments: vec![counted("size", length), counted("max", case_bytes_max())],
         line: None,
         column: None,
     }
@@ -94,7 +113,8 @@ impl Core {
     }
 
     /// Reads `bytes` as SACM 2.3 XMI by a strict read (plan decision D8).
-    /// A refused file leaves nothing open. The problem list is not made: it
+    /// A refused file leaves nothing open, one of more lines than are drawn
+    /// (AF-OPEN-008) too. The problem list is not made: it
     /// is made when it is first asked for (RS7 of
     /// `docs/roadmap/responsiveness.md`), and the diagram is laid out when
     /// it is.
@@ -172,6 +192,11 @@ impl Core {
             let read = output.diagnostics().to_vec();
             (output.into_document(), read, false)
         };
+        let lines = af_gsn::lines::lines(&document);
+        if lines > af_gsn::lines::LINES_MAX {
+            self.open = None;
+            return OpenResult::Refused(too_many_lines(lines));
+        }
         if watch.cancelled() {
             return self.cancelled();
         }

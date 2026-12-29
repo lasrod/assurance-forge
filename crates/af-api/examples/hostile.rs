@@ -76,7 +76,7 @@ const ALL: [(&str, usize); 23] = [
     ("wide", 110_000),
     ("lines", 60_000),
     ("chain", 90_000),
-    ("dense", 1_000),
+    ("dense", 632),
     ("cycle", 400),
     ("texts", 300_000),
     ("word", 4_000_000),

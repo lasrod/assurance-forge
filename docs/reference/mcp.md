@@ -2630,7 +2630,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 424 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 426 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (51)
 
@@ -2812,14 +2812,15 @@ The 424 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-SAVE-013 | The case is a GSN Metamodel file, open read-only: it is never saved over. |
 | AF-SAVE-015 | The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As…. |
 
-### AF-OPEN (2)
+### AF-OPEN (3)
 
 | Code | Meaning |
 |---|---|
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 | AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
+| AF-OPEN-008 | The file has more than 200,000 lines between its elements (each source of each relationship is one), more than Assurance Forge opens: drawing them would take minutes. Nothing is open. In AF-MCP-003 how many it has, and the most there may be, follow this code. |
 
-### AF-EDIT (112)
+### AF-EDIT (113)
 
 | Code | Meaning |
 |---|---|
@@ -2925,6 +2926,7 @@ The 424 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-098 | The pattern's top is not exactly one Goal, which a use builds from. |
 | AF-EDIT-100 | The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, with the assurance claim points on those lines, such as an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or an assurance claim point whose confidence claim a line outside such a branch names too, or whose confidence argument has a package of its own that holds anything else (a module description among it); or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review). |
 | AF-EDIT-145 | A line of the pattern holds a text a use cannot build: a note, a tag or a description that names an element by reference, which would name the pattern's element from the case; or a description with a token that a solid ball's list below the line gives a value per instance, where the line, made once for all of them, keeps the token and no warning would say so. The token is kept with the warning AF-GSN-033, and not refused, where the pattern declares it and an end of the line that is always built, a choice aside, is uninstantiated in the pattern. In the pattern's file, write the reference as text, or take the token out of the line's description (setText on the line's relationship). |
+| AF-EDIT-146 | The pattern has more than 200,000 lines between its elements, or would leave the case with more: Assurance Forge opens no file with more, so nothing is changed. |
 | AF-EDIT-101 | The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask. A ball inside a solid ball's branch is answered once per instance of it, \`within\` giving the index of that instance's row in the answer of each solid ball around it, outermost first (left out for a ball no solid ball holds), and only where each hollow ball around it is included. Each choice is answered in \`choices\`, by its element, with \`chosen\` the elements of the alternatives kept and \`within\` as for a ball; one inside an alternative's branch only where that alternative is chosen. |
 | AF-EDIT-115 | A choice in usePattern's \`choices\` keeps a number of alternatives its label does not allow: exactly m for a label "m of n" (the pattern tool's \`bound\`), one at least for any other label or none. An alternative chosen but not built, its own ball answered as left out or with no instance, does not count. |
 | AF-EDIT-102 | A pattern is used in a case, not in a pattern file. |

@@ -68,8 +68,12 @@ fn apply_pattern(
     interface: &str,
 ) -> Result<commands::Used, AddError> {
     let read = pattern_of(document, pattern, copy)?;
+    if af_gsn::lines::too_many(&read) {
+        return Err(AddError::Refused(commands::Refusal::PatternLines));
+    }
     let (given, answers, chosen) = answers_of(values, balls, choices);
-    commands::use_pattern(
+    let before = document.clone();
+    let used = commands::use_pattern(
         document,
         view,
         &commands::PatternUse {
@@ -83,7 +87,21 @@ fn apply_pattern(
             language,
         },
         interface,
-    )
+    )?;
+    within_the_limit(document, before)?;
+    Ok(used)
+}
+
+/// Puts `document` back as it was `before`, and refuses, when an instance
+/// has left it with more lines than a file is opened with: a list in a
+/// pattern makes its lines again for each of its instances, and a case saved
+/// with more would not open again.
+fn within_the_limit(document: &mut Document, before: Document) -> Result<(), AddError> {
+    if af_gsn::lines::too_many(document) {
+        *document = before;
+        return Err(AddError::Refused(commands::Refusal::PatternLines));
+    }
+    Ok(())
 }
 
 /// Instantiates the pattern drawn at the node `element` of `document`, as
@@ -98,7 +116,8 @@ fn apply_instantiate(
     language: &str,
 ) -> Result<commands::Used, AddError> {
     let (given, answers, chosen) = answers_of(values, balls, choices);
-    commands::instantiate(
+    let before = document.clone();
+    let used = commands::instantiate(
         document,
         view,
         &commands::Instantiation {
@@ -108,7 +127,9 @@ fn apply_instantiate(
             choices: &chosen,
             language,
         },
-    )
+    )?;
+    within_the_limit(document, before)?;
+    Ok(used)
 }
 
 /// The session's answers to a use, as [`commands::use_pattern`] reads them.
