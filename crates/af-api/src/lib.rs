@@ -264,7 +264,12 @@ fn kept<T: Clone>(cell: &std::cell::OnceCell<T>, make: impl FnOnce() -> Option<T
 /// The proposal open, and the case's session put by while it is.
 struct Proposed {
     id: String,
+    /// The case, set aside while the proposal is shown; the proposal's own
+    /// session while `answering`.
     case: Session,
+    /// Whether an agent is being answered: the case is then in
+    /// [`Open::session`] and the proposal here (`agent.rs`, `case_in_view`).
+    answering: bool,
 }
 
 impl Open {

@@ -1483,6 +1483,55 @@ fn issue_1782_redo_keeps_the_goal_a_child_of_the_open_proposal_names() {
     );
 }
 
+/// An agent answered between Undo and Redo: the case is in the proposal's
+/// place meanwhile, and the ids Redo brings back are still the proposal's.
+#[test]
+fn issue_1782_redo_keeps_the_goal_when_an_agent_files_in_between() {
+    let mut core = opened("prechecks");
+    let first = started(&mut core);
+    let parent = done(core.add(Some("G3"), ElementKind::Strategy, core.revision()))[0].clone();
+    let original = another(&mut core, &parent);
+    let (second, _) = propose(
+        &mut core,
+        &says(&original, "For the original."),
+        Some(&first),
+    );
+    done(core.undo());
+    let packet = match core.answer(
+        Request::ReviewPacket(af_agent::PacketRequest {
+            node: "G3".to_owned(),
+            pass: None,
+            intent: None,
+            passes_only: None,
+        }),
+        context(),
+    ) {
+        Ok(Answer::Packet(packet)) => packet.packet_ref,
+        other => panic!("{other:?}"),
+    };
+    let ((pass, guidelines), _) = claim_passes();
+    let filed = core.answer(
+        Request::FileFinding(af_agent::FileFinding {
+            packet,
+            guideline: guidelines[0].clone(),
+            pass: Some(pass),
+            problem: "Vague.".to_owned(),
+            repair: None,
+            reviewer: None,
+            doubt: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Filed(_))), "{filed:?}");
+    done(core.redo());
+    done(core.close_proposal(AT));
+    done(core.accept_chain(&[first, second], &[None, None], None, AT));
+    assert_eq!(
+        statement(&core, &original).as_deref(),
+        Some("For the original.")
+    );
+}
+
 #[test]
 fn issue_1782_only_the_earlier_child_loses_the_replaced_goal_even_after_reopening() {
     for again in [

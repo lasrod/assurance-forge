@@ -162,6 +162,7 @@ impl Core {
         open.proposed = Some(Proposed {
             id: id.clone(),
             case,
+            answering: false,
         });
         self.show(Some(id))
     }
@@ -187,6 +188,7 @@ impl Core {
         open.proposed = Some(Proposed {
             id: id.to_owned(),
             case,
+            answering: false,
         });
         self.show(Some(id.to_owned()))
     }
