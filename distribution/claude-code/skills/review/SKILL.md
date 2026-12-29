@@ -7,7 +7,7 @@ description: Review a safety case in Assurance Forge against the Safety Case Cor
 
 Assurance Forge's tools come from its MCP server, af-mcp: `status`,
 `review_request`, `argument_tree`, `element`, `cited_file`, `review_packet`, `file_finding`,
-`cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `assess`, `review`, `outcome`, `save_review`, `save`,
+`cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `assess`, `review`, `propose`, `outcome`, `save_review`, `save`,
 `cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
 the node's review profile, each pass judged by a reviewer of its own.
 
@@ -34,9 +34,10 @@ the node's review profile, each pass judged by a reviewer of its own.
    more than the review needs.
    AF-MCP-024: the user stopped the review; stop, start no more reviewers,
    and tell the user what was filed.
-4. **Nothing you file changes the case.** Findings and marks wait in the
-   review for the user. Do not propose changes during a review unless the
-   user asks for them.
+4. **Nothing you file changes the case.** The user decides whether to
+   accept each proposal. If they ask for findings only, skip proposals.
+   A request of kind `challenge` goes to the challenge skill immediately.
+   Never propose a change for a challenge.
 5. **Send nothing of the case elsewhere**: no web searches with its text, no
    other servers, no files written with it.
 
@@ -102,7 +103,8 @@ pass's guidelines. Assess each guideline of the pass once, with a code
 of the packet's `review_result`, as its `instruction` says. File each
 problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
-two findings. An open finding is its guideline's assessment, a prior one
+two findings. In `repair`, say what would fix it and name any missing fact,
+evidence or decision. Never invent one. An open finding is its guideline's assessment, a prior one
 said no longer to apply too; record every other guideline of the pass:
 with `mark_nothing_found` when the node has no open finding in the pass
 and each guideline is `no_finding`, otherwise with one `assess` call
@@ -120,13 +122,42 @@ argues confidence in a relationship and is no premise of the nodes at its
 line's ends: judge the node without it, and say where it bears on a
 finding.
 
+## After each node
+
+Wait for all its passes. Apply `review_pass_merge` to their reports before
+you propose anything. A pass that was refused or left a guideline
+unassessed is not done: say which, and propose nothing for the node.
+The node counts as checked when its guidelines are
+assessed. Tell the user when you are still preparing proposals.
+
+- On a file, explain that proposals need the application. Continue the
+  review without them. Also skip this step for findings only.
+- In the application, call `review` and follow `next` with `cursor` to check
+  the findings and existing proposals. Consider only this node's current,
+  open findings filed or confirmed in this review. Skip doubts, withdrawn
+  findings, and findings an open proposal already answers. Where the user
+  rejected one, propose again only if the new fix meets their note. If the node is in `different_data`, report
+  the mismatch and leave its repairs for a fresh review.
+- For each finding you can fix from the case, packet and permitted cited
+  files, call `propose` with `answers` set to its finding id, `why` explaining
+  the basis of the change, the latest `state` from `of` and the editor
+  commands. Use `element` to check the current text. Preserve scope and
+  qualifications. You can clarify wording the case already supports.
+  Never supply an absent measurement or choose a safety criterion for the
+  user. Leave such a finding alone and report what its repair needs.
+- Preview the commands with `preview` set to true. Check the affected elements,
+  then file without `preview`. For several fixes to the same text, use
+  `after` with the preceding proposal id and build on its resulting text.
+  Keep independent fixes separate. On AF-MCP-006 reread what changed
+  before trying again. Report any fix you could not file.
+
 ## After the review
 
 - Where `review` lists nodes under `different_data`, tell the user that their
   passes were judged on different data, as the case changed meanwhile, and
   that each can be reviewed again. Do not review them again unasked.
-- Call `review` to list what was filed, following `next`, and apply the node's
-  `review_pass_merge` when you sum up. A mark or an assessment whose `state` is
+- Call `review` to list what was filed, following `next`, and sum up the
+  merged results. A mark or an assessment whose `state` is
   `stale` no longer counts, as the node itself changed: say which passes that
   leaves unreviewed.
 - On a file (`status` says `file`), ask the user before `save_review`: it
@@ -141,4 +172,5 @@ finding.
   guideline and the problem in a line), the earlier findings cited as still
   applying (by id), or that nothing was; each guideline that could not be
   judged (`cannot_judge`), with the supporting package that stopped it and the reason;
-  and any refusal with its meaning.
+  the proposal id for each fix or why the finding stands alone, and any
+  refusal with its meaning.
