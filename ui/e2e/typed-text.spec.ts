@@ -6,6 +6,7 @@
 // field. Never in another file.
 
 import { expect, test, type Page } from '@playwright/test';
+import { holdWorkerQueue } from './holdWorkerQueue';
 import { showLanguage } from './language-switch';
 import { readFileSync } from 'node:fs';
 import { wait } from './waits';
@@ -253,6 +254,7 @@ test('a text sent and not yet answered is in the field drawn anew, and what is t
   const name = page.getByTestId('element-name');
   const text = await typeAtEnd(page, 'element-name');
   await name.evaluate((element) => element.setAttribute('data-before', ''));
+  const release = await holdWorkerQueue(page, 'setText');
   await name.press('Enter');
   await resize(page, 1000);
   await expect(page.locator('[data-before]')).toHaveCount(0);
@@ -261,6 +263,7 @@ test('a text sent and not yet answered is in the field drawn anew, and what is t
   await name.press('End');
   await page.keyboard.type(' MORE');
   expect(await revision(page)).toBe(1);
+  await release();
   await expect.poll(() => revision(page), { timeout: wait(10_000) }).toBe(2);
   await expect(name).toHaveValue(`${text} MORE`);
   await name.press('Enter');

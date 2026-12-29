@@ -2,7 +2,7 @@
 
 use crate::saving::SavedThenReview;
 use crate::tests::saving::save;
-use crate::tests::{change, opened, review_change, scratch, testdata};
+use crate::tests::{change, opened, review_change, save_both, scratch, testdata};
 use crate::{Args, Desktop, recovery};
 use af_api::contract::{EditResult, FoundRecovery, KeepResult, SaveResult, WriteResult};
 use af_files::write_whole;
@@ -43,6 +43,31 @@ fn a_copy_is_kept_while_changes_are_not_saved_and_goes_with_a_save() {
         SaveResult::Saved { .. }
     ));
     assert!(!folder.exists(), "the copy and its folder go with a save");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Its path is another in words and the copy is the same file: an unsaved
+/// review keeps it, and saving the review takes it (#1871).
+#[test]
+fn a_save_under_another_spelling_leaves_no_copy_once_the_review_is_saved() {
+    let (directory, file) = scratch("recovery-respelled");
+    let folder = directory.join("case.sacm.xmi.af");
+    let mut desktop = opened(&file);
+    change(&mut desktop);
+    review_change(&mut desktop);
+    assert_eq!(keep(&mut desktop), KeepResult::Kept);
+    assert!(std::fs::create_dir(directory.join("src")).is_ok());
+    let alias = directory.join("src/../case.sacm.xmi");
+    assert!(matches!(
+        save_both(&mut desktop, &alias, true),
+        SavedThenReview::Done(SaveResult::Saved { .. })
+    ));
+    assert!(!desktop.is_modified() && !desktop.is_review_modified());
+    desktop.close();
+    assert!(!folder.join("recovery.json").exists(), "nothing is unsaved");
+    let mut desktop = opened(&file);
+    assert_eq!(desktop.recovery_found(), None);
+    desktop.close();
     let _ = std::fs::remove_dir_all(&directory);
 }
 

@@ -8,6 +8,7 @@
 // would run as a formula is written as text (OWASP, CSV injection).
 
 import type { ReviewFinding } from '../core/Core';
+import { storedDate } from '../shared/storedDate';
 import { codeList } from '../shared/codeList';
 import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
@@ -54,11 +55,12 @@ interface Row {
   outcome: string;
   note: string;
   filedBy: string;
-  filedAt: number;
+  filedAt: string;
   earlier: { when: string; problem: string; repair: string | null; guidelines: string[] | null }[];
 }
 
-function row(finding: ReviewFinding, input: FindingsInput): Row {
+function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv'): Row {
+  const date = storedDate(finding.filedAt);
   const { t } = input;
   const gone = finding.state.state === 'orphaned';
   const statement = gone
@@ -104,9 +106,9 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
     outcome,
     note: status.status === 'resolved' ? (status.note ?? '') : '',
     filedBy,
-    filedAt: finding.filedAt,
+    filedAt: !date ? t('dateUnavailable') : format === 'csv' ? date.toISOString() : input.time(finding.filedAt),
     earlier: finding.amended.map((was) => ({
-      when: t('mdEarlier', { client: agentName(was.client ?? '', t), time: input.time(was.at) }),
+      when: t('mdEarlier', { client: agentName(was.client ?? '', t), time: storedDate(was.at) ? input.time(was.at) : t('dateUnavailable') }),
       problem: was.problem,
       repair: was.repair,
       // Given where they were others than now.
@@ -156,13 +158,13 @@ const columns = (t: T, format: 'md' | 'csv'): string[] => [
 /** The findings as Markdown: the table, then each in full. */
 export function findingsMarkdown(input: FindingsInput): string {
   const { t } = input;
-  const rows = input.findings.map((each) => row(each, input));
+  const rows = input.findings.map((each) => row(each, input, 'md'));
   const lines = [`# ${t('findingsTitle', { name: markdownText(input.caseName) })}`, ''];
   lines.push(input.shown.map(markdownText).join(' · '), '');
   const heads = columns(t, 'md');
   lines.push(`| ${heads.join(' | ')} |`, `|${heads.map(() => ' --- |').join('')}`);
   for (const each of rows) {
-    const cells = [each.id, each.element, each.statement, each.doubt, codeList(each.guidelines), each.summary, each.repair, each.outcome, each.note, each.filedBy, input.time(each.filedAt)];
+    const cells = [each.id, each.element, each.statement, each.doubt, codeList(each.guidelines), each.summary, each.repair, each.outcome, each.note, each.filedBy, each.filedAt];
     lines.push(`| ${cells.map(markdownText).join(' | ')} |`);
   }
   lines.push('');
@@ -185,7 +187,7 @@ export function findingsMarkdown(input: FindingsInput): string {
     field('findingsColOutcome', each.outcome);
     field('findingsColNote', each.note);
     field('findingsColFiledBy', each.filedBy);
-    field('findingsColFiledAt', input.time(each.filedAt));
+    field('findingsColFiledAt', each.filedAt);
     // What it said before each amendment by its agent (#997).
     for (const was of each.earlier) {
       lines.push(`- **${markdownText(was.when)}**: ${markdownText(was.problem)}`);
@@ -206,7 +208,7 @@ export function findingsCsv(input: FindingsInput): string {
   const { t } = input;
   const lines = [columns(t, 'csv').map(csvCell).join(',')];
   for (const finding of input.findings) {
-    const each = row(finding, input);
+    const each = row(finding, input, 'csv');
     const earlier = each.earlier
       .map((was) =>
         [
@@ -229,7 +231,7 @@ export function findingsCsv(input: FindingsInput): string {
       each.outcome,
       note,
       each.filedBy,
-      new Date(each.filedAt).toISOString(),
+      each.filedAt,
     ];
     lines.push(cells.map(csvCell).join(','));
   }

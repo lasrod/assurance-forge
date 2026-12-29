@@ -35,7 +35,7 @@ export interface PatternsPanelProps {
   onAddFolder: () => void;
   /** The files the browser's file input chose: answers the names of those not kept. */
   onAddFiles: (files: File[]) => Promise<AddedFiles>;
-  onRemove: (id: string) => void;
+  onRemove: (id: string) => Promise<boolean>;
 }
 
 /** The last part of a folder's path: what its row says. */
@@ -109,6 +109,9 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   const [pane, setPane] = useState<'list' | 'detail'>('list');
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<AddedFiles>({ refused: [], unkept: [] });
+  const [notRemoved, setNotRemoved] = useState<string | null>(null);
+  const lastAdd = useRef(0);
+  const lastRemoval = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
   const entries = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
@@ -152,10 +155,27 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
 
   const { removing, reason: removeReason } = removal(adds, group, entry);
 
-  const add = () => {
+  // An earlier answer must not replace the latest one of its kind. An add
+  // and a removal each say what failed, and take away their own news alone.
+  const beginAdd = () => {
     setRefused({ refused: [], unkept: [] });
-    if (adds === 'folders') onAddFolder();
-    else input.current?.click();
+    return ++lastAdd.current;
+  };
+  const beginRemoval = () => {
+    setNotRemoved(null);
+    return ++lastRemoval.current;
+  };
+  const remove = async () => {
+    if (!removing) return;
+    const mine = beginRemoval();
+    const removed = await onRemove(removing.id);
+    if (!removed && mine === lastRemoval.current) setNotRemoved(entry?.file.name ?? '');
+  };
+  const add = () => {
+    // A file chooser cancelled is no action: what is on its way is still said.
+    if (adds !== 'folders') return input.current?.click();
+    beginAdd();
+    onAddFolder();
   };
 
   return (
@@ -169,7 +189,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
             icon={<Trash2 />}
             unavailable={removing === null}
             reason={removeReason && t(removeReason)}
-            onClick={() => removing && onRemove(removing.id)}
+            onClick={() => void remove()}
             data-testid="patterns-remove"
           >
             {t(removing?.label ?? (adds === 'folders' ? 'patternsRemoveFolder' : 'patternsRemoveFile'))}
@@ -190,12 +210,22 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = '';
-            if (files.length > 0) void onAddFiles(files).then(setRefused);
+            if (files.length === 0) return;
+            const mine = beginAdd();
+            void onAddFiles(files).then((answer) => {
+              if (mine === lastAdd.current) setRefused(answer);
+            });
           }}
         />
       </div>
       {/* Mounted from the start, so what is said in it is announced. */}
       <div className="af-patterns-refusal" role="alert" data-testid="patterns-refused">
+        {notRemoved !== null && (
+          <p className="af-glossary-refusal">
+            <CircleX aria-hidden="true" />
+            {adds === 'folders' ? t('patternsFolderNotRemoved') : t('patternsNotRemoved', { name: notRemoved })}
+          </p>
+        )}
         {refused.refused.length > 0 && (
           <p className="af-glossary-refusal">
             <CircleX aria-hidden="true" />

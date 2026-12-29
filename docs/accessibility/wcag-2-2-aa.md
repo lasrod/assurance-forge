@@ -169,6 +169,10 @@ What the canvas offers by keyboard (#1293):
   applied first and in which the focus stays, in the other language. Not
   under an open dialog or menu, nor while an input method composes. The new
   language is said in a polite live region.
+- While an input method converts text, F10 leaves focus in the field.
+  Even when only key code 229 identifies the conversion, Escape leaves the
+  draft in place and the shortcuts for applying and saving leave it alone
+  (`ime.spec.ts`).
 - Help ▸ Keyboard Shortcuts… lists these keys, from the table the canvas
   answers by, with the application's (#1453).
 - A node chosen in the Navigator is selected on the canvas, and Move… and

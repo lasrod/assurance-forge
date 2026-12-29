@@ -337,6 +337,15 @@ impl DataPackage {
             .chain(&self.optional_fields)
             .any(|field| field == name)
     }
+
+    /// Whether the field can hold a list of items.
+    pub fn has_list_field(&self, name: &str) -> bool {
+        self.has_field(name)
+            && self
+                .field_types
+                .get(name)
+                .is_some_and(|kind| kind.starts_with("list of "))
+    }
 }
 
 /// A state a data package can be in, and what it means.
@@ -721,12 +730,7 @@ fn types(catalogue: &Catalogue) -> Result<(), CatalogueError> {
             }
         }
         for field in package.max_items.keys() {
-            let list = package.has_field(field)
-                && package
-                    .field_types
-                    .get(field)
-                    .is_some_and(|name| name.starts_with("list of "));
-            if !list {
+            if !package.has_list_field(field) {
                 return Err(CatalogueError::MaxItems {
                     package: package.id.clone(),
                     field: field.clone(),

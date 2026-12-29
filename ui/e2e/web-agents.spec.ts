@@ -1,6 +1,6 @@
 // The web link (milestone 5, step 3; WL1 to WL12): the page and a real
 // af-mcp, launched here and driven as an agent's client would drive it over
-// stdio. View ▸ Agents (MCP)… shows the pairing code once Agents (MCP) is
+// stdio. Review ▸ Agents… shows the pairing code once Agents (MCP) is
 // on; the agent pairs with it; the page asks the user before the agent
 // reads and before it files; what it files arrives as it is filed. And the
 // controls: a page of an origin af-mcp does not allow is never paired, and a
