@@ -85,6 +85,14 @@ pub type Versions = BTreeMap<String, Option<String>>;
 pub fn read(text: &str) -> Result<Baseline, String> {
     let baseline: Baseline =
         serde_json::from_str(text).map_err(|error| format!("{BASELINE}: {error}"))?;
+    // A branch or a tag can move, and the release accepted with it.
+    let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    if baseline.commit.len() != 40 || !baseline.commit.bytes().all(hex) {
+        return Err(format!(
+            "{BASELINE}: {} is not a commit's full id",
+            baseline.commit
+        ));
+    }
     for (at, input) in baseline.inputs.iter().enumerate() {
         if baseline.inputs[..at].iter().any(|it| it.key == input.key) {
             return Err(format!("{BASELINE}: {} is there twice", input.key));
@@ -97,8 +105,20 @@ pub fn read(text: &str) -> Result<Baseline, String> {
             return Err(format!("{BASELINE}: nothing covers {}", input.key));
         }
     }
-    for evidence in &baseline.evidence {
-        for key in &evidence.covers {
+    for (at, evidence) in baseline.evidence.iter().enumerate() {
+        if baseline.evidence[..at]
+            .iter()
+            .any(|it| it.location == evidence.location)
+        {
+            return Err(format!("{BASELINE}: {} is there twice", evidence.location));
+        }
+        for (index, key) in evidence.covers.iter().enumerate() {
+            if evidence.covers[..index].contains(key) {
+                return Err(format!(
+                    "{BASELINE}: {} covers {key} twice",
+                    evidence.location
+                ));
+            }
             if !baseline.inputs.iter().any(|input| input.key == *key) {
                 return Err(format!(
                     "{BASELINE}: {} covers {key}, which is no input",
@@ -332,17 +352,72 @@ pub fn report(
     let impact = af_changes::impact(&document, &view, &file);
     let located = located(&document, &view)?;
     for evidence in &baseline.evidence {
-        let is = |report: &ReportImpact| {
-            named(baseline, report, &located).is_some_and(|it| it.location == evidence.location)
-        };
-        if !impact.reports.iter().any(is) {
+        let mut matches = impact.reports.iter().filter(|report| {
+            (report.evidence.iter()).any(|id| located.get(id) == Some(&evidence.location))
+        });
+        let Some(report) = matches.next() else {
             return Err(format!(
                 "{CASE}: no evidence at {}, which the baseline names",
                 evidence.location
             ));
+        };
+        if matches.next().is_some() {
+            return Err(format!(
+                "{CASE}: several reports at {}, which {BASELINE} names once",
+                evidence.location
+            ));
         }
+        // The report is shown once, with the job of the first that names it.
+        if let Some(other) = named(baseline, report, &located)
+            && other.location != evidence.location
+        {
+            return Err(format!(
+                "{CASE}: one report at {} and {}, which {BASELINE} names apart",
+                other.location, evidence.location
+            ));
+        }
+        check_scope(baseline, evidence, report)?;
     }
     Ok(markdown(baseline, &file, &impact, &view, &located, checks))
+}
+
+/// The pilot generates each report from the accepted baseline. A stale
+/// case could leave out a newly listed input and say "not affected" even
+/// when that input changed. Check what the report examined, independently
+/// of whether the candidate commit still has each input.
+fn check_scope(
+    baseline: &Baseline,
+    evidence: &Evidence,
+    report: &ReportImpact,
+) -> Result<(), String> {
+    let mismatch = |what: &str| {
+        format!(
+            "{CASE}: {} differs from {BASELINE} for {what}. Check the baseline and regenerate the case.",
+            evidence.location
+        )
+    };
+    if report.version.as_deref() != Some(&baseline.commit) {
+        return Err(mismatch("the release commit"));
+    }
+    let covered = || report.inputs.iter().filter(|input| !input.itself);
+    for key in &evidence.covers {
+        let accepted = baseline
+            .inputs
+            .iter()
+            .find(|it| it.key == *key)
+            .ok_or_else(|| mismatch(key))?;
+        let Some(input) = covered().find(|it| it.key.as_ref() == Some(key)) else {
+            return Err(mismatch(key));
+        };
+        if input.unversioned || input.examined.as_slice() != std::slice::from_ref(&accepted.version)
+        {
+            return Err(mismatch(key));
+        }
+    }
+    if report.unread || covered().count() != evidence.covers.len() {
+        return Err(mismatch("the set of inputs"));
+    }
+    Ok(())
 }
 
 /// Where each Solution is, by its SACM id: as `path#name`, as the baseline

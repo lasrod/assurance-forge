@@ -150,6 +150,16 @@ fn a_baseline_that_is_wrong_is_refused() {
     assert!(with("\"key\": \"deny.toml\"", "\"key\": \"Cargo.lock\"").is_err());
     assert!(with("\"key\": \"deny.toml\"", "\"key\": \"other.toml\"").is_err());
     assert!(with("\"release\"", "\"released\"").is_err());
+    let mut value: serde_json::Value = serde_json::from_str(&good).expect("baseline");
+    let keys = value["evidence"][0]["covers"]
+        .as_array_mut()
+        .expect("inputs");
+    keys.push(keys[0].clone());
+    assert!(
+        read(&value.to_string())
+            .expect_err("duplicate key")
+            .contains("twice")
+    );
     // A version recorded that its commit does not have.
     let mut baseline = baseline();
     let there = accepted(&baseline);
@@ -198,7 +208,7 @@ fn an_input_is_read_from_the_commit_not_from_the_folder() {
     put("part/a.rs", "not committed");
 
     let baseline = read(
-        r#"{ "release": "1", "commit": "", "date": "2026-12-22",
+        r#"{ "release": "1", "commit": "0000000000000000000000000000000000000000", "date": "2026-12-22",
              "inputs": [{ "key": "part", "version": "" }, { "key": "crate sacm", "version": "" },
                         { "key": "gone", "version": "" }],
              "evidence": [{ "location": "a", "check": "b", "covers": ["part", "crate sacm", "gone"] }] }"#,
@@ -213,4 +223,122 @@ fn an_input_is_read_from_the_commit_not_from_the_folder() {
     let now = at(&covered);
     assert_ne!(now["part"], was["part"]);
     assert_eq!(now["crate sacm"].as_deref(), Some("0.7.4"));
+}
+
+#[test]
+fn a_second_job_at_one_location_cannot_silently_disappear() {
+    let mut value: serde_json::Value = serde_json::from_str(&text(BASELINE)).expect("baseline");
+    let rows = value["evidence"].as_array_mut().expect("evidence");
+    let mut other = rows[0].clone();
+    other["check"] = serde_json::json!("another job");
+    rows.push(other);
+    let error = read(&value.to_string()).expect_err("the first job would hide the second");
+    assert!(error.contains("twice"), "{error}");
+}
+
+#[test]
+fn changing_the_scope_in_the_baseline_alone_cannot_leave_evidence_unaffected() {
+    let mut baseline = baseline();
+    let mut now = accepted(&baseline);
+    now.insert("deny.toml".to_owned(), Some("1".repeat(40)));
+    let file = changes("a candidate", &now, None).to_string();
+    let evidence = baseline
+        .evidence
+        .iter_mut()
+        .find(|it| {
+            it.location
+                .ends_with("#no_crate_of_the_project_opens_a_connection")
+        })
+        .expect("network check");
+    evidence.covers.push("deny.toml".to_owned());
+    let location = evidence.location.clone();
+    let error = report(&baseline, &text(CASE), file.as_bytes(), &Checks::NotAsked)
+        .expect_err("the case has not been regenerated with the added input");
+    assert!(
+        error.contains(&location) && error.contains("deny.toml"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_case_must_name_the_same_release_and_input_versions_as_the_baseline() {
+    let baseline = baseline();
+    let file = changes("a candidate", &accepted(&baseline), None).to_string();
+    for old in [&baseline.commit, &baseline.inputs[0].version] {
+        let case = text(CASE).replace(&format!(r#"version="{old}""#), r#"version="older-version""#);
+        assert_ne!(case, text(CASE));
+        let error = report(&baseline, &case, file.as_bytes(), &Checks::NotAsked)
+            .expect_err("a different release or input in the case");
+        assert!(error.contains(BASELINE) && error.contains(CASE), "{error}");
+    }
+}
+
+/// The address the case gives the evidence the baseline names `location`.
+fn address(location: &str) -> String {
+    let links: serde_json::Value =
+        serde_json::from_str(&text("docs/assurance/links.json")).expect("the links");
+    let blob = "https://github.com/lasrod/assurance-forge/blob";
+    if let Some(at) = links["results"]["at"][location].as_str() {
+        let commit = links["results"]["commit"].as_str().expect("its commit");
+        return format!("{blob}/{commit}/{at}");
+    }
+    let path = location.split('#').next().expect("a path");
+    let case = text(CASE);
+    (links["commits"].as_object().expect("commits").iter())
+        .filter_map(|(commit, parts)| {
+            let part = parts[location].as_str()?;
+            Some(format!("{blob}/{commit}/{path}#{part}"))
+        })
+        .find(|address| case.contains(&format!("\"{address}\"")))
+        .unwrap_or_else(|| panic!("the case does not cite {location}"))
+}
+
+#[test]
+fn each_location_of_the_baseline_is_one_report_of_the_case() {
+    let baseline = baseline();
+    let file = changes("a candidate", &accepted(&baseline), None).to_string();
+    let first = &baseline.evidence[0].location;
+    let moved = |from: &str, to: &str| {
+        let case = text(CASE).replace(&format!("\"{from}\""), &format!("\"{to}\""));
+        assert_ne!(case, text(CASE), "setup");
+        report(&baseline, &case, file.as_bytes(), &Checks::NotAsked).expect_err("refused")
+    };
+    let error = moved(&address(first), "https://example.org/another");
+    assert!(
+        error.contains("no evidence at") && error.contains(first.as_str()),
+        "{error}"
+    );
+    let error = moved(&address(&baseline.evidence[1].location), &address(first));
+    assert!(
+        error.contains("several reports at") && error.contains(first.as_str()),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_report_that_covers_more_than_the_baseline_says_is_refused() {
+    let mut baseline = baseline();
+    let file = changes("a candidate", &accepted(&baseline), None).to_string();
+    let evidence = (baseline.evidence.iter_mut())
+        .find(|it| it.covers.len() > 1)
+        .expect("one that covers two");
+    evidence.covers.pop();
+    let location = evidence.location.clone();
+    let error = report(&baseline, &text(CASE), file.as_bytes(), &Checks::NotAsked)
+        .expect_err("the case covers one input more");
+    assert!(
+        error.contains(&location) && error.contains("the set of inputs"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_release_is_named_by_its_commit_which_cannot_move() {
+    let good = baseline().commit;
+    let not_hex = "g".repeat(40);
+    for name in ["HEAD", "v0.5.0", &good[..12], &not_hex] {
+        let moved = text(BASELINE).replace(&good, name);
+        let error = read(&moved).expect_err(name);
+        assert!(error.contains("full id"), "{error}");
+    }
 }
