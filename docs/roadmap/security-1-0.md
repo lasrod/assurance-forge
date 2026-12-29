@@ -792,11 +792,16 @@ argument by the threats already known, so what the threat model left out was
 missing from it too. Five claims were added, all undeveloped until a result
 supports them: no case file, and no link on the disk, makes the desktop application or
 af-mcp contact another computer by a lookup, but for one on the share or drive that the
-case itself or a folder the user allowed is on (G1.1.3.7); no value in a case file that is accepted stops it (G1.2.16); no review
+case itself or a folder the user allowed is on (G1.1.3.7); no value in a case file that is accepted stops it when the case is opened, edited, saved or exported (G1.2.16); no review
 report that is accepted causes later review work to be lost (G1.2.17); a pattern or
 GSN Metamodel file does no harm (G1.2.18); and before the release each trust
 boundary is searched for threats the threat model leaves out (G1.1.5), by a reviewer
 who has not read the argument.
+
+On 29 December 2026 the maintainer added saving and exporting to G1.2.16, kept the
+words a review had changed in the contexts of G1.1.3.7 and G1.1.5, and had the top module's
+context on what is not yet established name all sixteen undeveloped claims. It had
+left out G1.1.3.5, G1.5.6, G1.6.14, G1.8.6 and G1.9.
 
 ### SD22. Remediation time frames
 

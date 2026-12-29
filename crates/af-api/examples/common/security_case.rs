@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), another computer contacted by looking up a file (G1.1.3.7), a search for threats the threat model leaves out (G1.1.5), a case file that freezes the application (G1.2.15) or holds a value that stops it (G1.2.16), a review report that causes later review work to be lost (G1.2.17), harm by a pattern or GSN Metamodel file (G1.2.18), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch17) is accepted.",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), connections by a dependency (G1.1.3.5), another computer contacted by looking up a file (G1.1.3.7), a search for threats the threat model leaves out (G1.1.5), a case file that freezes the application (G1.2.15) or holds a value that stops it (G1.2.16), a review report that causes later review work to be lost (G1.2.17), harm by a pattern or GSN Metamodel file (G1.2.18), acceptance of the gaps in NIST SSDF (G1.5.6), what opens .sacm files after a removal on macOS and Linux (G1.6.14), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), a check that each Solution shows what its goal claims (G1.8.6), and an answer to every threat in the threat model (G1.9). The fault in glib on Linux (Ch17) is accepted.",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -1420,9 +1420,9 @@ fn data() -> Node {
                                     Away("G1.1.3.7"),
                                     Undeveloped(
                                         "G1.2.16",
-                                        "No value in a case file that the reader accepts stops the application, when the file is opened or when the case is edited.",
+                                        "No value in a case file that the reader accepts stops the application, when the file is opened or when the case is edited, saved or exported.",
                                         vec![Context(
-                                            "Before release 0.8.0 an identifier with the largest number did (advisory GHSA-cg74-rv8p-pwgj). The random input of G1.2.14 is opened, drawn, checked for problems and written, but not edited.",
+                                            "Before release 0.8.0 an identifier with the largest number did (advisory GHSA-cg74-rv8p-pwgj). The random input of G1.2.14 is opened, drawn, checked for problems and written, but not edited or exported.",
                                         )],
                                     ),
                                 ],
