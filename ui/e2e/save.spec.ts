@@ -216,3 +216,37 @@ test('leaving the page asks at once after an edit, before the page knows that th
   await expect(modified(page)).toHaveText('Case not saved');
   expect(await asks(false)).toBe(true);
 });
+
+test('dropping a case on the menu bar opens it from the start page', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await page.getByRole('menubar').drop({ files: `../testdata/sacm/${SAMPLE}` });
+  await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
+  await expect(canvas(page)).toBeVisible();
+});
+
+test('dropping a case on the status bar asks about unsaved edits and respects Cancel', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  const files = '../testdata/sacm/assurance-forge-braking-example.sacm.xmi';
+  await status(page).drop({ files });
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toHaveAccessibleName(`Save the changes to ${SAMPLE}?`);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
+  await expect(modified(page)).toBeVisible();
+});
+
+test('dropping a case on a dialog does not try to replace the open case behind it', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Keyboard Shortcuts…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await dialog.drop({ files: '../testdata/sacm/assurance-forge-braking-example.sacm.xmi' });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
+});

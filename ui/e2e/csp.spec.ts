@@ -85,7 +85,7 @@ test('opening a case, exporting and dialling the web link break no rule of the C
   await page.getByTestId('export-svg-export').click();
   expect((await download).suggestedFilename()).toMatch(/\.svg$/);
 
-  // View ▸ Agents (MCP)…, turned on: the page dials af-mcp's port on the loopback address (WL4).
+  // Review ▸ Agents…, turned on: the page dials af-mcp's port on the loopback address (WL4).
   await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
   await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });

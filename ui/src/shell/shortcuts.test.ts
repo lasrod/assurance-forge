@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   editShortcut,
+  isApplyShortcut,
+  languageShortcutOf,
   isNewCaseShortcut,
   isOpenShortcut,
   newCaseKeyShortcuts,
@@ -115,4 +117,20 @@ describe('the save shortcuts', () => {
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', repeat: true }), false)).toBe('save');
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', isComposing: true }), false)).toBeNull();
   });
+});
+
+describe('keys owned by the input method', () => {
+  for (const mac of [false, true]) {
+    it(`ignores the last conversion key even after composition ends on ${mac ? 'Mac' : 'Windows or Linux'}`, () => {
+      const converting = (letter: string) => key({
+        key: 'Process', code: 'Key' + letter, keyCode: 229, ctrlKey: !mac, metaKey: mac,
+      });
+      expect(isOpenShortcut(converting('O'), mac)).toBe(false);
+      expect(isNewCaseShortcut(converting('N'), mac)).toBe(false);
+      expect(editShortcut(converting('Z'), mac)).toBeNull();
+      expect(saveShortcutOf(converting('S'), mac)).toBeNull();
+      expect(isApplyShortcut(key({ key: 'Enter', keyCode: 229, ctrlKey: !mac, metaKey: mac }), mac)).toBe(false);
+      expect(languageShortcutOf(key({ key: 'F8', keyCode: 229 }))).toBeNull();
+    });
+  }
 });

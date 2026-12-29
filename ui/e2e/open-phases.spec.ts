@@ -167,6 +167,7 @@ test('Cancel stops the worker: nothing is open after it, said so, and the next o
   const took = await page.evaluate(() => window.__cancelTook);
   expect((took?.shown ?? Infinity) - (took?.asked ?? 0)).toBeLessThan(PHASE);
   await expect(page.getByTestId('status')).toHaveText(`Opening ${LARGE} was cancelled`);
+  await expect(page.getByTestId('welcome').getByRole('button', { name: 'Open a file…' })).toBeFocused();
   await expect(page.getByTestId('open-announced')).toHaveText('');
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 0, edges: 0 });
   await expect(page.getByTestId('opening')).toHaveCount(0);
@@ -199,6 +200,28 @@ test('Cancel while the page still reads the file stops the open there: nothing i
   await expect(page.getByTestId('welcome')).toBeVisible();
   expect((await hook(page))?.drawn ?? { nodes: 0, edges: 0 }).toEqual({ nodes: 0, edges: 0 });
   await expect(page.getByTestId('status')).toHaveText(`Opening ${SAMPLE} was cancelled`);
+  await expect(page.getByTestId('welcome').getByRole('button', { name: 'Open a file…' })).toBeFocused();
+});
+
+test('cancelling an example by keyboard returns focus to Explore an example', async ({ page }) => {
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/assets/*.xmi', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await welcome(page, '');
+  const example = page.getByRole('button', { name: 'Explore an example' });
+  await expect(example).toBeEnabled();
+  await example.press('Enter');
+  const cancel = page.getByTestId('opening-card').getByRole('button', { name: 'Cancel' });
+  try {
+    await expect(cancel).toBeVisible({ timeout: wait(3 * PHASE) });
+    await cancel.press('Enter');
+    await expect(example).toBeFocused();
+  } finally {
+    release();
+  }
 });
 
 test('a case closed while another opens leaves the welcome, not the other open’s progress', async ({ page }) => {
@@ -257,6 +280,7 @@ test('in Japanese: the phases, the step, Cancel and what it says', async ({ page
   await cancel.click();
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(page.getByTestId('status')).toHaveText(`${SAMPLE} を開くのを取り消しました`);
+  await expect(page.getByTestId('welcome').getByRole('button', { name: 'ファイルを開く…' })).toBeFocused();
   // The layout's phase, in another open, recorded anew.
   await page.evaluate(() => void (window.__openSaid!.length = 0));
   await open(page, SAMPLE);

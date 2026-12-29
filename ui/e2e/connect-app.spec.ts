@@ -96,3 +96,35 @@ for (const lang of ['en', 'ja'])
       });
       expect(found).toEqual([]);
     });
+
+test('changing the client clears the previous setup’s copy confirmation', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } }));
+  await opened(page);
+  const manual = page.getByTestId('connect-by-hand');
+  await manual.getByRole('button').first().click();
+  await manual.getByRole('button', { name: 'Copy the setup for Claude Desktop' }).click();
+  await expect(page.getByTestId('connect-said')).toHaveText('Setup for Claude Desktop copied.');
+  await manual.getByRole('radio', { name: 'Codex' }).check();
+  await expect(page.getByTestId('connect-said')).toHaveText('');
+});
+
+test('a late clipboard answer cannot hide a later install failure', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: () => new Promise<void>((resolve) => {
+          window.addEventListener('finish-copy', () => resolve(), { once: true });
+        }),
+      },
+    });
+  });
+  await opened(page, { refuse: true });
+  const manual = page.getByTestId('connect-by-hand');
+  await manual.getByRole('button').first().click();
+  await manual.getByRole('button', { name: 'Copy the setup for Claude Desktop' }).click();
+  await page.getByRole('button', { name: 'Install in Cursor' }).click();
+  const said = page.getByTestId('connect-said');
+  await expect(said).toHaveText('Could not open Cursor.');
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-copy')));
+  await expect(said).toHaveText('Could not open Cursor.');
+});

@@ -120,7 +120,10 @@ test('screenshots of the refusal, the described case and the way that is allowed
   await expect.poll(() => drawn(page, 'G6')).toBe(false);
   await shot('5-allowed-remove-conclusion');
 
-  await opened(page);
+  // Reopening the same sample after a removal can ask to restore it.
+  // Undo the removal here so the next picture starts with all six nodes.
+  await page.getByTestId('status-undo').click();
+  await expect.poll(() => drawn(page, 'G6')).toBe(true);
   await (await menuOf(page, 'G3')).getByRole('menuitem', { name: 'Remove' }).click();
   await expect.poll(() => drawn(page, 'G3')).toBe(false);
   await shot('6-described-kept');

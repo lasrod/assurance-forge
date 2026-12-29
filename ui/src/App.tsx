@@ -1,3 +1,4 @@
+import { composing } from './shared/composing';
 import { createRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
@@ -1494,6 +1495,11 @@ export function App({
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
   const { useAsk, setUseAsk, patternInput, patternRefusal, patternRequest, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then, read) => guardSettled(then, read), t, doc });
   const { applyPattern } = doc;
+  // The register can still be showing the previous revision or case
+  // language while a new answer is on its way. Its old locations must
+  // never be offered as actions in a node's menu (CS5).
+  const menuEvidence = evidence && evidence.revision === diagram?.revision && evidence.language === editLanguages?.reads ? evidence : null;
+
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
   // read-only file asks an agent to review or challenge it, where one can
@@ -1506,7 +1512,7 @@ export function App({
       return false;
     }
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
-    const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
+    const opens = openItems(node, menuEvidence?.rows.find((row) => row.id === parent), hrefOf, t);
     if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) {
       elementNothing(null);
       return false;
@@ -1525,7 +1531,8 @@ export function App({
     const point = menu.at ? { x: menu.at.x, y: menu.at.y, width: 0, height: 0 } : null;
     // Opened inside the choice, as a click opens a link (CS5).
     if (id.startsWith(OPEN_ADDRESS)) {
-      opener.open(id.slice(OPEN_ADDRESS.length));
+      const href = id.slice(OPEN_ADDRESS.length);
+      if (menuOpen?.items.some((item) => item.href === href)) opener.open(href);
       return;
     }
     // New Module… on the empty canvas (#1453): beside the module shown, or
@@ -1773,11 +1780,13 @@ export function App({
   );
 
   const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    // A file dropped on the Linked files dialog is for its rows, never the case.
-    if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
+    if (!file) return;
+    event.preventDefault();
+    // Events from a dialog in a portal bubble to the frame too. Only the
+    // Linked files rows take drops there, and they handle them themselves.
+    if (linkedFiles.shown || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+    guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -2663,6 +2672,7 @@ export function App({
   const beforeMenuBar = useRef<Element | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (composing(event)) return;
       const target = event.target instanceof Element ? event.target : null;
       // Ctrl+S and Ctrl+Shift+S (⌘S and ⇧⌘S), as File ▸ Save and Save As…
       // say: never the browser's own Save Page. Not under an open menu or
@@ -2843,7 +2853,7 @@ export function App({
   const citeOffered = !!addMenu?.parent && !moving && !addMenu.reviewOnly && menuNode?.kind === 'solution' && menuNode.away === null;
   const menuOutline = addMenu?.parent ? outline.find((row) => row.id === addMenu.parent) : undefined;
   // What the node's menu opens, first and apart from the edits (#1038, CS5).
-  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, evidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
+  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, menuEvidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
   const addMenuLabel = addMenu?.line
     ? t('lineMenu')
     : menuNode && menuOutline
@@ -3040,7 +3050,16 @@ export function App({
   const diagramWaitsForFaces = useFacesWaiting(facesWait);
   const openWaitsForFaces = facesShown.shown && diagramWaitsForFaces;
   return (
-    <DatumRoot app className="af-app" lang={language} theme={theme === 'system' ? undefined : theme}>
+    <DatumRoot
+      app
+      className="af-app"
+      lang={language}
+      theme={theme === 'system' ? undefined : theme}
+      onDragOver={(event: DragEvent) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={onDrop}
+    >
       <MenuBar
         t={t}
         canOpen={core !== null}
@@ -3231,7 +3250,7 @@ export function App({
       {/* The window's main landmark, between the menu bar's banner and the
           status bar: the welcome page or the case, its docks and their
           handles, so nothing is outside a landmark (#1068). */}
-      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
             <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
@@ -3254,6 +3273,7 @@ export function App({
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}
             chosen={welcomeChosen}
+            cancelled={state.kind === 'openCancelled'}
           />
         )}
         {hasFile && (
@@ -3819,7 +3839,7 @@ export function App({
                               done: reviewProgress.done,
                               notJudged: reviewProgress.notJudged,
                               // By its identifier, as the plan's strip says it: "Checking G5".
-                              checking: reviewRequest.checking === null ? null : (outline.find((row) => row.id === reviewRequest.checking && !row.reference)?.identifier ?? nodeName(reviewRequest.checking)),
+                              checking: reviewRequest.checking,
                               reach: agentsReach,
                               marked: !proposalOpen,
                               // The review changes nothing while a proposal is open (PP8),
@@ -3862,7 +3882,7 @@ export function App({
                       onOpen={openFromLibrary}
                       onAddFolder={() => void library.addFolder()}
                       onAddFiles={library.addFiles}
-                      onRemove={(id) => void library.remove(id)}
+                      onRemove={library.remove}
                     />
                   ),
                 },
@@ -4742,11 +4762,12 @@ export function App({
             {t('reviewModified')}
           </Status>
         )}
-        {hasFile && reviewAsk && reviewProgress && reviewState && (
+        {hasFile && reviewRequest.shown && (
           // The request's state, whatever panel is open (RP1): opens the
           // Review tab at the request.
           <ReviewStatus
-            shown={{ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }}
+            shown={reviewRequest.shown}
+            language={language}
             t={t}
             onOpen={() => showPanel('review')}
           />
@@ -4766,32 +4787,10 @@ export function App({
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
-          onCopy={(code) => {
-            // Said either way: a copy that fails leaves an older code to paste (#1121).
-            // The dialog says it beside the Copy too (#1133).
-            // Whether it was copied is settled first, so the status line cannot change it.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => {
-              doc.say({ kind: 'pairingCopied', copied: done });
-              // Given to the agent from now: the wait for it to answer starts again (#1465).
-              if (done) core?.agents?.codeCopied?.();
-            });
-            return copied;
-          }}
+          onCopy={agentLink.copy}
           server={agentLink.server}
           web={core?.agents?.web ?? true}
-          onCopySetup={(text, client) => {
-            // What the user pastes next is what was copied, or they are told it was not.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => doc.say({ kind: 'setupCopied', client, copied: done }));
-            return copied;
-          }}
+          onCopySetup={agentLink.copy}
           onOpenFile={
             core?.agents?.openFile
               ? (which) => {
