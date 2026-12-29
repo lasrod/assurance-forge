@@ -73,6 +73,7 @@ interface MenuBarProps {
   onExample: () => void;
   /** Help ▸ Keyboard Shortcuts… (MB7). */
   onShortcuts: () => void;
+  onFirstCase: () => void;
   /** Opens What's New, from Help and from the version in the bar (#1577). */
   onWhatsNew: () => void;
   /** Help ▸ About Assurance Forge… (MB7). */
@@ -100,6 +101,8 @@ interface MenuBarProps {
   /** View ▸ Development mode (DL18): what is for developing the review, such as the review packet, is shown only while it is on. */
   development: boolean;
   onDevelopmentChange: (on: boolean) => void;
+  hideRecent: boolean;
+  onHideRecentChange: (on: boolean) => void;
   /** View ▸ Draw shared elements once (#996): a shared leaf drawn once, with a line from each node that uses it, rather than under each. */
   sharedOnce: boolean;
   onSharedOnceChange: (on: boolean) => void;
@@ -262,6 +265,7 @@ function Menus({
   onReviewerName,
   onExample,
   onShortcuts,
+  onFirstCase,
   onWhatsNew,
   onAbout,
   secondLanguage = null,
@@ -273,6 +277,8 @@ function Menus({
   onAgents,
   development,
   onDevelopmentChange,
+  hideRecent,
+  onHideRecentChange,
   sharedOnce,
   onSharedOnceChange,
   centre,
@@ -322,7 +328,7 @@ function Menus({
             ))}
           </Submenu>
         ) : (
-          <MenuItem mnemonic={mnemonic('openRecent')} id="recent" unavailable reason={t('noRecent')}>
+          <MenuItem mnemonic={mnemonic('openRecent')} id="recent" unavailable reason={t(hideRecent ? 'recentHidden' : 'noRecent')}>
             {t('openRecent')}
           </MenuItem>
         )}
@@ -549,6 +555,14 @@ function Menus({
         >
           <MenuItem mnemonic={mnemonic('developmentMode')} id="development">{t('developmentMode')}</MenuItem>
         </MenuSection>
+        <MenuSection
+          label={t('hideRecent')}
+          selection="multiple"
+          selected={hideRecent ? ['hideRecent'] : []}
+          onSelectionChange={(on) => onHideRecentChange(on.includes('hideRecent'))}
+        >
+          <MenuItem mnemonic={mnemonic('hideRecent')} id="hideRecent">{t('hideRecent')}</MenuItem>
+        </MenuSection>
         <Submenu id="appearance" label={t('appearance')} mnemonic={mnemonic('appearance')}>
           <Submenu id="theme" label={t('theme')} mnemonic={mnemonic('theme')}>
             <MenuSection
@@ -582,6 +596,9 @@ function Menus({
       <MenuBarMenu id="help" label={t('menuHelp')} mnemonic={mnemonic('menuHelp')}>
         <MenuItem mnemonic={mnemonic('keysMenuItem')} id="shortcuts" onAction={onShortcuts}>
           {t('keysMenuItem')}
+        </MenuItem>
+        <MenuItem mnemonic={mnemonic('firstCaseItem')} id="firstCase" onAction={onFirstCase}>
+          {t('firstCaseItem')}
         </MenuItem>
         <MenuItem mnemonic={mnemonic('openExample')} id="openExample" unavailable={!canOpen} reason={!canOpen && starting ? t('starting') : undefined} onAction={onExample}>
           {t('openExample')}

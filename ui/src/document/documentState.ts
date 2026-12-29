@@ -90,6 +90,7 @@ export type Said =
   | { kind: 'empty' }
   /** The recent files cleared from the welcome page: said, as the list going is not (#1065). */
   | { kind: 'recentCleared' }
+  | { kind: 'recentClearFailed' }
   | { kind: 'unreadable' }
   /** The example's file could not be fetched. */
   | { kind: 'exampleMissing' }

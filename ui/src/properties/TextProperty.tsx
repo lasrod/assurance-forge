@@ -7,6 +7,7 @@
 // invalid, with the reason under it, until it is changed (DATUM's
 // ChoiceField does the same; #1300). What the draft does is decided in textDraft.ts.
 
+import { composing } from '../shared/composing';
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from '../design';
 import { sentNow, showAtOnce, useKeptDraft } from './keptDraft';
@@ -514,7 +515,7 @@ export function TextProperty({
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     // While an input method is composing, Enter and Escape are its own.
-    if (event.nativeEvent.isComposing) return;
+    if (composing(event.nativeEvent)) return;
     // What it holds now, as a key just before may not be drawn yet.
     const { text: draft, refused } = newest.current;
     if (event.key === 'Escape') {

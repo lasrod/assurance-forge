@@ -120,7 +120,7 @@ pre { background: #f3f3ee; padding: .75rem; overflow-x: auto; font-size: 13px; w
 </head>
 <body>
 <h1>${escape(title)}</h1>
-<p>Each item is one ruling of the blind judges on a finding of the review eval: judges 1 and 2 judge every finding, and where they split a third breaks the tie, the majority of the three being the ruling. The page does not say which version or run filed it (judging/spot-check.json does). For each, say whether you agree with the ruling. If you overturn more than 2 of them, the judged measures are marked unreliable.</p>
+<p>Each item is one ruling of the blind judges on a finding of the review eval: judges 1 and 2 judge every finding, and where they split a third breaks the tie, the majority of the three being the ruling. The page does not say which version or run filed it (spot-check.json beside it does). For each, say whether you agree with the ruling. If you overturn more than 2 of them, the judged measures are marked unreliable.</p>
 ${note ? `<p>${escape(note)}</p>` : ''}
 <p>${picks.length} item(s): ${picks.filter(({ entry }) => entry.state !== 'agreed').length} where the third judge broke a tie, ${picks.filter(({ entry }) => entry.state === 'agreed').length} where judges 1 and 2 agreed.</p>
 ${items.join('\n')}

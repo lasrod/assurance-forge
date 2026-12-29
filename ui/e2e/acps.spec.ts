@@ -112,6 +112,45 @@ test('a confidence argument is a package of its own, shown with its goal named',
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5[Confidence ACP5]']);
 });
 
+for (const [row, claim, label] of [['S1', 'ACP1', 'ACP1'], ['Sn1', 'ACP2', 'ACP2[Confidence]']] as const) {
+  test(`the keyboard opens ${claim} from its line without editing the case`, async ({ page }) => {
+    await opened(page);
+    await page.locator('.af-canvas-host').focus();
+    await page.keyboard.press('Home');
+    for (let step = 0; step < 20 && (await hook(page)).active !== row; step += 1) await page.keyboard.press('ArrowDown');
+    expect((await hook(page)).active).toBe(row);
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.keyboard.press('Shift+F10');
+    const line = page.getByRole('menu', { name: 'Line' });
+    await expect(line.getByRole('menuitem', { name: `Remove ${label}`, exact: true })).toBeVisible();
+    const show = line.getByRole('menuitem', { name: `Show ${label}`, exact: true });
+    await expect(show).toBeVisible();
+    for (let step = 0; step < 20 && !(await show.evaluate((item) => item === document.activeElement)); step += 1) await page.keyboard.press('ArrowDown');
+    await expect(show).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await hook(page)).selected).toBe(claim);
+    if (claim === 'ACP1') await expect(page.getByTestId('element-statement')).toHaveValue(/HAZOP of the final design/);
+    else await expect.poll(() => shown(page)).toBe('argpkg_confidence');
+    expect((await hook(page)).revision).toBe(1);
+  });
+}
+
+test('a read-only line offers only to show its ACP, also in Japanese', async ({ page }) => {
+  // A Goal declared by its GSN Metamodel class makes the file read-only (GF-1).
+  const text = readFileSync(`../testdata/sacm/${SAMPLE}`, 'utf8')
+    .replace('xmlns:sacm=', 'xmlns:gsn_="http://scsc.acwg.gsn/2.0" xmlns:sacm=')
+    .replace('xmi:type="sacm:Claim" xmi:id="G1"', 'xmi:type="gsn_:Goal" xmi:id="G1"');
+  await page.route(`**/samples/${SAMPLE}`, (route) => route.fulfill({ status: 200, contentType: 'application/xml', body: text }));
+  await opened(page, '&lang=ja');
+  const at = await onAcp(page, 'ACP1');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  const items = page.getByRole('menu').getByRole('menuitem');
+  await expect(items).toHaveText(['ACP1 を表示']);
+  await items.click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  expect((await hook(page)).revision).toBe(1);
+});
+
 test('a click on an ACP shows its confidence argument, or its description', async ({ page }) => {
   await opened(page);
   const elsewhere = await onAcp(page, 'ACP2');

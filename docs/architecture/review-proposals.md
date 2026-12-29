@@ -9,6 +9,25 @@ case as the proposal leaves it. The case itself does not change until the
 proposal is accepted, as one undo step. The code cites these decisions by
 their numbers.
 
+For an agent review in the application (#1860), the coordinator waits
+for the node's passes and merges their findings before proposing repairs.
+This preserves pass independence. The node counts as checked when its
+guidelines are assessed, even while the coordinator prepares proposals.
+Each proposal names one finding with `answers`. If two repairs change the
+same text, the second builds on the first with `after`. The user can ask
+for “findings only” in the message to the agent. These are instructions
+to the agent. They change neither its permissions nor who accepts a fix.
+
+In a Codex trial through af-mcp with the application test harness, the
+request covered G3 in `testdata/sacm/prechecks.sacm.xmi`. Across four
+passes, 34 guidelines received explicit assessments and two had findings.
+The CL.5 finding asked for the missing criterion for “mitigated”. The EV.1
+finding received a proposal to mark the unsupported goal undeveloped.
+Opening it removed one `check-evidence-trace` notice and introduced no new
+problems. Closing it left G3 unchanged. The integration test
+`a_review_can_answer_one_finding_and_leave_another_for_the_user` replays
+the two findings and checks that proposal on the application core.
+
 | | Decision | Why |
 |---|---|---|
 | PP1 | A proposal holds an id the review gives (`P1`, `P2`, …, never reused); the finding it answers, if any; its commands in order, as `af-session` records them (every command but Undo, Redo, Restore and Accept), each with the ids it created that a later command may name: not the placeholder an Add Strategy makes for its first Goal (W2), which is not drawn (R16), nor its tag, but the Add Goal that takes it (W3) gives it, first (issue #669; a step kept before then, with every id libSACM created, is paired by those); the case it was made against; who made it, and when it was made and last changed, by the frontend's clock; why it is proposed, if its maker said (AU8 of the [authoring plan](../roadmap/agent-authoring.md): an agent with `propose`, a person with **More ▸ Say why…** in the Review tab's bar once it changes something; an agent's is not changed there, AF-REVIEW-043); and its status: open, accepted (when, by whom, the case revision the accept made) or rejected (when, by whom, an optional note) | RA5. The commands are the change, in the vocabulary the interface and, in milestone 5, an agent use: one record whoever made it |

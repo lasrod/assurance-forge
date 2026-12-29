@@ -177,6 +177,59 @@ test('files added are kept in this browser until removed, and what is no pattern
   await expect(row(page, 'Argument over each command')).toHaveCount(0);
 });
 
+test('a pattern write rolled back after the last request is reported and can be retried', async ({ page }) => {
+  await newCase(page);
+  await openPatterns(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      const request = put.apply(this, args);
+      if (this.transaction.db.name === 'assurance-forge-patterns') {
+        IDBObjectStore.prototype.put = put;
+        request.addEventListener('success', () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  await addFiles(page, PATTERN);
+  await expect(page.getByTestId('patterns-refused')).toHaveText('This browser could not keep pattern-use.sacm.xmi.');
+  await expect(list(page).getByRole('treeitem')).toHaveCount(2);
+  await addFiles(page, PATTERN);
+  await expect(row(page, 'Argument over each command')).toBeVisible();
+});
+
+test('a pattern removal that rolls back is announced and can be retried', async ({ page }) => {
+  await newCase(page);
+  await openPatterns(page);
+  await addFiles(page, PATTERN);
+  const pattern = row(page, 'Argument over each command');
+  await pattern.click();
+  await page.evaluate(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['delete']>) {
+      const request = remove.apply(this, args);
+      if (this.transaction.db.name === 'assurance-forge-patterns') {
+        IDBObjectStore.prototype.delete = remove;
+        request.addEventListener('success', () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  const button = page.getByTestId('patterns-remove');
+  const status = page.getByTestId('patterns-refused');
+  await button.click();
+  await expect(status).toHaveText('Could not remove pattern-use.sacm.xmi from the library. Try again.');
+  await expect(pattern).toBeVisible();
+  // An add refused meanwhile is said beside it, and does not take it away.
+  await addFiles(page, NOT_A_PATTERN);
+  await expect(status.locator('p')).toHaveText(['Could not remove pattern-use.sacm.xmi from the library. Try again.', 'sacm_example_core_argument.sacm.xmi is not a pattern file.']);
+  await button.click();
+  await expect(pattern).toHaveCount(0);
+  await expect(status).toHaveText('sacm_example_core_argument.sacm.xmi is not a pattern file.');
+  await addFiles(page, PATTERN);
+  await expect(status).toBeEmpty();
+});
+
 test('a pattern this browser cannot keep is said so, and nothing is listed', async ({ page }) => {
   // The library's own database refused, as a private window or blocked site data may.
   // On the prototype, not on `indexedDB` itself: WebKit drops a property set

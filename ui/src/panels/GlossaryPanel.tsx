@@ -12,7 +12,7 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { LabelledRow } from '../properties/LabelledRow';
-import type { EditLanguages, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from '../core/Core';
+import type { EditLanguages, ElementDetails, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from '../core/Core';
 import {
   Button,
   ChevronLeft,
@@ -159,6 +159,7 @@ export function GlossaryPanel({
   selected,
   onSelect,
   actions,
+  context = null,
   reveal = null,
   onRevealed,
   onAddTerm,
@@ -177,6 +178,12 @@ export function GlossaryPanel({
   selected: string | null;
   onSelect: (id: string | null) => void;
   actions: GlossaryActions;
+  /** A node that can take a term even when its statement does not name it (#1328). */
+  context?: {
+    target: Pick<ElementDetails, 'identifier' | 'termContexts'>;
+    current: boolean;
+    add: (term: string) => Promise<TextOutcome>;
+  } | null;
   /**
    * A term opened from elsewhere (L5, L6), selected already: shown, its
    * package opened, and focused when `focus`.
@@ -487,6 +494,7 @@ export function GlossaryPanel({
     onSelect(rowPlaces.get(value)?.id ?? null);
   };
 
+  const attached = context?.target.termContexts.some((each) => each.term === term?.term.id);
   const empty = terms.length === 0 && categories.length === 0;
   return (
     <div className="af-glossary" data-pane={pane} data-revision={glossary?.revision} data-testid="glossary-panel">
@@ -560,6 +568,21 @@ export function GlossaryPanel({
             {/* Not over a name read only alone, which it would not change. */}
             {languageView && row !== null && (term !== null || editable) && (pkg === null || pkg.addable) && (
               <LanguageSwitch view={languageView} languages={langs} t={t} data-testid="glossary-language-switch" />
+            )}
+            {editable && term && context && (
+              <div className="af-term-context af-glossary-context">
+                <Button
+                  variant="ghost"
+                  unavailable={!acting || !context.current || attached}
+                  reason={t(attached ? 'AF-EDIT-047' : 'checking')}
+                  onClick={() => {
+                    if (acting && context.current && !attached) void context.add(term.term.id);
+                  }}
+                  data-testid="glossary-add-context"
+                >
+                  {t('glossaryAddContext', { identifier: context.target.identifier })}
+                </Button>
+              </div>
             )}
             {term ? (
               <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onCategory={open} />

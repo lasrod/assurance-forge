@@ -133,8 +133,12 @@ export function useReviewRequest(
           now,
         )
       : null;
+  const current = checkingNode(state, progress, activity?.node);
+  const checking = current === null ? null : (outline.find((row) => row.id === current && !row.reference)?.identifier ?? nodeName(current));
+  const reading = activity?.reading ?? null;
+  const shown = request && state && progress ? { id: request.id, kind, state, checked: progress.checked.size, total: progress.nodes.length, node: checking, reading, last: activity?.last } : null;
   // What the status bar's review button says, said for a screen reader as
-  // the state changes (WCAG 4.1.3): not each count or minute, and not
+  // the state changes (WCAG 4.1.3): not each count, minute or file read, and not
   // finished, which the Notice says. A cancel is the status line's.
   const [announced, setAnnounced] = useState('');
   const stateSaid = useRef<string | null>(null);
@@ -142,8 +146,8 @@ export function useReviewRequest(
   useEffect(() => {
     if (stateKey === stateSaid.current) return;
     stateSaid.current = stateKey;
-    if (!request || !progress || !state || state.state === 'done') return;
-    setAnnounced(reviewStatusText({ id: request.id, kind, state, checked: progress.checked.size, total: progress.nodes.length }, t));
+    if (!shown || shown.state.state === 'done') return;
+    setAnnounced(reviewStatusText(shown, t));
     // Once per state of a request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateKey]);
@@ -151,9 +155,6 @@ export function useReviewRequest(
     () => (progress ? { nodes: new Set(progress.nodes), checked: progress.checked, being: progress.being } : null),
     [progress],
   );
-  // "Checking G5" in the strip (step 2): the node an agent last read a
-  // packet of or filed on, while it is not checked yet.
-  const checking = checkingNode(state, progress, activity?.node);
   /**
    * Cancel review (RP4 to RP7): the request ends, and with it its review;
    * the core refuses agents its nodes until the user asks again. What was
@@ -221,6 +222,7 @@ export function useReviewRequest(
     kind,
     progress,
     state,
+    shown,
     announced,
     marks,
     checking,

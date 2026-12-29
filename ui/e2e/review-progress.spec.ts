@@ -100,18 +100,18 @@ test('the status bar says the request is waiting, in progress, quiet, without ag
   // Picked up: in progress, the count in an inline bar.
   expect((await call(page, 'review_request')).code).toBeNull();
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'working');
-  await expect(reviewStatus(page)).toHaveAccessibleName('Review R1: 0 of 1 checked');
+  await expect(reviewStatus(page)).toHaveAccessibleName('Review R1: started · 0 of 1 checked');
   await expect(reviewStatus(page).locator('.datum-progress-track')).toBeVisible();
   // One pass filed of a claim's: being checked, not checked (RP2).
   expect((await fileIn(page, 0)).code).toBeNull();
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
 
-  // Quiet once the last call is more than two minutes ago, with a warning tone.
+  // Quiet once the last call is more than two minutes ago, without a warning tone.
   await page.clock.fastForward('02:30');
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'quiet');
-  await expect(reviewStatus(page)).toHaveText('Review R1: 0 of 1 checked, agent quiet 2 min');
-  await expect(reviewStatus(page)).toHaveAttribute('data-tone', 'warning');
-  await expect(page.getByTestId('review-announced')).toHaveText('Review R1: 0 of 1 checked, agent quiet 2 min');
+  await expect(reviewStatus(page)).toHaveText('Review R1: 0 of 1 checked, last activity 2 min ago · Checking G3');
+  await expect(reviewStatus(page)).not.toHaveAttribute('data-tone', 'warning');
+  await expect(page.getByTestId('review-announced')).toHaveText('Review R1: 0 of 1 checked, last activity 2 min ago · Checking G3');
 
   // Disconnected, as known: the link not listening, the pairing lost, agents off.
   await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: false, failed: 'AF-LINK-001' }));
