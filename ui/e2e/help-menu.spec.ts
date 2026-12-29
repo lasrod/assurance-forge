@@ -105,7 +105,8 @@ for (const language of ['en', 'ja'] as const) {
     await expect(guide.getByRole('listitem')).toHaveCount(6);
     await expect(guide).toContainText(ja ? '戦略を追加' : 'Add Strategy');
     await expect(guide).toContainText('KT-04');
-    await expect(guide).toContainText(ja ? '未展開' : 'Undeveloped');
+    await expect(guide).toContainText(ja ? '「支持」で「未展開」を選びます' : 'choose Undeveloped under Support');
+    await expect(guide).toContainText(ja ? '図の上の「概要」' : 'Choose Overview above the diagram');
     await expect(guide).toContainText(ja ? 'ダウンロード' : 'download');
     await expect(guide).toContainText(ja ? '復旧' : 'recovery');
     expect(await guide.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);

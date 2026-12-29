@@ -4844,7 +4844,7 @@ export function App({
         onLayoutChange={changeLayout}
         onClose={() => setPanelSizesShown(false)}
       />
-      <FirstCaseDialog open={firstCaseShown} t={t} desktop={inDesktop()} onClose={() => setFirstCaseShown(false)} />
+      <FirstCaseDialog open={firstCaseShown} t={t} overview={views.find((each) => each.id === 'overview')?.words[language].viewName ?? ''} desktop={inDesktop()} onClose={() => setFirstCaseShown(false)} />
       <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <WhatsNewDialog open={whatsNewShown} t={t} link={(href) => productOpener.link(href)} onClose={() => setWhatsNewShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
