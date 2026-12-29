@@ -68,7 +68,8 @@ own rule.
   attributes are those of a new file. Only its permissions are kept.
 - A file that is not there is made without replacing one that another program
   makes meanwhile (#1783). A file system without hard links (FAT, exFAT) can
-  only make an empty file first and replace that: what another program puts
+  only make an empty file first and replace that, and so is it done where a
+  second name is refused as denied, as a share of such a disk does (#1901): what another program puts
   there in that instant is replaced, and a crash in it leaves the empty file.
 - On macOS, Quit from the Dock, and logging out, end the application without
   a close of the window, so they do not ask.

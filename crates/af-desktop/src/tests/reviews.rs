@@ -1064,8 +1064,9 @@ fn issue_1901_an_agents_save_leaves_a_new_copy_of_a_review_not_saved() {
     assert_eq!(text(&mut after), text(&mut desktop), "the case as saved");
     let findings = |desktop: &Desktop| {
         let review = desktop.core.review().map(|review| review.findings);
-        serde_json::to_string(&review).unwrap_or_default()
+        serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"))
     };
+    assert!(after.is_review_modified() && !after.is_modified());
     assert_eq!(findings(&after), findings(&desktop));
     assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
     drop(after);

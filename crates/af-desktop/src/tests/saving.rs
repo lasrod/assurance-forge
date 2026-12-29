@@ -587,43 +587,53 @@ fn issue_1746_a_file_held_open_is_read_again_and_then_not_overwritten() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
-/// #1901: a file another program makes under a name chosen as free, after the
-/// save looked and before it wrote, is left as it is and said to have changed:
-/// for the case and for its review.
+/// #1901: what another program puts at a chosen place during the save, while
+/// the case is written out (`at` 0) or just before a new file is made (`at` 1),
+/// is left as it is and said to have changed: at a free name and, while the case
+/// is written out, over the file the dialog asked about; for the case and for
+/// its review.
 #[test]
-fn issue_1901_a_file_made_at_a_chosen_name_during_the_save_is_kept() {
+fn issue_1901_a_file_put_at_a_chosen_place_during_the_save_is_kept() {
     const THEIRS: &[u8] = b"made by another program";
     let (directory, case) = scratch("save-as-made-since");
     let mut desktop = crate::tests::opened(&case);
     review_change(&mut desktop);
-    let new_case = directory.join("new.sacm.xmi");
-    let new_report = directory.join("new.review.json");
-    let made = [new_case.clone(), new_report.clone()];
-    crate::saving::between::between_tries(move |path| {
-        if made.iter().any(|file| file == path) {
-            assert!(std::fs::write(path, THEIRS).is_ok());
-        }
-    });
     let revision = desktop.core.revision();
     let shown = desktop.core.review_revision().unwrap_or_default();
-    let case_saved = desktop.save_to(&new_case, revision, true);
-    let review_saved = desktop.save_review_to(&new_report, revision, shown, 1.0, true);
-    crate::saving::between::between_tries(|_| ());
-    for (saved, file, refused) in [
-        (case_saved, &new_case, "AF-SAVE-004"),
-        (review_saved, &new_report, "AF-REPORT-016"),
-    ] {
-        assert!(
-            matches!(saved, SaveResult::Refused { ref code, .. } if code == refused),
-            "{saved:?}"
-        );
-        assert_eq!(std::fs::read(file).ok().as_deref(), Some(THEIRS));
+    for (at, asked) in [(0, false), (1, false), (0, true)] {
+        let new_case = directory.join(format!("new-{at}-{asked}.sacm.xmi"));
+        let new_report = directory.join(format!("new-{at}-{asked}.review.json"));
+        for (file, refused) in [(&new_case, "AF-SAVE-004"), (&new_report, "AF-REPORT-016")] {
+            if asked {
+                assert!(std::fs::write(file, b"what was there").is_ok());
+            }
+            let (written, mut looks) = (file.clone(), 0);
+            crate::saving::between::between_tries(move |path| {
+                if path == written {
+                    if looks == at {
+                        assert!(std::fs::write(path, THEIRS).is_ok());
+                    }
+                    looks += 1;
+                }
+            });
+            let saved = if refused == "AF-SAVE-004" {
+                desktop.save_to(file, revision, true)
+            } else {
+                desktop.save_review_to(file, revision, shown, 1.0, true)
+            };
+            crate::saving::between::between_tries(|_| ());
+            assert!(
+                matches!(saved, SaveResult::Refused { ref code, .. } if code == refused),
+                "{at} {asked} {saved:?}"
+            );
+            assert_eq!(std::fs::read(file).ok().as_deref(), Some(THEIRS));
+        }
+        assert_eq!(desktop.save_path(), Some(case.as_path()));
+        assert!(desktop.is_review_modified());
     }
-    assert_eq!(desktop.save_path(), Some(case.as_path()));
-    assert!(desktop.is_review_modified());
     // Chosen again, now that it is there to be asked about, it is replaced.
     assert!(matches!(
-        desktop.save_to(&new_case, revision, true),
+        desktop.save_to(&directory.join("new-0-false.sacm.xmi"), revision, true),
         SaveResult::Saved { .. }
     ));
     let _ = std::fs::remove_dir_all(&directory);
