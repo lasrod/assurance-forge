@@ -201,3 +201,14 @@ describe('Export Findings… (CR9)', () => {
     expect(findingsName('brake.sacm', 'md')).toBe('brake.findings.md');
   });
 });
+
+it('keeps the finding and its neighbours when one filing time is outside the calendar', () => {
+  const findings = [finding('F1', 'G1', { filedAt: Number.MAX_SAFE_INTEGER }), finding('F2', 'G2')];
+  for (const [language, unknown] of [['en', 'Date unavailable'], ['ja', '日付不明']] as const) {
+    const data = input(findings, language);
+    const rows = parsed(findingsCsv(data));
+    expect(rows[1].at(-1)).toBe(unknown);
+    expect(rows[2].at(-1)).toBe('2026-12-10T09:30:00.000Z');
+    expect(findingsMarkdown(data)).toContain(unknown);
+  }
+});

@@ -254,6 +254,26 @@ export function saveSharedOnce(on: boolean) {
   }
 }
 
+// Read before the first render so a returning presenter never flashes the list.
+const HIDE_RECENT_KEY = 'assurance-forge.hide-recent.v1';
+
+export function loadHideRecent(): boolean {
+  try {
+    return localStorage.getItem(HIDE_RECENT_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveHideRecent(on: boolean): boolean {
+  try {
+    localStorage.setItem(HIDE_RECENT_KEY, String(on));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A severity the Problems panel filters by (PL8). */
 export type SeverityFilter = 'error' | 'warning' | 'info';
 

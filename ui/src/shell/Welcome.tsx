@@ -12,6 +12,7 @@
 
 import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
 import type { RecentFile } from '../core/Core';
+import { storedDate } from '../shared/storedDate';
 import { BrandMark } from './BrandMark';
 import { buildLine } from './build';
 import { AgentIcon, BookOpen, Button, ClipboardCheck, FilePlus, FileText, FolderOpen, HelpTip, ListBox, MessageCircleQuestion, Shapes, Workflow } from '../design';
@@ -43,6 +44,8 @@ interface WelcomeProps {
   keepsCopies: boolean;
   /** What was last chosen here, kept while the page is away: a file that does not open brings the page back, and focus to it (#1571). */
   chosen: RefObject<WelcomeChoice | null>;
+  /** Cancel can bring us here without a choice on this page. */
+  cancelled: boolean;
 }
 
 /** A choice of the welcome page that opens something: a button by its `data-start`, or a recent file. */
@@ -103,11 +106,12 @@ function unbroken(text: string): string {
 }
 
 /** When a file was opened, as a date in the interface language. */
-export function openedOn(openedAt: number, language: Language): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(openedAt));
+export function openedOn(openedAt: number, language: Language): string | null {
+  const date = storedDate(openedAt);
+  return date && new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(date);
 }
 
-export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, onAgents, recent, recentRead, onRecent, onClearRecent, keepsCopies, chosen }: WelcomeProps) {
+export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, onAgents, recent, recentRead, onRecent, onClearRecent, keepsCopies, chosen, cancelled }: WelcomeProps) {
   // The page goes while a file opens, and the focus with it. Back because
   // the file did not open, it focuses what was chosen, or Open where a
   // recent file has gone from the list (#1571).
@@ -118,14 +122,16 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   }, [recent]);
   const open = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    const last = chosen.current;
+    // A cancelled startup or replacement open has no Welcome choice.
+    // The Cancel button just disappeared, so give the user Open again.
+    const last = chosen.current ?? (cancelled ? { start: 'open' } : null);
     chosen.current = null;
     if (last === null || (document.activeElement !== null && document.activeElement !== document.body)) return;
     const file = 'recent' in last ? recentNow.current.findIndex((each) => each.id === last.recent) : -1;
     const wanted = 'start' in last ? `[data-start="${last.start}"]` : `.af-welcome-recent [role="option"][data-index="${file}"]`;
     (page.current?.querySelector<HTMLElement>(wanted) ?? open.current)?.focus();
     // Only as the page comes back.
-  }, [chosen]);
+  }, [chosen, cancelled]);
   // A file dragged over the page outlines the block (R11). The window takes
   // the drop; entering and leaving each child is counted, so the outline
   // stays while the pointer crosses them.
@@ -268,7 +274,8 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                       onRecent(id);
                     }}
                     items={recent.map((file) => {
-                      const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
+                      const date = file.location === null ? openedOn(file.openedAt, language) : null;
+                      const where = file.location !== null ? folderOf(file.location, file.name) : date ? t('recentOpened', { date }) : t('dateUnavailable');
                       // Heard as one name until DATUM's items take a description
                       // (lasrod/datum-ui#136): the parts kept apart by a pause
                       // only a screen reader hears (#1079).

@@ -281,12 +281,6 @@ fn assurance_report(name: &str, since: Option<&str>, checks: bool) -> Result<Str
         before.as_ref(),
     );
     let changes = format!("{changes:#}\n");
-    let out = root.join(assurance::CHANGES);
-    if let Some(folder) = out.parent() {
-        std::fs::create_dir_all(folder)
-            .map_err(|error| format!("{}: {error}", folder.display()))?;
-    }
-    std::fs::write(&out, &changes).map_err(|error| format!("{}: {error}", out.display()))?;
     let checks = if checks {
         match assurance::checks(&root, &commit) {
             Ok(found) => assurance::Checks::Known(found),
@@ -295,12 +289,19 @@ fn assurance_report(name: &str, since: Option<&str>, checks: bool) -> Result<Str
     } else {
         assurance::Checks::NotAsked
     };
-    assurance::report(
+    let report = assurance::report(
         &baseline,
         &read(assurance::CASE)?,
         changes.as_bytes(),
         &checks,
-    )
+    )?;
+    let out = root.join(assurance::CHANGES);
+    if let Some(folder) = out.parent() {
+        std::fs::create_dir_all(folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    std::fs::write(&out, &changes).map_err(|error| format!("{}: {error}", out.display()))?;
+    Ok(report)
 }
 
 fn capabilities(only_check: bool) -> ExitCode {

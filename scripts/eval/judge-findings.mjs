@@ -6,7 +6,7 @@
 // score while any finding on a keyed case lacks a record it needs.
 //
 //   node scripts/eval/judge-findings.mjs <out> --model <Opus full id>
-//     [--concurrency 2] [--cases name,...] [--budget-usd 1]
+//     [--concurrency 2] [--cases name,...] [--clean-only] [--budget-usd 1]
 //     [--timeout-minutes 10] [--claude claude] [--estimate] [--batched]
 //     [--dry-run]
 //
@@ -30,8 +30,8 @@
 // model is never judged again; one whose inputs changed is. Judges 1 and 2
 // run first; then the third on each split they left. --estimate
 // says how many sessions are still to run, and starts none. --cases judges
-// only those cases (a sample): the report still refuses to score the
-// others.
+// only those cases. --clean-only further limits the sample to findings
+// on nodes the pinned keys say are clean. Neither limits the scorer.
 //
 // Each judge is one `claude -p` session on the Claude plan, never the API:
 // the shared spawn code removes every variable that would bill the API, and
@@ -46,18 +46,21 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { billingFailure, billingSourceLabel, claudeVersion, killTree, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
-import { validRecord } from './eval-lib.mjs';
 import { JUDGING_FOLDER, JUDGING_FORMAT, JUDGING_VERSION, TIE_BREAKER, batchAnswers, batchesOf, batchLabel, batchPrompt, inNightlyWindow, scriptedAnswer, isOpus, judgeAnswer, judgeRecord, judgeSystem, judgingItems, modeOf, pendingJobs, pinOf, recordName, validJudgingManifest } from './judging.mjs';
 import { WRITTEN_PROFILES, repo, sha256 } from './keys.mjs';
-import { readJsonSafe, runPool, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
+import { readJsonSafe, readPlannedRecord, runPool, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
 
-export const USAGE = 'node scripts/eval/judge-findings.mjs <out> --model <Opus full id> [--concurrency 2] [--cases name,...] [--budget-usd 1] [--timeout-minutes 10] [--claude claude] [--estimate] [--batched] [--dry-run]';
+export const USAGE = 'node scripts/eval/judge-findings.mjs <out> --model <Opus full id> [--concurrency 2] [--cases name,...] [--clean-only] [--budget-usd 1] [--timeout-minutes 10] [--claude claude] [--estimate] [--batched] [--dry-run]';
 
 export function parseJudgeArguments(argv) {
-  const options = { out: null, model: null, concurrency: 2, cases: null, budgetUsd: 1, timeoutMinutes: 10, claude: 'claude', estimate: false, batched: false, dryRun: false };
+  const options = { out: null, model: null, concurrency: 2, cases: null, cleanOnly: false, budgetUsd: 1, timeoutMinutes: 10, claude: 'claude', estimate: false, batched: false, dryRun: false };
   for (let at = 0; at < argv.length; at += 1) {
     const name = argv[at];
+    if (name === '--clean-only') {
+      options.cleanOnly = true;
+      continue;
+    }
     if (name === '--estimate' || name === '--batched' || name === '--dry-run') {
       options[name === '--dry-run' ? 'dryRun' : name.slice(2)] = true;
       continue;
@@ -96,7 +99,8 @@ export function loadEval(out, root = repo) {
   if (!Array.isArray(manifest.units)) throw new Error(`${join(out, 'manifest.json')} plans no unit: the run stage has not run`);
   const records = [];
   for (const unit of manifest.units) {
-    const read = readJsonSafe(join(out, unit.dir, 'record.json'), validRecord);
+    const read = readPlannedRecord(out, manifest, unit);
+    if (read.state === 'damaged') throw new Error(`${join(unit.dir, 'record.json')} is damaged (${read.why}): run the run stage again before judging`);
     if (read.state === 'ok') records.push({ unit, record: read.value });
   }
   const keys = (manifest.keys ?? []).map(({ path, sha256: pinned }) => {
@@ -237,7 +241,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const system = judgeSystem(readFileSync(join(repo, WRITTEN_PROFILES)), { mode: options.batched ? 'batched' : 'per-finding' });
   const wanted = (path) => !options.cases || options.cases.some((name) => path.includes(`/${name}/`));
-  const items = judgingItems({ records: loaded.records, keys: loaded.keys.filter(({ key }) => wanted(key.case)), cases: loaded.cases, titles: system.titles });
+  const items = judgingItems({ records: loaded.records, keys: loaded.keys.filter(({ key }) => wanted(key.case)), cases: loaded.cases, titles: system.titles, cleanOnly: options.cleanOnly });
   if ((loaded.manifest.pins?.dryRun === true) !== options.dryRun) {
     console.error(`refused: the eval is ${loaded.manifest.pins?.dryRun ? 'a dry run, judged only with --dry-run' : 'real, never judged with --dry-run'}`);
     process.exit(1);
@@ -258,6 +262,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     return pendingJobs(items, (id, judge) => records.get(id)?.[judge], pin);
   };
   const first = jobsNow();
+  if (options.cleanOnly) console.log('Sample only: findings on nodes marked clean in the pinned keys. Scoring still requires all findings.');
   const byQuestion = {};
   for (const item of items) byQuestion[item.question] = (byQuestion[item.question] ?? 0) + 1;
   const third = first.filter(({ judge }) => judge === TIE_BREAKER).length;

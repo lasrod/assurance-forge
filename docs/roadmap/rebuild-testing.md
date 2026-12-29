@@ -70,6 +70,18 @@ below finds them all, and the user decides which is which.
 - The user rules on the first gap list; the tracking issue gets its
   checklist (RB7).
 
+For a Goal reached only from another module, the rebuild adds it under
+its parent and uses **Move to Module…** before adding anything below it.
+The existing support line stays in place (W105). If a challenge of that
+line starts in the other module, the rebuild moves the counter-goal to its
+own module too.
+
+The sanitized safety case also shares a justification between modules.
+The rebuild moves that leaf to the other parent’s module, connects it
+there, then moves it back with both lines intact. These edits reproduce
+the seven support lines and one context line tracked under #1360. They
+need no new editing command or rule for comparing cases.
+
 Extended on 24 December 2026 to every other sample but those named below,
 and to the glossary, pattern files, choices, multiplicity labels and what a
 report covers. A gap found since the first list is `proposed-gap` or
@@ -103,9 +115,13 @@ and saved again, is the same file.
 - `ui/e2e/gestures.ts` makes a command's gesture and fails when it takes
   another number of undo steps than the command, or makes an element of
   another id. `ui/e2e/rebuild.spec.ts` runs a sample.
-- A command a case offers no gesture for is in `NOT_IN_A_CASE` with why, and
-  a sample left out for another reason in `NOT_DRIVEN`; a test fails on a
-  command with no gesture at all, and on one listed that needs no listing.
+- A command a case offers no gesture for is in `NOT_IN_A_CASE` with why.
+  A test fails on a command with no gesture at all, and on one listed
+  that needs no listing.
+- To make C2 of `evidence`, select G2, open the Glossary tab, choose the
+  term and add it as context. G2 does not use the term in its statement,
+  so it is absent from Element Properties. The gesture works in either
+  language and makes one undo step.
 - On each pull request `assurance-forge-example`, the welcome page's example,
   in Chromium: two modules, two languages, challenges, ACPs, no gap. In
   [the nightly](../testing/nightly.md) every sample driven.
@@ -124,7 +140,6 @@ gestures follow the interface:
 | Not driven yet | Why |
 |---|---|
 | The cases with a multiplicity or an uninstantiated mark: `defeat`, `marks-on-shared-lines`, `modular-contract`, `multiplicity`, `pattern`, `pattern-acps` | A case offers only to take either away (W65); step 1 makes them by the same commands in a case, which no gesture does |
-| `evidence` | Its Goal has as context a term its statement does not use, and Element Properties offers a term's Add as context only on a node whose statement uses it |
 | A drag | Each command has a menu item, which is used |
 | Whether an edit raises a problem it should not | Not checked |
 
@@ -153,11 +168,19 @@ nothing of the edit. Three things are held, by meaning (RB4):
 
 | Changed | And back |
 |---|---|
-| Identifier, name, and statement in each language | The text it had |
+| Identifier, name and statement in each language, including ACP descriptions | The text it had |
+| Each further node description with one plain value per language, in file order | The original text in that language, with the statement and other descriptions unchanged |
+| Case, module and contract module names where present | The original name |
+| Their descriptions in each language with one value, or a new English description where absent | The previous value, or clear the new description |
+| Glossary and category names, term names, text, sources and definitions in each language with one value | The previous value |
+| Clear a term's categories where assigned | The original set of categories |
+| Pattern identifier, version, translated topics and participant text with one plain value per language | The previous value |
 | Undeveloped, public and defeated marks; a ball | The mark or ball it had |
 | Two elements added under each node, a counter goal, an ACP on each line | Removed |
 | The node moved to another parent, to the top level, to two other modules | Moved or connected back |
-| Each line removed | Drawn again by Connect |
+| A line's first description with one plain value per language, once per relationship | The previous value |
+| Defeat on the first line of each relationship, including a challenge of another line | The previous declaration and defeat mark (W87, W88) |
+| Each support or context line removed | Drawn again by Connect |
 | Each location, version, date, owner and status of evidence | The one it had |
 | Each node removed | Not made again: judged by what was listed |
 
@@ -177,10 +200,23 @@ samples. No edit changed anything the record does not name. It found one
 limit nobody had ruled on: a line removed in a contract module could not be
 drawn again. Connect now draws it (#1629, W47).
 
-Not covered: the glossary, a module's name and description, a pattern's
-texts, the lines of a challenge, and whether an edit raises a problem it
-should not. The interface's own gestures for these edits are the other browser
-tests' to check.
+A module without a name is skipped for renaming because W58 refuses an
+empty name on the way back. W102 permits adding and clearing a missing
+description. The modular sample checks both of its case languages and
+both initially undescribed modules, once each across the work shared
+between threads.
+
+Removing a challenge or a neutral line on its own must give AF-EDIT-039
+(W37). In the case with a challenge of a challenge, the check also marks
+the support defeated and clears the first challenge’s defeat in separate
+edits. Each is reversed. The outer challenge has no challenger of its own.
+
+In `defeat.sacm.xmi`, X1 and CH4 are already defeated without a challenge
+against them. The editor clears each mark but refuses to put it back
+(AF-EDIT-118), as recorded for both in the sample gap list (DF6).
+
+Whether an edit raises a problem it should not is still open. The interface's
+own gestures for these edits are the other browser tests' to check.
 
 ### 4. Friction (later)
 

@@ -1,8 +1,10 @@
+import { composing } from './shared/composing';
 import { createRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
 import { AboutDialog, SOURCE } from './shell/AboutDialog';
 import { PanelSizesDialog } from './shell/PanelSizesDialog';
+import { FirstCaseDialog } from './shell/FirstCaseDialog';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { WhatsNewDialog } from './shell/WhatsNewDialog';
 import { changelogWhenIdle } from './shell/whatsNew';
@@ -125,6 +127,7 @@ import {
   listedPanels,
   keptLayout,
   loadDevelopment,
+  loadHideRecent,
   loadSharedOnce,
   loadLayout,
   panelsSizable,
@@ -132,6 +135,7 @@ import {
   loadProblemFilters,
   panelOn,
   saveDevelopment,
+  saveHideRecent,
   saveSharedOnce,
   saveLayout,
   savePanels,
@@ -187,7 +191,7 @@ import { useImport } from './modules/useImport';
 import { ZoomBar } from './diagram/ZoomBar';
 import { useMoving } from './diagram/useMoving';
 import {
-  REMOVE, OPEN_ADDRESS, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
+  REMOVE, OPEN_ADDRESS, SHOW_ACP, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
   MOVE_TO_MODULE, JOIN_SUPPORT, JOIN_CONTEXT, SELECT_LINE, UNDEVELOPED, NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES,
   RENAME_MODULE, RENAME_CASE, NEW_GLOSSARY, RENAME_GLOSSARY, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
   MULTIPLICITY_CHOICE, CHALLENGE, DEFEAT, AWAY, MODULE_REFERENCE, ACP, ACP_NODE, ASK_REVIEW, ASK_CHALLENGE, USE_PATTERN, INSTANTIATE, type AddMenu,
@@ -265,6 +269,14 @@ export function App({
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
   const input = useRef<HTMLInputElement>(null);
 
+  // View ▸ Hide recent files (#1899). Where the choice could not be kept, it
+  // is said until one is.
+  const [hideRecent, setHideRecent] = useState(loadHideRecent);
+  const [recentChoiceUnsaved, setRecentChoiceUnsaved] = useState(false);
+  const changeHideRecent = (on: boolean) => {
+    setHideRecent(on);
+    setRecentChoiceUnsaved(!saveHideRecent(on));
+  };
   // View ▸ Draw shared elements once (#996): the core lays the diagram out
   // again when it changes.
   const [sharedOnce, setSharedOnceOn] = useState(loadSharedOnce);
@@ -278,6 +290,7 @@ export function App({
   const isPattern = doc.pattern !== null;
   const t: T = useCallback((key, values) => translate(language, key, values, isPattern), [language, isPattern]);
   const { core, state, diagram, outline, descriptions, packages, fileName, recent, reading, asked, history, opened } = doc;
+  const visibleRecent = hideRecent ? [] : recent;
   // A link of Element Properties asks that the canvas take the focus once the
   // package it shows is shown (`focusWhenShown`, #877). Any other diagram
   // asked for since, or another file, takes that back: the diagram arriving
@@ -375,6 +388,7 @@ export function App({
   // Read once the start is over (#1577).
   const started = core !== null;
   useEffect(() => (started ? changelogWhenIdle() : undefined), [started]);
+  const [firstCaseShown, setFirstCaseShown] = useState(false);
   const [shortcutsShown, setShortcutsShown] = useState(false);
   const [panelSizesShown, setPanelSizesShown] = useState(false);
   const [sizable, setSizable] = useState(false);
@@ -1200,6 +1214,21 @@ export function App({
   const openLineMenu = useCallback(
     (edge: DiagramEdge, at: { x: number; y: number }, source: ContextMenuSource) => {
       const request = ++menuRequest.current;
+      // In a read-only view a line can still show its ACPs. Never ask
+      // for, or offer, an edit of that line.
+      if (readOnlyView) {
+        if (!diagram || !edge.acps.length) {
+          if (elementOpenRef.current) elementNothing(null);
+          return;
+        }
+        setSelected(edgeKey(edge));
+        setAddMenu({
+          revision: diagram.revision, parent: null, about: null, at, source, choices: [], reviewOnly: true,
+          line: { relationship: edge.relationship, from: edge.from, to: edge.to },
+          acpsOn: edge.acps.map((acp) => ({ claim: acp.claim, label: acp.label.text, argument: null })),
+        });
+        return;
+      }
       // While a move is chosen the selection stays the node moved, and the
       // menu holds the move: Move here, where the line takes it, and Cancel.
       // Only a challenge goes onto a line: for another node, nothing opens.
@@ -1284,7 +1313,7 @@ export function App({
         });
       });
     },
-    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core, elementNothing],
+    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, diagram, readOnlyView, setSelected, moving, moveRefused, isPattern, core, elementNothing],
   );
 
   // An away element being chosen: a module, then an element of it (W60).
@@ -1494,6 +1523,11 @@ export function App({
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
   const { useAsk, setUseAsk, patternInput, patternRefusal, patternRequest, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then, read) => guardSettled(then, read), t, doc });
   const { applyPattern } = doc;
+  // The register can still be showing the previous revision or case
+  // language while a new answer is on its way. Its old locations must
+  // never be offered as actions in a node's menu (CS5).
+  const menuEvidence = evidence && evidence.revision === diagram?.revision && evidence.language === editLanguages?.reads ? evidence : null;
+
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
   // read-only file asks an agent to review or challenge it, where one can
@@ -1506,7 +1540,7 @@ export function App({
       return false;
     }
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
-    const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
+    const opens = openItems(node, menuEvidence?.rows.find((row) => row.id === parent), hrefOf, t);
     if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) {
       elementNothing(null);
       return false;
@@ -1525,7 +1559,8 @@ export function App({
     const point = menu.at ? { x: menu.at.x, y: menu.at.y, width: 0, height: 0 } : null;
     // Opened inside the choice, as a click opens a link (CS5).
     if (id.startsWith(OPEN_ADDRESS)) {
-      opener.open(id.slice(OPEN_ADDRESS.length));
+      const href = id.slice(OPEN_ADDRESS.length);
+      if (menuOpen?.items.some((item) => item.href === href)) opener.open(href);
       return;
     }
     // New Module… on the empty canvas (#1453): beside the module shown, or
@@ -1637,6 +1672,12 @@ export function App({
       }
       const { relationship, ...ends } = menu.line;
       void setMultiplicityWith(relationship, ends, kind, offered, followEdit);
+      return;
+    }
+    if (id.startsWith(SHOW_ACP)) {
+      const line = menu.line && diagram && findEdge(diagram.diagram, edgeKey(menu.line));
+      const acp = line?.acps.find((item) => item.claim === id.slice(SHOW_ACP.length));
+      if (acp) openAcp(acp);
       return;
     }
     if (id.startsWith(REMOVE_ACP_ARGUMENT)) {
@@ -1773,11 +1814,13 @@ export function App({
   );
 
   const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    // A file dropped on the Linked files dialog is for its rows, never the case.
-    if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
+    if (!file) return;
+    event.preventDefault();
+    // Events from a dialog in a portal bubble to the frame too. Only the
+    // Linked files rows take drops there, and they handle them themselves.
+    if (linkedFiles.shown || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+    guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -2217,18 +2260,13 @@ export function App({
     }
     return marks;
   }, [listed, diagram, markable, problemFilters]);
-  /**
-   * The errors and warnings the filters hide that would mark a node of the
-   * diagram shown, of the revision the marks are of: how many, and whether
-   * an error is among them.
-   */
-  const hiddenMarks = useMemo(() => {
+  // PL9 counts the same list as the Problems panel, including warnings
+  // on a glossary entry or a node outside the diagram shown.
+  const hiddenProblems = useMemo(() => {
     if (!listed || !diagram || listed.revision !== diagram.revision) return { count: 0, error: false };
-    const hidden = listed.problems.filter(
-      (problem) => problem.severity !== 'info' && !shown(problem, problemFilters) && problem.elements.some((element) => markable.has(element.id)),
-    );
+    const hidden = listed.problems.filter((problem) => problem.severity !== 'info' && !shown(problem, problemFilters));
     return { count: hidden.length, error: hidden.some((problem) => problem.severity === 'error') };
-  }, [listed, diagram, markable, problemFilters]);
+  }, [listed, diagram, problemFilters]);
   /** The errors and warnings the filters show that name `node`, in list order, each with its place in the list. */
   const problemsOf = (node: string) =>
     (listed?.problems ?? [])
@@ -2663,6 +2701,7 @@ export function App({
   const beforeMenuBar = useRef<Element | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (composing(event)) return;
       const target = event.target instanceof Element ? event.target : null;
       // Ctrl+S and Ctrl+Shift+S (⌘S and ⇧⌘S), as File ▸ Save and Save As…
       // say: never the browser's own Save Page. Not under an open menu or
@@ -2843,7 +2882,7 @@ export function App({
   const citeOffered = !!addMenu?.parent && !moving && !addMenu.reviewOnly && menuNode?.kind === 'solution' && menuNode.away === null;
   const menuOutline = addMenu?.parent ? outline.find((row) => row.id === addMenu.parent) : undefined;
   // What the node's menu opens, first and apart from the edits (#1038, CS5).
-  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, evidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
+  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, menuEvidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
   const addMenuLabel = addMenu?.line
     ? t('lineMenu')
     : menuNode && menuOutline
@@ -2894,8 +2933,7 @@ export function App({
       return;
     }
     if (line) {
-      if (readOnlyView) elementNothing(null);
-      else openLineMenu(line, at, 'keyboard');
+      openLineMenu(line, at, 'keyboard');
       elementRequest.current = menuRequest.current;
       return;
     }
@@ -3040,7 +3078,16 @@ export function App({
   const diagramWaitsForFaces = useFacesWaiting(facesWait);
   const openWaitsForFaces = facesShown.shown && diagramWaitsForFaces;
   return (
-    <DatumRoot app className="af-app" lang={language} theme={theme === 'system' ? undefined : theme}>
+    <DatumRoot
+      app
+      className="af-app"
+      lang={language}
+      theme={theme === 'system' ? undefined : theme}
+      onDragOver={(event: DragEvent) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={onDrop}
+    >
       <MenuBar
         t={t}
         canOpen={core !== null}
@@ -3049,7 +3096,7 @@ export function App({
         onNewCase={newCase}
         onNewPattern={newPattern}
         newCaseShortcut={core?.newCaseShortcut ?? false}
-        recent={recent}
+        recent={visibleRecent}
         onRecent={openRecent}
         importGsn={{ reason: hasFile && fileReadOnly !== null ? null : t('AF-IMPORT-007'), onAction: startImport }}
         canClose={hasFile}
@@ -3081,6 +3128,7 @@ export function App({
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
         onExample={openExample}
+        onFirstCase={() => setFirstCaseShown(true)}
         onShortcuts={() => setShortcutsShown(true)}
         onWhatsNew={() => setWhatsNewShown(true)}
         onAbout={() => setAboutShown(true)}
@@ -3106,6 +3154,8 @@ export function App({
         }
         development={development}
         onDevelopmentChange={setDevelopment}
+        hideRecent={hideRecent}
+        onHideRecentChange={changeHideRecent}
         sharedOnce={sharedOnce}
         onSharedOnceChange={setSharedOnce}
         centre={{
@@ -3231,7 +3281,7 @@ export function App({
       {/* The window's main landmark, between the menu bar's banner and the
           status bar: the welcome page or the case, its docks and their
           handles, so nothing is outside a landmark (#1068). */}
-      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
             <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
@@ -3248,12 +3298,13 @@ export function App({
             newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={() => doc.openExample()}
             onAgents={core?.agents ? agentLink.show : null}
-            recent={recent}
+            recent={visibleRecent}
             recentRead={doc.recentRead}
             onRecent={doc.openRecent}
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}
             chosen={welcomeChosen}
+            cancelled={state.kind === 'openCancelled'}
           />
         )}
         {hasFile && (
@@ -3699,6 +3750,16 @@ export function App({
                       selected={glossarySelected}
                       onSelect={setGlossarySelected}
                       actions={glossaryActions}
+                      context={
+                        selectedElement && !detailsBehind && !readOnlyView && !proposalOpen &&
+                        !selectedElement.acpDescription && !selectedElement.editRefusal && selectedElement.termContextRefusal === null
+                          ? {
+                              target: selectedElement,
+                              current: details?.type === 'element' && details.revision === diagram?.revision && glossary?.revision === diagram.revision,
+                              add: selectedTerms.onAdd,
+                            }
+                          : null
+                      }
                       reveal={glossaryReveal}
                       onRevealed={forgetReveal}
                       onAddTerm={() => {
@@ -3809,7 +3870,7 @@ export function App({
                               done: reviewProgress.done,
                               notJudged: reviewProgress.notJudged,
                               // By its identifier, as the plan's strip says it: "Checking G5".
-                              checking: reviewRequest.checking === null ? null : (outline.find((row) => row.id === reviewRequest.checking && !row.reference)?.identifier ?? nodeName(reviewRequest.checking)),
+                              checking: reviewRequest.checking,
                               reach: agentsReach,
                               marked: !proposalOpen,
                               // The review changes nothing while a proposal is open (PP8),
@@ -3852,7 +3913,7 @@ export function App({
                       onOpen={openFromLibrary}
                       onAddFolder={() => void library.addFolder()}
                       onAddFiles={library.addFiles}
-                      onRemove={(id) => void library.remove(id)}
+                      onRemove={library.remove}
                     />
                   ),
                 },
@@ -3901,14 +3962,10 @@ export function App({
                 menuTree.current = null;
                 ((fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu)(id, at, source, line);
               }}
-              onLineMenu={
-                readOnlyView
-                  ? undefined
-                  : (edge, at, source) => {
-                      menuTree.current = null;
-                      openLineMenu(edge, at, source);
-                    }
-              }
+              onLineMenu={(edge, at, source) => {
+                menuTree.current = null;
+                openLineMenu(edge, at, source);
+              }}
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
               onMoveTo={moveTo}
@@ -4642,6 +4699,7 @@ export function App({
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewRequest.announced}
         </span>
+        {recentChoiceUnsaved && <Status tone="warning" data-testid="recent-choice-unsaved"><span role="alert">{t('recentChoiceUnsaved')}</span></Status>}
         {hasFile && linkedFiles.unread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).
           <StatusBarButton onClick={linkedFiles.show} data-testid="linked-status">
@@ -4691,11 +4749,9 @@ export function App({
                 : t('findings', { errors: t('countErrors', { count: doc.problems.counts.errors }), warnings: t('countWarnings', { count: doc.problems.counts.warnings }) })}
           </StatusBarButton>
         )}
-        {hasFile && hiddenMarks.count > 0 && (
-          // The filters hide errors or warnings that would mark the diagram
-          // (PL4): said, since the filters are kept from one session to the next.
-          <StatusBarButton tone={hiddenMarks.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
-            {t('problemsHidden', { count: hiddenMarks.count })}
+        {hasFile && hiddenProblems.count > 0 && (
+          <StatusBarButton tone={hiddenProblems.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
+            {t('problemsHidden', { count: hiddenProblems.count })}
           </StatusBarButton>
         )}
         {hasFile && fileReadOnly !== null && (
@@ -4732,11 +4788,12 @@ export function App({
             {t('reviewModified')}
           </Status>
         )}
-        {hasFile && reviewAsk && reviewProgress && reviewState && (
+        {hasFile && reviewRequest.shown && (
           // The request's state, whatever panel is open (RP1): opens the
           // Review tab at the request.
           <ReviewStatus
-            shown={{ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }}
+            shown={reviewRequest.shown}
+            language={language}
             t={t}
             onOpen={() => showPanel('review')}
           />
@@ -4756,32 +4813,10 @@ export function App({
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
-          onCopy={(code) => {
-            // Said either way: a copy that fails leaves an older code to paste (#1121).
-            // The dialog says it beside the Copy too (#1133).
-            // Whether it was copied is settled first, so the status line cannot change it.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => {
-              doc.say({ kind: 'pairingCopied', copied: done });
-              // Given to the agent from now: the wait for it to answer starts again (#1465).
-              if (done) core?.agents?.codeCopied?.();
-            });
-            return copied;
-          }}
+          onCopy={agentLink.copy}
           server={agentLink.server}
           web={core?.agents?.web ?? true}
-          onCopySetup={(text, client) => {
-            // What the user pastes next is what was copied, or they are told it was not.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => doc.say({ kind: 'setupCopied', client, copied: done }));
-            return copied;
-          }}
+          onCopySetup={agentLink.copy}
           onOpenFile={
             core?.agents?.openFile
               ? (which) => {
@@ -4842,6 +4877,7 @@ export function App({
         onLayoutChange={changeLayout}
         onClose={() => setPanelSizesShown(false)}
       />
+      <FirstCaseDialog open={firstCaseShown} t={t} overview={views.find((each) => each.id === 'overview')?.words[language].viewName ?? ''} desktop={inDesktop()} onClose={() => setFirstCaseShown(false)} />
       <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <WhatsNewDialog open={whatsNewShown} t={t} link={(href) => productOpener.link(href)} onClose={() => setWhatsNewShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
