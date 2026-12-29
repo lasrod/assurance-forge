@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
 import { AboutDialog, SOURCE } from './shell/AboutDialog';
 import { PanelSizesDialog } from './shell/PanelSizesDialog';
+import { FirstCaseDialog } from './shell/FirstCaseDialog';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { WhatsNewDialog } from './shell/WhatsNewDialog';
 import { changelogWhenIdle } from './shell/whatsNew';
@@ -376,6 +377,7 @@ export function App({
   // Read once the start is over (#1577).
   const started = core !== null;
   useEffect(() => (started ? changelogWhenIdle() : undefined), [started]);
+  const [firstCaseShown, setFirstCaseShown] = useState(false);
   const [shortcutsShown, setShortcutsShown] = useState(false);
   const [panelSizesShown, setPanelSizesShown] = useState(false);
   const [sizable, setSizable] = useState(false);
@@ -3120,6 +3122,7 @@ export function App({
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
         onExample={openExample}
+        onFirstCase={() => setFirstCaseShown(true)}
         onShortcuts={() => setShortcutsShown(true)}
         onWhatsNew={() => setWhatsNewShown(true)}
         onAbout={() => setAboutShown(true)}
@@ -4857,6 +4860,7 @@ export function App({
         onLayoutChange={changeLayout}
         onClose={() => setPanelSizesShown(false)}
       />
+      <FirstCaseDialog open={firstCaseShown} t={t} overview={views.find((each) => each.id === 'overview')?.words[language].viewName ?? ''} desktop={inDesktop()} onClose={() => setFirstCaseShown(false)} />
       <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <WhatsNewDialog open={whatsNewShown} t={t} link={(href) => productOpener.link(href)} onClose={() => setWhatsNewShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />

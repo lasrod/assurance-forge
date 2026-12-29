@@ -60,7 +60,21 @@ test('the first case of the user guide is built as the page says', async ({ page
   await expect(page.getByText('Evidence with no location')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ask an agent to review…' }).first()).toBeVisible();
   await picture(page, '3-overview');
-  // 6. Save is offered.
+  // 6. Save the new case. In the browser, open the download under a
+  // distinct name so subsequent changes can have a recovery copy.
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: /^Save(?! As)/ }).first()).toBeEnabled();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('menuitem', { name: 'Save', exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/\.sacm$/);
+  const name = 'kettle.sacm';
+  const path = test.info().outputPath(name);
+  await file.saveAs(path);
+  await page.getByTestId('open-file').setInputFiles(path);
+  await expect(page).toHaveTitle(name + ' – Assurance Forge');
+  await page.getByRole('radio', { name: 'Overview', exact: true }).check();
+  await expect(page.getByText('1 decided gap', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('0 of 5 reviewed').first()).toBeVisible();
+  await expect(page.getByText('Evidence with no location')).toHaveCount(0);
 });
