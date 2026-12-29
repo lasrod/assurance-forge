@@ -64,9 +64,9 @@ pub use exports::{
 pub use files::{
     FoundRecovery, ImportClass, ImportItem, ImportOpened, ImportQuestions, ImportRefusal,
     ImportResult, KeepResult, LINKED_CODES, LINKED_MISSING, LINKED_NO_FOLDER, LINKED_NOT_ALLOWED,
-    LINKED_NOT_CITED, LINKED_NOT_RELATIVE, LINKED_NOT_SACM, LINKED_OWN_FILE, LINKED_UNREADABLE,
-    LinkResult, LinkedFile, LinkedState, RecoveryCopy, Relinked, ReviewOpened, ReviewWrite,
-    SaveResult, WriteResult,
+    LINKED_NOT_CITED, LINKED_NOT_RELATIVE, LINKED_NOT_SACM, LINKED_OWN_FILE, LINKED_TOO_MUCH,
+    LINKED_UNREADABLE, LinkResult, LinkedFile, LinkedState, RecoveryCopy, Relinked, ReviewOpened,
+    ReviewWrite, SaveResult, WriteResult,
 };
 pub use glossary::{
     Glossary, GlossaryCategory, GlossaryCategoryName, GlossaryPackage, GlossaryTerm, GlossaryUse,
@@ -82,7 +82,7 @@ pub use languages::{
 };
 pub use opening::{
     ArgumentValue, DiagnosticCounts, FACES_WANTED, MessageArgument, OPEN_CANCELLED, OpenPhase,
-    OpenResult, OpenedFile, Refusal, TOO_MANY_LINES,
+    OpenResult, OpenedFile, Refusal, TOO_MANY_LINES, TOO_MUCH_REPEATED,
 };
 pub use overview::{
     Overview, OverviewCounts, OverviewElement, OverviewGap, OverviewIncomplete, OverviewModule,

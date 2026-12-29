@@ -2712,7 +2712,7 @@ const en = {
   'AF-EDIT-142': 'An away element would then cite an element of its own module. Nothing was moved.',
   'AF-EDIT-143': 'A module reference names a module whose top goals this move would change: it would then stand for other goals. Nothing was moved.',
   'AF-EDIT-145': 'A line of the pattern cannot be built: its text names another element, or has a placeholder whose value differs per instance.',
-  'AF-EDIT-146': 'The pattern has, or would give the case, more lines between elements than Assurance Forge opens.',
+  'AF-EDIT-146': 'The pattern has, or would give the case, more lines or repeated text than Assurance Forge opens.',
   'AF-EDIT-144': 'The module is neither its own nor one that holds it, so it is not made public there.',
   'AF-TERM-001': 'Enter the term.',
   'AF-TERM-002': 'Another term is written the same.',
@@ -3095,6 +3095,7 @@ const en = {
   'AF-LINKED-006': 'this file has no folder: choose the file',
   'AF-LINKED-007': 'it is not SACM 2.3 that Assurance Forge reads ({cause})',
   'AF-LINKED-008': 'it is this file itself',
+  'AF-LINKED-009': 'it has more lines or repeated text than Assurance Forge opens',
 };
 
 /** Every message's name, the English singulars' included. */
@@ -5733,7 +5734,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-EDIT-142': '外部要素が自身のモジュールの要素を引用することになります。移動していません。',
   'AF-EDIT-143': 'モジュール参照が名指すモジュールの最上位ゴールがこの移動で変わり、参照が別のゴールを表すことになります。移動していません。',
   'AF-EDIT-145': 'パターンの線に作れないものがあります。そのテキストが別の要素を参照しているか、インスタンスごとに値が異なるプレースホルダーを含んでいます。',
-  'AF-EDIT-146': 'パターンの要素を結ぶ線が多すぎるか、使うとケースの線が Assurance Forge で開ける上限を超えます。',
+  'AF-EDIT-146': 'パターンの線の数か、繰り返されるテキストの量が、Assurance Forge で開ける上限を超えるか、使うとケースが上限を超えます。',
   'AF-EDIT-144': 'その要素のモジュールでも、それを含むモジュールでもないため、そこでは公開できません。',
   'AF-TERM-001': '用語を入力してください。',
   'AF-TERM-002': '同じ表記の用語がすでにあります。',
@@ -6105,6 +6106,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-LINKED-006': 'このファイルにはフォルダーがありません。ファイルを選んでください',
   'AF-LINKED-007': 'Assurance Forge が読める SACM 2.3 ではありません ({cause})',
   'AF-LINKED-008': 'このファイル自身です',
+  'AF-LINKED-009': '線の数か、繰り返されるテキストの量が、Assurance Forge で開ける上限を超えています',
 };
 
 /** Every message, by language: for the tests of their length and their singulars (UT11, #780). */

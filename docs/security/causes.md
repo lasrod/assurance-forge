@@ -120,15 +120,18 @@ known, and any other is refused.
 
 ### 30 December 2026: before release 0.10.0
 
-Read: the case of very many lines (GHSA-32q3-jhfh-cvgx), the one security fault
-closed since 0.9.0.
+Read: the case that asks for more memory than there is (GHSA-32q3-jhfh-cvgx),
+the one security fault closed since 0.9.0.
 
 **Work that grows faster than the file**, again. The slow files listed on 25 and
 26 December had at most half a million lines between their elements. A file under
-the size limit can have millions, and it ended the browser's core.
+the size limit can have millions, and it ended the browser's core. The reviewer
+of the first repair, told to get past it, found four more ways with few lines:
+claim points, long ids, and long texts shared or cited by many.
 
 - **Cause:** the sizes in the list were chosen so that each file opened in some
   tens of seconds. The largest file that is still read was not tried for every
   shape.
-- **Changed:** the number of lines has a limit, held by tests. The shapes that
-  grew worst were tried at the largest size still read.
+- **Changed:** what a view holds is counted before it is made, lines and points
+  by number and repeated text by size, on every way a file comes in. Each shape
+  is in the list, at about the largest size that opens.

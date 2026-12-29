@@ -19,12 +19,28 @@ use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 19] = [
+const SHAPES: [(&str, &str); 23] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("chain", "n goals, each under the one before"),
     ("dense", "n goals, each under every one before it"),
     ("cycle", "n goals, each under every other"),
+    (
+        "points",
+        "n lines, each with a claim point to every one of 500 goals",
+    ),
+    (
+        "named",
+        "10,000 lines of one relationship with an id of n bytes",
+    ),
+    (
+        "leaf",
+        "a context of n bytes of words, shared by 1,000 goals",
+    ),
+    (
+        "away",
+        "a goal of n bytes of words, cited by 1,000 goals of another module",
+    ),
     ("texts", "100 goals, n bytes of words in each"),
     ("word", "one goal, one word of n bytes"),
     ("addresses", "one goal, n web addresses in its words"),
@@ -67,7 +83,7 @@ const SHAPES: [(&str, &str); 19] = [
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 23] = [
+const ALL: [(&str, usize); 27] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -78,6 +94,10 @@ const ALL: [(&str, usize); 23] = [
     ("chain", 90_000),
     ("dense", 632),
     ("cycle", 400),
+    ("points", 390),
+    ("named", 6_000),
+    ("leaf", 60_000),
+    ("away", 60_000),
     ("texts", 300_000),
     ("word", 4_000_000),
     ("addresses", 1_000_000),
@@ -229,6 +249,9 @@ fn case(shape: &str, n: usize) -> Option<String> {
     );
     let short = "The part is acceptably safe.";
     let (goals, text) = match shape {
+        "points" => (500.max(n + 1), short.to_owned()),
+        "named" => (10_001, short.to_owned()),
+        "leaf" | "away" => (1_001, short.to_owned()),
         "texts" => (100, "brake ".repeat(n / 6)),
         "word" => (1, "b".repeat(n)),
         "addresses" => (1, "http://a.b ".repeat(n)),
@@ -249,6 +272,58 @@ fn case(shape: &str, n: usize) -> Option<String> {
         "chain" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, at - 1)),
         "dense" => (0..n - 1).for_each(|at| line(&mut xml, at, at + 1..n, at)),
         "cycle" => (0..n).for_each(|at| line(&mut xml, at, (0..n).filter(|each| *each != at), at)),
+        "points" => {
+            let named: Vec<String> = (0..500).map(|claim| format!("c{claim}")).collect();
+            let named = named.join(" ");
+            for at in 1..=n {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"i{at}\" source=\"c{at}\" target=\"c0\" metaClaim=\"{named}\"><name content=\"I{at}\"/></argumentElement>"
+                );
+            }
+        }
+        "named" => {
+            let id = "i".repeat(n);
+            let sources: Vec<String> = (1..goals).map(|at| format!("c{at}")).collect();
+            let _ = write!(
+                xml,
+                "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"{id}\" source=\"{}\" target=\"c0\"/>",
+                sources.join(" ")
+            );
+        }
+        "leaf" => {
+            line(&mut xml, 0, 1..goals, 0);
+            let _ = write!(
+                xml,
+                "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"ctx\"><name content=\"C1\"/><description xmi:id=\"dctx\"><content><value lang=\"en\" content=\"{}\"/></content></description></argumentElement>",
+                "brake ".repeat(n / 6)
+            );
+            for at in 1..goals {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:AssertedContext\" xmi:id=\"x{at}\" source=\"ctx\" target=\"c{at}\"/>"
+                );
+            }
+        }
+        "away" => {
+            xml.push_str(
+                "</argumentPackage><argumentPackage xmi:id=\"other\"><name content=\"Other\"/>",
+            );
+            for at in 0..goals {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"a{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\" citedElement=\"big\"><name content=\"A{at}\"/></argumentElement>"
+                );
+            }
+            xml.push_str(
+                "</argumentPackage><argumentPackage xmi:id=\"third\"><name content=\"Third\"/>",
+            );
+            let _ = write!(
+                xml,
+                "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"big\"><name content=\"B1\"/><description xmi:id=\"dbig\"><content><value lang=\"en\" content=\"{}\"/></content></description></argumentElement>",
+                "brake ".repeat(n / 6)
+            );
+        }
         "word" | "addresses" | "brackets" | "files" | "shared" | "paired" => {}
         _ => return None,
     }

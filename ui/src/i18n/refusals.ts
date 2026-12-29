@@ -27,7 +27,8 @@ const en: Reasons = {
   'AF-NEW-001': 'The new case could not be made.',
   'AF-OPEN-004': 'You cancelled the open.',
   'AF-OPEN-006': 'A line of this GSN Metamodel file cannot be turned round to SACM’s direction, so it would read as the premise supporting the conclusion.',
-  'AF-OPEN-008': 'The file has more relationships, the lines between elements, than this version opens.',
+  'AF-OPEN-008': 'The file has more lines between its elements than Assurance Forge opens.',
+  'AF-OPEN-009': 'The file’s diagram would repeat more text than Assurance Forge opens: very long ids, or a very long text cited or shared many times.',
 };
 
 const ja: Reasons = {
@@ -48,7 +49,8 @@ const ja: Reasons = {
   'AF-NEW-001': '新しいケースを作成できませんでした。',
   'AF-OPEN-004': '開くのを取り消しました。',
   'AF-OPEN-006': 'この GSN メタモデルのファイルの線を SACM の向きに反転できないため、前提が結論を支持すると読まれてしまいます。',
-  'AF-OPEN-008': '要素を結ぶ線（関係）の数が、このバージョンで開ける上限を超えています。',
+  'AF-OPEN-008': '要素を結ぶ線の数が、Assurance Forge で開ける上限を超えています。',
+  'AF-OPEN-009': 'ダイアグラムで繰り返される文字の量が、Assurance Forge で開ける上限を超えています。非常に長い ID か、何度も引用・共有された非常に長いテキストがあります。',
 };
 
 /** Every reason, by language: for the test of their length (UT11). */

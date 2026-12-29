@@ -533,6 +533,14 @@ impl LinkedFiles {
         match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
             Ok(output) => {
                 let linked = output.into_document();
+                // Its view is made as soon as it is read.
+                if af_gsn::lines::too_many(&linked) || repeats_too_much(document, part, &linked) {
+                    self.fail(document, part, contract::LINKED_TOO_MUCH);
+                    return LinkResult::Refused {
+                        code: contract::LINKED_TOO_MUCH.to_owned(),
+                        cause: None,
+                    };
+                }
                 let elements = u32::try_from(linked.elements().count()).unwrap_or(u32::MAX);
                 self.files
                     .insert(part.to_owned(), Linked::Read(Box::new(linked), None));
@@ -633,6 +641,16 @@ impl LinkedFiles {
     ) -> af_gsn::view::View {
         af_gsn::view::view_linked(document, language, &self.linked())
     }
+}
+
+/// Whether the elements of `document` that cite into `read`, the file `part`
+/// names, would repeat more of its text than a file is opened with.
+fn repeats_too_much(document: &Document, part: &str, read: &Document) -> bool {
+    // Its texts are looked up, not its view, which is not made yet.
+    let view = af_gsn::view::View::default();
+    let mut linked = af_gsn::view::Linked::default();
+    linked.read(part, read, &view);
+    af_gsn::lines::repeated(document, &linked) > af_gsn::lines::REPEATED_MAX
 }
 
 /// Whether `document` cites `part` by a relative reference, or the code of

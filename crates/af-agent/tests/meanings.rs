@@ -241,6 +241,7 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-OPEN-006",
         // A file, and a use of a pattern, of too many lines refused (FL2).
         "AF-OPEN-008",
+        "AF-OPEN-009",
         "AF-EDIT-146",
     ] {
         assert!(meaning(code).is_some(), "{code}");

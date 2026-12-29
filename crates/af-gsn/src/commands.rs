@@ -570,8 +570,8 @@ pub enum Refusal {
     /// instance, where the line is made once for all of them and
     /// AF-GSN-033 would not say it was left. `unbuilt_line` names the line.
     PatternLine,
-    /// AF-EDIT-146: the pattern has more lines than a file is opened with
-    /// ([`crate::lines::LINES_MAX`]), or would leave the case with more.
+    /// AF-EDIT-146: the pattern has more lines, or repeats more text, than a
+    /// file is opened with ([`crate::lines`]), or would leave the case so.
     PatternLines,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing
     /// or empty, a ball not answered, or an answer for what the pattern

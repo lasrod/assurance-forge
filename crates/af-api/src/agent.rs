@@ -2254,6 +2254,10 @@ impl Core {
         let pattern = read_pattern_file(&text)
             .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
         let summary = pattern_summary(&pattern, &self.language);
+        if summary.is_none() && af_gsn::lines::too_many(&pattern) {
+            let code = af_gsn::commands::Refusal::PatternLines.code();
+            return Err(refused(code, Vec::new()));
+        }
         if let Some(open) = self.open.as_ref() {
             open.review
                 .answerable(asked.answers.as_deref())
@@ -4049,11 +4053,15 @@ fn summary_of(
     })
 }
 
-/// [`summary_of`] a pattern read, with its own view.
+/// [`summary_of`] a pattern read, with its own view; none for one of more
+/// lines than a file is opened with, whose view is not made.
 fn pattern_summary(
     pattern: &sacm::model::Document,
     language: &str,
 ) -> Option<af_agent::PatternSummary> {
+    if af_gsn::lines::too_many(pattern) {
+        return None;
+    }
     let view = af_gsn::view::view(pattern, language);
     summary_of(pattern, &view, language)
 }

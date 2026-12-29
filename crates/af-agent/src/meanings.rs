@@ -642,7 +642,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-OPEN-008",
-        "The file has more than 200,000 lines between its elements (each source of each relationship is one), more than Assurance Forge opens: drawing them would take minutes. Nothing is open. In AF-MCP-003 how many it has, and the most there may be, follow this code.",
+        "The file has more than 200,000 lines between its elements and assurance claim points on them (each source of each relationship is a line), more than Assurance Forge opens: drawing them would take minutes. Nothing is open. In AF-MCP-003 how many it has, and the most there may be, follow this code.",
+    ),
+    (
+        "AF-OPEN-009",
+        "The diagram of the file would repeat more text than Assurance Forge opens: very long ids at each line that names them, or a very long text at each element that cites or shares it. Nothing is open. In AF-MCP-003 how many bytes, and the most there may be, follow this code.",
     ),
     (
         "AF-EDIT-126",
@@ -1324,7 +1328,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-146",
-        "The pattern has more than 200,000 lines between its elements, or would leave the case with more: Assurance Forge opens no file with more, so nothing is changed.",
+        "The pattern has more than 200,000 lines between its elements or repeats more text than Assurance Forge opens, or would leave the case so. Nothing is changed.",
     ),
     (
         "AF-EDIT-101",
@@ -1581,6 +1585,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-LINKED-008",
         "The file the case cites is the case's own file, which is never read beside it as another file.",
+    ),
+    (
+        "AF-LINKED-009",
+        "The file the case cites has more lines, or its text would be repeated more, than Assurance Forge opens. It is not read; the case is open without it.",
     ),
     (
         "AF-VIEW-020",

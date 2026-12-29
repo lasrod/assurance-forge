@@ -700,6 +700,10 @@ fn shape_naming(
     if !is_pattern(pattern) {
         return Err(Refusal::NotAPattern);
     }
+    // Before its view is made, which every reading of a pattern begins with.
+    if crate::lines::too_many(pattern) {
+        return Err(Refusal::PatternLines);
+    }
     let named = |topic| pattern_text(pattern, topic, language).is_some();
     if !named(PatternTopic::Identifier) || !named(PatternTopic::Version) {
         return Err(Refusal::PatternUnnamed);
@@ -1112,9 +1116,6 @@ fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<Choi
 /// whose texts it cannot ([`unbuilt_line`] names it); AF-EDIT-146 for more
 /// lines than a file is opened with.
 pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, Refusal> {
-    if crate::lines::too_many(pattern) {
-        return Err(Refusal::PatternLines);
-    }
     let shape = shape(pattern, language)?;
     let declared = crate::parameters::parameters(pattern, language);
     // The `lang` of the value a text of the element `id` is read in (#1190).
@@ -1620,7 +1621,7 @@ pub fn use_pattern(
     let mut built = None;
     let mutation = edit::batch(document, |tx| -> Result<(), AddError> {
         built = Some(use_in(tx, view, request, Some(&languages))?);
-        Ok(())
+        within_the_limit(tx.document())
     })?;
     let (top, copy, copied) = built.unwrap_or_default();
     Ok(Used {
@@ -1629,6 +1630,16 @@ pub fn use_pattern(
         copied,
         mutation,
     })
+}
+
+/// Refused when a use has left `document` with more than a file is opened
+/// with: a list in a pattern makes its lines again for each instance, and a
+/// case saved with more would not open again.
+pub(super) fn within_the_limit(document: &Document) -> Result<(), AddError> {
+    if crate::lines::too_many(document) {
+        return Err(AddError::Refused(Refusal::PatternLines));
+    }
+    Ok(())
 }
 
 /// [`use_pattern`] made in the batch `tx`, whose document `view` is the view
@@ -1651,6 +1662,17 @@ pub(super) fn use_in(
         return refused(Refusal::PatternInPattern);
     }
     let shape = shape(request.pattern, request.language).map_err(AddError::Refused)?;
+    let rows: usize = request
+        .balls
+        .iter()
+        .map(|ball| match ball {
+            BallAnswer::Many { instances, .. } => instances.len(),
+            BallAnswer::Optional { .. } => 0,
+        })
+        .sum();
+    if crate::lines::too_many_instances(request.pattern, rows) {
+        return refused(Refusal::PatternLines);
+    }
     // TP10: on a Goal with no support line below it.
     let package: ElementId = match request.goal {
         Some(goal) => {

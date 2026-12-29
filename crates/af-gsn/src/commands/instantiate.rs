@@ -50,7 +50,7 @@ use sacm::model::{
     AbstractClass, Document, ElementId, ElementKind as SacmKind, Flag, LangString, ReferenceEnd,
 };
 
-use super::use_pattern::{copy_in, use_in};
+use super::use_pattern::{copy_in, use_in, within_the_limit};
 use super::{AddError, BallAnswer, ChoiceAnswer, PatternUse, Refusal, Used};
 use crate::pattern::{PATTERN_IDENTIFIER_KEY, PATTERN_VERSION_KEY, PatternTopic, is_pattern};
 use crate::view::{EdgeKind, NodeKind, View};
@@ -542,7 +542,7 @@ pub fn instantiate(
             None,
         )?;
         built = Some(used);
-        Ok(())
+        within_the_limit(tx.document())
     })?;
     let (top, copy, _) = built.unwrap_or_default();
     Ok(Used {

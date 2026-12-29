@@ -102,8 +102,13 @@ pub const LINKED_NOT_SACM: &str = "AF-LINKED-007";
 /// beside it as another.
 pub const LINKED_OWN_FILE: &str = "AF-LINKED-008";
 
+/// AF-LINKED-009: the file has more lines, or would have more text repeated,
+/// in it or in the case that cites it, than one is opened with
+/// (`af_gsn::lines`; FL2 of the threat model).
+pub const LINKED_TOO_MUCH: &str = "AF-LINKED-009";
+
 /// Every `AF-LINKED-*` code, in order.
-pub const LINKED_CODES: [&str; 8] = [
+pub const LINKED_CODES: [&str; 9] = [
     LINKED_MISSING,
     LINKED_NOT_ALLOWED,
     LINKED_UNREADABLE,
@@ -112,6 +117,7 @@ pub const LINKED_CODES: [&str; 8] = [
     LINKED_NO_FOLDER,
     LINKED_NOT_SACM,
     LINKED_OWN_FILE,
+    LINKED_TOO_MUCH,
 ];
 
 /// What opening a review report did (RR6).

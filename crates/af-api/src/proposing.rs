@@ -104,7 +104,8 @@ impl Core {
     /// it with [`Core::open_proposed_pattern`], once the user has answered
     /// for the case open. `AF-REVIEW-041` for a proposal of commands, which
     /// [`Core::accept_proposal`] takes, and `AF-EDIT-094` for a text that is
-    /// no pattern file, or has more lines than a file is opened with.
+    /// no pattern file, `AF-EDIT-146` for one of more lines than a file is
+    /// opened with.
     pub fn accept_pattern_proposal(
         &mut self,
         id: &str,
@@ -112,25 +113,28 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
-        let readable = self
+        let refused = self
             .open
             .as_ref()
             .and_then(|open| open.review.proposal(id))
             .and_then(|proposal| proposal.pattern.as_deref())
-            .is_none_or(|text| {
+            .and_then(|text| {
                 use sacm::xmi::{self, Mode, ReadOptions};
-                xmi::read(
+                let read = xmi::read(
                     text.as_bytes(),
                     &ReadOptions::default().with_mode(Mode::Strict),
-                )
-                .is_ok_and(|read| {
-                    af_gsn::pattern::is_pattern(read.document())
-                        && !af_gsn::lines::too_many(read.document())
-                })
+                );
+                match read {
+                    Ok(read) if af_gsn::pattern::is_pattern(read.document()) => {
+                        af_gsn::lines::too_many(read.document())
+                            .then_some(commands::Refusal::PatternLines)
+                    }
+                    _ => Some(commands::Refusal::NotAPattern),
+                }
             });
-        if !readable {
+        if let Some(refusal) = refused {
             return contract::ReviewResult::Refused {
-                code: commands::Refusal::NotAPattern.code().to_owned(),
+                code: refusal.code().to_owned(),
                 arguments: vec![id.to_owned()],
             };
         }

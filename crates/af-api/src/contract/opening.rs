@@ -41,10 +41,16 @@ pub enum OpenResult {
 /// Nothing is open after it.
 pub const OPEN_CANCELLED: &str = "AF-OPEN-004";
 
-/// AF-OPEN-008: the file has more lines between its elements than one is
-/// opened with (`af_gsn::lines::LINES_MAX`; FL2 of the threat model):
+/// AF-OPEN-008: the file has more lines and assurance claim points than one
+/// is opened with (`af_gsn::lines::LINES_MAX`; FL2 of the threat model):
 /// refused before anything is drawn, with `lines` and `max`. Nothing is open.
 pub const TOO_MANY_LINES: &str = "AF-OPEN-008";
+
+/// AF-OPEN-009: the diagram of the file would repeat more text than one is
+/// opened with (`af_gsn::lines::REPEATED_MAX`): ids at each line that names
+/// them, texts at each citation and under each parent that shares them. Refused as AF-OPEN-008 is, with
+/// `size` and `max`, in bytes.
+pub const TOO_MUCH_REPEATED: &str = "AF-OPEN-009";
 
 /// A diagram, a pattern's preview or an export wants the Japanese faces,
 /// which the web application has not handed in yet (#1124): never said to

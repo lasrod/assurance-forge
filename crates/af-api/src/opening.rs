@@ -5,6 +5,7 @@ use crate::refusals::{NEW_CASE_NOT_MADE, edit_code};
 use crate::registers::argument;
 use crate::saving::strict_xmi;
 use crate::{Core, Kept, Open, agent, convert, count, gsn_metamodel, linked, recovery};
+use af_gsn::lines::{LINES_MAX, REPEATED_MAX};
 use af_gsn::{commands, view};
 use af_session::Session;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -50,19 +51,28 @@ fn counted(name: &str, count: u64) -> MessageArgument {
     }
 }
 
-/// The refusal of a file of `lines` lines, over [`af_gsn::lines::LINES_MAX`].
-fn too_many_lines(lines: usize) -> Refusal {
+/// Why `document` is not drawn, for having more lines, or repeating more
+/// text, than a file is opened with ([`af_gsn::lines`]).
+fn too_much(document: &sacm::model::Document) -> Option<Refusal> {
     let number = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
-    Refusal {
-        code: contract::TOO_MANY_LINES.to_owned(),
-        template: String::new(),
-        arguments: vec![
-            counted("lines", number(lines)),
-            counted("max", number(af_gsn::lines::LINES_MAX)),
-        ],
-        line: None,
-        column: None,
+    let refusal = |code: &str, name: &str, count: usize, max: usize| {
+        Some(Refusal {
+            code: code.to_owned(),
+            template: String::new(),
+            arguments: vec![counted(name, number(count)), counted("max", number(max))],
+            line: None,
+            column: None,
+        })
+    };
+    let lines = af_gsn::lines::lines(document);
+    if lines > LINES_MAX {
+        return refusal(contract::TOO_MANY_LINES, "lines", lines, LINES_MAX);
     }
+    let size = af_gsn::lines::repeated(document, &view::Linked::default());
+    if size > REPEATED_MAX {
+        return refusal(contract::TOO_MUCH_REPEATED, "size", size, REPEATED_MAX);
+    }
+    None
 }
 
 /// libSACM's refusal of an input of `length` bytes, over its size limit
@@ -114,7 +124,8 @@ impl Core {
 
     /// Reads `bytes` as SACM 2.3 XMI by a strict read (plan decision D8).
     /// A refused file leaves nothing open, one of more lines than are drawn
-    /// (AF-OPEN-008) too. The problem list is not made: it
+    /// or with more text
+    /// repeated (AF-OPEN-008, AF-OPEN-009) too. The problem list is not made: it
     /// is made when it is first asked for (RS7 of
     /// `docs/roadmap/responsiveness.md`), and the diagram is laid out when
     /// it is.
@@ -192,10 +203,9 @@ impl Core {
             let read = output.diagnostics().to_vec();
             (output.into_document(), read, false)
         };
-        let lines = af_gsn::lines::lines(&document);
-        if lines > af_gsn::lines::LINES_MAX {
+        if let Some(refusal) = too_much(&document) {
             self.open = None;
-            return OpenResult::Refused(too_many_lines(lines));
+            return OpenResult::Refused(refusal);
         }
         if watch.cancelled() {
             return self.cancelled();

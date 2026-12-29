@@ -2424,10 +2424,10 @@ fn away(
 /// What a citation repeats, read through: the element, the first interface
 /// it goes through, which is the module it names, and the linked file that
 /// holds them when the citation names one by `href`.
-struct Through<'d, 'l> {
-    cited: SacmElement<'d>,
-    interface: Option<SacmElement<'d>>,
-    file: Option<(&'l str, &'l LinkedDocument<'d>)>,
+pub(crate) struct Through<'d, 'l> {
+    pub(crate) cited: SacmElement<'d>,
+    pub(crate) interface: Option<SacmElement<'d>>,
+    pub(crate) file: Option<(&'l str, &'l LinkedDocument<'d>)>,
 }
 
 /// R20, R21, R22: the element a citation repeats, read through citations
@@ -2440,7 +2440,7 @@ struct Through<'d, 'l> {
 /// (AF-VIEW-027); or a citation that names nothing, a citation of a
 /// citation outside an interface, a chain that returns, or an interface
 /// that does not implement a package holding what it cites (AF-VIEW-019).
-fn cited_through<'d, 'l>(
+pub(crate) fn cited_through<'d, 'l>(
     document: &'d Document,
     linked: &'l Linked<'d>,
     element: SacmElement<'d>,
