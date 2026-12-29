@@ -53,7 +53,7 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   setting is While it builds (on a file, af-mcp started with
   --challenges whileBuilding): the selection is `selected` in
   `review_request`'s answer, and with none, ask which node they mean. Find
-  the others with `argument_tree`. Ask
+  every node's row with `argument_tree`, the selection's too. Ask
   again with `cursor` set to `next` until there is no `next`, and from a
   lower node where the tree goes deeper than the answer.
   Otherwise AF-MCP-029 says the setting does not take it: ask the user to
@@ -126,14 +126,18 @@ fresh challenger has not. For each node:
   file with no `pass`.
 - Everything you file is on the node whose packet you have. Leave a doubt
   about the reasoning from a Goal through its Strategy to the Strategy's
-  own turn when it is among the nodes to challenge. Otherwise file it on
-  the Goal and name the Strategy.
+  own turn when it is among the nodes to challenge, and note it. Otherwise,
+  or when the Strategy is then skipped or refused, file it on the Goal and
+  name the Strategy.
 - Call `file_finding` once for each doubt a reviewer could reasonably hold:
   `packet_ref` as `packet`, the pass's id as `pass`, SU.1 as `guideline`,
   `doubt` set to its kind, the `problem` saying what is doubted and why it
   matters, and the `repair` saying what would settle it.
-- With no doubt, call `mark_nothing_found` with the `packet_ref` as
+- With no doubt, and only when you read all the evidence the node rests on,
+  call `mark_nothing_found` with the `packet_ref` as
   `packet` and `challenge` true, and no `pass`.
+- With no doubt but evidence you could not read, do not mark the node. Say
+  so to the user, and count the node as not finished.
 - On AF-MCP-006 the case changed: call `review_packet` again and redo the
   challenge once. Refused again, leave the node for a later round.
 
