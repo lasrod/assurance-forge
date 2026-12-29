@@ -32,6 +32,8 @@ const NO_WAY_BACK: &[(&str, &str, &str, usize)] = &[
     ("cse.sacm.xmi", "line", "AF-EDIT-003", 1),
     ("cse.sacm.xmi", "parent", "AF-EDIT-003", 1),
     ("defeat.sacm.xmi", "line", "AF-EDIT-002", 1),
+    // X1 and CH4, both deliberate in testdata/rebuild/gaps.toml (DF6).
+    ("defeat.sacm.xmi", "line defeat", "AF-EDIT-118", 2),
     ("defeat.sacm.xmi", "mark", "AF-EDIT-118", 3),
     ("gallery-roots-and-cycle.sacm.xmi", "line", "AF-EDIT-018", 4),
     (
@@ -207,13 +209,28 @@ fn step_3_each_element_changes_alone_and_back_and_as_said_beforehand() {
             "acp",
             "add",
             "ball",
+            "case name",
+            "category name",
             "challenge",
             "evidence",
+            "further description",
+            "glossary name",
             "line",
+            "line defeat",
+            "line description",
             "mark",
             "module",
+            "module name",
+            "package description",
             "parent",
+            "participant",
+            "pattern topic",
             "remove",
+            "term categories",
+            "term definition",
+            "term name",
+            "term source",
+            "term text",
             "text",
             "told",
             "top"
@@ -233,4 +250,95 @@ fn step_3_each_refusal_of_a_way_back_has_its_reason_and_is_met() {
         .map(|(kind, code, _)| (*kind, *code))
         .collect();
     assert_eq!(met, reasons);
+}
+
+#[test]
+fn the_case_and_modules_are_renamed_and_each_description_language_is_changed_once() {
+    let case = sample("modular.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    assert_eq!(changed.made.get("case name"), Some(&1));
+    // Two missing descriptions to add and clear, and both English and
+    // Japanese already present on the case.
+    let modules = 2;
+    assert_eq!(changed.made.get("module name"), Some(&modules));
+    assert_eq!(
+        changed.made.get("package description"),
+        Some(&(modules + 2))
+    );
+}
+
+#[test]
+fn the_two_glossaries_and_each_named_entry_and_definition_language_change_once() {
+    let case = sample("terms.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    assert_eq!(changed.made.get("glossary name"), Some(&2));
+    assert_eq!(changed.made.get("category name"), Some(&2));
+    assert_eq!(changed.made.get("term name"), Some(&5));
+    assert_eq!(changed.made.get("term definition"), Some(&8));
+    assert_eq!(changed.made.get("term source"), Some(&1));
+    assert_eq!(changed.made.get("term text"), Some(&6));
+    assert_eq!(changed.made.get("term categories"), Some(&3));
+}
+
+#[test]
+fn the_patterns_identifier_version_and_translated_topics_and_participant_change_once() {
+    let case = sample("pattern-file.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // Identifier and version, plus applicability and consequences in
+    // both English and Japanese. G2's participant also has both languages.
+    assert_eq!(changed.made.get("pattern topic"), Some(&6));
+    assert_eq!(changed.made.get("participant"), Some(&2));
+}
+
+#[test]
+fn shared_lines_change_their_relationship_description_once_per_language() {
+    let case = sample("description-kept.sacm.xmi");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // I1 is drawn through a Strategy, I2 has two sources. Each has one
+    // description with English and Japanese values, shared by its lines.
+    assert_eq!(changed.made.get("line description"), Some(&4));
+}
+
+#[test]
+fn further_descriptions_change_separately_from_the_statement() {
+    let case = sample("sample.sacm.xmi");
+    let changed = change_each(&case, 0, 1);
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    assert_eq!(changed.made.get("further description"), Some(&1));
+}
+
+#[test]
+fn an_acp_description_changes_like_a_goal_even_when_not_drawn_as_one() {
+    let case = sample("acps.sacm.xmi");
+    let drawn = view(&case, "en");
+    assert_eq!(drawn.descriptions.len(), 1);
+    assert_eq!(drawn.descriptions[0].id, "ACP1");
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // Each has an identifier, a name and a statement. ACP1 belongs to
+    // the shared inference, so its text is changed only once per field.
+    assert_eq!(
+        changed.made.get("text"),
+        Some(&(3 * (drawn.nodes.len() + drawn.descriptions.len())))
+    );
+}
+
+#[test]
+fn a_challenge_and_the_line_it_challenges_can_each_change_defeat_and_back() {
+    let case = af_rebuild::editor_made::challenges();
+    let changed = Changed::together((0..PARTS).map(|part| change_each(&case, part, PARTS)));
+    assert!(changed.broken.is_empty(), "{:?}", changed.broken);
+    // Mark the support, clear the defeated challenge of it. The outer
+    // counter evidence has no challenge against it (W87).
+    assert_eq!(changed.made.get("line defeat"), Some(&2));
+    assert_eq!(
+        changed
+            .refused
+            .get(&("line defeat", "AF-EDIT-118".to_owned())),
+        Some(&1)
+    );
 }

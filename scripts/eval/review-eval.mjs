@@ -3,7 +3,7 @@
 // the baseline (SCCG 0.11) and the candidate (0.12), with no API key and no
 // provider call from Assurance Forge (RA1).
 //
-//   node scripts/eval/review-eval.mjs <build|run|stage2|report|all> <out>
+//   node scripts/eval/review-eval.mjs <build|run|stage2|report|clean-report|all> <out>
 //     --baseline <sha> --candidate <sha> [--cases <path[#ID+ID],...>]
 //     [--runs n] [--model <full id>] [--concurrency 2] [--budget-usd 1]
 //     [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.x]
@@ -26,6 +26,7 @@
 //   (cannot-judge) is kept, listed and counted not closed.
 // report: report.md and report.json from the records; it refuses to compare
 //   when the model or Claude Code version differs between sessions.
+// clean-report: a one-stage sample of clean nodes, no verdict (#1614).
 // all: build, run, then report, each only if the one before succeeded.
 // stage2: with --stage2, once stage 1 is run and judged, decides from its
 //   score which items get more runs (stages.mjs), pins them, and runs them.
@@ -58,7 +59,7 @@ import { fileURLToPath } from 'node:url';
 import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { caseParents, CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath, WRITTEN_PROFILES } from './keys.mjs';
-import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
+import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readPlannedRecord, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
   argumentPins,
@@ -71,8 +72,8 @@ import {
   reuseProblems,
   reusedUnits,
   mergedPasses,
-  MANY_PACKETS,
   onlyDigest,
+  packetProblem,
   parseAgentDefinition,
   parseArguments,
   passOutcome,
@@ -89,6 +90,8 @@ import {
   planNodes,
   resumeAction,
   earlierAttempts,
+  leftOpen,
+  passesLeftOpen,
   PROMPT_TEMPLATE,
   schedule,
   sccgMatches,
@@ -96,10 +99,11 @@ import {
   unitDone,
   USAGE,
   UsageError,
+  recordMismatch,
   validRecord,
 } from './eval-lib.mjs';
-import { normalizeReport, passCoverage } from './normalize.mjs';
-import { refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
+import { normalizeReport, passCoverage, passFindings } from './normalize.mjs';
+import { cleanSample, refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
 import { readJudging, writeSpotCheck } from './judge-findings.mjs';
 import { JUDGING_FOLDER, judgeSystem, modeOf } from './judging.mjs';
 
@@ -341,9 +345,10 @@ function takeReused(manifest, units, planned) {
     if (read.state !== 'ok') throw new Refusal(`the reused record ${unit.dir} does not read (${read.why ?? read.state})`);
     const record = read.value;
     if (record.side !== unit.side || record.casePath !== unit.case || record.node !== unit.node || record.run !== unit.run) throw new Refusal(`the reused record ${unit.dir} is another unit's`);
-    if (record.sccgVersion !== manifest.sides[REUSED].sccgVersion || record.dryRun !== manifest.pins.dryRun) throw new Refusal(`the reused record ${unit.dir} is of SCCG ${record.sccgVersion}${record.dryRun ? ', a dry run' : ''}`);
     const node = planned.find((entry) => entry.case === unit.case)?.nodes.find((one) => one.identifier === unit.node);
-    if (!node || !node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
+    const mismatch = recordMismatch(record, manifest.sides[REUSED], manifest.pins.dryRun, node);
+    if (mismatch) throw new Refusal(`the reused record ${unit.dir} ${mismatch}`);
+    if (!node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome) && !leftOpen(entry, pass.guidelines)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
     const hash = sha256File(path);
     if (pinned.has(unit.dir) && pinned.get(unit.dir) !== hash) throw new Refusal(`the reused record ${unit.dir} changed since this run took it; use a new output folder`);
     records.push({ dir: unit.dir, sha256: hash });
@@ -432,7 +437,7 @@ async function planCase(build, spec, source, scratch) {
 // The scripted pass of a dry run: what a reviewer does that marks the pass
 // as having found nothing or, where dryFiles says so, files one finding
 // under the pass's first guideline.
-async function dryPass(build, folder, instances, { caseName, sacmId, pass, guideline, file }) {
+async function dryPass(build, folder, instances, { caseName, sacmId, pass, guidelines, file }) {
   const started = Date.now();
   const toolsCalled = {};
   const call = async (mcp, name, args) => {
@@ -445,6 +450,7 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass, guide
     const packet = await call(mcp, 'review_packet', pass ? { node: sacmId, pass } : { node: sacmId });
     if (typeof packet.packet_ref !== 'string') throw new Error(`review_packet answered no packet_ref: ${JSON.stringify(packet).slice(0, 200)}`);
     if (file) {
+      const [guideline, ...rest] = guidelines;
       // af-mcp from L6b (#1440) on takes one `guideline`; an earlier one
       // the list `guidelines`, and each refuses the other's field. The
       // one form first, the other on its refusal; both refused fails.
@@ -458,8 +464,10 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass, guide
           throw new Error(`file_finding refused both forms: ${one.message}; ${other.message}`);
         }
       }
-    }
-    else await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
+      if (rest.length && recordsAssessments(build.sessionTools)) {
+        await call(mcp, 'assess', { packet: packet.packet_ref, assessments: rest.map((guideline) => ({ guideline, code: 'no_finding' })) });
+      }
+    } else await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
     await call(mcp, 'save_review', {});
   }).catch((caught) => {
     error = caught instanceof Error ? caught.message : String(caught);
@@ -562,7 +570,9 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
     }
   }
   // Null where no report was read: what follows says so, never "covered".
-  const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
+  const recorded = recordsAssessments(build.sessionTools);
+  const request = { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines, recordsAssessments: recorded };
+  const coverage = normalized ? passCoverage(normalized, request) : null;
   const { summary } = ran;
   // A pass left open is cannot-judge only where the answer names a
   // guideline of it with the code and a supporting package the packet sent
@@ -571,7 +581,6 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   // A build whose pass reviewer has `assess` (L6c) records it instead, and
   // its answer is not read for it: there a pass with a guideline left
   // unassessed is incomplete, whatever else could not be judged.
-  const recorded = recordsAssessments(build.sessionTools);
   let cannotJudge = recorded ? (coverage?.cannotJudge ?? []).map((each) => each.guideline) : [];
   const answer = summary.final?.result;
   if (!recorded && coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
@@ -580,7 +589,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
         await mcp.tool('open_case', { path: plan.caseName });
         return mcp.tool('review_packet', pass.id ? { node: node.sacmId, pass: pass.id } : { node: node.sacmId });
       });
-      cannotJudge = cannotJudgeStated(answer, pass.guidelines ?? [], stoppingPackages(packet.packet?.data_packages));
+      cannotJudge = cannotJudgeStated(answer, pass.guidelines ?? [], stoppingPackages(packet.packet?.data_packages, build.sccgVersion));
     } catch (error) {
       reportError = reportError ?? `the check's own client, reading the packet: ${error.message}`;
       checkFailed = true;
@@ -616,7 +625,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
     report: reportFile ? relative(unitDir, join(folder, reportFile)).replaceAll('\\', '/') : null,
     reportError,
     shape: normalized === null ? null : normalized.shape,
-    findings: normalized ? normalized.findings.filter(samePass) : [],
+    findings: normalized ? passFindings(normalized, request) : [],
     withdrawn: normalized ? normalized.withdrawn.filter(samePass).length : 0,
     marks: normalized ? normalized.coverage.filter(samePass) : [],
   };
@@ -638,12 +647,12 @@ function ranBefore(dir, before) {
 // A unit's record as the run wrote it, or null: one that does not read, or
 // is not this unit's, is set aside as damaged and the unit runs again.
 function readRecord(unit, recordPath) {
-  const read = readJsonSafe(recordPath, (record) => validRecord(record) && sameUnit(unit, record));
-  if (read.state === 'ok') return read.value;
-  if (read.state === 'damaged') {
-    const aside = setAside(recordPath);
-    log(`${unit.key}: record.json is damaged (${read.why}); set aside as ${relative(out, aside)}, and the unit runs again`);
-  }
+  const read = readJsonSafe(recordPath, (record) => validRecord(record, unit.build.sccgVersion) && sameUnit(unit, record));
+  if (read.state === 'missing') return null;
+  const why = read.state === 'damaged' ? read.why : recordMismatch(read.value, unit.build, options.dryRun, unit.node);
+  if (!why) return read.value;
+  const aside = setAside(recordPath);
+  log(`${unit.key}: record.json is damaged (${why}); set aside as ${relative(out, aside)}, and the unit runs again`);
   return null;
 }
 const sameUnit = (unit, record) => record.side === unit.side && record.casePath === unit.plan.casePath && record.node === unit.node.identifier && record.run === unit.run;
@@ -682,10 +691,8 @@ async function runUnit(unit, context) {
   // Each session opens its own copy. Never pool passes from different
   // packet sets in a single review, including after a resumed run.
   const pushPass = (entry) => {
-    if (entry.packetDigest === MANY_PACKETS) throw new Refusal(`${unit.key}: packet data changed within a pass, start a new review`);
-    if (entry.packetDigest && passes.some((pass) => pass.packetDigest && pass.packetDigest !== entry.packetDigest)) {
-      throw new Refusal(`${unit.key}: packet data changed between passes, start a new review`);
-    }
+    const problem = packetProblem([...passes, entry], build.sccgVersion);
+    if (problem) throw new Refusal(`${unit.key}: ${problem}, start a new review`);
     passes.push(entry);
     writeJson(recordPath, record());
   };
@@ -698,7 +705,7 @@ async function runUnit(unit, context) {
     const instances = join(dir, 'instances');
     // Undefined when the record has no entry for the pass: run it.
     const before = previous === null ? null : (previous.passes.find((entry) => entry.pass === pass.id) ?? null);
-    const action = resumeAction(before);
+    const action = resumeAction(before, pass.guidelines);
     if (action === 'keep') {
       pushPass(before);
       continue;
@@ -722,7 +729,7 @@ async function runUnit(unit, context) {
     copyCase(plan.source, folder);
     const prompt = passPrompt({ caseName: plan.caseName, identifier: node.identifier, sacmId: node.sacmId, pass: pass.id });
     const ran = options.dryRun
-      ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id, guideline: pass.guidelines[0], file: dryFiles({ seed: context.seed, side: unit.side, casePath: plan.casePath, node: node.identifier, pass: pass.id, run: unit.run }) })
+      ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id, guidelines: pass.guidelines, file: dryFiles({ seed: context.seed, side: unit.side, casePath: plan.casePath, node: node.identifier, pass: pass.id, run: unit.run }) })
       : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
     pushPass({ ...(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })), earlier: earlierAttempts(before) });
   }
@@ -889,6 +896,7 @@ async function runAll(manifest) {
     writeJson(MANIFEST, manifest);
   }
   const records = [];
+  let stillOpen = 0;
   const context = { agents, tools, env, seed: pins.seed };
   const runOne = async (unit) => {
     let record;
@@ -901,6 +909,8 @@ async function runAll(manifest) {
       writeJson(join(out, unit.dir, 'record.json'), record);
     }
     records.push(record);
+    // Checking again failed, so the pass is as the older rule left it.
+    stillOpen += passesLeftOpen(unit.node.passes, record);
     const line = record.passes.map((pass) => `${pass.pass === null ? 'one' : pass.pass} ${pass.outcome} ${pass.seconds}s ${pass.turns ?? '-'}t ${pass.costUsd ?? '-'}$`).join(', ');
     log(`${unit.key}: ${line}`);
     // A session on another model than the one pinned, or billing an API
@@ -941,7 +951,8 @@ async function runAll(manifest) {
   const failedSessions = sessions.filter((session) => !RESULT_OUTCOMES.includes(session.outcome)).length;
   for (const failure of manifest.pinFailures) console.error(`pin failed: ${failure}`);
   if (failedSessions) console.error(`${failedSessions} of ${sessions.length} session(s) did not complete`);
-  return manifest.pinFailures.length === 0 && failedSessions === 0;
+  if (stillOpen) console.error(`${stillOpen} pass(es) could not be checked again and still leave a guideline open`);
+  return manifest.pinFailures.length === 0 && failedSessions === 0 && stillOpen === 0;
 }
 
 // ===== report =====
@@ -953,10 +964,9 @@ function plannedRecords(manifest) {
   let missing = 0;
   const damaged = [];
   for (const unit of manifest.units) {
-    const read = readJsonSafe(join(out, unit.dir, 'record.json'), validRecord);
+    const read = readPlannedRecord(out, manifest, unit);
     if (read.state === 'missing') missing += 1;
     else if (read.state === 'damaged') damaged.push(`${unit.dir} (${read.why})`);
-    else if (read.value.side !== unit.side || read.value.casePath !== unit.case || read.value.node !== unit.node || read.value.run !== unit.run) damaged.push(`${unit.dir} (another unit's record)`);
     else records.push({ unit, record: read.value });
   }
   return { records, missing, damaged };
@@ -1075,14 +1085,42 @@ async function stageTwo(manifest) {
   return runAll(manifest);
 }
 
+// Separate files for the first part of #1614. A sample never supplies
+// score.json, a stage 2 decision or the full report's spot check.
+function reportClean(manifest, found, failures) {
+  const folder = join(out, JUDGING_FOLDER, 'clean-only');
+  for (const name of ['summary.json', 'spot-check.html', 'spot-check.json']) rmSync(join(folder, name), { force: true });
+  const inputs = scoringInputs(manifest);
+  const sample = cleanSample({ manifest, records: found, failures, ...inputs });
+  const { counts, refutedShare, perCleanNode, level } = sample;
+  const { dryRun, seed, model } = manifest.pins;
+  const note = (dryRun ? 'Scripted dry run. ' : '') + 'Only findings on nodes marked clean in the frozen keys. No verdict on the comparison.';
+  log(note);
+  if (sample.passesLeftOpen) log(`${sample.passesLeftOpen} pass(es) on clean nodes left a guideline open and count as recorded: the rate per clean node may be too low (#1872)`);
+  for (const side of SIDES) {
+    const { upheld, refuted, unresolved } = counts[side];
+    const share = refutedShare[side] === null ? 'no rulings' : round(100 * refutedShare[side], 1) + '% refuted';
+    log(`${side}: ${upheld} upheld, ${refuted} refuted, ${unresolved} unresolved (${share})`);
+  }
+  const interval = perCleanNode.differenceInterval.map((v) => round(v, 4)).join(' to ');
+  log(`Refuted findings per clean node, candidate minus baseline: ${round(perCleanNode.difference, 4)} (${level * 100}% interval ${interval})`);
+  if (sample.judged.length) {
+    const page = writeSpotCheck(folder, { score: sample, cases: inputs.cases, keys: inputs.keys, seed, note });
+    log('spot check: ' + page);
+  }
+  const path = join(folder, 'summary.json');
+  writeJson(path, { note, dryRun, seed, model, sides: manifest.sides, judge: inputs.judging?.manifest.model ?? null, counts, refutedShare, perCleanNode, level, passesLeftOpen: sample.passesLeftOpen });
+  log('sample: ' + path);
+  return true;
+}
+
 // The report: what ran, what each pass cost, what each side filed, and the
 // score against the answer keys with its verdict (scoreOf).
-function report(manifest) {
+function report(manifest, cleanOnly = false) {
   const { pins } = manifest;
-  // No verdict outlives the records it was made from: whatever stops this
-  // report, an earlier score.json is gone, and scoreOf writes it again
-  // only when it scores.
-  rmSync(join(out, 'score.json'), { force: true });
+  // Only a full report replaces score.json. Remove its previous verdict
+  // before scoring so a refused comparison cannot leave one behind.
+  if (!cleanOnly) rmSync(join(out, 'score.json'), { force: true });
   if (manifest.sides === null || manifest.plan === null) throw new Refusal(`${MANIFEST} pins no plan yet: run the run stage first`);
   const { records: found, missing, damaged } = plannedRecords(manifest);
   const records = found.map(({ record }) => record);
@@ -1096,6 +1134,7 @@ function report(manifest) {
     reused: reusedPin(manifest),
   });
   if (manifest.finished === null) failures.push('the run stage has not finished');
+  if (cleanOnly) return reportClean(manifest, found, failures);
   const sides = {};
   for (const side of SIDES) {
     const own = sessions.filter((session) => session.side === side);
@@ -1132,12 +1171,15 @@ function report(manifest) {
   if (damaged.length) failures.push(`${damaged.length} planned unit(s) have a damaged record, counted as missing (a run going on sets each aside and runs it again): ${damaged.join(', ')}`);
   // A record written part way through a unit lacks the passes not yet run.
   let missingPasses = 0;
+  let open = 0;
   for (const { unit, record } of found) {
     const planned = manifest.plan.find((entry) => entry.side === unit.side && entry.case === unit.case)?.nodes.find((node) => node.identifier === unit.node);
     if (planned === undefined) throw new Refusal(`${MANIFEST} plans unit ${unit.dir} and no node for it: use a new output folder`);
     missingPasses += planned.passes.filter((pass) => !record.passes.some((entry) => entry.pass === pass.id)).length;
+    open += passesLeftOpen(planned.passes, record);
   }
   if (missingPasses) failures.push(`${missingPasses} planned pass(es) of recorded units have no result`);
+  if (open) failures.push(`${open} pass(es) recorded as completed leave a guideline open: a run going on checks them again (#1872)`);
   const notCompleted = sessions.filter((session) => !RESULT_OUTCOMES.includes(session.outcome)).length;
   const result = {
     comparable: failures.length === 0,
@@ -1337,9 +1379,9 @@ try {
   const { manifest: pinned, asked } = openManifest();
   let manifest = pinned;
   let passed = true;
-  if (options.stage === 'report') {
+  if (options.stage === 'report' || options.stage === 'clean-report') {
     if (manifest === null) throw new Refusal(`no ${MANIFEST}: nothing has run here`);
-    passed = report(manifest);
+    passed = report(manifest, options.stage === 'clean-report');
   } else {
     if (manifest === null) {
       // Only a build starts an output folder: the run stage needs its pins.

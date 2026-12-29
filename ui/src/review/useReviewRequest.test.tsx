@@ -6,7 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Agents, Core, Review } from '../core/Core';
+import type { Agents, Core, Review, ReviewActivity } from '../core/Core';
 import { translate } from '../i18n/messages';
 import { requestProgress } from './reviewRequest';
 import { useReviewRequest } from './useReviewRequest';
@@ -25,16 +25,16 @@ const progress = (done: boolean) =>
 let root: Root;
 let hook: ReturnType<typeof useReviewRequest>;
 
-function Page({ review, caseOpen, on, selected }: { review: Review | null; caseOpen: boolean; on: boolean; selected: string | null }) {
+function Page({ review, caseOpen, on, selected, activity }: { review: Review | null; caseOpen: boolean; on: boolean; selected: string | null; activity: ReviewActivity | null }) {
   hook = useReviewRequest(core, {
     opened: 1, caseOpen, review, outline: [], diagram: null, selected, descriptions: [{ id: '_a', identifier: 'ACP1', from: ['g1'], name: null, nameLanguage: null, statement: null, statementLanguage: null }], fileName: 'case.sacm',
-    agents: { on, listening: true } as Agents, now: 2, named: null, nodeName: (id) => id,
+    agents: { on, listening: true, activity } as Agents, now: 2, named: null, nodeName: (id) => id,
     t: (key, values) => translate('en', key, values), doc, onAsked: () => undefined,
   });
   return null;
 }
-const show = (review: Review | null, { caseOpen = true, on = true, selected = null as string | null } = {}) =>
-  act(async () => root.render(<Page review={review} caseOpen={caseOpen} on={on} selected={selected} />));
+const show = (review: Review | null, { caseOpen = true, on = true, selected = null as string | null, activity = null as ReviewActivity | null } = {}) =>
+  act(async () => root.render(<Page review={review} caseOpen={caseOpen} on={on} selected={selected} activity={activity} />));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -82,5 +82,14 @@ describe('the review asked for', () => {
     progress(true);
     await show(asked('R1'));
     expect(hook.finished).toBeNull();
+  });
+
+  it('is not announced again for each file an agent reads', async () => {
+    const at: ReviewActivity = { request: 'R1', asked: 1, client: 'claude-code', title: 'Claude Code', pickedUp: 1, last: 2, node: 'g1', reading: null };
+    await show(asked('R1'), { activity: at });
+    const said = hook.announced;
+    expect(said).toContain('Review R1');
+    await show(asked('R1'), { activity: { ...at, reading: 'requested' } });
+    expect(hook.announced).toBe(said);
   });
 });

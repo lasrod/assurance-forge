@@ -29,6 +29,12 @@ you to decide. With Assurance Forge closed, af-mcp opens case files read-only
 in the folder you choose as the plugin's **Folder of case files**; left
 empty, it works only with the application.
 
+In an application review, the review skill proposes fixes after each
+node's passes when the information available supports them. If a fix
+needs your decision or more evidence, the finding explains what is missing.
+Ask for “findings only” to skip proposals. Challenges and reviews on a
+file never propose edits.
+
 Assurance Forge holds no API key and calls no AI service: what the agent
 reads goes to the model you use in Claude Code.
 
