@@ -31,6 +31,9 @@ in the plugin's `server/` folder. This keeps Claude's agent definitions
 out of Gemini's discovery path and shares the same binaries. Its server
 command starts at `${extensionPath}`,
 so a different working folder cannot change the program it names.
+The check of these files refuses anything under `server/` that is neither a
+build nor a copy of a checked file, as Claude Code's own check does not look
+there. Without the challenger agent, the challenge skill carries the method.
 The build skill follows the `build_case` prompt, with the case open in
 the application and the user deciding each proposal. The Release workflow makes it, starts af-mcp
 from it on Linux, and keeps it as an artifact; it is not published yet.

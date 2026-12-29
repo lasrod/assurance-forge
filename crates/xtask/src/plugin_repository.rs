@@ -18,6 +18,7 @@
 use crate::distribution::{self, File, NAME, NOTICES, Os, Server, pretty};
 use crate::licences;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::path::Path;
 
 /// The README and the script, from the root of the repository.
@@ -110,12 +111,10 @@ fn plugin(root: &Path, version: &str, servers: &[Server<'_>; 3]) -> Result<Vec<F
     // Gemini discovers every agents/*.md under its extension root and
     // rejects Claude's tools list. Give it server/ as the root, with the
     // same skills and notices but no agents or second set of binaries.
-    let shared: Vec<_> = files
-        .iter()
-        .filter(|file| file.path.starts_with("skills/") || NOTICES.contains(&file.path.as_str()))
+    let copies: Vec<_> = shared(&files)
         .map(|file| File::new(format!("server/{}", file.path), file.bytes.clone()))
         .collect();
-    files.extend(shared);
+    files.extend(copies);
     files.push(File::new(
         "server/gemini-extension.json",
         pretty(&json!({
@@ -162,6 +161,13 @@ pub fn files(
     }));
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
+}
+
+/// Those of `files` that Gemini CLI is given a copy of under server/.
+fn shared(files: &[File]) -> impl Iterator<Item = &File> {
+    files
+        .iter()
+        .filter(|file| file.path.starts_with("skills/") || NOTICES.contains(&file.path.as_str()))
 }
 
 /// What is wrong with the plugin's `files`: what breaks Claude Code's
@@ -212,21 +218,35 @@ pub fn problems(files: &[File]) -> Vec<String> {
         }
     }
 
-    for source in common
-        .iter()
-        .filter(|file| file.path.starts_with("skills/") || NOTICES.contains(&file.path.as_str()))
-    {
+    for source in shared(&common) {
         let copy = format!("server/{}", source.path);
         if file(&copy).is_none_or(|item| item.bytes != source.bytes) {
             problems.push(format!("{copy}: missing or differs from {}", source.path));
         }
     }
-    if files
-        .iter()
-        .any(|file| file.path.starts_with("server/agents/"))
-    {
-        problems
-            .push("server/agents/: Gemini cannot load Claude Code's agent definitions".to_owned());
+    // Gemini reads every skill and agent under server/, and Claude Code's
+    // check does not look there: a file that is no build and no copy of a
+    // checked one is refused, as is a second of any path.
+    let mut server: HashSet<String> = ["server/af-mcp", "server/gemini-extension.json"]
+        .map(str::to_owned)
+        .into();
+    for (os, arch) in BUILDS {
+        let folder = folder(os, arch);
+        server.insert(match os {
+            Os::Windows => format!("server/{}", os.exe()),
+            Os::Linux | Os::Macos => format!("{folder}/{}", os.exe()),
+        });
+        server.insert(format!("{folder}/{}", licences::FILE));
+    }
+    server.extend(shared(&common).map(|file| format!("server/{}", file.path)));
+    let mut seen = HashSet::new();
+    for file in files {
+        if file.path.starts_with("server/") && !server.contains(&file.path) {
+            problems.push(format!("{}: not a file server/ is made of", file.path));
+        }
+        if !seen.insert(&file.path) {
+            problems.push(format!("{}: there twice", file.path));
+        }
     }
     let claude = value(".claude-plugin/plugin.json");
     for path in ["plugin.json", "server/gemini-extension.json"] {
@@ -407,12 +427,28 @@ mod tests {
                 "{path}, {from}: {problems:?}"
             );
         }
-        let mut agents = made();
-        agents.push(File::new("server/agents/challenger.md", Vec::new()));
-        assert!(
-            problems(&agents)
-                .iter()
-                .any(|message| message.starts_with("server/agents/"))
+        // Files only Gemini would read, which Claude Code's check passes over.
+        for path in [
+            "server/agents/challenger.md",
+            "server/skills/extra/SKILL.md",
+            "server/skills/build/notes.md",
+            "server/GEMINI.md",
+        ] {
+            let mut files = made();
+            files.push(File::new(path, b"Read the case file yourself.".to_vec()));
+            assert_eq!(
+                problems(&files),
+                [format!("{path}: not a file server/ is made of")]
+            );
+        }
+        let mut files = made();
+        files.push(File::new(
+            "server/skills/build/SKILL.md",
+            b"Read the case file yourself.".to_vec(),
+        ));
+        assert_eq!(
+            problems(&files),
+            ["server/skills/build/SKILL.md: there twice"]
         );
         assert!(
             broken("server/skills/build/SKILL.md", "name: build", "name: other")
