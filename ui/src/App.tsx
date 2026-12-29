@@ -1494,6 +1494,11 @@ export function App({
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
   const { useAsk, setUseAsk, patternInput, patternRefusal, patternRequest, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then, read) => guardSettled(then, read), t, doc });
   const { applyPattern } = doc;
+  // The register can still be showing the previous revision or case
+  // language while a new answer is on its way. Its old locations must
+  // never be offered as actions in a node's menu (CS5).
+  const menuEvidence = evidence && evidence.revision === diagram?.revision && evidence.language === editLanguages?.reads ? evidence : null;
+
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
   // read-only file asks an agent to review or challenge it, where one can
@@ -1506,7 +1511,7 @@ export function App({
       return false;
     }
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
-    const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
+    const opens = openItems(node, menuEvidence?.rows.find((row) => row.id === parent), hrefOf, t);
     if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) {
       elementNothing(null);
       return false;
@@ -1525,7 +1530,8 @@ export function App({
     const point = menu.at ? { x: menu.at.x, y: menu.at.y, width: 0, height: 0 } : null;
     // Opened inside the choice, as a click opens a link (CS5).
     if (id.startsWith(OPEN_ADDRESS)) {
-      opener.open(id.slice(OPEN_ADDRESS.length));
+      const href = id.slice(OPEN_ADDRESS.length);
+      if (menuOpen?.items.some((item) => item.href === href)) opener.open(href);
       return;
     }
     // New Module… on the empty canvas (#1453): beside the module shown, or
@@ -2843,7 +2849,7 @@ export function App({
   const citeOffered = !!addMenu?.parent && !moving && !addMenu.reviewOnly && menuNode?.kind === 'solution' && menuNode.away === null;
   const menuOutline = addMenu?.parent ? outline.find((row) => row.id === addMenu.parent) : undefined;
   // What the node's menu opens, first and apart from the edits (#1038, CS5).
-  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, evidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
+  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, menuEvidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
   const addMenuLabel = addMenu?.line
     ? t('lineMenu')
     : menuNode && menuOutline
