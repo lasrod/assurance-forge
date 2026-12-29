@@ -366,3 +366,40 @@ fn the_asvs_challenge_states_the_assessments_counts() {
         "the security case's ASVS challenge should say \"{said}\", as docs/security/asvs-5-l2.md counts"
     );
 }
+
+#[test]
+fn the_top_module_names_every_undeveloped_goal_as_open() {
+    // Its context on what is not yet established left five out until
+    // 29 December 2026 (#1870). Read from the generator, whose file the
+    // committed case is.
+    let path = root().join("crates/af-api/examples/common/security_case.rs");
+    let source = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let quoted = |text: &str| {
+        text.trim_start()
+            .strip_prefix('"')?
+            .split('"')
+            .next()
+            .map(str::to_owned)
+    };
+    let mut undeveloped: Vec<String> = source
+        .split("Undeveloped(")
+        .skip(1)
+        .filter_map(quoted)
+        .collect();
+    let (_, after) = source
+        .split_once("\"Not yet established:")
+        .expect("the context");
+    let context = after.split('"').next().unwrap_or_default();
+    let mut named: Vec<String> = context
+        .split('(')
+        .skip(1)
+        .filter_map(|part| part.split(')').next())
+        .filter(|id| id.starts_with("G1."))
+        .map(str::to_owned)
+        .collect();
+    undeveloped.sort();
+    named.sort();
+    assert!(!undeveloped.is_empty(), "none read");
+    assert_eq!(named, undeveloped, "named as open, and undeveloped");
+}

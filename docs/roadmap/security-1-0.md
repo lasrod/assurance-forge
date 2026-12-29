@@ -784,7 +784,8 @@ removal on macOS and Linux (G1.6.14, narrowed out of G1.6.5);
 the system's webview on macOS and Linux (G1.1.3.4); connections by a dependency
 (G1.1.3.5); acceptance of SSDF's gaps (G1.5.6); a check that each Solution shows
 what its goal claims (G1.8.6); and three that wait for the release (G1.7.4,
-G1.8.4 and G1.8.5).
+G1.8.4 and G1.8.5). Later that day G1.10 was developed on the count of the ASVS
+assessment, which left eleven.
 
 On 28 December 2026 the maintainer accepted five proposals made after four
 vulnerabilities were published on 26 and 27 December. The case had divided its
@@ -793,7 +794,7 @@ missing from it too. Five claims were added, all undeveloped until a result
 supports them: no case file, and no link on the disk, makes the desktop application or
 af-mcp contact another computer by a lookup, but for one on the share or drive that the
 case itself or a folder the user allowed is on (G1.1.3.7); no value in a case file that is accepted stops it when the case is opened, edited, saved or exported (G1.2.16); no review
-report that is accepted causes later review work to be lost (G1.2.17); a pattern or
+report that is accepted causes later review work to be lost (G1.2.17); a malformed or hostile pattern or
 GSN Metamodel file does no harm (G1.2.18); and before the release each trust
 boundary is searched for threats the threat model leaves out (G1.1.5), by a reviewer
 who has not read the argument.
