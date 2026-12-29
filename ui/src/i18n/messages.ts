@@ -3052,7 +3052,7 @@ const en = {
   recoveryNotKept: 'Changes cannot be kept against a crash. {reason} Saving works as before.',
   recoveryNotRemoved: 'A copy of changes to {name} that is no longer needed could not be removed. It may be offered when the file is next opened.',
   recoveryAtWork: 'Another window has changes to this file that are not saved.',
-  openedThroughLink: 'This file was opened through a link into another folder, so its references to other files may lead to the wrong ones. Open the file itself.',
+  openedThroughLink: 'This file was opened through a link into another folder. Its references may lead to the wrong files. Open the file itself.',
   recoveryEarlierSetAside: 'Another copy of unsaved changes is kept beside this file. It is offered when the file is opened and no other window is using it.',
   recoveryEarlierSetAsideInBrowser: 'Another copy of unsaved changes is kept in this browser. It is offered when the file is opened and no other tab is using it.',
   'AF-RECOVER-001': 'There is no copy to restore.',

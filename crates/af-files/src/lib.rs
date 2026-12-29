@@ -305,15 +305,26 @@ pub fn is_at(file: &std::fs::File, path: &Path) -> std::io::Result<bool> {
 /// without those (FAT, exFAT) has an empty file made there first, which only
 /// one program can, and that one replaced: a program that replaces it or
 /// writes into it in that instant is not seen, and a crash in it leaves the
-/// empty file.
+/// empty file. So has one that refuses the second name as denied, as a share
+/// of such a file system does (#1901): where the folder cannot be written, the
+/// empty file is refused too.
 fn name_new(temporary: &Path, path: &Path) -> std::io::Result<()> {
-    match std::fs::hard_link(temporary, path) {
+    name_after(std::fs::hard_link(temporary, path), temporary, path)
+}
+
+/// [`name_new`], once the second name was asked for and `second` answered.
+fn name_after(second: std::io::Result<()>, temporary: &Path, path: &Path) -> std::io::Result<()> {
+    match second {
         Ok(()) => {
             let _ = std::fs::remove_file(temporary);
             Ok(())
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(error),
-        Err(error) if one_name_only(&error) => name_over_made(temporary, path),
+        Err(error)
+            if one_name_only(&error) || error.kind() == std::io::ErrorKind::PermissionDenied =>
+        {
+            name_over_made(temporary, path)
+        }
         Err(error) => Err(error),
     }
 }
@@ -666,8 +677,9 @@ fn name_surrogate(tag: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Capped, Here, create_whole, name_new, name_over_made, one_name_only, read_bounded,
-        read_capped, read_here, remove_made, replace_whole, replace_with, write_whole,
+        Capped, Here, create_whole, name_after, name_new, name_over_made, one_name_only,
+        read_bounded, read_capped, read_here, remove_made, replace_whole, replace_with,
+        write_whole,
     };
     #[cfg(windows)]
     use super::{There, replace_again, write_whole_again};
@@ -790,6 +802,19 @@ mod tests {
         }
         assert!(name_over_made(&missing, &file).is_err());
         assert!(names(&folder).is_empty());
+        // A share of such a file system answers that it is denied (#1901): the
+        // file is made all the same, and never over another's.
+        let denied = || Err(std::io::ErrorKind::PermissionDenied.into());
+        let temporary = folder.join("ours");
+        assert!(std::fs::write(&temporary, b"ours").is_ok());
+        assert!(name_after(denied(), &temporary, &file).is_ok());
+        assert_eq!(std::fs::read(&file).ok(), Some(b"ours".to_vec()));
+        assert!(std::fs::write(&temporary, b"again").is_ok());
+        let there = name_after(denied(), &temporary, &file).map_err(|error| error.kind());
+        assert_eq!(there, Err(std::io::ErrorKind::AlreadyExists));
+        assert_eq!(std::fs::read(&file).ok(), Some(b"ours".to_vec()));
+        assert!(std::fs::remove_file(&temporary).is_ok());
+        assert!(std::fs::remove_file(&file).is_ok());
         // Another's, as empty, in the place of the one made.
         assert!(std::fs::write(&file, b"").is_ok());
         let made = std::fs::metadata(&file).unwrap_or_else(|error| panic!("setup: {error}"));

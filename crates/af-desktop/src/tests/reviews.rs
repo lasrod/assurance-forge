@@ -1052,6 +1052,21 @@ fn issue_1901_an_agents_save_leaves_a_new_copy_of_a_review_not_saved() {
     };
     assert!(base_matches, "of the case as it was saved");
     assert_eq!(kept, 3, "the last one filed too");
+    let restored = after.restore_recovery();
+    assert!(
+        matches!(restored, EditResult::Reviewed { .. }),
+        "{restored:?}"
+    );
+    let text = |desktop: &mut Desktop| match desktop.core.write() {
+        af_api::contract::WriteResult::Written { xmi, .. } => xmi,
+        refused @ af_api::contract::WriteResult::Refused { .. } => panic!("{refused:?}"),
+    };
+    assert_eq!(text(&mut after), text(&mut desktop), "the case as saved");
+    let findings = |desktop: &Desktop| {
+        let review = desktop.core.review().map(|review| review.findings);
+        serde_json::to_string(&review).unwrap_or_default()
+    };
+    assert_eq!(findings(&after), findings(&desktop));
     assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
     drop(after);
     let _ = std::fs::remove_dir_all(case.parent().unwrap_or(&case));

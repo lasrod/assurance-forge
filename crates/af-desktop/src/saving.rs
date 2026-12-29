@@ -418,6 +418,7 @@ impl Desktop {
         if self.is_case_or_linked(&at, self.review_path() == Some(path)) {
             return save_refused(REPORT_OVER_CASE);
         }
+        let place = Chosen::now(&at, chosen);
         let case = self
             .file
             .as_ref()
@@ -450,7 +451,7 @@ impl Desktop {
             },
             content: file.content,
         });
-        let (found, known) = to_replace(&at, known.as_ref(), chosen, read);
+        let (found, known) = to_replace(&at, known.as_ref(), place, read);
         match found {
             OnDisk::AsKnown | OnDisk::Gone => {}
             OnDisk::Changed => return save_refused(REPORT_CHANGED_ON_DISK),
@@ -1001,6 +1002,7 @@ impl Desktop {
         if self.is_review_report(path) {
             return save_refused(REPORT_OVER_CASE);
         }
+        let chosen = Chosen::now(path, chosen);
         let (mut revision, mut xmi) = match self.core.write() {
             WriteResult::Written { revision, xmi } => (revision, xmi),
             WriteResult::Refused { code } => {
@@ -1010,7 +1012,7 @@ impl Desktop {
                 };
             }
         };
-        if chosen
+        if chosen.is_so()
             && leads_elsewhere(path)
             && self.file.as_ref().is_none_or(|file| file.path != path)
             && let Some(document) = af_api::href_documents(&xmi)
@@ -1022,7 +1024,7 @@ impl Desktop {
                 document: Some(document),
             };
         }
-        let moved_to = match self.relinks(path, chosen, &xmi) {
+        let moved_to = match self.relinks(path, chosen.is_so(), &xmi) {
             Ok(moved_to) => moved_to,
             Err((code, document)) => {
                 return SaveResult::Refused {
@@ -1488,20 +1490,50 @@ fn judged(path: &Path, known: Option<&FileOnDisk>, now: std::io::Result<Capped>)
 /// replacement the system refuses again.
 pub(crate) const SAVE_WAITS: Duration = Duration::from_secs(2);
 
-/// What is at `path` as a save begins, and what it may write over there: the
+/// Whether the user chose, in the save dialog, the place a save writes to, and
+/// what was there as the save began: writing out a large case takes a while,
+/// and a file made at a free name meanwhile is one nobody was asked about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Chosen {
+    Not,
+    /// Nothing was there, not a link either.
+    Free,
+    /// Something was, or it could not be told.
+    Taken,
+}
+
+impl Chosen {
+    fn now(path: &Path, chosen: bool) -> Self {
+        match std::fs::symlink_metadata(path) {
+            _ if !chosen => Self::Not,
+            Err(error) if gone(&error) => Self::Free,
+            _ => Self::Taken,
+        }
+    }
+
+    fn is_so(self) -> bool {
+        self != Self::Not
+    }
+}
+
+/// What is at `path` before it is written, and what it may write over there: the
 /// file only while it holds what `known` was read or written with, or, for one
 /// the user `chose`, which the save dialog asks about before it is replaced,
 /// while it holds what it does now. Where nothing is, a new file is made, never
-/// over one made there since (#1783), chosen or not (#1901). The second is
-/// `None` where what is there cannot be told, or nothing is.
+/// over one made there since (#1783), nor over one made at a chosen name since
+/// the save began, when it was free (#1901). The second is `None` where what is
+/// there cannot be told, or nothing is.
 fn to_replace(
     path: &Path,
     known: Option<&FileOnDisk>,
-    chosen: bool,
+    chosen: Chosen,
     read: impl Fn() -> std::io::Result<Capped>,
 ) -> (OnDisk, Option<FileOnDisk>) {
-    if !chosen {
+    if !chosen.is_so() {
         return (on_disk(path, known, read), known.cloned());
+    }
+    if chosen == Chosen::Free {
+        return (judged(path, None, read()), None);
     }
     match read() {
         Ok(Capped::Bytes(now)) => {
@@ -1511,11 +1543,7 @@ fn to_replace(
             };
             (OnDisk::AsKnown, Some(now))
         }
-        Err(error) if gone(&error) => match judged(path, None, Err(error)) {
-            // It could not be told, and the user chose it: written as named.
-            OnDisk::NotRead => (OnDisk::AsKnown, None),
-            found => (found, None),
-        },
+        Err(error) if gone(&error) => (judged(path, None, Err(error)), None),
         Ok(Capped::TooLarge(_)) | Err(_) => (OnDisk::AsKnown, None),
     }
 }
@@ -1637,7 +1665,10 @@ pub(crate) fn gone(error: &std::io::Error) -> bool {
 
 #[cfg(test)]
 mod on_disk_tests {
-    use super::{FileOnDisk, OnDisk, READS, SAVE_WAITS, digest, made_since, on_disk, write_over};
+    use super::{
+        Chosen, FileOnDisk, OnDisk, READS, SAVE_WAITS, digest, made_since, on_disk, to_replace,
+        write_over,
+    };
     use af_files::Capped;
     use std::cell::Cell;
     use std::io::{Error, ErrorKind};
@@ -1739,6 +1770,26 @@ mod on_disk_tests {
             assert_eq!(on_disk(&link, None, made), OnDisk::Changed);
         }
         let _ = std::fs::remove_file(&link);
+        let _ = std::fs::remove_file(&file);
+    }
+
+    /// #1901: a file at a chosen name that was free as the save began is another
+    /// program's; at one that was not, it is the one the dialog asked about.
+    #[test]
+    fn a_file_made_at_a_free_name_while_the_case_is_written_out_has_changed() {
+        let file = std::env::temp_dir().join(format!("af-made-while-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let read = || af_files::read_capped(&file, 9);
+        let free = Chosen::now(&file, true);
+        assert_eq!(free, Chosen::Free);
+        assert_eq!(to_replace(&file, None, free, read), (OnDisk::Gone, None));
+        assert!(std::fs::write(&file, b"theirs").is_ok());
+        assert_eq!(to_replace(&file, None, free, read), (OnDisk::Changed, None));
+        let taken = Chosen::now(&file, true);
+        let (found, known) = to_replace(&file, None, taken, read);
+        assert_eq!(found, OnDisk::AsKnown);
+        assert!(known.is_some_and(|known| known.content == digest(b"theirs")));
+        assert_eq!(Chosen::now(&file, false), Chosen::Not);
         let _ = std::fs::remove_file(&file);
     }
 
