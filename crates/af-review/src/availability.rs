@@ -142,7 +142,8 @@ impl Snapshot {
         if !self.package_availability.iter().all(|(id, supplied)| {
             catalogue.data_package(id).is_some_and(|package| {
                 supplied.omitted.keys().all(|name| {
-                    package.has_field(name) || (id == SUPPORTED_CLAIMS && name == OTHER_EVIDENCE)
+                    package.has_list_field(name)
+                        || (id == SUPPORTED_CLAIMS && name == OTHER_EVIDENCE)
                 })
             })
         }) {

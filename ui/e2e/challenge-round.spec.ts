@@ -166,6 +166,10 @@ test('a challenge request: asked as a review is, its strip counting what was cha
   const request = await call(page, 'review_request');
   expect((request.answer as { request: { kind: string } }).request.kind).toBe('challenge');
 
+  await expect(page.getByTestId('review-status')).toHaveAccessibleName('Challenge R1: started · 0 of 8 challenged');
+  expect((await call(page, 'review_request', { request: 'R1', reading: 'Sn1' })).code).toBeNull();
+  await expect(page.getByTestId('review-status')).toContainText('Agent reports reading file for Sn1');
+
   // The agent challenges two nodes and finds nothing on a third.
   filed(await challenge(page, 'G4', 'rebutting', 'The claim may not hold in rain.'));
   filed(await challenge(page, 'Sn1', 'undermining', 'The test ran on a dry track.'));

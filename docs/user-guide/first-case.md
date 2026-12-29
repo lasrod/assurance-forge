@@ -82,7 +82,10 @@ the diagram.
 ## 6. Save it
 
 Choose **File ▸ Save**. The case is a `.sacm` file, in the open SACM 2.3
-format. On the desktop you choose where it goes; a browser downloads it.
+format. On the desktop you choose where it goes. A browser downloads it.
+If you are in a browser, give the download a distinctive name and open it
+in Assurance Forge before continuing. A new case has no recovery copy
+until you open the file.
 
 ## Using the keyboard
 

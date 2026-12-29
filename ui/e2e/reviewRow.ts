@@ -3,7 +3,7 @@
 // and not shown, then its problem's first sentence (#1104); its id leads
 // the marks of its second line, shown but not heard there again (#1117).
 
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** The option of the item `id` (`F1`, `P2`) in `scope`. */
 export function reviewRow(scope: Page | Locator, id: string): Locator {
@@ -19,4 +19,14 @@ export function rowMarks(rows: Locator): Promise<string[]> {
       return description ?? option.textContent ?? '';
     }),
   );
+}
+
+/**
+ * The banner follows history, which can run ahead of both the diagram
+ * and Review (#1744). Even matching revisions can both be the old one.
+ * Wait for the selected proposal's own heading before using its actions.
+ */
+export async function reviewReady(page: Page, id: string) {
+  const title = page.getByTestId('review-proposal').getByRole('heading', { level: 3 });
+  await expect(title).toContainText(new RegExp(`^(?:Proposal ${id} previewing|提案 ${id} プレビュー中)`));
 }

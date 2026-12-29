@@ -26,7 +26,8 @@ pub use af_agent::link::{Call, MALFORMED, Reply};
 use af_agent::{Call as Tool, InApplication, OutcomeAnswer, Request, Status, codes, modes};
 
 use crate::contract::{
-    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
+    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, FileReading,
+    ReviewActivity,
 };
 use crate::{AgentContext, Core};
 
@@ -123,6 +124,7 @@ struct Activity {
     picked_up: f64,
     last: f64,
     node: Option<String>,
+    reading: Option<FileReading>,
 }
 
 impl AgentSide {
@@ -591,6 +593,11 @@ impl AgentSide {
         if (refused.is_some() && !waits_on_user) || call.at < asked.at as f64 {
             return;
         }
+        // A report has no meaning until its request and node have been
+        // validated. An ordinary pickup still counts while awaiting consent.
+        if waits_on_user && call.tool == "review_request" && named_node(call).is_some() {
+            return;
+        }
         let node = named_node(call).filter(|node| asked.nodes.contains(node));
         let took = call
             .session
@@ -604,11 +611,20 @@ impl AgentSide {
             return;
         }
         let client = call.client.clone().unwrap_or_default();
+        let reading = match (call.tool.as_str(), node.is_some(), waits_on_user) {
+            ("cited_file", true, false) => Some(FileReading::Requested),
+            ("review_request", true, false) => Some(FileReading::Reported),
+            _ => None,
+        };
         match self.activity.as_mut() {
             Some(activity) if activity.request == asked.id && activity.asked == asked.at => {
-                activity.client = client;
                 activity.picked_up = activity.picked_up.min(call.at);
-                activity.last = activity.last.max(call.at);
+                if call.at < activity.last {
+                    return;
+                }
+                activity.client = client;
+                activity.last = call.at;
+                activity.reading = reading;
                 if node.is_some() {
                     activity.node = node;
                 }
@@ -620,6 +636,7 @@ impl AgentSide {
                     client,
                     picked_up: call.at,
                     last: call.at,
+                    reading,
                     node,
                 });
             }
@@ -804,6 +821,7 @@ impl AgentSide {
                 picked_up: activity.picked_up,
                 last: activity.last,
                 node: activity.node.clone(),
+                reading: activity.reading,
             }),
         }
     }
@@ -971,12 +989,13 @@ fn json(value: &impl serde::Serialize) -> Result<serde_json::Value, Refusal> {
     serde_json::to_value(value).map_err(|_| Refusal::new(codes::ARGUMENT, Vec::new()))
 }
 
-/// The node `call` reads a packet of, or files on from a packet: what
+/// The node `call` reads a packet or file for, or files on from a packet: what
 /// [`ReviewActivity`] says the agent is on. Read from its arguments, as
 /// they were sent, whether or not they are answered.
 fn named_node(call: &Call) -> Option<String> {
     let arguments = call.arguments.as_ref()?;
     match call.tool.as_str() {
+        "review_request" => arguments.get("reading")?.as_str().map(str::to_owned),
         // A cited file read for a node of the request is work on it (#1025).
         "review_packet" | "cited_file" => arguments.get("node")?.as_str().map(str::to_owned),
         "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies" => {

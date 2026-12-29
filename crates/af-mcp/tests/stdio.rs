@@ -1258,6 +1258,72 @@ fn in_the_application_another_session_reads_a_sessions_findings_as_history() {
     drop((client, later, app));
 }
 
+/// #1860: replay the two findings from the G3 trial. Only the missing
+/// development marker can be supplied from the case itself.
+#[test]
+fn a_review_can_answer_one_finding_and_leave_another_for_the_user() {
+    let dir = instances("review-repairs");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let asked = client.answered("review_request", json!({}));
+    let node = &asked["request"]["nodes"][0]["id"];
+    let packet = client.answered("review_packet", json!({"node":node}));
+    for (pass, guideline, problem, repair) in [
+        (
+            "wording",
+            "CL.5",
+            "G3 gives no limit for what counts as mitigated.",
+            "Provide the approved acceptance criterion and the conditions it covers.",
+        ),
+        (
+            "structure",
+            "EV.1",
+            "G3 has no support and the gap is unmarked.",
+            "Mark G3 undeveloped until supporting evidence is available.",
+        ),
+    ] {
+        client.answered(
+            "file_finding",
+            json!({
+                "packet": packet["packet_ref"], "pass": pass, "guideline": guideline,
+                "problem": problem, "repair": repair
+            }),
+        );
+    }
+    let review = client.answered("review", json!({}));
+    let mut fix = json!({
+        "commands": [{"command":"setUndeveloped","element":node,"undeveloped":true}],
+        "state": review["of"]["state"], "answers": review["findings"][1]["id"],
+        "why": "G3 has no supporting elements. Make the gap visible.", "preview": true
+    });
+    let preview = client.answered("propose", fix.clone());
+    assert_eq!(preview["changed"], json!(["G3"]));
+    assert!(preview["proposal"].is_null());
+    fix["preview"] = false.into();
+    let filed = client.answered("propose", fix);
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["proposals"].as_array().map(Vec::len), Some(1));
+    assert_eq!(review["proposals"][0]["answers"], "F2");
+    assert_eq!(review["findings"][0]["status"], "open");
+    assert_eq!(
+        client.answered("element", json!({"id": node}))["undeveloped"],
+        false
+    );
+
+    let mut core = app.core.lock().expect("application");
+    let before = core.problems().expect("case").problems;
+    let id = filed["proposal"].as_str().expect("proposal id");
+    assert!(matches!(
+        core.open_proposal(id),
+        af_api::contract::EditResult::Shown { .. }
+    ));
+    let draft = core.problems().expect("draft").problems;
+    assert!(draft.iter().all(|problem| before.contains(problem)));
+    assert_eq!(draft.len() + 1, before.len(), "the one notice is gone");
+    core.close_proposal(2.0);
+    assert_eq!(core.problems().expect("case").problems, before);
+}
+
 /// A review ends when it is saved (MF17, decided by the user on 7 December
 /// 2026): after `save_review`, a second review in the same session reads
 /// the first's findings as prior findings, the real-client run's "same
