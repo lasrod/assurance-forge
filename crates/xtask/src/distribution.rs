@@ -230,18 +230,22 @@ pub fn plugin(
             ".claude-plugin/plugin.json" => {
                 let mut manifest: Value = serde_json::from_slice(&file.bytes)
                     .map_err(|e| format!("{PLUGIN}/{}: {e}", file.path))?;
-                manifest["version"] = json!(version);
+                manifest
+                    .as_object_mut()
+                    .ok_or_else(|| format!("{PLUGIN}/{}: not an object", file.path))?
+                    .insert("version".to_owned(), json!(version));
                 file.bytes = pretty(&manifest);
             }
             ".mcp.json" => {
                 let mut config: Value = serde_json::from_slice(&file.bytes)
                     .map_err(|e| format!("{PLUGIN}/{}: {e}", file.path))?;
-                if let Some(servers) = config["mcpServers"].as_object_mut() {
-                    for server in servers.values_mut() {
-                        if let Some(command) = server["command"].as_str() {
-                            server["command"] =
-                                json!(command.replace("server/af-mcp", &server_path(os)));
-                        }
+                let servers = config
+                    .get_mut("mcpServers")
+                    .and_then(Value::as_object_mut)
+                    .ok_or_else(|| format!("{PLUGIN}/{}: no mcpServers", file.path))?;
+                for command in servers.values_mut().filter_map(|s| s.get_mut("command")) {
+                    if let Some(text) = command.as_str() {
+                        *command = json!(text.replace("server/af-mcp", &server_path(os)));
                     }
                 }
                 file.bytes = pretty(&config);
@@ -583,8 +587,8 @@ fn is_uri(text: &str) -> bool {
 // themselves, bring in another server or give an agent more tools (RL6). A
 // key the plugin comes to need is read about there, then added here.
 
-/// The skills and agents the plugin has, each of which must be there: one
-/// left out would otherwise be missed only by who asks for it.
+/// The skills and agents the plugin has: each of them must be there, as one
+/// left out is missed only by who asks for it, and no other may.
 const PARTS: &[&str] = &[
     "skills/build/SKILL.md",
     "skills/challenge/SKILL.md",
@@ -816,8 +820,23 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         }
     }
 
-    if !options.contains_key(FOLDER_OPTION) {
-        problems.push(format!("plugin.json: no userConfig.{FOLDER_OPTION}"));
+    match options.get(FOLDER_OPTION) {
+        None => problems.push(format!("plugin.json: no userConfig.{FOLDER_OPTION}")),
+        // Left out by the user, af-mcp works with the open case alone (DI4).
+        Some(option) if option["type"] != "directory" || option["required"] != json!(false) => {
+            problems.push(format!(
+                "plugin.json: userConfig.{FOLDER_OPTION} is not a folder the user may leave out"
+            ));
+        }
+        Some(_) => {}
+    }
+    for key in ["description", "homepage", "repository", "license"] {
+        if manifest
+            .get(key)
+            .is_some_and(|value| value.as_str().is_none_or(str::is_empty))
+        {
+            problems.push(format!("plugin.json: its {key} is not a text"));
+        }
     }
 
     // .mcp.json: each server af-mcp, where the plugin has it.
@@ -898,7 +917,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             .any(|known| path == *known)
             || path.strip_prefix("server/") == Some(Os::Windows.exe())
             || path.strip_prefix("server/") == Some(Os::Linux.exe());
-        if !known && skill.is_none() && agent.is_none() {
+        if !known && !PARTS.contains(&path) {
             problems.push(format!("{path}: not a file the plugin is made of"));
         }
         if skill.is_none() && agent.is_none() {
@@ -1029,13 +1048,15 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 ));
             }
         }
+        // The review skill, also where its text no longer names them.
+        let starts_reviewers =
+            skill.is_some() && (skill == Some("review") || body.contains("pass-reviewer"));
         // A skill that starts pass reviewers starts them one after another
         // (DI5): step 5's live review saw them started all at once when the
         // skill said only "one at a time": several in one message, or in
         // the background. Read with its lines joined, as a rewrap keeps it.
         let words = lower.split_whitespace().collect::<Vec<_>>().join(" ");
-        if skill.is_some()
-            && body.contains("pass-reviewer")
+        if starts_reviewers
             && ![
                 "one at a time",
                 "never several in one message",
@@ -1054,7 +1075,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         // review read every packet whole, once in the main session for the
         // pass ids and once in each pass, half of it other passes'
         // guidelines. The call itself is read, with its lines joined.
-        if skill.is_some() && body.contains("pass-reviewer") && !words.contains(PASSES_ALONE) {
+        if starts_reviewers && !words.contains(PASSES_ALONE) {
             problems.push(format!(
                 "{path}: does not ask for the passes alone with passes_only"
             ));
@@ -1068,10 +1089,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         // SCCG 0.12 publishes it (D4 of the SCCG 0.12 plan); the
         // pass reviewer judges a node without it, where the run took it as
         // support for the goal above its line.
-        if skill.is_some()
-            && body.contains("pass-reviewer")
-            && !A_DESCRIPTION_READ.iter().all(|said| words.contains(said))
-        {
+        if starts_reviewers && !A_DESCRIPTION_READ.iter().all(|said| words.contains(said)) {
             problems.push(format!(
                 "{path}: does not say to review an ACP's description by its own packet"
             ));
@@ -1086,7 +1104,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         // pass reviewer, and the skill that judges a pass itself where it
         // cannot start one, assess each guideline, cite one guideline per
         // finding (D1), and record each other guideline with `assess` (D3).
-        if (agent == Some("pass-reviewer") || (skill.is_some() && body.contains("pass-reviewer")))
+        if (agent == Some("pass-reviewer") || starts_reviewers)
             && !ASSESSED.iter().all(|said| words.contains(said))
         {
             problems.push(format!(
@@ -1345,7 +1363,7 @@ mod tests {
     /// rather than make a plugin with less in it.
     #[test]
     fn a_file_of_the_plugin_that_cannot_be_read_stops_it() {
-        let folder = std::env::temp_dir().join(format!("af-plugin-walk-{}", std::process::id()));
+        let folder = root().join("target/af-plugin-walk-test");
         let _ = std::fs::remove_dir_all(&folder);
         let said = |name: &str, bytes: &[u8]| {
             std::fs::create_dir_all(folder.join("skills")).unwrap_or_else(|e| panic!("{e}"));
@@ -1362,6 +1380,17 @@ mod tests {
         );
         let error = said("SKILL.md", b"one \xff two").err().unwrap_or_default();
         assert!(error.starts_with("skills/SKILL.md: "), "{error}");
+        // A name that is not UTF-8, which Linux lets a file have.
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::ffi::OsStrExt as _;
+            std::fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
+            let name = std::ffi::OsStr::from_bytes(b"a\xff.md");
+            std::fs::write(folder.join(name), "text").unwrap_or_else(|e| panic!("{e}"));
+            let error = walk(&folder, "", &mut Vec::new()).err().unwrap_or_default();
+            assert!(error.ends_with("not a name in UTF-8"), "{error}");
+            let _ = std::fs::remove_dir_all(&folder);
+        }
         let gone = walk(&folder, "", &mut Vec::new());
         assert!(gone.is_err(), "{gone:?}");
     }
@@ -1471,7 +1500,56 @@ mod tests {
         assert_eq!(
             broken(".claude-plugin/plugin.json", &|t| t
                 .replace("\"directory\"", "\"folder\"")),
-            vec!["plugin.json: userConfig.allowed_folder has no type an option may have"]
+            vec![
+                "plugin.json: userConfig.allowed_folder has no type an option may have",
+                "plugin.json: userConfig.allowed_folder is not a folder the user may leave out",
+            ]
+        );
+        for (from, to) in [
+            ("\"directory\"", "\"boolean\""),
+            ("\"required\": false", "\"required\": true"),
+        ] {
+            assert_eq!(
+                broken(".claude-plugin/plugin.json", &|t| t.replace(from, to)),
+                ["plugin.json: userConfig.allowed_folder is not a folder the user may leave out"]
+            );
+        }
+        assert_eq!(
+            broken(".claude-plugin/plugin.json", &|t| t
+                .replace("\"license\": \"MIT\"", "\"license\": false")),
+            ["plugin.json: its license is not a text"]
+        );
+        // A skill and an agent of the right form that are none of the plugin's.
+        for (from, to) in [
+            ("skills/review/SKILL.md", "skills/extra/SKILL.md"),
+            ("agents/challenger.md", "agents/extra.md"),
+        ] {
+            let mut files = good.clone();
+            let mut extra = files
+                .iter()
+                .find(|file| file.path == from)
+                .unwrap_or_else(|| panic!("{from}"))
+                .clone();
+            extra.path = to.to_owned();
+            extra.bytes = String::from_utf8_lossy(&extra.bytes)
+                .replace("name: review\n", "name: extra\n")
+                .replace("name: challenger\n", "name: extra\n")
+                .into_bytes();
+            files.push(extra);
+            assert_eq!(
+                plugin_problems(&files),
+                [format!("{to}: not a file the plugin is made of")]
+            );
+        }
+        // The review skill is held to its rules also when it names no agent.
+        assert!(
+            broken("skills/review/SKILL.md", &|t| t
+                .replace("pass-reviewer", "pass reviewer")
+                .replace("one at a time", "as you like"))
+            .contains(
+                &"skills/review/SKILL.md: does not say to start the pass reviewers one at a time"
+                    .to_owned()
+            )
         );
         assert_eq!(
             broken(".mcp.json", &|t| t.replace("server/af-mcp", "bin/af-mcp")),

@@ -25,7 +25,8 @@ use std::path::Path;
 const README: &str = "distribution/plugin-repository/README.md";
 const SCRIPT: &str = "distribution/plugin-repository/af-mcp.sh";
 /// The script as this crate was built with, which the plugin's is compared
-/// with whole: the test beside it runs each of its branches.
+/// with whole, so that nothing changes it on its way there. A change to the
+/// script itself is for its review, and for the test that runs its branches.
 const SCRIPT_TEXT: &str = include_str!("../../../distribution/plugin-repository/af-mcp.sh");
 /// The keys the Agent Plugins manifest copies from Claude Code's.
 const COPIED: [&str; 8] = [
@@ -175,45 +176,109 @@ fn shared(files: &[File]) -> impl Iterator<Item = &File> {
         .filter(|file| file.path.starts_with("skills/") || NOTICES.contains(&file.path.as_str()))
 }
 
-/// The number in the bytes from `at`, the lowest first, as each of the
+/// The `N` bytes from `at` as a number, the lowest first, as each of the
 /// three formats has it for the processors here.
-fn number<const N: usize>(bytes: &[u8], at: usize) -> Option<u64> {
+fn number<const N: usize>(bytes: &[u8], at: usize) -> Option<usize> {
     let read = bytes.get(at..at.checked_add(N)?)?;
-    Some(read.iter().rev().fold(0, |all, b| all << 8 | u64::from(*b)))
+    let number = read.iter().rev().fold(0, |all, b| all << 8 | u64::from(*b));
+    usize::try_from(number).ok()
 }
 
-/// Whether `bytes` begin as a program of `os` for `arch` does: its format,
-/// its processor, and that it is a program and not a library.
+/// Whether `bytes` have all of the `length` bytes from `from`.
+fn holds(bytes: &[u8], from: usize, length: usize) -> bool {
+    from.checked_add(length)
+        .is_some_and(|end| end <= bytes.len())
+}
+
+/// Whether `bytes` are a program of `os` for `arch`, by what its format says
+/// of it: the format, the processor, that it is a program of that system and
+/// not a library, and that each part it has is there, so that it was not cut
+/// short. Not what it does.
 fn is_program(bytes: &[u8], os: Os, arch: &str) -> bool {
     match (os, arch) {
-        // PE: https://learn.microsoft.com/windows/win32/debug/pe-format
-        (Os::Windows, "x86_64") => {
-            let Some(at) = number::<4>(bytes, 0x3c).and_then(|at| usize::try_from(at).ok()) else {
-                return false;
-            };
-            bytes.starts_with(b"MZ")
-                && bytes.get(at..).is_some_and(|pe| {
-                    pe.starts_with(b"PE\0\0")
-                        && number::<2>(pe, 4) == Some(0x8664)
-                        // An image that can run (0x2), not a library (0x2000).
-                        && number::<2>(pe, 22).is_some_and(|flags| flags & 0x2002 == 0x2)
-                        && number::<2>(pe, 24) == Some(0x20b)
-                })
-        }
-        // ELF, 64 bits, lowest byte first: ET_EXEC or ET_DYN, EM_X86_64.
-        (Os::Linux, "x86_64") => {
-            bytes.starts_with(b"\x7fELF\x02\x01")
-                && matches!(number::<2>(bytes, 16), Some(2 | 3))
-                && number::<2>(bytes, 18) == Some(62)
-        }
-        // Mach-O, 64 bits, for one processor: CPU_TYPE_ARM64, MH_EXECUTE.
-        (Os::Macos, "aarch64") => {
-            bytes.starts_with(b"\xcf\xfa\xed\xfe")
-                && number::<4>(bytes, 4) == Some(0x0100_000c)
-                && number::<4>(bytes, 12) == Some(2)
-        }
-        _ => false,
+        (Os::Windows, "x86_64") => pe_x86_64(bytes),
+        (Os::Linux, "x86_64") => elf_x86_64(bytes),
+        (Os::Macos, "aarch64") => macho_arm64(bytes),
+        _ => None,
     }
+    .unwrap_or(false)
+}
+
+/// PE: <https://learn.microsoft.com/windows/win32/debug/pe-format>.
+fn pe_x86_64(bytes: &[u8]) -> Option<bool> {
+    let pe = bytes.get(number::<4>(bytes, 0x3c)?..)?;
+    let optional = number::<2>(pe, 20)?;
+    let whole = (0..number::<2>(pe, 6)?).try_fold(true, |whole, at| {
+        let section = 24 + optional + 40 * at;
+        let length = number::<4>(pe, section + 16)?;
+        Some(whole && holds(bytes, number::<4>(pe, section + 20)?, length))
+    })?;
+    // An image that can run (0x2) and is not a library (0x2000), of 64 bits,
+    // for the console (3), as a client reads its answers.
+    Some(
+        bytes.starts_with(b"MZ")
+            && pe.starts_with(b"PE\0\0")
+            && number::<2>(pe, 4)? == 0x8664
+            && number::<2>(pe, 22)? & 0x2002 == 0x2
+            && number::<2>(pe, 24)? == 0x20b
+            && number::<2>(pe, 24 + 68)? == 3
+            && whole,
+    )
+}
+
+/// ELF of 64 bits, the lowest byte first. A program that can lie anywhere is
+/// of a library's type; what it names to start it tells it from one, and that
+/// it is of Linux.
+fn elf_x86_64(bytes: &[u8]) -> Option<bool> {
+    let (table, size) = (number::<8>(bytes, 32)?, number::<2>(bytes, 54)?);
+    let (mut whole, mut started) = (true, false);
+    for at in 0..number::<2>(bytes, 56)? {
+        let part = table.checked_add(at * size)?;
+        let from = number::<8>(bytes, part.checked_add(8)?)?;
+        let length = number::<8>(bytes, part.checked_add(32)?)?;
+        whole &= holds(bytes, from, length);
+        if number::<4>(bytes, part)? == 3 {
+            started = bytes
+                .get(from..)?
+                .starts_with(b"/lib64/ld-linux-x86-64.so.2\0");
+        }
+    }
+    Some(
+        bytes.starts_with(b"\x7fELF\x02\x01")
+            && matches!(number::<2>(bytes, 16)?, 2 | 3)
+            && number::<2>(bytes, 18)? == 62
+            && whole
+            && started,
+    )
+}
+
+/// Mach-O of 64 bits, for one processor (`mach-o/loader.h`).
+fn macho_arm64(bytes: &[u8]) -> Option<bool> {
+    let (mut at, mut whole, mut macos) = (32_usize, true, false);
+    for _ in 0..number::<4>(bytes, 16)? {
+        match number::<4>(bytes, at)? {
+            // LC_SEGMENT_64, and LC_BUILD_VERSION with PLATFORM_MACOS.
+            0x19 => {
+                let from = number::<8>(bytes, at.checked_add(40)?)?;
+                whole &= holds(bytes, from, number::<8>(bytes, at.checked_add(48)?)?);
+            }
+            0x32 => macos = number::<4>(bytes, at.checked_add(8)?)? == 1,
+            _ => {}
+        }
+        let size = number::<4>(bytes, at.checked_add(4)?)?;
+        if size < 8 {
+            return None;
+        }
+        at = at.checked_add(size)?;
+    }
+    // CPU_TYPE_ARM64, MH_EXECUTE.
+    Some(
+        bytes.starts_with(b"\xcf\xfa\xed\xfe")
+            && number::<4>(bytes, 4)? == 0x0100_000c
+            && number::<4>(bytes, 12)? == 2
+            && whole
+            && macos,
+    )
 }
 
 /// What is wrong with the plugin's `files`: what breaks Claude Code's
@@ -387,21 +452,43 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// The first bytes of a program of each of [`BUILDS`], as the 0.9.0
-    /// release's have them.
+    /// A program of each of [`BUILDS`] with the least its check reads, laid
+    /// out as the 0.9.0 release's are: one part, which ends the file.
     fn programs() -> [Vec<u8>; 3] {
-        let mut windows = vec![0; 0x78 + 26];
-        windows[..2].copy_from_slice(b"MZ");
-        windows[0x3c] = 0x78;
-        windows[0x78..0x7c].copy_from_slice(b"PE\0\0");
-        windows[0x7c..0x7e].copy_from_slice(&0x8664_u16.to_le_bytes());
-        windows[0x78 + 22..0x78 + 24].copy_from_slice(&0x22_u16.to_le_bytes());
-        windows[0x78 + 24..].copy_from_slice(&0x20b_u16.to_le_bytes());
-        let mut linux = b"\x7fELF\x02\x01\x01".to_vec();
-        linux.resize(16, 0);
-        linux.extend([3, 0, 62, 0]);
-        let mut macos = b"\xcf\xfa\xed\xfe\x0c\0\0\x01".to_vec();
-        macos.extend([0, 0, 0, 0, 2, 0, 0, 0]);
+        let put = |bytes: &mut Vec<u8>, at: usize, what: &[u8]| {
+            bytes[at..at + what.len()].copy_from_slice(what);
+        };
+        // The PE header at 0x78, its optional header 240 long, one section.
+        let mut windows = vec![0; 0x200];
+        put(&mut windows, 0, b"MZ");
+        put(&mut windows, 0x3c, &[0x78]);
+        put(&mut windows, 0x78, b"PE\0\0\x64\x86\x01");
+        put(&mut windows, 0x78 + 20, &[240, 0, 0x22, 0, 0x0b, 2]);
+        put(&mut windows, 0x78 + 24 + 68, &[3]);
+        put(
+            &mut windows,
+            0x78 + 24 + 240 + 16,
+            &[0x10, 0, 0, 0, 0xf0, 1],
+        );
+        // Two program headers at 64: what starts it, and what is loaded.
+        let mut linux = vec![0; 0x100];
+        put(&mut linux, 0, b"\x7fELF\x02\x01\x01");
+        put(&mut linux, 16, &[3, 0, 62]);
+        put(&mut linux, 32, &[64]);
+        put(&mut linux, 54, &[56, 0, 2]);
+        put(&mut linux, 64, &[3]);
+        put(&mut linux, 64 + 8, &[0xb0]);
+        put(&mut linux, 64 + 32, &[28]);
+        put(&mut linux, 120, &[1]);
+        put(&mut linux, 120 + 32, &[0, 1]);
+        put(&mut linux, 0xb0, b"/lib64/ld-linux-x86-64.so.2\0");
+        // Two load commands at 32: a segment, and the system it is built for.
+        let mut macos = vec![0; 0x100];
+        put(&mut macos, 0, b"\xcf\xfa\xed\xfe\x0c\0\0\x01");
+        put(&mut macos, 12, &[2, 0, 0, 0, 2]);
+        put(&mut macos, 32, &[0x19, 0, 0, 0, 72]);
+        put(&mut macos, 32 + 48, &[0, 1]);
+        put(&mut macos, 104, &[0x32, 0, 0, 0, 24, 0, 0, 0, 1]);
         [windows, linux, macos]
     }
 
@@ -635,6 +722,8 @@ mod tests {
                 (0x78 + 22, 0x20, "not runnable"),
                 (0x78 + 23, 0x20, "a library"),
                 (0x78 + 25, 0x01, "32 bits"),
+                (0x78 + 24 + 68, 2, "no console"),
+                (0x78 + 24 + 240 + 16, 0x11, "a section past the end"),
             ],
             &[
                 (0, 0, "no ELF"),
@@ -642,12 +731,20 @@ mod tests {
                 (5, 2, "highest byte first"),
                 (16, 1, "an object file"),
                 (18, 183, "arm64"),
+                (39, 0xff, "headers far beyond the file"),
+                (64, 4, "a library, which names nothing to start it"),
+                (0xb0 + 8, b'm', "started by another system's"),
+                (120 + 32, 1, "a part past the end"),
+                (120 + 39, 0xff, "a part of a length that overflows"),
             ],
             &[
                 (3, 0xca, "no Mach-O"),
                 (4, 7, "x86_64"),
                 (7, 0, "32 bits"),
                 (12, 6, "a library"),
+                (36, 0, "a command of no length"),
+                (32 + 48, 1, "a segment past the end"),
+                (112, 2, "iOS"),
             ],
         ];
         for (at, (os, arch)) in BUILDS.into_iter().enumerate() {
@@ -658,12 +755,24 @@ mod tests {
                 other[*byte] = *to;
                 assert!(!is_program(&other, os, arch), "{os:?}: {what}");
             }
-            // Cut short anywhere, and each other build's.
+            // Cut short anywhere, and each other build's: refused also by
+            // the plugin's check.
             for end in 0..program.len() {
                 assert!(!is_program(&program[..end], os, arch), "{os:?}: {end}");
             }
             for (other, bytes) in programs().iter().enumerate() {
                 assert_eq!(is_program(bytes, os, arch), other == at, "{os:?}");
+                let mut given = programs();
+                given[at].clone_from(bytes);
+                let files =
+                    plugin(&root(), "9.8.7", &servers(&given)).unwrap_or_else(|e| panic!("{e}"));
+                let said = problems(&files);
+                if other == at {
+                    assert_eq!(said, Vec::<String>::new());
+                } else {
+                    let named = format!("not a program of {} for {arch}", os.name());
+                    assert!(said.len() == 1 && said[0].ends_with(&named), "{said:?}");
+                }
             }
         }
     }
@@ -673,7 +782,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_script_starts_the_program_of_its_system_with_the_arguments_it_was_given() {
-        let folder = std::env::temp_dir().join(format!("af plugin script {}", std::process::id()));
+        let folder = root().join("target/af plugin script test");
         let _ = std::fs::remove_dir_all(&folder);
         let sh = |script: &str, args: &[&std::ffi::OsStr]| {
             std::process::Command::new("sh")
@@ -690,7 +799,7 @@ mod tests {
             r#"set -e
 mkdir -p "$1/tools" "$1/a plugin/server/linux-x86_64" "$1/a plugin/server/macos-aarch64"
 cp "$2" "$1/a plugin/server/af-mcp"
-printf '%s\n' '#!/bin/sh' 'if [ "$1" = -s ]; then echo "$SYSTEM"; else echo "$PROCESSOR"; fi' > "$1/tools/uname"
+printf '%s\n' '#!/bin/sh' 'case "$*" in -s) echo "$SYSTEM" ;; -m) echo "$PROCESSOR" ;; *) exit 1 ;; esac' > "$1/tools/uname"
 printf '%s\n' '#!/bin/sh' '[ "$*" = "-n hw.optional.arm64" ] && [ -n "$ARM" ] || exit 1' 'echo "$ARM"' > "$1/tools/sysctl"
 for build in linux-x86_64 macos-aarch64; do
   printf '%s\n' '#!/bin/sh' "echo $build" 'for each in "$@"; do echo "[$each]"; done' 'exit 7' > "$1/a plugin/server/$build/af-mcp"
