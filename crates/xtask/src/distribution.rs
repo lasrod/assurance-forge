@@ -830,7 +830,26 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         }
         Some(_) => {}
     }
-    for key in ["description", "homepage", "repository", "license"] {
+    // Another option would ask the user for something the plugin does not use.
+    for key in options.keys().filter(|key| *key != FOLDER_OPTION) {
+        problems.push(format!(
+            "plugin.json: userConfig.{key} is not an option here"
+        ));
+    }
+    if manifest.get("keywords").is_some_and(|words| {
+        words
+            .as_array()
+            .is_none_or(|words| !words.iter().all(Value::is_string))
+    }) {
+        problems.push("plugin.json: its keywords are not texts".to_owned());
+    }
+    for key in [
+        "displayName",
+        "description",
+        "homepage",
+        "repository",
+        "license",
+    ] {
         if manifest
             .get(key)
             .is_some_and(|value| value.as_str().is_none_or(str::is_empty))
@@ -885,6 +904,23 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 }
             }
         }
+    }
+
+    // One af-mcp, and no file twice: what the source should not hold would
+    // lie beside what is put in.
+    let mut seen = BTreeSet::new();
+    for file in files {
+        if !seen.insert(file.path.to_lowercase()) {
+            problems.push(format!("{}: there twice", file.path));
+        }
+    }
+    if files
+        .iter()
+        .filter(|f| f.path.starts_with("server/"))
+        .count()
+        > 1
+    {
+        problems.push("server/: more than one af-mcp".to_owned());
     }
 
     // Skills and agents.
@@ -1519,6 +1555,28 @@ mod tests {
                 .replace("\"license\": \"MIT\"", "\"license\": false")),
             ["plugin.json: its license is not a text"]
         );
+        assert_eq!(
+            broken(".claude-plugin/plugin.json", &|t| t
+                .replace("\"SACM\"", "false")),
+            ["plugin.json: its keywords are not texts"]
+        );
+        assert_eq!(
+            broken(".claude-plugin/plugin.json", &|t| {
+                t.replace(
+                "\"allowed_folder\"",
+                r#""extra": {"type": "string", "title": "Extra", "description": "A value", "required": true}, "allowed_folder""#
+            )
+            }),
+            ["plugin.json: userConfig.extra is not an option here"]
+        );
+        for (path, said) in [
+            ("server/af-mcp.exe", "server/: more than one af-mcp"),
+            ("LICENSE.md", "LICENSE.md: there twice"),
+        ] {
+            let mut files = good.clone();
+            files.push(File::new(path, b"from the source".to_vec()));
+            assert_eq!(plugin_problems(&files), [said]);
+        }
         // A skill and an agent of the right form that are none of the plugin's.
         for (from, to) in [
             ("skills/review/SKILL.md", "skills/extra/SKILL.md"),

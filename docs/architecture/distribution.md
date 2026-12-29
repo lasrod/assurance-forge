@@ -34,7 +34,7 @@ so a different working folder cannot change the program it names.
 The check of these files refuses anything under `server/` that is neither a
 build nor a copy of a checked file, as Claude Code's own check does not look
 there. It also refuses a program that is not one of its system and processor
-(read from its headers) or is cut short, a start script that is not the repository's, a
+(read from its headers) or lacks a part they name, a start script that is not the repository's, a
 manifest with another value than Claude Code's or a key it does not need, and
 a skill or agent that is missing or not one of the plugin's. A test on macOS
 and Linux runs the script's branches with stand-in programs. Without the challenger agent, the challenge skill carries the method.

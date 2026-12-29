@@ -190,10 +190,10 @@ fn holds(bytes: &[u8], from: usize, length: usize) -> bool {
         .is_some_and(|end| end <= bytes.len())
 }
 
-/// Whether `bytes` are a program of `os` for `arch`, by what its format says
-/// of it: the format, the processor, that it is a program of that system and
-/// not a library, and that each part it has is there, so that it was not cut
-/// short. Not what it does.
+/// Whether `bytes` are laid out as a program of `os` for `arch`: its format,
+/// its processor, its system, and each part its headers name within the file.
+/// This finds another build's program in its place and most that were cut
+/// short. It does not show that a file is the release's, nor what it does.
 fn is_program(bytes: &[u8], os: Os, arch: &str) -> bool {
     match (os, arch) {
         (Os::Windows, "x86_64") => pe_x86_64(bytes),
@@ -228,25 +228,36 @@ fn pe_x86_64(bytes: &[u8]) -> Option<bool> {
 }
 
 /// ELF of 64 bits, the lowest byte first. A program that can lie anywhere is
-/// of a library's type; what it names to start it tells it from one, and that
-/// it is of Linux. One linked statically names none, and is refused: the
+/// of a library's type; what it names to start it tells it from nearly all of
+/// those, and that it is of Linux. One linked statically names none, and is refused: the
 /// release has none. The sections' table ends the file as the linker writes it.
 fn elf_x86_64(bytes: &[u8]) -> Option<bool> {
-    let (table, size) = (number::<8>(bytes, 32)?, number::<2>(bytes, 54)?);
-    let sections = number::<2>(bytes, 60)? * number::<2>(bytes, 58)?;
-    let mut whole = sections > 0 && holds(bytes, number::<8>(bytes, 40)?, sections);
+    // Both tables' entries have the one size they have in 64 bits.
+    if (number::<2>(bytes, 54)?, number::<2>(bytes, 58)?) != (56, 64) {
+        return Some(false);
+    }
+    let (parts, sections) = (number::<8>(bytes, 32)?, number::<8>(bytes, 40)?);
+    let count = number::<2>(bytes, 60)?;
+    let mut whole = count > 0 && holds(bytes, sections, count * 64);
+    for at in 0..count {
+        let section = sections.checked_add(at * 64)?;
+        // SHT_NOBITS has a size, and nothing in the file.
+        if number::<4>(bytes, section.checked_add(4)?)? != 8 {
+            let from = number::<8>(bytes, section.checked_add(24)?)?;
+            whole &= holds(bytes, from, number::<8>(bytes, section.checked_add(32)?)?);
+        }
+    }
     let (mut loaded, mut started) = (false, false);
     for at in 0..number::<2>(bytes, 56)? {
-        let part = table.checked_add(at * size)?;
+        let part = parts.checked_add(at * 56)?;
         let from = number::<8>(bytes, part.checked_add(8)?)?;
         let length = number::<8>(bytes, part.checked_add(32)?)?;
         whole &= holds(bytes, from, length);
         match number::<4>(bytes, part)? {
             1 => loaded = true,
             3 => {
-                started = bytes
-                    .get(from..)?
-                    .starts_with(b"/lib64/ld-linux-x86-64.so.2\0");
+                started =
+                    bytes.get(from..from.checked_add(length)?)? == b"/lib64/ld-linux-x86-64.so.2\0";
             }
             _ => {}
         }
@@ -279,6 +290,7 @@ fn macho_arm64(bytes: &[u8]) -> Option<bool> {
         if size < 8 {
             return None;
         }
+        whole &= holds(bytes, at, size);
         at = at.checked_add(size)?;
     }
     // CPU_TYPE_ARM64, MH_EXECUTE.
@@ -753,7 +765,11 @@ mod tests {
                 (120, 2, "nothing loaded"),
                 (60, 0, "no section"),
                 (60, 2, "its last section past the end"),
-                (120 + 39, 0xff, "a part of a length that overflows"),
+                (120 + 39, 0xff, "a part far longer than the file"),
+                (64 + 32, 1, "started by no more than a slash"),
+                (54, 57, "headers of another size"),
+                (58, 1, "sections of another size"),
+                (0x100 + 33, 2, "a section's bytes past the end"),
             ],
             &[
                 (3, 0xca, "no Mach-O"),
@@ -763,6 +779,7 @@ mod tests {
                 (36, 0, "a command of no length"),
                 (32 + 48, 1, "a segment past the end"),
                 (112, 2, "iOS"),
+                (108, 200, "a command past the end"),
                 (32, 0x1a, "no segment"),
             ],
         ];
@@ -774,6 +791,8 @@ mod tests {
                 other[*byte] = *to;
                 assert!(!is_program(&other, os, arch), "{os:?}: {what}");
             }
+            // A length that comes round to within the file is past its end.
+            assert!(!holds(program, usize::MAX - 1, 4));
             // Cut short anywhere, and each other build's: refused also by
             // the plugin's check.
             for end in 0..program.len() {
@@ -829,9 +848,9 @@ chmod 755 "$1/tools/uname" "$1/tools/sysctl" "$1/a plugin/server/af-mcp" "$1/a p
         assert!(out.status.success(), "{out:?}");
 
         let path = std::env::var("PATH").unwrap_or_default();
-        let run = |system: &str, processor: &str, arm: &str| {
+        let given = |args: &[&str], system: &str, processor: &str, arm: &str| {
             let out = std::process::Command::new("a plugin/server/af-mcp")
-                .args(["--allow", "/a folder", "", "$HOME *"])
+                .args(args)
                 .current_dir(&folder)
                 .env("PATH", format!("{}:{path}", folder.join("tools").display()))
                 // With it, `cd` looks elsewhere first, and says where it went.
@@ -847,6 +866,8 @@ chmod 755 "$1/tools/uname" "$1/tools/sysctl" "$1/a plugin/server/af-mcp" "$1/a p
                 String::from_utf8_lossy(&out.stderr).into_owned(),
             )
         };
+        let args = ["--allow", "/a folder", "", "$HOME *"];
+        let run = |system: &str, processor: &str, arm: &str| given(&args, system, processor, arm);
         let started = |build: &str| {
             let said = format!("{build}\n[--allow]\n[/a folder]\n[]\n[$HOME *]\n");
             (Some(7), said, String::new())
@@ -856,6 +877,11 @@ chmod 755 "$1/tools/uname" "$1/tools/sysctl" "$1/a plugin/server/af-mcp" "$1/a p
             (Some(1), String::new(), said)
         };
         assert_eq!(run("Linux", "x86_64", ""), started("linux-x86_64"));
+        // Codex and Gemini give it none.
+        assert_eq!(
+            given(&[], "Linux", "x86_64", ""),
+            (Some(7), "linux-x86_64\n".to_owned(), String::new())
+        );
         assert_eq!(run("Darwin", "arm64", "1"), started("macos-aarch64"));
         // By Rosetta on Apple silicon, then a Mac with an Intel processor,
         // whose sysctl does not know the name or says 0.
