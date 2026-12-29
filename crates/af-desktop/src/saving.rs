@@ -50,8 +50,8 @@ pub(crate) const NOT_READ: &str = "AF-SAVE-015";
 pub(crate) const REPORT_NOT_READ: &str = "AF-REPORT-017";
 
 /// AF-REPORT-018: the file chosen for a report or export
-/// is the case or one it cites (#1823), or an export would replace the
-/// current review report (#1843).
+/// is the case or one it cites (#1823), or an export or a case save would
+/// replace the current review report (#1843, #1871).
 pub(crate) const REPORT_OVER_CASE: &str = "AF-REPORT-018";
 
 /// AF-SAVE-005: the system refused to write the file.
@@ -530,6 +530,14 @@ impl Desktop {
         }
     }
 
+    /// A first save or a different destination, not a second spelling
+    /// of the open file. Decide before replacing the file (RR11).
+    fn saves_elsewhere(&self, path: &Path) -> bool {
+        self.file
+            .as_ref()
+            .is_none_or(|file| file.path != path && !Place::of(&file.path).is(&Place::of(path)))
+    }
+
     /// Whether `path` is the review's report (#1843), found as it is when it
     /// is written: one the user did not name is not looked for behind a link
     /// to another computer, and is told by its words there.
@@ -782,8 +790,7 @@ impl Desktop {
         let shown = review_revision.map(|asked| self.core.review_revision() == Some(asked));
         // The review follows the case only to another file: Save As… to the
         // file it is in is a Save.
-        let moves = self.file.as_ref().is_none_or(|file| file.path != path);
-        let follows = chosen && moves;
+        let follows = chosen && self.saves_elsewhere(path);
         let saved = self.save_to(path, revision, chosen);
         // The case alone, from the closing question: the review was answered
         // there, saved or given up, so no copy keeps it (I3).
@@ -976,13 +983,17 @@ impl Desktop {
     /// written. What Undo and Redo return to is rewritten
     /// with the case, so that Undo takes back the last edit and leaves the
     /// references as they are (#1765).
-    /// A file the case cites is never written over (SF5). Nor is a case with
+    /// Neither the review report nor a file the case cites is written over
+    /// (AF-REPORT-018, SF5). Nor is a case with
     /// relative references saved through a link the user chose to a file in
     /// another folder (AF-SAVE-016, #1795): opened through the link and
     /// opened itself, the file would name others by them.
     pub fn save_to(&mut self, path: &Path, revision: u32, chosen: bool) -> SaveResult {
         if revision != self.core.revision() {
             return save_refused(CHANGED_MEANWHILE);
+        }
+        if self.is_review_report(path) {
+            return save_refused(REPORT_OVER_CASE);
         }
         let (mut revision, mut xmi) = match self.core.write() {
             WriteResult::Written { revision, xmi } => (revision, xmi),
@@ -1040,6 +1051,10 @@ impl Desktop {
                 }
             };
         }
+        let moved = self.file.is_some() && self.saves_elsewhere(path);
+        // The copy is found by the file's path as it is written, so a second
+        // spelling of the same file leaves the old one as another file does.
+        let respelled = self.file.as_ref().is_some_and(|file| file.path != path);
         let mut found = OnDisk::AsKnown;
         if !chosen {
             found = on_disk(path, self.file.as_ref(), || read_case(path));
@@ -1093,9 +1108,8 @@ impl Desktop {
         // file is not this case's any more, and a copy is kept beside the
         // new one (R2) while the review is not saved; only once that is
         // written, when the review is in the old copy alone (#1795).
-        let moved = self.file.as_ref().is_some_and(|file| file.path != path);
         let had_no_file = self.file.is_none();
-        if (moved || !self.is_review_modified())
+        if (respelled || !self.is_review_modified())
             && let Some(old) = self.file.as_ref().map(|file| file.path.clone())
         {
             if self.is_review_modified() {
@@ -1106,7 +1120,7 @@ impl Desktop {
         }
         // Another's copy beside the old file and not yet said is that
         // file's, offered when it is opened (I5): not said beside this one.
-        if moved {
+        if respelled {
             self.other_said = false;
             // The old file's own copy held unread is that file's, there for
             // its next open: this case is kept beside the new one (#1116).
