@@ -29,11 +29,6 @@ const binary = process.env.AF_GESTURES_BIN ?? resolve(here, '../../target/debug/
 /** Holds every command an argument in two modules and two languages needs, and no gap: the welcome page's example. */
 const SMALL = 'assurance-forge-example.sacm.xmi';
 
-/** The samples not driven though each of their commands has a gesture, with why. */
-const NOT_DRIVEN: Record<string, string> = {
-  'evidence.sacm.xmi': 'a term is offered as context only of a node whose statement uses it, and G2 does not use the term of C2',
-};
-
 test.skip(!existsSync(binary) && !process.env.CI, `no gestures at ${binary}: cargo build -p af-rebuild --example gestures`);
 test.skip(({ browserName }) => browserName !== 'chromium', 'the gestures are the same in each browser, whose own differences the other specs hold');
 
@@ -55,7 +50,7 @@ const samples: Record<string, Takes> = existsSync(binary) ? (JSON.parse(ask('sam
 const undriven = (sample: string) => (samples[sample]!.pattern ? [] : samples[sample]!.commands.filter((kind) => kind in NOT_IN_A_CASE));
 
 const asked = process.env.AF_E2E_REBUILD ?? '';
-const driven = asked === 'all' ? Object.keys(samples).filter((sample) => undriven(sample).length === 0 && !(sample in NOT_DRIVEN)) : asked ? asked.split(',') : [SMALL];
+const driven = asked === 'all' ? Object.keys(samples).filter((sample) => undriven(sample).length === 0) : asked ? asked.split(',') : [SMALL];
 
 const revision = (page: Page) => page.evaluate(() => window.__assuranceForge?.revision ?? null);
 
@@ -92,7 +87,6 @@ test('every command of every sample has a gesture, and what a case offers none f
   const gestures = new Set(Object.keys(new Gestures(null as unknown as Page, { steps: [] } as unknown as Script).gestures));
   expect([...kinds].filter((kind) => !gestures.has(kind)), 'commands without a gesture').toEqual([]);
   expect(Object.keys(NOT_IN_A_CASE).filter((kind) => !inCases.has(kind)), 'listed as not in a case, and in no case').toEqual([]);
-  expect(Object.keys(NOT_DRIVEN).filter((sample) => !(sample in samples) || undriven(sample).length > 0), 'listed as not driven, and no such sample or already left out').toEqual([]);
 });
 
 for (const sample of driven) {

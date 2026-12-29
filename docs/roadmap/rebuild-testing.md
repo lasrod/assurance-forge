@@ -115,9 +115,13 @@ and saved again, is the same file.
 - `ui/e2e/gestures.ts` makes a command's gesture and fails when it takes
   another number of undo steps than the command, or makes an element of
   another id. `ui/e2e/rebuild.spec.ts` runs a sample.
-- A command a case offers no gesture for is in `NOT_IN_A_CASE` with why, and
-  a sample left out for another reason in `NOT_DRIVEN`; a test fails on a
-  command with no gesture at all, and on one listed that needs no listing.
+- A command a case offers no gesture for is in `NOT_IN_A_CASE` with why.
+  A test fails on a command with no gesture at all, and on one listed
+  that needs no listing.
+- To make C2 of `evidence`, select G2, open the Glossary tab, choose the
+  term and add it as context. G2 does not use the term in its statement,
+  so it is absent from Element Properties. The gesture works in either
+  language and makes one undo step.
 - On each pull request `assurance-forge-example`, the welcome page's example,
   in Chromium: two modules, two languages, challenges, ACPs, no gap. In
   [the nightly](../testing/nightly.md) every sample driven.
@@ -136,7 +140,6 @@ gestures follow the interface:
 | Not driven yet | Why |
 |---|---|
 | The cases with a multiplicity or an uninstantiated mark: `defeat`, `marks-on-shared-lines`, `modular-contract`, `multiplicity`, `pattern`, `pattern-acps` | A case offers only to take either away (W65); step 1 makes them by the same commands in a case, which no gesture does |
-| `evidence` | Its Goal has as context a term its statement does not use, and Element Properties offers a term's Add as context only on a node whose statement uses it |
 | A drag | Each command has a menu item, which is used |
 | Whether an edit raises a problem it should not | Not checked |
 

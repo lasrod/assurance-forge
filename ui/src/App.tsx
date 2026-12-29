@@ -3742,6 +3742,16 @@ export function App({
                       selected={glossarySelected}
                       onSelect={setGlossarySelected}
                       actions={glossaryActions}
+                      context={
+                        selectedElement && !detailsBehind && !readOnlyView && !proposalOpen &&
+                        !selectedElement.acpDescription && !selectedElement.editRefusal && selectedElement.termContextRefusal === null
+                          ? {
+                              target: selectedElement,
+                              current: details?.type === 'element' && details.revision === diagram?.revision && glossary?.revision === diagram.revision,
+                              add: selectedTerms.onAdd,
+                            }
+                          : null
+                      }
                       reveal={glossaryReveal}
                       onRevealed={forgetReveal}
                       onAddTerm={() => {

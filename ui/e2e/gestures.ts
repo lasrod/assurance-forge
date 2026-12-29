@@ -9,7 +9,7 @@
 // that needs it is not driven, and rebuild.spec.ts fails on a command with no
 // gesture at all.
 
-import { errors, expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { clickable, middle, toPage, zoomInOn, type Point, type Rect } from './canvasPoint';
 import { languageRadio, showLanguage } from './language-switch';
 import { subItem } from './patterns';
@@ -754,21 +754,9 @@ export class Gestures {
     },
     addTermContext: async ({ node, term }) => {
       await this.select(String(node));
-      const add = this.page.locator(`[data-term="${String(term)}"]`).getByTestId('term-add-context');
-      // The terms listed are those of the description in the language shown (#1690), and a command
-      // does not say in which it uses the term: English is shown, then the second. A row of the
-      // language left may stand a moment more, so the click itself says whether the term is there.
-      if (this.script.second !== null) {
-        await this.inLanguage('en');
-        try {
-          await add.click({ timeout: wait(3_000) });
-          return;
-        } catch (error) {
-          if (!(error instanceof errors.TimeoutError)) throw error;
-        }
-        await this.inLanguage(this.script.second);
-      }
-      await add.click();
+      // A context need not be mentioned in the statement in either language (#1328).
+      await this.selectListed('t', String(term));
+      await this.page.getByTestId('glossary-add-context').click();
     },
     setCovers: async ({ artifact, key, name, version, language }) => {
       const evidence = this.citing.get(String(artifact));
