@@ -1393,7 +1393,9 @@ In order; each is small and checked on its own.
       2 s, Cancel, in the middle of the canvas while the open is shown
       there, else in the status bar. A cancelled open leaves nothing open,
       the welcome shown, and the status bar says "Opening safety-case.sacm
-      was cancelled". The open and its end are announced politely; the
+      was cancelled". When Cancel disappears, focus returns to the
+      chosen welcome action or recent file, or to **Open a file…** if
+      the open started elsewhere. The open and its end are announced politely. The
       bar has its role and value. In English and Japanese. A new case or
       pattern, made by the core in an instant, is not watched.
       Checked by `crates/af-api/tests/open_phases.rs` (the phases in order
