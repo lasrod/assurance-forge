@@ -52,17 +52,19 @@ test('Open… opens the file chooser while the core is at work', async ({ page }
 });
 
 test('Ctrl+O opens the file chooser', async ({ page }) => {
-  await opened(page);
+  // Start listening before navigation so the browser has enabled file
+  // chooser interception by the time the keyboard shortcut runs.
   const chooser = page.waitForEvent('filechooser');
+  await opened(page);
   await page.keyboard.press('ControlOrMeta+o');
-  expect(await chooser).toBeTruthy();
+  expect(await (await chooser).element().getAttribute('data-testid')).toBe('open-file');
 });
 
 test('View holds the panels, the Legend among them, Draw shared elements once and Appearance; File holds the case’s files; Review the review’s (#1453)', async ({ page }) => {
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
-  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode']);
+  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode', 'Hide recent files']);
   await expect(view.getByRole('menuitem')).toHaveText(['Panel Sizes…', 'Appearance']);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();

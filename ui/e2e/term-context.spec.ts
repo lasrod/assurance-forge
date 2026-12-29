@@ -168,3 +168,25 @@ test('in Japanese, the button, the link and the definition drawn are in Japanese
   // Wrapped where Japanese wraps: the start of the definition, on its first line.
   expect(await drawn(page, context.id)).toContain('システムが動作');
 });
+
+for (const ja of [false, true]) {
+  test(`the Glossary adds a term G3 does not use, once, and Undo makes it available again (${ja ? 'ja' : 'en'})`, async ({ page }) => {
+    await opened(page, ja ? '&lang=ja' : '');
+    await select(page, 'G3');
+    await expect(row(page, 'term_odd')).toBeVisible();
+    await expect(row(page, 'term_safety')).toHaveCount(0);
+    await page.getByRole('button', { name: ja ? '用語集' : 'Glossary', exact: true }).click();
+    await page.getByTestId('glossary-list').locator('[data-value="t:term_safety"]').click();
+    const add = page.getByTestId('glossary-add-context');
+    await expect(add).toHaveAccessibleName(ja ? 'G3 のコンテキストとして追加' : 'Add as Context of G3');
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await hook(page)).revision).toBe(2);
+    await expect(add).toBeDisabled();
+    await expect(add).toBeFocused();
+    expect((await hook(page)).selected).toBe('G3');
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await hook(page)).revision).toBe(3);
+    await expect(add).toBeEnabled();
+  });
+}

@@ -775,16 +775,25 @@ fn modules_overview(
 /// application holds (DL17): an id the user remembers from before they
 /// asked again would have the agent review what they did not ask for.
 fn the_active(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> {
-    let Some(named) = which.request else {
-        return Ok(());
-    };
-    let latest = held.asked.as_ref().map(|asked| asked.id.as_str());
-    if latest == Some(named.as_str()) {
-        return Ok(());
+    if let Some(named) = which.request {
+        let latest = held.asked.as_ref().map(|asked| asked.id.as_str());
+        if latest != Some(named.as_str()) {
+            let mut arguments = vec![named];
+            arguments.extend(latest.map(str::to_owned));
+            return Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments));
+        }
+    } else if which.reading.is_some() {
+        return Err(refused(codes::ARGUMENT, vec!["request".to_owned()]));
     }
-    let mut arguments = vec![named];
-    arguments.extend(latest.map(str::to_owned));
-    Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments))
+    if let Some(node) = which.reading
+        && held
+            .asked
+            .as_ref()
+            .is_none_or(|ask| !ask.nodes.contains(&node))
+    {
+        return Err(refused(codes::ARGUMENT, vec!["reading".to_owned()]));
+    }
+    Ok(())
 }
 
 /// The rows of a page of `tool`: `limit` rows from the cursor, and the

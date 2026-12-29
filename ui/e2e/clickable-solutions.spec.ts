@@ -173,6 +173,9 @@ test.describe('the node menu', () => {
   test('Open evidence shows its address and opens it, from the keyboard', async ({ page }) => {
     await opened(page);
     await select(page, 'Sn1');
+    // Check initial focus with the list of locations ready. A menu already
+    // being navigated keeps its focus when a later answer adds an item.
+    await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.evidence)).toBe(1);
     await page.keyboard.press('Shift+F10');
     const menu = page.getByRole('menu');
     const item = menu.getByRole('menuitem', { name: 'Open evidence' });
@@ -328,4 +331,31 @@ test.describe('the evidence register', () => {
     await expect(row(page, 'Sn2').getByRole('link').nth(1)).toBeFocused();
     expect(await opensTab(page, () => page.keyboard.press('Enter'))).toEqual({ url: 'https://ex.org/r/0412/annex-b', opener: false });
   });
+});
+
+test('the node menu never offers a replaced address while the evidence register catches up', async ({ page }) => {
+  await opened(page);
+  await select(page, 'Sn1');
+  const field = page.getByTestId('element-location');
+  await expect(field).toHaveValue(HIL);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.evidence)).toBe(1);
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    const ready = new Promise<void>((resolve) => window.addEventListener('read-evidence', () => resolve(), { once: true }));
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      if ((args[0] as { method?: string })?.method !== 'evidence') return Reflect.apply(send, this, args);
+      Worker.prototype.postMessage = send;
+      void ready.then(() => Reflect.apply(send, this, args));
+    } as typeof send;
+  });
+  await field.fill(PLAN);
+  await field.press('Enter');
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await select(page, 'Sn1');
+  await page.keyboard.press('Shift+F10');
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).not.toContainText(HIL);
+  await page.evaluate(() => window.dispatchEvent(new Event('read-evidence')));
+  await expect(menu.getByRole('menuitem', { name: 'Open evidence' })).toContainText(PLAN);
 });

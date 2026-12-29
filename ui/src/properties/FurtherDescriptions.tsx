@@ -14,6 +14,7 @@
 // confirmation (Undo brings it back); the focus goes to the next one, or to
 // Add a description.
 
+import { composing } from '../shared/composing';
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { EditLanguages, ElementDetails, LangText, NodeKind } from '../core/Core';
 import { FieldAction, HelpTip } from '../design';
@@ -219,7 +220,7 @@ export function FurtherDescriptions({
     if (empty(set)) setPending(false);
   };
   const escape = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape' || !empty(event.currentTarget)) return;
+    if (event.key !== 'Escape' || composing(event.nativeEvent) || !empty(event.currentTarget)) return;
     setPending(false);
     setFocusAfter({ count, testId: ADD_DESCRIPTION });
   };

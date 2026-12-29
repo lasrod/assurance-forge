@@ -18,7 +18,7 @@
 // the report, but is not a finding: it is in `withdrawn`, never in
 // `findings`, and covers no pass.
 
-const ASSESSMENTS = new Set(['finding', 'no_finding', 'not_applicable', 'cannot_judge']);
+import { checkedAssessments } from '../lib/assessments.mjs';
 
 // Fails closed: a report missing a field the eval counts by (a finding's
 // id, node, pass, guidelines, problem or state; a mark's or assessment's
@@ -93,22 +93,8 @@ const perGuideline = {
   read(report) {
     const findings = list(report, 'findings').map((raw) => finding(raw, typeof raw?.guideline === 'string' ? [raw.guideline] : raw?.guidelines));
     const coverage = [];
-    const seen = new Set();
-    for (const assessment of list(report, 'assessments')) {
-      if (typeof assessment?.node !== 'string' || !isPass(assessment) || typeof assessment.guideline !== 'string') refuse('has an assessment without its node, pass or guideline', assessment);
-      const code = assessment.code;
-      if (!ASSESSMENTS.has(code) || code === 'finding') refuse(`has an assessment ${JSON.stringify(code)} this reader does not know`, assessment);
-      const key = JSON.stringify([assessment.node, assessment.pass, assessment.guideline]);
-      if (seen.has(key)) refuse('has a repeated assessment', assessment);
-      seen.add(key);
-      const stopped = assessment.cannotJudge;
-      if ((code === 'cannot_judge') !== (stopped !== undefined)) refuse('has a cannot_judge without its package, or a package on another code', assessment);
-      if (stopped !== undefined) {
-        const version = assessment.sccgVersion ?? report.sccgVersion;
-        const legacy = typeof stopped?.state === 'string' && stopped.state.trim() && (version === undefined || /^0\.(?:[0-9]|1[0-3])\./.test(version));
-        const current = stopped?.state === undefined && typeof stopped?.reason === 'string' && stopped.reason.trim();
-        if (typeof stopped?.package !== 'string' || !stopped.package.trim() || !(legacy || current)) refuse('has a cannot_judge without its package or state (legacy) or reason', assessment);
-      }
+    for (const assessment of checkedAssessments(list(report, 'assessments'), report.sccgVersion)) {
+      const { code, cannotJudge: stopped } = assessment;
       coverage.push({
         node: assessment.node,
         identifier: assessment.filedAgainst?.identifier ?? null,
@@ -147,15 +133,24 @@ export function normalizeReport(report, readers = READERS) {
   };
 }
 
+// A finding belongs to the pass that now names its guideline. Older
+// reviewers without assess closed a pass by filing in it.
+export function passFindings(normalized, { node, pass, guidelines, recordsAssessments = normalized.shape === 'per-guideline' }) {
+  const current = recordsAssessments && guidelines ? new Set(guidelines) : null;
+  return normalized.findings.filter((entry) => entry.node === node && !isWithdrawn(entry) &&
+    (current ? entry.state === 'open' && entry.guidelines.some((id) => current.has(id)) : entry.pass === pass));
+}
+
 // What one node's review holds in one pass: its findings (not those its
 // reviewer withdrew, which stay in the report as withdrawn) and whether the
-// pass is covered, by a finding, a mark, or an assessment of every
+// pass is covered, by a mark or (with assess) an assessment of every
 // guideline the pass names when `guidelines` is given; and the guidelines
 // assessed cannot_judge (L6c), with the package that stopped each.
-export function passCoverage(normalized, { node, pass, guidelines = null }) {
+export function passCoverage(normalized, request) {
+  const { node, pass, guidelines = null, recordsAssessments = normalized.shape === 'per-guideline' } = request;
   if (pass !== null && typeof pass !== 'string') throw new Error(`a pass is its id or null, not ${JSON.stringify(pass)}`);
   const samePass = (entry) => entry.pass === pass && entry.node === node;
-  const findings = normalized.findings.filter((entry) => samePass(entry) && !isWithdrawn(entry));
+  const findings = passFindings(normalized, request);
   const coverage = normalized.coverage.filter(samePass);
   const marked = coverage.some((entry) => entry.via === 'mark');
   let assessed = null;
@@ -163,7 +158,9 @@ export function passCoverage(normalized, { node, pass, guidelines = null }) {
     const seen = new Set([...coverage.map((entry) => entry.guideline), ...findings.flatMap((entry) => entry.guidelines)]);
     assessed = guidelines.filter((guideline) => seen.has(guideline)).length;
   }
-  const covered = findings.length > 0 || marked || (guidelines !== null && guidelines.length > 0 && assessed === guidelines.length);
+  const covered = recordsAssessments
+    ? !!guidelines?.length && (marked || assessed === guidelines.length)
+    : marked || findings.length > 0;
   const cannotJudge = coverage.filter((entry) => entry.assessment === 'cannot_judge').map((entry) => ({ guideline: entry.guideline, ...entry.cannotJudge }));
   return { findings: findings.length, marked, assessed, covered, cannotJudge };
 }

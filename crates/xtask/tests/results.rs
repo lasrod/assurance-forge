@@ -364,3 +364,52 @@ fn a_page_says_what_a_list_of_passes_hides() {
     assert_eq!(corrected(&of("0.5.0"), &checks), Ok(()));
     assert!(corrected(&of("0.5"), &checks).is_err());
 }
+
+#[test]
+fn the_weekly_properties_checks_require_the_active_session_and_all_files() {
+    let checks = checks(&read(CHECKS)).expect("the checks");
+    let source = |evidence: &str| {
+        let check = checks
+            .iter()
+            .find(|check| check.evidence == evidence)
+            .unwrap_or_else(|| panic!("missing {evidence}"));
+        assert!(check.is_on("weekly"));
+        assert!(!check.is_on("main") && !check.is_on("0.8.0"));
+        let [from] = check.from.as_slice() else {
+            panic!("one job for {evidence}")
+        };
+        assert_eq!(from.workflow, "Properties");
+        assert!(from.by_hand);
+        from
+    };
+    let active = source("crates/af-desktop/packaging/network-use.mjs#use");
+    assert_eq!(active.job, "Connections while the application is used");
+    assert_eq!(active.on, "Windows");
+    let passed = job(Some("success"));
+    let lines = [
+        "network-check: a request of the page to another computer is noticed, and so is a connection",
+        "network-check: the case is opened and edited",
+        "network-check: the case is saved",
+        "network-check: the diagram is exported",
+        "network-check: while a case was opened, edited, saved and exported, the webview made no connection beyond the computer",
+    ];
+    let log = lines.join("\n");
+    assert_eq!(shows(active, &passed, &log), Ok(()));
+    let idle =
+        "network-check: the webview of the release build made no connection beyond the computer";
+    for line in lines {
+        for instead in [idle, ""] {
+            assert!(
+                shows(active, &passed, &log.replace(line, instead)).is_err(),
+                "{line}, with {instead:?}"
+            );
+        }
+    }
+    let files = source("crates/af-api/examples/hostile.rs#all");
+    assert_eq!(files.job, "Files made to be slow");
+    assert_eq!(files.on, "Linux");
+    assert_eq!(shows(files, &passed, "23 files opened, 0 failed"), Ok(()));
+    for wrong in ["22 files opened, 0 failed", "23 files opened, 1 failed"] {
+        assert!(shows(files, &passed, wrong).is_err());
+    }
+}

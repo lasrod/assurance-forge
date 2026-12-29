@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toggletipSaid } from './patterns';
-import { reviewRow } from './reviewRow';
+import { reviewReady, reviewRow } from './reviewRow';
 import { wait } from './waits';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -27,6 +27,11 @@ async function choose(page: Page, id: string) {
   // A row moves to another element's group as what it names leaves the case (#1031): retried until it stays.
   await expect(async () => row(page, id).scrollIntoViewIfNeeded({ timeout: wait(1000) })).toPass();
   await row(page, id).click();
+}
+
+async function previewReady(page: Page, id: string) {
+  await expect(banner(page)).toContainText(`Previewing ${id}`);
+  await reviewReady(page, id);
 }
 
 async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en', last = 'P3' }: { report?: string; last?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
@@ -65,7 +70,7 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await detail.getByTestId('review-proposal-built-on').getByRole('button', { name: 'P1' }).click();
   await expect(heading(page)).toContainText('Proposal P1');
   await expect(heading(page)).toBeFocused();
-  await expect(banner(page)).toContainText('Previewing P1');
+  await previewReady(page, 'P1');
   const chain = page.getByTestId('review-proposal-accept-chain');
   await expect(chain).toHaveText('Accept P1 and the 2 after it…');
   await chain.click();
@@ -87,6 +92,7 @@ test('each says what it is built on, and the first accepts the chain as one chan
 test('rejecting one names those built on it and rejects them too when asked', async ({ page }) => {
   await opened(page);
   await choose(page, 'P1');
+  await previewReady(page, 'P1');
   await page.getByTestId('review-proposal-reject').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByTestId('proposal-reject-built-on')).toHaveText('Built on it: P2, P3.');
@@ -102,6 +108,7 @@ test('rejecting one names those built on it and rejects them too when asked', as
 test('rejected alone, those built on it are stale and say why', async ({ page }) => {
   await opened(page);
   await choose(page, 'P1');
+  await previewReady(page, 'P1');
   await page.getByTestId('review-proposal-reject').click();
   await page.getByRole('dialog').getByTestId('proposal-reject-confirm').click();
   await choose(page, 'P2');
@@ -113,6 +120,7 @@ test('rejected alone, those built on it are stale and say why', async ({ page })
 test('checked against the case now, one built on a rejected one says it is built on it', async ({ page }) => {
   await opened(page);
   await choose(page, 'P1');
+  await previewReady(page, 'P1');
   await page.getByTestId('review-proposal-reject').click();
   await page.getByRole('dialog').getByTestId('proposal-reject-confirm').click();
   const said = page.getByTestId('review-detail').getByRole('alert');
@@ -219,7 +227,7 @@ test('Accept and open next goes through them in an order that can be accepted, w
   await opened(page);
   await fourth(page, 'G5');
   await choose(page, 'P4');
-  await expect(banner(page)).toContainText('Previewing P4');
+  await previewReady(page, 'P4');
   // Not P2 or P3, wherever they are listed: P1 is to be decided before them.
   await page.getByTestId('review-proposal-accept-next').click();
   await expect(page.getByTestId('status')).toHaveText('Proposal P4 accepted. Previewing proposal P1: your edits go into it, not the case.');
@@ -227,8 +235,9 @@ test('Accept and open next goes through them in an order that can be accepted, w
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(heading(page)).toBeFocused();
   // The keyboard goes on from there.
-  for (const [accepted, next] of [['P1', 'P2'], ['P2', 'P3']]) {
-    await expect(page.getByTestId('review-proposal-accept-next')).not.toHaveAttribute('aria-disabled', 'true');
+  for (const [accepted, next] of [['P1', 'P2'], ['P2', 'P3']] as const) {
+    await previewReady(page, accepted);
+    await expect(page.getByTestId('review-proposal-accept-next')).toBeEnabled();
     await page.keyboard.press('ControlOrMeta+Enter');
     await expect(page.getByTestId('status')).toContainText(`Proposal ${accepted} accepted. Previewing proposal ${next}`);
     await expect(heading(page)).toContainText(`Proposal ${next}`);
@@ -250,6 +259,7 @@ test('Accept and open next, with Show done on and the detail alone shown', async
   await choose(page, 'P1');
   await row(page, 'P1').press('Enter');
   await expect(page.getByTestId('review-list')).toBeHidden();
+  await previewReady(page, 'P1');
   await page.getByTestId('review-proposal-accept-next').click();
   await expect(heading(page)).toContainText('Proposal P2');
   await expect(heading(page)).toBeFocused();
@@ -259,6 +269,7 @@ test('Accept and open next, with Show done on and the detail alone shown', async
 test('a double click on Accept and open next accepts one, not the next unread', async ({ page }) => {
   await opened(page);
   await choose(page, 'P1');
+  await previewReady(page, 'P1');
   // The second press lands once the next one is shown, its button in the same place.
   await page.getByTestId('review-proposal-accept-next').dblclick({ delay: 150 });
   await expect(banner(page)).toContainText('Previewing P2');
@@ -272,6 +283,7 @@ test('Accept and open next chooses one the accept made stale, to be checked firs
   // P1 adds a Goal under G3, which P4 changes.
   await fourth(page, 'G3');
   await choose(page, 'P4');
+  await previewReady(page, 'P4');
   await page.getByTestId('review-proposal-accept-next').click();
   await expect(heading(page)).toContainText('Proposal P1');
   await expect(heading(page)).toBeFocused();
@@ -294,7 +306,7 @@ test('the Proposals filter lists each under the one it is built on, and Reject a
   await expect(page.getByTestId('review-proposal-reject-next')).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-reject')).toBeVisible();
   await choose(page, 'P4');
-  await expect(banner(page)).toContainText('Previewing P4');
+  await previewReady(page, 'P4');
   await page.getByTestId('review-proposal-reject-next').click();
   await expect(page.getByTestId('status')).toHaveText('Proposal P4 rejected. Previewing proposal P1: your edits go into it, not the case.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -305,7 +317,7 @@ test('the Proposals filter lists each under the one it is built on, and Reject a
 test('one built on another is accepted with what it needs, as one change, and nothing built on it', async ({ page }) => {
   await opened(page);
   await choose(page, 'P2');
-  await expect(banner(page)).toContainText('Previewing P2');
+  await previewReady(page, 'P2');
   await page.getByTestId('review-proposal-accept-needed').click();
   const dialog = page.getByRole('dialog', { name: 'Accept P1 and P2' });
   await expect(dialog.getByTestId('proposal-accept-chain').getByRole('listitem')).toHaveText([/^P1 · Adds a new Goal/, /^P2 · Adds a new Solution/]);
@@ -322,6 +334,7 @@ test('Undo straight after Accept and open next takes back what was accepted, not
   await opened(page);
   await fourth(page, 'G5');
   await choose(page, 'P4');
+  await previewReady(page, 'P4');
   await page.getByTestId('review-proposal-accept-next').click();
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(heading(page)).toBeFocused();
@@ -342,6 +355,7 @@ test('Undo straight after Reject and open next opens the rejected one again, and
   await opened(page);
   await fourth(page, 'G5');
   await choose(page, 'P4');
+  await previewReady(page, 'P4');
   await page.getByTestId('review-proposal-reject-next').click();
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(heading(page)).toBeFocused();
@@ -360,6 +374,7 @@ test('a rejected proposal is opened again, and those accepted together once they
   await page.getByRole('menuitemcheckbox', { name: /^Show done/ }).click();
   if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
   await choose(page, 'P3');
+  await previewReady(page, 'P3');
   await page.getByTestId('review-proposal-reject-next').click();
   await expect(page.getByTestId('status')).toContainText('Proposal P3 rejected.');
   await expect(banner(page)).toContainText('Previewing P1');
@@ -371,6 +386,7 @@ test('a rejected proposal is opened again, and those accepted together once they
   await expect(page.getByTestId('review-proposal-reopen')).toHaveCount(0);
   // Accepted together, in the case: not opened again until undone.
   await choose(page, 'P1');
+  await previewReady(page, 'P1');
   await page.getByTestId('review-proposal-accept-chain').click();
   await page.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toContainText('P1, P2, P3');
@@ -390,6 +406,7 @@ test('a double click on Reject and open next asks nothing of the next', async ({
   await opened(page);
   await fourth(page, 'G5');
   await choose(page, 'P4');
+  await previewReady(page, 'P4');
   await page.getByTestId('review-proposal-reject-next').dblclick({ delay: 150 });
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(page.getByTestId('review-proposal-accept')).toBeVisible();

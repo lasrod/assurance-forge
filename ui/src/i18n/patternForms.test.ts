@@ -80,6 +80,9 @@ describe('the messages of a pattern file (#838)', () => {
     // The welcome page's, with no file open (#1486).
     'welcomeLead',
     'exploreExampleAbout',
+    // The guide always teaches a new case, even with a pattern open.
+    'firstCaseItem',
+    'firstCaseTitle',
     'newCase',
     'newCaseMenu',
     'newCaseFile',
@@ -109,7 +112,6 @@ describe('the messages of a pattern file (#838)', () => {
     // pattern's is set with its other topics (W77).
     'AF-EDIT-139',
     'mdSccg',
-  'AF-REPORT-018', // a case file it links to
   ];
   it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {
     const en = MESSAGES.en as Readonly<Record<string, string>>;
