@@ -163,3 +163,18 @@ test('contract 5 blockers retain the explanation and reject duplicate assessment
     assert.throws(() => read({ ...blocked, cannotJudge: { ...cannotJudge, ...change } }), /cannot_judge/);
   }
 });
+
+test('the original assessment version determines whether a blocker needs a state', () => {
+  const blocked = after.assessments[2];
+  const read = (sccgVersion, assessment) => normalizeReport({ ...after, sccgVersion, assessments: [assessment] });
+  const reasonOnly = { ...blocked, cannotJudge: { package: 'PARENT', reason: 'Missing' } };
+  assert.throws(() => read('0.12.2', reasonOnly), /cannot_judge/);
+  assert.throws(() => read('0.15.0', { ...reasonOnly, sccgVersion: '0.12.2' }), /cannot_judge/);
+  assert.doesNotThrow(() => read('0.15.0', { ...blocked, sccgVersion: '0.12.2' }));
+  assert.doesNotThrow(() => read('0.14.0', reasonOnly));
+});
+
+test('a guideline can occur only once per node even across passes', () => {
+  const one = after.assessments[0];
+  assert.throws(() => normalizeReport({ ...after, assessments: [one, { ...one, pass: 'structure' }] }), /repeated assessment/);
+});

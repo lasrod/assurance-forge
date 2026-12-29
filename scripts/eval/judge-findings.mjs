@@ -96,7 +96,7 @@ export function loadEval(out, root = repo) {
   if (!Array.isArray(manifest.units)) throw new Error(`${join(out, 'manifest.json')} plans no unit: the run stage has not run`);
   const records = [];
   for (const unit of manifest.units) {
-    const read = readJsonSafe(join(out, unit.dir, 'record.json'), validRecord);
+    const read = readJsonSafe(join(out, unit.dir, 'record.json'), (record) => validRecord(record, manifest.sides?.[unit.side]?.sccgVersion));
     if (read.state === 'ok') records.push({ unit, record: read.value });
   }
   const keys = (manifest.keys ?? []).map(({ path, sha256: pinned }) => {

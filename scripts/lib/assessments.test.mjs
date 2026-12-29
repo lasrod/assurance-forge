@@ -42,3 +42,43 @@ test('available supporting data can still prevent judgment', () => {
   const cannotJudge = { package: 'EVIDENCE_PATH', reason: 'The cited module is missing.' };
   assert.deepEqual(reportAssessments({ assessments: [assessed('CL.2', 'cannot_judge', { cannotJudge })] }, at).cannotJudge, [{ guideline: 'CL.2', ...cannotJudge }]);
 });
+
+test('a blocker of an earlier release keeps its state and its reason', () => {
+  const cannotJudge = { package: 'DIRECT_CONTEXT', state: 'partial', reason: 'Cut.' };
+  const report = { sccgVersion: '0.12.2', assessments: [assessed('CL.2', 'cannot_judge', { cannotJudge })] };
+  assert.deepEqual(reportAssessments(report, at).cannotJudge, [{ guideline: 'CL.2', ...cannotJudge }]);
+});
+
+test('before recorded assessments only partial or required unavailable data can stop a judgment', () => {
+  const packages = [
+    { id: 'PARENT', state: 'available', required: true },
+    { id: 'DIRECT_CONTEXT', state: 'partial', required: false },
+    { id: 'EVIDENCE_ITEM', state: 'not_implemented', required: false },
+    { id: 'CHILDREN', state: 'withheld', required: true },
+    { id: 'STRATEGY', state: 'not_implemented', required: true },
+    { id: 'CHANGE_HISTORY', state: 'empty', required: true },
+  ];
+  assert.deepEqual(stoppingPackages(packages, '0.11.0'), ['DIRECT_CONTEXT', 'CHILDREN', 'STRATEGY']);
+  assert.deepEqual(stoppingPackages(packages, '0.14.0'), packages.map(({ id }) => id));
+});
+
+test('nightly refuses malformed assessments even beside a pass mark', () => {
+  const read = (...assessments) => reportAssessments({ sccgVersion: '0.15.0', assessments, marks: [{ node: 'n1', pass: 'wording' }] }, at);
+  for (const code of ['unknown', 'finding']) assert.throws(() => read(assessed('CL.1', code)), /does not know/);
+  assert.throws(() => reportAssessments({ assessments: null }, at), /list of assessments/);
+  const one = assessed('CL.1', 'no_finding');
+  assert.throws(() => read(one, one), /repeated assessment/);
+  assert.throws(() => read(one, { ...one, pass: 'other' }), /repeated assessment/);
+  for (const cannotJudge of [undefined, {}, { package: ' ', reason: 'Missing' }, { package: 'PARENT' }]) {
+    assert.throws(() => read(assessed('CL.1', 'cannot_judge', { cannotJudge })), /cannot_judge/);
+  }
+  assert.doesNotThrow(() => read(one, { ...one, node: 'n2' }));
+});
+
+test('nightly follows the guideline into its current pass, without counting an old pass twice', () => {
+  const report = { findings: [{ node: 'n1', guideline: 'CL.1', pass: 'structure', status: { state: 'open' } }, finding('CL.2', 'open', { pass: null, node: 'n2' })] };
+  const now = reportAssessments(report, at);
+  assert.equal(now.codes.get('CL.1'), 'finding');
+  assert.equal(now.findings, 1);
+  assert.equal(reportAssessments(report, { ...at, pass: 'structure', guidelines: ['SU.1'] }).findings, 0);
+});
