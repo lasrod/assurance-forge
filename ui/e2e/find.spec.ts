@@ -518,6 +518,28 @@ test('a filter removed gives the focus to the next, then to the one before, then
   await expect(filterMenu(page)).toBeFocused();
 });
 
+test('with many filters the button for them stays in sight, and each filter comes into it with the focus', async ({ page }) => {
+  await opened(page);
+  await found(page, 'braking');
+  await listOf(page, 'Type');
+  const kinds = page.getByRole('menuitemcheckbox');
+  const count = await kinds.count();
+  expect(count).toBeGreaterThan(5);
+  for (let at = 0; at < count; at++) {
+    await kinds.nth(at).focus();
+    await page.keyboard.press('Space');
+  }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(chosen(page)).toHaveCount(count);
+  const scrolls = await chosen(page).first().evaluate((node) => node.parentElement!.scrollHeight > node.parentElement!.clientHeight);
+  expect(scrolls, 'setup: they do not all fit').toBe(true);
+  await page.keyboard.press('End');
+  await expect(chosen(page).last()).toBeFocused();
+  await expect(chosen(page).last()).toBeInViewport({ ratio: 1 });
+  await expect(filterMenu(page)).toBeInViewport({ ratio: 1 });
+});
+
 test('what was done to the filters is said once, and not with what is done next', async ({ page }) => {
   await opened(page);
   await found(page, 'braking');

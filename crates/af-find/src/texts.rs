@@ -128,6 +128,8 @@ pub(crate) struct Text {
     /// Its place in [`Texts::languages`]: one with no `lang` is English
     /// (#1307). `None` for one in no language, such as an identifier.
     pub(crate) spoken: Option<usize>,
+    /// What it is told from others by: shown from its start.
+    pub(crate) is_name: bool,
     pub(crate) original: String,
     pub(crate) folded: Folded,
 }
@@ -138,6 +140,7 @@ impl Text {
             field,
             language: language.map(str::to_owned),
             spoken: None,
+            is_name: false,
             original: original.to_owned(),
             folded: Folded::new(original),
         }
@@ -343,7 +346,10 @@ impl Joined {
 fn texts_of(item: &Item) -> Vec<Text> {
     let own = item.texts.iter();
     std::iter::once(Text::new(Field::Identifier, &item.identifier, None))
-        .chain(own.map(|(field, text, language)| Text::new(*field, text, language.as_deref())))
+        .chain(own.map(|(field, text, language)| Text {
+            is_name: item.kind == Kind::Problem,
+            ..Text::new(*field, text, language.as_deref())
+        }))
         .collect()
 }
 

@@ -176,6 +176,38 @@ fn problems_are_found_by_the_words_handed_in_while_they_are_of_the_case_as_it_is
     assert!(found.not_searched.contains(&FindNotSearched::Problems));
 }
 
+/// A problem is called by its sentence, which without its start may name another
+/// thing: "Context C1 is marked defeated", of a line to C1.
+#[test]
+fn a_problem_is_shown_from_the_start_of_its_sentence() {
+    let mut core = opened("demo/braking/braking.sacm");
+    let g9 = find(&core, "G9").groups[0].hits[0].id.clone();
+    let text =
+        "The line from Goal G1 to Context C1 is marked defeated, but no challenge targets it.";
+    core.find_in_problems(FindProblems {
+        revision: core.revision(),
+        problems: vec![FindProblem {
+            place: 0,
+            code: "AF-GSN-001".into(),
+            severity: ProblemSeverity::Warning,
+            text: text.into(),
+            elements: vec![g9],
+        }],
+    });
+    let found = find(&core, "targets");
+    let mut hits = found.groups.iter().flat_map(|group| &group.hits);
+    let problem = hits
+        .find(|hit| hit.kind == FindKind::Item(FindItemKind::Problem))
+        .expect("the problem is found");
+    let excerpt = problem.excerpt.as_ref().expect("its sentence is shown");
+    let shown: String = excerpt
+        .pieces
+        .iter()
+        .map(|piece| piece.text.as_str())
+        .collect();
+    assert_eq!((excerpt.starts_late, shown.as_str()), (false, text));
+}
+
 fn of_kind(found: &Found, kind: FindItemKind) -> Vec<(&str, Option<FindStanding>)> {
     let hits = found.groups.iter().flat_map(|group| &group.hits);
     hits.filter(|hit| hit.kind == FindKind::Item(kind))

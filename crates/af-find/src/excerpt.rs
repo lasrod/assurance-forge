@@ -37,8 +37,12 @@ impl Excerpt {
     pub(crate) fn new(text: &Text, terms: &[Term], centre: usize) -> Self {
         let whole = text.original.as_str();
         let centre = text.folded.original(&(centre..centre + 1));
-        let start = back(whole, centre.start.min(whole.len()), BEFORE);
-        let end = on(whole, start, LENGTH);
+        // "Context C1 is marked defeated", of a line to C1, names the wrong thing.
+        let start = match text.is_name {
+            true => 0,
+            false => back(whole, centre.start.min(whole.len()), BEFORE),
+        };
+        let end = on(whole, start, LENGTH).max(centre.end.min(whole.len()));
         let mut places: Vec<_> = terms
             .iter()
             .flat_map(|term| {

@@ -743,18 +743,38 @@
     overflow: auto;
   }
 
-  /* A filter with a long name takes the lines it needs, never more than the dock's width. */
   .af-find-filters {
+    flex-wrap: wrap;
+    align-items: start;
+    min-inline-size: 0;
+    gap: 0;
+    padding: 0;
+  }
+
+  .af-find-filters > .datum-button {
+    margin-block: var(--datum-space-4);
+    margin-inline-end: var(--datum-space-4);
+  }
+
+  /* The filters chosen, beside Filter or in rows under it. One with a long name takes the lines it needs, never more
+     than the dock's width. */
+  .af-find-chosen {
+    display: flex;
     flex-wrap: wrap;
     min-inline-size: 0;
     gap: var(--datum-space-4);
-    /* Many of them scroll, three rows and a little of the next in sight, so that the results keep their place. */
-    max-block-size: calc(3.5 * var(--datum-control-height) + 4 * var(--datum-space-4));
-    min-block-size: 0;
+    /* Many of them scroll, two rows and a little of the next in sight, so that the results keep their place. */
+    max-block-size: calc(2.5 * var(--datum-control-height) + 3 * var(--datum-space-4));
     overflow-y: auto;
     /* Room for the focus ring, which the edge would cut. */
     padding: var(--datum-space-4);
     margin-inline: calc(-1 * var(--datum-space-4));
+  }
+
+  /* A part of a result's last line stays whole where it can. */
+  .af-find-part {
+    display: inline-block;
+    max-inline-size: 100%;
   }
 
   .af-find-status {

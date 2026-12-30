@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { FindFilters, FindKind, FindState as StateKind } from '../core/Core';
 import { Button, languageName, Menu, MenuItem, MenuSection, MenuSeparator, Submenu, Toolbar, X } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { caseText, quoting, slot } from '../shared/caseText';
+import { quoting, slot } from '../shared/caseText';
 import type { Say } from '../shared/nodeNames';
 import { filterCount, LISTS, NO_FILTERS, type FilterList, type FindState } from './finder';
 import { findKindName } from './results';
@@ -70,7 +70,10 @@ export function FilterBar({ state, t, language, moduleLanguage, onFilter, onChoo
     return names[id] ?? id;
   };
   const isGone = (list: FilterList, id: string) => (list === 'modules' || list === 'under') && (state.answer?.found.gone.includes(id) ?? false);
-  const plainOf = (list: FilterList, id: string) => (list === 'under' ? t('findUnder', { ids: nameOf(list, id) }) : nameOf(list, id));
+  // A module may be called what a type or a state is, and a language is a name alone: their list is said.
+  const saidOf = (list: FilterList, name: string) =>
+    list === 'under' ? t('findUnder', { ids: name }) : list === 'modules' ? t('findInModule', { name }) : list === 'languages' ? t('findInLanguage', { name }) : name;
+  const plainOf = (list: FilterList, id: string) => saidOf(list, nameOf(list, id));
   const offeredIn = (list: FilterList): Value[] => {
     if (lists === null) return [];
     if (list === 'kinds') return lists.kinds.map(({ kind, count }) => ({ id: kind, name: nameOf(list, kind), count }));
@@ -133,27 +136,32 @@ export function FilterBar({ state, t, language, moduleLanguage, onFilter, onChoo
             </MenuItem>
           )}
         </Menu>
-        {LISTS.flatMap((list) =>
-          filters[list].map((id) => {
-            place += 1;
-            const at = place;
-            const plain = plainOf(list, id);
-            const name = isGone(list, id) ? t('findRemovedFilter', { name: plain }) : plain;
-            return (
-              <Button
-                key={`${list} ${id}`}
-                wrap
-                icon={<X />}
-                onClick={() => {
-                  left.current = at;
-                  onFilter({ ...filters, [list]: (filters[list] as string[]).filter((each) => each !== id) }, t('findFilterRemoved', { name: plain }));
-                }}
-              >
-                {list === 'modules' && !isGone(list, id) ? caseText(name, moduleLanguage(id)) : name}
-                <span className="af-visually-hidden">{t('findRemoveFilter')}</span>
-              </Button>
-            );
-          }),
+        {/* These alone scroll: Filter stays in sight (DATUM's toolbar never scrolls a control away). */}
+        {chosen > 0 && (
+          <div className="af-find-chosen">
+            {LISTS.flatMap((list) =>
+              filters[list].map((id) => {
+                place += 1;
+                const at = place;
+                const plain = plainOf(list, id);
+                const name = isGone(list, id) ? t('findRemovedFilter', { name: plain }) : plain;
+                return (
+                  <Button
+                    key={`${list} ${id}`}
+                    wrap
+                    icon={<X />}
+                    onClick={() => {
+                      left.current = at;
+                      onFilter({ ...filters, [list]: (filters[list] as string[]).filter((each) => each !== id) }, t('findFilterRemoved', { name: plain }));
+                    }}
+                  >
+                    {list === 'modules' && !isGone(list, id) ? quoting(saidOf(list, slot(0)), [{ text: nameOf(list, id), language: moduleLanguage(id) }]) : name}
+                    <span className="af-visually-hidden">{t('findRemoveFilter')}</span>
+                  </Button>
+                );
+              }),
+            )}
+          </div>
         )}
       </Toolbar>
     </div>

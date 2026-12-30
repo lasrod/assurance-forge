@@ -91,7 +91,7 @@ const NAMED: ReadonlySet<FindKind> = new Set<FindKind>(['term', 'caseModule', 'p
 /** The most elements a row names that it is about. */
 const MOST_ON = 3;
 
-function row(hit: FindHit, t: Say, language: string, reads: string, moduleLanguage: (id: string) => string | null) {
+function row(hit: FindHit, t: Say, language: string, reads: string, moduleLanguage: (id: string) => string | null, group: FindGroupKind) {
   const { excerpt } = hit;
   const inCase = isElement(hit.kind) && hit.pattern === null;
   const kind = findKindName(hit.kind, t);
@@ -122,7 +122,8 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
     module,
     hit.pattern && isElement(hit.kind) ? hit.pattern.identifier : null,
     inCase && excerpt?.field === 'description' ? t('findFurther') : null,
-    excerpt?.field === 'cited' ? t('findCited') : excerpt?.field === 'location' ? t('findLocation') : null,
+    // Its group says so already.
+    excerpt?.field === 'cited' ? group !== 'cites' && t('findCited') : excerpt?.field === 'location' ? t('findLocation') : null,
   ].filter((part) => part !== null && part !== false);
   return {
     value: keyOf(hit),
@@ -146,8 +147,10 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
       detail.length > 0
         ? detail.map((part, at) => (
             <Fragment key={at}>
-              {at > 0 && ' · '}
-              {part}
+              <span className="af-find-part">
+                {part}
+                {at < detail.length - 1 && ' ·'}
+              </span>{' '}
             </Fragment>
           ))
         : undefined,
@@ -205,7 +208,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
           heading: t(GROUPS[group.kind]),
           // The one group's count is the outcome's.
           count: found && found.groups.length > 1 ? group.count : undefined,
-          items: group.hits.slice(0, shown).map((hit) => row(hit, t, language, reads, moduleLanguage)),
+          items: group.hits.slice(0, shown).map((hit) => row(hit, t, language, reads, moduleLanguage, group.kind)),
           more: left > 0 ? { label: t('findMore', { count: Math.min(left, MORE) }), onMore: () => onMore(group.kind) } : undefined,
         };
       }),
