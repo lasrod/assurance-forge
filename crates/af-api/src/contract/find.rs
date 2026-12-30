@@ -461,6 +461,17 @@ pub struct FindPiece {
     pub text: String,
     /// It is what was looked for.
     pub found: bool,
+    /// What it is of a document cited, for the interface to say.
+    pub part: Option<FindPart>,
+}
+
+/// A part of what is said of a document cited.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FindPart {
+    Version,
+    Date,
 }
 
 /// Which text of an element.

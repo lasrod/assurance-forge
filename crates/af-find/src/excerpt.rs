@@ -29,6 +29,15 @@ pub struct Excerpt {
 pub struct Piece {
     pub text: String,
     pub found: bool,
+    /// What it is of a document cited, where its words do not say so.
+    pub part: Option<Part>,
+}
+
+/// A part of what is said of a document cited.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Version,
+    Date,
 }
 
 impl Excerpt {
@@ -61,11 +70,11 @@ impl Excerpt {
             if from >= to {
                 continue;
             }
-            push(&mut pieces, &whole[at..from], false);
-            push(&mut pieces, &whole[from..to], true);
+            push(&mut pieces, text, at..from, false);
+            push(&mut pieces, text, from..to, true);
             at = to;
         }
-        push(&mut pieces, &whole[at..end], false);
+        push(&mut pieces, text, at..end, false);
         Self {
             field: text.field,
             language: text.language.clone(),
@@ -76,16 +85,27 @@ impl Excerpt {
     }
 }
 
-fn push(pieces: &mut Vec<Piece>, text: &str, found: bool) {
-    if text.is_empty() {
-        return;
-    }
-    match pieces.last_mut().filter(|last| last.found == found) {
-        Some(last) => last.text.push_str(text),
-        None => pieces.push(Piece {
-            text: text.to_owned(),
-            found,
-        }),
+/// Puts `range` of `text` at the end, cut where a part of it starts or ends.
+fn push(pieces: &mut Vec<Piece>, text: &Text, range: Range<usize>, found: bool) {
+    let mut at = range.start;
+    while at < range.end {
+        let next = text.parts.iter().find(|(_, place)| at < place.end);
+        let (part, end) = match next {
+            Some((part, place)) if place.start <= at => (Some(*part), place.end),
+            Some((_, place)) => (None, place.start),
+            None => (None, range.end),
+        };
+        let end = end.min(range.end);
+        let words = &text.original[at..end];
+        match pieces.last_mut() {
+            Some(last) if last.found == found && last.part == part => last.text.push_str(words),
+            _ => pieces.push(Piece {
+                text: words.to_owned(),
+                found,
+                part,
+            }),
+        }
+        at = end;
     }
 }
 

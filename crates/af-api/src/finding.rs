@@ -7,9 +7,9 @@ use crate::contract::{
     FindConnected, FindConnectedTo, FindConnection, FindConnections, FindExcerpt, FindField,
     FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit, FindHow, FindItemKind,
     FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked, FindModuleOffered,
-    FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems, FindRelation,
-    FindStanding, FindState, FindStateOffered, FindThings, FindThrough, FindUnderOffered,
-    FindingStatus, Found, ProblemSeverity, ProposalState, ProposalStatus, Review,
+    FindNode, FindNotSearched, FindPart, FindPiece, FindPoint, FindProblem, FindProblems,
+    FindRelation, FindStanding, FindState, FindStateOffered, FindThings, FindThrough,
+    FindUnderOffered, FindingStatus, Found, ProblemSeverity, ProposalState, ProposalStatus, Review,
 };
 use crate::{Core, convert, count};
 use af_find::{Field, Item, Kind};
@@ -442,6 +442,10 @@ fn hit(hit: af_find::Hit, standings: &[FindStanding]) -> FindHit {
                 .map(|piece| FindPiece {
                     text: piece.text,
                     found: piece.found,
+                    part: piece.part.map(|part| match part {
+                        af_find::Part::Version => FindPart::Version,
+                        af_find::Part::Date => FindPart::Date,
+                    }),
                 })
                 .collect(),
         }),

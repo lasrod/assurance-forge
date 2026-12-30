@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use af_find::{
-    Field, Filters, Found, GroupKind, Hit, How, Item, Kind, LONGEST, Lists, Looked, Search, State,
-    Texts, TooLong,
+    Field, Filters, Found, GroupKind, Hit, How, Item, Kind, LONGEST, Lists, Looked, Part, Search,
+    State, Texts, TooLong,
 };
 use af_gsn::view::{NodeKind, View, view};
 use sacm::model::{Document, ReferenceEnd};
@@ -185,6 +185,30 @@ fn a_text_is_found_in_a_language_that_is_not_on_screen() {
                 .and_then(|one| one.language.as_deref()),
             Some(reads)
         );
+    }
+}
+
+/// "5" alone says nothing: what shows it is told that it is the version.
+#[test]
+fn a_document_cited_says_which_of_its_text_is_its_version_and_its_date() {
+    let texts = texts("demo/braking/braking.sacm");
+    // Typed over the ends of both, each stays apart.
+    for typed in ["FMEA-BRK-12", "\"FMEA-BRK-12 · 5 · 2026-08-07\""] {
+        let found = found(&texts, typed);
+        let hits = found.groups.iter().flat_map(|group| &group.hits);
+        let excerpt = hits
+            .filter_map(|hit| hit.excerpt.as_ref())
+            .find(|excerpt| excerpt.field == Field::Cited)
+            .unwrap_or_else(|| panic!("{typed}: what cites it is found"));
+        let of = |part| {
+            let pieces = excerpt
+                .pieces
+                .iter()
+                .filter(|piece| piece.part == Some(part));
+            pieces.map(|piece| piece.text.as_str()).collect::<String>()
+        };
+        let read = (of(Part::Version), of(Part::Date));
+        assert_eq!(read, ("5".to_owned(), "2026-08-07".to_owned()), "{typed}");
     }
 }
 

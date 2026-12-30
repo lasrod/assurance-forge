@@ -1,6 +1,7 @@
 //! The texts of a case that a search looks through, each folded once.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use af_gsn::architecture;
@@ -10,6 +11,7 @@ use sacm::model::{Document, ElementKind, ReferenceEnd, SacmElement};
 
 use crate::Field;
 use crate::below::Below;
+use crate::excerpt::Part;
 use crate::filter::State;
 use crate::fold::{Folded, fold};
 use crate::items::{self, Item, Kind, Point};
@@ -132,6 +134,8 @@ pub(crate) struct Text {
     pub(crate) spoken: Option<usize>,
     /// What it is told from others by: shown from its start.
     pub(crate) is_name: bool,
+    /// Where its version and its date stand, of a document cited, in order.
+    pub(crate) parts: Vec<(Part, Range<usize>)>,
     pub(crate) original: String,
     pub(crate) folded: Folded,
     /// Of the one text of a document, what it is made of.
@@ -159,6 +163,7 @@ impl Text {
             language: language.map(str::to_owned),
             spoken: None,
             is_name: false,
+            parts: Vec::new(),
             original: original.to_owned(),
             folded: Folded::new(original),
             document: None,
@@ -602,9 +607,24 @@ fn evidence(document: &Document, cited: SacmElement<'_>) -> Vec<Text> {
         .filter(|part| !part.trim().is_empty())
         .collect();
     if !parts.is_empty() {
+        let mut at = document_cited
+            .name
+            .as_ref()
+            .map_or(0, |name| name.len() + BETWEEN.len());
+        let mut places = Vec::new();
+        for (part, said) in [
+            (Part::Version, &document_cited.version),
+            (Part::Date, &document_cited.date),
+        ] {
+            if let Some(said) = said {
+                places.push((part, at..at + said.len()));
+                at += said.len() + BETWEEN.len();
+            }
+        }
         let language = name.and_then(text::marked_language);
         texts.push(Text {
             document: Some(Arc::new(document_cited)),
+            parts: places,
             ..Text::new(Field::Cited, &parts.join(BETWEEN), language)
         });
     }

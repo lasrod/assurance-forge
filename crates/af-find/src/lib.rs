@@ -22,7 +22,7 @@ mod words;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
-pub use excerpt::{Excerpt, Piece};
+pub use excerpt::{Excerpt, Part, Piece};
 pub use filter::{Filters, Lists, ModuleOffered, State, UnderOffered};
 pub use items::{Item, Kind, Point};
 pub use links::{Connection, Connections, Relation, To, connections};

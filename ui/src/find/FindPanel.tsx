@@ -11,6 +11,7 @@ import { Button, ChevronLeft, HelpTip, languageCode, ListBox, MarkedText, Search
 import type { MessageKey } from '../i18n/messages';
 import { caseText, IN_NO_LANGUAGE, langOf, quoting, slot } from '../shared/caseText';
 import type { Say } from '../shared/nodeNames';
+import { slotted } from '../shared/slots';
 import { CheckingSlot } from '../shell/CheckingNote';
 import type { Freshness } from '../shell/checking';
 import { connectionAt, connectionItems, type Connections } from './connections';
@@ -65,10 +66,24 @@ function isNothing(found: Found, filters: FindFilters): boolean {
 }
 
 /** An excerpt, what was found in it marked, in its own language. */
-function marked(excerpt: FindExcerpt): ReactNode {
-  const pieces = [...(excerpt.startsLate ? [{ text: '…' }] : []), ...excerpt.pieces, ...(excerpt.endsEarly ? [{ text: '…' }] : [])];
-  return <MarkedText pieces={pieces} lang={langOf(excerpt.language)} />;
+function marked(excerpt: FindExcerpt, t: Say): ReactNode {
+  const all: Piece[] = [...(excerpt.startsLate ? [{ text: '…' }] : []), ...excerpt.pieces, ...(excerpt.endsEarly ? [{ text: '…' }] : [])];
+  const runs: Piece[][] = [];
+  for (const piece of all) {
+    const last = runs.at(-1);
+    if (last && (last[0]!.part ?? null) === (piece.part ?? null)) last.push(piece);
+    else runs.push([piece]);
+  }
+  return runs.map((pieces, at) => {
+    const text = <MarkedText key={at} pieces={pieces} lang={langOf(excerpt.language)} />;
+    const { part } = pieces[0]!;
+    // A bare "5" says nothing: the words round it are the interface's.
+    if (part === 'version') return <Fragment key={at}>{slotted(t('findCitedVersion', { version: slot(0) })).map((words, place) => (typeof words === 'string' ? words : <Fragment key={place}>{text}</Fragment>))}</Fragment>;
+    return part === 'date' ? <span key={at} className="af-find-date">{text}</span> : text;
+  });
 }
+
+type Piece = Pick<FindExcerpt['pieces'][number], 'text'> & Partial<FindExcerpt['pieces'][number]>;
 
 /** Whether a text in `language` is read as one of `reads`, the language on screen: one with none is English. */
 function isRead(language: string | null, reads: string): boolean {
@@ -119,7 +134,7 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
   // A problem is told from others by its words: they come first, as in Problems, and its code after.
   const isProblem = hit.kind === 'problem' && excerpt !== null;
   const inName = isElement(hit.kind) && excerpt?.field === 'name';
-  const name = inName ? marked(excerpt) : hit.name !== null && hit.name.trim() !== '' && hit.name.trim() !== hit.identifier ? caseText(hit.name, hit.nameLanguage) : null;
+  const name = inName ? marked(excerpt, t) : hit.name !== null && hit.name.trim() !== '' && hit.name.trim() !== hit.identifier ? caseText(hit.name, hit.nameLanguage) : null;
   const parents = hit.parents.map((parent) => parent.identifier);
   // `[Braking function]G4` names its module already.
   const module = hit.module && !hit.identifier.startsWith('[') ? caseText(hit.module.identifier, moduleLanguage(hit.module.id)) : null;
@@ -150,7 +165,7 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
     meta: isElement(hit.kind) ? undefined : kind,
     label: (
       <>
-        {isProblem ? marked(excerpt) : NAMED.has(hit.kind) ? <span>{caseText(hit.identifier, hit.kind === 'term' ? '' : moduleLanguage(hit.id))}</span> : <span className="af-find-id">{hit.identifier}</span>}
+        {isProblem ? marked(excerpt, t) : NAMED.has(hit.kind) ? <span>{caseText(hit.identifier, hit.kind === 'term' ? '' : moduleLanguage(hit.id))}</span> : <span className="af-find-id">{hit.identifier}</span>}
         {name && <> {name}</>}
         {/* Last, so that what is seen is heard as it stands (WCAG 2.5.3). */}
         {isElement(hit.kind) && <span className="af-visually-hidden">, {kind}</span>}
@@ -160,7 +175,7 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
       excerpt && !inName && !isProblem ? (
         <>
           {excerpt.language !== '' && !isRead(excerpt.language, reads) && <span className="af-find-language">{languageCode(excerpt.language ?? 'en')} </span>}
-          {marked(excerpt)}
+          {marked(excerpt, t)}
         </>
       ) : undefined,
     detail:

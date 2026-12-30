@@ -73,8 +73,9 @@ pub use find::{
     FindConnected, FindConnectedTo, FindConnection, FindConnections, FindExcerpt, FindField,
     FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit, FindHow, FindItemKind,
     FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked, FindModuleOffered,
-    FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems, FindRelation,
-    FindStanding, FindState, FindStateOffered, FindThings, FindThrough, FindUnderOffered, Found,
+    FindNode, FindNotSearched, FindPart, FindPiece, FindPoint, FindProblem, FindProblems,
+    FindRelation, FindStanding, FindState, FindStateOffered, FindThings, FindThrough,
+    FindUnderOffered, Found,
 };
 pub use glossary::{
     Glossary, GlossaryCategory, GlossaryCategoryName, GlossaryPackage, GlossaryTerm, GlossaryUse,
@@ -224,6 +225,7 @@ pub fn typescript() -> String {
         FindNode::decl(&cfg),
         FindExcerpt::decl(&cfg),
         FindPiece::decl(&cfg),
+        FindPart::decl(&cfg),
         FindField::decl(&cfg),
         FindNotSearched::decl(&cfg),
         Overview::decl(&cfg),

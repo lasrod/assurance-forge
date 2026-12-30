@@ -1247,7 +1247,13 @@ export type FindPiece = { text: string,
 /**
  * It is what was looked for.
  */
-found: boolean, };
+found: boolean, 
+/**
+ * What it is of a document cited, for the interface to say.
+ */
+part: FindPart | null, };
+
+export type FindPart = "version" | "date";
 
 export type FindField = "identifier" | "name" | "statement" | "description" | "cited" | "location";
 

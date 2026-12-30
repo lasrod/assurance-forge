@@ -82,6 +82,16 @@ test('what cites a document is apart from what only mentions it', async ({ page 
   await expect(panel(page).getByRole('group', { name: /^All the words/ }).getByRole('option')).toContainText([/^CG2/]);
 });
 
+test('the version of a document cited is said to be one, in the language on screen', async ({ page }) => {
+  for (const [lang, version] of [['en', /· Version 5 · 2026-08-07/], ['ja', /· 第 5 版 · 2026-08-07/]] as const) {
+    await opened(page, `&lang=${lang}`);
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('FMEA-BRK-12');
+    await expect(rows(page).first()).toContainText(version);
+    await expect(rows(page).first().locator('mark')).toHaveText('FMEA-BRK-12');
+  }
+});
+
 test('the arrows only move along the results; Enter opens one and the focus stays', async ({ page }) => {
   await opened(page);
   await found(page, 'failure');

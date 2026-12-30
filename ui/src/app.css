@@ -805,6 +805,11 @@
     color: var(--datum-text-secondary);
   }
 
+  /* A date is read whole, never "2026-08-" and then "07". */
+  .af-find-date {
+    white-space: nowrap;
+  }
+
   .af-find-scope {
     margin: 0;
     padding: var(--datum-space-8) var(--datum-space-12);
