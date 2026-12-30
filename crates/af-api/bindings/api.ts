@@ -3373,6 +3373,12 @@ export type History = { revision: number,
  */
 canUndo: boolean, canRedo: boolean, 
 /**
+ * The finding whose last decision Undo takes back next, before any
+ * change of the case, with `take_back_finding` (#1929); absent for
+ * none, and while a proposal is open.
+ */
+takesBack?: string, 
+/**
  * The case has changes that are not saved: it is not in the state it
  * was opened or last saved in. Undo back to that state is saved again
  * (plan decision S3). A proposal's changes are not the case's.
@@ -3724,7 +3730,8 @@ export type FiledText = { lang: string | null, text: string, };
 
 export type FindingStatus = { "status": "open" } | { "status": "withdrawn", at: number, } | { "status": "resolved", at: number, by: string | null, note: string | null, 
 /**
- * How a challenge ended (CR7); absent for a finding with no doubt.
+ * How a challenge ended (CR7), and `noLongerApplies` for a finding
+ * with no doubt confirmed so (#1929); absent for any other.
  */
 outcome?: ChallengeOutcome, 
 /**
@@ -3738,7 +3745,13 @@ counterGoal?: string,
  * challenge recorded in the case (CR8), challenging the line of
  * `counterGoal`, which is marked defeated; absent for any other.
  */
-counteredBy?: string, };
+counteredBy?: string, 
+/**
+ * True where the person confirmed an agent's word that it no longer
+ * applies (#1929), kept as `noLongerApplies`: also a challenge's
+ * that is `fixed`. Absent for any other.
+ */
+confirmed?: boolean, };
 
 export type FindingShown = { 
 /**
@@ -3749,9 +3762,16 @@ node: string, guidelines: Array<string>, problem: string, repair: string | null,
  * How it was resolved, null while it was open: resolved by another
  * since, it is another's decision that would be written over.
  */
-resolved: ResolvedShown | null, };
+resolved: ResolvedShown | null, 
+/**
+ * An agent's word that it no longer applies, null for none: checked by
+ * what confirms that word or takes it away (#1929).
+ */
+noLongerApplies: WordShown | null, };
 
 export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
+
+export type WordShown = { at: number, by: string | null, client: string | null, reason: string, };
 
 export type StillApplies = { 
 /**
@@ -3783,7 +3803,13 @@ client: string | null,
 /**
  * Why it no longer applies, as the agent wrote it.
  */
-reason: string, };
+reason: string, 
+/**
+ * Whether it is of the element as it is now (#1929).
+ */
+standing: WordStanding, };
+
+export type WordStanding = "current" | "outOfDate" | "unknown";
 
 export type Amendment = { 
 /**
@@ -4542,7 +4568,7 @@ export type RequestKind = "review" | "challenge";
 
 export type Doubt = "rebutting" | "undercutting" | "undermining";
 
-export type ChallengeOutcome = "fixed" | "refuted" | "recorded";
+export type ChallengeOutcome = "fixed" | "refuted" | "recorded" | "noLongerApplies";
 
 export type ChallengeEnding = "fixed" | "refuted";
 

@@ -207,7 +207,7 @@ impl From<af_review::Doubt> for Doubt {
 /// resolves it or records it in the case: refused with `AF-REVIEW-076` when it says
 /// something else since, as its agent amended it, or is another review's
 /// (#1800).
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FindingShown {
@@ -220,6 +220,20 @@ pub struct FindingShown {
     /// How it was resolved, null while it was open: resolved by another
     /// since, it is another's decision that would be written over.
     pub resolved: Option<ResolvedShown>,
+    /// An agent's word that it no longer applies, null for none: checked by
+    /// what confirms that word or takes it away (#1929).
+    pub no_longer_applies: Option<WordShown>,
+}
+
+/// An agent's word that a finding no longer applies, as it was shown.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WordShown {
+    pub at: f64,
+    pub by: Option<String>,
+    pub client: Option<String>,
+    pub reason: String,
 }
 
 /// How a finding was resolved, as it was shown.
@@ -232,7 +246,8 @@ pub struct ResolvedShown {
     pub outcome: Option<ChallengeOutcome>,
 }
 
-/// How a challenge ended (CR7 of the challenge round).
+/// How a challenge ended (CR7 of the challenge round), or that a finding with
+/// no doubt was confirmed as no longer applying (#1929).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -243,6 +258,9 @@ pub enum ChallengeOutcome {
     Refuted,
     /// It stays, as a counter goal in the case.
     Recorded,
+    /// A person confirmed an agent's word that the finding no longer
+    /// applies; a challenge confirmed so is `fixed`.
+    NoLongerApplies,
 }
 
 /// How a person ends a challenge without a change to the case here (CR7):
@@ -642,6 +660,23 @@ pub struct NoLongerApplies {
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it.
     pub reason: String,
+    /// Whether it is of the element as it is now (#1929).
+    pub standing: WordStanding,
+}
+
+/// Whether an agent's word that a finding no longer applies is of the
+/// element as it is now (#1929).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum WordStanding {
+    /// The element is as it was when the word was given.
+    Current,
+    /// The element has changed since, or is not in the case.
+    OutOfDate,
+    /// The word was recorded before it was kept what the element was: it
+    /// cannot be told.
+    Unknown,
 }
 
 /// The node as it was when the finding was filed.
@@ -684,7 +719,8 @@ pub enum FindingStatus {
         at: f64,
         by: Option<String>,
         note: Option<String>,
-        /// How a challenge ended (CR7); absent for a finding with no doubt.
+        /// How a challenge ended (CR7), and `noLongerApplies` for a finding
+        /// with no doubt confirmed so (#1929); absent for any other.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         outcome: Option<ChallengeOutcome>,
@@ -700,6 +736,12 @@ pub enum FindingStatus {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         countered_by: Option<String>,
+        /// True where the person confirmed an agent's word that it no longer
+        /// applies (#1929), kept as `noLongerApplies`: also a challenge's
+        /// that is `fixed`. Absent for any other.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        confirmed: Option<bool>,
     },
 }
 

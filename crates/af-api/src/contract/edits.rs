@@ -69,6 +69,12 @@ pub struct History {
     /// Of what is shown: while a proposal is open, its own changes (PP3).
     pub can_undo: bool,
     pub can_redo: bool,
+    /// The finding whose last decision Undo takes back next, before any
+    /// change of the case, with `take_back_finding` (#1929); absent for
+    /// none, and while a proposal is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub takes_back: Option<String>,
     /// The case has changes that are not saved: it is not in the state it
     /// was opened or last saved in. Undo back to that state is saved again
     /// (plan decision S3). A proposal's changes are not the case's.

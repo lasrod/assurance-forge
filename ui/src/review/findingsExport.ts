@@ -14,7 +14,7 @@ import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
 import { findingSummary } from '../shared/findingSummary';
 import { findingOpen } from './challenges';
-import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
+import { confirmedNoLonger, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -59,13 +59,22 @@ interface Row {
   earlier: { when: string; problem: string; repair: string | null; guidelines: string[] | null }[];
 }
 
+/** Why a finding confirmed as no longer applying was said not to apply: the agent's or reviewer's words, named as theirs. */
+function confirmedNote(said: NonNullable<ReviewFinding['noLongerApplies']>, { t, time }: FindingsInput): string {
+  const values = { reviewer: said.by ?? '', client: agentName(said.client ?? '', t), time: storedDate(said.at) ? time(said.at) : t('dateUnavailable') };
+  const who = said.client
+    ? t(said.by ? 'mdNoLongerAppliesByAgentFor' : 'mdNoLongerAppliesByAgent', values)
+    : t(said.by ? 'mdNoLongerAppliesBy' : 'mdNoLongerAppliesAnonymous', values);
+  return `${who}: ${said.reason}${said.standing === 'current' ? '' : ` (${t(said.standing === 'outOfDate' ? 'reviewNoteOutOfDate' : 'reviewNoteAgeUnknown')})`}`;
+}
+
 function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv'): Row {
   const date = storedDate(finding.filedAt);
   const { t } = input;
   const gone = finding.state.state === 'orphaned';
-  const statement = gone
-    ? (finding.filedAgainst.statement[0]?.text ?? '')
-    : (input.nodeText(finding.node.id) ?? finding.filedAgainst.statement[0]?.text ?? '');
+  // Of an element gone, or with no statement now, what it said when filed, said to be so.
+  const filed = finding.filedAgainst.statement[0]?.text;
+  const statement = (gone ? null : input.nodeText(finding.node.id)) ?? (filed ? t('findingsStatementFiled', { statement: filed }) : '');
   const status = finding.status;
   let outcome: string;
   if (finding.recordedGone) outcome = t('challengeOpenAgainTag');
@@ -81,15 +90,17 @@ function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv')
       counterGoal !== null && counteredBy !== null
         ? t('findingsRefutedRecorded', { counterGoal, counteredBy })
         : t('findingsRefutedRecordedGone');
-  } else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
+  } else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : status.outcome === 'noLongerApplies' ? 'reviewConfirmedTag' : 'challengeRefutedTag');
   else outcome = t('mdResolved');
   // Tagged as the Review tab's list tags it (findingTag).
   const tags = [
+    // A challenge confirmed so is fixed, on the agent's word (#1929).
+    confirmedNoLonger(finding) && finding.doubt ? t('reviewConfirmedTag') : null,
     gone ? t('reviewOrphanedTag') : null,
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
-    finding.state.state === 'stale' ? t('reviewStaleTag') : null,
+    staleTagged(finding) ? t('reviewStaleFiledTag') : null,
     stillAppliesShown(finding) ? t('reviewStillAppliesTag') : null,
-    noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
+    noLongerAppliesShown(finding) ? t(noteOutOfDate(finding) ? 'reviewNoteOutOfDateTag' : 'reviewNoLongerAppliesTag') : null,
   ].filter((tag): tag is string => tag !== null);
   outcome = [outcome, ...tags].join(t('listSeparator'));
   const client = finding.client === null ? null : agentName(finding.client, t);
@@ -104,7 +115,8 @@ function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv')
     problem: finding.problem,
     repair: finding.repair ?? '',
     outcome,
-    note: status.status === 'resolved' ? (status.note ?? '') : '',
+    // Confirmed as no longer applying (#1929): the agent's reason, said as the agent's.
+    note: status.status !== 'resolved' ? '' : confirmedNoLonger(finding) && finding.noLongerApplies ? confirmedNote(finding.noLongerApplies, input) : (status.note ?? ''),
     filedBy,
     filedAt: !date ? t('dateUnavailable') : format === 'csv' ? date.toISOString() : input.time(finding.filedAt),
     earlier: finding.amended.map((was) => ({

@@ -28,7 +28,7 @@ use crate::proposal::{PROPOSING, ProposalStatus, stood_in_for};
 use crate::request::{Request, RequestKind};
 use crate::{
     Case, Change, FINDING_UNKNOWN, FiledAgainst, Finding, Gone, ID_MAX, MARK_UNKNOWN, Mark,
-    NO_PROFILE, Refusal, Review, State, Status, client_of, id_number, statement, text,
+    NO_PROFILE, Refusal, Review, State, Status, client_of, element_changes, id_number, text,
 };
 
 /// The guideline a challenge applies (SCCG's SU.1, "Identify and address
@@ -87,12 +87,18 @@ pub enum Doubt {
     Undermining,
 }
 
-/// How a challenge ended (CR7).
+/// How a challenge ended (CR7), or that a finding with no doubt was
+/// confirmed as no longer applying (#1929).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "how", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Outcome {
     /// The case was changed to answer it.
-    Fixed,
+    Fixed {
+        /// Said so by confirming an agent's word that it no longer applies
+        /// (#1929), which is then why.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
+    },
     /// It does not hold; the resolution's note says why. Also recorded in
     /// the case (CR8), it names the counter goals that show it there.
     Refuted {
@@ -102,6 +108,22 @@ pub enum Outcome {
     /// It holds and stays, as the counter goal `counter_goal`, by its SACM
     /// id, in the case.
     Recorded { counter_goal: String },
+    /// A person confirmed an agent's word that it no longer applies
+    /// ([`Review::confirm_no_longer`]): of a finding with no doubt alone, as
+    /// a challenge confirmed so is fixed.
+    NoLongerApplies,
+}
+
+impl Outcome {
+    /// Its word, as an agent reads it.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Outcome::Fixed { .. } => "fixed",
+            Outcome::Refuted { .. } => "refuted",
+            Outcome::Recorded { .. } => "recorded",
+            Outcome::NoLongerApplies => "no_longer_applies",
+        }
+    }
 }
 
 /// A refuted challenge recorded in the case (CR8), by the SACM ids of what
@@ -120,6 +142,8 @@ pub struct Refutation {
 impl Outcome {
     /// Refuted, and not recorded in the case.
     pub const REFUTED: Outcome = Outcome::Refuted { recorded: None };
+    /// Fixed, as the person said.
+    pub const FIXED: Outcome = Outcome::Fixed { confirmed: false };
 
     /// The counter goal it names in the case, recorded (CR7) or refuted and
     /// recorded (CR8).
@@ -361,18 +385,7 @@ impl Review {
         let Some(node) = case.node(&mark.node) else {
             return State::Orphaned;
         };
-        let mut changes = Vec::new();
-        let now = FiledAgainst::read(case, node);
-        let then = &mark.filed_against;
-        if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
-            changes.push(Change::Role);
-        }
-        if node.identifier != then.identifier {
-            changes.push(Change::Identifier);
-        }
-        if statement(case.document, &node.id) != then.statement {
-            changes.push(Change::Statement);
-        }
+        let mut changes = element_changes(case, node, &mark.filed_against);
         let has_su1 = role(case.view, node).is_some_and(|found| challenged(case.catalogue, found));
         if !changes.contains(&Change::Role) && !has_su1 {
             changes.push(Change::Profile {
@@ -438,7 +451,7 @@ impl Review {
         self.recordable(view, id)?;
         let index = self.challenge_index(id)?;
         let outcome = match ending {
-            Ending::Fixed => Outcome::Fixed,
+            Ending::Fixed => Outcome::FIXED,
             Ending::Refuted => {
                 if text(note).is_none() {
                     return Err(Refusal::new(REFUTED_WITHOUT_NOTE, vec![id.to_owned()]));
@@ -446,7 +459,7 @@ impl Review {
                 Outcome::REFUTED
             }
         };
-        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+        Ok(self.decide_at(index, by, note, Some(outcome), at))
     }
 
     /// Whether the challenge `id` may be refuted with `note` and recorded in
@@ -490,7 +503,9 @@ impl Review {
         let outcome = Outcome::Refuted {
             recorded: Some(refutation),
         };
-        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+        // Undo of the case's change takes it back.
+        self.resolve_at(index, by, note, Some(outcome), at);
+        Ok(&self.findings[index])
     }
 
     /// Whether the challenge `id` may be recorded in the case (CR7), before
@@ -566,7 +581,8 @@ impl Review {
         let outcome = Outcome::Recorded {
             counter_goal: counter_goal.to_owned(),
         };
-        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+        self.resolve_at(index, by, note, Some(outcome), at);
+        Ok(&self.findings[index])
     }
 
     /// Every SACM id the review names, whether the case holds it now or not:
@@ -906,8 +922,9 @@ impl Review {
     ) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
-        let outcome = self.findings[index].doubt.map(|_| Outcome::Fixed);
+        let outcome = self.findings[index].doubt.map(|_| Outcome::FIXED);
         self.resolve_at(index, by, note, outcome, at);
+        // It is taken back with the accept, which changed the case.
         self.resolved_with
             .insert(id.to_owned(), proposal.to_owned());
         Ok(())

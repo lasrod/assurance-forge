@@ -1035,6 +1035,7 @@ fn issue_832_a_prior_finding_said_no_longer_to_apply_carries_the_word_while_open
     assert!(prior(&review).get("no_longer_applies").is_none());
     review
         .no_longer_applies_by(
+            held.case(),
             "F1",
             "G2",
             Some("wording"),
@@ -3121,7 +3122,16 @@ fn d6_the_history_matches_sccgs_payload_schema() {
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     }
     review
-        .no_longer_applies_by("F1", "G2", Some("wording"), "Reworded.", None, None, 2.0)
+        .no_longer_applies_by(
+            held.case(),
+            "F1",
+            "G2",
+            Some("wording"),
+            "Reworded.",
+            None,
+            None,
+            2.0,
+        )
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     review
         .resolve("F2", Some("Ada"), None, 3.0)

@@ -1517,17 +1517,21 @@ fn no_longer() -> (Review, Session) {
     let pass = review
         .finding("F1")
         .and_then(|finding| finding.pass.clone());
-    review
-        .no_longer_applies_by(
-            "F1",
-            "G2",
-            pass.as_deref(),
-            "G2 names the hazard now.",
-            Some("Cy"),
-            Some("Codex"),
-            25.0,
-        )
-        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    with_case(case.document(), |at| {
+        review
+            .no_longer_applies_by(
+                at,
+                "F1",
+                "G2",
+                pass.as_deref(),
+                "G2 names the hazard now.",
+                Some("Cy"),
+                Some("Codex"),
+                25.0,
+            )
+            .map(|_| ())
+    })
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     (review, case)
 }
 
@@ -1544,6 +1548,7 @@ fn a_review_with_a_finding_said_no_longer_to_apply_reads_back() {
             "by": "Cy",
             "client": "Codex",
             "reason": "G2 names the hazard now.",
+            "saidAgainst": f1["filedAgainst"],
         })
     );
     // The later word holds: it no longer says it still applies.
@@ -1566,9 +1571,13 @@ fn a_review_with_a_finding_said_no_longer_to_apply_reads_back() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap_or_else(|error| panic!("{error}"));
+    // It does not say what the element was when the word was given (#1929).
     let mut expected = review.findings().to_vec();
     for finding in &mut expected {
         finding.sccg_version = "0.12.2".to_owned();
+        if let Some(said) = &mut finding.no_longer_applies {
+            said.said_against = None;
+        }
     }
     assert_eq!(read_back(&held, case.document()).findings(), expected);
 }

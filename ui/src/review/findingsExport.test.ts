@@ -38,7 +38,7 @@ const input = (findings: ReviewFinding[], language: 'en' | 'ja' = 'en'): Finding
   t: (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values),
 });
 
-const resolved = (outcome: 'fixed' | 'refuted' | 'recorded', more = {}) =>
+const resolved = (outcome: 'fixed' | 'refuted' | 'recorded' | 'noLongerApplies', more = {}) =>
   ({ status: { status: 'resolved', at: 2, by: 'Ada', note: null, outcome, ...more } }) as Partial<ReviewFinding>;
 
 /** The CSV's rows, each its cells, as a spreadsheet reads RFC 4180. */
@@ -171,7 +171,7 @@ describe('Export Findings… (CR9)', () => {
     const cited = finding('F2', 'G1', { stillApplies: { at: 5, by: 'Ada', client: null } });
     const recorded = finding('F3', 'G1', { doubt: 'rebutting', ...resolved('recorded') });
     const rows = parsed(findingsCsv(input([stale, cited, recorded])));
-    expect(rows.slice(1).map((row) => row[8])).toEqual(['open, element changed since', 'open, cited again', 'recorded']);
+    expect(rows.slice(1).map((row) => row[8])).toEqual(['open, element changed since filed', 'open, cited again', 'recorded']);
   });
 
   it('names the counter goals of a refutation also recorded in the case (CR8)', () => {
@@ -188,8 +188,23 @@ describe('Export Findings… (CR9)', () => {
   it('names the element filed against once it is gone', () => {
     const gone = finding('F1', 'G9', { state: { state: 'orphaned' }, filedAgainst: { role: 'claim', identifier: 'G9', statement: [{ lang: null, text: 'Gone.' }] } });
     const rows = parsed(findingsCsv(input([gone])));
-    expect(rows[1].slice(1, 3)).toEqual(['G9', 'Gone.']);
+    expect(rows[1].slice(1, 3)).toEqual(['G9', 'When filed: Gone.']);
     expect(rows[1][8]).toBe('open, element removed');
+  });
+
+  it('says a statement is the one filed where the element has none now (#1929)', () => {
+    // Said no longer to apply since, so not tagged as changed: the statement alone says it.
+    const emptied = finding('F1', 'G2', {
+      state: { state: 'stale', changes: [{ change: 'statement' }] },
+      noLongerApplies: { at: 2, by: null, client: 'codex', reason: 'It says nothing now.', standing: 'current' },
+    } as Partial<ReviewFinding>);
+    const none = finding('F2', 'G2', { filedAgainst: { role: 'claim', identifier: 'G2', statement: [] } });
+    const rows = parsed(findingsCsv(input([emptied, none])));
+    expect(rows[1]![2]).toBe('When filed: Was the statement.');
+    expect(rows[2]![2]).toBe('');
+    const markdown = findingsMarkdown(input([emptied]));
+    expect(markdown).toContain('| When filed: Was the statement. |');
+    expect(markdown).toContain('- **Statement**: When filed: Was the statement.');
   });
 
   it('in Japanese, and named for the case', () => {
@@ -211,4 +226,30 @@ it('keeps the finding and its neighbours when one filing time is outside the cal
     expect(rows[2].at(-1)).toBe('2026-12-10T09:30:00.000Z');
     expect(findingsMarkdown(data)).toContain(unknown);
   }
+});
+
+describe('a finding confirmed as no longer applying (#1929)', () => {
+  const noLongerApplies = { at: 1, by: null, client: 'Claude Code', reason: 'G1 names the test.', standing: 'current' as const };
+  it('is an outcome of its own, with the agent’s reason said as the agent’s, in both formats and languages', () => {
+    const confirmed = finding('F1', 'G1', { ...resolved('noLongerApplies'), noLongerApplies });
+    const row = parsed(findingsCsv(input([confirmed])))[1]!;
+    expect(row).toContain('confirmed as no longer applying');
+    expect(row.find((cell) => cell.endsWith(': G1 names the test.'))).toMatch(/^No longer applies, said by the agent Claude Code, /);
+    expect(findingsMarkdown(input([confirmed]))).toContain('**Outcome**: confirmed as no longer applying');
+    expect(findingsMarkdown(input([confirmed], 'ja'))).toContain('該当しないことを確認済み');
+  });
+  it('keeps the reason of a challenge confirmed so, told from one fixed, and says when the element has changed since', () => {
+    const word = { ...noLongerApplies, standing: 'outOfDate' as const };
+    const confirmed = finding('F1', 'G1', { doubt: 'undermining', ...resolved('fixed', { confirmed: true }), noLongerApplies: word });
+    const fixed = finding('F2', 'G1', { doubt: 'undermining', ...resolved('fixed', { note: 'Reworded.' }), noLongerApplies: word });
+    const [, one, other] = parsed(findingsCsv(input([confirmed, fixed])));
+    expect(one[8]).toBe('fixed, confirmed as no longer applying');
+    expect(one[9]).toMatch(/: G1 names the test\. \(The element has changed since this was said\.\)$/);
+    expect(other.slice(8, 10)).toEqual(['fixed', 'Reworded.']);
+  });
+  it('is tagged by whether the word is out of date while it is open', () => {
+    const row = (standing: 'current' | 'outOfDate' | 'unknown') => parsed(findingsCsv(input([finding('F1', 'G1', { noLongerApplies: { ...noLongerApplies, standing } })])))[1]!;
+    expect(row('outOfDate')).toContain('open, note out of date');
+    expect(row('unknown')).toContain('open, said no longer to apply');
+  });
 });
