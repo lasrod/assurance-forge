@@ -9,7 +9,7 @@
 | The same while the application is used: with the interface that ships, a case is opened, edited, saved and its diagram exported in the running release build; and the check notices a request the page makes to another computer, and a connection, and WebRTC sends nothing (#1679, #1722; Windows alone) | the same with `--use`, and with `--ask-outside`; `network-use.mjs` drives the page over WebView2's debugging port and answers the system's save dialog | Each week, the **Properties** workflow, and by hand |
 | A release build of af-desktop loads the built interface alone: without Tauri's `custom-protocol` it would load the development server's address, and does not compile (SD15, #1180) | `compile_error!` in `crates/af-desktop/src/main.rs`, checked with af-desktop's debug assertions off | CI (the **Desktop** job) |
 | The desktop packages: the Windows installer through nine install and uninstall cycles of the `.sacm` association and once with af-mcp, the bundle and the plugin looked for; the Linux `.deb` installed with apt, started under xvfb where it says what it finds (DI15), a `.sacm` file opened through the system's association, and purged; the AppImage, over a stand-in icon, unpacked and started from its mount (DI10, DI13, DI14) | `pnpm --dir ui package`, `packaging/association-cycle.ps1`, `packaging/linux-package-cycle.sh` | CI, the **Desktop package** jobs (Windows, Linux), on a pull request that touches what the packages hold or what makes them |
-| The release build: the tag, the version and the CHANGELOG section; the three packages built from the tag, installed or mounted and checked, the `.deb`'s version in apt's order; an SBOM per package, the interface's licence report (each licence one `deny.toml` allows, or named), the manifest, `SHA256SUMS` read back; attestations and the draft release only for a tag ([distribution](distribution.md), SR12) | `.github/workflows/release.yml`, `ui/scripts/release.mjs` (`node --test ui/scripts/release.test.mjs`) | CI, the **Release** workflow: on a pushed version tag; as a dry run on a pull request that changes it or what it runs, and by hand |
+| The release build: the tag, the version and the CHANGELOG section; the three packages built from the tag, installed or mounted and checked, the `.deb`'s version in apt's order; an SBOM per package, the interface's licence report (each licence one `deny.toml` allows, or named), the manifest, `SHA256SUMS` read back; attestations and the draft release only for a tag ([distribution](distribution.md), SR12) | `.github/workflows/release.yml`, `ui/scripts/release.mjs` (`node --test ui/scripts/release.test.mjs`) | CI, the **Release** workflow: on a pushed version tag; as a dry run on a pull request that changes it or what it runs, on `main` each night, and by hand |
 | The web application's hosting: no `pull_request_target`, the jobs that build a site without a secret and with `contents: read` alone, the deploys in their environments verifying the attested site, the Web application and Release workflows unchanged since they were last reviewed, the header file's CSP and `frame-ancestors`; the header file in detail and the site staged only from a build that names itself; the page under those headers with no CSP violation; the deployed site's commit and headers ([distribution](distribution.md), #906) | `crates/xtask/tests/web_hosting.rs`, `deploy/web/site.test.mjs`, `ui/e2e/csp.spec.ts`, `site.mjs live` | CI (the **Rust** or **Security case** job, the **Interface** job); the **Web application** workflow each night and on a pull request that changes it or `deploy/web/`; the **Release** workflow; each deploy |
 | The interface: types, lint, unit tests | `pnpm --dir ui check` | CI (the **Interface** job, Windows) and locally |
 | The interface in Chromium, Firefox and WebKit | `pnpm --dir ui e2e` against the production build | CI (the **Interface** job, Windows): Chromium on each pull request, all three on `main`; and locally |
@@ -38,3 +38,29 @@ tests in Chromium on each pull request that can affect it, and in Chromium,
 Firefox and WebKit on `main`.
 `verify`'s captures, timings and layout gallery are run locally and put in
 each pull request, and the nightly run makes them for `main` each night.
+
+## When CI runs what
+
+Agreed by the maintainer on 31 December 2026, when 79 jobs were waiting and
+most of them repeated others.
+
+- **A draft pull request** runs the quick checks alone: the records, the
+  security case, the documentation, and the checks of dependencies and secrets.
+  The website's kit and the web deploy's dry run are the exceptions: a draft that
+  changes what they build still runs them.
+  Its **Interface** check fails, as the long ones did not run. They run once it
+  is ready for review. A pull request into another branch than `main` is treated
+  the same: its own changes are not all that `main` would get. After setting its
+  base to `main`, make it a draft and ready again, or push.
+- **On `main` one CI run goes at a time.** Of the merges made meanwhile only the
+  last to arrive is run next; the others' runs are cancelled. So a failure on `main`
+  may come from any merge since the last run that passed. To run one of those
+  commits by itself, run its cancelled run again: `gh run rerun <run>`.
+  The daily web deploy waits 105 minutes for its commit's run; on a busy night
+  that may not be enough, and `daily.` then keeps what it has until the next.
+- **A new version of an npm package of the interface** no longer builds the whole release on its
+  pull request. The Release workflow's dry run on `main` does each night, and
+  [the nightly run](../testing/nightly.md) reports it.
+- **The core as WebAssembly** is built once in a run, for all the browser jobs.
+- **Rust's build caches** are saved by `main` alone. A pull request's copy is of
+  use to no other, and together they pushed `main`'s out of the 10 GB there are.

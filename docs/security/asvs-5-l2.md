@@ -74,10 +74,10 @@ Counted from the rows below.
 | [V12 Secure Communication](#v12-secure-communication) | 9 | 3 | 0 | 0 | 3 | 3 |
 | [V13 Configuration](#v13-configuration) | 13 | 12 | 0 | 0 | 1 | 0 |
 | [V14 Data Protection](#v14-data-protection) | 9 | 5 | 0 | 0 | 1 | 3 |
-| [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 9 | 0 | 0 | 1 | 3 |
+| [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 0 | 0 | 2 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 13 | 0 | 0 | 2 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **94** | **0** | **0** | **11** | **148** |
+| **All** | **253** | **93** | **0** | **0** | **12** | **148** |
 
 ## Where the gaps go
 
@@ -86,6 +86,7 @@ Counted from the rows below.
 | Kept as they are by a decision | V2.4.1 in part (an agent's read calls are not capped, and a client deliberately renamed is counted as another, accepted by the maintainer on 13 December 2026, #1151); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V3.4.6 in part (the desktop's policy is sent with the page only, accepted by the maintainer on 14 December 2026 (#1180)) |
 | Accepted by the maintainer on 13 December 2026, looked at again at SR15 | V12.1.2 (Cloudflare's default cipher suites) |
 | Accepted by the maintainer on 25 December 2026 for 1.0, looked at again when Tauri moves to GTK 4 | V15.2.1 (`glib` on Linux, #690, SD9) |
+| Accepted by the maintainer on 31 December 2026 (#1913) | V15.2.2 (a case file made to be slow holds the application up for half a minute or longer) |
 | Accepted by the maintainer on 14 December 2026 (#1180) | V4.4.1, V12.3.1, V12.3.3 (`ws://` on the loopback address, GP13); V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; [the guide](guide.md#in-your-browser-web-application) documents it, SR13), V16.4.2 (AS5); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.3.4 (the browser keeps no log, SD13); V13.4.2 and V15.2.3 in part (TM3) |
 
 ## The live host, 13 December 2026
@@ -458,7 +459,7 @@ Cloudflare's.
 | V15.1.2 | 2 | SBOM of every third-party library, from trusted repositories | met | The **SBOM** job, CycloneDX for each crate, the interface and the website's files, every run; crates from crates.io alone (**cargo-deny**, `deny.toml` sources); packages locked with their integrity hashes ([DE1, DE2][tm-b10]). The release's SBOM per artifact is SR12's |
 | V15.1.3 | 2 | Resource-demanding functions documented | met | [Resource-demanding functions][tm-resources] |
 | V15.2.1 | 1 | No component past its remediation time frame | accepted | Gated by **cargo-deny** and **osv-scanner** on every change. #690 (`glib` 0.18 unsound, `proc-macro-error` unmaintained and run at build time only; Linux, upstream) is accepted in writing for 1.0 by the maintainer on 25 December 2026 (SD9), its reach checked that day: of the source of every crates.io package in the Linux build only `glib` itself names the faulty function, and nothing calls it |
-| V15.2.2 | 2 | Defences against loss of availability | met | The limits held by tests: [FL2][tm-b1], [MC7][tm-b4], [LK8][tm-b5], [WB8][tm-b6]; the core off the page's thread, a panic refused and the thread going on ([PG3][tm-b2]) |
+| V15.2.2 | 2 | Defences against loss of availability | accepted | The limits held by tests: [FL2][tm-b1], [MC7][tm-b4], [LK8][tm-b5], [WB8][tm-b6]; the core off the page's thread, a panic refused and the thread going on ([PG3][tm-b2]). Missing: a case file within the limits that was made to be slow can still hold the application up for half a minute or longer; such files are timed each week, and the run fails when one takes over two minutes. Accepted in writing by the maintainer on 31 December 2026 (#1913): it delays the user and damages nothing |
 | V15.2.3 | 2 | Production holds only required functionality | met | The interface's test-only switches only in the `e2e` build, checked in `ui/dist` (`ui/scripts/check-dist.mjs`, #902); the shells' test variables only in a build for the tests (`af_link::test_variable`, #920) (TM3, accepted by the maintainer on 14 December 2026 (#1180)); the development server's origins only in a debug af-mcp (WL3, decided by the maintainer on 14 December 2026 (#1180): `a_released_af_mcp_lets_in_only_the_deployed_sites`). The desktop's release build has no devtools and cannot be built to load the development server (SD15, #1180: the checks in V13.4.2) |
 | V15.3.1 | 1 | Only the required fields returned | met | A case's text reaches an agent only in the fields that carry it (MF10), answers paged (MF6): `a_cases_text_comes_back_only_in_the_fields_that_carry_it`, `the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused` |
 | V15.3.2 | 2 | Backend calls do not follow redirects | not applicable | No backend call to a URL (RA1) |

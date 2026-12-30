@@ -65,8 +65,8 @@ pub use review::{
 };
 pub use schemars::Schema;
 pub use tools::{
-    Call, INSTRUCTIONS, RESOURCE_TEMPLATES, RESOURCES, REVIEW_EVIDENCE, TOOLS, Tool, WRITING,
-    WRITING_FINDINGS, WRITING_NODES, call, cursor, limit, read_cursor, tool,
+    Call, INSTRUCTIONS, RESOURCE_TEMPLATES, RESOURCES, REVIEW_ANOTHER_ROLE, REVIEW_EVIDENCE, TOOLS,
+    Tool, WRITING, WRITING_FINDINGS, WRITING_NODES, call, cursor, limit, read_cursor, tool,
 };
 
 /// The `AF-MCP-*` codes (MF5 to MF13; DL of step 2).

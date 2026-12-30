@@ -17,8 +17,8 @@ name: Release
 # missing from the release or from SHA256SUMS. Nothing is signed yet
 # (#793): the macOS application is signed ad hoc, with no certificate.
 #
-# A pull request that changes this workflow or what it runs, or a run by
-# hand, is a dry run: everything is built and checked, of the version the
+# A pull request that changes this workflow or what it runs, once it is no
+# draft, main each night, or a run by hand, is a dry run: everything is built and checked, of the version the
 # branch would release, with no release, no attestation and no write
 # permission. Its files are the run's artifacts.
 #
@@ -29,16 +29,19 @@ name: Release
 on:
   push:
     tags: ['[0-9]+.[0-9]+.[0-9]+*']
+  schedule:
+    # Each night at 17:17 UTC, an hour before the nightly run, which reports it
+    # (nightly.yml): what a new version of a package breaks here is found then,
+    # not on each pull request that changes a lockfile.
+    - cron: '17 17 * * *'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/release.yml
       - ui/scripts/release.mjs
       - ui/scripts/release.test.mjs
       - ui/scripts/package.mjs
       - ui/scripts/kept-dmgs.mjs
-      # The interface's packages: their licences and the SBOM's npm part.
-      - ui/package.json
-      - ui/pnpm-lock.yaml
       - ui/scripts/licences.mjs
       - crates/af-desktop/packaging/**
       - crates/af-desktop/tauri.conf.json
@@ -74,6 +77,7 @@ jobs:
   # are the Unreleased section).
   prepare:
     name: Version and notes
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -318,7 +318,11 @@ pub struct Packet {
     /// the fields of `guideline_fields`: with `pass`, only that pass and its
     /// guidelines; with `passes_only`, only `sccg_version`,
     /// `schema_version`, the node (`element`), `profile`, `passes`,
-    /// `review_pass_merge` and `review_result`.
+    /// `review_pass_merge` and `review_result`. Its `element` also says what
+    /// SCCG names no field for: the node's `name`, `context_names`,
+    /// `challenges`, `challenges_unplaced`, `undeveloped_below` and
+    /// `findings_of_another_role`.
+    /// Their texts are the case's content, as the packages' are.
     pub packet: Value,
     /// The fields each guideline of the packet has; the whole guideline is
     /// the answer of `guidelines` with its id.
@@ -404,7 +408,8 @@ pub struct NodePacket {
     pub packet_ref: String,
     /// The id of its review profile.
     pub profile: String,
-    /// The node.
+    /// The node, as `review_packet` gives it: with its `name`, challenges
+    /// and what is undeveloped below it.
     pub element: Value,
     /// Its data packages, in the profile's order, each with its state and
     /// data: judge the node on these. One given by its id alone holds

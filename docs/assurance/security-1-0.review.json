@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:126e96d7d9386fcd88cc9699fc6bc71f72fdff5f7ab8b10e3e433573edc899f0"
+    "digest": "sha256:74101ed83fbbc9bc73f2225d7c0c81232cf317ab48803287669550e2bc7e7fd8"
   },
-  "savedAt": 1798644739013.0,
+  "savedAt": 1798668585842.0,
   "reviewers": [
     "Jesper"
   ],
@@ -68,7 +68,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798646467659.871,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "S1 now says which goals show the three conditions C4 sets (G1.9, G1.10 and G1.7), and that the other parts are what those conditions rest on. J1 now says why the parts together are enough, and where the reasons are."
+      }
     },
     {
       "id": "F3",
@@ -94,7 +100,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798660205325.0,
+        "by": "Jesper",
+        "note": "Proposal P82 accepted"
       },
       "client": "Claude Code"
     },
@@ -314,7 +323,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798664206321.0,
+        "by": "Jesper",
+        "note": "Proposal P104 accepted"
       },
       "client": "Claude Code"
     },
@@ -469,7 +481,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798660087723.0,
+        "by": "Jesper",
+        "note": "Proposal P83 accepted"
       },
       "client": "Claude Code"
     },
@@ -1838,7 +1853,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798664217005.0,
+        "by": "Jesper",
+        "note": "Proposal P107 accepted"
       },
       "client": "Claude Code"
     },
@@ -8136,6 +8154,2855 @@
       ],
       "client": "Claude Code",
       "why": "C154 left the gaps of the threat trace out of the list that G1.7.2 is about (F71); Ch22 already says that most of them have no place or reason yet. C164 did not mention the guideline review, which is recorded beside the case."
+    },
+    {
+      "id": "P82",
+      "answers": "F3",
+      "by": null,
+      "madeAt": 1798647189974.0305,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660205325.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:b9ab8f4ad9e24b860b67db63dedd42cce4a482acd2f88932bd8f440d6c068604",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_339",
+          "field": "Statement",
+          "language": "en",
+          "text": "Of the 253 requirements of Level 2, 105 apply: 93 are met and 12 are accepted in writing. The other 148 were judged not to apply, 53 of them (V6 and V7) by a reading that is still a proposal. V15.2.2, on loss of availability, is one of the accepted: a file made to be slow can hold the application up for half a minute or longer (G1.2.15). The assessment is the maintainer's own (Ch10)."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_96",
+          "field": "Statement",
+          "language": "en",
+          "text": "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 0 partly, 12 are accepted in writing."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Records your decision of 31 December 2026: V15.2.2 is accepted in writing instead of counted as met. C166 and Ch9 both state the count, so both change. No goal changes, and G1.2.15 stays without evidence. Answers F3."
+    },
+    {
+      "id": "P83",
+      "answers": "F15",
+      "by": null,
+      "madeAt": 1798652303870.8623,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660087723.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:126e96d7d9386fcd88cc9699fc6bc71f72fdff5f7ab8b10e3e433573edc899f0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_77",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a link said to be from the application's list of changes is refused when it is not in that list."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_77",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": "resource_34",
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-link-said-to-be-from-the-applications-list-of-changes-is-refused-when-it-is-not-in-that-list"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn34 cited a result of an older rule. The new result shows the rule the application has now: a link said to be from its list of changes opens only when it is in that list."
+    },
+    {
+      "id": "P84",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652401074.6628,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660094443.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:93ad620dbab7cfe043cd5a7dec52f79478a3c9eb81661f3b389c177349b1ad18",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_359",
+            "tagged_value_605",
+            "asserted_evidence_175"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_40"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_690"
+          ],
+          "element": "artifact_reference_359",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a save that fails halfway because the disk is full leaves the file as it was."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_177"
+          ],
+          "evidence": "artifact_reference_359",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-save-that-fails-halfway-because-the-disk-is-full-leaves-the-file-as-it-was"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_360",
+            "tagged_value_606",
+            "asserted_evidence_176"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_40"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_691"
+          ],
+          "element": "artifact_reference_360",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a program that stops halfway through a save leaves the file as it was."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_178"
+          ],
+          "evidence": "artifact_reference_360",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-program-that-stops-halfway-through-a-save-leaves-the-file-as-it-was"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_361",
+            "tagged_value_607",
+            "asserted_evidence_177"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_40"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_692"
+          ],
+          "element": "artifact_reference_361",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: an agent's save does not overwrite a file that another program changed."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_179"
+          ],
+          "evidence": "artifact_reference_361",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#an-agents-save-does-not-overwrite-a-file-that-another-program-changed"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_184",
+          "field": "Statement",
+          "language": "en",
+          "text": "No test has cut the computer's power during a save. The results show a full disk and a program that stops."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Three new results show a save that fails halfway, and an agent's save over a file that another program changed. Ch23 now says only what is left: a real power cut was not tried."
+    },
+    {
+      "id": "P85",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652401232.5964,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660100434.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:a67f11b7c90ee8bad4133a73f05b5044af51d13fb1f88832c8b8e98554ba3eb4",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_362",
+            "tagged_value_608",
+            "asserted_evidence_178"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_39"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_693"
+          ],
+          "element": "artifact_reference_362",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: content from another tool that Assurance Forge does not know is kept in the saved case."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_180"
+          ],
+          "evidence": "artifact_reference_362",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#content-from-another-tool-that-assurance-forge-does-not-know-is-kept-in-the-saved-case"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_197",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows that every save is read back and compared."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The new result shows that content Assurance Forge does not know is kept when a case is saved. Ch27 now says only what is left: no result shows that every save is read back and compared."
+    },
+    {
+      "id": "P86",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652401328.5112,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660105553.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:15fceab3e5d1b74c12cc800096dea4641cc249c0212e5823f745b9419c66401d",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_363",
+            "tagged_value_609",
+            "asserted_evidence_179"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_196"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_694"
+          ],
+          "element": "artifact_reference_363",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: opening another case asks about work that is not saved."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_181"
+          ],
+          "evidence": "artifact_reference_363",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#opening-another-case-asks-about-work-that-is-not-saved"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_364",
+            "tagged_value_610",
+            "asserted_evidence_180"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_196"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_695"
+          ],
+          "element": "artifact_reference_364",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: closing a case asks about work that is not saved, even the last text typed."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_182"
+          ],
+          "evidence": "artifact_reference_364",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#closing-a-case-asks-about-work-that-is-not-saved-even-the-last-text-typed"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_365",
+            "tagged_value_611",
+            "asserted_evidence_181"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_196"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_696"
+          ],
+          "element": "artifact_reference_365",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: leaving the web application asks about work that is not saved."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_183"
+          ],
+          "evidence": "artifact_reference_365",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#leaving-the-web-application-asks-about-work-that-is-not-saved"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_366",
+            "tagged_value_612",
+            "asserted_evidence_182"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_196"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_697"
+          ],
+          "element": "artifact_reference_366",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the desktop application's window does not close while an edit is still being made."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_184"
+          ],
+          "evidence": "artifact_reference_366",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-desktop-applications-window-does-not-close-while-an-edit-is-still-being-made"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.30 had no evidence. Four results show the ways to lose unsaved work: opening another case, closing the case, leaving the web page and closing the desktop window. The last shows that the window stays open for the question, not the question itself."
+    },
+    {
+      "id": "P87",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652401597.079,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660110285.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:a05f69abe017677ecbfa03371f5ec0273c32511a36e74177926c9248dd018c92",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_367",
+            "tagged_value_613",
+            "asserted_evidence_183"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_195"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_698"
+          ],
+          "element": "artifact_reference_367",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: an edit that is refused changes nothing, and one that is made is recorded exactly."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_185"
+          ],
+          "evidence": "artifact_reference_367",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#an-edit-that-is-refused-changes-nothing-and-one-that-is-made-is-recorded-exactly"
+        },
+        {
+          "at": "claim_195",
+          "command": "challenge",
+          "created": [
+            "claim_215",
+            "tagged_value_614",
+            "asserted_inference_110"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_215",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch31"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_699"
+          ],
+          "element": "claim_215",
+          "field": "Statement",
+          "language": "en",
+          "text": "The result cited does not show that each kind of edit changes only what the user asked for."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_215",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.29 had no evidence. The new result shows that a refused edit changes nothing and that the record of an edit is exact. It does not show that each kind of edit does only what was asked, so a challenge says that."
+    },
+    {
+      "id": "P88",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652401762.4705,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660115953.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ca150ba4e78f5cf06dc0bad462a03965bc3de14e9f9885ab3568bf5822fdc5cb",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_368",
+            "tagged_value_615",
+            "asserted_evidence_184"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_156"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_700"
+          ],
+          "element": "artifact_reference_368",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: after a fault in the middle of a command, the desktop application saves nothing for an agent."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_186"
+          ],
+          "evidence": "artifact_reference_368",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#after-a-fault-in-the-middle-of-a-command-the-desktop-application-saves-nothing-for-an-agent"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_369",
+            "tagged_value_616",
+            "asserted_evidence_185"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_156"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_701"
+          ],
+          "element": "artifact_reference_369",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: after a fault in the desktop application, the recovery copy from before it is kept."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_187"
+          ],
+          "evidence": "artifact_reference_369",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#after-a-fault-in-the-desktop-application-the-recovery-copy-from-before-it-is-kept"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_370",
+            "tagged_value_617",
+            "asserted_evidence_186"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_156"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_702"
+          ],
+          "element": "artifact_reference_370",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: after a fault in the web application, requests that could change or remove the recovery copy are refused."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_188"
+          ],
+          "evidence": "artifact_reference_370",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#after-a-fault-in-the-web-application-requests-that-could-change-or-remove-the-recovery-copy-are-refused"
+        },
+        {
+          "at": "claim_156",
+          "command": "challenge",
+          "created": [
+            "claim_216",
+            "tagged_value_618",
+            "asserted_inference_111"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_216",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch32"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_703"
+          ],
+          "element": "claim_216",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows that the user's own Save is refused after a fault."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_216",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.19 had no evidence. Three results show what happens after a fault: an agent's save is refused, and the recovery copy from before the fault is kept. None has the user press Save after a fault, so a challenge says that."
+    },
+    {
+      "id": "P89",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652401989.5032,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660120807.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:d650cf6086daeeb80015ce047dda9ef5c7f0a9a0b18fef5e07fae043d5e8ebf8",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_371",
+            "tagged_value_619",
+            "asserted_evidence_187"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_48"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_704"
+          ],
+          "element": "artifact_reference_371",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a review report whose numbers would run out is refused."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_189"
+          ],
+          "evidence": "artifact_reference_371",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-review-report-whose-numbers-would-run-out-is-refused"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_372",
+            "tagged_value_620",
+            "asserted_evidence_188"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_48"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_705"
+          ],
+          "element": "artifact_reference_372",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a review that starts from the highest number accepted can still be continued and saved."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_190"
+          ],
+          "evidence": "artifact_reference_372",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-review-that-starts-from-the-highest-number-accepted-can-still-be-continued-and-saved"
+        },
+        {
+          "at": "claim_48",
+          "command": "challenge",
+          "created": [
+            "claim_217",
+            "tagged_value_621",
+            "asserted_inference_112"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_217",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch33"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_706"
+          ],
+          "element": "claim_217",
+          "field": "Statement",
+          "language": "en",
+          "text": "The results cited cover the numbers in a report. Other ways a report could cause work to be lost were not looked for."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_217",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.17 had no evidence. Two results show that the numbers in a review report can no longer cause later work to be lost, which is the fault that was found before release 0.8.0. The goal speaks of any cause, so a challenge says what was not looked for."
+    },
+    {
+      "id": "P90",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652402209.854,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660139147.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:b403f80424301f9a377d6146c0e4d7ca7f03a213233c3d4588af69d05954f99a",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_373",
+            "tagged_value_622",
+            "asserted_evidence_189"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_193"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_707"
+          ],
+          "element": "artifact_reference_373",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the desktop application refuses to read a case file that the open case does not name."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_191"
+          ],
+          "evidence": "artifact_reference_373",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-desktop-application-refuses-to-read-a-case-file-that-the-open-case-does-not-name"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_374",
+            "tagged_value_623",
+            "asserted_evidence_190"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_193"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_708"
+          ],
+          "element": "artifact_reference_374",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the desktop application does not save a case over a case file it links to."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_192"
+          ],
+          "evidence": "artifact_reference_374",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-desktop-application-does-not-save-a-case-over-a-case-file-it-links-to"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_375",
+            "tagged_value_624",
+            "asserted_evidence_191"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_193"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_709"
+          ],
+          "element": "artifact_reference_375",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a review report or an export is not written over the case or a case file it links to."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_193"
+          ],
+          "evidence": "artifact_reference_375",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-review-report-or-an-export-is-not-written-over-the-case-or-a-case-file-it-links-to"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.28 had no evidence. Three results show it for linked case files: one the case does not name is not read, and a save, a report or an export is not written over one."
+    },
+    {
+      "id": "P91",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652402392.6458,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660153760.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:de5b72e2fd687b49c61a5672616ee72b7f6d200e7f3be48010c5b979b04f445e",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_376",
+            "tagged_value_625",
+            "asserted_evidence_192"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_157"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_710"
+          ],
+          "element": "artifact_reference_376",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: an exported interactive page leaves out descriptions, the glossary and SACM details when they are turned off."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_194"
+          ],
+          "evidence": "artifact_reference_376",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#an-exported-interactive-page-leaves-out-descriptions-the-glossary-and-sacm-details-when-they-are-turned-off"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_377",
+            "tagged_value_626",
+            "asserted_evidence_193"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_157"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_711"
+          ],
+          "element": "artifact_reference_377",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: an exported interactive page has evidence locations, problems and findings only when they are chosen."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_195"
+          ],
+          "evidence": "artifact_reference_377",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#an-exported-interactive-page-has-evidence-locations-problems-and-findings-only-when-they-are-chosen"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_378",
+            "tagged_value_627",
+            "asserted_evidence_194"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_157"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_712"
+          ],
+          "element": "artifact_reference_378",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the core puts a part in an exported page only when it is asked for."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_196"
+          ],
+          "evidence": "artifact_reference_378",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-core-puts-a-part-in-an-exported-page-only-when-it-is-asked-for"
+        },
+        {
+          "at": "claim_157",
+          "command": "challenge",
+          "created": [
+            "claim_218",
+            "tagged_value_628",
+            "asserted_inference_113"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_218",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch34"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_713"
+          ],
+          "element": "claim_218",
+          "field": "Statement",
+          "language": "en",
+          "text": "The results cited are about the interactive page. None shows it for the website kit."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_218",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.20 had no evidence. Three results show it for the interactive page. The files of the website kit were not read, so a challenge says that."
+    },
+    {
+      "id": "P92",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652402643.361,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660157792.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:e97e1dc933bfd632c4516fc927b5b58e3d63a3b2d86e306032bc82f8d46299d3",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_379",
+            "tagged_value_629",
+            "asserted_evidence_195"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_212"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_714"
+          ],
+          "element": "artifact_reference_379",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: this case does not change when Assurance Forge opens and saves it."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_197"
+          ],
+          "evidence": "artifact_reference_379",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#this-case-does-not-change-when-assurance-forge-opens-and-saves-it"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.8.7 had no evidence. The new result shows that this case, opened and written again, is the same to the last character. It is of the version before these proposals; the same test runs on every version."
+    },
+    {
+      "id": "P93",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652402717.1863,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660160641.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:63576acab5ca95ca877427fd4eb1e68baa471ed51b498e90e1607ea953602020",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_380",
+            "tagged_value_630",
+            "asserted_evidence_196"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_58"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_715"
+          ],
+          "element": "artifact_reference_380",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: every tool refuses an input it does not know."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_198"
+          ],
+          "evidence": "artifact_reference_380",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#every-tool-refuses-an-input-it-does-not-know"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_381",
+            "tagged_value_631",
+            "asserted_evidence_197"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_58"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_716"
+          ],
+          "element": "artifact_reference_381",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the agent program refuses a request with a wrong or unknown input."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_199"
+          ],
+          "evidence": "artifact_reference_381",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-agent-program-refuses-a-request-with-a-wrong-or-unknown-input"
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_189"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two new results show tools refusing an unknown or wrong input. That answers Ch24, so it is removed."
+    },
+    {
+      "id": "P94",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652402921.2815,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660164329.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:b80c4466e4e04fdf57347dec345d1f1a6284632198cfb08d5711e62cd3ed1923",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_382",
+            "tagged_value_632",
+            "asserted_evidence_198"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_185"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_717"
+          ],
+          "element": "artifact_reference_382",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the web application sends only a first greeting to a program that does not know the pairing code."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_200"
+          ],
+          "evidence": "artifact_reference_382",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-web-application-sends-only-a-first-greeting-to-a-program-that-does-not-know-the-pairing-code"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_383",
+            "tagged_value_633",
+            "asserted_evidence_199"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_188"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_718"
+          ],
+          "element": "artifact_reference_383",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: over the connection to the web application, a change is not sent twice."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_201"
+          ],
+          "evidence": "artifact_reference_383",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#over-the-connection-to-the-web-application-a-change-is-not-sent-twice"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_384",
+            "tagged_value_634",
+            "asserted_evidence_200"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_213"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_719"
+          ],
+          "element": "artifact_reference_384",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a message over the size limit closes the connection between a web page and the agent program."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_202"
+          ],
+          "evidence": "artifact_reference_384",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-message-over-the-size-limit-closes-the-connection-between-a-web-page-and-the-agent-program"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Three goals about the link between the web application and the agent program had no evidence. Each now has a result: a program without the pairing code gets only a greeting, a change is not sent twice, and a message that is too large closes the connection."
+    },
+    {
+      "id": "P95",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652403189.929,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660169260.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:65350b87e8a8152cee558d88399d3661ac9a2c7cdfc35c047cb5b5f099fff782",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_385",
+            "tagged_value_635",
+            "asserted_evidence_201"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_200"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_720"
+          ],
+          "element": "artifact_reference_385",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the agent program reads pattern files only in the folders the user allowed."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_203"
+          ],
+          "evidence": "artifact_reference_385",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-agent-program-reads-pattern-files-only-in-the-folders-the-user-allowed"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_386",
+            "tagged_value_636",
+            "asserted_evidence_202"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_200"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_721"
+          ],
+          "element": "artifact_reference_386",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the agent program reads linked case files only in the folders the user allowed."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_204"
+          ],
+          "evidence": "artifact_reference_386",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-agent-program-reads-linked-case-files-only-in-the-folders-the-user-allowed"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_387",
+            "tagged_value_637",
+            "asserted_evidence_203"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_205"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_722"
+          ],
+          "element": "artifact_reference_387",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a permission to read the case does not include the user's pattern library."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_205"
+          ],
+          "evidence": "artifact_reference_387",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-permission-to-read-the-case-does-not-include-the-users-pattern-library"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_388",
+            "tagged_value_638",
+            "asserted_evidence_204"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_205"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_723"
+          ],
+          "element": "artifact_reference_388",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: in the desktop application, an agent reads the pattern library only once the user allows it."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_206"
+          ],
+          "evidence": "artifact_reference_388",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#in-the-desktop-application-an-agent-reads-the-pattern-library-only-once-the-user-allows-it"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_389",
+            "tagged_value_639",
+            "asserted_evidence_205"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_205"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_724"
+          ],
+          "element": "artifact_reference_389",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: in the web application, an agent reads the pattern library only once the user allows it."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_207"
+          ],
+          "evidence": "artifact_reference_389",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#in-the-web-application-an-agent-reads-the-pattern-library-only-once-the-user-allows-it"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two goals about what an agent may read had no evidence. Two results show the allowed folders, and three show that the pattern library is read only once the user allows it."
+    },
+    {
+      "id": "P96",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652403429.417,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660175411.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:3abc519300fa5d8673b79984d382590f0b35a118ff9f6bbfd351352616e846b8",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_390",
+            "tagged_value_640",
+            "asserted_evidence_206"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_76"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_725"
+          ],
+          "element": "artifact_reference_390",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: with every permission given, nothing an agent calls changes the case or decides a proposal."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_208"
+          ],
+          "evidence": "artifact_reference_390",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#with-every-permission-given-nothing-an-agent-calls-changes-the-case-or-decides-a-proposal"
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_176"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The new result calls every tool with every permission given, and finds the case and a waiting proposal unchanged. That answers Ch20, so it is removed."
+    },
+    {
+      "id": "P97",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652403514.224,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660179068.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:4a7b6e02d592a91227182b6f76b2828c57686398d1cf3a274d988fe01433905a",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_391",
+            "tagged_value_641",
+            "asserted_evidence_207"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_77"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_726"
+          ],
+          "element": "artifact_reference_391",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: in the desktop application, an accepted proposal is applied and can be saved at once with its review."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_209"
+          ],
+          "evidence": "artifact_reference_391",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#in-the-desktop-application-an-accepted-proposal-is-applied-and-can-be-saved-at-once-with-its-review"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_392",
+            "tagged_value_642",
+            "asserted_evidence_208"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_77"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_727"
+          ],
+          "element": "artifact_reference_392",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the desktop application and the web application give the same answers, also when a proposal is accepted."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_210"
+          ],
+          "evidence": "artifact_reference_392",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-desktop-application-and-the-web-application-give-the-same-answers-also-when-a-proposal-is-accepted"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_178",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows the Accept button being pressed in the desktop application. Its tests accept a proposal without the window."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two new results show a proposal being accepted in the desktop application, but the tests accepted it themselves. Ch21 now says only what is left: nobody has pressed Accept in its window. One check by hand would answer it."
+    },
+    {
+      "id": "P98",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652403717.3623,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660181333.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:a0447a42543788ef5ffccdfcb226fda908e00e03d8fb1c713ba9ca29af504902",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_393",
+            "tagged_value_643",
+            "asserted_evidence_209"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_78"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_728"
+          ],
+          "element": "artifact_reference_393",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a proposal says which AI tool filed it."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_211"
+          ],
+          "evidence": "artifact_reference_393",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-proposal-says-which-ai-tool-filed-it"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_394",
+            "tagged_value_644",
+            "asserted_evidence_210"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_78"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_729"
+          ],
+          "element": "artifact_reference_394",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a record that nothing was found says which AI tool made it."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_212"
+          ],
+          "evidence": "artifact_reference_394",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-record-that-nothing-was-found-says-which-ai-tool-made-it"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_395",
+            "tagged_value_645",
+            "asserted_evidence_211"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_78"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_730"
+          ],
+          "element": "artifact_reference_395",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a proposal about something that has changed since the agent read it is refused."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_213"
+          ],
+          "evidence": "artifact_reference_395",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#a-proposal-about-something-that-has-changed-since-the-agent-read-it-is-refused"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_206",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows that a mark is refused when the case has changed since the agent read it."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Three new results show the same for proposals and marks: each says which AI tool made it, and a proposal about something that has changed is refused. Ch28 now says only what is left: a mark made after the case has changed."
+    },
+    {
+      "id": "P99",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652404039.4946,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660183733.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:1d683a4e2fc4effb84269aef34d09d468df9d706c8abba8b56d43b1d453a15e7",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_396",
+            "tagged_value_646",
+            "asserted_evidence_212"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_79"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_731"
+          ],
+          "element": "artifact_reference_396",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: programs that connect to the desktop application as an agent, or are refused, are written to the security log."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_214"
+          ],
+          "evidence": "artifact_reference_396",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#programs-that-connect-to-the-desktop-application-as-an-agent-or-are-refused-are-written-to-the-security-log"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_397",
+            "tagged_value_647",
+            "asserted_evidence_213"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_79"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_732"
+          ],
+          "element": "artifact_reference_397",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: each request of an agent for a cited file is written to the security log."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_215"
+          ],
+          "evidence": "artifact_reference_397",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#each-request-of-an-agent-for-a-cited-file-is-written-to-the-security-log"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_207",
+          "field": "Statement",
+          "language": "en",
+          "text": "Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused. No result cited covers saves."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two new results cover the logging of connections and of requests for cited files on the desktop. C105 now says only what is left: an agent's saves."
+    },
+    {
+      "id": "P100",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652404191.4946,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660186135.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ae99effe6a44a3ac62e12137c276e2a6dbf82629062d3374ab86a2f3108a9060",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_398",
+            "tagged_value_648",
+            "asserted_evidence_214"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_102"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_733"
+          ],
+          "element": "artifact_reference_398",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: every Rust library is fixed to one exact version, and none is in its first week apart from named exceptions."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_216"
+          ],
+          "evidence": "artifact_reference_398",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#every-rust-library-is-fixed-to-one-exact-version-and-none-is-in-its-first-week-apart-from-named-exceptions"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_399",
+            "tagged_value_649",
+            "asserted_evidence_215"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_102"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_734"
+          ],
+          "element": "artifact_reference_399",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: every library of the interface is fixed to one exact version that the official site has signed."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_217"
+          ],
+          "evidence": "artifact_reference_399",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#every-library-of-the-interface-is-fixed-to-one-exact-version-that-the-official-site-has-signed"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_208",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows that the checks of the libraries run on every change."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two new results show that every library, Rust and npm, is fixed to one exact version. Ch29 now says only what is left: that the checks run on every change."
+    },
+    {
+      "id": "P101",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652404397.8022,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660188158.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ffea8cf3c155c5ab7dcba9f281502712422c4725d0ac07c63868660fbd4dcc89",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_400",
+            "tagged_value_650",
+            "asserted_evidence_216"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_104"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_735"
+          ],
+          "element": "artifact_reference_400",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the review guidelines built into the application are, to the last character, those of the recorded release."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_218"
+          ],
+          "evidence": "artifact_reference_400",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-review-guidelines-built-into-the-application-are-to-the-last-character-those-of-the-recorded-release"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_401",
+            "tagged_value_651",
+            "asserted_evidence_217"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_104"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_736"
+          ],
+          "element": "artifact_reference_401",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the review guidelines in the project are the ones their own project released."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_219"
+          ],
+          "evidence": "artifact_reference_401",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-review-guidelines-in-the-project-are-the-ones-their-own-project-released"
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_209"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two new results compare the guidelines, to the last character, with the release their own project signed, so a changed wording would be noticed. That answers Ch30, so it is removed. The older results beside them move to the same version when the saved case is taken in."
+    },
+    {
+      "id": "P102",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652404555.4678,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660190026.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:b86a252f2409a8d310fe93301cb6ef73eda9658b695f34e0d6c0ae8353ad0616",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_402",
+            "tagged_value_652",
+            "asserted_evidence_218"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_210"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_737"
+          ],
+          "element": "artifact_reference_402",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: the automation that builds a release is given none of the project's stored passwords or keys."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_220"
+          ],
+          "evidence": "artifact_reference_402",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/13e3f1c6c77a0174fdff462309992d25ae682c34/docs/assurance/results/main.md#the-automation-that-builds-a-release-is-given-none-of-the-projects-stored-passwords-or-keys"
+        },
+        {
+          "at": "claim_210",
+          "command": "challenge",
+          "created": [
+            "claim_219",
+            "tagged_value_653",
+            "asserted_inference_114"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_219",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch35"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_738"
+          ],
+          "element": "claim_219",
+          "field": "Statement",
+          "language": "en",
+          "text": "GitHub gives each release build a temporary key. No result cited shows that it is not in the release."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_219",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.6.27 had no evidence. The new result shows that the automation that builds a release is given none of the stored passwords or keys. GitHub also gives each run a temporary key, which the check does not look for, so a challenge says that."
+    },
+    {
+      "id": "P103",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798652435476.172,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798660199964.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ad59627691146945b96ada97521ad063ebf06137e2aed70d4b1326423bfc57d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 28. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "With the new evidence, seven of the 34 threats with a gap are argued: MC6, LK4, LK9, WB3, WB7, WB8 and DE3. One more is counted as a gap: LK11, because a change another program makes in the very instant of a save is not seen. That gives 28. Accept this one last, and only if the proposals it rests on are accepted: P93, P94, P95, P99 and P101."
+    },
+    {
+      "id": "P104",
+      "answers": "F10",
+      "by": null,
+      "madeAt": 1798661280379.07,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664206321.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:117e628f5164d11a4e2258c9d7d125180c5f833359a31041dbe8c55e2e797e77",
+      "commands": [
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_24",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_5",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#the-projects-own-rust-code-opens-no-network-connection"
+        },
+        {
+          "artifact": "artifact_1",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_24",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_1",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_24",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_1",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates",
+          "version": "026eee65064627d2aace2c1e4e3568a87718474d"
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "artifact_reference_350"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn5 now shows the result of release 0.10.0 instead of 0.5.0. The old check had left out most of two source files; the corrected one passed on 0.10.0. C177 only warned about the old result, so it is removed. Judge Sn5 in the Assurance Overview before you accept this. Answers F10."
+    },
+    {
+      "id": "P105",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798661280461.1458,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664224244.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:4e7185e997744fd0581a91cc0b319b27e07bdfb814b6cafd5aa3e2eb9802bfd7",
+      "commands": [
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_85",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_37",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#every-sample-case-that-can-be-saved-reads-back-the-same"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_85",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_85",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-api",
+          "version": "eb063921a4fd4d447350977d400414866afe6b33"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-gsn",
+          "version": "571b2669afe09aea95cea8d563c6e805bf844c8c"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-registers",
+          "version": "60580b1f0e55a883079d5cdfd0d3f6620ff2b24d"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-session",
+          "version": "b027618b7fcc0301bcc437e19701c38cbf07e393"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-terms",
+          "version": "d94c52a4c56a3bfe2eda09564c5ae44ed358644b"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "testdata/sacm",
+          "version": "4b5c7089fc3e57807c794a294bd238fb0dd90cf5"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crate sacm",
+          "version": "0.7.4"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn37 now shows the result of release 0.10.0 instead of 0.5.0: the same test, passed on the newer code. Its text does not change. Judge Sn37 in the Assurance Overview before you accept this."
+    },
+    {
+      "id": "P106",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798661280606.03,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664251303.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:dce9e72e32d9765efa85b43ce26a8cd611c350967f8e1d04969ba50273945b38",
+      "commands": [
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_152",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_71",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_152",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_152",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-agent",
+          "version": "16dc4db55c66a25365f39eb380c1660d234074ea"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-api",
+          "version": "eb063921a4fd4d447350977d400414866afe6b33"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-desktop",
+          "version": "ff7ebded13d118b97e220a824f0e8ea487c6c876"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-link",
+          "version": "08f79f506f306e997ddf6e4825d2c1c394ca3edb"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-review",
+          "version": "063833b23de34ec94641571ec2ea9a0612b3de33"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-session",
+          "version": "b027618b7fcc0301bcc437e19701c38cbf07e393"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "testdata/sacm",
+          "version": "4b5c7089fc3e57807c794a294bd238fb0dd90cf5"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn71 now shows the result of release 0.10.0 instead of 0.5.0: the same test, passed on the newer code. Its text does not change. Judge Sn71 in the Assurance Overview before you accept this."
+    },
+    {
+      "id": "P107",
+      "answers": "F58",
+      "by": null,
+      "madeAt": 1798661280794.8162,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664217005.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:e2781454dcdf55881f1a83b91a8c4775ecfa4664fabf25f320d91b872d50abc2",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_253",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: no Rust library has a vulnerability on RustSec's list; its warnings are not counted."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_253",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_128",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#no-rust-library-has-a-vulnerability-on-rustsecs-list-its-warnings-are-not-counted"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_253",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_253",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": ".github/workflows/security.yml",
+          "version": "46dab94ea6610e09ad51ded43cbc268664b03125"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "deny.toml",
+          "version": "e4abf7235d8c232bef54c5beb3d58dbe3cffef88"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "Cargo.lock",
+          "version": "333b6cc94759e3d07b0c3a1c63c2254acf0a2eb7"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "Cargo.toml",
+          "version": "3459fce249068162e4a173239e6d849c3546eb0e"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-mcp/Cargo.toml",
+          "version": "e4ef5ec4dcf83134e8dcaa31785d1976a84920c5"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn128 now shows the result of release 0.10.0, and its text no longer says that no library has a known vulnerability. RustSec lists glib's fault as a warning, which this check does not count; Ch17 covers glib. Judge Sn128 in the Assurance Overview before you accept this. Answers F58."
+    },
+    {
+      "id": "P108",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798661281027.1655,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664169360.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ab45474fa662b728d75c0de57dd1561774fbb3aff3fd2224d373976b5b32b7d9",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_153",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a permission to file findings is asked for separately and holds for one AI tool's name only."
+        },
+        {
+          "categories": [
+            "category_2"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_162",
+            "description_739"
+          ],
+          "definition": "The Structured Assurance Case Metamodel, the Object Management Group's standard for storing assurance cases. Assurance Forge saves a case in its version 2.3.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": null,
+          "text": "SACM"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two small corrections. Sn72 says its result in the result's own words again: a permission goes by the name the AI tool gives, which another tool could give too. The glossary explains SACM, which Sn194 uses."
+    },
+    {
+      "id": "P109",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434061.4873,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668477142.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:a64a0def75360c753203c368a47681bcdc68c007686bb4b80beb118ca84ed660",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_283",
+          "field": "Statement",
+          "language": "en",
+          "text": "Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, and a software bill of materials for each package and each file that holds af-mcp (decisions SD18 and SD19). In use since release 0.4.0-alpha.1. Since release 0.8.0 the web application's site is one of the release's files, built and attested by the same workflow. The result cited on building from the tag covers the installers, not the site."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_73",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat NB5: the page has the desktop open an address of its choosing, or a program through a scheme. What remains: a script in the page could write an address into the case, have it opened and undo the edit. G1.2.6 argues that no such script gets into the page."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_358",
+          "field": "Statement",
+          "language": "en",
+          "text": "The result is of an earlier version of this case. The same test runs on each later version, and its result for the released case is recorded at the release checkpoint."
+        },
+        {
+          "command": "connect",
+          "created": [
+            "asserted_context_197"
+          ],
+          "element": "artifact_reference_358",
+          "to": "claim_212"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Three contexts became false when the evidence moved to newer results. C140 said the results are of release 0.7.0: they are now of 0.8.0, and only the one on building from the tag leaves out the site. C43 said Sn34 is of an older rule: it now cites the result of today's rule. C183 gave a date that has passed, and G1.8.7 needs the same limit as G1.8.1 and G1.8.2. Found by the independent review of pull request 1953."
+    },
+    {
+      "id": "P110",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434148.9685,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668491612.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:2c068f294d33391eaae61a1a9fcb2ecbf86542ee53b44ee6c3d275fa817ab3d6",
+      "commands": [
+        {
+          "at": "claim_40",
+          "command": "challenge",
+          "created": [
+            "claim_220",
+            "tagged_value_671",
+            "asserted_inference_115"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_220",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch36"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_740"
+          ],
+          "element": "claim_220",
+          "field": "Statement",
+          "language": "en",
+          "text": "A change that another program makes to the file in the instant of the save is not noticed, and is overwritten."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_220",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.3 says a save never goes over a file another program changed. There is one known exception: a change made between the check and the replacement of the file. The threat model (LK11) and the result Sn179 both say so, but the case does not. The threat trace already counts LK11 as a gap for this reason."
+    },
+    {
+      "id": "P111",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434241.14,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668524098.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:d484c78d4eaf2759edd7c6a3ee6e13c22585cd85a8d8d40697bcd274e14dc42b",
+      "commands": [
+        {
+          "at": "claim_79",
+          "command": "challenge",
+          "created": [
+            "claim_221",
+            "tagged_value_672",
+            "asserted_inference_116"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_221",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch37"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_741"
+          ],
+          "element": "claim_221",
+          "field": "Statement",
+          "language": "en",
+          "text": "The security log does not say which agent connected or was refused a connection. It names the agent only for what it was allowed and what it filed."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_221",
+          "undeveloped": true
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 29. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threat LK9 is that the user cannot tell later which agent connected, was refused or was allowed what. The log's line for a connection has the time and what happened, and no name. So LK9 has a gap, and C165's number of gaps goes from 28 to 29. The threat trace follows once this is accepted."
+    },
+    {
+      "id": "P112",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434355.2878,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668527809.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:51d89a29748724a3aada5a13aeca3c542d3b8821f57eeb143e92884c8a6d813c",
+      "commands": [
+        {
+          "at": "claim_196",
+          "command": "challenge",
+          "created": [
+            "claim_222",
+            "tagged_value_673",
+            "asserted_inference_117"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_222",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch38"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_742"
+          ],
+          "element": "claim_222",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows the question about unsaved work being asked in the desktop application."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_222",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.30 says work that is not saved is not closed without asking. Three of its results are from the web application. The fourth, Sn184, is from the desktop application but shows only that the window is kept open, not that the question comes. It is the same kind of gap as Ch21."
+    },
+    {
+      "id": "P113",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434562.7986,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668554833.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:1550a31423b9af0a8fe9a1b4691534d7a210c536e0b99ee0d62f085a1c5b3b4c",
+      "commands": [
+        {
+          "at": "claim_193",
+          "command": "challenge",
+          "created": [
+            "claim_223",
+            "tagged_value_674",
+            "asserted_inference_118"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_223",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch39"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_743"
+          ],
+          "element": "claim_223",
+          "field": "Statement",
+          "language": "en",
+          "text": "The results cited cover the linked case files. None shows that a case file cannot lead the application to another file in some other way, such as through a report it cites."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_223",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.28 is about every file on the computer. Its three results, Sn191 to Sn193, try linked case files only, and Sn191 says itself that cited reports are read in another way. The review found no fault in the code: this is about what is shown."
+    },
+    {
+      "id": "P114",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434711.548,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668563661.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:9373511cfaf6e90ac75585ecb6aa767d8bfe3bad3dce49797563775c2f3864b2",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_405",
+            "tagged_value_675",
+            "asserted_context_198"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_185"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_744"
+          ],
+          "element": "artifact_reference_405",
+          "field": "Statement",
+          "language": "en",
+          "text": "A first greeting is sent before the other program has proved anything. It holds nothing of the case."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_406",
+            "tagged_value_676",
+            "asserted_context_199"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_188"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_745"
+          ],
+          "element": "artifact_reference_406",
+          "field": "Statement",
+          "language": "en",
+          "text": "Tried with one kind of change, a finding."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_407",
+            "tagged_value_677",
+            "asserted_context_200"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_200"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_746"
+          ],
+          "element": "artifact_reference_407",
+          "field": "Statement",
+          "language": "en",
+          "text": "Tried with files outside the folders that are named directly. A way out through a link in the file system was tried for cases and reports, not for these files."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_408",
+            "tagged_value_678",
+            "asserted_context_201"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_213"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_747"
+          ],
+          "element": "artifact_reference_408",
+          "field": "Statement",
+          "language": "en",
+          "text": "Tried with the first message of a connection, from the web application to af-mcp. The other direction was not tried."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Four goals got their first evidence in the last round (G1.3.18, G1.3.21, G1.3.22, G1.3.24). Each result says what it does not show, but the case does not. These contexts say it at the goal. No goal's text changes."
+    },
+    {
+      "id": "P115",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666454172.628,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668426720.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:0d0bd4d151e0c4aa19462bd8643010a11e136e6b0b415799595ec22122ca1652",
+      "commands": [
+        {
+          "command": "setPublic",
+          "created": [
+            "artifact_reference_403"
+          ],
+          "element": "artifact_reference_184",
+          "public": true
+        },
+        {
+          "asContext": false,
+          "cites": "artifact_reference_184",
+          "command": "addAway",
+          "created": [
+            "artifact_reference_404",
+            "asserted_evidence_219"
+          ],
+          "kind": "Solution",
+          "parent": "claim_79"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_207",
+          "field": "Statement",
+          "language": "en",
+          "text": "Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_208",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows that the checks of the libraries run on every change, or that each build uses the versions that were checked."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C105 says no result covers the logging of saves, but Sn93 does: it passes only when the log says that the case and its review were saved. Sn93 is therefore cited under G1.4.4 too. It is in another module, so it is made public there and cited by an away solution. Ch29 was cut too short in the last round: Sn217 also says it does not show that a build uses the checked versions."
     }
   ],
   "requests": [],
@@ -220262,11 +223129,50 @@
           "state": "not_implemented"
         }
       }
+    },
+    {
+      "number": 549,
+      "node": "argument_reasoning_1",
+      "profile": "strategy_review",
+      "sccgVersion": "0.17.0",
+      "digest": "fdb826c81f9fd7fb7ca0e65ba71b97c6c7f378c47f5aadd85109a0885c61ec6f",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_PATH": {
+          "state": "partial",
+          "omitted": {
+            "evidence_items": 55
+          }
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_STRATEGY": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
     }
   ],
   "next": {
     "finding": 75,
-    "proposal": 82,
+    "proposal": 116,
     "request": 1
   }
 }

@@ -6,12 +6,13 @@ result that passed, not to the code of a test (decided by the maintainer on
 results are on pages made for a reader who does not know the code:
 [the development version](../assurance/results/main.md),
 [the weekly checks](../assurance/results/weekly.md),
-[release 0.7.0](../assurance/results/0.7.0.md), for what only a release can
-show, and [release 0.5.0](../assurance/results/0.5.0.md), for the evidence the
+[release 0.8.0](../assurance/results/0.8.0.md), for what only a release can
+show, and [release 0.10.0](../assurance/results/0.10.0.md), for the evidence the
 case holds to that release.
 
-[Release 0.8.0](../assurance/results/0.8.0.md) has its own report.
-The case still cites the release results above.
+Releases [0.5.0](../assurance/results/0.5.0.md) and
+[0.7.0](../assurance/results/0.7.0.md) were cited before, and their pages are
+kept.
 
 ## How a page is made
 
@@ -36,8 +37,10 @@ A check that is gone keeps its entry with `only = "retired"`, for the signed pag
 that have its result; no page recorded later has it.
 
 The record behind each page, `<page>.json` beside it, is made and signed on
-GitHub, not on a person's computer (#1666). When every run of the commit has
-ended:
+GitHub, not on a person's computer (#1666). The commit needs a CI run that was not
+cancelled: when merges come close together, only the newest has one
+([when CI runs what](../architecture/checks.md#when-ci-runs-what)). When every run of
+the commit has ended:
 
 1. Start the workflow **Test results** on `main`:
    `gh workflow run results.yml -f page=main -f commit=<commit>`. For a page

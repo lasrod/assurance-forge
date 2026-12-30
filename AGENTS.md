@@ -75,8 +75,10 @@ automation did not write is from outside
 
 ## Working here
 
-- Work on a branch, never on `main`; merge through a pull request with one
-  purpose. Sign off every commit (`git commit -s`). Say its class in the
+- Work on a branch, never on `main`; merge through a pull request, opened as a
+  draft and made ready once nothing more is to be pushed. Changes ready at the
+  same time go into one, so that CI runs once
+  ([pull requests](CONTRIBUTING.md#pull-requests)). Sign off every commit (`git commit -s`). Say its class in the
   description ([reviewing by risk](docs/engineering/review.md)): class 3 needs
   the maintainer's approval, which an agreed plan gives, and
   [Codex's review](docs/engineering/review.md#codexs-review); class 4 is the

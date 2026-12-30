@@ -2,9 +2,10 @@ name: Nightly
 
 # What CI does not check on every push to main (docs/testing/nightly.md):
 # ZAP's baseline scan of the web build, `verify`'s captures, timings and
-# layout gallery, and the samples made by hand, of which CI makes one. The
+# layout gallery, and the samples made by hand, of which CI makes one. It
+# also reports the release's dry run, which release.yml makes an hour before. The
 # other browser tests are not repeated: CI runs them in three browsers on
-# every push to main. A real agent's review runs on the
+# main after its merges. A real agent's review runs on the
 # maintainer's machine alone (scripts/nightly/run.ps1), as no API key is in
 # the repository or its CI.
 
@@ -14,6 +15,7 @@ on:
   workflow_dispatch:
   # A change to the run itself is tried in its pull request, and opens no issue.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/nightly.yml
       - scripts/nightly/zap-rules.tsv
@@ -31,6 +33,7 @@ env:
 jobs:
   zap:
     name: OWASP ZAP baseline of the web build
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -43,6 +46,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: wasm-pack@0.15.0
@@ -90,6 +95,7 @@ jobs:
   # On Windows, as CI's browser tests are.
   captures:
     name: Captures, timings and layout gallery
+    if: github.event.pull_request.draft != true
     runs-on: windows-latest
     timeout-minutes: 120
     permissions:
@@ -101,6 +107,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: wasm-pack@0.15.0
@@ -139,6 +147,7 @@ jobs:
   # of docs/roadmap/rebuild-testing.md); CI makes one small one.
   gestures:
     name: The samples made by hand
+    if: github.event.pull_request.draft != true
     runs-on: windows-latest
     timeout-minutes: 90
     permissions:
@@ -156,6 +165,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: wasm-pack@0.15.0
@@ -182,12 +193,57 @@ jobs:
           path: ui/test-results
           retention-days: 14
 
+  # The release's dry run on main, which release.yml starts by itself an hour
+  # before this, or one started by hand since: the newest is waited for, and
+  # read. GitHub may start either late.
+  packages:
+    name: The release's dry run
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read # the Release workflow's runs
+    outputs:
+      commit: ${{ steps.wait.outputs.commit }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: wait
+        run: |
+          # From the last 17:00 UTC before this run was made, for a day: another
+          # night's is not this night's, also when this is run again later.
+          made=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          oldest="${made%T*}T17:00:00Z"
+          if [[ "$made" < "$oldest" ]]; then oldest=$(date -u -d "${made%T*} -1 day" +%FT17:00:00Z); fi
+          newest=$(date -u -d "${oldest%T*} +1 day" +%FT17:00:00Z)
+          until=$((SECONDS + 6300))
+          while true; do
+            run=$(gh api "repos/$GH_REPO/actions/workflows/release.yml/runs?branch=main&per_page=30" \
+              --jq '.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch") | "\(.status)/\(.conclusion) \(.created_at) \(.head_sha) \(.html_url)"' |
+              awk -v from="$oldest" -v to="$newest" '!found && $2 >= from && $2 < to { print; found = 1 } END { if (!found) print "none" }') || run=unread
+            echo "$run"
+            read -r result created commit url <<< "$run"
+            # Its own commit: main may have moved on since.
+            if [ -n "$commit" ]; then echo "commit=${commit::8}" >> "$GITHUB_OUTPUT"; fi
+            if [[ "$result" == completed/* ]]; then
+              echo "The release's dry run of ${commit::8}: $result, $url" >> "$GITHUB_STEP_SUMMARY"
+              test "$result" = completed/success
+              exit
+            fi
+            if [ "$SECONDS" -ge "$until" ]; then
+              echo "::error::no dry run of the release since $oldest has ended; GitHub last answered: $run"
+              exit 1
+            fi
+            sleep 60
+          done
+
   # Opens an issue labelled `nightly`, or comments on the one open; the first
   # green run after a failure says so there. It never closes one. It runs no
   # code of the repository, as its token may write issues.
   report:
     name: Report
-    needs: [zap, captures, gestures]
+    needs: [zap, captures, gestures, packages]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -200,20 +256,22 @@ jobs:
           ZAP: ${{ needs.zap.result }}
           CAPTURES: ${{ needs.captures.result }}
           GESTURES: ${{ needs.gestures.result }}
+          PACKAGES: ${{ needs.packages.result }}
+          PACKAGED: ${{ needs.packages.outputs.commit }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           open=$(gh issue list --label nightly --state open --limit 1 --json number --jq '.[0].number // empty')
-          if [ "$ZAP" = success ] && [ "$CAPTURES" = success ] && [ "$GESTURES" = success ]; then
+          if [ "$ZAP" = success ] && [ "$CAPTURES" = success ] && [ "$GESTURES" = success ] && [ "$PACKAGES" = success ]; then
             if [ -n "$open" ]; then
               last=$(gh issue view "$open" --json body,comments --jq '[.body, .comments[].body] | map(select(startswith("Nightly run "))) | last // ""')
               case "$last" in
-                "Nightly run failed"*) gh issue comment "$open" --body "Nightly run passed on ${GITHUB_SHA::8}: $RUN" ;;
+                "Nightly run failed"*) gh issue comment "$open" --body "Nightly run passed on ${GITHUB_SHA::8}, the release's dry run on $PACKAGED: $RUN" ;;
               esac
             fi
             exit 0
           fi
-          printf 'Nightly run failed on %s: %s\n\n| Job | Result |\n|---|---|\n| ZAP baseline of the web build | %s |\n| Captures, timings and layout gallery | %s |\n| The samples made by hand | %s |\n' \
-            "${GITHUB_SHA::8}" "$RUN" "$ZAP" "$CAPTURES" "$GESTURES" > body.md
+          printf 'Nightly run failed on %s: %s\n\n| Job | Result |\n|---|---|\n| ZAP baseline of the web build | %s |\n| Captures, timings and layout gallery | %s |\n| The samples made by hand | %s |\n| The release'\''s dry run (%s) | %s |\n' \
+            "${GITHUB_SHA::8}" "$RUN" "$ZAP" "$CAPTURES" "$GESTURES" "${PACKAGED:-not found}" "$PACKAGES" > body.md
           if [ -n "$open" ]; then
             gh issue comment "$open" --body-file body.md
           else
