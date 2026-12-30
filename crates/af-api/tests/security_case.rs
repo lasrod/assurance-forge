@@ -662,13 +662,13 @@ fn each_threat_is_traced_once_to_what_is_in_the_case() {
         ("G1.3.1 ", "Ch99 ", "MC1: no Ch99 in the case"),
         ("O.FOLDER ", "O.NONE ", "MC1: no objective O.NONE"),
         ("| MC1 |", "| MC99 |", "MC1: 0 rows"),
-        ("G1.3.1 ", "G1.2.19 ", "MC1: the state argued"),
-        ("G1.3.1 ", "G1.3.1, G1.2.19 ", "MC1: the state argued"),
+        ("G1.3.1 ", "G1.2.27 ", "MC1: the state argued"),
+        ("G1.3.1 ", "G1.3.1, G1.2.27 ", "MC1: the state argued"),
         ("G1.3.1 ", "—, — ", "MC1: no — in the case"),
         (
             "G1.3.1 ",
-            "G1.3.3 ",
-            "MC1: argued by G1.3.3, which Ch24 challenges",
+            "G1.2.3 ",
+            "MC1: argued by G1.2.3, which Ch23 challenges",
         ),
     ] {
         let broken = trace.replace(row, &row.replace(is, not));
