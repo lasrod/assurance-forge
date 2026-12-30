@@ -19,19 +19,20 @@ the threat's own row of the threat model.
 
 ## The result
 
-Of the 81 threats, 41 are argued by the case, 6 are accepted in writing and
-34 have a gap. *Argued* means that the case has goals with evidence for it, not
+Of the 81 threats, 46 are argued by the case, 6 are accepted in writing and
+29 have a gap. *Argued* means that the case has goals with evidence for it, not
 that a person has found them enough; the last column says what a goal leaves out.
 
 **Five threats had no goal in the case**: PG3, HO4, EX3, EX4 and RL2. Each has one
-since 30 December 2026, marked undeveloped because no evidence is cited for it yet.
+since 30 December 2026. PG3 and EX3 have had evidence since 31 December, with a challenge that
+says what it leaves out. The other three are marked undeveloped, because no evidence is cited yet.
 The threat model names controls for each, so this is a gap in the argument, not a
 fault known in the product.
 
 **A threat has a gap** when part of what it names has no goal, or a goal without
 evidence, or when a goal that argues it has a challenge that is not yet answered.
-Until 31 December 2026 the page did not hold every threat to this, and counted 15
-more as argued. For most of them the product has a control and a test: what is missing
+Until 31 December 2026 the page did not hold every threat to this. Once it did, 15
+threats that it had counted as argued became gaps. For most of them the product has a control and a test: what is missing
 is a recorded result that the case can cite.
 
 ## What is to be achieved
@@ -50,11 +51,11 @@ By Assurance Forge and by how it is made:
 | O.CHANNEL | Only the user's own agent program and application reach each other |
 | O.BOUND | A request, a message or a broken connection cannot wear the application down or act twice |
 | O.TEXT | A case's text reaches an agent as content, and no log |
-| O.RECORD | What an agent did can be told from what a person did |
+| O.RECORD | What an agent did can be told from what a person did, and from what another agent did |
 | O.STORE | What the browser keeps is reached by the web application alone |
 | O.EXPORT | An export does its reader no harm, and holds what the user chose |
 | O.SUPPLY | What the software is made of is known, pinned and checked |
-| O.RELEASE | What the user gets is what the project built from checked source |
+| O.RELEASE | What the user gets is what the project built from checked source, and installing or removing it leaves their settings as they expect |
 
 By others, which Assurance Forge relies on and cannot enforce:
 
@@ -82,7 +83,8 @@ By others, which Assurance Forge relies on and cannot enforce:
 
 `cargo test -p af-api --test security_case` fails when a threat is missing here,
 is here twice, or names a goal or an objective that does not exist, and when an
-objective is used by no threat. It does not judge whether the goals are enough.
+objective is used by no threat. A threat called accepted must name the day, a recorded
+decision or another accepted threat. It does not judge whether the goals are enough.
 
 ## The threats
 
@@ -93,16 +95,16 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | FL1 | Files, computer | The author of a file from someone else | O.INPUT | G1.2.1 | argued |  |
 | FL2 | Computer | The author of a file from someone else | O.INPUT | G1.2.1, G1.2.15, G1.2.16 | gap | A file within the limits that freezes or stops the application is open |
 | FL3 | Case | A fault in the application | O.KEEP | G1.2.2 | gap | No result shows that every save is read back and compared (Ch27) |
-| FL4 | Case | A fault, or another program | O.KEEP | G1.2.3 | gap | No cited test interrupts a save (Ch23) |
+| FL4 | Case | A fault, or another program | O.KEEP | G1.2.3 | gap | A full disk and a program that stops are shown. A power cut was not tried (Ch23), and a change another program makes in the instant of the save is not seen (Ch36) |
 | FL5 | Case | A crash | O.KEEP | G1.2.4 | argued |  |
-| FL6 | Review | The author of a file from someone else | O.INPUT, O.KEEP | G1.2.1, G1.2.17, G1.2.27 | gap | A report that is accepted and then loses later review work is open |
+| FL6 | Review | The author of a file from someone else | O.INPUT, O.KEEP | G1.2.1, G1.2.17, G1.2.27 | gap | The numbers in a report are shown. Other ways it could lose later work were not looked for (Ch33), and G1.2.27 has no evidence yet |
 | FL7 | Files | A script in the page | O.PAGE | G1.2.5 | argued |  |
 | PG1 | Case, consent | The author of a file from someone else, or of a library | O.PAGE | G1.2.6 | gap | A case's text is argued. A harmful package is not: GP21 |
 | PG2 | Files, computer | A script in the page | O.PAGE | G1.1.3.1, G1.2.5, G1.2.9 | argued | The case does not name this threat |
-| PG3 | Case, record | A fault in the application | O.KEEP, O.RECORD | G1.2.19 | gap | Its goal has no evidence yet, and leaves out a command that runs long and a fault that leaves no trace |
+| PG3 | Case, record | A fault in the application | O.KEEP, O.RECORD | G1.2.19 | gap | No result shows the user's own Save refused after a fault (Ch32). The goal leaves out a command that runs long and a fault that leaves no trace |
 | PG4 | Case, consent | Another website, or a program at the development address | O.PAGE | G1.5.5, G1.5.13 | argued |  |
 | PG5 | Case, consent | Another website | O.PAGE | G1.5.4 | argued |  |
-| NB1 | Computer | The author of a file from someone else | O.SUPPLY, OE.PLATFORM | G1.6.1 | gap | No result shows that every package is pinned, or checked on every change (Ch29). A2 is the assumption for the webview |
+| NB1 | Computer | The author of a file from someone else | O.SUPPLY, OE.PLATFORM | G1.6.1 | gap | No result shows that the checks run on every change (Ch29). A2 is the assumption for the webview |
 | NB2 | Computer | The author of a file from someone else | O.INPUT | G1.1.2 | argued | The case does not name this threat |
 | NB3 | Computer | The author of a file from someone else | O.INPUT | G1.2.14, G1.5.3 | argued |  |
 | NB4 | Computer | The author of a file from someone else | O.SUPPLY | Ch17 | accepted | 25 December 2026, for 1.0 (SD9) |
@@ -115,37 +117,37 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | MC3 | Case | An AI agent the user connected | O.ACCEPT | G1.3.2 | argued | Every tool is tried, in drawn orders, and the file compared after each |
 | MC4 | Case, consent | An AI agent the user connected | O.ACCEPT | G1.4.1, G1.4.2 | gap | What the evidence shows is narrower than the goals: [the review](evidence-review.md) |
 | MC5 | Case, files | The author of a file from someone else | O.TEXT, OE.AGENT | G1.3.4, Ch4 | accepted | Case text is kept to its fields. That it misleads the agent anyway was accepted on 14 December 2026, as the user's risk |
-| MC6 | Review | An AI agent the user connected | O.BOUND | G1.3.3 | gap | No cited result shows a tool refusing an unknown or wrong argument (Ch24) |
+| MC6 | Review | An AI agent the user connected | O.BOUND | G1.3.3 | argued |  |
 | MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | gap | Requests have caps, and so has each file a request opens. The size of an answer has a goal, with no evidence yet |
-| MC8 | Review | An AI agent the user connected | O.RECORD | G1.4.3 | gap | Shown for findings, not for proposals or marks (Ch28) |
-| MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | gap | Shown for findings, not for proposals or marks (Ch28). The name is the one the client gives itself (Ch5) |
+| MC8 | Review | An AI agent the user connected | O.RECORD | G1.4.3 | gap | Shown for findings and proposals, not for marks (Ch28) |
+| MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | gap | The name is shown for findings, proposals and marks. The goal has an open challenge about marks (Ch28). The name is the one the client gives itself (Ch5) |
 | MC10 | Case | A reader of the log | O.TEXT | G1.3.4 | argued |  |
 | MC11 | Files | The author of a file from someone else | O.FOLDER | G1.3.9 | argued | The cited location goes through the same check as a case's |
 | MC12 | Computer | The author of a file from someone else | O.BOUND | G1.3.11 | argued |  |
 | MC13 | Computer | The author of a file from someone else | O.BOUND | G1.3.11 | argued | No format but plain text is read |
-| MC14 | Files | The author of a file from someone else | O.GRANT, OE.AGENT | G1.3.10 | argued | On a file, the folders the user allowed are the consent |
+| MC14 | Files | The author of a file from someone else | O.GRANT, O.FOLDER, OE.AGENT | G1.3.10 | argued | On a file, the folders the user allowed are the consent |
 | MC15 | Case, files | The author of a file from someone else | O.TEXT, OE.AGENT | G1.3.11, Ch4 | accepted | As MC5 |
 | MC16 | Sign-in to other computers | The author of a file from someone else | O.LOCAL, O.FOLDER | G1.1.3.7, G1.3.9, G1.3.22 | gap | No result covers every lookup, and no check stops new code from going round the checked function |
 | LK1 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.5 | argued | The operating system refuses other users and remote clients |
 | LK2 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.5 | argued |  |
 | LK3 | Case | Another program or user on the computer, as the same user | OE.ACCOUNT | Ch5 | accepted | Out of scope of the security policy (SD10): it can write the user's files already |
-| LK4 | Case, patterns | An AI agent the user connected | O.GRANT | G1.3.6, G1.3.23 | gap | That the pattern library is asked for apart has a goal, with no evidence yet |
+| LK4 | Case, patterns | An AI agent the user connected | O.GRANT | G1.3.6, G1.3.23 | argued |  |
 | LK5 | Case, review | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.6, G1.4.1, G1.4.2 | gap | As MC4 |
 | LK6 | Case | Another program or user on the computer | O.CHANNEL | G1.3.13 | argued |  |
 | LK7 | Review | A broken connection | O.BOUND | G1.3.7 | argued | A change is never sent twice |
 | LK8 | Computer | Another program or user on the computer | O.BOUND | G1.3.7 | argued |  |
-| LK9 | Record | An AI agent the user connected | O.RECORD | G1.4.4 | gap | No cited result covers the logging of connections. On the desktop: the web application keeps no log |
+| LK9 | Record | An AI agent the user connected | O.RECORD | G1.4.4 | gap | The log does not say which agent connected or was refused (Ch37). The web application keeps no log |
 | LK10 | Token | Another program or user on the computer | O.CHANNEL | G1.3.5 | argued |  |
-| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.12 | argued | A change to the file in the instant of the save is not seen, and no goal speaks of an agent writing over another program's change: a gap once the case counts it (#1915) |
+| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT, O.KEEP | G1.2.3, G1.3.12 | gap | A change another program makes in the instant of the save is not seen (Ch36) |
 | LK12 | Files | An AI agent the user connected | O.GRANT | G1.3.10 | argued |  |
 | WB1 | Case, consent | Another website | O.CHANNEL | G1.3.8 | argued |  |
 | WB2 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.8 | argued | A right address is not enough: the pairing code must be proved |
-| WB3 | Case | Another program or user on the computer | O.CHANNEL | G1.3.18 | gap | Its goal has no evidence yet: none shows the page refusing a false af-mcp |
+| WB3 | Case | Another program or user on the computer | O.CHANNEL | G1.3.18 | argued |  |
 | WB4 | Pairing code | Another program or user on the computer | O.CHANNEL, OE.AGENT | G1.3.8 | argued | That the code is in the agent's conversation was accepted on 14 December 2026 |
 | WB5 | Consent | The application itself | O.CHANNEL | G1.3.8 | argued |  |
-| WB6 | Case, review | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.19, G1.4.1, G1.4.2 | gap | What the evidence of G1.4.1 shows is narrower than the goal (Ch20), over the web link too |
-| WB7 | Review | A broken connection | O.BOUND | G1.3.21 | gap | Its goal has no evidence yet |
-| WB8 | Computer | Another program or user on the computer | O.BOUND | G1.3.20, G1.3.24 | gap | Unfinished connections are argued. Large messages have a goal, with no evidence yet |
+| WB6 | Case, review | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.19, G1.4.1, G1.4.2 | gap | G1.4.2 has an open challenge: nobody has pressed Accept in the desktop application (Ch21). That no tool changes the case with every permission given is shown on the desktop, not over the web link |
+| WB7 | Review | A broken connection | O.BOUND | G1.3.21 | argued |  |
+| WB8 | Computer | Another program or user on the computer | O.BOUND | G1.3.20, G1.3.24 | argued |  |
 | WB9 | Case | Another program or user on the computer | OE.ACCOUNT | Ch6 | accepted | 14 December 2026 (GP13) |
 | BS1 | Case | Another website | O.STORE, OE.PLATFORM | G1.2.7 | argued |  |
 | BS2 | Case, pairing code | A script in the page | O.STORE, O.PAGE | G1.2.6.3 | argued | The case does not name this threat |
@@ -156,12 +158,12 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | HO4 | Case | Someone on the network | O.STORE, OE.PROJECT | G1.6.22 | gap | Its goal has no evidence yet, and is about the encrypted connection alone, not about other wrong answers from the host |
 | EX1 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8, G1.2.31 | gap | The interactive page is argued. The website kit has a goal, with no evidence yet |
 | EX2 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8 | argued |  |
-| EX3 | Case | A fault in the application | O.EXPORT | G1.2.20 | gap | Its goal has no evidence yet |
+| EX3 | Case | A fault in the application | O.EXPORT | G1.2.20 | gap | Shown for the interactive page, not for the website kit (Ch34) |
 | EX4 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.21 | gap | Its goal has no evidence yet. G1.2.8 is about script |
 | EX5 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8 | argued |  |
 | DE1 | What ships | The author of a library or tool | O.SUPPLY | G1.6.1, Ch14 | gap | GP21: harmful code nobody has found |
 | DE2 | What ships | The author of a library or tool | O.SUPPLY | G1.6.1, Ch14, Ch16 | gap | GP21 |
-| DE3 | Review | The author of a change | O.SUPPLY | G1.6.3 | gap | The cited results would not notice a changed wording (Ch30) |
+| DE3 | Review | The author of a change | O.SUPPLY | G1.6.3 | argued |  |
 | DE4 | What ships | The author of a library or tool | O.SUPPLY | G1.6.10, Ch14 | gap | GP21 |
 | RL1 | What ships, secrets | The author of a change | O.RELEASE | G1.6.4, G1.6.26 | gap | Secrets are argued. What a workflow's token may write has a goal, with no evidence yet |
 | RL2 | What ships | The author of a change | O.RELEASE, OE.PROJECT | G1.5.9 | gap | Its goal has no evidence yet. The rule is a GitHub setting |
