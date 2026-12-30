@@ -750,7 +750,7 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
         "file with no pass",
         "AF-MCP-006 means the case changed since the packet: call review_packet again and redo the challenge, once",
         "In a round over a case still being built, it is not challenged yet",
-        "A node the user named or asked for is challenged all the same",
+        "A node the user named by itself is challenged all the same",
     ] {
         assert!(text.contains(said), "{said}: {text}");
     }
@@ -786,7 +786,10 @@ fn cr17_what_an_agent_reads_takes_a_challenge_asked_for_in_the_conversation() {
     for (text, said) in [
         (&instructions, "no request is needed"),
         (&instructions, "unless the user asks for one"),
-        (&prompt("challenge_request", &none), "no request is needed"),
+        (
+            &prompt("challenge_request", &none),
+            "comes first, whatever request is active",
+        ),
         (
             &prompt("challenge_node", &node),
             "unless the user asks for one",
@@ -954,7 +957,11 @@ fn review_and_challenge_pickup_precedes_planning_and_external_reads_are_reported
     let instructions = af_agent::INSTRUCTIONS;
     assert!(instructions.contains("call review_request first, before planning or reading"));
     assert!(
+        // Within what Claude Code shows of the instructions.
         instructions
+            .chars()
+            .take(4096)
+            .collect::<String>()
             .contains("call review_request with its request id and reading set to the node id")
     );
     let request = tool("review_request").unwrap_or_else(|| panic!("review_request"));

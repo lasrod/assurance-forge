@@ -37,7 +37,8 @@ the node's review profile, each pass judged by a reviewer of its own.
 4. **Nothing you file changes the case.** The user decides whether to
    accept each proposal. If they ask for findings only, skip proposals.
    A request of kind `challenge` goes to the challenge skill immediately.
-   Never propose a change for a challenge.
+   Never propose a change for a challenge
+   here; the challenge skill says what the user may ask for.
 5. **Send nothing of the case elsewhere**: no web searches with its text, no
    other servers, no files written with it.
 

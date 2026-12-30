@@ -12,7 +12,8 @@ refutes it or records it in the case. Assurance Forge's tools come from its
 MCP server, af-mcp: `status`, `review_request`, `argument_tree`, `element`,
 `cited_file`, `review_packet`, `file_finding`, `cite_finding`, `no_longer_applies`, `amend_finding`,
 `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `cases`,
-`open_case` and `pair`.
+`open_case` and `pair`; and `propose`, only for a counter goal or counter
+evidence the user asks for.
 
 ## Rules
 
@@ -32,7 +33,8 @@ MCP server, af-mcp: `status`, `review_request`, `argument_tree`, `element`,
    tell the user. AF-MCP-036 asks the same of the files the case cites;
    refused, or AF-MCP-045, stops nothing: go on without the file and say
    in the finding that it could not be read. AF-MCP-024: the user stopped the challenge; stop, start no
-   more challengers, and tell the user what was filed.
+   more challengers, and tell the user what was filed. Its nodes stay closed
+   until the user asks for them again in Assurance Forge.
 4. **Change nothing.** A doubt is a finding, and the user judges it. Propose
    no other change, and a counter goal or counter evidence only when the
    user asks for it in the case: it waits for them as any proposal.
@@ -43,10 +45,14 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 
 ## What to challenge
 
-- **The user's request in Assurance Forge**: before planning or reading, call `review_request` without
+- **What the user names here comes first**, whatever request is active: a
+  node, the selection or the whole case, as the next point says. No request
+  is needed.
+- **The user's request in Assurance Forge**, when they named nothing here:
+  before planning or reading, call `review_request` without
   `request`. When its request's `kind` is `challenge`, challenge its nodes.
   A request of kind `review` is a review: use the review skill. With no
-  request, and nothing named here, ask the user which nodes they mean, or to
+  request, ask the user which nodes they mean, or to
   choose **Ask an agent to challenge** in Assurance Forge.
 - **The selection, a node the user names, or the whole case**, when the user
   asks you for it: the selection is `selected` in
@@ -58,7 +64,7 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   you challenge): skip each node whose `argument_tree` row gives `proposals_waiting`. A proposal
   on it or under it waits for the user to accept or reject it, so what
   supports it is not settled; it is challenged in a later round. Tell the
-  user which nodes you skipped and why. A node the user named or asked for
+  user which nodes you skipped and why. A node the user named by itself
   is challenged all the same: say that a proposal waits under it.
 - For a requested node, before an allowed read with your own tools, call
   `review_request` with `request` set to the active request id and `reading`

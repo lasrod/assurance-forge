@@ -110,7 +110,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-024",
-        "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first.",
+        "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first. The nodes of a cancelled request stay closed to you, a challenge asked for in the conversation too, until the user asks for a review or a challenge of them in Assurance Forge: tell them so.",
     ),
     (
         "AF-MCP-025",

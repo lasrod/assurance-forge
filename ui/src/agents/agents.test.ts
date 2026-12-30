@@ -63,9 +63,13 @@ describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
 
   it('keeps how many findings an agent files before you are asked, 50 until set (#1151)', () => {
     expect(loadFindingsCap()).toBe(50);
+    saveAgents({ on: true, always: ['Codex'] });
+    saveSaveOnAccept(true);
     saveFindingsCap(120);
     expect(loadFindingsCap()).toBe(120);
     // Kept apart from the other settings, which it leaves as they were.
+    expect(loadAgents()).toEqual({ on: true, always: ['Codex'] });
+    expect(loadSaveOnAccept()).toBe(true);
     // Anything but a whole number within 1 to 500 is read as the default.
     for (const kept of ['0', '501', '12.5', 'many', '']) {
       localStorage.setItem('assurance-forge.agent-findings-cap.v1', kept);

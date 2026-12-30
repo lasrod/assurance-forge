@@ -157,12 +157,23 @@ fn cr17_an_agents_challenge_is_taken_with_no_request_and_on_any_node() {
     assert_eq!(filed.status, "open");
     // Under a challenge request of other nodes, and under a review request.
     ask_challenge(&mut core, &["G4"]);
-    assert!(challenge(&mut core, "G2", Some(Doubt::Rebutting)).is_ok());
+    let second = challenge(&mut core, "G2", Some(Doubt::Rebutting))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
     assert!(matches!(
         core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], None, AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
-    assert!(challenge(&mut core, "G5", Some(Doubt::Undermining)).is_ok());
+    let third = challenge(&mut core, "G5", Some(Doubt::Undermining))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let read = review(&mut core);
+    for (id, doubt) in [(second, "rebutting"), (third, "undermining")] {
+        let filed = read.findings.iter().find(|finding| finding.id == id);
+        assert_eq!(
+            filed.map(|finding| (finding.doubt.as_deref(), finding.status.as_str())),
+            Some((Some(doubt), "open")),
+            "{id}"
+        );
+    }
     // A person's is taken as an agent's is.
     let persons = core.file_challenge(
         "G5",

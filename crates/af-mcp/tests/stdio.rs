@@ -1571,7 +1571,12 @@ fn in_the_application_an_agent_challenges_asked_or_not() {
         json!({ "packet": packet["packet_ref"], "challenge": true }),
     );
     let review = client.answered("review", json!({}));
-    assert_eq!(review["findings"][0]["doubt"], "rebutting", "{review}");
+    for (n, id) in ["F1", "F2"].into_iter().enumerate() {
+        let finding = &review["findings"][n];
+        assert_eq!(finding["id"], id, "{review}");
+        assert_eq!(finding["doubt"], "rebutting", "{review}");
+        assert_eq!(finding["status"], "open", "{review}");
+    }
     assert_eq!(review["marks"][0]["challenge"], true, "{review}");
     assert_eq!(review["marks"][0]["node"]["id"], "G5", "{review}");
     // A counter goal is a proposal that waits: the case is as it was.

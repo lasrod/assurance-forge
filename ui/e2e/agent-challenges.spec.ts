@@ -53,6 +53,8 @@ test('an agent challenges with no request, and its counter goal waits for the us
     state: overview.of.state,
   });
   expect(proposed.code).toBeNull();
+  const waiting = (await call(page, 'review')).answer as { proposals: Array<{ id: string; status: string }> };
+  expect(waiting.proposals.map((proposal) => [proposal.id, proposal.status])).toEqual([['P1', 'open']]);
   // The case is as it was: only the user accepts.
   expect(await page.evaluate(() => window.__assuranceForge!.revision)).toBe(1);
 });
