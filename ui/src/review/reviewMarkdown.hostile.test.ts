@@ -18,7 +18,7 @@ const TEXT = 't:';
 /** What is no text but one of the core's own codes, which the interface words. */
 const CODES = new Set([
   'open', 'resolved', 'withdrawn', 'rejected', 'accepted', 'fixed', 'current', 'stale', 'orphaned', 'role', 'guideline', 'profile', 'rebutting',
-  'goal', 'cannot_judge', 'no_finding', 'case', 'active', 'review', 'stillValid', 'add', 'statement', 'name', 'version', 'many',
+  'goal', 'cannot_judge', 'no_finding', 'case', 'active', 'review', 'stillValid', 'outOfDate', 'add', 'statement', 'name', 'version', 'many',
 ]);
 
 const node = (id: string, word: string) => ({ id: `${TEXT}${id}`, identifier: `${TEXT}${word}`, kind: 'goal' }) as const;
@@ -41,7 +41,7 @@ const finding = {
   status: { status: 'open' },
   state: { state: 'current' },
   stillApplies: { at: 3, by: 't:stillBy', client: 't:stillClient' },
-  noLongerApplies: { at: 4, by: 't:noLongerBy', client: 't:noLongerClient', reason: 't:noLongerReason' },
+  noLongerApplies: { at: 4, by: 't:noLongerBy', client: 't:noLongerClient', reason: 't:noLongerReason', standing: 'outOfDate' },
   doubt: 'rebutting',
   recordedGone: false,
   amended: [{ at: 5, client: 't:amendedClient', guidelines: ['t:amendedGuideline'], problem: 't:amendedProblem', repair: 't:amendedRepair' }],
@@ -213,38 +213,49 @@ const markdown = (language: 'en' | 'ja', make: (word: string) => string) =>
     t: (key: MessageKey, values) => translate(language, key, values),
   } satisfies Required<MarkdownInput>);
 
-/** What a renderer makes of the file: each block and inline by its kind, runs of text as one, and the words a reader sees. */
-function rendered(text: string): { kinds: string[]; words: string } {
+/**
+ * What a renderer makes of the file: each block and inline by its kind, runs of
+ * text as one, the words a reader sees, and those of them that are in no code
+ * span, with a mark where each was. A span is text, but for one with nothing
+ * in it that a renderer looks for in the words: its backticks came from a text.
+ */
+function rendered(text: string): { kinds: string[]; words: string; loose: string } {
   const kinds: string[] = [];
   let words = '';
+  let loose = '';
+  const say = (said: string, code = false) => {
+    words += said;
+    loose += code ? '\u0000' : said;
+  };
   const walk = (tokens: readonly Token[]) => {
     for (const token of tokens) {
       const list = token.type === 'list' ? (token as Tokens.List) : null;
       const inner = list?.items ?? ('tokens' in token ? token.tokens : undefined);
       // An escaped character is text: its own token, and no element of the page.
-      const kind = token.type === 'escape' || token.type === 'space' ? 'text' : token.type;
+      const kind = token.type === 'escape' || token.type === 'space' || (token.type === 'codespan' && /[@$]|\/\/|www\.|:.+:|\[.\]/i.test(token.raw)) ? 'text' : token.type;
       if (kind !== 'text' || inner) kinds.push(list ? `list ${String(list.ordered)} ${list.items.length}` : kind);
       if (inner) {
         walk(inner);
-        if (kind !== 'strong') words += '\n';
-      } else if (kind === 'br') words += '\n';
-      else if (kind === 'text') words += 'text' in token ? (token.text as string) : ' ';
+        if (kind !== 'strong') say('\n');
+      } else if (kind === 'br') say('\n');
+      else if (kind === 'text') say('text' in token ? (token.text as string) : ' ', token.type === 'codespan');
     }
   };
   walk(marked.lexer(text));
-  return { kinds, words };
+  return { kinds, words, loose };
 }
 
-/** As a reader sees it: no joiner, and a run of spaces as one. */
-const seen = (text: string) => text.replace(/\u2060/g, '').replace(/\s+/g, ' ').trim();
+/** As a reader sees it: a run of spaces as one. */
+const seen = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 const HOSTILE = [
   '<script>alert(1)</script>', '<img src=x onerror=alert(1)>', '</p><div>', '<!-- ', '<https://x.example/>', '<me@x.example>',
-  '# ', '#', '- ', '+ ', '* ', '1. ', '12) ', '> ', '---', '===', '***', '```\n', '~~~\n', '    ', '\t', '[ ] ', '| a | b |\n|---|---|\n', '[^1]: ', '> [!NOTE]\n',
+  '# ', '#', '- ', '+ ', '* ', '1. ', '12) ', '> ', '---', '===', '***', '```\n', '~~~\n', '    ', '\t', '[ ] ', '[x] ', '| a | b |\n|---|---|\n', '[^1]: ', '> [!NOTE]\n',
   '**b** ', '*i* ', '_u_ ', '__u__ ', '~~s~~ ', '~s~ ', '`c` ', '``', '[a](javascript:alert(1)) ', '![a](https://x.example/i.png) ', '[a]: https://x.example\n', '[^1] ',
   '&copy; ', '&#60;b&#62; ', '&lt;b&gt;', '\\', '\\\\', '\\*x\\*', '  \n', '\r\r# h\r', '\n\n- item\n\n', '\u2028# h',
   ' http://x.example/a?b=c ', ' https://x.example/ ', ' HTTPS://X.example ', ' ftp://x.example ', ' www.x.example ', ' WWW.x.example ', ' me@x.example ', ' me@_x.example ', ' mailto:me@x.example ', ' xmpp:me@x.example/r ',
   ' //x.example ', ' javascript:alert(1) ', ' @someone ', ' :smile: ', ' :stuck_out_tongue: ', ' $x$ ', ' $$x$$ ', ' $`x`$ ',
+  ' `me@x.example` ', ' http://x.example/a`b``c ', ' http://x.example/` ', ' https://x.example/a|b@c ', ' $me@x.example$ ', ' me@x.example@y ', ' :a::b: ', ' (see www.x.example/a_(b)). ',
 ];
 
 describe('hostile text in the review exported as Markdown', () => {
@@ -274,16 +285,20 @@ describe('hostile text in the review exported as Markdown', () => {
       for (const hostile of HOSTILE) {
         for (const make of [(word: string) => `${hostile}${word}`, (word: string) => `${word}${hostile}`, (word: string) => `${hostile}${word}${hostile}`]) {
           const file = markdown(language, make);
-          const { kinds, words } = rendered(file);
+          const { kinds, words, loose } = rendered(file);
           expect(kinds, `${JSON.stringify(hostile)}\n${file}`).toEqual(plain.kinds);
           // As it is written, to its reader.
           for (const word of ['caseName', 'nodeText', 'problem', 'assessedReason', 'suppliedState', 'time', 'findingPass', 'requestNode']) {
             expect(seen(words), `${word}: ${JSON.stringify(hostile)}`).toContain(seen(make(word)));
           }
+          // No character that is not in the text, so that a copy is exact.
+          expect(file).not.toMatch(/[\u200b-\u200d\u2060\ufeff]/);
           // GitHub makes links of what is an address in the words themselves,
           // once the backslashes are read (GFM 6.9), and mathematics,
-          // pictures and mentions of these, which this renderer does not.
-          expect(/.{0,9}(?:(?:https?|ftp):\/\/|www\.|[\w.-]@|@[\w-]|:[a-z_]+:|\$[^\u2060]|[^\u2060]\$).{0,9}/i.exec(words)?.[0], JSON.stringify(hostile)).toBeUndefined();
+          // pictures and mentions of these, which this renderer does not. It
+          // looks for none in a code span. A box to tick is one too, first in
+          // a list's item.
+          expect(/.{0,9}(?:[a-z][a-z\d+.-]*:\/\/|www\.|@[\w-]|(?<![\p{L}\p{N}]):[\w+-]+:|\$(?!\d)|(?<=\n)\[[ x]\]\s).{0,9}/iu.exec(loose)?.[0], JSON.stringify(hostile)).toBeUndefined();
         }
       }
     }

@@ -96,9 +96,34 @@ describe('a CSV cell (OWASP, CSV injection)', () => {
 
 describe('Markdown text from a reviewer', () => {
   it('starts no Markdown of its own, and stays on its line and in its cell', () => {
-    expect(markdownText('**bold** | `code` <b>x</b> [link](http://x) # h')).toBe('\\*\\*bold\\*\\* \\| \\`code\\` \\<b\\>x\\</b\\> \\[link\\](http:/\u2060/x) \\# h');
+    expect(markdownText('**bold** | `code` <b>x</b> [link](http://x) # h')).toBe('\\*\\*bold\\*\\* \\| \\`code\\` \\<b\\>x\\</b\\> \\[link\\](`http://x`) \\# h');
     expect(markdownText('one\r\ntwo\nthree')).toBe('one two three');
     expect(markdownText('![image](x) & ~strike~')).toBe('\\!\\[image\\](x) \\& \\~strike\\~');
+  });
+
+  it('puts what a renderer looks for in the words in a code span, to be copied as it is', () => {
+    for (const [text, made] of [
+      ['See https://x.example/a_b?c=d&e. Then', 'See `https://x.example/a_b?c=d&e`. Then'],
+      ['(www.x.example/a_(b))', '(`www.x.example/a_(b))`'],
+      ['mail me@x.example, or @some-one.', 'mail `me@x.example`, or `@some-one`.'],
+      // The fence is longer than any run of backticks within, and a backtick at an end has a space beside it.
+      ['http://x/a``b`c', '```http://x/a``b`c```'],
+      ['http://x/a`', '`` http://x/a` ``'],
+      // A cell is read before the code in it, so the pipe is outside.
+      ['http://x/a|b@c', '`http://x/a`\\|`b@c`'],
+      ['$x$ and :smile:', '`$`x`$` and `:smile:`'],
+      ['//x.example/a and a//b', '`//x.example/a` and a//b'],
+      ['[ ] do [x] it', '`[ ]` do \\[x\\] it'],
+      ['$`x`$', '`` $` ``x`` `$ ``'],
+    ]) {
+      expect(markdownText(text)).toBe(made);
+    }
+  });
+
+  it('puts nothing in a text that is no markup', () => {
+    for (const text of ['at 3:2:1', 'std::vector::x', 'urn:uuid:1', '12:30:45', 'US$5 and $6', 'a $ b', '5 @ 3', 'and/or', 'x.example']) {
+      expect(markdownText(text)).toBe(text.replace(/\$/g, '\\$'));
+    }
   });
 });
 
