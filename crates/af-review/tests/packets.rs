@@ -3439,13 +3439,13 @@ fn issue_1931_a_packet_says_the_challenges_on_the_node_and_on_a_line_at_it() {
     let said = |node: &str| challenges_of(DEFEAT, node);
     assert_eq!(
         said("G2"),
-        [json!({ "identifier": "CG1", "standing": "stands" })]
+        [json!({ "identifier": "CG1", "challenge": "CH1", "standing": "stands" })]
     );
     let of_line = json!({
-        "identifier": "CG2", "standing": "stands",
+        "identifier": "CG2", "challenge": "CH3", "standing": "stands",
         "line": { "relationship": "E1", "joins": ["G6", "Sn1"] },
     });
-    let defeated = json!({ "identifier": "CG3", "standing": "defeated" });
+    let defeated = json!({ "identifier": "CG3", "challenge": "CH4", "standing": "defeated" });
     assert_eq!(said("G6"), [of_line.clone(), defeated]);
     // The line's other end says the same.
     assert_eq!(said("Sn1"), [of_line]);
@@ -3474,7 +3474,7 @@ fn issue_1931_a_challenge_of_a_line_names_all_the_line_joins() {
         let mut joins = vec!["G1", "S1"];
         joins.extend(premises.split(' '));
         let q1 = json!({
-            "identifier": "Q1", "standing": "stands",
+            "identifier": "Q1", "challenge": "on_Q1", "standing": "stands",
             "line": { "relationship": "I1", "joins": joins },
         });
         for node in &joins {
@@ -3492,7 +3492,9 @@ fn issue_1931_a_challenge_of_a_challenge_of_a_line_is_said_of_the_challenger() {
     let line = json!({ "relationship": "CH3", "joins": ["CG2", "E1"] });
     assert_eq!(
         challenges_of(&text, "CG2"),
-        [json!({ "identifier": "Q1", "standing": "stands", "line": line })]
+        [json!({
+            "identifier": "Q1", "challenge": "on_Q1", "standing": "stands", "line": line
+        })]
     );
     assert_eq!(challenges_of(&text, "Sn1")[0]["standing"], "answered");
 }
@@ -3504,18 +3506,114 @@ fn issue_1931_a_challenge_of_an_away_element_is_said_of_what_it_repeats() {
     let text = defeat_with(&(challenge("Q1", "AG2") + &challenge("Q2", "VI1")));
     let of_line = |away: Option<&str>| {
         let line = json!({ "relationship": "VI1", "joins": ["V1", "AG2", "AG3"] });
-        let mut said = json!({ "identifier": "Q2", "standing": "stands", "line": line });
+        let mut said = json!({
+            "identifier": "Q2", "challenge": "on_Q2", "standing": "stands", "line": line
+        });
         if let Some(away) = away {
-            said["on_away"] = json!(away);
+            said["on_away"] = json!([away]);
         }
         said
     };
-    let q1 = json!({ "identifier": "Q1", "standing": "stands", "on_away": "AG2" });
+    let q1 = json!({
+        "identifier": "Q1", "challenge": "on_Q1", "standing": "stands", "on_away": ["AG2"]
+    });
     let g2 = challenges_of(&text, "G2");
     assert!(g2.contains(&q1), "{g2:?}");
     assert!(g2.contains(&of_line(Some("AG2"))), "{g2:?}");
     assert_eq!(challenges_of(&text, "G3"), [of_line(Some("AG3"))]);
     assert_eq!(challenges_of(&text, "V1"), [of_line(None)]);
+}
+
+/// A line that joins several away goals of one goal names each of them, in
+/// the argument's order whatever the line's, and the goal itself where it
+/// is a premise of its own as well.
+#[test]
+fn issue_1931_a_challenged_line_names_every_away_element_of_the_node() {
+    let both = with(DEFEAT, r#"citedElement="G3""#, r#"citedElement="G2""#);
+    for (premises, away) in [
+        ("AG2 AG3", json!(["AG2", "AG3"])),
+        ("AG3 AG2", json!(["AG2", "AG3"])),
+        ("G2 AG3 AG2", json!(["AG2", "AG3"])),
+        ("AG3 G2", json!(["AG3"])),
+        ("G2", Value::Null),
+    ] {
+        let text = with(
+            &both.replace(
+                "<!-- A defeated challenge: drawn",
+                &format!("{}<!-- A defeated challenge: drawn", challenge("Q1", "VI1")),
+            ),
+            r#"source="AG2 AG3""#,
+            &format!(r#"source="{premises}""#),
+        );
+        let said = challenges_of(&text, "G2");
+        let of_line: Vec<_> = said
+            .iter()
+            .filter(|each| each["line"].is_object())
+            .collect();
+        assert_eq!(of_line.len(), 1, "{premises}: {said:?}");
+        assert_eq!(of_line[0]["on_away"], away, "{premises}");
+        let mut joins = vec!["V1"];
+        joins.extend(premises.split(' '));
+        assert_eq!(of_line[0]["line"]["joins"], json!(joins), "{premises}");
+    }
+}
+
+/// A challenge drawn in part is matched to its warning by its relationship,
+/// beside a whole one of the same goal.
+#[test]
+fn issue_1931_a_challenge_drawn_in_part_is_told_from_a_whole_one() {
+    let counter = r#" isCounter="true""#;
+    let text = defeat_with(
+        &(goal_of("QA", "")
+            + &goal_of("QB", "")
+            + &inference("Q1", "QA X2", "G6", counter)
+            + &inference("Q2", "QB", "G6", counter)),
+    );
+    let element = beside(&Held::new(parse(&text), "en"), "G6");
+    let said: Vec<(&str, &str)> = (element["challenges"].as_array().into_iter().flatten())
+        .filter_map(|each| Some((each["identifier"].as_str()?, each["challenge"].as_str()?)))
+        .collect();
+    assert_eq!(
+        said,
+        [("CG2", "CH3"), ("QA", "Q1"), ("QB", "Q2"), ("CG3", "CH4")]
+    );
+    assert_eq!(element["challenges_unplaced"], json!(["Q1"]));
+}
+
+/// A challenge of a relationship drawn in part: what it joins is not all
+/// said, so every node at it says that, a Strategy too.
+#[test]
+fn issue_1931_a_challenge_of_a_line_drawn_in_part_is_said() {
+    let unplaced = |text: &str, node: &str| {
+        let element = beside(&Held::new(parse(text), "en"), node);
+        element.get("challenges_unplaced").cloned()
+    };
+    let q1 = Some(json!(["on_Q1"]));
+    // A premise of the line that is no node.
+    let part = with(
+        &defeat_with(&challenge("Q1", "I1")),
+        r#"source="G2 G3 G6""#,
+        r#"source="G2 G3 G6 X2""#,
+    );
+    for node in ["G1", "S1", "G2", "G6"] {
+        assert_eq!(unplaced(&part, node), q1, "{node}");
+        let said = challenges_of(&part, node);
+        let of_it = said.iter().find(|each| each["challenge"] == "on_Q1");
+        let joins = of_it.map(|each| each["line"]["joins"].clone());
+        assert_eq!(joins, Some(json!(["G1", "S1", "G2", "G3", "G6"])), "{node}");
+    }
+    assert_eq!(unplaced(&part, "Sn1"), None, "not at the line");
+    // The line whole, there is nothing to say.
+    let whole = defeat_with(&challenge("Q1", "I1"));
+    assert_eq!(unplaced(&whole, "G1"), None);
+    // The line in part and not challenged, neither.
+    let calm = with(DEFEAT, r#"source="G2 G3 G6""#, r#"source="G2 G3 G6 X2""#);
+    assert_eq!(unplaced(&calm, "G1"), None);
+    // The Strategy of a line no part of which is drawn.
+    let gone =
+        defeat_with(&(inference("R1", "G4", "X2", r#" reasoning="S1""#) + &challenge("Q1", "R1")));
+    assert_eq!(unplaced(&gone, "S1"), q1);
+    assert_eq!(unplaced(&gone, "G4"), q1);
 }
 
 /// A challenge whose challenger, or whose line, the view cannot place is
@@ -3534,7 +3632,19 @@ fn issue_1931_a_challenge_not_placed_is_said() {
     // One challenger of two.
     let two = defeat_with(&inference("Q1", "CG1 X2", "G6", counter));
     assert_eq!(unplaced(&two, "G6"), Some(json!(["Q1"])));
-    assert_eq!(challenges_of(&two, "G6")[0]["identifier"], "CG2");
+    // The one that is drawn is said, with the others of the goal.
+    let said = challenges_of(&two, "G6");
+    let said: Vec<_> = (said.iter())
+        .map(|each| [&each["identifier"], &each["challenge"], &each["standing"]])
+        .collect();
+    assert_eq!(
+        json!(said),
+        json!([
+            ["CG2", "CH3", "stands"],
+            ["CG1", "Q1", "stands"],
+            ["CG3", "CH4", "defeated"]
+        ])
+    );
     // Of a line that is drawn, and of one at the node that is not.
     let line = defeat_with(&inference("Q1", "X2", "E1", counter));
     assert_eq!(unplaced(&line, "Sn1"), Some(json!(["Q1"])));
@@ -3576,6 +3686,51 @@ fn issue_1931_a_packet_says_what_is_left_undeveloped_below_the_node() {
     let away = with(&open, r#"citedElement="G2""#, r#"citedElement="G6""#);
     assert_eq!(below(&away, "V1"), (vec!["G6".to_owned()], None));
     assert_eq!(below(&away, "G6"), (vec![], None));
+}
+
+/// A goal a contract supports is supported through it whether or not a
+/// contract reference says so, and so is what is undeveloped below it.
+#[test]
+fn issue_1931_what_is_undeveloped_in_a_contracts_support_is_said() {
+    let line = r#"xmi:id="ev_brake_test" source="BSn1" target="BG1""#;
+    let goal = r#"xmi:type="sacm:Claim" xmi:id="BG1""#;
+    let open = with(CONTRACT, goal, &format!("{goal}{NEEDS_SUPPORT}"));
+    // Its evidence is of another goal of its module.
+    let open = with(&open, line, &line.replace("BG1", "BG2"));
+    let open = with(
+        &open,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">"#,
+        &(goal_of("BG2", "")
+            + r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">"#),
+    );
+    let from =
+        open.find(r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract""#);
+    let from = from.unwrap_or_else(|| panic!("setup"));
+    let end = "</argumentElement>";
+    let to = open[from..].find(end).unwrap_or_else(|| panic!("setup"));
+    let without = format!("{}{}", &open[..from], &open[from + to + end.len()..]);
+    let below = |text: &str, node: &str| {
+        let held = Held::new(parse(text), "en");
+        let said = beside(&held, node)["undeveloped_below"].clone();
+        ids(&said)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    for text in [&open, &without] {
+        assert_eq!(below(text, "G2"), ["BG1"]);
+        // G3 is to be supported by a contract not yet named.
+        assert_eq!(below(text, "G1"), ["G3", "BG1"]);
+        assert!(below(text, "BG1").is_empty());
+    }
+    // A defeated line in the contract supports nothing.
+    let inference = r#"xmi:id="inf_contract""#;
+    let defeated = with(
+        &without,
+        inference,
+        &format!(r#"{inference} assertionDeclaration="defeated""#),
+    );
+    assert!(below(&defeated, "G2").is_empty());
 }
 
 /// D0 under G2, before the many goals under G1 in the case and further from

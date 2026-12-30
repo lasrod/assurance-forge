@@ -34,7 +34,10 @@ impl Standing {
 /// each of these holds when no line against it does. Settled from those
 /// nothing is against, each once, however long the chain. What is then left
 /// waits for a circle: the lines of a circle nothing outside answers stand,
-/// and what only waited for them is settled from that.
+/// and what only waited for them is settled from that. A circle that what
+/// it waited for breaks up is looked at again, by itself: circles one after
+/// another are each looked at twice at most, and only circles within
+/// circles, each broken up by the one before it, take longer.
 pub fn challenges(view: &View) -> Vec<(&Edge, Standing)> {
     let lines: Vec<&Edge> = view
         .edges
@@ -129,51 +132,51 @@ impl Circuit {
                 settled.push(at);
             }
         }
-        loop {
+        self.follow(&mut settled, &mut waits);
+        // The circles of those left, each after what it waits for: the last
+        // of the list is the next to settle.
+        let mut place = vec![usize::MAX; self.needs.len()];
+        let mut circles = self.circles((0..self.needs.len()).collect(), &mut place);
+        while let Some(circle) = circles.pop() {
+            // One that what came before it settled in part is no circle now:
+            // what is left of it alone is looked at again, for others.
+            if circle.iter().any(|&at| self.holds[at].is_some()) {
+                circles.extend(self.circles(circle, &mut place));
+                continue;
+            }
+            for at in circle {
+                self.holds[at] = Some(true);
+                settled.push(at);
+            }
             self.follow(&mut settled, &mut waits);
-            // Those left, by the circle each is in, what a circle waits for
-            // before it.
-            let left: Vec<usize> = (0..self.needs.len())
-                .filter(|&at| self.holds[at].is_none())
-                .collect();
-            if left.is_empty() {
-                return;
-            }
-            let mut place = vec![usize::MAX; self.needs.len()];
-            for (n, &at) in left.iter().enumerate() {
-                place[at] = n;
-            }
-            let next: Vec<Vec<usize>> = left
-                .iter()
-                .map(|&at| {
-                    let needs = self.needs[at].iter().map(|&need| place[need]);
-                    needs.filter(|&n| n != usize::MAX).collect()
-                })
-                .collect();
-            let mut of = vec![usize::MAX; left.len()];
-            let circles = crate::wellformed::strongly_connected(&next);
-            for (number, circle) in circles.iter().enumerate() {
-                for &n in circle {
-                    of[n] = number;
-                }
-            }
-            for (number, circle) in circles.iter().enumerate() {
-                // One settled in part, or that waits for one, is looked at
-                // again: what is left of it may be another circle.
-                let ready = circle.iter().all(|&n| {
-                    self.holds[left[n]].is_none()
-                        && (next[n].iter())
-                            .all(|need| self.holds[left[*need]].is_some() || of[*need] == number)
-                });
-                if ready {
-                    for &n in circle {
-                        self.holds[left[n]] = Some(true);
-                        settled.push(left[n]);
-                    }
-                    self.follow(&mut settled, &mut waits);
-                }
-            }
         }
+    }
+
+    /// The circles that those of `among` not settled make of what they wait
+    /// for, one alone a circle too, each before what it waits for. `place`
+    /// is room for a number per thing, whatever it holds.
+    fn circles(&self, among: Vec<usize>, place: &mut [usize]) -> Vec<Vec<usize>> {
+        let mut left = among;
+        left.retain(|&at| self.holds[at].is_none());
+        for (n, &at) in left.iter().enumerate() {
+            place[at] = n;
+        }
+        let next: Vec<Vec<usize>> = left
+            .iter()
+            .map(|&at| {
+                let needs = self.needs[at].iter().map(|&need| (need, place[need]));
+                needs
+                    .filter(|&(need, n)| left.get(n) == Some(&need))
+                    .map(|(_, n)| n)
+                    .collect()
+            })
+            .collect();
+        let mut circles = crate::wellformed::strongly_connected(&next);
+        circles.reverse();
+        for n in circles.iter_mut().flatten() {
+            *n = left[*n];
+        }
+        circles
     }
 
     /// Settles what the `settled` settle, and what those do.

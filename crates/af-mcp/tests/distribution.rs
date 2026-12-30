@@ -379,10 +379,11 @@ fn the_review_skill_proposes_supported_repairs_after_the_passes() {
     }
 }
 
-/// One node or many, a review judges evidence by the same words, which the
-/// server's prompts give too (#1924).
+/// One node or many, a review judges evidence, and does with a finding of
+/// another role, by the same words, which the server's prompts give too
+/// (#1924, #1931).
 #[test]
-fn both_ways_of_reviewing_say_how_evidence_is_judged() {
+fn both_ways_of_reviewing_say_the_same_of_evidence_and_of_another_role() {
     for path in [
         "skills/review/SKILL.md",
         "agents/pass-reviewer.md",
@@ -393,12 +394,17 @@ fn both_ways_of_reviewing_say_how_evidence_is_judged() {
             .replace('`', "");
         let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(words.contains(af_agent::REVIEW_EVIDENCE), "{path}");
+        assert!(words.contains(af_agent::REVIEW_ANOTHER_ROLE), "{path}");
     }
     for name in ["review_node", "review_case"] {
         let prompt = (af_agent::PROMPTS.iter())
             .find(|prompt| prompt.name == name)
             .unwrap_or_else(|| panic!("{name}"));
         assert!(prompt.text.contains(af_agent::REVIEW_EVIDENCE), "{name}");
+        assert!(
+            prompt.text.contains(af_agent::REVIEW_ANOTHER_ROLE),
+            "{name}"
+        );
     }
 }
 

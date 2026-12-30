@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use af_gsn::challenges::challenges;
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, StatedType, View, stated_type};
-use af_gsn::wellformed::{left_undeveloped, supported};
+use af_gsn::wellformed::{left_undeveloped, support_by_contracts, supported};
 use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
 use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UNKNOWN};
 use af_sccg::prechecks::{Candidate, cited, prechecks};
@@ -130,18 +130,22 @@ pub struct Beside {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub context_names: Vec<Value>,
     /// Each challenge of the node, and of a line at it: an element as in a
-    /// package's list, with its `identifier`, its `standing` (`stands`,
-    /// `answered` by a challenge that stands, or `defeated`). One of a line
+    /// package's list, with its `identifier`, `challenge`, the id of its
+    /// challenge relationship, and its `standing` (`stands`, `answered` by
+    /// a challenge that stands, or `defeated`). One of a line
     /// has `line`: the `relationship` challenged, which is challenged whole,
     /// and in `joins` the id of each node it joins, or, where it is itself a
     /// challenge of a relationship, of that. One of an away element that
-    /// repeats the node, or of a line at it, has `on_away`, the away
-    /// element's id: that has no packet of its own.
+    /// repeats the node, or of a line at it, has `on_away`, the id of each
+    /// such away element it is of or at, in argument order: those have no
+    /// packet of their own. A line at the node itself as well has it in
+    /// `joins`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub challenges: Vec<Value>,
     /// The ids of the challenge relationships of the node, or of a line at
     /// it, that name a challenger, or are of a line, the view cannot place
-    /// (AF-VIEW-009): what they say is not known.
+    /// whole (AF-VIEW-009): what they say is not known in full. One drawn in
+    /// part is in `challenges` too, by the same id as its `challenge`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub challenges_unplaced: Vec<String>,
     /// Each node below it, by support at any depth, left without support on
@@ -809,33 +813,32 @@ impl<'a> Builder<'a> {
     }
 
     /// The node, with nothing beside it, and each away element that repeats
-    /// it, with its own id.
-    fn repeats(&self) -> HashMap<&'a str, Option<&'a str>> {
+    /// it, with its place in the argument.
+    fn repeats(&self) -> HashMap<&'a str, Option<usize>> {
         let id = self.node.id.as_str();
-        let away = self.case.view.nodes.iter().filter(|node| {
-            let away = node.away.as_ref();
-            away.is_some_and(|away| away.cites == id)
-        });
-        away.map(|node| (node.id.as_str(), Some(node.id.as_str())))
+        let nodes = self.case.view.nodes.iter().enumerate();
+        nodes
+            .filter(|(_, node)| node.away.as_ref().is_some_and(|away| away.cites == id))
+            .map(|(place, node)| (node.id.as_str(), Some(place)))
             .chain([(id, None)])
             .collect()
     }
 
     /// The challenges of the node and of the lines at it, or at an away
     /// element that repeats it, in the case's order, each with how it
-    /// stands; and the ids of those the view could not place.
+    /// stands; and the ids of those the view could not place whole.
     fn challenges(&self) -> (Vec<Value>, Vec<String>) {
         let view = self.case.view;
         let at = self.repeats();
-        // Each relationship with a line at one of them; at the node itself
-        // rather than at an away element, where it is at both.
-        let mut lines: HashMap<&str, Option<&str>> = HashMap::new();
+        // Each relationship with a line at one of them, and the away
+        // elements among those, by their places.
+        let mut lines: HashMap<&str, BTreeSet<usize>> = HashMap::new();
         for edge in &view.edges {
             let to = (!edge.to_relationship).then_some(edge.to.as_str());
             for end in std::iter::once(edge.from.as_str()).chain(to) {
                 if let Some(&away) = at.get(end) {
-                    let had = lines.entry(edge.relationship.as_str()).or_insert(away);
-                    *had = had.and(away);
+                    let had = lines.entry(edge.relationship.as_str()).or_default();
+                    had.extend(away);
                 }
             }
         }
@@ -863,7 +866,12 @@ impl<'a> Builder<'a> {
         for (challenge, standing) in standing {
             let of = challenge.to.as_str();
             let of_line = challenge.to_relationship;
-            let Some(&away) = (if of_line { lines.get(of) } else { at.get(of) }) else {
+            let away: Option<Vec<usize>> = if of_line {
+                lines.get(of).map(|away| away.iter().copied().collect())
+            } else {
+                at.get(of).map(|away| away.iter().copied().collect())
+            };
+            let Some(away) = away else {
                 continue;
             };
             // The view draws no line from what it does not draw.
@@ -872,12 +880,14 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let mut each = self.identified(challenger);
+            each["challenge"] = json!(challenge.relationship);
             each["standing"] = json!(standing.as_str());
             if of_line {
                 each["line"] = json!({ "relationship": of, "joins": joins.get(of) });
             }
-            if let Some(away) = away {
-                each["on_away"] = json!(away);
+            if !away.is_empty() {
+                let ids: Vec<&str> = away.iter().map(|&n| view.nodes[n].id.as_str()).collect();
+                each["on_away"] = json!(ids);
             }
             said.push(each);
         }
@@ -887,19 +897,35 @@ impl<'a> Builder<'a> {
     }
 
     /// The challenges of `at` or of a line at them, drawn (`lines`) or not,
-    /// that the view did not draw from every challenger they name.
+    /// that the view did not draw from every challenger they name, or whose
+    /// line it did not draw whole: what that line joins is then not all
+    /// said.
     fn challenges_unplaced<'b>(
         &'b self,
-        at: &HashMap<&str, Option<&str>>,
-        lines: &HashMap<&str, Option<&str>>,
+        at: &HashMap<&str, Option<usize>>,
+        lines: &HashMap<&str, BTreeSet<usize>>,
     ) -> Vec<&'b str> {
         let view = self.case.view;
         let document = self.case.document;
         let is_at = |id: &str| at.contains_key(id);
-        let mut missing: BTreeSet<&str> = (view.findings.iter())
+        // Each relationship with an end, or a reasoning, that is not drawn.
+        let partial: HashSet<&str> = (view.findings.iter())
             .filter(|finding| finding.code == af_gsn::view::Code::EndNotPlaced)
             .map(|finding| finding.element.as_str())
             .chain(view.unplaced.iter().map(|each| each.id.as_str()))
+            .collect();
+        if partial.is_empty() {
+            return Vec::new();
+        }
+        let of_partial = (view.edges.iter())
+            .filter(|edge| {
+                edge.kind == EdgeKind::Challenge
+                    && edge.to_relationship
+                    && partial.contains(edge.to.as_str())
+            })
+            .map(|edge| edge.relationship.as_str());
+        let mut missing: BTreeSet<&str> = (partial.iter().copied())
+            .chain(of_partial)
             .filter(|id| {
                 let Some(challenge) = document.get(id).filter(|each| each.is_counter()) else {
                     return false;
@@ -910,13 +936,14 @@ impl<'a> Builder<'a> {
                         || lines.contains_key(target)
                         || document.get(target).is_some_and(|line| {
                             line.target().is_some_and(|end| is_at(end.as_str()))
+                                || line.reasoning().is_some_and(|end| is_at(end.as_str()))
                                 || line.sources().iter().any(|end| is_at(end.as_str()))
                         })
                 })
             })
             .collect();
-        // Not one whose challengers are all drawn: what was not placed of it
-        // is another end.
+        // Not one whose challengers are all drawn, and its line whole: what
+        // was not placed of it is another end.
         if !missing.is_empty() {
             let drawn: HashSet<(&str, &str)> = (view.edges.iter())
                 .filter(|edge| missing.contains(edge.relationship.as_str()))
@@ -925,7 +952,9 @@ impl<'a> Builder<'a> {
             missing.retain(|id| {
                 document.get(id).is_none_or(|challenge| {
                     let sources = challenge.sources();
-                    sources.is_empty()
+                    let of = challenge.target();
+                    of.is_some_and(|target| partial.contains(target.as_str()))
+                        || sources.is_empty()
                         || sources
                             .iter()
                             .any(|end| !drawn.contains(&(*id, end.as_str())))
@@ -940,7 +969,13 @@ impl<'a> Builder<'a> {
     /// more there are than [`UNDEVELOPED_MAX`].
     fn undeveloped_below(&self) -> (Vec<Value>, usize) {
         let view = self.case.view;
-        let (down, _) = self.support();
+        // A contract supports a goal whether or not a reference to it is
+        // drawn, as `supported` counts it. EVIDENCE_PATH goes by references
+        // alone, as the evidence trace does (V16, V27).
+        let mut down = self.support().0.clone();
+        for (goal, top) in support_by_contracts(self.case.document, view) {
+            down.link(goal, top);
+        }
         let Some(&start) = down.index.get(self.node.id.as_str()) else {
             return (Vec::new(), 0);
         };
@@ -2078,6 +2113,7 @@ fn in_argument_order(
 }
 
 /// Node indices are argument order. Edges point in the traversal direction.
+#[derive(Clone)]
 struct Routes<'a> {
     index: HashMap<&'a str, usize>,
     links: Vec<Vec<usize>>,

@@ -309,7 +309,8 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
         open: u32,
         changed: bool,
         assessed: HashMap<Option<&'a str>, HashSet<&'a str>>,
-        /// The guidelines an open finding cites, which it assesses.
+        /// The guidelines an open finding cites, which it assesses while the
+        /// node has the role it was filed under (PK10).
         cited: HashSet<&'a str>,
         not_judged: bool,
     }
@@ -335,7 +336,7 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
         let these = filed.entry(finding.node.as_str()).or_default();
         these.open += u32::from(open);
         // A challenge's too: its guideline is not assessed while it is open.
-        if open {
+        if open && !role_changed(&state) {
             these
                 .cited
                 .extend(finding.guidelines.iter().map(String::as_str));

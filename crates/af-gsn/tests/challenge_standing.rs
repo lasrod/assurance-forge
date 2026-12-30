@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use af_gsn::challenges::{Standing, challenges};
+use af_gsn::challenges::challenges;
 use af_gsn::view::{Edge, EdgeKind, View};
 
 /// A view of the challenge lines `lines`, each its id, its challenger and
@@ -90,30 +90,83 @@ fn what_waits_for_a_circle_is_settled_after_it() {
     );
 }
 
-/// A long chain, in the order that settles last what is first, is read once.
-#[test]
-fn a_long_chain_is_read_in_a_moment() {
-    let count = 20_000;
-    let names: Vec<String> = (0..=count).map(|n| format!("N{n}")).collect();
-    let edges = (0..count).map(|n| Edge {
-        from: names[n + 1].clone(),
-        to: names[n].clone(),
+/// The challenge lines `lines`, each its challenger and what it challenges.
+fn of_ends(lines: impl IntoIterator<Item = (String, String)>) -> View {
+    let edges = lines.into_iter().enumerate().map(|(n, (from, to))| Edge {
+        from,
+        to,
         to_relationship: false,
         kind: EdgeKind::Challenge,
         relationship: format!("R{n}"),
         multiplicity: None,
         defeated: false,
     });
-    let view = View {
+    View {
         edges: edges.collect(),
         ..View::default()
-    };
-    let started = Instant::now();
-    let all = challenges(&view);
-    assert!(started.elapsed() < Duration::from_secs(10), "not once");
-    // The last stands, and every other from it back.
-    for (n, (_, standing)) in all.into_iter().enumerate() {
-        let stands = (count - 1 - n).is_multiple_of(2);
-        assert_eq!(standing == Standing::Stands, stands, "{n}");
     }
+}
+
+/// How each line of `view` stands, and how long that took.
+fn timed(view: &View) -> (Vec<(&str, &'static str)>, Duration) {
+    let started = Instant::now();
+    let all = standing(view);
+    (all, started.elapsed())
+}
+
+/// Every line of `count` has its standing, in their order.
+fn is_whole(all: &[(&str, &'static str)], count: usize, said: impl Fn(usize) -> &'static str) {
+    assert_eq!(all.len(), count);
+    for (n, (relationship, standing)) in all.iter().enumerate() {
+        assert_eq!(*relationship, format!("R{n}"));
+        assert_eq!(*standing, said(n), "R{n}");
+    }
+}
+
+/// A long chain, in the order that settles last what is first: the last
+/// stands, and every other from it back.
+#[test]
+fn a_long_chain_is_settled_whole() {
+    let count = 20_000;
+    let view = of_ends((0..count).map(|n| (format!("N{}", n + 1), format!("N{n}"))));
+    let (all, took) = timed(&view);
+    is_whole(&all, count, |n| {
+        if (count - 1 - n).is_multiple_of(2) {
+            "stands"
+        } else {
+            "answered"
+        }
+    });
+    assert!(took < Duration::from_secs(10), "{took:?}");
+}
+
+/// Circles that hang together: each is a circle only once the one before it
+/// has answered a third challenger in it. All of them at once would be
+/// looked at again for each: more than a minute for these, in a debug build.
+#[test]
+fn circles_that_hang_together_are_each_settled_once() {
+    let count = 8_000;
+    let mut lines = Vec::new();
+    for n in 0..count {
+        let (a, b, x) = (format!("A{n}"), format!("B{n}"), format!("X{n}"));
+        lines.push((a.clone(), b.clone()));
+        lines.push((b, a.clone()));
+        if n > 0 {
+            lines.push((a.clone(), x.clone()));
+            lines.push((x.clone(), a));
+            lines.push((format!("A{}", n - 1), x));
+        }
+    }
+    let total = lines.len();
+    let view = of_ends(lines);
+    let (all, took) = timed(&view);
+    // The line from each X, the second of the three, is answered.
+    is_whole(&all, total, |n| {
+        if n >= 2 && (n - 2) % 5 == 3 {
+            "answered"
+        } else {
+            "stands"
+        }
+    });
+    assert!(took < Duration::from_secs(10), "{took:?}");
 }

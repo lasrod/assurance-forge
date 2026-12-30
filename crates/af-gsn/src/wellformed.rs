@@ -1088,11 +1088,22 @@ pub(crate) fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<
 }
 
 /// The SACM ids of the goals a contract module supports (GSN v3 §1:4.3.2,
-/// §2:9.4.3; CA12): those the top away goals of `view`'s contract modules
-/// cite, where a `SupportedBy` line that is not defeated leaves the top away
-/// goal. Such a goal is supported though no line leaves it in its own
-/// module, which must not decompose it.
+/// §2:9.4.3; CA12): those [`support_by_contracts`] gives. Such a goal is
+/// supported though no line leaves it in its own module, which must not
+/// decompose it.
 pub fn supported_by_contracts<'v>(document: &Document, view: &'v View) -> HashSet<&'v str> {
+    support_by_contracts(document, view)
+        .into_iter()
+        .map(|(goal, _)| goal)
+        .collect()
+}
+
+/// Each goal the top away goals of `view`'s contract modules cite, with the
+/// top away goal, where a `SupportedBy` line that is not defeated leaves
+/// that: the contract supports the goal, and its support goes on from the
+/// away goal, whether or not a contract reference says so. In the view's
+/// order of the top away goals.
+pub fn support_by_contracts<'v>(document: &Document, view: &'v View) -> Vec<(&'v str, &'v str)> {
     let tops = contract_tops(document, view);
     let supported: HashSet<&str> = view
         .edges
@@ -1103,8 +1114,7 @@ pub fn supported_by_contracts<'v>(document: &Document, view: &'v View) -> HashSe
     view.nodes
         .iter()
         .filter(|node| tops.contains_key(node.id.as_str()) && supported.contains(node.id.as_str()))
-        .filter_map(|node| node.away.as_ref())
-        .map(|away| away.cites.as_str())
+        .filter_map(|node| Some((node.away.as_ref()?.cites.as_str(), node.id.as_str())))
         .collect()
 }
 
@@ -1688,7 +1698,7 @@ fn cycles(view: &View) -> Vec<Vec<String>> {
 }
 
 /// Tarjan's strongly connected components, without recursion: a large case
-/// must not overflow the stack.
+/// must not overflow the stack. Each comes after those it leads to.
 pub(crate) fn strongly_connected(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
     const UNSEEN: usize = usize::MAX;
     let count = next.len();

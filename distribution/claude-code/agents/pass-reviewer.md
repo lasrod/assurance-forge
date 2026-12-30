@@ -96,6 +96,15 @@ another node is in that node's packet, not here.
    the pass id, the prior finding's id as `finding`, and in `reason` why,
    in the node's own terms: what changed, or why the problem is not there.
    The finding stays open: its person decides whether to resolve it.
+   **One of another role is filed anew.**
+   An open finding in the packet's `findings_of_another_role` was filed when
+   the node had another role, and stands for no guideline. Where its problem is
+   still there, cite it with `cite_finding`, unless you filed it in this
+   review, and file the problem again as a new finding, under the guideline of
+   the present profile that it breaks and in its pass, naming the earlier
+   finding's id in its text. Where the problem is gone, say so with
+   `no_longer_applies`, and judge the guideline as any other. Either way the
+   earlier finding stays open: the user decides on it.
 4. File each other problem: call `file_finding` with the `packet_ref` as
    `packet`, the pass id, the one guideline of this pass it breaks,
    as `guideline` (where a problem fits two, the one their
@@ -107,7 +116,8 @@ another node is in that node's packet, not here.
    `file_finding`'s description says. One problem and one guideline per
    finding: two problems under one guideline are two findings;
    the reviewer's name if you were given one. File a problem no prior
-   finding states, and one whose prior finding is resolved: it is back.
+   finding states, one whose prior finding is resolved, as it is back, and
+   one that only a finding of another role states.
    A slip in a finding you filed in this pass (a wrong path, count or
    identifier; AF-REVIEW-058 in the answer names an identifier no node
    has): call `amend_finding` with its id and the corrected `problem` or
