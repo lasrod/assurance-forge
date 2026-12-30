@@ -798,6 +798,12 @@ what its goal claims (G1.8.6); and three that wait for the release (G1.7.4,
 G1.8.4 and G1.8.5). Later that day G1.10 was developed on the count of the ASVS
 assessment, which left eleven.
 
+On 30 and 31 December 2026 the maintainer accepted the proposals from a second
+review of the whole case. "Sufficiently" now sets a third condition: no
+vulnerability known in what ships is past its time to be fixed, unless accepted in
+writing (G1.7). Goals that said more than their evidence were narrowed, and what
+they left out was given undeveloped goals and challenges of its own.
+
 On 28 December 2026 the maintainer accepted five proposals made after four
 vulnerabilities were published on 26 and 27 December. The case had divided its
 argument by the threats already known, so what the threat model left out was
