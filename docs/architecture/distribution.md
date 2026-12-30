@@ -96,7 +96,8 @@ The files are named `assurance-forge-<version>-<system>-<processor>`, as
 the bundle is (DI2). Its logic is `ui/scripts/release.mjs`, tested by
 `release.test.mjs`; a pull request that changes either, the workflow or
 what makes the packages, runs it all as a dry run, with no release and no
-write permission.
+write permission. So does `main` each night, which finds what a new version of
+an npm package breaks ([when CI runs what](checks.md#when-ci-runs-what)).
 
 **The web application's hosting** (#562, SD16 and SD20 of
 [Security for 1.0](../roadmap/security-1-0.md), decided by the user on 5

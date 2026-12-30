@@ -17,6 +17,8 @@ name: Security
 
 on:
   pull_request:
+    # Ready for review too: what a draft leaves out runs then.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   schedule:
@@ -29,7 +31,7 @@ permissions:
 
 # A pull request's run gives way to the next push to it. A run on main,
 # scheduled or dispatched by hand, is never cancelled: CodeQL and the other
-# gates finish for each commit on main, as CI's do (#913). Each such run has
+# gates finish for each commit on main (#913). Each such run has
 # a group of its own: in one shared group, a third run would still cancel
 # the one waiting.
 concurrency:
@@ -160,6 +162,7 @@ jobs:
 
   codeql:
     name: CodeQL (${{ matrix.language }})
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -244,6 +247,7 @@ jobs:
     # `cargo test` in fuzz/ checks that the seeds kept are those the core
     # makes and that each reaches what its target fuzzes. So a change to
     # the core's API breaks the pull request, not the weekly run.
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
