@@ -46,6 +46,8 @@ struct Size {
     /// them; none for a file not read.
     lines: usize,
     repeated: usize,
+    /// What the ids its read keeps can come to ([`af_gsn::lines::ids`]).
+    ids: usize,
 }
 
 /// The most bytes the linked files of a case may have together, those handed
@@ -559,16 +561,18 @@ impl LinkedFiles {
             cause: None,
         };
         let others = self.others(part);
-        if others.bytes.saturating_add(bytes.len()) > LINKED_BYTES_MAX
-            || af_gsn::lines::ids(bytes) > af_gsn::lines::IDS_MAX
-        {
-            self.fail(document, part, contract::LINKED_TOO_MUCH);
-            return too_much();
-        }
         let mut size = Size {
             bytes: bytes.len(),
             ..Size::default()
         };
+        let ids = af_gsn::lines::ids(bytes);
+        if others.bytes.saturating_add(bytes.len()) > LINKED_BYTES_MAX
+            || others.ids.saturating_add(ids) > af_gsn::lines::IDS_MAX
+        {
+            self.fail(document, part, contract::LINKED_TOO_MUCH);
+            self.sizes.insert(part.to_owned(), size);
+            return too_much();
+        }
         match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
             Ok(output) => {
                 let linked = output.into_document();
@@ -576,9 +580,13 @@ impl LinkedFiles {
                 let read = Size {
                     lines: af_gsn::lines::lines(&linked),
                     repeated: af_gsn::lines::repeated(&linked),
+                    ids,
                     ..size
                 };
-                let repeated = others.repeated.saturating_add(read.repeated);
+                // The case's own view repeats its own text beside theirs.
+                let repeated = af_gsn::lines::repeated(document)
+                    .saturating_add(others.repeated)
+                    .saturating_add(read.repeated);
                 if others.lines.saturating_add(read.lines) > af_gsn::lines::LINES_MAX
                     || repeated.saturating_add(self.repeated_with(document, part, &linked))
                         > af_gsn::lines::REPEATED_MAX
@@ -646,6 +654,7 @@ impl LinkedFiles {
                 bytes: sum.bytes.saturating_add(size.bytes),
                 lines: sum.lines.saturating_add(size.lines),
                 repeated: sum.repeated.saturating_add(size.repeated),
+                ids: sum.ids.saturating_add(size.ids),
             },
         )
     }

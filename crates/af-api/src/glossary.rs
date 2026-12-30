@@ -481,8 +481,9 @@ impl Core {
                     .into_iter()
                     .take_while(|occurrence| {
                         let said = occurrence.term.len() + size_of::<contract::TermUse>();
-                        left = left.saturating_sub(said);
-                        left > 0
+                        let fits = said <= left;
+                        left = if fits { left - said } else { 0 };
+                        fits
                     })
                     .map(|occurrence| contract::TermUse {
                         start: utf16(occurrence.start),

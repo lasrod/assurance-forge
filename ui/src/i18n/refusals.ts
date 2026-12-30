@@ -28,7 +28,7 @@ const en: Reasons = {
   'AF-OPEN-004': 'You cancelled the open.',
   'AF-OPEN-006': 'A line of this GSN Metamodel file cannot be turned round to SACM’s direction, so it would read as the premise supporting the conclusion.',
   'AF-OPEN-008': 'The file has more lines between its elements, or more assurance claim points on them, than Assurance Forge opens.',
-  'AF-OPEN-009': 'The file’s diagram would repeat more text than Assurance Forge opens: very long ids, or a very long text cited or shared many times.',
+  'AF-OPEN-009': 'Its ids and repeated texts are more than Assurance Forge opens: very long ids, or a long text cited or shared many times.',
 };
 
 const ja: Reasons = {
@@ -50,7 +50,7 @@ const ja: Reasons = {
   'AF-OPEN-004': '開くのを取り消しました。',
   'AF-OPEN-006': 'この GSN メタモデルのファイルの線を SACM の向きに反転できないため、前提が結論を支持すると読まれてしまいます。',
   'AF-OPEN-008': '要素を結ぶ線と、線の上の保証主張点（ACP）の数が、Assurance Forge で開ける上限を超えています。',
-  'AF-OPEN-009': 'ダイアグラムで繰り返される文字の量が、Assurance Forge で開ける上限を超えています。非常に長い ID か、何度も引用・共有された非常に長いテキストがあります。',
+  'AF-OPEN-009': 'ファイルの ID と繰り返されるテキストの量が、Assurance Forge で開ける上限を超えています。非常に長い ID か、何度も引用・共有された非常に長いテキストがあります。',
 };
 
 /** Every reason, by language: for the test of their length (UT11). */

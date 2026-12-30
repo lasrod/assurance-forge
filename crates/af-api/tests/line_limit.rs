@@ -441,6 +441,167 @@ fn a_long_identifier_cited_many_times_is_refused() {
     assert_eq!(refused_with(&mut core(), &case(&elements)), "AF-OPEN-009");
 }
 
+/// A case of `elements`, then an artifact package of `artifacts`.
+fn with_artifacts(elements: &str, artifacts: &str) -> String {
+    case(&format!(
+        "{elements}</argumentPackage><artifactPackage xmi:id=\"artifacts\"><name content=\"A\"/>{artifacts}</artifactPackage><argumentPackage xmi:id=\"last\"><name content=\"L\"/>"
+    ))
+}
+
+fn solution(id: &str, cited: &str, inner: &str) -> String {
+    format!(
+        "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"{id}\" referencedArtifactElement=\"{cited}\">{inner}</argumentElement>"
+    )
+}
+
+#[test]
+fn a_resource_cited_again_and_again_by_one_solution_is_refused() {
+    // The register lists it as often as it is named.
+    let cited = |times: usize| {
+        with_artifacts(
+            &solution("sn", &vec!["r"; times].join(" "), ""),
+            &format!(
+                "<artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"><name content=\"{}\"/></artifactElement>",
+                "r".repeat(100_000)
+            ),
+        )
+    };
+    let mut core = core();
+    let opened = core.open(cited(10).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    assert_eq!(refused_with(&mut core, &cited(700)), "AF-OPEN-009");
+}
+
+#[test]
+fn a_long_identifier_among_those_that_share_a_resource_is_refused() {
+    let sharing = |count: usize| {
+        let long = format!(
+            "<taggedValue xmi:id=\"t\"><key><value content=\"assuranceForge.gsn.identifier\"/></key><content><value content=\"{}\"/></content></taggedValue>",
+            "s".repeat(100_000)
+        );
+        let solutions: String = (0..count)
+            .map(|at| solution(&format!("s{at}"), "r", if at == 0 { &long } else { "" }))
+            .collect();
+        with_artifacts(
+            &solutions,
+            "<artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"/>",
+        )
+    };
+    let mut core = core();
+    let opened = core.open(sharing(10).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    assert_eq!(refused_with(&mut core, &sharing(700)), "AF-OPEN-009");
+}
+
+#[test]
+fn a_report_that_covers_much_and_is_cited_by_many_is_refused() {
+    let covering = |count: usize| {
+        let solutions: String = (0..count)
+            .map(|at| solution(&format!("s{at}"), "r", ""))
+            .collect();
+        let inputs: String = (0..count)
+            .map(|at| format!("<artifactElement xmi:type=\"sacm:Artifact\" xmi:id=\"in{at}\"/>"))
+            .collect();
+        let named: Vec<String> = (0..count).map(|at| format!("in{at}")).collect();
+        with_artifacts(
+            &solutions,
+            &format!(
+                "<artifactElement xmi:type=\"sacm:Artifact\" xmi:id=\"r\"/>{inputs}<artifactElement xmi:type=\"sacm:ArtifactAssetRelationship\" xmi:id=\"covers\" source=\"r\" target=\"{}\"><taggedValue xmi:id=\"on\"><key><value content=\"assuranceForge.dependsOn\"/></key><content><value content=\"true\"/></content></taggedValue></artifactElement>",
+                named.join(" ")
+            ),
+        )
+    };
+    let mut core = core();
+    let opened = core.open(covering(300).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    assert_eq!(refused_with(&mut core, &covering(1_000)), "AF-OPEN-009");
+}
+
+#[test]
+fn many_justifications_of_a_strategy_argued_by_many_are_refused() {
+    let justified = |count: usize| {
+        let mut elements =
+            String::from("<argumentElement xmi:type=\"sacm:ArgumentReasoning\" xmi:id=\"s\"/>");
+        for at in 0..count {
+            let _ = write!(
+                elements,
+                "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"g{at}\"/><argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"h{at}\"/><argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"i{at}\" source=\"h{at}\" target=\"g{at}\" reasoning=\"s\"/><argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"j{at}\" assertionDeclaration=\"axiomatic\"/>"
+            );
+        }
+        let named: Vec<String> = (0..count).map(|at| format!("j{at}")).collect();
+        let _ = write!(
+            elements,
+            "<argumentElement xmi:type=\"sacm:AssertedContext\" xmi:id=\"x\" source=\"{}\" target=\"s\"/>",
+            named.join(" ")
+        );
+        case(&elements)
+    };
+    let mut core = core();
+    let opened = core.open(justified(100).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    assert_eq!(refused_with(&mut core, &justified(1_000)), "AF-OPEN-009");
+}
+
+/// Each file is within the limit on its ids and repeats little: one goal with
+/// a long id and very many parts. Together they are over it.
+#[test]
+fn the_ids_of_linked_files_are_held_to_the_limit_together() {
+    let notes: String = (0..500)
+        .map(|at| {
+            format!("<note xmi:id=\"n{at}\"><content><value content=\"n\"/></content></note>")
+        })
+        .collect();
+    let long = "c".repeat(100_000);
+    let file = case(&format!(
+        "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"{long}\">{notes}</argumentElement>{}",
+        goal("c0", "Safe.")
+    ));
+    let kept = ids(file.as_bytes());
+    assert!(kept <= IDS_MAX && kept * 2 > IDS_MAX, "setup: {kept}");
+    let citations = format!(
+        "{}{}",
+        citing(1, "one.sacm#c0"),
+        citing(1, "two.sacm#c0").replace("\"a0\"", "\"a1\"")
+    );
+    let mut core = core();
+    let opened = core.open(case(&citations).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    let read = core.link_file("one.sacm", file.as_bytes());
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    assert_eq!(
+        core.link_file("two.sacm", file.as_bytes()),
+        LinkResult::Refused {
+            code: LINKED_TOO_MUCH.to_owned(),
+            cause: None,
+        }
+    );
+}
+
+/// An interface's name stands at each citation through it.
+#[test]
+fn a_long_name_of_a_linked_interface_cited_many_times_is_refused() {
+    let file = |long: usize| {
+        case(&format!(
+            "{}<argumentElement xmi:type=\"sacm:ArgumentPackageInterface\" xmi:id=\"face\" implements=\"arg\"><name content=\"{}\"/>{}</argumentElement>",
+            goal("c0", "Safe."),
+            "f".repeat(long),
+            citing(1, "c0").replace("\"a0\"", "\"p0\"")
+        ))
+    };
+    let mut core = core();
+    let opened = core.open(case(&citing(700, "other.sacm#p0")).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    let read = core.link_file("other.sacm", file(100).as_bytes());
+    assert!(matches!(read, LinkResult::Read { .. }), "{read:?}");
+    assert_eq!(
+        core.link_file("other.sacm", file(100_000).as_bytes()),
+        LinkResult::Refused {
+            code: LINKED_TOO_MUCH.to_owned(),
+            cause: None,
+        }
+    );
+}
+
 /// One file under many spellings is as many files, and together they may
 /// hold no more than one file does.
 #[test]
@@ -466,7 +627,12 @@ fn linked_files_are_held_to_the_limits_together() {
     };
     assert!(read(&mut core, 0));
     assert!(read(&mut core, 1));
-    assert!(!read(&mut core, 2), "a third is over the limit");
+    let too_much = LinkResult::Refused {
+        code: LINKED_TOO_MUCH.to_owned(),
+        cause: None,
+    };
+    let third = core.link_file(&spelled[2], file.as_bytes());
+    assert_eq!(third, too_much, "a third is over the limit");
     // One read again takes the place of what it was.
     assert!(read(&mut core, 1));
     // Bytes count, read as SACM or not: 40 MB twice.

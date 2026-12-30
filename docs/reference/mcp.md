@@ -2819,7 +2819,7 @@ The 428 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 | AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
 | AF-OPEN-008 | The file has more than 200,000 lines between its elements and assurance claim points on them (each source of each relationship is a line), more than Assurance Forge opens: drawing them would take minutes. Nothing is open. In AF-MCP-003 how many it has, and the most there may be, follow this code. |
-| AF-OPEN-009 | The diagram of the file would repeat more text than Assurance Forge opens: very long ids at each line that names them, or a very long text at each element that cites or shares it. Nothing is open. In AF-MCP-003 how many bytes, and the most there may be, follow this code. |
+| AF-OPEN-009 | The file's ids, or the text its diagram and lists would repeat, would take more than Assurance Forge opens: very long ids at each element or line, or a very long text at each element that cites or shares it. Nothing is open. In AF-MCP-003 how many bytes, and the most there may be, follow this code. |
 
 ### AF-EDIT (113)
 
@@ -3100,7 +3100,7 @@ The 428 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-LINKED-006 | The case has no folder (it was dropped or is new), so a file it cites cannot be found beside it; the user chooses the file instead. |
 | AF-LINKED-007 | A file the case cites is not SACM 2.3 that a strict read accepts, so it was not read; the reader's code is its cause. |
 | AF-LINKED-008 | The file the case cites is the case's own file, which is never read beside it as another file. |
-| AF-LINKED-009 | The file the case cites has more lines, or its text would be repeated more, than Assurance Forge opens. It is not read; the case is open without it. |
+| AF-LINKED-009 | With the other files the case cites, this one has more bytes, lines, ids or repeated text than Assurance Forge opens. It is not read; the case is open without it. |
 
 ### SACM-ABS (1)
 

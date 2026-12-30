@@ -129,10 +129,6 @@ pub struct Cited {
     pub name_language: Option<String>,
 }
 
-/// How many of the others that cite a `Resource` are named at each: tens of
-/// thousands may cite one, and each would name them all.
-const SHARED_WITH_MAX: usize = 20;
-
 /// The location of a `Resource` a piece of evidence cites (V4, EV6).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Location {
@@ -408,7 +404,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                             shared_with: cited_by[id]
                                 .iter()
                                 .filter(|other| **other != node.id)
-                                .take(SHARED_WITH_MAX)
+                                .take(af_gsn::lines::SHARED_WITH_MAX)
                                 .map(|other| {
                                     identifiers
                                         .get(other)

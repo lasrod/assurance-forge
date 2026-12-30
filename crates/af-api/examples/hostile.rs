@@ -19,7 +19,7 @@ use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 34] = [
+const SHAPES: [(&str, &str); 38] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("defeated", "as lines, each of them defeated"),
@@ -61,6 +61,22 @@ const SHAPES: [(&str, &str); 34] = [
         "n goals, each challenging the challenge before it, the first of nothing",
     ),
     ("cited", "n solutions that cite one resource"),
+    (
+        "again",
+        "one solution that cites one resource, with a name of 10,000 bytes, n times over",
+    ),
+    (
+        "sharers",
+        "n solutions that cite one resource, twenty with an identifier of 100,000 bytes",
+    ),
+    (
+        "covering",
+        "n solutions that cite one report, which covers n things",
+    ),
+    (
+        "justified",
+        "n goals argued by one strategy, which n justifications are for",
+    ),
     ("balls", "a pattern of one goal, n lines with a ball"),
     ("copies", "a case with n copies of a pattern of one goal"),
     (
@@ -109,7 +125,7 @@ const SHAPES: [(&str, &str); 34] = [
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 38] = [
+const ALL: [(&str, usize); 41] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -126,12 +142,15 @@ const ALL: [(&str, usize); 38] = [
     ("leaf", 60_000),
     ("away", 60_000),
     ("module", 6_000),
-    ("confidence", 2_000),
+    ("confidence", 240),
     ("claims", 100_000),
     ("promoted", 20_000),
     ("citing", 60_000),
     ("counters", 40_000),
     ("cited", 60_000),
+    ("again", 5_000),
+    ("covering", 700),
+    ("justified", 300),
     ("balls", 60_000),
     ("copies", 6_000),
     ("scoped", 10_000),
@@ -288,6 +307,57 @@ fn copies(count: usize, modules: usize, id: &str) -> String {
     xml
 }
 
+/// The solutions of `again`, `sharers` and `covering`, and what they cite.
+fn evidence(xml: &mut String, shape: &str, n: usize) {
+    let solutions = if shape == "again" { 1 } else { n };
+    let times = if shape == "again" { n } else { 1 };
+    let cited = vec!["r"; times].join(" ");
+    for at in 0..solutions {
+        let identifier = if shape == "sharers" && at < 20 {
+            format!(
+                "<taggedValue xmi:id=\"t{at}\"><key><value content=\"assuranceForge.gsn.identifier\"/></key><content><value content=\"{}\"/></content></taggedValue>",
+                "s".repeat(100_000 + at)
+            )
+        } else {
+            String::new()
+        };
+        let _ = write!(
+            xml,
+            "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"s{at}\" referencedArtifactElement=\"{cited}\"><name content=\"Sn{at}\"/>{identifier}</argumentElement><argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"e{at}\" source=\"s{at}\" target=\"c0\"/>"
+        );
+    }
+    xml.push_str(
+        "</argumentPackage><artifactPackage xmi:id=\"artifacts\"><name content=\"Artifacts\"/>",
+    );
+    if shape == "covering" {
+        xml.push_str("<artifactElement xmi:type=\"sacm:Artifact\" xmi:id=\"r\"><name content=\"R\"/></artifactElement>");
+        let mut named = Vec::new();
+        for at in 0..n {
+            let _ = write!(
+                xml,
+                "<artifactElement xmi:type=\"sacm:Artifact\" xmi:id=\"in{at}\"/>"
+            );
+            named.push(format!("in{at}"));
+        }
+        let _ = write!(
+            xml,
+            "<artifactElement xmi:type=\"sacm:ArtifactAssetRelationship\" xmi:id=\"covers\" source=\"r\" target=\"{}\"><taggedValue xmi:id=\"on\"><key><value content=\"assuranceForge.dependsOn\"/></key><content><value content=\"true\"/></content></taggedValue></artifactElement>",
+            named.join(" ")
+        );
+    } else {
+        let name = if shape == "again" {
+            "R".repeat(10_000)
+        } else {
+            "R".to_owned()
+        };
+        let _ = write!(
+            xml,
+            "<artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"><name content=\"{name}\"/><location><value content=\"r.pdf\"/></location></artifactElement>"
+        );
+    }
+    xml.push_str("</artifactPackage><argumentPackage xmi:id=\"last\"><name content=\"Last\"/>");
+}
+
 fn case(shape: &str, n: usize) -> Option<String> {
     match shape {
         "tokens" => return Some(pattern(n, 0)),
@@ -389,6 +459,23 @@ fn case(shape: &str, n: usize) -> Option<String> {
             }
             xml.push_str(
                 "</argumentPackage><artifactPackage xmi:id=\"artifacts\"><name content=\"Artifacts\"/><artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"><name content=\"R\"/><location><value content=\"r.pdf\"/></location></artifactElement></artifactPackage><argumentPackage xmi:id=\"last\"><name content=\"Last\"/>",
+            );
+        }
+        "again" | "sharers" | "covering" => evidence(&mut xml, shape, n),
+        "justified" => {
+            xml.push_str("<argumentElement xmi:type=\"sacm:ArgumentReasoning\" xmi:id=\"s\"><name content=\"S1\"/></argumentElement>");
+            let mut named = Vec::new();
+            for at in 0..n {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"g{at}\"/><argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"s{at}\"><taggedValue xmi:id=\"t{at}\"><key><value content=\"sacm.import.extensionType\"/></key><content><value content=\"{{http://acwg.org/3.0/gsn}}Solution\"/></content></taggedValue></argumentElement><argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"e{at}\" source=\"s{at}\" target=\"g{at}\" reasoning=\"s\"/><argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"j{at}\" assertionDeclaration=\"axiomatic\"/>"
+                );
+                named.push(format!("j{at}"));
+            }
+            let _ = write!(
+                xml,
+                "<argumentElement xmi:type=\"sacm:AssertedContext\" xmi:id=\"x\" source=\"{}\" target=\"s\"/>",
+                named.join(" ")
             );
         }
         "chain" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, at - 1)),
@@ -565,6 +652,7 @@ fn open(xml: &str) -> Option<(u128, u128)> {
     timed("outline", || core.outline().is_some());
     timed("problems", || core.problems().is_some());
     timed("evidence", || core.evidence().is_some());
+    timed("cse", || core.cse().is_some());
     timed("glossary", || core.glossary().is_some());
     timed("term_uses", || core.term_uses().is_some());
     timed("review", || core.review().is_some());

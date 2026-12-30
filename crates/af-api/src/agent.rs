@@ -2251,8 +2251,8 @@ impl Core {
         // changes nothing the case's edits since could touch.
         self.state_then(&asked.state, &of.state, context.answerer)?;
         let text = asked.new_pattern.unwrap_or_default();
-        let pattern = read_pattern_file(&text)
-            .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
+        let pattern =
+            read_pattern_file(&text).map_err(|refusal| refused(refusal.code(), Vec::new()))?;
         let summary = pattern_summary(&pattern, &self.language);
         if summary.is_none() && af_gsn::lines::too_many(&pattern) {
             let code = af_gsn::commands::Refusal::PatternLines.code();
@@ -3213,7 +3213,7 @@ impl Core {
                 new_pattern: proposal
                     .pattern
                     .as_deref()
-                    .and_then(read_pattern_file)
+                    .and_then(|text| read_pattern_file(text).ok())
                     .and_then(|pattern| pattern_summary(&pattern, &self.language)),
             })
             .collect()
@@ -4142,7 +4142,7 @@ pub(crate) fn keyed(
             kept.push(before.swap_remove(at));
             continue;
         }
-        let Some(read) = read_pattern_file(&pattern.text) else {
+        let Ok(read) = read_pattern_file(&pattern.text) else {
             continue;
         };
         kept.push(Kept {
@@ -4182,26 +4182,31 @@ fn listed(
 }
 
 /// The text `text` read strictly as a file is opened, if it is a pattern
-/// file (TP2).
-fn read_pattern_file(text: &str) -> Option<sacm::model::Document> {
+/// file (TP2); else why not: over a limit, or no pattern.
+fn read_pattern_file(text: &str) -> Result<sacm::model::Document, af_gsn::commands::Refusal> {
+    use af_gsn::commands::Refusal::{NotAPattern, PatternLines};
     use sacm::xmi::{self, Mode, ReadOptions};
     if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
-        return None;
+        return Err(PatternLines);
     }
     let read = xmi::read(
         text.as_bytes(),
         &ReadOptions::default().with_mode(Mode::Strict),
     )
-    .ok()?
+    .map_err(|_| NotAPattern)?
     .into_document();
-    af_gsn::pattern::is_pattern(&read).then_some(read)
+    if af_gsn::pattern::is_pattern(&read) {
+        Ok(read)
+    } else {
+        Err(NotAPattern)
+    }
 }
 
 /// The pattern file whose text is `text` as `patterns` lists it, at `path`;
 /// `None` for a text that is no pattern file (TP15; T8). af-mcp lists the
 /// files of its folders so.
 pub fn pattern_listed(text: &str, path: &str, language: &str) -> Option<af_agent::PatternListed> {
-    let pattern = read_pattern_file(text)?;
+    let pattern = read_pattern_file(text).ok()?;
     Some(listed(
         None,
         Some(path.to_owned()),
@@ -4215,15 +4220,15 @@ pub fn pattern_listed(text: &str, path: &str, language: &str) -> Option<af_agent
 ///
 /// # Errors
 ///
-/// AF-EDIT-094 for a text that is no pattern file; what Use pattern…
-/// refuses of the pattern (AF-EDIT-095 to 100).
+/// AF-EDIT-094 for a text that is no pattern file, and AF-EDIT-146 for one
+/// over a limit; what Use pattern… refuses of the pattern (AF-EDIT-095 to
+/// 100).
 pub fn pattern_file_read(
     text: &str,
     path: &str,
     language: &str,
 ) -> Result<af_agent::PatternRead, Refusal> {
-    let pattern = read_pattern_file(text)
-        .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
+    let pattern = read_pattern_file(text).map_err(|refusal| refused(refusal.code(), Vec::new()))?;
     let mut read = pattern_read(&pattern, language)?;
     read.path = Some(path.to_owned());
     read.text = Some(text.to_owned());

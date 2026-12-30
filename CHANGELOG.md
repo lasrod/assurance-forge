@@ -26,8 +26,12 @@ each heading, have more for most of them.
 ### Upgrading
 
 - **Cases and reviews from 0.9.0 open as they are**, except a case of more than
-  200,000 lines between its elements, or one that repeats very long texts or ids
-  very many times. No ordinary case is near either (#1681).
+  200,000 lines between its elements and assurance claim points, or one whose
+  very long texts or ids would be repeated very many times. No ordinary case is
+  near either. The files a case cites are held to the same limits together. A
+  case you bring past them by hand is saved, but does not open again (#1681).
+- An away element that goes through more than 100 interfaces, one after another,
+  is drawn neutral, with a problem that says so (#1681).
 - 0.9.0 opens the cases and reviews this release saves. It shows a review pass
   made with the newer guidelines as out of date (#1179).
 
@@ -211,8 +215,8 @@ each heading, have more for most of them.
 ### Security
 
 - **A case made to exhaust memory is no longer opened.** A file with more than
-  200,000 lines between its elements, or whose diagram would repeat long texts
-  or ids too many times, is refused with a message that says so. Before,
+  200,000 lines between its elements, or whose diagram and lists would repeat
+  long texts or ids too many times, is refused with a message that says so. Before,
   such a file kept the desktop application busy for a minute or more with
   gigabytes of memory, and could not be opened in a browser. Patterns and
   linked files are held to the same (GHSA-32q3-jhfh-cvgx, #1681).

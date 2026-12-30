@@ -646,7 +646,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-OPEN-009",
-        "The diagram of the file would repeat more text than Assurance Forge opens: very long ids at each line that names them, or a very long text at each element that cites or shares it. Nothing is open. In AF-MCP-003 how many bytes, and the most there may be, follow this code.",
+        "The file's ids, or the text its diagram and lists would repeat, would take more than Assurance Forge opens: very long ids at each element or line, or a very long text at each element that cites or shares it. Nothing is open. In AF-MCP-003 how many bytes, and the most there may be, follow this code.",
     ),
     (
         "AF-EDIT-126",
@@ -1588,7 +1588,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-LINKED-009",
-        "The file the case cites has more lines, or its text would be repeated more, than Assurance Forge opens. It is not read; the case is open without it.",
+        "With the other files the case cites, this one has more bytes, lines, ids or repeated text than Assurance Forge opens. It is not read; the case is open without it.",
     ),
     (
         "AF-VIEW-020",
