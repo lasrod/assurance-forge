@@ -38,6 +38,7 @@ async function readAll(core: Core): Promise<void> {
   await core.review();
   await core.proposing();
   await core.problems();
+  for (const typed of ['G1', 'the system', '故障', 'x'.repeat(301)]) await core.find(typed, 5);
   await core.linkedFiles();
   await core.contractParticipants();
   await core.editLanguages();

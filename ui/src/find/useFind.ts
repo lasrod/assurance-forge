@@ -1,0 +1,250 @@
+// Find in the application (#1918, step 3 of docs/roadmap/find.md): the
+// panel's state and focus, a result opened on the diagram, the keys, and the
+// way back to the place the user chose before.
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
+import type { Viewport } from '../canvas/draw';
+import type { Core, FindGroupKind, FindHit } from '../core/Core';
+import type { ListBoxHandle } from '../design';
+import type { DiagramAt } from '../core/Core';
+import type { Say } from '../shared/nodeNames';
+import { useFreshness } from '../shell/checking';
+import type { FindCommand } from '../shell/shortcuts';
+import { Finder, placeOf } from './finder';
+import { useSpoken } from './FindPanel';
+import { keepPlace, takePlace } from './places';
+
+/** What was on screen, to come back to. */
+export interface Place {
+  /** The view over the diagram, or null for the diagram. */
+  centre: string | null;
+  package: string | null;
+  architecture: boolean;
+  viewport: Viewport | null;
+  selected: string | null;
+}
+
+/** Whether both are the same element, or the same view with none: moving the diagram about makes no other place. */
+const isSamePlace = (a: Place, b: Place) => a.centre === b.centre && a.package === b.package && a.architecture === b.architecture && a.selected === b.selected;
+
+/** How many frames the panel may take to be drawn before its field is given the focus. */
+const FRAMES = 60;
+
+interface FindInApp {
+  core: Core | null;
+  /** The file open: another starts Find anew. */
+  opened: unknown;
+  diagram: DiagramAt | null;
+  /** The language the case's texts are read in, and the interface's. */
+  reads: string;
+  language: string;
+  here: Place;
+  /** Shows an element in the module that holds it, or the whole case. */
+  show: (hit: FindHit) => void;
+  /** Shows the diagram of a package, with nothing selected yet: false when it could not be. */
+  showDiagram: (pkg: string | null, architecture: boolean) => Promise<boolean>;
+  /** Puts back what was selected, the view of the diagram and what lay over it. */
+  restore: (place: Place) => void;
+  isThere: (place: Place) => boolean;
+  /** An element by its identifier, or null for one that is gone. */
+  nameOf: (id: string) => string | null;
+  showPanel: () => void;
+  focusCanvas: () => void;
+  t: Say;
+}
+
+export function useFind({ core, opened, diagram, reads, language, here, show, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
+  const coreNow = useRef(core);
+  coreNow.current = core;
+  const [finder] = useState(() => new Finder((typed, limit) => coreNow.current?.find(typed, limit) ?? Promise.resolve(null)));
+  const state = useSyncExternalStore(finder.subscribe, () => finder.state);
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [said, setSaid] = useState('');
+  const spoken = useSpoken(state, t, language);
+  // Kept until another file: Back may have the focus as its last place goes.
+  const [hadPlace, setHadPlace] = useState(false);
+  const [ended, setEnded] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<ListBoxHandle<string>>(null);
+  // Where Find or Back led last: no place of the user's own.
+  const led = useRef<Place | null>(null);
+  // Where Ctrl+F was pressed, for Escape.
+  const cameFrom = useRef<HTMLElement | null>(null);
+  // Set by Back, until its diagram is the one shown.
+  const returning = useRef<Place | null>(null);
+  const now = useRef({ here, show, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
+  now.current = { here, show, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
+
+  // Said again when it is the same as before: a live region says only a change.
+  const say = useCallback((words: string) => setSaid((last) => (last === words ? `${words}\u00a0` : words)), []);
+
+  useEffect(() => {
+    finder.reset();
+    setPlaces([]);
+    setHadPlace(false);
+    setEnded(null);
+    setSaid('');
+    led.current = null;
+    returning.current = null;
+    cameFrom.current = null;
+  }, [finder, opened]);
+  const revision = diagram?.revision ?? null;
+  useEffect(() => {
+    if (revision !== null) finder.again();
+  }, [finder, revision, reads, language]);
+  const answered = state.answer?.found.revision ?? null;
+  const freshness = useFreshness(answered !== null && revision !== null && answered < revision);
+
+  const open = useCallback(
+    (hit: FindHit) => {
+      const { here: from } = now.current;
+      // Read now: React may make the change after `led` has moved on.
+      const before = led.current;
+      setPlaces((kept) => keepPlace(kept, from, before, isSamePlace));
+      setHadPlace(true);
+      setEnded(null);
+      led.current = { centre: null, package: hit.module?.id ?? null, architecture: false, viewport: null, selected: hit.id };
+      returning.current = null;
+      finder.open(hit.id);
+      now.current.show(hit);
+    },
+    [finder],
+  );
+  const opens = useCallback(
+    (hit: FindHit) => {
+      open(hit);
+      const { answer } = finder.state;
+      const of = answer ? answer.found.groups.reduce((sum, group) => sum + group.count, 0) : 0;
+      say(now.current.t('findOpened', { id: hit.identifier, place: placeOf(finder.state, hit.id), total: of }));
+    },
+    [finder, open, say],
+  );
+  const first = useCallback(() => {
+    void finder.first().then((hit) => hit && opens(hit));
+  }, [finder, opens]);
+
+  const focusField = useCallback(() => {
+    let frames = FRAMES;
+    const attempt = () => {
+      const node = field.current;
+      if (node && node.getClientRects().length > 0) {
+        node.focus();
+        node.select();
+      } else if (--frames > 0) requestAnimationFrame(attempt);
+    };
+    attempt();
+  }, []);
+  const start = useCallback(
+    (from: HTMLElement | null) => {
+      if (!from?.closest('[data-testid="find"]')) cameFrom.current = from === document.body ? null : from;
+      now.current.showPanel();
+      focusField();
+    },
+    [focusField],
+  );
+
+  const step = useCallback(
+    async (by: 1 | -1) => {
+      const at = document.activeElement;
+      const inList = at?.closest('[data-testid="find"] [role="listbox"]') != null;
+      // The diagram and the list read the element themselves.
+      const isRead = inList || at?.closest('.af-canvas-host') != null;
+      const to = await finder.step(by);
+      if (to === null) {
+        start(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+        return;
+      }
+      if (to === 'first' || to === 'last') {
+        const words = now.current.t(to === 'first' ? 'findFirst' : 'findLast');
+        // Seen as well as heard, in the panel, were it hidden.
+        now.current.showPanel();
+        setEnded(words);
+        say(words);
+        return;
+      }
+      open(to.hit);
+      const values = { id: to.hit.identifier, place: to.place, total: to.of };
+      say(isRead ? now.current.t('findPlace', { place: to.place, total: to.of }) : now.current.t('findOpened', values));
+      // The row is drawn first where the step showed more of its group.
+      if (inList) requestAnimationFrame(() => list.current?.focus(to.hit.id));
+    },
+    [finder, open, say, start],
+  );
+
+  const arrive = useCallback(
+    (place: Place) => {
+      returning.current = null;
+      now.current.restore(place);
+    },
+    [],
+  );
+  const shownPackage = diagram?.package ?? null;
+  const shownArchitecture = diagram?.architecture === true;
+  useEffect(() => {
+    const place = returning.current;
+    if (place && place.package === shownPackage && place.architecture === shownArchitecture) arrive(place);
+  }, [arrive, shownPackage, shownArchitecture]);
+  const last = takePlace(places, isThere);
+  const back = useCallback(() => {
+    const taken = takePlace(places, now.current.isThere);
+    if (!taken) return;
+    const { place } = taken;
+    const name = place.selected === null ? null : now.current.nameOf(place.selected);
+    // An element since removed: the view alone.
+    const to = name === null ? { ...place, selected: null } : place;
+    setPlaces(taken.left);
+    setEnded(null);
+    led.current = to;
+    const { here: from } = now.current;
+    say(now.current.t(name === null ? 'findBackDone' : 'findBackAt', name === null ? undefined : { id: name }));
+    if (from.package === to.package && from.architecture === to.architecture) {
+      arrive(to);
+      return;
+    }
+    returning.current = to;
+    void now.current.showDiagram(to.package, to.architecture).then((done) => {
+      if (!done && returning.current === to) returning.current = null;
+    });
+  }, [places, arrive, say]);
+
+  const leave = useCallback(() => {
+    const from = cameFrom.current;
+    if (finder.state.opened === null && from?.isConnected && from.getClientRects().length > 0) from.focus();
+    else now.current.focusCanvas();
+  }, [finder]);
+
+  return {
+    /** Edit ▸ Find… and its keys, from the element that had the focus. */
+    command: (command: FindCommand, from: HTMLElement | null) => {
+      if (command === 'find') start(from);
+      else void step(command === 'next' ? 1 : -1);
+    },
+    hasResults: (state.answer?.found.groups.length ?? 0) > 0,
+    back,
+    hasPlace: last !== null,
+    /** What is said of Find, in a region that is there with its panel hidden too. */
+    said: said || spoken,
+    panel: {
+      state,
+      freshness,
+      back: last === null ? null : last.place.selected === null ? '' : (nameOf(last.place.selected) ?? ''),
+      hadPlace,
+      selected: here.selected,
+      ended,
+      fieldRef: field,
+      listRef: list,
+      onType: (text: string) => {
+        setSaid('');
+        setEnded(null);
+        finder.type(text);
+      },
+      onSearch: (text: string) => finder.search(text),
+      onFirst: first,
+      onOpen: opens,
+      onMore: useCallback((kind: FindGroupKind) => void finder.more(kind), [finder]),
+      onBack: back,
+      onLeave: leave,
+    },
+  };
+}

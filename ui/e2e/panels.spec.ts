@@ -25,9 +25,9 @@ const check = (page: Page, name: string) => panelsGroup(page).getByRole('menuite
 const tab = (page: Page, name: string | RegExp) => page.getByRole('tab', { name });
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'));
 
-const ALL = ['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend'];
+const ALL = ['Find', 'Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend'];
 /** Off until the user turns them on (CS11; #1320). */
-const OFF = ['Claims and evidence', 'Legend'];
+const OFF = ['Find', 'Claims and evidence', 'Legend'];
 
 /** The panels View ▸ Panels has checked, read from the menu, which is closed again. */
 async function checked(page: Page): Promise<string[]> {
@@ -127,7 +127,7 @@ test('the panels on and off are kept for the user across a reload', async ({ pag
   expect(JSON.parse((await stored(page)) ?? 'null')).toEqual({ glossary: false, cse: true });
   await page.reload();
   await expect.poll(() => revision(page)).toBe(1);
-  expect(await checked(page)).toEqual(ALL.filter((name) => name !== 'Glossary' && name !== 'Legend'));
+  expect(await checked(page)).toEqual(ALL.filter((name) => name !== 'Glossary' && name !== 'Legend' && name !== 'Find'));
   await expect(tab(page, 'Claims and evidence')).toHaveCount(1);
   await expect(tab(page, 'Glossary')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Glossary', exact: true })).toHaveCount(0);
