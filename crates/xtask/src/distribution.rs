@@ -1139,6 +1139,11 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to leave many nodes to a batch reviewer of their own"
             ));
         }
+        if agent == Some("batch-reviewer") {
+            for said in BATCH_SAYS.iter().filter(|said| !words.contains(**said)) {
+                problems.push(format!("{path}: does not say: {said}"));
+            }
+        }
         if agent == Some("pass-reviewer") && !NOT_A_PREMISE.iter().all(|said| words.contains(said))
         {
             problems.push(format!(
@@ -1179,7 +1184,27 @@ const MANY_NODES: &[&str] = &[
     "start one **batch-reviewer** and wait for its report",
     "tell the user before you start",
     "do not give it your own reasoning, your view of the case",
-    "start a fresh one the same way",
+    "start a fresh one the same way, with the same request id, or with the ids the report names as left",
+    "call `review_request` with the request's id as `request` and `all_nodes` true",
+    "a batch-reviewer has done so",
+    // Where the client cannot start it, the skill does the same itself.
+    "cite each open prior finding with `cite_finding`",
+    "record each batch with `record_reviews` before you ask for the next",
+    "see to each node `refused`, by its meaning, and to what `unassessed` and `prior_findings` list",
+    "with `next_skipped` as `skipped_from`",
+];
+/// How the batch reviewer works through a request or a list (#1924), as read
+/// lowercased with its lines joined.
+const BATCH_SAYS: &[&str] = &[
+    "with its id as `request`, and without `nodes`",
+    "give the same list from `next` on",
+    "a profile with no passes is one pass with no id",
+    "judged as a node by its own packet",
+    "record each batch before you ask for the next",
+    "it is not done while `prior_findings` names one",
+    "with `next_skipped` as `skipped_from`",
+    "apply `review_pass_merge` to each node's passes yourself",
+    "the sacm id of each one not yet recorded",
 ];
 /// How the pass reviewer asks for its own pass's packet (#807).
 const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's id as `pass`";
@@ -1521,6 +1546,43 @@ mod tests {
                 "{word}: {problems:?}"
             );
         }
+        // One rule taken out, wherever its lines break, is named.
+        fn after<'t>(text: &'t str, word: &str) -> Option<&'t str> {
+            let start = text.get(..word.len())?;
+            start
+                .eq_ignore_ascii_case(word)
+                .then(|| &text[word.len()..])
+        }
+        let without = |text: &str, said: &str| {
+            let starts = text.char_indices().map(|(at, _)| at);
+            let found = starts.filter_map(|at| {
+                let mut words = said.split(' ');
+                let mut rest = after(&text[at..], words.next()?)?;
+                for word in words {
+                    rest = after(rest.trim_start(), word)?;
+                }
+                Some((at, text.len() - rest.len()))
+            });
+            let ranges: Vec<_> = found.collect();
+            let mut kept = text.to_owned();
+            for (start, end) in ranges.into_iter().rev() {
+                kept.replace_range(start..end, "");
+            }
+            kept
+        };
+        let agent = "agents/batch-reviewer.md";
+        for said in BATCH_SAYS {
+            let problems = broken(agent, &|text| without(&text, said));
+            assert_eq!(problems, [format!("{agent}: does not say: {said}")]);
+        }
+        let skill = "skills/review/SKILL.md";
+        for said in MANY_NODES {
+            let problems = broken(skill, &|text| without(&text, said));
+            assert!(
+                problems.iter().any(|each| each.contains("many nodes")),
+                "{said}: {problems:?}"
+            );
+        }
         for part in PARTS {
             let mut files = good.clone();
             files.retain(|file| file.path != *part);
@@ -1714,32 +1776,17 @@ mod tests {
                 );
             }
         }
-        for (said, instead) in [
-            ("Start one **batch-reviewer**", "Be the **batch-reviewer**"),
-            ("**Tell the user before you start**", "**Start**"),
-            ("your view of the case", "but your view of the case"),
-        ] {
-            assert_eq!(
-                broken("skills/review/SKILL.md", &|t| t.replace(said, instead)),
-                vec![
-                    "skills/review/SKILL.md: does not say to leave many nodes to a batch reviewer of their own"
-                ],
-                "{said}"
-            );
-        }
         for path in [
             "skills/review/SKILL.md",
             "agents/pass-reviewer.md",
             "agents/batch-reviewer.md",
         ] {
             for (said, instead) in [("`cite_finding`", "`review`"), ("prior", "earlier")] {
-                assert_eq!(
-                    broken(path, &|t| t.replace(said, instead)),
-                    vec![format!(
-                        "{path}: does not say to cite an open prior finding instead of filing it again"
-                    )],
-                    "{path}: {said}"
+                let missing = format!(
+                    "{path}: does not say to cite an open prior finding instead of filing it again"
                 );
+                let problems = broken(path, &|t| t.replace(said, instead));
+                assert!(problems.contains(&missing), "{path}, {said}: {problems:?}");
             }
         }
         for (said, instead) in [

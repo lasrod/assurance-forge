@@ -402,6 +402,25 @@ fn both_ways_of_reviewing_say_how_evidence_is_judged() {
     }
 }
 
+/// A challenge that could not read the evidence is not finished, however it
+/// is asked for: no mark says that nothing was found (CR6).
+#[test]
+fn a_challenge_with_evidence_not_read_marks_nothing() {
+    let skill = root()
+        .join(distribution::PLUGIN)
+        .join("skills/challenge/SKILL.md");
+    let skill = std::fs::read_to_string(skill).unwrap_or_else(|e| panic!("{e}"));
+    let prompt = (af_agent::PROMPTS.iter())
+        .find(|prompt| prompt.name == "challenge_node")
+        .unwrap_or_else(|| panic!("challenge_node"));
+    for text in [skill.as_str(), prompt.text] {
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains("do not mark the node"), "{words}");
+        assert!(words.contains("not finished"), "{words}");
+        assert!(words.contains("read all the evidence the node rests on"));
+    }
+}
+
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
 /// a reviewer of one pass needs (no `propose`, no `save_review`, no
 /// `open_case`; no `review`, `problems` or `case_overview`, which give what

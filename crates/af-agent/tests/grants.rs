@@ -575,6 +575,25 @@ fn a_raised_cap_answers_only_what_it_holds() {
         Some(Outcome::Allowed)
     );
     assert!(grants.may_file_findings("Codex", "s1", 4).is_ok());
+    // The most last, and from another session of the client: a count kept
+    // from the first call would let the two in at six.
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(4);
+    grants.filed_findings("Codex", 3);
+    for (session, count) in [("s1", 2), ("s2", 4)] {
+        let asked = code(grants.may_file_findings("Codex", session, count));
+        assert_eq!(
+            asked,
+            (
+                "AF-MCP-048".to_owned(),
+                vec!["A1".to_owned(), "3".to_owned()]
+            ),
+            "{session}"
+        );
+    }
+    assert!(grants.set_findings_cap(6).is_empty(), "three and four");
+    assert_eq!(grants.waiting().count(), 1);
+    assert_eq!(grants.set_findings_cap(7).len(), 1);
 }
 
 #[test]

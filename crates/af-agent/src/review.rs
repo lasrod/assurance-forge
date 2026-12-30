@@ -343,18 +343,28 @@ pub struct Packets {
     pub catalogue: Option<Value>,
     pub shared: SharedData,
     pub nodes: Vec<NodePacket>,
-    /// The nodes passed over, by why, as the code says: one too large
-    /// (AF-MCP-052) is still to review, with `review_packet`.
+    /// The nodes this answer passes over, by why, as the code says: one too
+    /// large (AF-MCP-052) is still to review, with `review_packet`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
+    /// How many of the request's nodes are passed over in all and not
+    /// assessed, those in `skipped` among them. Absent for none, and with
+    /// `nodes`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped_total: u32,
+    /// Once `left` is 0, the first of the request's nodes passed over that
+    /// this answer has no room to name: ask for the rest with it as
+    /// `skipped_from`. Absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_skipped: Option<String>,
     /// How many nodes of the request have no profile, and so no packet:
     /// `review_request` with `all_nodes` says which. Absent for none, and
     /// with `nodes`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub no_profile: u32,
     /// How many more nodes `review_packets` has to give after these: of the
-    /// request, or of the `nodes` named. Those in `skipped` are not among
-    /// them.
+    /// request, or of the `nodes` named. The nodes passed over are not
+    /// among them.
     pub left: u32,
     /// The first of those left; null for none.
     pub next: Option<String>,
@@ -424,14 +434,15 @@ pub struct Recorded {
     pub of: Of,
     pub reviews: Vec<RecordedNode>,
     /// How many nodes of the user's active review request are still to
-    /// assess and to be had from `review_packets`; absent where none is
-    /// active.
+    /// assess and to be had from `review_packets`; absent on a file and
+    /// where no review request is active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left: Option<u32>,
-    /// The request's nodes `review_packets` passed over that are still not
-    /// assessed, by why: not in `left`, and not done.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub skipped: Vec<Skipped>,
+    /// How many of the request's nodes `review_packets` passed over and
+    /// that are still not assessed: not in `left`, and not done.
+    /// `review_packets` names them once `left` is 0. Absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped_total: u32,
     /// How many warnings are left out of `reviews`, the last ones, as the
     /// answer has no room for them; absent for none.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -441,7 +452,8 @@ pub struct Recorded {
 /// What `record_reviews` recorded of one node, or why nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RecordedNode {
-    /// The node's SACM id; null when the packet reference cannot be read.
+    /// The node's SACM id, cut where it is very long; null when the packet
+    /// reference cannot be read. The nodes are in the order given.
     pub node: Option<String>,
     /// Why nothing of it was recorded; absent when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -457,6 +469,12 @@ pub struct RecordedNode {
     /// no_longer_applies on that finding. Absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unassessed: Vec<String>,
+    /// The ids of the node's open prior findings that nobody has cited or
+    /// said no longer to apply in this review: call cite_finding or
+    /// no_longer_applies on each. The node is not done before. Absent for
+    /// none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prior_findings: Vec<String>,
     /// The marks its findings took away, as `file_finding` gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unmarked: Vec<String>,

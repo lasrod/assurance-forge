@@ -672,6 +672,28 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     assert_eq!(cases["more"], false);
 }
 
+// #1924: on a file there is no request to review, so one named is refused
+// and nothing is recorded; and no count is given of what is left.
+#[test]
+fn many_nodes_on_a_file_are_of_no_request() {
+    let allowed = scratch("many-on-a-file", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&allowed], LEGACY);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let packets = client.answered("review_packets", json!({ "nodes": ["G1", "G3"] }));
+    assert!(packets.get("skipped_total").is_none(), "{packets}");
+    let reviews =
+        json!([{ "packet": packets["nodes"][0]["packet_ref"], "others_no_finding": true }]);
+    let of_none = ("AF-MCP-017".to_owned(), Vec::new());
+    let asked = json!({ "request": "R1" });
+    assert_eq!(client.refused("review_packets", asked), of_none);
+    let asked = json!({ "request": "R1", "reviews": reviews });
+    assert_eq!(client.refused("record_reviews", asked), of_none);
+    let recorded = client.answered("record_reviews", json!({ "reviews": reviews }));
+    assert!(recorded["reviews"][0]["assessed"].as_u64() > Some(0));
+    assert!(recorded.get("left").is_none(), "{recorded}");
+    assert!(recorded.get("skipped_total").is_none(), "{recorded}");
+}
+
 // #1025: over stdio, on a file, the text a Solution cites is given as data,
 // paged; a format Assurance Forge does not read, and a file outside the
 // allowed folders, are refused with what they mean.
@@ -4087,7 +4109,7 @@ const ENTRIES: &[Entry] = &[
                 json!({ "reviews": [{ "packet": packet,
                   "findings": [{ "pass": pass, "guideline": "NOPE", "problem": "Vague." }] }] }),
                 json!({ "reviews": [{ "packet": packet,
-                  "assessments": [{ "guideline": guideline, "code": "cannot_judge" }] }] }),
+                  "assessments": [{ "guidelines": [guideline], "code": "cannot_judge" }] }] }),
                 json!({ "reviews": [
                     { "packet": packet, "others_no_finding": true },
                     { "packet": packet, "others_no_finding": true }

@@ -318,8 +318,15 @@ pub struct PacketsRequest {
     /// it, the next nodes of the user's active review request that have a
     /// profile and are still to assess: record what you were given before
     /// you ask for the next. Needed on a file, and where no review request
-    /// is active.
+    /// is active. For more than one answer holds, give the same list again
+    /// from the answer's `next` on.
     pub nodes: Option<Vec<String>>,
+    /// The id of the review request you review (R1, R2, ...): refused when
+    /// it is not the user's active one (AF-MCP-018).
+    pub request: Option<String>,
+    /// The `next_skipped` of the last answer, without `nodes` and once
+    /// `left` is 0: go on from there with the request's nodes passed over.
+    pub skipped_from: Option<String>,
     /// The catalogue's texts you still have from earlier answers, which are
     /// then left out. Leave it out once you no longer have them.
     pub have: Option<KnownTexts>,
@@ -356,6 +363,9 @@ pub struct RecordReviews {
     /// is refused both times. At most 500 findings in all.
     #[schemars(with = "Vec<NodeReview>")]
     pub reviews: Vec<GivenReview>,
+    /// The id of the review request you review, as `review_packets` takes
+    /// it: when it is not the active one, nothing is recorded.
+    pub request: Option<String>,
     /// The reviewer's name, if the agent's user gave one.
     pub reviewer: Option<String>,
 }
@@ -406,15 +416,36 @@ pub struct NodeReview {
     /// those one by one with `file_finding`.
     #[serde(default)]
     pub findings: Vec<FoundProblem>,
-    /// The guidelines assessed one by one, as `assess` takes them.
+    /// The guidelines you assess, as `assess` takes them, but that several
+    /// with one code, package and reason are given together.
     #[serde(default)]
-    pub assessments: Vec<AssessGuideline>,
+    pub assessments: Vec<AssessGuidelines>,
     /// True when you judged every other guideline of the node, in all its
     /// passes, and found nothing: each that has no open finding and is not
     /// assessed here or before in this review, of the node as it is, is
     /// recorded no_finding. Without it they stay not assessed.
     #[serde(default)]
     pub others_no_finding: Option<bool>,
+}
+
+/// Guidelines of [`NodeReview`] assessed alike.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AssessGuidelines {
+    /// The guidelines' ids, at least one, each of a pass of the node's
+    /// profile.
+    pub guidelines: Vec<String>,
+    /// `no_finding`, `not_applicable` or `cannot_judge`, as `review_result`
+    /// means them, for each.
+    pub code: String,
+    /// For `cannot_judge`, and only for it: the id of the data package that
+    /// stopped the assessment.
+    #[serde(default)]
+    pub package: Option<String>,
+    /// For `cannot_judge`, a non-blank explanation of what stopped judgment,
+    /// true of each of them.
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 /// A finding of [`NodeReview`]: what [`FileFinding`] has beside the packet

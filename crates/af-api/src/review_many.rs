@@ -5,18 +5,16 @@
 //! and `assess`.
 
 use af_agent::{
-    Answer, GivenReview, KnownTexts, NodePacket, NodeReview, Of, Packets, PacketsRequest,
-    RecordReviews, Recorded, RecordedNode, Refusal, SharedData, Skipped, SkippedNode, Warning,
-    codes,
+    Answer, AssessGuidelines, GivenReview, KnownTexts, NodePacket, NodeReview, Of, Packets,
+    PacketsRequest, RecordReviews, Recorded, RecordedNode, Refusal, SharedData, Skipped,
+    SkippedNode, Warning, codes,
 };
 use af_sccg::catalogue::Catalogue;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::Core;
-use crate::agent::{
-    Context, asked_to_assess, packet_guideline_fields, packet_node, pass_ids, refused, too_large,
-};
+use crate::agent::{Context, packet_guideline_fields, packet_node, pass_ids, refused, too_large};
 
 /// The longest id of a node taken, and the most of an argument said again in
 /// a refusal, in bytes: what an agent sends does not make an answer large.
@@ -63,10 +61,28 @@ impl Sent {
 /// no profile.
 struct Wanted {
     nodes: Vec<String>,
-    /// How many of them, the last, were passed over before in the case as it
-    /// is: read again after the others, and not in `left`.
-    passed_before: usize,
+    /// Those of the request passed over before in the case as it is. They
+    /// are the last of `nodes`, from the one asked for on: read again after
+    /// the others, and not in `left`.
+    before: HashSet<String>,
+    /// How many of `nodes` were not passed over before, the first.
+    fresh: usize,
+    /// Whether they are the request's, and not named.
+    of_request: bool,
     no_profile: usize,
+}
+
+impl Wanted {
+    /// How many of the request's nodes are passed over in all, once `sent`
+    /// is given and `passed` passed over.
+    fn skipped_total(&self, sent: &[Sent], passed: &[String]) -> u32 {
+        if !self.of_request {
+            return 0;
+        }
+        let given = sent.iter().filter(|each| self.before.contains(&each.node));
+        let new = passed.iter().filter(|node| !self.before.contains(*node));
+        count_of(self.before.len() + new.count() - given.count())
+    }
 }
 
 /// The active review request, and what is still to assess of it.
@@ -74,7 +90,7 @@ struct Pending {
     id: String,
     /// How many of its nodes have no profile.
     no_profile: usize,
-    /// The nodes with a guideline still to assess, in the request's order.
+    /// The nodes with something still to do, in the request's order.
     nodes: Vec<String>,
 }
 
@@ -93,13 +109,14 @@ impl Core {
     ) -> Result<Answer, Refusal> {
         let catalogue = built_in()?;
         let have = known_profiles(catalogue, asked.have)?;
-        let wanted = self.packets_wanted(asked.nodes, &of.state, context)?;
+        self.of_request(asked.request.as_deref(), context)?;
+        let wanted = self.packets_wanted(asked.nodes, asked.skipped_from, &of.state, context)?;
         self.not_stopped(context, &wanted.nodes)?;
         let current = self.filings(context);
         let intent = asked.intent.as_deref();
         let mut sent: Vec<Sent> = Vec::new();
         let mut skipped: Vec<Skipped> = Vec::new();
-        let mut passed: Vec<(String, Refusal)> = Vec::new();
+        let mut passed: Vec<String> = Vec::new();
         let mut done = 0;
         let answer = |sent: &[Sent], skipped: &[Skipped], done: usize| {
             answer_of(catalogue, of.clone(), sent, skipped, &have, &wanted, done)
@@ -128,9 +145,10 @@ impl Core {
                         continue;
                     }
                     // Its own size, not that of what comes before it.
-                    let alone = size_of(&sent[sent.len() - 1..], &[], done + 1);
+                    let last = &sent[sent.len() - 1..];
+                    let alone = size_of(last, &[], done + 1);
                     let passes = pass_ids(&sent[sent.len() - 1].packet);
-                    if alone <= af_agent::PACKET_BYTES_MAX || passes.len() < 2 {
+                    if alone <= af_agent::PACKET_BYTES_MAX || passes.is_empty() {
                         if sent.len() > 1 || !skipped.is_empty() {
                             sent.pop();
                         } else {
@@ -150,18 +168,44 @@ impl Core {
                 skipped = before;
                 break;
             }
-            passed.push((node.clone(), why));
+            passed.push(node.clone());
             done += 1;
         }
-        let answer = answer(&sent, &skipped, done);
+        let mut answer = answer(&sent, &skipped, done);
+        answer.skipped_total = wanted.skipped_total(&sent, &passed);
         for each in &sent {
             self.packet_sent(&each.node, &each.packet);
         }
-        if let Some(open) = self.open.as_mut() {
+        let request = active_review(self.open.as_ref(), context).cloned();
+        if let (Some(open), Some(request)) = (self.open.as_mut(), request) {
             let given = sent.iter().map(|each| each.node.as_str());
-            (open.sessions.passed_over).keep(&of.state, given, passed);
+            (open.sessions.passed_over).keep(&request, &of.state, given, passed);
         }
         Ok(Answer::Packets(Box::new(answer)))
+    }
+
+    /// Whether the request the agent says it reviews is the active one: it
+    /// may have been given its work before the user asked for something
+    /// else (DL17's rule, as `review_request` has it).
+    fn of_request(&self, named: Option<&str>, context: &Context<'_>) -> Result<(), Refusal> {
+        let Some(named) = named else {
+            return Ok(());
+        };
+        if context.mode != af_agent::modes::APPLICATION {
+            return Err(refused(codes::ONLY_IN_APPLICATION, Vec::new()));
+        }
+        let open = self.open.as_ref();
+        let active = open.and_then(|open| open.review.active_request());
+        if active.is_some_and(|request| request.id == named) {
+            return Ok(());
+        }
+        let stopped = open.and_then(|open| open.sessions.cancelled.as_ref());
+        if active.is_none() && stopped.is_some_and(|(id, _)| id == named) {
+            return Err(refused(codes::REVIEW_STOPPED, vec![named.to_owned()]));
+        }
+        let mut arguments = vec![clipped(named)];
+        arguments.extend(active.map(|request| request.id.clone()));
+        Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments))
     }
 
     /// The nodes named, each once; without any, those of the active review
@@ -170,6 +214,7 @@ impl Core {
     fn packets_wanted(
         &mut self,
         named: Option<Vec<String>>,
+        skipped_from: Option<String>,
         state: &str,
         context: &Context<'_>,
     ) -> Result<Wanted, Refusal> {
@@ -183,13 +228,19 @@ impl Core {
             if named.iter().any(|node| node.len() > NODE_ID_MAX) {
                 return Err(refused(codes::ARGUMENT, vec!["nodes".to_owned()]));
             }
+            if skipped_from.is_some() {
+                return Err(refused(codes::ARGUMENT, vec!["skipped_from".to_owned()]));
+            }
             let mut seen = HashSet::new();
+            let nodes: Vec<String> = named
+                .into_iter()
+                .filter(|node| seen.insert(node.clone()))
+                .collect();
             return Ok(Wanted {
-                nodes: named
-                    .into_iter()
-                    .filter(|node| seen.insert(node.clone()))
-                    .collect(),
-                passed_before: 0,
+                fresh: nodes.len(),
+                nodes,
+                before: HashSet::new(),
+                of_request: false,
                 no_profile: 0,
             });
         }
@@ -201,33 +252,47 @@ impl Core {
                 None => refused(codes::ARGUMENT, vec!["nodes".to_owned()]),
             });
         };
-        let mut wanted = Wanted {
-            nodes: pending.nodes,
-            passed_before: 0,
-            no_profile: pending.no_profile,
+        let Some(open) = self.open.as_mut() else {
+            return Err(refused(codes::NO_CASE, Vec::new()));
         };
-        if let Some(open) = self.open.as_mut() {
-            let passed = &open.sessions.passed_over;
-            let (before, mut nodes): (Vec<String>, Vec<String>) =
-                (wanted.nodes.into_iter()).partition(|node| passed.why(state, node).is_some());
-            wanted.passed_before = before.len();
-            nodes.extend(before);
-            wanted.nodes = nodes;
-            (open.sessions.taken).insert(context.session.to_owned(), pending.id);
-        }
-        Ok(wanted)
+        // The place of each node in the request, to go on from one that may
+        // be done by now.
+        let from = match &skipped_from {
+            None => 0,
+            Some(from) => (open.review.active_request())
+                .and_then(|request| request.nodes.iter().position(|node| node == from))
+                .ok_or_else(|| {
+                    refused(
+                        codes::ARGUMENT,
+                        vec!["skipped_from".to_owned(), clipped(from)],
+                    )
+                })?,
+        };
+        let later: HashSet<String> = (open.review.active_request())
+            .into_iter()
+            .flat_map(|request| request.nodes.iter().skip(from).cloned())
+            .collect();
+        let passed = &open.sessions.passed_over;
+        let (before, mut nodes): (Vec<String>, Vec<String>) =
+            (pending.nodes.into_iter()).partition(|node| passed.has(&pending.id, state, node));
+        let fresh = nodes.len();
+        nodes.extend(before.iter().filter(|node| later.contains(*node)).cloned());
+        (open.sessions.taken).insert(context.session.to_owned(), pending.id);
+        Ok(Wanted {
+            nodes,
+            before: before.into_iter().collect(),
+            fresh,
+            of_request: true,
+            no_profile: pending.no_profile,
+        })
     }
 
     /// The active review request, in the application, with what is still to
     /// assess of it. None for a challenge, which assesses nothing, and on a
     /// file, whose report's request is not the user's now (DL16).
     fn request_pending(&self, context: &Context<'_>) -> Result<Option<Pending>, Refusal> {
-        let Some((open, request)) = self.open.as_ref().and_then(|open| {
-            let request = (open.review.active_request())
-                .filter(|request| request.kind.is_review())
-                .filter(|_| context.mode == af_agent::modes::APPLICATION)?;
-            Some((open, request))
-        }) else {
+        let open = self.open.as_ref();
+        let (Some(open), Some(request)) = (open, active_review(open, context)) else {
             return Ok(None);
         };
         let case = af_review::Case {
@@ -249,8 +314,8 @@ impl Core {
         }))
     }
 
-    /// The guidelines of `node` still to assess in the review under way:
-    /// since the active review request, of one of its nodes; otherwise by
+    /// What of `node` is still to do in the review under way, its guidelines
+    /// to assess and its prior findings to judge: since the active review request, of one of its nodes; otherwise by
     /// what this session filed and said (MF17), so that an earlier review's
     /// open finding is still to be cited, or said no longer to apply. A mark
     /// of a pass that holds one of `citing`, which findings about to be
@@ -260,7 +325,7 @@ impl Core {
         node: &str,
         citing: &HashSet<String>,
         context: &Context<'_>,
-    ) -> Result<Vec<String>, Refusal> {
+    ) -> Result<af_review::Unassessed, Refusal> {
         let Some(open) = self.open.as_ref() else {
             return Err(refused(codes::NO_CASE, Vec::new()));
         };
@@ -269,9 +334,7 @@ impl Core {
             view: &open.view,
             catalogue: built_in()?,
         };
-        let since = (open.review.active_request())
-            .filter(|request| request.kind.is_review())
-            .filter(|_| context.mode == af_agent::modes::APPLICATION)
+        let since = active_review(Some(open), context)
             .filter(|request| request.nodes.iter().any(|each| each == node))
             .map(|request| request.at);
         let current = self.filings(context);
@@ -309,6 +372,7 @@ impl Core {
         gate: &mut dyn FnMut(u32) -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
         built_in()?;
+        self.of_request(asked.request.as_deref(), context)?;
         // Stopped for one node, the agent stops: nothing is recorded.
         let named: Vec<Option<String>> = (asked.reviews.iter())
             .map(|review| {
@@ -340,7 +404,7 @@ impl Core {
             reviews.push(match recorded {
                 Ok(recorded) => recorded,
                 Err(refusal) => RecordedNode {
-                    node: node.filter(|node| node.len() <= NODE_ID_MAX),
+                    node: node.map(|node| clipped(&node)),
                     refused: Some(Warning {
                         code: refusal.code,
                         arguments: refusal.arguments.iter().map(|each| clipped(each)).collect(),
@@ -353,18 +417,16 @@ impl Core {
             of,
             reviews,
             left: None,
-            skipped: Vec::new(),
+            skipped_total: 0,
             warnings_left_out: 0,
         };
         if let (Some(pending), Some(open)) = (self.request_pending(context)?, self.open.as_ref()) {
-            let mut left = 0;
-            for node in &pending.nodes {
-                match (open.sessions.passed_over).why(&recorded.of.state, node) {
-                    Some(why) => skip(&mut recorded.skipped, node, why),
-                    None => left += 1,
-                }
-            }
-            recorded.left = Some(left);
+            let (passed, state) = (&open.sessions.passed_over, &recorded.of.state);
+            let skipped = (pending.nodes.iter())
+                .filter(|node| passed.has(&pending.id, state, node))
+                .count();
+            recorded.skipped_total = count_of(skipped);
+            recorded.left = Some(count_of(pending.nodes.len() - skipped));
         }
         Ok(Answer::Recorded(within_size(recorded)))
     }
@@ -390,7 +452,7 @@ impl Core {
             .iter()
             .flat_map(|content| content.guidelines.iter().cloned())
             .collect();
-        let mut items = asked_to_assess(review.assessments);
+        let mut items = each_assessed(review.assessments)?;
         if let Some(twice) = items.iter().find(|each| cited.contains(&each.guideline)) {
             return Err(refused(
                 af_review::GUIDELINE_TWICE,
@@ -417,6 +479,7 @@ impl Core {
                     items.iter().map(|each| each.guideline.clone()).collect();
                 items.extend(
                     self.unassessed(&node, &cited, context)?
+                        .guidelines
                         .into_iter()
                         .filter(|id| {
                             !cited.contains(id) && !given.contains(id) && !finding.contains(id)
@@ -438,7 +501,7 @@ impl Core {
             gate(count_of(contents.len()))?;
         }
         let mut recorded = RecordedNode {
-            node: Some(node.clone()),
+            node: Some(clipped(&node)),
             assessed: count_of(items.len()),
             ..RecordedNode::default()
         };
@@ -454,9 +517,49 @@ impl Core {
         if !items.is_empty() {
             self.assessed(of.clone(), &node, &packet, &items, reviewer, context)?;
         }
-        recorded.unassessed = self.unassessed(&node, &HashSet::new(), context)?;
+        let left = self.unassessed(&node, &HashSet::new(), context)?;
+        recorded.unassessed = left.guidelines;
+        recorded.prior_findings = left.findings;
         Ok(recorded)
     }
+}
+
+/// The active review request in the application; none on a file, and none
+/// for a challenge.
+fn active_review<'a>(
+    open: Option<&'a crate::Open>,
+    context: &Context<'_>,
+) -> Option<&'a af_review::Request> {
+    open.filter(|_| context.mode == af_agent::modes::APPLICATION)?
+        .review
+        .active_request()
+        .filter(|request| request.kind.is_review())
+}
+
+/// Each guideline of `assessments` on its own, as `assess` takes them.
+fn each_assessed(assessments: Vec<AssessGuidelines>) -> Result<Vec<af_review::Assess>, Refusal> {
+    if assessments.iter().any(|each| each.guidelines.is_empty()) {
+        return Err(refused(codes::ARGUMENT, vec!["guidelines".to_owned()]));
+    }
+    Ok(assessments
+        .into_iter()
+        .flat_map(|each| {
+            let AssessGuidelines {
+                guidelines,
+                code,
+                package,
+                reason,
+            } = each;
+            guidelines
+                .into_iter()
+                .map(move |guideline| af_review::Assess {
+                    guideline,
+                    code: code.clone(),
+                    package: package.clone(),
+                    reason: reason.clone(),
+                })
+        })
+        .collect())
 }
 
 fn count_of(count: usize) -> u32 {
@@ -502,16 +605,22 @@ fn known_profiles(
     Ok(have.profiles.into_iter().collect())
 }
 
-/// `text`, cut where it is longer than an answer says again.
+/// `text`, cut where it is longer than an answer says again, as JSON writes
+/// it: a control character is six bytes there.
 fn clipped(text: &str) -> String {
-    if text.len() <= ARGUMENT_SAID {
-        return text.to_owned();
+    let mut said = 0;
+    let end = text.char_indices().find(|(_, each)| {
+        said += match each {
+            '"' | '\\' => 2,
+            each if each.is_control() => 6,
+            each => each.len_utf8(),
+        };
+        said > ARGUMENT_SAID
+    });
+    match end {
+        Some((at, _)) => format!("{}...", &text[..at]),
+        None => text.to_owned(),
     }
-    let end = (0..=ARGUMENT_SAID)
-        .rev()
-        .find(|at| text.is_char_boundary(*at))
-        .unwrap_or_default();
-    format!("{}...", &text[..end])
 }
 
 /// How many bytes `answer` goes out as: each code with its meaning beside it
@@ -523,22 +632,21 @@ fn size_sent(answer: &Answer) -> usize {
 }
 
 /// `recorded` within [`af_agent::PACKET_BYTES_MAX`]: without the warnings of
-/// the last nodes, then without why nodes were passed over, which
-/// `review_packets` says again.
+/// the last nodes, which it counts. The rest is small: at most
+/// [`af_agent::MAX_REVIEWS`] nodes, each with ids and texts of
+/// [`ARGUMENT_SAID`].
 fn within_size(recorded: Recorded) -> Recorded {
     let mut answer = Answer::Recorded(recorded);
     while size_sent(&answer) > af_agent::PACKET_BYTES_MAX {
         let Answer::Recorded(recorded) = &mut answer else {
             break;
         };
-        if let Some(last) =
-            (recorded.reviews.iter_mut().rev()).find(|each| !each.warnings.is_empty())
-        {
-            recorded.warnings_left_out += count_of(last.warnings.len());
-            last.warnings.clear();
-        } else if recorded.skipped.pop().is_none() {
+        let Some(last) = (recorded.reviews.iter_mut().rev()).find(|each| !each.warnings.is_empty())
+        else {
             break;
-        }
+        };
+        recorded.warnings_left_out += count_of(last.warnings.len());
+        last.warnings.clear();
     }
     match answer {
         Answer::Recorded(recorded) => recorded,
@@ -577,7 +685,12 @@ fn answer_of(
         terms: shared_terms(sent),
         packages: empty_packages(sent),
     };
-    let left = (wanted.nodes.len() - wanted.passed_before).saturating_sub(done);
+    let left = wanted.fresh.saturating_sub(done);
+    let next = wanted.nodes.get(done).cloned();
+    let (next, next_skipped) = match left {
+        0 => (None, next),
+        _ => (next, None),
+    };
     Packets {
         of,
         sccg_version: catalogue.sccg_version.clone(),
@@ -587,9 +700,12 @@ fn answer_of(
             .collect(),
         shared,
         skipped: skipped.to_vec(),
+        // As large as it can be while the answer's size is taken.
+        skipped_total: count_of(wanted.nodes.len() + wanted.before.len()),
+        next_skipped,
         no_profile: count_of(wanted.no_profile),
         left: count_of(left),
-        next: wanted.nodes.get(done).filter(|_| left > 0).cloned(),
+        next,
     }
 }
 
@@ -891,5 +1007,42 @@ fn node_packet(catalogue: &Catalogue, sent: &Sent, shared: &SharedData) -> NodeP
         element,
         data_packages,
         prechecks,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::agent::PassedOver;
+    use af_review::{Request, RequestKind, RequestScope, RequestStatus};
+
+    #[test]
+    fn only_the_active_requests_nodes_are_remembered() {
+        let request = |id: &str| Request {
+            id: id.to_owned(),
+            scope: RequestScope::Element,
+            nodes: vec!["G1".to_owned(), "G2".to_owned()],
+            by: None,
+            at: 0.0,
+            status: RequestStatus::Active,
+            kind: RequestKind::Review,
+        };
+        let mut passed = PassedOver::default();
+        let of = |nodes: &[&str]| nodes.iter().map(|each| (*each).to_owned()).collect();
+        let none = std::iter::empty;
+        passed.keep(
+            &request("R1"),
+            "s1",
+            none(),
+            of(&["G1", "G2", "no such node"]),
+        );
+        assert!(passed.has("R1", "s1", "G1") && passed.has("R1", "s1", "G2"));
+        // An agent can name anything: it is not kept.
+        assert!(!passed.has("R1", "s1", "no such node"));
+        // Given meanwhile, or of another state or request: not passed over.
+        passed.keep(&request("R1"), "s1", ["G1"].into_iter(), Vec::new());
+        assert!(!passed.has("R1", "s1", "G1") && passed.has("R1", "s1", "G2"));
+        assert!(!passed.has("R1", "s2", "G2") && !passed.has("R2", "s1", "G2"));
+        passed.keep(&request("R2"), "s1", none(), Vec::new());
+        assert!(!passed.has("R2", "s1", "G2"));
     }
 }

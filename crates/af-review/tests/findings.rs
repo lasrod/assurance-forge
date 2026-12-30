@@ -5,7 +5,7 @@
 
 use af_gsn::commands::TextField;
 use af_gsn::view::{View, view};
-use af_review::{Case, Change, Content, Finding, Refusal, Review, State, Status};
+use af_review::{Case, Change, Content, Finding, Looked, Refusal, Review, State, Status};
 use af_sccg::{Catalogue, built_in};
 use af_session::Session;
 use sacm::model::Document;
@@ -472,7 +472,7 @@ fn a_finding_filed_under_another_role_is_no_look_at_its_guideline() {
     let left = |held: &Held, review: &Review| {
         let left = review.unassessed(held.case(), &["Sn1".to_owned()], |_| true);
         assert_eq!(left.len(), 1);
-        left[0].1.contains(&shared)
+        left[0].1.guidelines.contains(&shared)
     };
     let held = Held::new(parse(CASE));
     let mut review = Review::new();
@@ -492,6 +492,77 @@ fn a_finding_filed_under_another_role_is_no_look_at_its_guideline() {
             ),
     ));
     assert!(left(&changed, &review));
+    // Nor is a word on it, said while the node was evidence.
+    review
+        .still_applies_by("F1", "Sn1", None, None, None, 9.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(!left(&held, &review));
+    assert!(left(&changed, &review));
+    // Nor where the new role's profile has no passes either, as a Context's.
+    let context = Held::new(parse(
+        &CASE.replace("sacm:AssertedEvidence", "sacm:AssertedContext"),
+    ));
+    assert!(
+        guidelines_of("context_review", None).contains(&shared),
+        "setup"
+    );
+    assert!(left(&context, &review));
+    // What it no longer judges can be assessed, or the node was never done.
+    let asked = [af_review::Assess {
+        guideline: shared.clone(),
+        code: "no_finding".to_owned(),
+        ..af_review::Assess::default()
+    }];
+    let held_back = review.may_assess_by(held.case(), "Sn1", &asked).err();
+    assert_eq!(held_back.map(|refusal| refusal.code), Some("AF-REVIEW-071"));
+    assert_eq!(review.may_assess_by(changed.case(), "Sn1", &asked), Ok(()));
+}
+
+#[test]
+fn a_finding_is_a_look_only_at_the_guidelines_its_pass_holds() {
+    // #1924: a finding of several guidelines, one of them of another pass
+    // by now, as a review another build kept may hold.
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let (pass, other) = (
+        guidelines_of("claim_review", Some(0)),
+        guidelines_of("claim_review", Some(1)),
+    );
+    let cited = &pass[..1];
+    file(&mut review, &held, "G1", cited).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let one = format!("[\"{}\"]", cited[0]);
+    assert!(json.contains(&one), "setup");
+    let json = json.replace(&one, &format!("[\"{}\",\"{}\"]", cited[0], other[0]));
+    let mut review: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        review.findings()[0].guidelines,
+        [cited[0].clone(), other[0].clone()]
+    );
+    let left = |review: &Review, filed: bool| {
+        let of = |looked: Looked<'_>| filed || !matches!(looked, Looked::Finding(_));
+        let left = review.unassessed(held.case(), &["G1".to_owned()], of);
+        left[0].1.clone()
+    };
+    let judged = left(&review, true);
+    assert!(!judged.guidelines.contains(&cited[0]) && judged.guidelines.contains(&other[0]));
+    assert_eq!(judged.findings, Vec::<String>::new());
+    // Of an earlier review, it is itself to be judged, until it is.
+    let before = left(&review, false);
+    assert!(before.guidelines.contains(&cited[0]));
+    assert_eq!(before.findings, ["F1"]);
+    let id = pass_of_first(&review);
+    review
+        .still_applies_by("F1", "G1", id.as_deref(), None, None, 9.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let after = left(&review, false);
+    assert!(!after.guidelines.contains(&cited[0]) && after.guidelines.contains(&other[0]));
+    assert_eq!(after.findings, Vec::<String>::new());
+}
+
+/// The pass of the review's first finding.
+fn pass_of_first(review: &Review) -> Option<String> {
+    review.findings()[0].pass.clone()
 }
 
 #[test]

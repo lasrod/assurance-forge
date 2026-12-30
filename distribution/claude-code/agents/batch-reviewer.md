@@ -32,26 +32,42 @@ you do not look for them: judge each node as its review packet gives it.
   say in your finding that the cited file could not be read.
 - **AF-MCP-024: stop.** The user stopped the review: file nothing more, and
   report what you filed.
+- **AF-MCP-018: stop.** The user asked for something else than the request you
+  were given. Nothing was recorded by that call: say so in your report.
 
 ## Evidence
 
 Where a guideline turns on what a file shows that a Solution or a Context
 cites, read the file with `cited_file` to its last page, asking again while
 `more` is true, before you say `no_finding`. What you could not read, or were
-not given, is `cannot_judge` with its package and why, never `no_finding`. An
+not given, is `cannot_judge` with its package and why, never `no_finding`. A
+cited web address (AF-MCP-041) that you have no tool or no leave to read could
+not be read. The package for a file not read is EVIDENCE_BASIS where the
+node's profile has it, STANDARD_LINKS for a Context under review, and
+otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding.
+where it bears on a finding. A packet leaves out a definition's name and the
+challenges on its node: call `element` for them before you file a finding that
+rests on either being absent.
 
 ## Each batch
 
-1. Call `review_packets`, without `nodes` for the next nodes of the request,
-   or with the ids you were given as `nodes`. Read the guidelines and passes
+1. Call `review_packets`. **Of a request**: with its id as `request`, and
+   without `nodes`; it gives the next nodes each time. **Of ids you were
+   given**: with at most 200 of them as `nodes`; in the call after, give the
+   same list from `next` on, then the next 200, and keep the ids not yet
+   recorded: no count is given of them. Read the guidelines and passes
    in `catalogue` once: in each later call, give in `have` the
    `sccg_version` and the profiles whose texts you still have. When you no
    longer have them, leave `have` out. What is in `shared` is part of each
    node that names it.
-2. For each node, take each pass of its profile in turn: follow the pass's
+2. For each node, take each pass of its profile in turn. A profile with no
+   passes is one pass with no id: judge each of its `guideline_ids`, and leave
+   `pass` out of its findings. A node marked `description` is an assurance
+   claim point's description, judged as a node by its own packet: whether it
+   gives reasons for confidence in the relationship CONFIDENCE_OF names.
+   Follow the pass's
    `instruction` and `review_result`, with the node's `data_packages`, each
    one's availability, and its `prechecks`, which are candidates to judge,
    not findings. Call `guidelines` with `ids` to read a guideline whole, and
@@ -64,20 +80,31 @@ where it bears on a finding.
 3. Read the node's prior findings (in its CHANGE_HISTORY). An open prior
    finding that states a problem you found is cited with `cite_finding`, not
    filed again; one whose problem is no longer there is said so with
-   `no_longer_applies` and why. Do this before you record the node.
-4. Call `record_reviews` for the batch: per node its `packet`, its
-   `findings`, and in `assessments` what `assess` would take: each guideline
-   that is `not_applicable` or `cannot_judge`, the last with its `package`
-   and `reason`. Set `others_no_finding` only where you judged every other
-   guideline of the node and found nothing. A node is done when each pass is,
-   and the pass is complete when each of its guidelines is assessed: see to
-   what `unassessed` lists. A node `refused` says why, and the others are
+   `no_longer_applies` and why. Do this for each of them, before you record
+   the node: it is not done while `prior_findings` names one.
+4. **Record each batch before you ask for the next.** Call `record_reviews`, with
+   the same `request` if you have one: per node its `packet`, its `findings`,
+   and in `assessments`, much as `assess` takes them, each guideline that is
+   `not_applicable` or `cannot_judge`, the last with its `package` and
+   `reason`. Guidelines with one code, package and reason go together in one
+   `guidelines` list. A call takes at most 50 nodes and 500 findings. Set
+   `others_no_finding` only where you judged every other guideline of the node
+   and found nothing. A node is done when each pass is, and the pass is
+   complete when each of its guidelines is assessed: see to what `unassessed`
+   and `prior_findings` list. A node `refused` says why, and the others are
    recorded: act on the meaning and send that node again. A node with more
    findings than one call takes (AF-MCP-054) has them filed one by one with
    `file_finding`, the rest recorded after.
-5. Go on until `left` is 0. A node in `skipped` with AF-MCP-052 is still to
-   review: call `review_packet` with it and each of the passes its arguments
-   name as `pass`, one after another, and record it as any other.
+5. Apply `review_pass_merge` to each node's passes yourself, and keep what it
+   comes to for your report: a finding counts only in the pass that carries
+   its guideline, and a node with a pass not complete is incomplete, never one
+   with nothing found.
+6. Go on until `left` is 0, or your list is at its end. Then, for a request, call
+   `review_packets` once more to have every node in `skipped`, and again with
+   `next_skipped` as `skipped_from` while it gives one. A node in `skipped`
+   with AF-MCP-052 is still to review: call `review_packet` with it and each
+   of the passes its arguments name as `pass`, one after another, and record
+   it as any other.
 
 AF-MCP-006 means the case changed since the packet: call `review_packets`
 again and judge again before you record. A slip in a finding you filed is
@@ -89,9 +116,12 @@ reviewer takes the nodes that are left. Do not hurry the last nodes.
 
 ## Your report
 
-Say how many nodes you reviewed and how many are `left`; each finding filed
-(its node, id, guideline and problem in one line); each prior finding cited or
-said no longer to apply (its id, and why); each guideline that is
-`cannot_judge`, with its node, package and reason; each node not reviewed and
-why; and any refusal with its code and meaning. Say nothing of the nodes with
-nothing found but their number. Propose nothing: that is the coordinator's.
+Keep it short. Give each node you reviewed one line, merged: its identifier
+(G1, Sn2), its result (nothing found, incomplete, or per problem the finding's
+id, its pass, guideline and the problem in a few words), its prior findings
+cited or said no longer to apply (the id, and why), and each guideline that is
+`cannot_judge` with its pass and package. Say a reason that many share once.
+Nodes with nothing found and nothing to add may share a line. Then how many
+nodes are `left`, or, of a list you were given, the SACM id of each one not
+yet recorded; each node passed over or refused, with the code and why; and
+whether you had to stop. Propose nothing: that is the coordinator's.

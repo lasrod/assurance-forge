@@ -398,6 +398,9 @@ pub const ACCESS: &[Access] = &[
         own_form: None,
         particular: &[
             codes::REVIEW_STOPPED,
+            // With `request` alone.
+            codes::ONLY_IN_APPLICATION,
+            codes::NOT_THE_LATEST_REQUEST,
             // Of one node, which the answer says it passes over.
             codes::LINKED_ELEMENT,
             codes::PACKET_TOO_LARGE,
@@ -415,6 +418,9 @@ pub const ACCESS: &[Access] = &[
         own_form: None,
         particular: &[
             codes::REVIEW_STOPPED,
+            // With `request` alone.
+            codes::ONLY_IN_APPLICATION,
+            codes::NOT_THE_LATEST_REQUEST,
             // Of one node, which the answer says beside the others.
             codes::STATE_CHANGED,
             codes::FINDINGS_BATCH,

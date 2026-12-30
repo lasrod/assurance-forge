@@ -77,10 +77,16 @@ the case's texts as they read them, and you sum up in it.
 Where a guideline turns on what a file shows that a Solution or a Context
 cites, read the file with `cited_file` to its last page, asking again while
 `more` is true, before you say `no_finding`. What you could not read, or were
-not given, is `cannot_judge` with its package and why, never `no_finding`. An
+not given, is `cannot_judge` with its package and why, never `no_finding`. A
+cited web address (AF-MCP-041) that you have no tool or no leave to read could
+not be read. The package for a file not read is EVIDENCE_BASIS where the
+node's profile has it, STANDARD_LINKS for a Context under review, and
+otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding.
+where it bears on a finding. A packet leaves out a definition's name and the
+challenges on its node: call `element` for them before you file a finding that
+rests on either being absent.
 
 ## Many nodes
 
@@ -94,25 +100,41 @@ time instead.
    node, where the pass-by-pass way has a reviewer of its own for each pass.
    Both judge every node on its own data. The pass-by-pass way takes much
    longer and costs more. Ask which they want, unless they said so already.
-   For pass by pass, go to "Each node".
+   For pass by pass, call `review_request` with the request's id as `request`
+   and `all_nodes` true, as a long list of nodes is left out otherwise, and
+   go to "Each node".
 2. Start one **batch-reviewer** and wait for its report. Give it only the
-   request's id (it asks for the request's next nodes itself), or the nodes'
-   SACM ids where there is no request, and the reviewer's name if the user
-   gave one. Do not give it your own reasoning, your view of the case, the
-   case author's reasoning or what others found.
-3. While its report says nodes are `left`, start a fresh one the same way:
+   request's id (it asks for that request's next nodes itself), or the nodes'
+   SACM ids where there is no request, all of them, and the reviewer's name if
+   the user gave one. Do not give it your own reasoning, your view of the
+   case, the case author's reasoning or what others found.
+3. While its report says nodes are `left`, start a fresh one the same way,
+   with the same request id, or with the ids the report names as left:
    one at a time, never several in one message and never in the background.
-   Two in a row that record nothing: stop, and tell the user why.
+   Two in a row that record nothing: stop, and tell the user why. On
+   AF-MCP-018 the user asked for something else: ask them which to review.
 4. Nodes it could not review are not done: tell the user which and why.
 5. Then go to "After each node" for the proposals, for all the nodes at once.
 
 If this client cannot start the named agent, review them yourself, and tell
-the user that no separate reviewer did: call `review_packets` for the next
-nodes, judge every node on its own data, pass by pass, and record them with
-`record_reviews`, until `left` is 0. In `have`, give the `sccg_version` and the
-profiles whose texts you still have. Set `others_no_finding` only where you
-judged every other guideline of the node. A node in `skipped` with AF-MCP-052
-is still to review, pass by pass, as below.
+the user that no separate reviewer did:
+
+- Call `review_packets`, with the request's id as `request`, for its next
+  nodes; or with at most 200 ids as `nodes`, and the same list from `next` on
+  in the call after. In `have`, give the `sccg_version` and the profiles whose
+  texts you still have.
+- Judge every node on its own data, pass by pass; a profile with no passes is
+  one pass with no id. Cite each open prior finding with `cite_finding`, or
+  say why with `no_longer_applies`, before you record its node.
+- Record each batch with `record_reviews` before you ask for the next, at most
+  50 nodes and 500 findings a call. Set `others_no_finding` only where you
+  judged every other guideline of the node and found nothing.
+- See to each node `refused`, by its meaning, and to what `unassessed` and
+  `prior_findings` list: the node is not done before.
+- Go on until `left` is 0, or your list is at its end. Of a request, call
+  `review_packets` once more to have every node in `skipped`, with
+  `next_skipped` as `skipped_from` while it gives one. A node in `skipped`
+  with AF-MCP-052 is still to review, pass by pass, as below.
 
 ## Each node
 
@@ -171,7 +193,8 @@ resolve.
 ## After each node
 
 Wait for all its passes. Apply `review_pass_merge` to their reports before
-you propose anything. A pass that was refused or left a guideline
+you propose anything; a batch-reviewer has done so, and its report is per
+node. A pass that was refused or left a guideline
 unassessed is not done: say which, and propose nothing for the node.
 The node counts as checked when its guidelines are
 assessed. Tell the user when you are still preparing proposals.

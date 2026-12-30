@@ -156,35 +156,45 @@ pub(crate) struct Sessions {
     pub(crate) passed_over: PassedOver,
 }
 
-/// The nodes `review_packets` passed over in one state of the case, each
-/// with why (#1924): of another state, it says nothing.
+/// The nodes of the active review request that `review_packets` passed over
+/// in one state of the case (#1924): of another request or state, it says
+/// nothing. It holds nodes of that request alone, so it is never larger.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PassedOver {
+    request: String,
     state: String,
-    nodes: HashMap<String, Refusal>,
+    nodes: HashSet<String>,
 }
 
 impl PassedOver {
-    /// Why `node` was passed over, in the case as `state` names it.
-    pub(crate) fn why(&self, state: &str, node: &str) -> Option<&Refusal> {
-        self.nodes.get(node).filter(|_| self.state == state)
+    /// Whether `node` of `request` was passed over, in the case as `state`
+    /// names it.
+    pub(crate) fn has(&self, request: &str, state: &str, node: &str) -> bool {
+        self.request == request && self.state == state && self.nodes.contains(node)
     }
 
-    /// Records the nodes `given` and those `passed` over in `state`.
+    /// Records the nodes `given` and those `passed` over in `state`: those
+    /// of `request` alone.
     pub(crate) fn keep<'a>(
         &mut self,
+        request: &af_review::Request,
         state: &str,
         given: impl Iterator<Item = &'a str>,
-        passed: Vec<(String, Refusal)>,
+        passed: Vec<String>,
     ) {
-        if self.state != state {
+        if self.request != request.id || self.state != state {
+            request.id.clone_into(&mut self.request);
             state.clone_into(&mut self.state);
             self.nodes.clear();
         }
         for node in given {
             self.nodes.remove(node);
         }
-        self.nodes.extend(passed);
+        self.nodes.extend(
+            passed
+                .into_iter()
+                .filter(|node| request.nodes.contains(node)),
+        );
     }
 }
 
@@ -4008,9 +4018,7 @@ pub(crate) fn too_large(size: usize, passes: Vec<String>) -> Refusal {
 }
 
 /// The guidelines an agent assessed, as the review takes them.
-pub(crate) fn asked_to_assess(
-    assessments: Vec<af_agent::AssessGuideline>,
-) -> Vec<af_review::Assess> {
+fn asked_to_assess(assessments: Vec<af_agent::AssessGuideline>) -> Vec<af_review::Assess> {
     assessments
         .into_iter()
         .map(|each| af_review::Assess {

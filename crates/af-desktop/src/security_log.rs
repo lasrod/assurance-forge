@@ -214,7 +214,9 @@ impl Entry {
     }
 
     /// What became of `call`, a filing, answered with `reply`: refused too
-    /// when each node of several was (#1924), by the first one's code.
+    /// when each node of several was (#1924), by the code of one that waits
+    /// for the user's answer, as that is what the log is read for, and else
+    /// by the first one's.
     #[must_use]
     pub fn filing(call: &af_link::Call, reply: &af_link::Reply) -> Self {
         let (code, refusal) = match reply {

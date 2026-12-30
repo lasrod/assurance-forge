@@ -43,10 +43,16 @@ look for them: judge the node as its review packet gives it.
 Where a guideline turns on what a file shows that a Solution or a Context
 cites, read the file with `cited_file` to its last page, asking again while
 `more` is true, before you say `no_finding`. What you could not read, or were
-not given, is `cannot_judge` with its package and why, never `no_finding`. An
+not given, is `cannot_judge` with its package and why, never `no_finding`. A
+cited web address (AF-MCP-041) that you have no tool or no leave to read could
+not be read. The package for a file not read is EVIDENCE_BASIS where the
+node's profile has it, STANDARD_LINKS for a Context under review, and
+otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding.
+where it bears on a finding. A packet leaves out a definition's name and the
+challenges on its node: call `element` for them before you file a finding that
+rests on either being absent.
 
 ## The pass
 

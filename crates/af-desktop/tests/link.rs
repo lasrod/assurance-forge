@@ -1511,6 +1511,27 @@ fn an_agent_reads_and_records_several_nodes_over_the_link() {
     );
     assert_eq!(lines[3]["tool"], "record_reviews");
     assert_eq!(lines[4]["refusal"], "AF-MCP-011");
+    // One that waits for the user comes first, wherever it is among them.
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_agent_findings_cap(1);
+    let found = |node: usize| {
+        json!({
+            "packet": packets["nodes"][node]["packet_ref"],
+            "findings": [{ "pass": pass["id"], "guideline": pass["guideline_ids"][0],
+                           "problem": "Vague and secret." }]
+        })
+    };
+    let mixed = json!({ "reviews": [{ "packet": "{}", "others_no_finding": true }, found(1)] });
+    let recorded = answer(call(&mut link, "s1", "record_reviews", mixed));
+    let refusals: Vec<&Value> = (0..2)
+        .map(|node| &recorded["reviews"][node]["refused"]["code"])
+        .collect();
+    assert_eq!(refusals, ["AF-MCP-011", "AF-MCP-048"]);
+    let lines = logged(&log, 6);
+    assert_eq!(codes(&lines)[5], "AF-SEC-010");
+    assert_eq!(lines[5]["refusal"], "AF-MCP-048");
 }
 
 #[test]

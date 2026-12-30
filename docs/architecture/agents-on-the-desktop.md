@@ -54,7 +54,7 @@ review as a person's does (PP1).
 | AF-MCP-013 | On the link, the application decides which case is open (`cases`, `open_case`; narrowed by DL21) |
 | AF-MCP-014 | The link closed during a change: it may or may not have been made, and is not tried again |
 | AF-MCP-015 | No longer sent (#974). It refused `propose` with `after` naming the proposal the user had open, or one built on it (AU4 of the [authoring plan](../roadmap/agent-authoring.md)), and until AU5 any filing while a proposal was open; the authoring trial met it on 13 of 13 tries. Such a proposal is now taken, and held stale with AF-REVIEW-034 if the open one is edited after it. Its meaning is kept for an answer of an earlier build |
-| AF-MCP-017 | `review_request` on a file: only the application has a selection and the user's review requests (DL17); `change_impact` and `suggest_decision` on a file, as only it holds a change file (MF27) |
+| AF-MCP-017 | `review_request` on a file, and `review_packets` and `record_reviews` there with a `request`: only the application has a selection and the user's review requests (DL17); `change_impact` and `suggest_decision` on a file, as only it holds a change file (MF27) |
 | AF-MCP-024 | The user stopped the review: a packet or a filing on a node of the review request they cancelled, until they ask again, or from a session that took a request replaced since, until it takes the new one; the arguments are that request and the new one, if any (RP6, RP8) |
 | AF-MCP-027 | `element` or `review_packet` on an element of a linked file, qualified `file#id`: that file is read-only here and not reviewed in this case; the id is the argument (module files plan SF6) |
 | AF-MCP-032 | Saving not allowed yet: asked in the application; the request id is the argument (DL21) |
@@ -74,7 +74,7 @@ review as a person's does (PP1).
 | AF-MCP-028 | `amend_finding` or `withdraw_finding` on a finding this session did not file in the review under way, or one the person changed since; the finding's id is the argument (MF20) |
 | AF-MCP-023 | `cite_finding` or `no_longer_applies` on a finding this session filed in the review under way: only a prior finding is cited or said no longer to apply; the finding's id is the argument (MF18, MF23) |
 | AF-REVIEW-059 | `no_longer_applies` with no reason, or a blank one; the finding's id is the argument (MF23) |
-| AF-MCP-018 | `review_request` naming a request that is not the active one: the user asked again, withdrew it, or opened or closed a case, since; the arguments are the request named and the active one, if any (DL17) |
+| AF-MCP-018 | `review_request`, `review_packets` or `record_reviews` naming a request that is not the active one: the user asked again, withdrew it, or opened or closed a case, since; the arguments are the request named and the active one, if any (DL17) |
 | AF-REVIEW-028 | A command of a proposal filed whole was refused: its place from 1, and the rules' code |
 | AF-REVIEW-029 | A command of a proposal filed whole names an element neither in the case nor given by an earlier command's `created`: its place and the id |
 | AF-REVIEW-052 | A command of a proposal names a local name (`$name`) no earlier command of it gave with `as`: its place and the name (#999) |
