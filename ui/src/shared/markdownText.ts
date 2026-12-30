@@ -2,6 +2,32 @@
 // findings exported (EX4 of docs/security/threat-model.md).
 
 /**
+ * A letter of a script written with no space between words. What follows an
+ * address in it may be the address's or the sentence's, and nothing says which.
+ */
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]`;
+/** Another character that is not ASCII and no space, punctuation or control: `ü`, `я`, an emoji. */
+const OTHER = String.raw`(?!${UNSPACED})[^\x00-\x7f\s\p{P}\p{C}]`;
+
+/**
+ * Where an address in Japanese ends (EX4), as in 「https://example.org/を参照」:
+ *
+ * - A host's name, and a mail address's after its `@`, has such letters where a
+ *   part of it starts with them, or all of the part before a dot (`例え.jp`):
+ *   `https://example.orgを参照` ends at `.org`.
+ * - A path has them (`/安全性/試験`), but for hiragana right after an ASCII letter
+ *   or digit (`index.htmlに`) and `を` after any ASCII character, which are the
+ *   sentence's. A path that ends in another way with no space, as in `/a参照`,
+ *   takes the words after it too: better than one cut short.
+ * - Any other punctuation than ASCII's ends both: `」`, `。`, `）`.
+ *
+ * Wherever it ends, no character is lost or changed: the rest follows it.
+ */
+const HOST = String.raw`(?:[!-"$-.0->@-{}~]|${OTHER}|${UNSPACED}+(?=\.[^\s.])|(?<=[/.@])${UNSPACED}+)*`;
+const PATH = String.raw`(?:[!-{}~]|${OTHER}|(?<![a-z\d])(?!(?<=[!-~])を)\p{Script=Hiragana}|(?!\p{Script=Hiragana})${UNSPACED}|[・‐-―])*`;
+const MAIL_LETTER = String.raw`(?:[\w+-]|${OTHER})`;
+
+/**
  * What GitHub, or another renderer, looks for in the words themselves once the
  * backslashes are read, so that no backslash stops it (GFM 6.9, autolinks): a
  * web address, `www.`, a mail address and `@name`, and what GitHub shows as
@@ -16,8 +42,8 @@
  */
 const LOOKED_FOR = new RegExp(
   `(?:${[
-    String.raw`(?:[a-z][a-z\d+.-]{0,30}:\/\/|(?<![a-z\d])www\.(?=[^\s|])|(?<![\p{L}\p{N}:/])\/\/(?=[^\s|/]))[!-{}~]*`,
-    String.raw`(?:(?:mailto|xmpp):)?[\w.+-]{0,64}@[\w-][\w.-]*(?:\/[!-{}~]*)?`,
+    String.raw`(?:[a-z][a-z\d+.-]{0,30}:\/\/|(?<![a-z\d])www\.(?=[^\s|])|(?<![\p{L}\p{N}:/])\/\/(?=[^\s|/]))${HOST}(?:[/?#]${PATH})?`,
+    String.raw`(?:(?:mailto|xmpp):)?(?:(?:[\w.+-]|${OTHER}){1,64}|(?:${UNSPACED}|\.){1,64})?@(?=${MAIL_LETTER}|${UNSPACED}+\.[^\s.])(?:${MAIL_LETTER}|\.|${UNSPACED}+(?=\.[^\s.])|(?<=\.)${UNSPACED}+)*(?:\/${PATH})?`,
     String.raw`[$\x60]{0,99}\$(?!\d)(?<!\s\$(?=\s))[$\x60]{0,99}`,
     String.raw`^\[[\sx]\](?=\s|$)`,
     String.raw`(?<![\p{L}\p{N}:])(?::[\w+-]{1,60}:)+`,
@@ -26,15 +52,23 @@ const LOOKED_FOR = new RegExp(
 );
 
 /** What ends a sentence or a bracket around an address, not the address. */
-const AFTER = /[?!.,:;'"\]}>]+$/;
-const AFTER_OR_BRACKET = /[?!.,:;'"\]}>)]+$/;
+const AFTER = '?!.,:;\'"]}>';
+
+/** `address` without what is after it at its end, read back from there once; all of it when there is nothing else. */
+function trimmed(address: string): string {
+  const after = address.includes('(') ? AFTER : `${AFTER})`;
+  let end = address.length;
+  while (end > 0 && after.includes(address[end - 1])) end--;
+  return end > 0 ? address.slice(0, end) : address;
+}
 
 /** An end that is part of what is looked for. */
 const WHOLE = /:[\w+-]+:$|^\[.\]$/;
 
 /** `text` as a code span: its fence longer than any run of backticks in it, and a space inside where one is at an end. */
 function code(text: string): string {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  let longest = 0;
+  for (const [run] of text.matchAll(/`+/g)) longest = Math.max(longest, run.length);
   const fence = '`'.repeat(longest + 1);
   const space = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
   return `${fence}${space}${text}${space}${fence}`;
@@ -55,7 +89,7 @@ export function markdownText(text: string): string {
   let from = 0;
   for (const found of line.matchAll(LOOKED_FOR)) {
     const whole = found[0];
-    const address = WHOLE.test(whole) ? whole : whole.replace(whole.includes('(') ? AFTER : AFTER_OR_BRACKET, '') || whole;
+    const address = WHOLE.test(whole) ? whole : trimmed(whole);
     made += escaped(line.slice(from, found.index)) + code(address);
     from = found.index + address.length;
   }

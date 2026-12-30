@@ -120,6 +120,41 @@ describe('Markdown text from a reviewer', () => {
     }
   });
 
+  it('keeps an address in another script whole, and ends it where the sentence goes on', () => {
+    for (const [text, made] of [
+      ['https://example.org/安全性/試験', '`https://example.org/安全性/試験`'],
+      ['https://例え.jp/試験?対象=制動#結果', '`https://例え.jp/試験?対象=制動#結果`'],
+      ['https://www.例え.テスト/ひらがな', '`https://www.例え.テスト/ひらがな`'],
+      ['https://bücher.example/straße', '`https://bücher.example/straße`'],
+      ['https://пример.рф/путь', '`https://пример.рф/путь`'],
+      ['「https://example.org/を参照」', '「`https://example.org/`を参照」'],
+      ['詳細はhttps://example.orgを参照。', '詳細は`https://example.org`を参照。'],
+      ['https://example.org/index.htmlに記載', '`https://example.org/index.html`に記載'],
+      ['https://example.org/試験。次', '`https://example.org/試験`。次'],
+      ['（www.example.org/a）', '（`www.example.org/a`）'],
+      // Nothing says where this one ends: all of it, rather than too little.
+      ['https://example.org/試験を参照', '`https://example.org/試験を参照`'],
+      ['連絡先はme@example.orgまで', '連絡先は`me@example.org`まで'],
+      ['山田@例え.jp、担当', '`山田@例え.jp`、担当'],
+      ['jürgen@bücher.example', '`jürgen@bücher.example`'],
+    ]) {
+      expect(markdownText(text)).toBe(made);
+      expect(made.replace(/`/g, '')).toBe(text);
+    }
+  });
+
+  it('exports a very long text of a case or a review, and soon', () => {
+    const long = ['a`'.repeat(200_000), `${'!'.repeat(200_000)}a`, '!'.repeat(200_000), `${'試'.repeat(200_000)}a`, '例'.repeat(200_000)];
+    const texts = [...long.map((each) => `https://example.org/${each}`), ...long.map((each) => `https://${each}`), ...long.map((each) => `me@${each}`), ...long];
+    const from = performance.now();
+    for (const problem of texts) {
+      const md = findingsMarkdown(input([finding('F1', 'G1', { problem })]));
+      expect(md.length).toBeGreaterThan(200_000);
+    }
+    // Some milliseconds each; one read again from each of its characters takes many seconds.
+    expect(performance.now() - from).toBeLessThan(10_000);
+  }, 120_000);
+
   it('puts nothing in a text that is no markup', () => {
     for (const text of ['at 3:2:1', 'std::vector::x', 'urn:uuid:1', '12:30:45', 'US$5 and $6', 'a $ b', '5 @ 3', 'and/or', 'x.example']) {
       expect(markdownText(text)).toBe(text.replace(/\$/g, '\\$'));

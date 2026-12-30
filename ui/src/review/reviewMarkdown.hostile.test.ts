@@ -10,7 +10,7 @@ import { reviewMarkdown, type MarkdownInput } from './reviewMarkdown';
 // as Markdown in the review exported. Every string of a review is made hostile,
 // not a chosen few, and the file is read by a renderer of GitHub's Markdown.
 
-/** A type with every field there and not null: one the core adds is a type error here until it has a text below. */
+/** A type with every field there and not null: one the core adds to a type checked with it below is a type error here until it has a text. */
 type Whole<T> = T extends string | number | boolean ? T : T extends (infer U)[] ? Whole<U>[] : { [K in keyof T]-?: Whole<NonNullable<T[K]>> };
 
 /** Free text of the case or a report, by a word of its own: `make` puts the hostile text around it. */
@@ -157,8 +157,8 @@ const review = {
   ],
   open: 't:open',
   marks: [mark, { ...mark, node: elsewhere, pass: 't:markPassElsewhere' }, { ...mark, node: gone, pass: 't:markPassGone', state: { state: 'orphaned' } }],
-  requests: [{ id: 't:requestId', scope: 'case', nodes: ['t:requestNode'], by: 't:requestBy', at: 1, status: { status: 'active' }, kind: 'review' }],
-  requestNodes: [{ id: 't:requestNodeId', profile: 't:requestProfile', passes: ['t:requestPass'], challenged: false }],
+  requests: [{ id: 't:requestId', scope: 'case', nodes: ['t:requestNode'], by: 't:requestBy', at: 1, status: { status: 'active' }, kind: 'review' }] satisfies Whole<NonNullable<Review['requests']>>,
+  requestNodes: [{ id: 't:requestNodeId', profile: 't:requestProfile', passes: ['t:requestPass'], challenged: false }] satisfies Whole<NonNullable<Review['requestNodes']>>,
   nextRequest: 't:nextRequest',
   challenged: [mark],
   assessments: [
@@ -170,15 +170,17 @@ const review = {
   coverage: [
     { node: 't:idOne', profile: 't:coverageProfile', passes: [{ pass: 't:assessedPass', guidelines: [{ guideline: 't:coverageGuideline', assessed: 'no_finding' }], completed: true, clean: true }], differentData: true },
     { node: 't:idElsewhere', profile: 't:coverageProfile', passes: [], differentData: true },
-  ],
+  ] satisfies Whole<NonNullable<Review['coverage']>>,
   snapshots: [
     { node: 't:snapshotNode', sccgVersion: 't:snapshotVersion', packages: [{ id: 't:suppliedId', state: 't:suppliedState', omitted: { 't:omitted': 2 } }], notPerformed: 't:notPerformed', passes: ['t:snapshotPass'] },
     { node: 't:snapshotNode', sccgVersion: 't:snapshotVersion', packages: [], notPerformed: 't:notPerformed', passes: [] },
-  ],
+  ] satisfies Whole<NonNullable<Review['snapshots']>>,
   decisions: [decision, { ...decision, name: null, about: [{ ...about('decided')[0], name: null }] }],
   suggestions: [suggestion],
 } as const;
-// Checked apart, as the unions above are each given one of their forms at a time.
+// Each kind of thing in it is checked above to have all its fields; here, that
+// each list of the review is there. A field that only another form of a union
+// has, such as another status, is not asked for.
 review satisfies { readonly [K in keyof Required<Review>]: unknown };
 
 /** `value` with each text made by `make`, a key too; one that is neither a text nor a code is told. */
@@ -255,7 +257,7 @@ const HOSTILE = [
   '&copy; ', '&#60;b&#62; ', '&lt;b&gt;', '\\', '\\\\', '\\*x\\*', '  \n', '\r\r# h\r', '\n\n- item\n\n', '\u2028# h',
   ' http://x.example/a?b=c ', ' https://x.example/ ', ' HTTPS://X.example ', ' ftp://x.example ', ' www.x.example ', ' WWW.x.example ', ' me@x.example ', ' me@_x.example ', ' mailto:me@x.example ', ' xmpp:me@x.example/r ',
   ' //x.example ', ' javascript:alert(1) ', ' @someone ', ' :smile: ', ' :stuck_out_tongue: ', ' $x$ ', ' $$x$$ ', ' $`x`$ ',
-  ' `me@x.example` ', ' http://x.example/a`b``c ', ' http://x.example/` ', ' https://x.example/a|b@c ', ' $me@x.example$ ', ' me@x.example@y ', ' :a::b: ', ' (see www.x.example/a_(b)). ',
+  ' `me@x.example` ', ' http://x.example/a`b``c ', ' http://x.example/` ', ' https://x.example/a|b@c ', ' $me@x.example$ ', ' me@x.example@y ', ' :a::b: ', ' (see www.x.example/a_(b)). ', ' https://x.example/安全性/試験 ', ' https://例え.jp/ ', '「https://x.example/を参照」',
 ];
 
 describe('hostile text in the review exported as Markdown', () => {
@@ -265,6 +267,8 @@ describe('hostile text in the review exported as Markdown', () => {
     const { words: file } = rendered(markdown('en', (word) => `<${word}>`));
     // What the file does not say. A text that comes to be said is taken out
     // of here, and is then held by the test below as the others are.
+    // `packageState` is an assessment's, which is worded by the interface or, when
+    // it is unknown, left unsaid; `suppliedState`, a package's own, is written.
     expect([...words].filter((word) => !file.includes(`<${word}>`)).sort()).toEqual(
       [
         'after', 'assessedClean', 'assessedProfile', 'assessedVersion', 'builtOnIt', 'chain', 'changedId', 'command', 'counterGoal', 'counteredBy',
