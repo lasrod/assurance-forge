@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { FindFilters, FindState as StateKind, NodeKind } from '../core/Core';
 import { Button, languageName, Menu, MenuItem, MenuSection, MenuSeparator, Submenu, Toolbar, X } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { caseText } from '../shared/caseText';
+import { caseText, quoting, slot } from '../shared/caseText';
 import { kindName, type Say } from '../shared/nodeNames';
 import { filterCount, LISTS, NO_FILTERS, type FilterList, type FindState } from './finder';
 
@@ -25,9 +25,15 @@ const NAMES: Record<FilterList, MessageKey> = { kinds: 'findListType', states: '
 interface Value {
   id: string;
   name: string;
-  /** The name as it is drawn, where it is the case's own text. */
-  shown?: ReactNode;
+  /** The `lang` of a name that is the case's own text. */
+  language?: string | null;
   count: number;
+}
+
+/** A value and its count, the name in its own language. */
+function offeredWords({ name, language, count }: Value, t: Say): ReactNode {
+  if (language === undefined) return t('findOffered', { name, count });
+  return quoting(t('findOffered', { name: slot(0), count }), [{ text: name, language }]);
 }
 
 export interface FilterBarProps {
@@ -35,7 +41,8 @@ export interface FilterBarProps {
   t: Say;
   language: string;
   moduleLanguage: (id: string) => string | null;
-  onFilter: (filters: FindFilters, removed?: string) => void;
+  /** The filters chosen now, and what to say of the change, where the filters left do not say it. */
+  onFilter: (filters: FindFilters, words?: string) => void;
   onChoosing: (open: boolean) => void;
 }
 
@@ -62,13 +69,20 @@ export function FilterBar({ state, t, language, moduleLanguage, onFilter, onChoo
     return names[id] ?? id;
   };
   const isGone = (list: FilterList, id: string) => (list === 'modules' || list === 'under') && (state.answer?.found.gone.includes(id) ?? false);
-  const valuesOf = (list: FilterList): Value[] => {
+  const plainOf = (list: FilterList, id: string) => (list === 'under' ? t('findUnder', { ids: nameOf(list, id) }) : nameOf(list, id));
+  const offeredIn = (list: FilterList): Value[] => {
     if (lists === null) return [];
     if (list === 'kinds') return lists.kinds.map(({ kind, count }) => ({ id: kind, name: nameOf(list, kind), count }));
     if (list === 'states') return lists.states.map(({ state: id, count }) => ({ id, name: nameOf(list, id), count }));
-    if (list === 'modules') return lists.modules.map(({ module, count }) => ({ id: module.id, name: module.identifier, shown: caseText(module.identifier, moduleLanguage(module.id)), count }));
+    if (list === 'modules') return lists.modules.map(({ module, count }) => ({ id: module.id, name: module.identifier, language: moduleLanguage(module.id), count }));
     if (list === 'languages') return lists.languages.map(({ language: id, count }) => ({ id, name: nameOf(list, id), count }));
     return lists.under.map(({ element, count }) => ({ id: element.id, name: t('findUnder', { ids: element.identifier }), count }));
+  };
+  // One chosen that is gone is still chosen, and is taken away where it was put.
+  const valuesOf = (list: FilterList): Value[] => {
+    const values = offeredIn(list);
+    const gone = (filters[list] as string[]).filter((id) => isGone(list, id) && !values.some((value) => value.id === id));
+    return [...values, ...gone.map((id) => ({ id, name: t('findRemovedFilter', { name: plainOf(list, id) }), count: 0 }))];
   };
   const set = (list: FilterList, ids: readonly string[]) => {
     // Kept in the order they were chosen in.
@@ -103,13 +117,7 @@ export function FilterBar({ state, t, language, moduleLanguage, onFilter, onChoo
                   <MenuSection label={t(NAMES[list])} selection="multiple" selected={filters[list]} onSelectionChange={(ids) => set(list, ids)}>
                     {values.map((value) => (
                       <MenuItem key={value.id} id={value.id} textValue={t('findOffered', { name: value.name, count: value.count })}>
-                        {value.shown ? (
-                          <>
-                            {value.shown} ({value.count})
-                          </>
-                        ) : (
-                          t('findOffered', { name: value.name, count: value.count })
-                        )}
+                        {offeredWords(value, t)}
                       </MenuItem>
                     ))}
                   </MenuSection>
@@ -128,20 +136,20 @@ export function FilterBar({ state, t, language, moduleLanguage, onFilter, onChoo
           filters[list].map((id) => {
             place += 1;
             const at = place;
-            const plain = list === 'under' ? t('findUnder', { ids: nameOf(list, id) }) : nameOf(list, id);
+            const plain = plainOf(list, id);
             const name = isGone(list, id) ? t('findRemovedFilter', { name: plain }) : plain;
             return (
               <Button
                 key={`${list} ${id}`}
                 wrap
                 icon={<X />}
-                aria-label={t('findRemoveFilter', { name })}
                 onClick={() => {
                   left.current = at;
-                  onFilter({ ...filters, [list]: (filters[list] as string[]).filter((each) => each !== id) }, name);
+                  onFilter({ ...filters, [list]: (filters[list] as string[]).filter((each) => each !== id) }, t('findFilterRemoved', { name: plain }));
                 }}
               >
                 {list === 'modules' && !isGone(list, id) ? caseText(name, moduleLanguage(id)) : name}
+                <span className="af-visually-hidden">{t('findRemoveFilter')}</span>
               </Button>
             );
           }),

@@ -747,8 +747,14 @@
   .af-find-filters {
     flex-wrap: wrap;
     min-inline-size: 0;
-    padding: 0;
     gap: var(--datum-space-4);
+    /* Many of them scroll, three rows and a little of the next in sight, so that the results keep their place. */
+    max-block-size: calc(3.5 * var(--datum-control-height) + 4 * var(--datum-space-4));
+    min-block-size: 0;
+    overflow-y: auto;
+    /* Room for the focus ring, which the edge would cut. */
+    padding: var(--datum-space-4);
+    margin-inline: calc(-1 * var(--datum-space-4));
   }
 
   .af-find-status {
@@ -761,6 +767,10 @@
   .af-find-outcome {
     min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  .af-find-outcome .datum-button {
+    margin-block-start: var(--datum-space-4);
   }
 
   .af-find-outcome p {

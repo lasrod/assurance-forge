@@ -13,7 +13,7 @@ import { caseText, langOf } from '../shared/caseText';
 import { kindName, type Say } from '../shared/nodeNames';
 import { CheckingSlot } from '../shell/CheckingNote';
 import type { Freshness } from '../shell/checking';
-import { FilterBar } from './FilterBar';
+import { FilterBar, type FilterBarProps } from './FilterBar';
 import { filterCount, hitCount, MORE, NO_FILTERS, shownOf, type FindState } from './finder';
 
 const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords', filtered: 'findFiltered' };
@@ -157,8 +157,7 @@ export interface FindPanelProps {
   listRef: Ref<ListBoxHandle<string>>;
   onType: (text: string) => void;
   onSearch: (text: string) => void;
-  /** The filters chosen now, and the words of the one removed, if one was. */
-  onFilter: (filters: FindFilters, removed?: string) => void;
+  onFilter: FilterBarProps['onFilter'];
   /** The filters' menu opened, or closed. */
   onChoosing: (open: boolean) => void;
   /** Enter in the field: the first result of the text now in it. */
@@ -196,7 +195,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
   const filters = state.answer?.filters ?? NO_FILTERS;
   const outcome = found ? outcomeWords(found, t, language, filters, state.names) : [];
   const nothing = found !== null && isNothing(found, filters);
-  const isFilteredOut = found !== null && !found.tooLong && found.groups.length === 0 && filterCount(state.filters) > 0;
+  const isFilteredOut = found !== null && !found.tooLong && found.groups.length === 0 && !nothing && filterCount(state.filters) > 0;
   const scope = found && !found.tooLong ? scopeWords(found, t, language) : null;
 
   // The result opened with F3 from the diagram is kept in view here.
@@ -343,8 +342,8 @@ export const SAID_AFTER = 500;
 
 /**
  * What the search came to, once the typing rests, or once the filters' menu is
- * closed: said for a text and its filters, `before` it the filter removed, and
- * not again for an edit of the case.
+ * closed: said for a text and its filters, `before` it what was done to the
+ * filters, and not again for an edit of the case or a menu closed unchanged.
  */
 export function useSpoken(state: FindState, t: Say, language: string, choosing: boolean, before: string | null): string {
   const [spoken, setSpoken] = useState<{ of: string; by: FindFilters; words: string } | null>(null);
@@ -353,16 +352,25 @@ export function useSpoken(state: FindState, t: Say, language: string, choosing: 
   if (before !== null) outcome.unshift(before);
   if (found && isNothing(found, state.answer?.filters ?? NO_FILTERS)) outcome.push(t('findAboutNotSearched', { list: list(scopeWords(found, t, language).notSearched, language) }));
   const words = state.failed ? t('findFailed') : asSentences(outcome, t);
-  // With the last filter removed and no text, the removal alone is said.
+  // With no filter left and no text, what was done alone is said.
   const isIdle = state.answer === null && state.typed.trim() === '' && before !== null;
   const text = state.failed || isIdle ? state.typed : (state.answer?.typed ?? null);
   const by = state.failed || isIdle ? state.filters : (state.answer?.filters ?? null);
+  const heard = useRef<{ of: string; by: FindFilters } | null>(null);
   const latest = useRef(words);
   latest.current = words;
   useEffect(() => {
     setSpoken(null);
-    if (choosing || text === null || by === null || text !== state.typed || by !== state.filters) return;
-    const timer = setTimeout(() => setSpoken({ of: text, by, words: latest.current }), SAID_AFTER);
+    if (choosing) return;
+    if (text === null || by === null || text !== state.typed || by !== state.filters) {
+      heard.current = null;
+      return;
+    }
+    if (!state.failed && heard.current?.of === text && heard.current.by === by) return;
+    const timer = setTimeout(() => {
+      heard.current = { of: text, by };
+      setSpoken({ of: text, by, words: latest.current });
+    }, SAID_AFTER);
     return () => clearTimeout(timer);
   }, [text, by, state.typed, state.filters, state.failed, choosing]);
   // Of the text in the field alone: never the last one's as another is typed.

@@ -450,7 +450,7 @@ test('filters with no words list what they allow, and stay as results are opened
   // Another element is selected: the filter names the same one.
   await row(page, 'G9').click();
   await expect.poll(() => selected(page)).toBe('G9');
-  await expect(chosen(page)).toHaveText(['Undeveloped', 'Under G7']);
+  await expect(chosen(page)).toHaveText([/^Undeveloped,/, /^Under G7,/]);
   await expect(rows(page)).toHaveCount(1);
 });
 
@@ -490,14 +490,14 @@ test('a filter removed gives the focus to the next, then to the one before, then
   }
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await expect(chosen(page)).toHaveText(['Goal', 'Strategy', 'Solution']);
+  await expect(chosen(page)).toHaveText([/^Goal,/, /^Strategy,/, /^Solution,/]);
   await expect(filterMenu(page)).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(chosen(page).nth(0)).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(chosen(page).nth(1)).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(chosen(page)).toHaveText(['Goal', 'Solution']);
+  await expect(chosen(page)).toHaveText([/^Goal,/, /^Solution,/]);
   await expect(chosen(page).nth(1)).toBeFocused();
   await expect(said(page)).toHaveText(/^Strategy removed\. \d+ of \d+ results\./);
   await page.keyboard.press('Enter');
@@ -505,6 +505,51 @@ test('a filter removed gives the focus to the next, then to the one before, then
   await page.keyboard.press('Enter');
   await expect(chosen(page)).toHaveCount(0);
   await expect(filterMenu(page)).toBeFocused();
+});
+
+test('what was done to the filters is said once, and not with what is done next', async ({ page }) => {
+  await opened(page);
+  await found(page, 'braking');
+  await listOf(page, 'Type');
+  await page.getByRole('menuitemcheckbox', { name: /^Goal \(/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(chosen(page)).toHaveText([/^Goal,/]);
+  await chosen(page).click();
+  await expect(said(page)).toHaveText(/^Goal removed\. \d+ results\.$/);
+  // The menu opened and closed with nothing chosen.
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await expect(said(page)).toHaveText('');
+  await found(page, 'pedal');
+  await expect(said(page)).toHaveText(/^\d+ results?\.$/);
+
+  // With no words nothing is left to count.
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await listOf(page, 'Type');
+  await page.getByRole('menuitemcheckbox', { name: /^Goal \(/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(rows(page).first()).toBeVisible();
+  await filterMenu(page).click();
+  await page.getByRole('menuitem', { name: 'Clear filters' }).click();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(said(page)).toHaveText('Filters cleared.');
+});
+
+test('no filter is offered to be cleared where the words are nowhere without it too', async ({ page }) => {
+  await opened(page);
+  await found(page, 'braking');
+  await listOf(page, 'Type');
+  await page.getByRole('menuitemcheckbox', { name: /^Goal \(/ }).focus();
+  await page.keyboard.press('Enter');
+  await field(page).focus();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('xyzzy');
+  await expect(page.getByTestId('find-scope')).toBeVisible();
+  await expect(outcome(page).getByRole('button')).toHaveCount(0);
 });
 
 test('an empty result of the filters says so, and how many there are without them', async ({ page }) => {
@@ -530,13 +575,19 @@ test('a filter under an element that is removed stays, says so and allows nothin
   await listOf(page, 'Under');
   await expect(page.getByRole('menuitemcheckbox', { name: /^Under G9/ })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(chosen(page)).toHaveText(['Under G9']);
+  await expect(chosen(page)).toHaveText([/^Under G9,/]);
   await canvas(page).focus();
   await page.keyboard.press('Delete');
-  await expect(chosen(page)).toHaveText(['Under G9 (removed)']);
+  await expect(chosen(page)).toHaveText([/^Under G9 \(removed\),/]);
+  await expect(said(page)).toHaveText('G9 is no longer there.');
   await expect(outcome(page)).toContainText('G9 is no longer there.');
+  await listOf(page, 'Under');
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Under G9 (removed) (0)' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await canvas(page).focus();
   await page.keyboard.press('Control+z');
-  await expect(chosen(page)).toHaveText(['Under G9']);
+  await expect(chosen(page)).toHaveText([/^Under G9,/]);
 });
 
 for (const language of ['en', 'ja'] as const) {

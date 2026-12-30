@@ -11,7 +11,7 @@ import type { DiagramAt } from '../core/Core';
 import type { Say } from '../shared/nodeNames';
 import { useFreshness } from '../shell/checking';
 import type { FindCommand } from '../shell/shortcuts';
-import { Finder, placeOf } from './finder';
+import { filterCount, Finder, placeOf } from './finder';
 import { useSpoken } from './FindPanel';
 import { keepPlace, takePlace } from './places';
 
@@ -64,10 +64,10 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
   const state = useSyncExternalStore(finder.subscribe, () => finder.state);
   const [places, setPlaces] = useState<Place[]>([]);
   const [said, setSaid] = useState('');
-  // The filters' menu is open, over which nothing said would be heard; and the filter removed last.
+  // The filters' menu is open, over which nothing said would be heard; and what is said of the filters' last change.
   const [choosing, setChoosing] = useState(false);
-  const [removed, setRemoved] = useState<{ words: string; by: FindFilters } | null>(null);
-  const spoken = useSpoken(state, t, language, choosing, removed?.by === state.filters ? removed.words : null);
+  const [change, setChange] = useState<{ words: string; by: FindFilters } | null>(null);
+  const spoken = useSpoken(state, t, language, choosing, change?.by === state.filters ? change.words : null);
   // Kept until another file: Back may have the focus as its last place goes.
   const [hadPlace, setHadPlace] = useState(false);
   const [ended, setEnded] = useState<string | null>(null);
@@ -87,6 +87,7 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
 
   useEffect(() => {
     finder.reset();
+    setChange(null);
     setPlaces([]);
     setHadPlace(false);
     setEnded(null);
@@ -99,6 +100,14 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
   useEffect(() => {
     if (revision !== null) finder.again();
   }, [finder, revision, reads, language]);
+  // What a filter names goes by an edit, which says nothing of the results: this is said, once.
+  const gone = state.answer?.found.gone;
+  const knownGone = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const fresh = (gone ?? []).filter((id) => !knownGone.current.includes(id));
+    knownGone.current = gone ?? [];
+    if (fresh.length > 0) say(fresh.map((id) => now.current.t('findGone', { id: finder.state.names[id] ?? id })).join(now.current.t('sentenceJoin')));
+  }, [finder, gone, say]);
   const answered = state.answer?.found.revision ?? null;
   const freshness = useFreshness(answered !== null && revision !== null && answered < revision);
 
@@ -243,17 +252,22 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
       onType: (text: string) => {
         setSaid('');
         setEnded(null);
+        setChange(null);
         finder.type(text);
       },
       onSearch: (text: string) => finder.search(text),
-      onFilter: (filters: FindFilters, gone?: string) => {
+      onFilter: (filters: FindFilters, words?: string) => {
         setSaid('');
         setEnded(null);
-        setRemoved(gone === undefined ? null : { words: now.current.t('findFilterRemoved', { name: gone }), by: filters });
+        const said = words ?? (filterCount(filters) === 0 ? now.current.t('findFiltersCleared') : null);
+        setChange(said === null ? null : { words: said, by: filters });
         finder.filter(filters);
       },
       onChoosing: (open: boolean) => {
-        if (open) finder.offer();
+        if (open) {
+          finder.offer();
+          setChange(null);
+        }
         setChoosing(open);
       },
       onFirst: first,
