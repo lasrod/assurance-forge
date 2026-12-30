@@ -140,6 +140,8 @@ impl Client {
                 .read_line(&mut line)
                 .unwrap_or_else(|error| panic!("read: {error}"));
             assert!(read > 0, "af-mcp closed its output");
+            // MC7, of every answer to every test.
+            assert!(line.len() <= af_agent::ANSWER_BYTES_MAX, "{method}");
             let message: Value =
                 serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
             if message["id"] == id {
@@ -975,6 +977,56 @@ fn over_the_web_link_a_client_with_no_name_files_as_an_agent() {
         page.core.set_proposal_why(&id, Some("Mine.")),
         af_api::contract::ReviewResult::Refused { ref code, .. } if code == "AF-REVIEW-043"
     ));
+}
+
+#[test]
+fn over_the_web_link_an_answer_over_the_limit_is_not_sent() {
+    // MC7: what the page answers is held to the limit as what af-mcp reads
+    // from a file is: a read refused whole, a change said to be done.
+    let (port, _held) = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    client.answered("pair", json!({ "code": CODE }));
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let lock = || {
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let allow = |asked: &[String]| {
+        lock()
+            .side
+            .answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    };
+    let (code, asked) = client.refused("review_packet", json!({ "node": "G3" }));
+    assert_eq!(code, "AF-MCP-004");
+    allow(&asked);
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    let problem: String = (10_000..15_000).map(|at| format!("G{at} ")).collect();
+    let finding = json!({
+        "packet": packet["packet_ref"], "pass": pass["id"],
+        "guideline": pass["guideline_ids"][0], "problem": problem
+    });
+    let (code, asked) = client.refused("file_finding", finding.clone());
+    assert_eq!(code, "AF-MCP-009");
+    allow(&asked);
+    assert_eq!(client.refused("file_finding", finding).0, "AF-MCP-056");
+    let filed = lock().core.review().map(|review| review.findings.len());
+    assert_eq!(filed, Some(1));
+    let long = "a".repeat(600_000);
+    let set = lock()
+        .core
+        .set_text("G3", af_api::contract::TextField::Statement, &long);
+    assert!(matches!(set, af_api::contract::EditResult::Applied { .. }));
+    assert_eq!(
+        client.refused("element", json!({ "id": "G3" })).0,
+        "AF-MCP-055"
+    );
+    client.answered("element", json!({ "id": "G1" }));
 }
 
 #[test]

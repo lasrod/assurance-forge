@@ -277,6 +277,17 @@ pub mod codes {
     /// together: how many were given and how many are let are the arguments.
     pub const OVER_A_BATCH: &str = "AF-MCP-054";
 
+    /// The answer of a tool that only reads, or of a resource or a prompt,
+    /// is larger than [`super::ANSWER_BYTES_MAX`]: nothing of it was sent,
+    /// never a part. Its size and the limit, in bytes, are the arguments.
+    pub const ANSWER_TOO_LARGE: &str = "AF-MCP-055";
+
+    /// A tool that may change something did what it was asked, and its answer
+    /// is larger than [`super::ANSWER_BYTES_MAX`], so it was not sent. Apart
+    /// from [`ANSWER_TOO_LARGE`], as an agent told that a call was refused
+    /// makes it again. Its size and the limit are the arguments.
+    pub const DONE_NOT_SENT: &str = "AF-MCP-056";
+
     /// Whether `code` says that the application asked its user something
     /// and the answer is not given yet: the question's id is its argument.
     #[must_use]
@@ -309,6 +320,12 @@ pub const PACKET_BYTES_MAX: usize = 64_000;
 /// report, which is about 250,000 tokens, more than an agent's context
 /// holds well; a larger file is refused (AF-MCP-043), never cut.
 pub const CITED_BYTES_MAX: u64 = 1024 * 1024;
+
+/// The largest answer af-mcp sends an agent (MC7): 1 MiB, the message as it
+/// is written, in which a tool's answer is twice, as text and as structured
+/// content. A larger one is not sent (AF-MCP-055, or AF-MCP-056 of a call
+/// that may have changed something), and never cut.
+pub const ANSWER_BYTES_MAX: usize = 1024 * 1024;
 
 /// How the application saves (#1045, option 4): what `saved_by` says.
 pub mod saves {

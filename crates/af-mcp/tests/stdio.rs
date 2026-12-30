@@ -27,6 +27,8 @@ struct Client {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next: u64,
+    /// How many bytes the last answer `send` gave was, its line whole.
+    received: usize,
     /// The revision spoken: the handshake's, or metadata on each request.
     revision: &'static str,
     /// What the handshake answered, on the revision that has one.
@@ -86,6 +88,7 @@ impl Client {
             stdin,
             stdout,
             next: 0,
+            received: 0,
             revision,
             initialized: Value::Null,
             rest: Vec::new(),
@@ -168,6 +171,13 @@ impl Client {
                 .read_line(&mut line)
                 .unwrap_or_else(|error| panic!("read: {error}"));
             assert!(read > 0, "af-mcp closed its output");
+            // MC7, of every answer to every test: the line, as it is sent.
+            assert!(
+                line.len() <= af_agent::ANSWER_BYTES_MAX,
+                "{method}: {} bytes",
+                line.len()
+            );
+            self.received = line.len();
             let message: Value =
                 serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
             if message["id"] == id {
@@ -2095,19 +2105,200 @@ fn a_report_put_beside_the_case_over_its_cap_is_not_written_over() {
 fn a_pattern_over_its_cap_is_not_read() {
     // SD14: a pattern file larger than 4 MiB, padded after its last tag
     // with what XML allows there, is no pattern af-mcp reads; one at the
-    // cap is.
+    // cap is, and its text is then larger than an answer may be (MC7).
     let folder = scratch("pattern-too-large", &[]);
     let pattern = folder.join(MARKED_PATTERN);
     let mut bytes = marked_pattern().into_bytes();
     bytes.resize(4 * 1024 * 1024, b' ');
     assert!(std::fs::write(&pattern, &bytes).is_ok());
     let mut client = Client::start(&[&folder], LEGACY);
-    client.answered("pattern", json!({ "path": MARKED_PATTERN }));
+    let (code, _) = client.refused("pattern", json!({ "path": MARKED_PATTERN }));
+    assert_eq!(code, "AF-MCP-055");
     bytes.push(b' ');
     assert!(std::fs::write(&pattern, &bytes).is_ok());
     let (code, arguments) = client.refused("pattern", json!({ "path": MARKED_PATTERN }));
     assert_eq!(code, "AF-MCP-003");
     assert_eq!(arguments.len(), 1, "{arguments:?}");
+}
+
+/// Sets how long G3's statement is, in the case af-mcp then reads.
+type Lengthen<'a> = Box<dyn Fn(&mut Client, usize) + 'a>;
+
+/// MC7: the whole line af-mcp writes is held to the limit, on a file and over
+/// the link alike. An answer of the limit, to within what one more character
+/// adds, is sent; with that character more, it is refused, nothing of it sent.
+#[test]
+fn an_answer_over_the_limit_is_refused_whole_and_one_at_it_is_sent() {
+    let folder = scratch("answer-limit", &[]);
+    let case = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/sacm/assurance-forge-braking-example.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    // G3's statement as its file has it, found once.
+    let held = case
+        .split_once("xmi:id=\"G3\"")
+        .and_then(|(_, after)| after.split_once("<description"))
+        .and_then(|(_, after)| after.split_once("content=\""))
+        .and_then(|(_, after)| after.split_once('"'))
+        .map(|(text, _)| text.to_owned())
+        .unwrap_or_else(|| panic!("setup: G3's statement"));
+    assert_eq!(case.matches(&held).count(), 1, "setup: {held}");
+    let dir = instances("answer-limit");
+    for mode in ["file", "application"] {
+        let app = (mode == "application").then(|| {
+            application(
+                &dir,
+                "assurance-forge-braking-example.sacm.xmi",
+                Fail::Never,
+            )
+        });
+        let at = app.as_ref().map(|_| &*dir);
+        let mut client = Client::start_in(&[&folder], STATELESS, at);
+        // On a file, the case written anew with the statement and opened.
+        let lengthen: Lengthen = match &app {
+            Some(app) => Box::new(|_, length| {
+                let mut core = app
+                    .core
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let set = core.set_text(
+                    "G3",
+                    af_api::contract::TextField::Statement,
+                    &"a".repeat(length),
+                );
+                assert!(matches!(set, af_api::contract::EditResult::Applied { .. }));
+            }),
+            None => Box::new(|client, length| {
+                let long = case.replacen(&held, &"a".repeat(length), 1);
+                std::fs::write(folder.join("long.sacm"), long)
+                    .unwrap_or_else(|error| panic!("setup: {error}"));
+                client.answered("open_case", json!({ "path": "long.sacm" }));
+            }),
+        };
+        let mut read = |length: usize| {
+            lengthen(&mut client, length);
+            let (refused, said) = client.tool("element", json!({ "id": "G3" }));
+            (refused, said, client.received)
+        };
+        const LIMIT: usize = af_agent::ANSWER_BYTES_MAX;
+        let (_, _, first) = read(200_000);
+        let (_, said, second) = read(200_001);
+        assert_eq!(said["of"]["mode"], mode, "{mode}");
+        // Each character is sent twice, in the text and in what is structured.
+        let each = second - first;
+        assert_eq!(each, 2, "{mode}");
+        let most = 200_000 + (LIMIT - first) / each;
+        let (refused, said, sent) = read(most);
+        assert!(!refused, "{mode}: {said}");
+        assert_eq!(
+            said["statement"].as_str().map(str::len),
+            Some(most),
+            "{mode}"
+        );
+        assert!(sent <= LIMIT && sent + each > LIMIT, "{mode}: {sent}");
+        let (refused, said, small) = read(most + 1);
+        assert!(refused, "{mode}");
+        assert_eq!(said["code"], "AF-MCP-055", "{mode}");
+        assert_eq!(
+            said["arguments"],
+            json!([(sent + each).to_string(), LIMIT.to_string()]),
+            "{mode}"
+        );
+        assert!(small < 4_096, "{mode}: {small} bytes of a refusal");
+        // The agent goes on with what is smaller.
+        client.answered("element", json!({ "id": "G1" }));
+    }
+}
+
+/// MC7, of a tool that changes something: a finding whose answer would be over
+/// the limit, a warning for each of the many identifiers it names that no node
+/// has, is filed once, and the agent is told that it was, not that it was
+/// refused, on a file and over the link.
+#[test]
+fn a_change_whose_answer_is_over_the_limit_is_said_to_be_done() {
+    let folder = scratch("done-not-sent", &["prechecks.sacm.xmi"]);
+    let dir = instances("done-not-sent");
+    let problem = (10_000..15_000)
+        .map(|number| format!("G{number}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    for mode in ["file", "application"] {
+        let app =
+            (mode == "application").then(|| application(&dir, "prechecks.sacm.xmi", Fail::Never));
+        let at = app.as_ref().map(|_| &*dir);
+        let mut client = Client::start_in(&[&folder], STATELESS, at);
+        if app.is_none() {
+            client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+        }
+        let packet = client.answered("review_packet", json!({ "node": "G3" }));
+        let pass = &packet["packet"]["passes"][0];
+        let (refused, said) = client.tool(
+            "file_finding",
+            json!({
+                "packet": packet["packet_ref"], "pass": pass["id"],
+                "guideline": pass["guideline_ids"][0], "problem": problem
+            }),
+        );
+        // MCP has no other way to say it: an answer that is not an error must
+        // follow the tool's output schema.
+        assert!(refused, "{mode}: setup: the answer fits");
+        assert_eq!(said["code"], "AF-MCP-056", "{mode}: {said}");
+        assert_eq!(said["arguments"][1], "1048576", "{mode}: {said}");
+        let meaning = said["meaning"].as_str().unwrap_or_default();
+        assert!(meaning.starts_with("The call was carried out"), "{meaning}");
+        let review = client.answered("review", json!({}));
+        assert_eq!(
+            review["findings"].as_array().map(Vec::len),
+            Some(1),
+            "{mode}"
+        );
+        assert_eq!(review["findings"][0]["problem"], *problem, "{mode}");
+        // The log says that it was answered, and with what.
+        let log = client.log();
+        let filed: Vec<Value> = log_lines(&log)
+            .into_iter()
+            .filter(|line| line["tool"] == "file_finding")
+            .collect();
+        assert_eq!(filed.len(), 1, "{log}");
+        assert_eq!(filed[0]["code"], "AF-SEC-017", "{log}");
+        assert_eq!(filed[0]["refusal"], "AF-MCP-056", "{log}");
+        drop(app);
+    }
+}
+
+/// MC7, of what is refused, of a resource and of a prompt: what the agent gave
+/// and a refusal would say again is left out when it is very long, and the
+/// refusal says so and keeps its code; a prompt with it is refused.
+#[test]
+fn a_refusal_a_resource_and_a_prompt_are_within_the_limit() {
+    let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+    for revision in [LEGACY, STATELESS] {
+        let mut client = Client::start(&[], revision);
+        let (refused, said) = client.tool("status", json!({ long.as_str(): 1 }));
+        assert!(refused);
+        assert_eq!(said["code"], "AF-MCP-011", "{said}");
+        assert_eq!(said["arguments"], json!([]), "{said}");
+        assert_eq!(said["arguments_left_out"], true, "{said}");
+        // One of a usual length is said again.
+        let (_, said) = client.tool("status", json!({ "a": 1 }));
+        assert_eq!(said["arguments"], json!(["a"]), "{said}");
+        assert!(said.get("arguments_left_out").is_none(), "{said}");
+        let read = client.send(
+            "resources/read",
+            json!({ "uri": format!("sccg://guideline/{long}") }),
+        );
+        assert_eq!(read["error"]["data"]["code"], "AF-REVIEW-003", "{read}");
+        assert_eq!(read["error"]["data"]["arguments_left_out"], true, "{read}");
+        let prompt = client.send(
+            "prompts/get",
+            json!({ "name": "review_node", "arguments": { "node": long } }),
+        );
+        assert_eq!(prompt["error"]["data"]["code"], "AF-MCP-055", "{prompt}");
+        // The largest resource is within it too, as `send` holds each.
+        let read = client.send("resources/read", json!({ "uri": "sccg://catalogue" }));
+        assert!(read["result"].is_object(), "{read}");
+    }
 }
 
 #[test]

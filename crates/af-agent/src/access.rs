@@ -96,6 +96,14 @@ impl Access {
         // refused and logged (V16.3.4, #920), and every call after it is
         // refused (#1144).
         let mut said = vec![codes::ARGUMENT, codes::FAILED, codes::STOPPED];
+        // Any answer has a largest size; a tool that may change something
+        // is told that it was done (MC7, MF30).
+        let reads = crate::tool(self.tool).is_some_and(|tool| tool.read_only);
+        said.push(if reads {
+            codes::ANSWER_TOO_LARGE
+        } else {
+            codes::DONE_NOT_SENT
+        });
         if self.case {
             said.push(codes::NO_CASE);
         }

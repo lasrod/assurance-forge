@@ -34,10 +34,10 @@ the claim. The others only say which guideline needs which package.
 A whole packet of more than 64,000 bytes is not sent to an agent when its
 profile has passes: AF-MCP-052 names the passes, to be asked for one at a time
 (`af_agent::PACKET_BYTES_MAX`). A single pass, and a packet of a profile without
-passes, is sent whatever its size, as nothing smaller can be asked for. The limit
-is on what an agent is given; the packet dialog shows every packet whole.
-`review_packets` gives the packets of several nodes within the same limit, what
-they share said once (MF29, #1924).
+passes, may be larger, as nothing smaller can be asked for, up to the limit of any
+answer (MF30, AF-MCP-055). The 64,000 bytes are for what an agent is given; the
+packet dialog shows every packet whole. `review_packets` gives the packets of
+several nodes within the same 64,000 bytes, what they share said once (MF29, #1924).
 
 A packet whose selected element is unavailable reports `not_performed` with a
 reason and no passes. For each performed review the first successful MCP filing

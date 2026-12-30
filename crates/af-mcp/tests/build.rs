@@ -192,6 +192,9 @@ fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
                     Ok(()) if call.arguments == Some(json!({ "about": "all" })) => Reply::Answer {
                         answer: json!(["one", "two"]),
                     },
+                    Ok(()) if call.arguments == Some(json!({ "about": "much" })) => Reply::Answer {
+                        answer: json!(["a".repeat(af_agent::ANSWER_BYTES_MAX)]),
+                    },
                     Ok(()) => Reply::Answer {
                         answer: json!({ "asked": call.arguments }),
                     },
@@ -289,6 +292,10 @@ fn a_build_lists_its_own_tools_and_the_page_answers_them_under_the_grants() {
     let all = &client.send("tools/call", &params)["result"];
     assert_eq!(all["content"][0]["text"], r#"["one","two"]"#, "{all}");
     assert!(all["structuredContent"].is_null(), "{all}");
+    // One too large to send is said to be done, whatever the build says the
+    // tool does (MC7): only the page knows.
+    let much = client.tool("notes", &json!({ "about": "much" }));
+    assert_eq!(much.err().unwrap_or_default()["code"], "AF-MCP-056");
     // The page closing under a call is told, and the call not sent again,
     // though the page is there again and the tool is said to read.
     for tool in ["notes", "file_note"] {
