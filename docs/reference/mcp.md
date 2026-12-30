@@ -471,11 +471,11 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 
 - `cursor` (string, optional): The `next` of the page before, with the same words and filters; absent for the first page. One of another search, or from before the case or the review changed, is refused (AF-MCP-012).
 - `kind` (array of string, optional): Kinds of result: an element's `goal`, `strategy`, `solution`, `context`, `assumption`, `justification`, `moduleReference`, `contractReference`, `choice` or `neutral`, or `term`, `module`, `line`, `claimPoint`, `pattern`, `finding` or `proposal`. Any other word is refused (AF-MCP-011).
-- `language` (array of string, optional): Languages by their tags, such as `ja`: the words are looked for in texts of these. One the case has no text in is refused (AF-MCP-011).
+- `language` (array of string, optional): Languages by their tags, such as `ja`: the words are looked for in texts of these. What has no text in one of them is left out, and so is a finding, whose language is not known. One the case has no text in is refused (AF-MCP-011).
 - `limit` (integer, not negative, optional): Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than 200 is refused (AF-MCP-011), not cut down.
 - `module` (array of string, optional): SACM ids of modules, as `case_overview` gives them: held in one, or in a module within it. One the case does not have is refused (AF-MCP-011).
 - `state` (array of string, optional): States of an element: `undeveloped`, `supportedByContract`, `uninstantiated` or `defeated`. Any other word is refused (AF-MCP-011).
-- `text` (string, optional): An identifier, a document's name or number, or words, at most 300 characters: longer is refused (AF-MCP-011), not cut, and so is text with no word in it. Words in quotation marks are looked for together. May be left out when a filter is given.
+- `text` (string, optional): An identifier, a document's name or number, or words, at most 300 characters: longer is refused (AF-MCP-011), not cut, and so is text with no word in it, an empty one too. Words in quotation marks are looked for together. To list all that the filters allow, leave it out.
 - `under` (array of string, optional): SACM ids of elements: a result stands below one, to the end of the argument, through away elements into other modules. One the case does not have is refused (AF-MCP-011).
 
 **Answer**
@@ -1733,7 +1733,7 @@ A finding of `NodeReview`: what `FileFinding` has beside the packet and the revi
 
 A text, or the part of it around what was found.
 
-- `cut` (boolean, may be absent): Only a part is given. Read the whole before you judge or quote it: `element` has an element's and an ACP description's, `review` a finding's. Of a term, an element in a pattern or a proposal's changes, no tool gives it by id: ask the user, or say that you saw only a part.
+- `cut` (boolean, may be absent): Only a part is given. Read the whole before you judge or quote it: `element` has an element's and an ACP description's, in the language the case is read in, which may not be this text's; `review` has a finding's. Of a text in another language, a term, a module, a line, an element in a pattern or a proposal's changes, no tool gives it by id: ask the user, or say that you saw only a part.
 - `field` (string, always): Which text it is: `identifier`, `name`, `statement`, `description`, `cited`, what is said of a document it cites, or `location`.
 - `language` (string, may be absent): Its language tag; absent when it has none.
 - `text` (string, always): The text, or that part of it, as the case or the review has it.

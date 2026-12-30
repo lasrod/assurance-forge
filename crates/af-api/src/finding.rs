@@ -201,18 +201,22 @@ fn reviewed(review: &Review) -> Vec<(Item, FindStanding)> {
         let mut item = Item::new(Kind::Finding, &finding.id, &finding.id)
             .with(Field::Statement, Some(&finding.problem), NO_LANGUAGE)
             .with(Field::Description, finding.repair.as_deref(), NO_LANGUAGE);
+        if let Some(said) = &finding.no_longer_applies {
+            item = item.with(Field::Description, Some(&said.reason), NO_LANGUAGE);
+        }
         item.on = vec![finding.node.id.clone()];
         let standing = match &finding.status {
             FindingStatus::Open => FindStanding::Open,
             FindingStatus::Withdrawn { .. } => FindStanding::Withdrawn,
+            // A challenge recorded whose counter goal is gone is open again
+            // (CR7), as the review shows it, and how it was settled is no
+            // longer so.
+            FindingStatus::Resolved { .. } if finding.recorded_gone == Some(true) => {
+                FindStanding::Open
+            }
             FindingStatus::Resolved { note, .. } => {
                 item = item.with(Field::Description, note.as_deref(), NO_LANGUAGE);
-                // A challenge recorded whose counter goal is gone is open
-                // again (CR7), as the review shows it.
-                match finding.recorded_gone {
-                    Some(true) => FindStanding::Open,
-                    _ => FindStanding::Resolved,
-                }
+                FindStanding::Resolved
             }
         };
         (item, standing)

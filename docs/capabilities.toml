@@ -2291,7 +2291,7 @@ docs = ["docs/roadmap/find.md"]
 [[capability]]
 id = "AF-AI-120"
 title = "An agent finds its way in a case"
-description = "An agent finds where a case speaks of something, or what cites a document, with the search the user has: the same results in the same order, but for problems, which it reads with `problems`, each with why it is there and the text it was found in, in pages, narrowed by the same filters. It is told what was looked through and what was not, so that nothing found is not taken for nothing there."
+description = "An agent finds where a case speaks of something, or what cites a document, with the search the user has: the same results but for problems, which it reads with `problems`, each with why it is there and the text it was found in, in pages, narrowed by the same filters. It is told what was looked through and what was not, so that nothing found is not taken for nothing there."
 status = "available"
 milestone = "later"
 tests = [

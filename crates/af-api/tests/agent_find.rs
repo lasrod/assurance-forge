@@ -172,7 +172,8 @@ fn pages_give_every_row_once_across_the_groups() {
     let mut rows = Vec::new();
     loop {
         let page = find(&mut core, request.clone());
-        assert!(page.rows.len() <= 3);
+        // Full, over the end of a group too, but for the last.
+        assert_eq!(page.rows.len(), 3.min(whole.rows.len() - rows.len()));
         assert_eq!(page.total, whole.total);
         rows.extend(page.rows);
         request.cursor = page.next;
@@ -356,9 +357,10 @@ fn what_would_read_as_nothing_there_is_refused() {
     (request.module, request.under) = (one("G2"), one("G2"));
     assert_eq!(refused(&mut core, request), argument("module", &["G2"]));
     // No word in it, with a filter too.
-    for text in ["\"\"", "\u{200b}"] {
-        assert_eq!(refused(&mut core, asked(text)), argument("text", &[]));
-        let mut request = asked(text);
+    for text in ["", " ", "\"\"", "\u{200b}"] {
+        let mut request = asked("");
+        request.text = Some(text.to_owned());
+        assert_eq!(refused(&mut core, request.clone()), argument("text", &[]));
         request.kind = one("goal");
         assert_eq!(refused(&mut core, request), argument("text", &[]));
     }
@@ -415,4 +417,9 @@ fn a_finding_is_found_by_the_id_review_gives_it() {
     assert_eq!(Some(&row.id), filed.finding.as_ref());
     assert_eq!(row.standing.as_deref(), Some("open"));
     assert_eq!(row.on[0].id, "G2");
+    let by_id = find(&mut core, asked(&row.id));
+    assert_eq!(
+        (&by_id.rows[0].id, by_id.rows[0].group.as_str()),
+        (&row.id, "identifier")
+    );
 }

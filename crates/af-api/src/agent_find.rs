@@ -68,12 +68,13 @@ impl Core {
         }
         let filters = filters(asked)?;
         let typed = asked.text.as_deref().unwrap_or_default();
-        // Text that holds no word finds nothing, or with a filter all that it
-        // allows, and says neither.
-        let is_blank = typed.trim().is_empty();
-        if (is_blank && filters == FindFilters::default())
-            || (!is_blank && !af_find::is_too_long(typed) && !af_find::has_words(typed))
-        {
+        // Text that holds no word, blank or not, finds nothing, or with a
+        // filter all that it allows, and says neither.
+        let is_nothing = match asked.text {
+            Some(_) => !af_find::is_too_long(typed) && !af_find::has_words(typed),
+            None => filters == FindFilters::default(),
+        };
+        if is_nothing {
             return Err(refused(codes::ARGUMENT, vec!["text".to_owned()]));
         }
         let state = self.find_state(&of, asked);

@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 pub struct FindRequest {
     /// An identifier, a document's name or number, or words, at most 300
     /// characters: longer is refused (AF-MCP-011), not cut, and so is text
-    /// with no word in it. Words in quotation marks are looked for together.
-    /// May be left out when a filter is given.
+    /// with no word in it, an empty one too. Words in quotation marks are
+    /// looked for together. To list all that the filters allow, leave it out.
     pub text: Option<String>,
     /// Kinds of result: an element's `goal`, `strategy`, `solution`,
     /// `context`, `assumption`, `justification`, `moduleReference`,
@@ -31,7 +31,9 @@ pub struct FindRequest {
     /// (AF-MCP-011).
     pub module: Option<Vec<String>>,
     /// Languages by their tags, such as `ja`: the words are looked for in
-    /// texts of these. One the case has no text in is refused (AF-MCP-011).
+    /// texts of these. What has no text in one of them is left out, and so is
+    /// a finding, whose language is not known. One the case has no text in is
+    /// refused (AF-MCP-011).
     pub language: Option<Vec<String>>,
     /// SACM ids of elements: a result stands below one, to the end of the
     /// argument, through away elements into other modules. One the case
@@ -178,10 +180,11 @@ pub struct FoundText {
     /// The text, or that part of it, as the case or the review has it.
     pub text: String,
     /// Only a part is given. Read the whole before you judge or quote it:
-    /// `element` has an element's and an ACP description's, `review` a
-    /// finding's. Of a term, an element in a pattern or a proposal's
-    /// changes, no tool gives it by id: ask the user, or say that you saw
-    /// only a part.
+    /// `element` has an element's and an ACP description's, in the language
+    /// the case is read in, which may not be this text's; `review` has a
+    /// finding's. Of a text in another language, a term, a module, a line,
+    /// an element in a pattern or a proposal's changes, no tool gives it by
+    /// id: ask the user, or say that you saw only a part.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut: bool,
 }

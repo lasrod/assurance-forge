@@ -323,9 +323,14 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
     let id = challenge(&mut core, "G3", Some(Doubt::Rebutting)).unwrap_or_else(|r| panic!("{r:?}"));
     let since = review(&mut core).since;
     let revision = core.revision();
-    let RecordResult::Recorded { counter_goal, .. } =
-        core.record_challenge(&id, None, Some("Bo"), None, AT + 1.0, revision)
-    else {
+    let RecordResult::Recorded { counter_goal, .. } = core.record_challenge(
+        &id,
+        None,
+        Some("Bo"),
+        Some("Zeppelins agree."),
+        AT + 1.0,
+        revision,
+    ) else {
         panic!("recorded");
     };
     let read = |core: &mut Core| {
@@ -351,22 +356,10 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
         )
     );
     // `find` says of it what `review` says.
-    let standing = |core: &mut Core| {
-        let request = af_agent::FindRequest {
-            text: Some(recorded.problem.clone()),
-            kind: Some(vec!["finding".to_owned()]),
-            ..af_agent::FindRequest::default()
-        };
-        match asked(core, Request::Find(request)) {
-            Ok(Answer::Find(found)) => found
-                .rows
-                .into_iter()
-                .find(|row| row.id == id)
-                .and_then(|row| row.standing),
-            other => panic!("{other:?}"),
-        }
-    };
+    let standing = |core: &mut Core| finding_found(core, &recorded.problem, &id);
+    let settled = |core: &mut Core| finding_found(core, "Zeppelins agree", &id);
     assert_eq!(standing(&mut core).as_deref(), Some("resolved"));
+    assert_eq!(settled(&mut core).as_deref(), Some("resolved"));
     // review_changes says how it ended.
     let changes = match asked(
         &mut core,
@@ -402,6 +395,8 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
         ("open", Some("recorded"), true)
     );
     assert_eq!(standing(&mut core).as_deref(), Some("open"));
+    // How it was settled no longer is.
+    assert_eq!(settled(&mut core), None);
     // review_changes no longer says it was resolved: it is open again.
     match asked(
         &mut core,
@@ -464,6 +459,22 @@ fn an_amended_challenge_keeps_its_kind_of_doubt() {
         (finding.problem.as_str(), finding.doubt.as_deref()),
         ("The claim may not hold on ice.", Some("undermining"))
     );
+}
+
+/// How `find` says the finding `id` stands, if `text` finds it.
+fn finding_found(core: &mut Core, text: &str, id: &str) -> Option<String> {
+    let request = af_agent::FindRequest {
+        text: Some(format!("\"{text}\"")),
+        kind: Some(vec!["finding".to_owned()]),
+        ..af_agent::FindRequest::default()
+    };
+    match asked(core, Request::Find(request)) {
+        Ok(Answer::Find(found)) => {
+            let row = found.rows.into_iter().find(|row| row.id == id);
+            row.and_then(|row| row.standing)
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 /// A refuted challenge recorded in the case (CR8) names its counter goal to
@@ -539,6 +550,9 @@ fn cr8_an_agent_is_told_a_refutations_counter_goal_only_while_it_is_there() {
         )
     );
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    // `find` says so too, and still finds why.
+    let found = finding_found(&mut core, "Ice is tested.", &id);
+    assert_eq!(found.as_deref(), Some("resolved"));
     assert_eq!(
         told(&mut core),
         (
@@ -697,6 +711,9 @@ fn issue_832_saying_a_challenge_no_longer_holds_checks_the_node() {
     // Saying a challenge no longer holds checks the node, as citing it does.
     assert_eq!(say(&mut core), Ok(()));
     assert_eq!(checked(&mut core), [Some(true)]);
+    // Why is found.
+    let found = finding_found(&mut core, "dry roads", &id);
+    assert_eq!(found.as_deref(), Some("open"));
 }
 
 /// review-packets.sacm.xmi: G1 with its Context C1 and Assumption A1,
