@@ -45,6 +45,67 @@ fn has_uses(text: &str) -> Vec<usize> {
         .collect()
 }
 
+/// The lines with a key in quotes, or an explicit key (`? `): neither is
+/// written here, and a quoted one can have its letters escaped, so that no
+/// search for a word finds it (`"us\u0065s"`). The lines of a text after
+/// `key: |` are not read: they are no keys, and a script has JSON in it.
+fn unread_keys(text: &str) -> Vec<usize> {
+    /// Whether `text` starts with a quoted key, a tag or an anchor before it.
+    fn quoted(text: &str) -> bool {
+        let mut text = text.trim_start();
+        while text.starts_with(['&', '!']) {
+            text = text
+                .split_once(char::is_whitespace)
+                .map_or("", |(_, rest)| rest)
+                .trim_start();
+        }
+        let Some(quote) = text.chars().next().filter(|c| ['"', '\''].contains(c)) else {
+            return false;
+        };
+        let mut escaped = false;
+        let end = text[1..].find(|c| {
+            let ends = c == quote && !escaped;
+            escaped = c == '\\' && quote == '"' && !escaped;
+            ends
+        });
+        // Two quotes together in single quotes are one in the key.
+        end.is_some_and(|end| {
+            let after = &text[end + 2..];
+            after.trim_start().starts_with(':') || quote == '\'' && after.starts_with('\'')
+        })
+    }
+    // The column of the key whose text is being passed over.
+    let mut within: Option<usize> = None;
+    text.lines()
+        .enumerate()
+        .filter(|(_, whole)| {
+            let mut line = whole.trim_start();
+            if let Some(key) = within {
+                if line.is_empty() || whole.len() - line.len() > key {
+                    return false;
+                }
+                within = None;
+            }
+            while let Some(rest) = line.strip_prefix("- ") {
+                line = rest.trim_start();
+            }
+            if let Some((key, "|" | ">" | "|-" | ">-" | "|+" | ">+")) = line.split_once(": ")
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+            {
+                within = Some(whole.len() - line.len());
+            }
+            line.starts_with("? ")
+                || quoted(line)
+                || line
+                    .match_indices(['{', ','])
+                    .any(|(at, _)| quoted(&line[at + 1..]))
+        })
+        .map(|(at, _)| at + 1)
+        .collect()
+}
+
 /// Whether `name` ends with a whole commit, or is a workflow of this
 /// repository, which is read here itself. An action of the repository is not
 /// pinned: what it uses in turn is not read.
@@ -67,6 +128,12 @@ fn every_action_a_workflow_uses_is_pinned_to_a_commit() {
         let path = entry.expect("a workflow").path();
         let text = std::fs::read_to_string(&path).expect("a workflow's text");
         let found = uses(&text);
+        assert!(
+            unread_keys(&text).is_empty(),
+            "{}: a key not read at {:?}",
+            path.display(),
+            unread_keys(&text)
+        );
         // One written in a way `uses` does not read is not passed over.
         let lines: Vec<usize> = found.iter().map(|(line, _)| *line).collect();
         assert_eq!(
@@ -125,6 +192,39 @@ fn a_uses_in_another_spelling_is_found() {
         assert!(uses(line).is_empty(), "{line}");
     }
     assert!(has_uses("# uses: a/b@v1\n      - run: echo this uses nothing").is_empty());
+}
+
+#[test]
+fn a_key_in_quotes_is_refused_as_its_letters_may_be_escaped() {
+    for line in [
+        "      - \"us\\u0065s\": actions/checkout@v7",
+        "        \"us\\u0065s\" : actions/checkout@v7",
+        "      - {\"us\\u0065s\": actions/checkout@v7}",
+        "      - {name: x, \"us\\u0065s\": actions/checkout@v7}",
+        "      - - \"\\x75ses\": actions/checkout@v7",
+        "      - ? \"us\\u0065s\"",
+        "        &a \"us\\u0065s\": actions/checkout@v7",
+        "        !!str \"us\\u0065s\": actions/checkout@v7",
+        "        \"a\\\"b\": c",
+        "        'uses': actions/checkout@v7",
+        "        'us''es': actions/checkout@v7",
+    ] {
+        assert_eq!(unread_keys(line), [1], "{line}");
+    }
+    let read = "      - uses: \"a/b@c\"\n        with: {name: \"x\", y: 'z'}\n      - \"a value\"\n      - run: grep -q '\"name\": \"x\"' file\n";
+    assert!(unread_keys(read).is_empty(), "{:?}", unread_keys(read));
+    // A script's lines are not keys; the first line after it is read again, as
+    // is what follows a line that only looks as if a text began.
+    let script = "      - run: |\n          echo '{\"a\": 1}'\n\n        \"us\\u0065s\": a/b@v1\n";
+    assert_eq!(unread_keys(script), [4]);
+    for before in [
+        "        # run: |",
+        "        name: a |",
+        "        run: | # x",
+    ] {
+        let text = format!("{before}\n          \"us\\u0065s\": a/b@v1\n");
+        assert_eq!(unread_keys(&text), [2], "{before}");
+    }
 }
 
 /// Every write a job's token is given: the workflow, the job and the scope. A
