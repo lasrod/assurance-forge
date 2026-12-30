@@ -2246,6 +2246,7 @@ export function App({
     }));
     return { ...dock, views: named, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
   };
+  const moduleLanguage = useCallback((id: string) => packages.find((item) => item.id === id)?.nameLanguage ?? null, [packages]);
   // Find (#1918): its panel, its keys and the way back from a result.
   const find = useFind({
     core,
@@ -3481,7 +3482,7 @@ export function App({
                   label: t('findPanel'),
                   nameInText: t('findInText'),
                   min: 9,
-                  content: <FindPanel {...find.panel} t={t} language={language} reads={editLanguages?.reads ?? 'en'} open={hasFile} />,
+                  content: <FindPanel {...find.panel} moduleLanguage={moduleLanguage} t={t} language={language} reads={editLanguages?.reads ?? 'en'} open={hasFile} />,
                 },
                 {
                   id: 'caseExplorer',
@@ -4752,6 +4753,9 @@ export function App({
             </span>
           )}
         </StatusBarMessage>
+        <span className="af-visually-hidden" aria-live="polite" data-testid="find-said">
+          {find.said}
+        </span>
         {/* The open's start and its end, said politely (P7). */}
         {/* What a move or a connection asks, said as it starts: the banner itself comes with its text (#1324). */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="move-announced">

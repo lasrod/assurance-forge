@@ -4,10 +4,10 @@
 // opens one on the diagram. An empty answer says what was looked through and
 // what was not, from the answer itself, never "not in the case" (FN13).
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import type { FindExcerpt, FindField, FindGroupKind, FindHit, FindNotSearched, Found } from '../core/Core';
-import { Button, HelpTip, languageCode, ListBox, MarkedText, SearchField, type ListBoxHandle, type ListGroup } from '../design';
+import { Button, ChevronLeft, HelpTip, languageCode, ListBox, MarkedText, SearchField, type ListBoxHandle, type ListGroup } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText, langOf } from '../shared/caseText';
 import { kindName, type Say } from '../shared/nodeNames';
@@ -74,14 +74,14 @@ function isRead(language: string | null, reads: string): boolean {
   return primary(language || 'en') === primary(reads);
 }
 
-function row(hit: FindHit, t: Say, language: string, reads: string) {
+function row(hit: FindHit, t: Say, language: string, reads: string, moduleLanguage: (id: string) => string | null) {
   const { excerpt } = hit;
   const inName = excerpt?.field === 'name';
   const name = inName ? marked(excerpt) : hit.name !== null && hit.name.trim() !== '' && hit.name.trim() !== hit.identifier ? caseText(hit.name, hit.nameLanguage) : null;
   const parents = hit.parents.map((parent) => parent.identifier);
   // `[Braking function]G4` names its module already.
-  const module = hit.module && !hit.identifier.startsWith('[') ? hit.module.identifier : null;
-  const detail = [
+  const module = hit.module && !hit.identifier.startsWith('[') ? caseText(hit.module.identifier, moduleLanguage(hit.module.id)) : null;
+  const detail: ReactNode[] = [
     hit.lacks.length > 0 ? t('findLacks', { words: list(hit.lacks, language) }) : null,
     parents.length === 0 ? null : hit.moreParents > 0 ? t('findUnderMore', { ids: list(parents, language), more: hit.moreParents }) : t('findUnder', { ids: list(parents, language) }),
     module,
@@ -104,7 +104,15 @@ function row(hit: FindHit, t: Say, language: string, reads: string) {
           {marked(excerpt)}
         </>
       ) : undefined,
-    detail: detail.length > 0 ? detail.join(' · ') : undefined,
+    detail:
+      detail.length > 0
+        ? detail.map((part, at) => (
+            <Fragment key={at}>
+              {at > 0 && ' · '}
+              {part}
+            </Fragment>
+          ))
+        : undefined,
   };
 }
 
@@ -120,8 +128,14 @@ export interface FindPanelProps {
   freshness: Freshness;
   /** The element Back goes to, or "" for a place with none; null with no place left. */
   back: string | null;
-  /** What was last done with the results, to say. */
-  said: string;
+  /** There has been a place: Back stays, unavailable once none is left, for it may have the focus. */
+  hadPlace: boolean;
+  /** The element selected on the diagram: the result opened looks selected only while it is this. */
+  selected: string | null;
+  /** The language of a module's name, by its id. */
+  moduleLanguage: (id: string) => string | null;
+  /** F3 was at an end of the results: said there in sight too. */
+  ended: string | null;
   fieldRef: Ref<HTMLInputElement>;
   listRef: Ref<ListBoxHandle<string>>;
   onType: (text: string) => void;
@@ -135,7 +149,7 @@ export interface FindPanelProps {
   onLeave: () => void;
 }
 
-export function FindPanel({ state, t, language, reads, open, freshness, back, said, fieldRef, listRef, onType, onSearch, onFirst, onOpen, onMore, onBack, onLeave }: FindPanelProps) {
+export function FindPanel({ state, t, language, reads, open, freshness, back, hadPlace, selected, moduleLanguage, ended, fieldRef, listRef, onType, onSearch, onFirst, onOpen, onMore, onBack, onLeave }: FindPanelProps) {
   const field = useRef<HTMLInputElement | null>(null);
   const results = useRef<ListBoxHandle<string>>(null);
   const found = state.answer?.found ?? null;
@@ -148,24 +162,40 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, sa
         return {
           id: group.kind,
           heading: t(GROUPS[group.kind]),
-          count: group.count,
-          items: group.hits.slice(0, shown).map((hit) => row(hit, t, language, reads)),
+          // The one group's count is the outcome's.
+          count: found && found.groups.length > 1 ? group.count : undefined,
+          items: group.hits.slice(0, shown).map((hit) => row(hit, t, language, reads, moduleLanguage)),
           more: left > 0 ? { label: t('findMore', { count: Math.min(left, MORE) }), onMore: () => onMore(group.kind) } : undefined,
         };
       }),
     // Only what is shown of the results, not each key typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [found, state.shown, t, language, reads, onMore],
+    [found, state.shown, t, language, reads, moduleLanguage, onMore],
   );
   const outcome = found ? outcomeWords(found, t, language) : [];
   const nothing = found !== null && !found.tooLong && found.groups.length === 0;
   const scope = found && !found.tooLong ? scopeWords(found, t, language) : null;
-  const spoken = useSpoken(state, nothing && scope ? [...outcome, t('findAboutNotSearched', { list: list(scope.notSearched, language) })] : outcome, t);
 
   // The result opened with F3 from the diagram is kept in view here.
   useEffect(() => {
     if (state.opened !== null) results.current?.reveal(state.opened);
   }, [state.opened]);
+
+  // Another search is read from its first result.
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const answered = state.answer?.typed ?? null;
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [answered]);
+
+  // The results gone from under the focus, by an edit say, the field takes it.
+  const inResults = useRef(false);
+  const hasResults = groups.length > 0;
+  useLayoutEffect(() => {
+    if (hasResults || !inResults.current) return;
+    inResults.current = false;
+    field.current?.focus();
+  }, [hasResults]);
 
   if (!open) return <p className="datum-meta af-dock-empty">{t('findNoCase')}</p>;
   return (
@@ -190,7 +220,9 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, sa
           onSearch={onSearch}
           onSubmit={onFirst}
           onEscape={onLeave}
-          onMoveToResults={() => results.current?.focus()}
+          onMoveToResults={() => {
+            if (state.opened === null || !results.current?.focus(state.opened)) results.current?.focus();
+          }}
           clearLabel={t('findClear')}
           placeholder={t('findPlaceholder')}
           error={found?.tooLong ? t('findTooLong', { count: found.longest }) : undefined}
@@ -207,16 +239,17 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, sa
         <div className="af-find-status">
           <div className="af-find-outcome datum-meta" data-testid="find-outcome">
             {state.failed ? <p>{t('findFailed')}</p> : state.slow && !found ? <p>{t('findSearching')}</p> : outcome.map((words) => <p key={words}>{words}</p>)}
+            {ended !== null && <p>{ended}</p>}
           </div>
-          {(back !== null || state.opened !== null) && (
-            <Button variant="ghost" onClick={onBack} unavailable={back === null} reason={t('findBackNone')} aria-label={back ? t('findBackTo', { id: back }) : undefined}>
+          {(back !== null || hadPlace) && (
+            <Button icon={<ChevronLeft />} variant="ghost" onClick={onBack} unavailable={back === null} reason={t('findBackNone')} aria-label={back ? t('findBackTo', { id: back }) : undefined}>
               {t('findBack')}
             </Button>
           )}
         </div>
       </div>
       {nothing && scope && (
-        <dl className="af-find-scope" data-testid="find-scope">
+        <dl className="af-find-scope af-find-results" data-testid="find-scope">
           <dt>{t('findSearched')}</dt>
           <dd>{scope.searched}</dd>
           <dt>{t('findNotSearched')}</dt>
@@ -224,28 +257,37 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, sa
         </dl>
       )}
       {groups.length > 0 && (
-        <ListBox
-          ref={(handle) => {
-            results.current = handle;
-            assign(listRef, handle);
+        <div
+          ref={scroller}
+          className="af-find-results"
+          data-testid="find-results"
+          onFocus={() => {
+            inResults.current = true;
           }}
-          label={t('findPanel')}
-          className={freshness === 'checking' ? 'af-checking' : undefined}
-          activation="manual"
-          descriptionLines={2}
-          value={state.opened}
-          onChange={(id) => {
-            const hit = hits.get(id);
-            if (hit) onOpen(hit);
+          onBlur={() => {
+            inResults.current = false;
           }}
-          onLeaveStart={() => field.current?.focus()}
-          groups={groups}
-        />
+        >
+          <ListBox
+            ref={(handle) => {
+              results.current = handle;
+              assign(listRef, handle);
+            }}
+            label={t('findPanel')}
+            className={freshness === 'checking' ? 'af-checking' : undefined}
+            activation="manual"
+            descriptionLines={2}
+            value={state.opened === selected ? state.opened : null}
+            onChange={(id) => {
+              const hit = hits.get(id);
+              if (hit) onOpen(hit);
+            }}
+            onLeaveStart={() => field.current?.focus()}
+            groups={groups}
+          />
+        </div>
       )}
       {groups.length > 0 && <CheckingSlot freshness={freshness} t={t} under />}
-      <span className="af-visually-hidden" aria-live="polite" data-testid="find-said">
-        {said || spoken}
-      </span>
     </div>
   );
 }
@@ -265,17 +307,21 @@ function asSentences(words: readonly string[], t: Say): string {
 export const SAID_AFTER = 500;
 
 /** What the search came to, once the typing rests: said for a text, and not again for an edit of the case. */
-function useSpoken(state: FindState, outcome: readonly string[], t: Say): string {
-  const [spoken, setSpoken] = useState('');
+export function useSpoken(state: FindState, t: Say, language: string): string {
+  const [spoken, setSpoken] = useState<{ of: string; words: string } | null>(null);
+  const found = state.answer?.found ?? null;
+  const outcome = found ? outcomeWords(found, t, language) : [];
+  if (found && !found.tooLong && found.groups.length === 0) outcome.push(t('findAboutNotSearched', { list: list(scopeWords(found, t, language).notSearched, language) }));
   const words = state.failed ? t('findFailed') : asSentences(outcome, t);
   const text = state.failed ? state.typed : (state.answer?.typed ?? null);
   const latest = useRef(words);
   latest.current = words;
   useEffect(() => {
-    setSpoken('');
+    setSpoken(null);
     if (text === null || text !== state.typed) return;
-    const timer = setTimeout(() => setSpoken(latest.current), SAID_AFTER);
+    const timer = setTimeout(() => setSpoken({ of: text, words: latest.current }), SAID_AFTER);
     return () => clearTimeout(timer);
   }, [text, state.typed, state.failed]);
-  return spoken;
+  // Of the text in the field alone: never the last one's as another is typed.
+  return spoken?.of === state.typed ? spoken.words : '';
 }

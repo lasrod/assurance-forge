@@ -117,7 +117,7 @@ test('Back returns to the places the user chose, not to the results between them
   await page.keyboard.press('Enter');
   await expect.poll(() => shown(page)).not.toBeNull();
   await page.keyboard.press('F3');
-  await expect(said(page)).toHaveText(/^2 of/);
+  await expect(said(page)).toHaveText(/ 2 of/);
   // A step of the user's own is a place.
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByText('Operating conditions').click();
   await expect.poll(() => selected(page)).toBe('C2');
@@ -284,4 +284,119 @@ test('a mark is in the lines shown of its row, in Japanese in a narrow dock too'
       .map((row) => row.textContent),
   );
   expect(cut).toEqual([]);
+});
+
+/** Whether `target` is wholly in sight in the results: not under the bar, nor past their end. */
+const inSight = (page: Page, target: string) =>
+  page.evaluate((selector) => {
+    const box = document.querySelector('[data-testid="find-results"]')!.getBoundingClientRect();
+    // None selected between one result and the next of another module.
+    const row = document.querySelector(selector)?.getBoundingClientRect();
+    return row !== undefined && row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  }, target);
+
+test('the row with the focus, and the one opened, are never under the bar', async ({ page }) => {
+  await opened(page);
+  await found(page, 'failure');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  for (let up = 0; up < 12; up += 1) {
+    await page.keyboard.press('ArrowUp');
+    expect(await inSight(page, '[data-testid="find"] [role="option"]:focus')).toBe(true);
+  }
+  // Opened further down, then stepped back to: in sight too.
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  for (let step = 0; step < 6; step += 1) {
+    await page.keyboard.press('Shift+F3');
+    await expect.poll(() => inSight(page, '[data-testid="find"] [aria-selected="true"]')).toBe(true);
+  }
+  // Another search is read from its first result.
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('sensor failure');
+  await expect(rows(page).first()).toContainText('C3');
+  expect(await page.getByTestId('find-results').evaluate((results) => results.scrollTop)).toBe(0);
+});
+
+test('the focus is kept: on Back as its last place goes, and in the field as the last result does', async ({ page }) => {
+  await opened(page);
+  await found(page, 'G4');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).toBe('G4');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('failure');
+  await expect(outcome(page)).toContainText('results');
+  const back = panel(page).getByRole('button', { name: 'Back', exact: true });
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(back).toHaveAttribute('aria-disabled', 'true');
+  await expect(back).toBeFocused();
+
+  // Removed, back by Undo, and removed again by Redo from its own row.
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('G4');
+  await expect(rows(page)).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).toBe('G4');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Delete');
+  await expect(outcome(page)).toHaveText('No match');
+  await page.keyboard.press('Control+z');
+  await expect(rows(page)).toHaveCount(1);
+  await page.keyboard.press('Control+f');
+  await page.keyboard.press('ArrowDown');
+  await expect(rows(page).first()).toBeFocused();
+  await page.keyboard.press('Control+y');
+  await expect(outcome(page)).toHaveText('No match');
+  await expect(field(page)).toBeFocused();
+});
+
+test('with its panel hidden, F3 still says where it is, and an end shows the panel', async ({ page }) => {
+  await opened(page);
+  await found(page, 'failure');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).not.toBeNull();
+  await page.getByRole('button', { name: 'Hide find' }).click();
+  await expect(panel(page)).toBeHidden();
+  await canvas(page).focus();
+  await page.keyboard.press('F3');
+  await expect(said(page)).toHaveText(/^2 of/);
+  await page.keyboard.press('Shift+F3');
+  await expect(said(page)).toHaveText(/^1 of/);
+  await expect(panel(page)).toBeHidden();
+  await page.keyboard.press('Shift+F3');
+  await expect(said(page)).toHaveText('First result');
+  await expect(outcome(page)).toContainText('First result');
+  await expect(canvas(page)).toBeFocused();
+});
+
+test('a result looks selected only while it is, and its place is kept for F3', async ({ page }) => {
+  await opened(page);
+  await found(page, 'sensor failure');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'C3')).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByText('Operating conditions').click();
+  await expect.poll(() => selected(page)).toBe('C2');
+  await expect(row(page, 'C3')).toHaveAttribute('aria-selected', 'false');
+  await page.keyboard.press('F3');
+  // From the Navigator, which does not read it: named.
+  await expect(said(page)).toHaveText('Opened A1, 2 of 21');
+});
+
+test('what was found is readable in forced colours, whichever theme the application has', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'forced colours are emulated in Chromium');
+  for (const [scheme, theme] of [['dark', 'light'], ['light', 'dark']] as const) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    await opened(page, `&theme=${theme}`);
+    await found(page, 'sensor failure');
+    const [mark, text] = await rows(page).first().evaluate((node) => {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'color: CanvasText; forced-color-adjust: none';
+      node.append(probe);
+      const colours = [getComputedStyle(node.querySelector('mark')!).color, getComputedStyle(probe).color];
+      probe.remove();
+      return colours;
+    });
+    expect(mark, `${scheme} system, ${theme} application`).toBe(text);
+  }
 });

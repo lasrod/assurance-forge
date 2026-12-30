@@ -720,17 +720,27 @@
     inline-size: 6rem;
   }
 
-  /* Find (#1918): its field and what the search came to stay in sight over
-     the results. */
+  /* Find (#1918): its field and what the search came to stay over the
+     results, which alone scroll: a bar that stuck over them would hide the
+     row with the focus (WCAG 2.4.11). */
+  .af-find {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+  }
+
   .af-find-bar {
-    position: sticky;
-    top: 0;
-    z-index: 1;
+    flex: none;
     display: grid;
     gap: var(--datum-space-4);
-    padding: var(--datum-space-8);
+    padding: var(--datum-space-8) var(--datum-space-12);
     border-bottom: 1px solid var(--datum-line-divider);
-    background: var(--datum-surface-panel);
+  }
+
+  .af-find .af-find-results {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: auto;
   }
 
   .af-find-status {
@@ -750,7 +760,7 @@
   }
 
   .af-find-id {
-    font-weight: var(--datum-font-weight-semibold);
+    font-family: var(--datum-font-family-mono);
   }
 
   .af-find-language {
@@ -759,7 +769,7 @@
 
   .af-find-scope {
     margin: 0;
-    padding: var(--datum-space-8);
+    padding: var(--datum-space-8) var(--datum-space-12);
   }
 
   .af-find-scope dt {

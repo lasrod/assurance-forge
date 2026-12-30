@@ -12,6 +12,7 @@ import type { Say } from '../shared/nodeNames';
 import { useFreshness } from '../shell/checking';
 import type { FindCommand } from '../shell/shortcuts';
 import { Finder, placeOf } from './finder';
+import { useSpoken } from './FindPanel';
 import { keepPlace, takePlace } from './places';
 
 /** What was on screen, to come back to. */
@@ -60,6 +61,10 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
   const state = useSyncExternalStore(finder.subscribe, () => finder.state);
   const [places, setPlaces] = useState<Place[]>([]);
   const [said, setSaid] = useState('');
+  const spoken = useSpoken(state, t, language);
+  // Kept until another file: Back may have the focus as its last place goes.
+  const [hadPlace, setHadPlace] = useState(false);
+  const [ended, setEnded] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<ListBoxHandle<string>>(null);
   // Where Find or Back led last: no place of the user's own.
@@ -77,6 +82,8 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
   useEffect(() => {
     finder.reset();
     setPlaces([]);
+    setHadPlace(false);
+    setEnded(null);
     setSaid('');
     led.current = null;
     returning.current = null;
@@ -95,6 +102,8 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
       // Read now: React may make the change after `led` has moved on.
       const before = led.current;
       setPlaces((kept) => keepPlace(kept, from, before, isSamePlace));
+      setHadPlace(true);
+      setEnded(null);
       led.current = { centre: null, package: hit.module?.id ?? null, architecture: false, viewport: null, selected: hit.id };
       returning.current = null;
       finder.open(hit.id);
@@ -137,18 +146,26 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
 
   const step = useCallback(
     async (by: 1 | -1) => {
-      const inList = document.activeElement?.closest('[data-testid="find"] [role="listbox"]') != null;
+      const at = document.activeElement;
+      const inList = at?.closest('[data-testid="find"] [role="listbox"]') != null;
+      // The diagram and the list read the element themselves.
+      const isRead = inList || at?.closest('.af-canvas-host') != null;
       const to = await finder.step(by);
       if (to === null) {
         start(document.activeElement instanceof HTMLElement ? document.activeElement : null);
         return;
       }
       if (to === 'first' || to === 'last') {
-        say(now.current.t(to === 'first' ? 'findFirst' : 'findLast'));
+        const words = now.current.t(to === 'first' ? 'findFirst' : 'findLast');
+        // Seen as well as heard, in the panel, were it hidden.
+        now.current.showPanel();
+        setEnded(words);
+        say(words);
         return;
       }
       open(to.hit);
-      say(now.current.t('findPlace', { place: to.place, total: to.of }));
+      const values = { id: to.hit.identifier, place: to.place, total: to.of };
+      say(isRead ? now.current.t('findPlace', { place: to.place, total: to.of }) : now.current.t('findOpened', values));
       // The row is drawn first where the step showed more of its group.
       if (inList) requestAnimationFrame(() => list.current?.focus(to.hit.id));
     },
@@ -177,6 +194,7 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
     // An element since removed: the view alone.
     const to = name === null ? { ...place, selected: null } : place;
     setPlaces(taken.left);
+    setEnded(null);
     led.current = to;
     const { here: from } = now.current;
     say(now.current.t(name === null ? 'findBackDone' : 'findBackAt', name === null ? undefined : { id: name }));
@@ -205,15 +223,20 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
     hasResults: (state.answer?.found.groups.length ?? 0) > 0,
     back,
     hasPlace: last !== null,
+    /** What is said of Find, in a region that is there with its panel hidden too. */
+    said: said || spoken,
     panel: {
       state,
       freshness,
       back: last === null ? null : last.place.selected === null ? '' : (nameOf(last.place.selected) ?? ''),
-      said,
+      hadPlace,
+      selected: here.selected,
+      ended,
       fieldRef: field,
       listRef: list,
       onType: (text: string) => {
         setSaid('');
+        setEnded(null);
         finder.type(text);
       },
       onSearch: (text: string) => finder.search(text),

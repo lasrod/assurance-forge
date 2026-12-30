@@ -424,13 +424,13 @@ function Menus({
         <MenuItem mnemonic={mnemonic('findMenu')} id="find" shortcut={findShortcut()} textValue={t('findMenu')} unavailable={!find} reason={find ? undefined : t('findNoCase')} onAction={() => find?.onCommand('find')}>
           {t('findMenu')}
         </MenuItem>
-        <MenuItem mnemonic={mnemonic('findNext')} id="find-next" shortcut={findNextShortcut()} textValue={t('findNext')} unavailable={!find?.hasResults} onAction={() => find?.onCommand('next')}>
+        <MenuItem mnemonic={mnemonic('findNext')} id="find-next" shortcut={findNextShortcut()} textValue={t('findNext')} unavailable={!find?.hasResults} reason={t(find ? 'findNoResults' : 'findNoCase')} onAction={() => find?.onCommand('next')}>
           {t('findNext')}
         </MenuItem>
-        <MenuItem mnemonic={mnemonic('findPrevious')} id="find-previous" shortcut={findPreviousShortcut()} textValue={t('findPrevious')} unavailable={!find?.hasResults} onAction={() => find?.onCommand('previous')}>
+        <MenuItem mnemonic={mnemonic('findPrevious')} id="find-previous" shortcut={findPreviousShortcut()} textValue={t('findPrevious')} unavailable={!find?.hasResults} reason={t(find ? 'findNoResults' : 'findNoCase')} onAction={() => find?.onCommand('previous')}>
           {t('findPrevious')}
         </MenuItem>
-        <MenuItem mnemonic={mnemonic('findBack')} id="find-back" unavailable={!find?.hasPlace} onAction={() => find?.onBack()}>
+        <MenuItem mnemonic={mnemonic('findBack')} id="find-back" unavailable={!find?.hasPlace} reason={t(find ? 'findBackNone' : 'findNoCase')} onAction={() => find?.onBack()}>
           {t('findBack')}
         </MenuItem>
       </MenuBarMenu>
