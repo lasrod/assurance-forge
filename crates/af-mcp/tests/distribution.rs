@@ -536,6 +536,12 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         })
         .collect();
     answers.extend(schemas);
+    // A packet's element has these only where there is something to say.
+    let beside = af_review::packet::Beside {
+        findings_of_another_role: vec![json!({})],
+        ..Default::default()
+    };
+    answers.push(serde_json::to_value(beside).unwrap_or_default());
 
     let mut fields = BTreeSet::new();
     fn walk(value: &Value, fields: &mut BTreeSet<String>) {

@@ -3412,7 +3412,10 @@ impl Core {
             contract::PacketResult::Packet { packet, .. } => {
                 let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
                 let reference = PacketRef {
-                    digest: af_review::availability::packet_digest(&whole["data_packages"]),
+                    digest: af_review::availability::packet_digest(
+                        &whole["data_packages"],
+                        &whole["element"],
+                    ),
                     node: node.to_owned(),
                     sccg_version: packet.sccg_version.clone(),
                     state: of.state.clone(),

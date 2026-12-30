@@ -550,6 +550,7 @@ fn each_packet_put_together_again_is_review_packets() {
     the_same_packets("testdata/sacm/languages.sacm.xmi", true);
     the_same_packets("testdata/sacm/assurance-forge-example.sacm.xmi", true);
     the_same_packets("testdata/sacm/contract-checks.sacm.xmi", true);
+    the_same_packets("testdata/sacm/defeat.sacm.xmi", false);
 }
 
 #[test]
@@ -1617,6 +1618,12 @@ fn a_prior_finding_of_what_was_is_judged_and_the_node_is_done() {
             side.at = AT + 30.0;
             let answer = side.answered("s2", "review_packets", &json!({}));
             let node = &answer["nodes"][0];
+            // Said where its guideline is still to assess, by both tools.
+            let alone = side.answered("s2", "review_packet", &json!({ "node": "G3" }));
+            for element in [&node["element"], &alone["packet"]["element"]] {
+                let other = element["findings_of_another_role"][0]["finding_id"] == "F1";
+                assert_eq!(other, name != "moved", "{name}: {element}");
+            }
             let packet = &node["packet_ref"];
             let others = json!({ "reviews": [{ "packet": packet, "others_no_finding": true }] });
             let whole = side.answered("s2", "record_reviews", &others);

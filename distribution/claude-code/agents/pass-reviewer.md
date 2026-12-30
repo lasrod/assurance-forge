@@ -50,9 +50,10 @@ node's profile has it, STANDARD_LINKS for a Context under review, and
 otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding. A packet leaves out a definition's name and the
-challenges on its node: call `element` for them before you file a finding that
-rests on either being absent.
+where it bears on a finding. The packet's `element` says, beside the data
+packages, the node's name, the names of its contexts, the challenges on it and
+what is left undeveloped below it: a challenge it does not list, the case does
+not have.
 
 ## The pass
 
@@ -120,8 +121,8 @@ rests on either being absent.
    `packet_ref` as `packet` and, in `assessments`, each guideline with its
    `guideline` and `code`, but those with an open finding: one you filed,
    one you cited with `cite_finding`, or a prior one you said no longer
-   applies, which stays open and is its guideline's assessment. One filed
-   when the node had another role is not: assess its guideline too. For
+   applies, which stays open and is its guideline's assessment. One in the
+   element's `findings_of_another_role` is not: assess its guideline too. For
    `cannot_judge`, also give `package`, the id of the supporting package that
    stopped it, and a non-blank `reason`.
    Never supply `state`. The pass is complete when

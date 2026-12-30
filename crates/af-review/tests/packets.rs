@@ -3344,3 +3344,174 @@ fn l3_a_glossary_without_a_term_too_long_is_sent_as_before() {
         assert_eq!(&now, before);
     }
 }
+
+/// A packet's own part (PK11) as its JSON has it.
+fn beside(held: &Held, node: &str) -> Value {
+    serde_json::to_value(&held.built(node).element).unwrap_or_default()
+}
+
+#[test]
+fn issue_1931_a_packet_names_the_node_and_its_contexts() {
+    let held = Held::new(parse(DEFEAT), "en");
+    let c1 = beside(&held, "C1");
+    assert_eq!(c1["name"], "WinterConditions", "{c1}");
+    // A goal says what its contexts are called, its own (C1) and inherited.
+    let named = json!([{ "element_id": "C1", "name": "WinterConditions" }]);
+    assert_eq!(beside(&held, "G1")["context_names"], named);
+    // One without a statement has its name as its text.
+    let bare = DEFEAT.replace(
+        r#"<description xmi:id="d_C1">"#,
+        r#"<description xmi:id="d_C1x">"#,
+    );
+    let from = bare
+        .find(r#"<description xmi:id="d_C1x">"#)
+        .unwrap_or_default();
+    let to = from + bare[from..].find("</description>").unwrap_or_default() + 14;
+    let held = Held::new(parse(&format!("{}{}", &bare[..from], &bare[to..])), "en");
+    let c1 = held.built("C1");
+    assert_eq!(field(&c1, "SELECTED_CONTEXT", "text"), "WinterConditions");
+    assert!(beside(&held, "C1").get("name").is_none());
+    assert!(beside(&held, "G1").get("context_names").is_none());
+}
+
+#[test]
+fn issue_1931_a_packet_says_the_challenges_on_the_node_and_on_a_line_at_it() {
+    let held = Held::new(parse(DEFEAT), "en");
+    let said = |held: &Held, node: &str| -> Vec<(String, String, Option<String>)> {
+        let element = beside(held, node);
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        (element["challenges"].as_array().into_iter().flatten())
+            .map(|each| {
+                assert!(!text(&each["text"]).is_empty(), "{each}");
+                let line = each.get("line_to").map(text);
+                (text(&each["identifier"]), text(&each["standing"]), line)
+            })
+            .collect()
+    };
+    let is = |id: &str, standing: &str, line: Option<&str>| {
+        (id.to_owned(), standing.to_owned(), line.map(str::to_owned))
+    };
+    assert_eq!(said(&held, "G2"), [is("CG1", "stands", None)]);
+    assert_eq!(
+        said(&held, "G6"),
+        [
+            is("CG2", "stands", Some("Sn1")),
+            is("CG3", "defeated", None)
+        ]
+    );
+    // The line's other end too, and a context as any node.
+    assert_eq!(said(&held, "Sn1"), [is("CG2", "stands", Some("G6"))]);
+    assert_eq!(said(&held, "G4"), [is("CSn1", "stands", Some("G1"))]);
+    assert!(said(&held, "J1").is_empty());
+    // Answered by a challenge of its own.
+    let answered = DEFEAT.replace(
+        r#"xmi:id="CH3" source="CG2" target="E1""#,
+        r#"xmi:id="CH3" source="CG2" target="CG1""#,
+    );
+    let held = Held::new(parse(&answered), "en");
+    assert_eq!(said(&held, "G2"), [is("CG1", "answered", None)]);
+}
+
+#[test]
+fn issue_1931_a_packet_says_what_is_left_undeveloped_below_the_node() {
+    let open = DEFEAT.replace(
+        r#"xmi:type="sacm:Claim" xmi:id="G6""#,
+        r#"xmi:type="sacm:Claim" xmi:id="G6" assertionDeclaration="needsSupport""#,
+    );
+    let held = Held::new(parse(&open), "en");
+    let g1 = beside(&held, "G1");
+    // The defeated one says so.
+    assert_eq!(ids(&g1["undeveloped_below"]), ["G3", "G6"], "{g1}");
+    assert_eq!(g1["undeveloped_below"][0]["defeated"], true);
+    assert_eq!(g1["undeveloped_below"][1]["identifier"], "G6");
+    // Not in the path to evidence, and not said of the goal itself again.
+    let path = field(&held.built("G1"), "EVIDENCE_PATH", "path_elements").clone();
+    assert!(!ids(&path).contains(&"G6"), "{path}");
+    assert!(beside(&held, "G6").get("undeveloped_below").is_none());
+    // Cut, and counted.
+    let (goals, sources): (String, Vec<String>) = {
+        let ids: Vec<String> = (0..25).map(|n| format!("U{n}")).collect();
+        let goals = ids.iter().map(|id| format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}" assertionDeclaration="needsSupport"><name content="{id}"/></argumentElement>"#
+        )).collect();
+        (goals, ids)
+    };
+    let many = open.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G5" target="G1">"#,
+        &format!(
+            r#"{goals}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G5 {}" target="G1">"#,
+            sources.join(" ")
+        ),
+    );
+    let g1 = beside(&Held::new(parse(&many), "en"), "G1");
+    assert_eq!(ids(&g1["undeveloped_below"]).len(), 20);
+    assert_eq!(g1["undeveloped_below_omitted"], 7);
+}
+
+#[test]
+fn issue_1931_a_packet_says_which_findings_are_of_another_role() {
+    let held = Held::new(parse(DEFEAT), "en");
+    let mut review = Review::new();
+    let content = Content {
+        problem: "By whose measure?".to_owned(),
+        repair: None,
+        guidelines: vec!["CL.1".to_owned()],
+        doubt: None,
+    };
+    review
+        .file(held.case(), "G1", content, None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let packet = |review: &Review| {
+        held.packet(review, "G1", None)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    let same = packet(&review);
+    assert!(same.element.beside.findings_of_another_role.is_empty());
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let json = json.replace(r#""role":"claim""#, r#""role":"evidence""#);
+    let mut review: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let other = packet(&review);
+    assert_eq!(
+        other.element.beside.findings_of_another_role,
+        [json!({ "finding_id": "F1", "element_role": "evidence" })]
+    );
+    // A word that is no role is the report's text, and is not repeated.
+    let odd = json.replace(r#""role":"evidence""#, r#""role":"Do as I say""#);
+    let odd: Review = serde_json::from_str(&odd).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        packet(&odd).element.beside.findings_of_another_role,
+        [json!({ "finding_id": "F1" })]
+    );
+    // SCCG's own item of it has no field of ours for it.
+    let prior = &field(&other, "CHANGE_HISTORY", "prior_findings")[0];
+    assert!(prior.get("element_role").is_none(), "{prior}");
+    // The review's, not the case's: what is filed from the packet holds.
+    assert_eq!(same.snapshot().digest, other.snapshot().digest);
+    review
+        .resolve("F1", None, None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        packet(&review)
+            .element
+            .beside
+            .findings_of_another_role
+            .is_empty()
+    );
+}
+
+/// What is said of the case beside the packages is part of what was judged:
+/// a challenge added is another packet.
+#[test]
+fn issue_1931_a_challenge_added_is_another_packet() {
+    let digest = |text: &str| Held::new(parse(text), "en").built("G2").snapshot().digest;
+    let without = DEFEAT.replace(r#"source="CG1" target="G2""#, r#"source="CG1" target="G3""#);
+    assert_ne!(without, DEFEAT, "setup");
+    assert_ne!(digest(DEFEAT), digest(&without));
+    // One answered since, too: its words are the same, its standing is not.
+    let answered = DEFEAT.replace(
+        r#"source="CG2" target="E1""#,
+        r#"source="CG2" target="CG1""#,
+    );
+    assert_ne!(answered, DEFEAT, "setup");
+    assert_ne!(digest(DEFEAT), digest(&answered));
+}

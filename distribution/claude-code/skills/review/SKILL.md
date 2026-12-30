@@ -84,9 +84,10 @@ node's profile has it, STANDARD_LINKS for a Context under review, and
 otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding. A packet leaves out a definition's name and the
-challenges on its node: call `element` for them before you file a finding that
-rests on either being absent.
+where it bears on a finding. The packet's `element` says, beside the data
+packages, the node's name, the names of its contexts, the challenges on it and
+what is left undeveloped below it: a challenge it does not list, the case does
+not have.
 
 ## Many nodes
 
@@ -183,8 +184,8 @@ problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
 two findings. In `repair`, say what would fix it and name any missing fact,
 evidence or decision. Never invent one. An open finding is its guideline's assessment, a prior one
-said no longer to apply too, but not one filed when the node had another
-role; record every other guideline of the pass:
+said no longer to apply too, but not one in the element's
+`findings_of_another_role`; record every other guideline of the pass:
 with `mark_nothing_found` when the node has no open finding in the pass
 and each guideline is `no_finding`, otherwise with one `assess` call
 naming each with its code. Where `element` lists earlier assessments of the

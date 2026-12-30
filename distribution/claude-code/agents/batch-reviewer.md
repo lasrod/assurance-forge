@@ -47,9 +47,10 @@ node's profile has it, STANDARD_LINKS for a Context under review, and
 otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding. A packet leaves out a definition's name and the
-challenges on its node: call `element` for them before you file a finding that
-rests on either being absent.
+where it bears on a finding. The packet's `element` says, beside the data
+packages, the node's name, the names of its contexts, the challenges on it and
+what is left undeveloped below it: a challenge it does not list, the case does
+not have.
 
 ## Each batch
 
@@ -82,8 +83,7 @@ rests on either being absent.
    filed again; one whose problem is no longer there is said so with
    `no_longer_applies` and why. Do this for each of them, before you record
    the node: it is not done while `prior_findings` names one. The guideline of
-   one filed when the node had another role is still to assess: `unassessed`
-   says so.
+   one in the element's `findings_of_another_role` is still to assess.
 4. **Record each batch before you ask for the next.** Call `record_reviews`, with
    the same `request` if you have one: per node its `packet`, its `findings`,
    and in `assessments`, much as `assess` takes them, each guideline that is

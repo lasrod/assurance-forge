@@ -1043,7 +1043,7 @@ fn left_out(given: &Value, again: &Value, path: &str) -> Option<String> {
     }
 }
 
-const ROLES: [Role; 7] = [
+pub(crate) const ROLES: [Role; 7] = [
     Role::Claim,
     Role::Strategy,
     Role::Evidence,

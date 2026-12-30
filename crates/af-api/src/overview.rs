@@ -10,6 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use af_gsn::challenges::{Standing, challenges};
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
 use af_sccg::Role;
 
@@ -278,11 +279,7 @@ fn wordless(node: &Node) -> bool {
 /// challenge is not itself defeated, which settles it. The answer to a
 /// challenge is a challenge too, and waits for none.
 fn unanswered(view: &View) -> HashSet<&str> {
-    let challenges: Vec<&Edge> = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind == EdgeKind::Challenge)
-        .collect();
+    let challenges = challenges(view);
     let defeated: HashSet<&str> = view
         .nodes
         .iter()
@@ -295,57 +292,15 @@ fn unanswered(view: &View) -> HashSet<&str> {
                 .map(|edge| edge.relationship.as_str()),
         )
         .collect();
-    let mut against: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (at, edge) in challenges.iter().enumerate() {
-        against.entry(edge.to.as_str()).or_default().push(at);
-    }
     let answers = |edge: &Edge| {
         challenges
             .iter()
-            .any(|other| other.from == edge.to || other.relationship == edge.to)
+            .any(|(other, _)| other.from == edge.to || other.relationship == edge.to)
     };
-    // Which stand, from those nothing standing is against: each round
-    // settles at least one, and what is left challenges in a circle, where
-    // none is answered.
-    let mut stands: Vec<Option<bool>> = challenges
-        .iter()
-        .map(|edge| {
-            (defeated.contains(edge.from.as_str()) || defeated.contains(edge.relationship.as_str()))
-                .then_some(false)
-        })
-        .collect();
-    loop {
-        let mut settled = false;
-        for (at, edge) in challenges.iter().enumerate() {
-            if stands[at].is_some() {
-                continue;
-            }
-            let mut of = [edge.from.as_str(), edge.relationship.as_str()]
-                .into_iter()
-                .filter_map(|id| against.get(id))
-                .flatten()
-                .map(|other| stands[*other]);
-            let now = if of.clone().any(|each| each == Some(true)) {
-                Some(false)
-            } else if of.all(|each| each == Some(false)) {
-                Some(true)
-            } else {
-                None
-            };
-            if now.is_some() {
-                stands[at] = now;
-                settled = true;
-            }
-        }
-        if !settled {
-            break;
-        }
-    }
     challenges
         .iter()
-        .zip(&stands)
-        .filter(|(edge, stands)| {
-            **stands != Some(false) && !defeated.contains(edge.to.as_str()) && !answers(edge)
+        .filter(|(edge, standing)| {
+            *standing == Standing::Stands && !defeated.contains(edge.to.as_str()) && !answers(edge)
         })
         .map(|(edge, _)| edge.from.as_str())
         .collect()
