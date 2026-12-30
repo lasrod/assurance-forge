@@ -74,11 +74,11 @@ function hostileCase(shift: number) {
 }
 
 /** The review of the sample, each problem and repair hostile, and those a kit shows: of each open finding. */
-function hostileReview() {
+function hostileReview(shift: number) {
   const report = JSON.parse(readFileSync('e2e/fixtures/export-reading.review.json', 'utf8')) as { findings: { problem: string; repair: string | null; status: { state: string } }[] };
   report.findings.forEach((finding, at) => {
-    finding.problem = HOSTILE[at % HOSTILE.length](`problem${at}`);
-    finding.repair = HOSTILE[(at + 1) % HOSTILE.length](`repair${at}`);
+    finding.problem = HOSTILE[(at + shift) % HOSTILE.length](`problem${at}`);
+    finding.repair = HOSTILE[(at + shift + 1) % HOSTILE.length](`repair${at}`);
   });
   return { file: JSON.stringify(report), said: report.findings.filter((finding) => finding.status.state === 'open').flatMap((finding) => [finding.problem, finding.repair!]) };
 }
@@ -140,29 +140,38 @@ const foreign = (page: Page) =>
     walk(document);
     return found;
   });
-const ran = (page: Page) => page.evaluate(() => (window as unknown as { __ran: string[] }).__ran);
 
-/** `page` hears each script that runs, and each message a script shows. */
+/**
+ * Hears each script that runs in `page`, and each message a script shows: kept
+ * here, not in the page, whose own record goes with each document it leaves.
+ */
 async function heard(page: Page) {
+  const ran: string[] = [];
   const dialogs: string[] = [];
   page.on('dialog', (dialog) => {
     dialogs.push(dialog.message());
     void dialog.dismiss();
   });
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    Object.assign(window, { __ran: seen, ran: (word: string) => void seen.push(word) });
-  });
-  return dialogs;
+  await page.exposeFunction('ran', (word: string) => void ran.push(word));
+  return { ran, dialogs };
 }
 
+/** Puts `text` in the page as markup, as a page that did not escape it would. */
+const asMarkup = (page: Page, text: string) =>
+  page.evaluate((markup) => {
+    const host = document.createElement('div');
+    host.innerHTML = markup;
+    document.body.append(host);
+  }, text);
+
 // Each text is another kind of markup in each: the first texts are the names, which a page shows in the most places.
-for (const shift of [0, 2, 4]) {
+// The two ways a reader opens a kit take turns, each with four of the eight.
+for (const shift of HOSTILE.keys()) {
   test.describe(`with markup of kind ${shift + 1} first`, () => {
     test('a kit of a case whose texts are markup shows them as text and runs none of them', async ({ page, context }, info) => {
       test.slow();
       const { file, shown } = hostileCase(shift);
-      const review = hostileReview();
+      const review = hostileReview(shift);
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto('/');
       await page.getByTestId('open-file').setInputFiles({ name: `${NAME}.sacm.xmi`, mimeType: 'application/xml', buffer: Buffer.from(file) });
@@ -194,11 +203,16 @@ for (const shift of [0, 2, 4]) {
       kit.set('page.html', `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>A page</title><script type="module" src="af-diagram-1.js"></script></head><body><af-diagram id="case" src="${encodeURIComponent(data)}"></af-diagram></body></html>`);
       const server = await served(kit);
       try {
-        for (const name of ['bare.html', 'page.html']) {
+        for (const name of [shift % 2 === 0 ? 'bare.html' : 'page.html']) {
           const reader = await context.newPage();
-          const dialogs = await heard(reader);
+          const { ran, dialogs } = await heard(reader);
           await reader.setViewportSize({ width: 1280, height: 1000 });
           await reader.goto(`${server.origin}/${name}`);
+          await expect(reader.locator('af-diagram [role=tree]')).toBeAttached();
+          // Heard here, and still known once the page has gone on to others.
+          await asMarkup(reader, HOSTILE[0]('before'));
+          await expect.poll(() => ran).toEqual(['before']);
+          await reader.reload();
           await expect(reader.locator('af-diagram [role=tree]')).toBeAttached();
           const said = new Set<string>();
           // What is shown now, and nothing of it markup: a pane shows one thing at a time.
@@ -252,7 +266,9 @@ for (const shift of [0, 2, 4]) {
           await expect(reader.locator('.afv-details')).toBeVisible();
           await see();
 
-          expect(await ran(reader)).toEqual([]);
+          // What the page called last has been told once it answers this.
+          await reader.evaluate(() => (window as unknown as { ran: (word: string) => Promise<void> }).ran('after'));
+          expect(ran).toEqual(['before', 'after']);
           expect(dialogs).toEqual([]);
           // The texts were there to run: each is shown, as it is written.
           const words = [...said].join('\n');
@@ -262,24 +278,21 @@ for (const shift of [0, 2, 4]) {
           await reader.screenshot({ path: info.outputPath(`${name}.png`) });
 
           // And would have been seen to run: the same text read as markup does.
-          await reader.evaluate((text) => {
-            const host = document.createElement('div');
-            host.innerHTML = text;
-            document.body.append(host);
-          }, HOSTILE[0]('control'));
-          await expect.poll(() => ran(reader)).toEqual(['control']);
+          await asMarkup(reader, HOSTILE[0]('control'));
+          await expect.poll(() => ran).toEqual(['before', 'after', 'control']);
           expect(await foreign(reader)).toEqual(['x-hostile', 'img', 'img onerror']);
           await reader.close();
         }
 
         // The picture, opened by itself, where a script in it would run.
         const reader = await context.newPage();
-        const dialogs = await heard(reader);
+        const { ran, dialogs } = await heard(reader);
         await reader.goto(`${server.origin}/${encodeURIComponent(picture)}`);
         expect(await reader.evaluate(() => document.documentElement.localName)).toBe('svg');
         expect(await reader.evaluate(() => document.documentElement.textContent)).toContain('word');
         expect(await foreign(reader)).toEqual([]);
-        expect(await ran(reader)).toEqual([]);
+        await reader.evaluate(() => (window as unknown as { ran: (word: string) => Promise<void> }).ran('after'));
+        expect(ran).toEqual(['after']);
         expect(dialogs).toEqual([]);
         await reader.close();
       } finally {

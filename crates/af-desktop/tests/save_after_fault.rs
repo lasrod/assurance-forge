@@ -106,15 +106,17 @@ fn after_a_page_command_panicked_the_users_save_is_refused_and_the_file_is_as_it
         })
     };
 
+    let read = || std::fs::read_to_string(&copy).unwrap_or_else(|error| panic!("{error}"));
+
     // Before the fault, this Save writes the case as it was changed.
-    let opened = std::fs::read(&copy).unwrap_or_default();
+    assert!(!read().contains("Detected within 50 ms."), "setup");
     let saved = answered(&window, "save", args());
     assert_eq!(
         saved.map(|saved| saved["result"].clone()),
         Ok(json!("saved"))
     );
-    let before = std::fs::read(&copy).unwrap_or_default();
-    assert_ne!(before, opened);
+    let before = read();
+    assert!(before.contains("Detected within 50 ms."));
 
     // The command stopped halfway is refused, and Save and Save As… after
     // it: neither writes, nor asks where to.
@@ -124,17 +126,15 @@ fn after_a_page_command_panicked_the_users_save_is_refused_and_the_file_is_as_it
         (state.lock().unwrap_or_else(PoisonError::into_inner)).is_modified(),
         "setup: there is a change to save"
     );
-    assert_eq!(answered(&window, "save", args()), refused);
-    assert_eq!(answered(&window, "save_as", args()), refused);
-    assert_eq!(
-        std::fs::read(&copy).unwrap_or_default(),
-        before,
-        "the file is as it was before the fault"
-    );
+    for command in ["save", "save_as"] {
+        assert_eq!(answered(&window, command, args()), refused, "{command}");
+        assert_eq!(read(), before, "{command}: the file is as it was");
+    }
     // Nor is anything left beside it, such as a file half written.
     let beside: Vec<_> = std::fs::read_dir(&directory)
-        .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
-        .unwrap_or_default();
+        .unwrap_or_else(|error| panic!("{error}"))
+        .map(|entry| entry.unwrap_or_else(|error| panic!("{error}")).file_name())
+        .collect();
     assert_eq!(beside, ["case.sacm.xmi"]);
     let _ = std::fs::remove_dir_all(&directory);
 }

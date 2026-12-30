@@ -580,6 +580,71 @@ fn what_a_review_found_in_a_case_changed_since_is_refused_and_nothing_of_it_is_k
         assert_eq!(core.review(), before, "{changed}: the review is as it was");
     }
 
+    // Several at a time, each on its own packet: the one read again is recorded,
+    // the one from before the change is refused, in either order; and both are
+    // recorded once both are read again.
+    let recorded = |core: &mut Core, packets: &[&str]| {
+        let reviews: Vec<_> = packets
+            .iter()
+            .map(|packet| serde_json::json!({ "packet": packet, "others_no_finding": true }))
+            .collect();
+        let answer = core.answer(
+            call("record_reviews", &serde_json::json!({ "reviews": reviews })),
+            context(),
+        );
+        let Ok(Answer::Recorded(recorded)) = &answer else {
+            panic!("{answer:?}");
+        };
+        let said = serde_json::to_value(recorded).unwrap_or_default();
+        let each = said["reviews"].as_array().cloned().unwrap_or_default();
+        each.iter()
+            .map(|each| {
+                let node = each["node"].as_str().unwrap_or_default().to_owned();
+                let code = each["refused"]["code"].as_str().map(str::to_owned);
+                (node, code)
+            })
+            .collect::<Vec<_>>()
+    };
+    let assessed = |core: &Core| {
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        let nodes: std::collections::BTreeSet<String> = (review.assessments.iter().flatten())
+            .map(|each| each.node.id.clone())
+            .chain(review.marks.iter().map(|each| each.node.id.clone()))
+            .collect();
+        nodes.into_iter().collect::<Vec<_>>()
+    };
+    let old = || Some("AF-MCP-006".to_owned());
+    for fresh_first in [true, false] {
+        let mut core = opened();
+        let stale = packet(&mut core, "G3", pass);
+        applied(&core.set_text("G1", TextField::Statement, "The user says it otherwise."));
+        let fresh = packet(&mut core, "G2", pass);
+        let (packets, told) = if fresh_first {
+            (
+                [&*fresh, &*stale],
+                vec![("G2".to_owned(), None), ("G3".to_owned(), old())],
+            )
+        } else {
+            (
+                [&*stale, &*fresh],
+                vec![("G3".to_owned(), old()), ("G2".to_owned(), None)],
+            )
+        };
+        assert_eq!(recorded(&mut core, &packets), told);
+        assert_eq!(assessed(&core), ["G2"]);
+        let again = packet(&mut core, "G3", pass);
+        assert_eq!(recorded(&mut core, &[&again]), [("G3".to_owned(), None)]);
+        assert_eq!(assessed(&core), ["G2", "G3"]);
+    }
+    let mut core = opened();
+    applied(&core.set_text("G1", TextField::Statement, "The user says it otherwise."));
+    let (two, three) = (packet(&mut core, "G2", pass), packet(&mut core, "G3", pass));
+    assert_eq!(
+        recorded(&mut core, &[&two, &three]),
+        [("G2".to_owned(), None), ("G3".to_owned(), None)]
+    );
+    assert_eq!(assessed(&core), ["G2", "G3"]);
+
     // Each is taken from the packet read again: it was refused for the
     // change alone.
     for each in 0..results("", "F1", other, pass, ids).len() {

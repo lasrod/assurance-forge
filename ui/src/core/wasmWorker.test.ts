@@ -440,20 +440,65 @@ describe('the core in its worker', () => {
   });
 
   it('once poisoned, writes neither the case nor its review for a Save, nor a file made from the case', async () => {
-    const asked: [string, unknown[]][] = [
-      ['write', ['case.sacm', 1]],
-      ['writeReview', ['case.sacm', 1, 1, 1]],
-      ['importMade', []],
-      ['exportSvgFile', [{}]],
-      ['exportPageFile', [{}]],
-    ];
-    const before = posted.length;
-    let id = 60;
-    for (const [method, args] of asked) {
-      expect(await send(id++, method, args), method).toMatchObject({ ok: false, thrown: { message: 'core-poisoned' } });
+    // A worker of its own, its core's every call by name.
+    const called: (string | symbol)[] = [];
+    class Counted extends StandIn {
+      constructor() {
+        super();
+        return new Proxy(this, {
+          get(target, key) {
+            const value: unknown = Reflect.get(target, key, target);
+            if (typeof value !== 'function') return value;
+            return (...args: unknown[]) => {
+              called.push(key);
+              return (value as (...args: unknown[]) => unknown).apply(target, args);
+            };
+          },
+        });
+      }
     }
-    // Nothing else is told, so the page has no text to download.
-    expect(posted.slice(before)).toHaveLength(asked.length);
+    const shared = scope.self;
+    const own: Posted[] = [];
+    scope.self = { location: { origin: ORIGIN }, onmessage: null, onmessageerror: null, postMessage: (message) => void own.push(message) };
+    try {
+      serveCore({
+        url: new URL('http://localhost:4174/assets/stand_in_bg.wasm'),
+        init: async () => undefined,
+        Core: Counted as unknown as CompiledCore['Core'],
+        packer: {} as CompiledCore['packer'],
+      });
+      /** All the worker tells the page for one call. */
+      const told = async (id: number, method: string, args: unknown[] = []) => {
+        const from = own.length;
+        scope.self.onmessage?.({ origin: '', data: { id, method, args } } as MessageEvent<Call>);
+        await vi.waitFor(() => expect(own.slice(from).some((message) => 'id' in message && message.id === id)).toBe(true));
+        await settle();
+        return own.slice(from);
+      };
+      const fonts = { sansRegular: new Uint8Array(), sansSemiBold: new Uint8Array(), japaneseRegular: new Uint8Array(), japaneseSemiBold: new Uint8Array(), monoRegular: new Uint8Array() };
+      expect((await told(1, 'start', [fonts, 'en', 0])).at(-1)).toMatchObject({ ok: true });
+      // Before the fault, each of a Save's two is written.
+      expect(await told(2, 'write', ['case.sacm', 1])).toMatchObject([{ ok: true, value: { text: '<xmi/>' } }]);
+      expect(await told(3, 'writeReview', ['case.sacm', 1, 1, 1])).toMatchObject([{ ok: true, value: { result: 'written' } }]);
+      expect(called).toEqual(expect.arrayContaining(['write', 'writeReview']));
+      expect(await told(4, 'diagram')).toMatchObject([{ poisoned: true }, { ok: false, thrown: { message: 'unreachable' } }]);
+      const before = [...called];
+      const asked: [string, unknown[]][] = [
+        ['write', ['case.sacm', 1]],
+        ['writeReview', ['case.sacm', 1, 1, 1]],
+        ['importMade', []],
+        ['exportSvgFile', [{}]],
+        ['exportPageFile', [{}]],
+      ];
+      let id = 60;
+      for (const [method, args] of asked) {
+        // The refusal and nothing more, so the page has no text to download.
+        expect(await told(++id, method, args), method).toEqual([{ id, ok: false, thrown: { error: true, name: 'Error', message: 'core-poisoned' } }]);
+      }
+      expect(called).toEqual(before);
+    } finally {
+      scope.self = shared;
+    }
   });
 
   it('says a call it could not read is lost, so the page fails the calls waiting', () => {

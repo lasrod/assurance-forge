@@ -843,7 +843,7 @@ says = [
 [[check]]
 evidence = "ui/src/core/wasmWorker.test.ts#once-poisoned-writes-neither-the-case-nor-its-review-for-a-save-nor-a-file-made-from-the-case"
 title = "After a fault in the web application, the case, its review, a picture, a page and a case from another format are not written"
-checked = "The part of the web application that holds the case was made to fail. It was then asked to write the case, its review, a picture, a page, and a case made from another format."
+checked = "The part of the web application that holds the case was made to fail. It was then asked to write the case, its review, a picture, a page, and a case made from another format, each of which it had written before the fault."
 expected = "Every request is refused, and no text of a file is given."
 limits = "It uses a stand-in for the part that failed. That the page then downloads nothing is another check."
 
@@ -1277,8 +1277,8 @@ says = [
 [[check]]
 evidence = "ui/e2e/website-kit-hostile.spec.ts#a-kit-of-a-case-whose-texts-are-markup-shows-them-as-text-and-runs-none-of-them"
 title = "In a diagram exported for a website, the text of a case runs no script"
-checked = "The names, descriptions and definitions of a sample case and the review's findings were written as code for a web page, in eight ways in turn. Its evidence addresses, one term, one id and the file's name were each written so in one way more. The case was exported for a website with all a reader can be given, and opened in a browser from a site with none of the protection a site can add. Every element was chosen. Its terms, the evidence addresses that are not links, the glossary, the legend and a link to an element were opened. The pointer was put on the evidence addresses that are links, which were not opened. The exported picture was opened by itself."
-expected = "Each text a reader is given is shown as it was written. No script from a text runs, and nothing in the page is made from one. The same text put in the page as code does run, so the test would have noticed."
+checked = "The names, descriptions and definitions of a sample case and the review's findings were written as code for a web page, in eight ways in turn. Its evidence addresses, one term, one id and the file's name were each written so in one way more. The case was exported for a website with all a reader can be given, and opened in a browser from a site with none of the protection a site can add: in four of the ways by its own page, and in the other four on another page. Every element was chosen. Its terms, the evidence addresses that are not links, the glossary, the legend and a link to an element were opened. The pointer was put on the evidence addresses that are links, which were not opened. The exported picture was opened by itself."
+expected = "Each text a reader is given is shown as it was written. No script from a text runs, and nothing in the page is made from one. The same text put in the page as code does run, before and after, so the test would have noticed."
 limits = "It covers one sample case with one package, and these ways of writing code. A site's own pages around the diagram are not covered."
 
 [[check.from]]
@@ -1302,7 +1302,7 @@ says = ["  ok * [webkit] › *website-kit-hostile.spec.ts:* › *a kit of a case
 [[check]]
 evidence = "ui/src/review/reviewMarkdown.hostile.test.ts#is-text-to-the-renderer-and-its-reader-whatever-it-is-and-wherever-it-stands"
 title = "In a review exported as Markdown, text from the case or the review does not act as formatting"
-checked = "Markdown is a text format in which some characters mean a heading, a link or bold text. Every text of a review and of its case was given such characters, in 74 ways, before it, after it and around it. The review was exported in English and in Japanese and read by a program that shows Markdown."
+checked = "Markdown is a text format in which some characters mean a heading, a link or bold text. Every text of a review and of its case was given such characters, in 77 ways, before it, after it and around it. The review was exported in English and in Japanese and read by a program that shows Markdown."
 expected = "The program finds the same headings, lists and paragraphs as with harmless text, and no link, picture or web page code. The texts looked at are shown as written, with no character added that a copy would carry. Every web address, e-mail address, or sign that GitHub reads as a link, a formula, a picture or a box to tick is shown as code, where a program looks for none."
 limits = "One such program, marked, reads the file. GitHub's own was not run: for it, the text outside code is searched for what its rules read as a link. Signs that only other programs know, a web address with neither www. nor //, and GitHub's short references to issues such as #12, are not covered."
 
@@ -1778,7 +1778,7 @@ evidence = "crates/af-mcp/tests/stdio.rs#an_answer_over_the_limit_is_refused_who
 title = "An agent is sent no answer larger than 1 MiB"
 checked = "af-mcp is the program an AI agent reads a case through. One text of a sample case was made so long that the answer about it was just within 1 MiB, and then one character longer. This was done for a case af-mcp read from a file, and for one it reached in the desktop application."
 expected = "The answer just within the limit is sent whole. The longer one is refused, with its size and the limit, and no part of it is sent."
-limits = "It covers one question about one element. Every other answer in the same set of tests was measured too, and none was over the limit."
+limits = "It covers one question about one element. Every other answer in the same set of tests was measured too, and none was over the limit. An agent numbers its requests, and the number comes back with the answer: one of more than 256 KB, which is the agent's own, can make what is sent longer than the limit. The lists of what af-mcp offers, sent when an agent connects, are not held to the limit."
 
 [[check.from]]
 workflow = "CI"
@@ -3140,8 +3140,8 @@ says = ["test au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_wi
 [[check]]
 evidence = "crates/af-api/tests/older_state.rs#what_a_review_found_in_a_case_changed_since_is_refused_and_nothing_of_it_is_kept"
 title = "What an agent found in a case that has changed since it read it is refused"
-checked = "An agent read a goal to review it. The user then changed the text of that goal, or of another one. The agent then reported what it found: a problem, no problem, no reason to doubt, a guideline judged, and an earlier problem that still applies or no longer does. It also reported on two goals in one request."
-expected = "Every report is refused as made from an older state of the case, and the review is as it was before. Once the agent has read the goal again, each report on its own is taken."
+checked = "An agent read a goal to review it. The user then changed the text of that goal, or of another one. The agent then reported what it found: a problem, no problem, no reason to doubt, a guideline judged, and an earlier problem that still applies or no longer does. It also reported on two goals in one request, where it had read both, or only one of them, again since the change."
+expected = "Every report is refused as made from an older state of the case, and the review is as it was before. Once the agent has read the goal again, its report is taken. Of two goals in one request, only what was read again is taken."
 limits = "It covers one sample case, and changes of one kind: the text of a goal. An agent that corrects or withdraws a problem it reported itself does not say which state of the case it read, and is not refused."
 
 [[check.from]]
@@ -3444,27 +3444,36 @@ says = ["test sg2_each_check_refuses_what_it_is_for ... ok"]
 [[check]]
 evidence = "crates/xtask/tests/workflows.rs#every_action_a_workflow_uses_is_pinned_to_a_commit"
 title = "Every outside step in the project's automation is fixed to one exact version"
-checked = "The project is built and checked by automatic steps on GitHub, many of them written by others. The files that describe them were read for every step from outside."
-expected = "Each names one exact version by its commit, which its author cannot change afterwards."
+checked = "The project is built and checked by automatic steps on GitHub, many of them written by others. The files that describe them were read for every step from outside, and for a name written in a form that the check does not read."
+expected = "Each names one exact version by its commit, which its author cannot change afterwards. No name is in a form the check does not read."
 limits = "It covers the steps the project names itself, not what those steps use in turn, nor the container images some of them run."
 
 [[check.from]]
 workflow = "CI"
 job = "Rust (fmt, clippy, test, wasm)"
 on = "Linux"
-says = ["test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok"]
+says = [
+  "test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok",
+  "test a_key_in_quotes_is_refused_as_its_letters_may_be_escaped ... ok",
+]
 
 [[check.from]]
 workflow = "CI"
 job = "Rust tests (windows-latest)"
 on = "Windows"
-says = ["test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok"]
+says = [
+  "test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok",
+  "test a_key_in_quotes_is_refused_as_its_letters_may_be_escaped ... ok",
+]
 
 [[check.from]]
 workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
-says = ["test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok"]
+says = [
+  "test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok",
+  "test a_key_in_quotes_is_refused_as_its_letters_may_be_escaped ... ok",
+]
 
 [[check]]
 evidence = "crates/xtask/tests/workflows.rs#a_workflows_token_writes_only_what_a_job_is_listed_to_need"
