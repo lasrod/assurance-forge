@@ -221,7 +221,7 @@ gives a level, SSDF what is done.
 | PO.1 Define security requirements for software development | met | The standards chosen ([above](#what-is-measured-and-why)); the rules in `AGENTS.md`; the decisions with codes (ARCHITECTURE.md, [Security for 1.0](../roadmap/security-1-0.md#decisions)); [the threat model](threat-model.md) | |
 | PO.2 Implement roles and responsibilities | partly | One maintainer owns every residual risk but those that are the user's ([#712's ten threats](threat-model.md#712s-ten-threats)); agents work under `AGENTS.md` | No security training (PO.2.2; SAMM Education and guidance at 0); proposed to stay so (SS1; #1182) |
 | PO.3 Implement supporting toolchains | met | The Security workflow and CI ([what is checked](#what-is-checked-and-where)); actions pinned to commits; the required checks (the ruleset `main-protection`) | |
-| PO.4 Define and use criteria for software security checks | met | The fourteen required checks; severity and time frames (SD6, SD22, [SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames)); the release checkpoint (SR15) | |
+| PO.4 Define and use criteria for software security checks | met | The fifteen required checks; severity and time frames (SD6, SD22, [SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames)); the release checkpoint (SR15) | |
 | PO.5 Implement and maintain secure environments for software development | partly | CI on GitHub-hosted runners, every workflow's token `contents: read` at the top (TM1, decided on 15 December 2026); no secret in the repository (**gitleaks**). Release artifacts are built in CI from the tag by the **Release** workflow (SR12, SD18), since 0.4.0-alpha.1 | How the maintainer's account and computer are protected is [written down](maintainer-account.md) (PO.5.2), by the maintainer's own statement; agents work under the maintainer's GitHub account (#1182) |
 | PS.1 Protect all forms of code from unauthorized access and tampering | partly | The ruleset: a pull request, its threads resolved, the required checks, no force push ([RL2](threat-model.md#b11-the-build-and-release-path)); **gitleaks** ([RL1](threat-model.md#b11-the-build-and-release-path)). No code is taken from outside the project, and a report from outside waits for the maintainer ([RL7](threat-model.md#b11-the-build-and-release-path)) | No approving review of a single maintainer's changes (#897, after 1.0) |
 | PS.2 Provide a mechanism for verifying software release integrity | met | `SHA256SUMS` and GitHub's artifact attestations for every file of a release, made by the **Release** workflow (SR12). Each release since 0.4.0-alpha.1 has them, and [the guide](guide.md#2-the-attestation) says how to check a file. The packages are not code-signed (#793), which the practice gives as an example of a way, not as the only one | |
@@ -324,17 +324,18 @@ Capabilities (cited tests, JSON current); Interface (every shard of the
 browser tests, required since 8 December 2026 with #895); and the Security
 workflow's cargo-deny, osv-scanner, gitleaks, CodeQL (javascript-typescript),
 CodeQL (rust), Desktop configuration and SBOM; and Outside contribution
-accepted, since 25 December 2026: fourteen in all. Not
+accepted, since 25 December 2026; and Security case (evidence located):
+fifteen in all. Not
 required: OpenSSF Scorecard, which runs on `main` only and reports; the Rust
 tests on Windows and macOS (`rust-platforms`), which run on a pull request
 too since 23 December 2026; the Firefox and WebKit browser tests, which run
 on `main` only; and the desktop packages' jobs. No
 approving review is required (0), and a branch need not be up to
-date before it is merged. Read on 25 December 2026.
+date before it is merged. Read on 30 December 2026.
 
 **Code scanning, triaged.** Each open alert has an issue or a reason
 (SR1 of [Security for 1.0](../roadmap/security-1-0.md)). Open on
-25 December 2026:
+30 December 2026:
 
 | Alert | Tool and rule | Severity | What is done |
 |---|---|---|---|
@@ -342,6 +343,7 @@ date before it is merged. Read on 25 December 2026.
 | 7 | Scorecard, Code-Review | high | After 1.0 (#897): the same |
 | 8 | Scorecard, CII-Best-Practices | low | Before 1.0, as the user decided on 10 December 2026 (#1019): [the answers](openssf-best-practices.md); the alert clears on Scorecard's first run after the passing badge is held |
 | 31 to 35 | Scorecard, Pinned-Dependencies, `website-kit.yml` | medium | The website kit's test sites' exception, #865 (below) |
+| 73, 74 | CodeQL, `js/http-to-file-access`, `ui/scripts/npm-signatures.mjs` | medium | No fault: the check of DATUM's packages writes a package, whose hash is the locked one, and its attestation to a new temporary folder under fixed names, for `gh attestation verify` to read, and removes them. Nothing in them is run |
 
 Alerts 2 to 6 and 9 are closed: each was fixed. The
 CodeQL alerts dismissed before (16 to 27, `rust/hard-coded-cryptographic-value`
