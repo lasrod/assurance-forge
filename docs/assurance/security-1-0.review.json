@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:43609040dff82542c64fa3ad56e7d6d61fcd6a0dc485225bcfcc9ea708093603"
+    "digest": "sha256:126e96d7d9386fcd88cc9699fc6bc71f72fdff5f7ab8b10e3e433573edc899f0"
   },
-  "savedAt": 1798644024789.0,
+  "savedAt": 1798644739013.0,
   "reviewers": [
     "Jesper"
   ],
@@ -155,7 +155,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644314775.9114,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "S1.1 now also links to G1.2.6.3, which argues the web application's connections, and C15 only points there (P42)."
+      }
     },
     {
       "id": "F6",
@@ -181,7 +187,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798644724769.0,
+        "by": "Jesper",
+        "note": "Proposal P80 accepted"
       },
       "client": "Claude Code"
     },
@@ -273,7 +282,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644307105.1812,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C18 now names the user's browser opening a web address as not counted, with G1.2.9 (P44)."
+      }
     },
     {
       "id": "F10",
@@ -329,7 +344,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644316246.7102,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C31 now names G1.1.3 with its open parts, and PG4 and PG5 in G1.5.5 and G1.5.4. C30 makes the same exception (P48)."
+      }
     },
     {
       "id": "F12",
@@ -633,7 +654,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644394702.5977,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The goal no longer says \"cannot\", and C179 beside it says what the check would miss and that a person judged the exceptions. G1.2.11 is removed (P48)."
+      }
     },
     {
       "id": "F22",
@@ -692,7 +719,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644413939.8545,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C59 now says that the checks are of the written text and not of a page opened in a browser. The website kit has its own undeveloped goal, G1.2.31 (P54)."
+      }
     },
     {
       "id": "F24",
@@ -720,7 +753,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644414027.8652,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The goal now names what is limited: ten recent files, and a recovery copy removed once the work is saved or given up. C61 says that review reports and pattern files have no limit (P31)."
+      }
     },
     {
       "id": "F25",
@@ -748,7 +787,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644414533.9763,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C61 now says that a recovery copy that could not be read is kept until the user discards it (P31)."
+      }
     },
     {
       "id": "F26",
@@ -962,7 +1007,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644431912.4167,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C67 now names the swap between the check and the opening as not covered (P56)."
+      }
     },
     {
       "id": "F33",
@@ -1021,7 +1072,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644451532.764,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The pattern library now has its own goal, G1.3.23, undeveloped until a result shows it (P57)."
+      }
     },
     {
       "id": "F35",
@@ -1080,7 +1137,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644451794.194,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The goal is now only about who reaches af-mcp. That the grants hold there is G1.3.19, under G1.3.16, with Sn83 (P37)."
+      }
     },
     {
       "id": "F37",
@@ -1108,7 +1171,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644451878.068,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "Sn84 now supports G1.3.20, about too many unfinished connections, under G1.3.17 (P37)."
+      }
     },
     {
       "id": "F38",
@@ -1291,7 +1360,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644451975.8408,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The goal now says \"kept to set limits\", and C180 says what the limits are (P55)."
+      }
     },
     {
       "id": "F44",
@@ -1319,7 +1394,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644482593.4775,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The strategy now names pattern files and linked case files, and G1.3.22, undeveloped, is about them (P56)."
+      }
     },
     {
       "id": "F45",
@@ -1409,7 +1490,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644484724.9873,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C103 now says that an agent's reads of the case are not recorded, and no longer says so of all its reads. C105 lists saves and cited files, and says that no result cited covers them (P60)."
+      }
     },
     {
       "id": "F48",
@@ -1592,7 +1679,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644484840.5938,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The goal no longer says \"before and after it reaches main\" (P62)."
+      }
     },
     {
       "id": "F54",
@@ -1620,7 +1713,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644484959.8755,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The strategy now names the policy that limits the page, which is argued in G1.5.13 (P63)."
+      }
     },
     {
       "id": "F55",
@@ -1769,7 +1868,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644485071.5293,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The goal now says that every crate and npm package is listed, not how often the list is made (P65)."
+      }
     },
     {
       "id": "F60",
@@ -1854,7 +1959,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644505683.307,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C182 says that G1.6.4 is about the first part of the threat only. The second part has its own goal, G1.6.26, undeveloped (P68), and the threat trace of 31 December counts RL1 as a gap."
+      }
     },
     {
       "id": "F63",
@@ -2037,7 +2148,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644495241.5684,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "The strategy now says why a clean repository gives a clean release, and G1.6.27, undeveloped, is about CI's own secrets (P71)."
+      }
     },
     {
       "id": "F69",
@@ -2125,7 +2242,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798644672672.0,
+        "by": "Jesper",
+        "note": "Proposal P81 accepted"
       },
       "client": "Claude Code"
     },
@@ -2155,7 +2275,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644496152.3313,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C183 now says that the result is of the case as it was on 25 December 2026. It stands beside G1.8.2 too (P72)."
+      }
     },
     {
       "id": "F73",
@@ -2214,7 +2340,13 @@
       "status": {
         "state": "open"
       },
-      "client": "Claude Code"
+      "client": "Claude Code",
+      "noLongerApplies": {
+        "at": 1798644496439.3074,
+        "by": null,
+        "client": "Claude Code",
+        "reason": "C162 now says that a person accepts a proposal at the release checkpoint (P72)."
+      }
     }
   ],
   "marks": [],
@@ -7714,6 +7846,296 @@
       ],
       "client": "Claude Code",
       "why": "C166 names these three chapters since P43, and the glossary did not explain them. They are the only problems the application still finds in the case besides the open review findings."
+    },
+    {
+      "id": "P76",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798644612307.3174,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798644698043.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ca746e32dddd6c32b4d6e017172c0eade3defd6cf26ccc8ba0f10db2e52a9b6f",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 34. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "34 gaps, not 22. Two reviews of the pull request found that the trace still called 12 threats argued although a challenge you accepted says the evidence does not show it (such as Ch23, Ch24 and Ch27), or although part of the threat has no goal or evidence. The product has not become less secure: the count now follows one rule for every threat."
+    },
+    {
+      "id": "P77",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798644612441.447,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798644704200.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:4c9bf91f70ed90f0d0a2c74391ae988efb80cc94e1df7a6aa5868bff0d9d3e8e",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_213",
+            "tagged_value_603"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_26"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_213",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.3.24"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_688"
+          ],
+          "element": "claim_213",
+          "field": "Statement",
+          "language": "en",
+          "text": "A message over the web link that is larger than its limit closes the connection."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_213",
+          "undeveloped": true
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_214",
+            "tagged_value_604"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_26"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_214",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.3.25"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_689"
+          ],
+          "element": "claim_214",
+          "field": "Statement",
+          "language": "en",
+          "text": "An answer af-mcp gives an agent is no larger than its limit."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_214",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threats WB8 and MC7 name a very large message over the web link and a very large answer, and no goal speaks of either. The application has limits for both and tests of them, but no result is cited, so the goals are undeveloped."
+    },
+    {
+      "id": "P78",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798644612667.9,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798644709786.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:83a9cf7f23969c40f30fbdb34f40f96171ba71122a7f4fdae2840264c7eba218",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_193",
+          "field": "Statement",
+          "language": "en",
+          "text": "A case file cannot make the desktop application read or change a file other than the linked case files it names, which are only read, and what the application itself keeps beside the case."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_29",
+          "field": "Statement",
+          "language": "en",
+          "text": "The interface's own source code uses none of the ways searched for to put text into the page as HTML or to run text as script."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_351",
+          "field": "Statement",
+          "language": "en",
+          "text": "Not searched: the libraries the interface uses, and the script that runs at the start. For these the argument rests on the content security policy (G1.2.6.2 and G1.2.6.3). Not noticed: text that a timer gets while the program runs, and a line marked as an exception."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_113",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat BS3: someone else who uses the same browser profile finds copies of a case. What remains: they can open the copies still kept. Review reports handed over with a save, and pattern files, have no limit. A recovery copy that could not be read is kept until the user discards it. The results test the list of recent files and the steps for a recovery copy, not that the browser has removed anything."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Three goals said more than is true or shown. G1.2.28 was false as I wrote it: opening a case also reads its review report and recovery copies. The results for G1.2.6.1 and G1.2.12 name limits that the case did not repeat."
+    },
+    {
+      "id": "P79",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798644612811.7437,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798644717898.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:3717835035316805fbb028b482fe3158417543b6d469c39d2ace6128819c5ad7",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_68",
+          "field": "Statement",
+          "language": "en",
+          "text": "Decision SD16 names the headers. The hosting sends them from one file, deploy/web/_headers. The result cited for what is served is of the released address only."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_103",
+          "field": "Statement",
+          "language": "en",
+          "text": "The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2). A site served from the same address could read the copies. The result cited for what is served is of the released address only."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_41",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argued elsewhere: the boundaries an agent meets (B4 to B6), in Agents (G1.3); threat NB1, a vulnerability in the webview or in Tauri, by A2 for the webview and by G1.6.1 for Tauri; that no data leaves the computer, in G1.1.3, where parts are still open; threat PG4, in G1.5.5 and G1.5.13; and threat PG5, in G1.5.4."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_111",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat NB8: a script in the page has the desktop change another program's settings, or start a program of its choosing there. What remains: such a script could connect or disconnect af-mcp without the user's confirmation; what an agent then reads is still asked."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_207",
+          "field": "Statement",
+          "language": "en",
+          "text": "Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused. No result cited covers connections, saves or cited files."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Five contexts had a wrong or missing fact. The daily address is checked at each deploy, so C42 and C58 were wrong to say that only the released one was. C31 missed G1.5.13, C60 left out half of threat NB8, and C105 did not say that no result covers connections."
+    },
+    {
+      "id": "P80",
+      "answers": "F6",
+      "by": null,
+      "madeAt": 1798644612991.4268,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798644724769.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:989b6fe0036a56c10f8a4a0cbdc7003736d0cbeb4376c82dd1d91ae5f50a8e5d",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_13",
+          "field": "Statement",
+          "language": "en",
+          "text": "Checked in two ways: the core's crates name no interface that does input or output, and they build for wasm32-unknown-unknown, which has no files, network, threads or clock. Neither check shows what a library does inside, libSACM among them: a call there would fail only when it runs."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_16",
+          "field": "Statement",
+          "language": "en",
+          "text": "First-party code: every crate of this repository's workspace. Not covered: libSACM, which the project also writes but which is a library of its own, and the unsafe code of other dependencies. The five readers C113 names are fuzzed (G1.5.3)."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_27",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the three things in C174. A release is built from the repository at its tag (G1.6.7), from pinned packages and GitHub Actions (G1.6.1, G1.6.10), and with the build computer's own tools, which are not all pinned. What is in none of these is not in the release, but for what the build itself adds."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C13 still said that wasm has no input or output to call, which its own cited result corrects (F6). C14 said that everything untrusted is fuzzed, but five readers are. S1.6.23 said that all tools are pinned, but the Linux build installs system packages without a fixed version."
+    },
+    {
+      "id": "P81",
+      "answers": "F71",
+      "by": null,
+      "madeAt": 1798644613143.971,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798644672672.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:43609040dff82542c64fa3ad56e7d6d61fcd6a0dc485225bcfcc9ea708093603",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_319",
+          "field": "Statement",
+          "language": "en",
+          "text": "The gaps are those the threat model lists, those the threat trace finds (docs/security/threat-trace.md), the requirements of ASVS 5.0 Level 2 and the practices of NIST SSDF 1.1 not met in full, and the risks of the OWASP MCP Top 10 met in part or accepted."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_337",
+          "field": "Statement",
+          "language": "en",
+          "text": "The check needs a record of who made it and at which commit. An AI agent has checked the Solutions of G1.4.1 and G1.4.2 (docs/security/evidence-review.md), and no person has judged that check yet. The other Solutions have not been checked in this way. An AI agent also reviewed every node of this case against the SCCG on 31 December 2026, which is another check, and no person has judged it as a whole. The tests of this case show that each location exists, not that what is there supports the goal."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C154 left the gaps of the threat trace out of the list that G1.7.2 is about (F71); Ch22 already says that most of them have no place or reason yet. C164 did not mention the guideline review, which is recorded beside the case."
     }
   ],
   "requests": [],
@@ -219009,11 +219431,842 @@
           "state": "not_implemented"
         }
       }
+    },
+    {
+      "number": 529,
+      "node": "artifact_reference_21",
+      "profile": "context_review",
+      "sccgVersion": "0.17.0",
+      "digest": "a083f7df3c0e0de529b1bd351a34d6f85d6e2dbbc883674076f93057e9421cdf",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 530,
+      "node": "claim_4",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "9f5e44839e1e53568c868d8fe001067801fb7dd303c9b22315459d0576c87df4",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "empty"
+        },
+        "PARENT": {
+          "state": "empty"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "empty"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "available"
+        }
+      }
+    },
+    {
+      "number": 531,
+      "node": "artifact_reference_41",
+      "profile": "context_review",
+      "sccgVersion": "0.17.0",
+      "digest": "035fb0c41ed442df6ae8c77a9663e59bce2e0ee509d6025c92c54f0317e29186",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 532,
+      "node": "claim_42",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "d556f103f22a7728ad54f74f7c51a233d01c4b5ad0512365274e2698abb041eb",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 533,
+      "node": "claim_45",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "a21cba79d764ea003970923d89194b89f4ca4ae34e13744dc1c72209c774df6a",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 534,
+      "node": "claim_47",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "7950fcc5927926073546ab188471cacd62c76acb73c612f1fa45d816d56d134b",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 535,
+      "node": "artifact_reference_113",
+      "profile": "context_review",
+      "sccgVersion": "0.17.0",
+      "digest": "3c1a8fa1eed49186d4c95a5c8310306f01967ca6a505ed6438aa13cbef9bbce0",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 536,
+      "node": "claim_56",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "25b07adb72955b0036a819dcbd0d97cb347878f81e1d83d80259daa6c5a20203",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 537,
+      "node": "claim_63",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "b5141268527192d08e5d47ada9c84f686eff6fc3f65cb70e79315b7091d3774a",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 538,
+      "node": "claim_65",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "4aea049d6eaa96b047aa2447c2d9f5eebe06898e14f81298237246de93fc5eed",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 539,
+      "node": "claim_168",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "b4ad0c05f0d2e9cdcb34f8cc01aadb48c9d86647035cd32930956fc4b7eaf92f",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "available"
+        }
+      }
+    },
+    {
+      "number": 540,
+      "node": "argument_reasoning_24",
+      "profile": "strategy_review",
+      "sccgVersion": "0.17.0",
+      "digest": "af70f58fd6b5953a764117ac908b82f68a4de1504de80a03b7e9ada05b1b2c62",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "empty"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_STRATEGY": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 541,
+      "node": "artifact_reference_205",
+      "profile": "context_review",
+      "sccgVersion": "0.17.0",
+      "digest": "f4c50a63dd407a066b78f9a37779876792f9a95c8dcf9b3e45eae1b4c8172bc0",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 542,
+      "node": "claim_173",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "65e46dc0b93237547f84ccbb681b4986b1442d46f68ee5df3adc66d232f1da90",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "empty"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "available"
+        }
+      }
+    },
+    {
+      "number": 543,
+      "node": "argument_reasoning_32",
+      "profile": "strategy_review",
+      "sccgVersion": "0.17.0",
+      "digest": "e3f0edb27dd1393b51623547b10b5e890e009ac2d33b39ffa29c293d271c3473",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "empty"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_STRATEGY": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 544,
+      "node": "claim_103",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "96d5779d3bf6f24768a00dc93914d503e27effa90a20a0dbb4754777c17d2129",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 545,
+      "node": "argument_reasoning_27",
+      "profile": "strategy_review",
+      "sccgVersion": "0.17.0",
+      "digest": "a42774d6459760b70cbcfe8dd1e3ec2d9c7841b6d2dd6a3e641a5d6f2395687a",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "empty"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_STRATEGY": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 546,
+      "node": "claim_140",
+      "profile": "claim_review",
+      "sccgVersion": "0.17.0",
+      "digest": "9ba654f09a168bae7b47fbc7a01e18e011eb40bebabc24691e33bb9206cd9973",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 547,
+      "node": "artifact_reference_335",
+      "profile": "context_review",
+      "sccgVersion": "0.17.0",
+      "digest": "b8982894b438326d8cc5df0a9c3d6ee64902ba051675d430cebc9908d4cc1528",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 548,
+      "node": "artifact_reference_265",
+      "profile": "context_review",
+      "sccgVersion": "0.17.0",
+      "digest": "a8a7114d5cdfd1115e5198fd56d3ec35a1a6c2838182cd7e8691a91656f140f5",
+      "packageAvailability": {
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
     }
   ],
   "next": {
     "finding": 75,
-    "proposal": 76,
+    "proposal": 82,
     "request": 1
   }
 }

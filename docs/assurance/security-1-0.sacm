@@ -242,7 +242,7 @@
       </taggedValue>
       <description xmi:id="description_591">
         <content>
-          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 22. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
+          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 34. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
         </content>
       </description>
     </argumentElement>
@@ -1778,7 +1778,7 @@
       </taggedValue>
       <description xmi:id="description_166">
         <content>
-          <value lang="en" content="Checked in two ways: the core's crates name no interface that does input or output, and they build for wasm32-unknown-unknown, where there is none to call. Neither check shows what a library does inside, libSACM among them." />
+          <value lang="en" content="Checked in two ways: the core's crates name no interface that does input or output, and they build for wasm32-unknown-unknown, which has no files, network, threads or clock. Neither check shows what a library does inside, libSACM among them: a call there would fail only when it runs." />
         </content>
       </description>
     </argumentElement>
@@ -1851,7 +1851,7 @@
       </taggedValue>
       <description xmi:id="description_170">
         <content>
-          <value lang="en" content="First-party code: every crate of this repository's workspace. Not covered: libSACM, which the project also writes but which is a library of its own, and the unsafe code of other dependencies. What reads untrusted input is fuzzed (G1.5.3)." />
+          <value lang="en" content="First-party code: every crate of this repository's workspace. Not covered: libSACM, which the project also writes but which is a library of its own, and the unsafe code of other dependencies. The five readers C113 names are fuzzed (G1.5.3)." />
         </content>
       </description>
     </argumentElement>
@@ -4127,7 +4127,7 @@
       </taggedValue>
       <description xmi:id="description_210">
         <content>
-          <value lang="en" content="Argued elsewhere: the boundaries an agent meets (B4 to B6), in Agents (G1.3); threat NB1, a vulnerability in the webview or in Tauri, by A2 for the webview and by G1.6.1 for Tauri; that no data leaves the computer, in G1.1.3, where parts are still open; and threats PG4 and PG5, in G1.5.5 and G1.5.4." />
+          <value lang="en" content="Argued elsewhere: the boundaries an agent meets (B4 to B6), in Agents (G1.3); threat NB1, a vulnerability in the webview or in Tauri, by A2 for the webview and by G1.6.1 for Tauri; that no data leaves the computer, in G1.1.3, where parts are still open; threat PG4, in G1.5.5 and G1.5.13; and threat PG5, in G1.5.4." />
         </content>
       </description>
     </argumentElement>
@@ -4597,7 +4597,7 @@
       </taggedValue>
       <description xmi:id="description_235">
         <content>
-          <value lang="en" content="The interface's own source code uses none of the known ways to put text into the page as HTML or to run text as script." />
+          <value lang="en" content="The interface's own source code uses none of the ways searched for to put text into the page as HTML or to run text as script." />
         </content>
       </description>
     </argumentElement>
@@ -4757,7 +4757,7 @@
       </taggedValue>
       <description xmi:id="description_242">
         <content>
-          <value lang="en" content="Decision SD16 names the headers. The hosting sends them from one file, deploy/web/_headers. What is served was checked at the released address only." />
+          <value lang="en" content="Decision SD16 names the headers. The hosting sends them from one file, deploy/web/_headers. The result cited for what is served is of the released address only." />
         </content>
       </description>
     </argumentElement>
@@ -5553,7 +5553,7 @@
       </taggedValue>
       <description xmi:id="description_280">
         <content>
-          <value lang="en" content="The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2). A site served from the same address could read the copies. What is served was checked at the released address only." />
+          <value lang="en" content="The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2). A site served from the same address could read the copies. The result cited for what is served is of the released address only." />
         </content>
       </description>
     </argumentElement>
@@ -5740,7 +5740,7 @@
       </taggedValue>
       <description xmi:id="description_291">
         <content>
-          <value lang="en" content="Threat NB8: a script in the page has the desktop change another program's settings. What remains: such a script could connect or disconnect af-mcp without the user's confirmation; what an agent then reads is still asked." />
+          <value lang="en" content="Threat NB8: a script in the page has the desktop change another program's settings, or start a program of its choosing there. What remains: such a script could connect or disconnect af-mcp without the user's confirmation; what an agent then reads is still asked." />
         </content>
       </description>
     </argumentElement>
@@ -5772,7 +5772,7 @@
       </taggedValue>
       <description xmi:id="description_294">
         <content>
-          <value lang="en" content="Threat BS3: someone else who uses the same browser profile finds copies of a case. What remains: they can open the copies still kept. Review reports handed over with a save, and pattern files, have no limit. A recovery copy that could not be read is kept until the user discards it." />
+          <value lang="en" content="Threat BS3: someone else who uses the same browser profile finds copies of a case. What remains: they can open the copies still kept. Review reports handed over with a save, and pattern files, have no limit. A recovery copy that could not be read is kept until the user discards it. The results test the list of recent files and the steps for a recovery copy, not that the browser has removed anything." />
         </content>
       </description>
     </argumentElement>
@@ -6235,7 +6235,7 @@
       </taggedValue>
       <description xmi:id="description_662">
         <content>
-          <value lang="en" content="Opening a case file makes the desktop application read no file but the linked case files it names, and change none." />
+          <value lang="en" content="A case file cannot make the desktop application read or change a file other than the linked case files it names, which are only read, and what the application itself keeps beside the case." />
         </content>
       </description>
     </argumentElement>
@@ -6251,7 +6251,7 @@
       </taggedValue>
       <description xmi:id="description_663">
         <content>
-          <value lang="en" content="Not searched: the libraries the interface uses, and the script that runs at the start. For these the argument rests on the content security policy (G1.2.6.2 and G1.2.6.3)." />
+          <value lang="en" content="Not searched: the libraries the interface uses, and the script that runs at the start. For these the argument rests on the content security policy (G1.2.6.2 and G1.2.6.3). Not noticed: text that a timer gets while the program runs, and a line marked as an exception." />
         </content>
       </description>
     </argumentElement>
@@ -8128,7 +8128,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_94" reasoning="argument_reasoning_26" source="claim_58 claim_59 claim_64 claim_69 claim_187 claim_188" target="claim_168">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_94" reasoning="argument_reasoning_26" source="claim_58 claim_59 claim_64 claim_69 claim_187 claim_188 claim_213 claim_214" target="claim_168">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_332">
@@ -8290,6 +8290,38 @@
       <description xmi:id="description_672">
         <content>
           <value lang="en" content="In the application, an agent reads the user's pattern library only once the user allows it." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_213" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_603">
+        <content>
+          <value content="G1.3.24" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_688">
+        <content>
+          <value lang="en" content="A message over the web link that is larger than its limit closes the connection." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_214" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_604">
+        <content>
+          <value content="G1.3.25" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_689">
+        <content>
+          <value lang="en" content="An answer af-mcp gives an agent is no larger than its limit." />
         </content>
       </description>
     </argumentElement>
@@ -8798,7 +8830,7 @@
       </taggedValue>
       <description xmi:id="description_407">
         <content>
-          <value lang="en" content="Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused. No result cited covers the last two." />
+          <value lang="en" content="Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused. No result cited covers connections, saves or cited files." />
         </content>
       </description>
     </argumentElement>
@@ -12070,7 +12102,7 @@
       </taggedValue>
       <description xmi:id="description_643">
         <content>
-          <value lang="en" content="Argument over the three things in C174. A release is built from the repository at its tag and the pinned libraries and tools (G1.6.7, G1.6.1), so what is not in those is not in the release, but for what the build itself adds." />
+          <value lang="en" content="Argument over the three things in C174. A release is built from the repository at its tag (G1.6.7), from pinned packages and GitHub Actions (G1.6.1, G1.6.10), and with the build computer's own tools, which are not all pinned. What is in none of these is not in the release, but for what the build itself adds." />
         </content>
       </description>
     </argumentElement>
@@ -12400,7 +12432,7 @@
       </taggedValue>
       <description xmi:id="description_564">
         <content>
-          <value lang="en" content="The gaps are those the threat model lists, the requirements of ASVS 5.0 Level 2 and the practices of NIST SSDF 1.1 not met in full, and the risks of the OWASP MCP Top 10 met in part or accepted." />
+          <value lang="en" content="The gaps are those the threat model lists, those the threat trace finds (docs/security/threat-trace.md), the requirements of ASVS 5.0 Level 2 and the practices of NIST SSDF 1.1 not met in full, and the risks of the OWASP MCP Top 10 met in part or accepted." />
         </content>
       </description>
     </argumentElement>
@@ -12899,7 +12931,7 @@
       </taggedValue>
       <description xmi:id="description_589">
         <content>
-          <value lang="en" content="The check needs a record of who made it and at which commit. An AI agent has checked the Solutions of G1.4.1 and G1.4.2 (docs/security/evidence-review.md), and no person has judged that check yet. The other Solutions have not been checked. The tests of this case show that each location exists, not that what is there supports the goal." />
+          <value lang="en" content="The check needs a record of who made it and at which commit. An AI agent has checked the Solutions of G1.4.1 and G1.4.2 (docs/security/evidence-review.md), and no person has judged that check yet. The other Solutions have not been checked in this way. An AI agent also reviewed every node of this case against the SCCG on 31 December 2026, which is another check, and no person has judged it as a whole. The tests of this case show that each location exists, not that what is there supports the goal." />
         </content>
       </description>
     </argumentElement>
