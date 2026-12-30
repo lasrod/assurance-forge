@@ -737,6 +737,8 @@ test('a line and an ACP opened are what is selected, and a defeated line says so
   await opened(page, '', 'acps.sacm.xmi');
   // One with a text of its own: that is read in Element Properties.
   await found(page, 'ACP1');
+  // Of the whole text, not of what was typed first.
+  await expect(outcome(page)).toHaveText('1 result');
   await row(page, 'ACP1').click();
   await expect(page.locator('[data-af-panel="elementProperties"]')).toContainText('HAZOP');
   await expect(row(page, 'ACP1')).toHaveAttribute('aria-selected', 'true');
