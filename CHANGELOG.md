@@ -52,10 +52,6 @@ each heading, have more for most of them.
   **Show ACP1** (with the label on your line). This opens the description
   or confidence argument you would see by clicking the square (#1885).
 
-- **Help ▸ Your first case…** walks you through a kettle example in
-  English or Japanese, from the first claim to saving the file. The
-  guide also works offline (#1889).
-
 - Before sharing your screen, choose **View ▸ Hide recent files** to hide
   the list on the start page and in **File ▸ Open Recent**. Turn it off
   to see your files again, including copies kept in the browser. (#1899)

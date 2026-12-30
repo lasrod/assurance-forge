@@ -73,7 +73,6 @@ interface MenuBarProps {
   onExample: () => void;
   /** Help ▸ Keyboard Shortcuts… (MB7). */
   onShortcuts: () => void;
-  onFirstCase: () => void;
   /** Opens What's New, from Help and from the version in the bar (#1577). */
   onWhatsNew: () => void;
   /** Help ▸ About Assurance Forge… (MB7). */
@@ -265,7 +264,6 @@ function Menus({
   onReviewerName,
   onExample,
   onShortcuts,
-  onFirstCase,
   onWhatsNew,
   onAbout,
   secondLanguage = null,
@@ -596,9 +594,6 @@ function Menus({
       <MenuBarMenu id="help" label={t('menuHelp')} mnemonic={mnemonic('menuHelp')}>
         <MenuItem mnemonic={mnemonic('keysMenuItem')} id="shortcuts" onAction={onShortcuts}>
           {t('keysMenuItem')}
-        </MenuItem>
-        <MenuItem mnemonic={mnemonic('firstCaseItem')} id="firstCase" onAction={onFirstCase}>
-          {t('firstCaseItem')}
         </MenuItem>
         <MenuItem mnemonic={mnemonic('openExample')} id="openExample" unavailable={!canOpen} reason={!canOpen && starting ? t('starting') : undefined} onAction={onExample}>
           {t('openExample')}
