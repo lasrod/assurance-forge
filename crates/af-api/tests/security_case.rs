@@ -78,6 +78,70 @@ fn each_part_of_the_security_case_is_a_module_the_top_one_cites() {
         .filter(|package| package.opens)
         .collect();
     assert_eq!(modules.len(), 1 + 8);
+
+    // The first module cites the eight parts' goals, and each has its own.
+    let case = committed();
+    let nodes = nodes(&case);
+    let part = |cited: &str| {
+        let node = nodes.iter().find(|node| node.id == cited)?;
+        Some((node.identifier, node.module))
+    };
+    let top = nodes[0].module;
+    let cited: std::collections::BTreeMap<_, _> = (nodes.iter())
+        .filter(|node| node.module == top)
+        .filter_map(|node| part(node.cites?))
+        .filter(|(identifier, _)| identifier.starts_with('G'))
+        .collect();
+    let parts: Vec<String> = (1..=8).map(|part| format!("G1.{part}")).collect();
+    assert_eq!(cited.keys().copied().collect::<Vec<_>>(), parts);
+    let own: std::collections::BTreeSet<_> = cited.values().collect();
+    assert_eq!(own.len(), 8, "two parts in one module: {cited:?}");
+}
+
+/// A node of the case's file, as its tests read it: its SACM id, its GSN
+/// identifier (empty where it has none), the package it is in, the element it
+/// cites, and whether it is marked undeveloped.
+struct Node<'a> {
+    id: &'a str,
+    identifier: &'a str,
+    module: &'a str,
+    cites: Option<&'a str>,
+    undeveloped: bool,
+}
+
+/// The nodes of `case`, in the file's order. The application writes one
+/// element a line, which `the_security_case_is_written_again_as_it_is` holds.
+fn nodes(case: &str) -> Vec<Node<'_>> {
+    fn attribute<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+        line.split_once(&format!(" {name}=\""))?.1.split('"').next()
+    }
+    let mut nodes: Vec<Node> = Vec::new();
+    let (mut module, mut content) = ("", "");
+    for line in case.lines() {
+        if let Some(id) = attribute(line, "xmi:id") {
+            if id.starts_with("argument_package") {
+                module = id;
+            } else if line.contains("<argumentElement") {
+                nodes.push(Node {
+                    id,
+                    identifier: "",
+                    module,
+                    cites: attribute(line, "citedElement"),
+                    undeveloped: line.contains("assertionDeclaration=\"needsSupport\""),
+                });
+            }
+        }
+        match attribute(line, "content") {
+            Some("assuranceForge.gsn.identifier") => {
+                if let Some(node) = nodes.last_mut() {
+                    node.identifier = content;
+                }
+            }
+            Some(text) => content = text,
+            None => {}
+        }
+    }
+    nodes
 }
 
 #[test]
@@ -280,19 +344,30 @@ fn the_anchor_is_mkdocs() {
 
 /// What keeps `rows`, as each Solution's artifact version and date and its
 /// address, from being tied to `release`, whole: nothing when it is tied to
-/// none but for the evidence the baseline follows (SR15).
-fn not_tied(rows: &[Tied], baseline: &cited::Baseline, followed: usize) -> Vec<String> {
+/// none but for the evidence the baseline follows (SR15). What is not a test
+/// result is opened at the release's own commit; its page of results is made
+/// after it.
+fn not_tied(rows: &[Tied], baseline: &cited::Baseline) -> Vec<String> {
     let release = Some(baseline.commit.as_str());
-    let tied = rows.iter().filter(|row| row.version.is_some()).count();
-    if tied <= followed {
+    if !rows
+        .iter()
+        .any(|row| (row.version.is_some() || row.date.is_some()) && !row.followed)
+    {
         return Vec::new();
     }
+    let source = format!("/blob/{}/", baseline.commit);
     let page = format!("/docs/assurance/results/{}.md#", baseline.release);
     rows.iter()
         .filter(|row| {
             row.version.as_deref() != release
                 || row.date.as_ref() != Some(&baseline.date)
-                || row.address.contains("/docs/assurance/results/") && !row.address.contains(&page)
+                || !row
+                    .address
+                    .contains(if row.address.contains("/docs/assurance/results/") {
+                        &page
+                    } else {
+                        &source
+                    })
         })
         .map(|row| row.identifier.clone())
         .collect()
@@ -304,26 +379,38 @@ struct Tied {
     version: Option<String>,
     date: Option<String>,
     address: String,
+    /// It is evidence the baseline follows, tied to it before the rest is.
+    followed: bool,
 }
 
 #[test]
 fn a_case_tied_to_a_release_is_tied_to_it_whole() {
     let baseline = baseline().unwrap_or_else(|error| panic!("{error}"));
-    let followed = baseline.evidence.len();
+    let addresses = links()
+        .and_then(|links| links.addresses())
+        .unwrap_or_else(|error| panic!("{error}"));
     let rows: Vec<Tied> = (opened(&committed()).evidence().expect("open").rows.iter())
         .map(|row| {
+            assert!(row.artifacts.len() < 2, "{}: two artifacts", row.identifier);
             let artifact = row.artifacts.first();
             Tied {
                 identifier: row.identifier.clone(),
                 version: artifact.and_then(|artifact| artifact.version.clone()),
                 date: artifact.and_then(|artifact| artifact.date.clone()),
+                followed: (addresses.get(&row.locations[0].text)).is_some_and(|location| {
+                    (baseline.evidence.iter()).any(|evidence| evidence.location == *location)
+                }),
                 address: row.locations[0].text.clone(),
             }
         })
         .collect();
-    assert_eq!(not_tied(&rows, &baseline, followed), Vec::<String>::new());
+    assert_eq!(not_tied(&rows, &baseline), Vec::<String>::new());
 
-    // It sees one left out, one of another day, and a result of main.
+    let followed = rows.iter().filter(|row| row.followed).count();
+    assert_eq!(followed, baseline.evidence.len());
+
+    // It sees one left out, one of another day, a result of main, and a page
+    // of another commit.
     let page = format!("/docs/assurance/results/{}.md#a", baseline.release);
     let whole: Vec<Tied> = (rows.iter())
         .map(|row| Tied {
@@ -333,16 +420,17 @@ fn a_case_tied_to_a_release_is_tied_to_it_whole() {
             ..row.clone()
         })
         .collect();
-    assert_eq!(not_tied(&whole, &baseline, followed), Vec::<String>::new());
-    let changes: [fn(&mut Tied); 3] = [
+    assert_eq!(not_tied(&whole, &baseline), Vec::<String>::new());
+    let changes: [fn(&mut Tied); 4] = [
         |row| row.version = None,
         |row| row.date = Some("2000-01-01".to_owned()),
         |row| row.address = "/docs/assurance/results/main.md#a".to_owned(),
+        |row| row.address = "/blob/0000000/SECURITY.md#a".to_owned(),
     ];
     for change in changes {
         let mut rows = whole.clone();
         change(&mut rows[0]);
-        let wrong = not_tied(&rows, &baseline, followed);
+        let wrong = not_tied(&rows, &baseline);
         assert_eq!(wrong, [rows[0].identifier.clone()]);
     }
 }
@@ -391,7 +479,7 @@ fn the_asvs_challenge_states_the_assessments_counts() {
 
 /// What is wrong with `trace`, `docs/security/threat-trace.md`, as rows: a
 /// threat of `model` missing, twice or not there, and a goal, a challenge or
-/// an objective that is not one (#1915). Whether the goals are enough is a
+/// an objective that is not one, or argued by goals all undeveloped (#1915). Whether the goals are enough is a
 /// person's to judge.
 fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
     /// The cells of each table row whose first is a code of `of`.
@@ -424,10 +512,8 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
             count => wrong.push(format!("{id}: {count} rows")),
         }
     }
-    let words: Vec<&str> = case.split_whitespace().collect();
-    let identifiers: std::collections::BTreeSet<&str> = (words.windows(7))
-        .filter(|it| it[6] == "content=\"assuranceForge.gsn.identifier\"")
-        .filter_map(|it| it[1].strip_prefix("content=\"")?.strip_suffix('"'))
+    let undeveloped: std::collections::BTreeMap<&str, bool> = (nodes(case).iter())
+        .map(|node| (node.identifier, node.undeveloped))
         .collect();
     let mut used = Vec::new();
     for row in &traced {
@@ -445,16 +531,25 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
                 wrong.push(format!("{id}: no objective {objective}"));
             }
         }
-        for node in by.split(", ").filter(|node| *node != "—") {
+        let by: Vec<&str> = by.split(", ").filter(|_| *by != "—").collect();
+        for node in &by {
             // A goal's or a challenge's identifier, and no other text.
             let there = node.starts_with(['G', 'C'])
-                && identifiers.contains(node)
+                && undeveloped.contains_key(node)
                 && (node.starts_with("Ch") || !node.starts_with('C'));
             if !there {
                 wrong.push(format!("{id}: no {node} in the case"));
             }
         }
-        if !["argued", "gap", "accepted"].contains(state) || (*by == "—" && *state != "gap") {
+        // Argued by a goal that is developed, and no challenge alone.
+        let developed =
+            (by.iter()).any(|node| node.starts_with('G') && undeveloped.get(node) == Some(&false));
+        let holds = match *state {
+            "argued" => developed,
+            "accepted" => !by.is_empty(),
+            state => state == "gap",
+        };
+        if !holds {
             wrong.push(format!("{id}: the state {state}"));
         }
     }
@@ -523,6 +618,8 @@ fn each_threat_is_traced_once_to_what_is_in_the_case() {
         ("G1.3.1 ", "Ch99 ", "MC1: no Ch99 in the case"),
         ("O.FOLDER ", "O.NONE ", "MC1: no objective O.NONE"),
         ("| MC1 |", "| MC99 |", "MC1: 0 rows"),
+        ("G1.3.1 ", "G1.2.19 ", "MC1: the state argued"),
+        ("G1.3.1 ", "—, — ", "MC1: no — in the case"),
     ] {
         let broken = trace.replace(row, &row.replace(is, not));
         assert!(wrong(&broken).contains(&says.to_owned()), "{says}");

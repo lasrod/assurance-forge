@@ -609,7 +609,9 @@ step ends with `owasp.md` brought up to date.
       `docs/assurance/baseline.json` looked at again and the baseline moved to
       the release (#1503, [the pilot](../security/releases/0.5.0.md)); the
       evidence moved to the release
-      (`cargo run -p af-api --example evidence_links -- <commit>`); each
+      (`cargo run -p af-api --example evidence_links -- <release commit>
+      --results <commit>`, the second the one that adds the release's page of
+      results, which is made after the release); each
       Solution given an artifact whose version is the release commit and whose
       date the release's (SD17), by a proposal in Assurance Forge, as the
       generator's `--pin` did; no result cited of another commit than the
@@ -726,8 +728,8 @@ only the deployed sites; the development server's origins only in a debug
 build) and accepted WL5 as built, and accepted V4.4.1 and V12.3.3 (`ws://`
 on the loopback address, GP13) in writing (#1180). The same day af-mcp's
 log took the security event log's form with a UTC time, the pairing and
-each refusal among its events (SD13, changed). WL4, WL7 and WL10 are still
-proposed.
+each refusal among its events (SD13, changed). WL4, WL7 and WL10 were
+decided on 25 December, as built.
 
 How the web application is built and deployed was decided by the user on
 8 December 2026 (#562): **from this repository**, the deploy being the exact

@@ -110,7 +110,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | MC4 | Case, consent | An AI agent the user connected | O.ACCEPT | G1.4.1, G1.4.2 | gap | What the evidence shows is narrower than the goals: [the review](evidence-review.md) |
 | MC5 | Case, files | The author of a file from someone else | O.TEXT, OE.AGENT | G1.3.4, Ch4 | accepted | Case text is kept to its fields. That it misleads the agent anyway was accepted on 14 December 2026, as the user's risk |
 | MC6 | Review | An AI agent the user connected | O.BOUND | G1.3.3 | argued | What is not known is refused, not ignored |
-| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1 | argued | Requests have caps, and so has each file a request opens |
+| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1 | argued | Requests have caps, and so has each file a request opens. No goal speaks of the size of an answer |
 | MC8 | Review | An AI agent the user connected | O.RECORD | G1.4.3 | argued | A filing carries the state it was made from |
 | MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | argued | The name is the one the client gives itself (Ch5) |
 | MC10 | Case | A reader of the log | O.TEXT | G1.3.4 | argued |  |
@@ -157,7 +157,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | DE2 | What ships | The author of a library or tool | O.SUPPLY | G1.6.1, Ch14, Ch16 | gap | GP21 |
 | DE3 | Review | The author of a change | O.SUPPLY | G1.6.3 | argued |  |
 | DE4 | What ships | The author of a library or tool | O.SUPPLY | G1.6.10, Ch14 | gap | GP21 |
-| RL1 | What ships, secrets | The author of a change | O.RELEASE | G1.6.4 | argued |  |
+| RL1 | What ships, secrets | The author of a change | O.RELEASE | G1.6.4 | argued | The goal covers secrets, not what a workflow's token may write |
 | RL2 | What ships | The author of a change | O.RELEASE, OE.PROJECT | G1.5.9 | gap | Its goal has no evidence yet. The rule is a GitHub setting |
 | RL3 | What ships | Someone who replaces a download | O.RELEASE, OE.VERIFY | G1.6.7, Ch18 | argued | Protects a user who checks the download |
 | RL4 | What ships | Someone who replaces an update | O.RELEASE | G1.6.5 | argued |  |

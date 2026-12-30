@@ -2687,6 +2687,13 @@ fn no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed() {
         name: pattern.to_owned(),
         text,
     }]);
+    let xmi = || match core().core_mut().write() {
+        af_api::contract::WriteResult::Written { xmi, .. } => xmi,
+        af_api::contract::WriteResult::Refused { code } => panic!("{code}"),
+    };
+    let on_disk = || std::fs::read(&case).unwrap_or_else(|error| panic!("{error}"));
+    // Before the agent's first call: what it does to be let in counts too.
+    let (before, disk) = (xmi(), on_disk());
     let mut link = open.link();
     // Reading, filing, saving and the cited files, each asked apart and
     // allowed, in another session of the agent's too.
@@ -2758,12 +2765,8 @@ fn no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed() {
         ..theirs
     };
 
-    let xmi = || match core().core_mut().write() {
-        af_api::contract::WriteResult::Written { xmi, .. } => xmi,
-        af_api::contract::WriteResult::Refused { code } => panic!("{code}"),
-    };
-    let on_disk = || std::fs::read(&case).unwrap_or_else(|error| panic!("{error}"));
-    // The proposal whole: its commands, why, status and what became of it.
+    // The proposal as the review gives it. What its commands say is held by
+    // accepting it, at the end.
     let proposal = |link: &mut af_link::Link| {
         let review = answer(call(link, "s1", "review", json!({})));
         (review["proposals"].as_array().into_iter().flatten())
@@ -2771,8 +2774,13 @@ fn no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed() {
             .unwrap_or_else(|| panic!("no {waiting}: {review}"))
             .clone()
     };
-    let (before, disk, held) = (xmi(), on_disk(), proposal(&mut link));
+    let held = proposal(&mut link);
     assert_eq!(held["status"], "open", "{held}");
+    let said = answer(call(&mut link, "s1", "element", json!({ "id": GOAL })))["statement"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{GOAL} has no statement"))
+        .to_owned();
+    assert_eq!(before.matches(&said).count(), 1, "setup: {said}");
     let mut taken = std::collections::BTreeSet::new();
     let mut last = std::collections::BTreeMap::new();
     let unchanged = |link: &mut af_link::Link, said: &str| {
@@ -2850,14 +2858,6 @@ fn no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed() {
         core().core_mut().accept_proposal(id, None, None, 1.0),
         af_api::contract::EditResult::Applied { .. }
     ));
-    let after = xmi();
-    let differs: Vec<_> = (before.lines().zip(after.lines()))
-        .filter(|(was, is)| was != is)
-        .collect();
-    assert!(
-        before.lines().count() == after.lines().count()
-            && differs.len() == 1
-            && differs[0].1.contains("\"Changed by the proposal.\""),
-        "{differs:?}"
-    );
+    let after = before.replace(&said, "Changed by the proposal.");
+    assert!(xmi() == after, "not that goal's statement alone");
 }
