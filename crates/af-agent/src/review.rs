@@ -40,7 +40,9 @@ pub struct Finding {
     pub doubt: Option<String>,
     /// For a challenge the user ended (CR7): `fixed` (the case was changed),
     /// `refuted` (it does not hold; the note says why) or `recorded` (it
-    /// holds and stays, as the counter goal `counter_goal`).
+    /// holds and stays, as the counter goal `counter_goal`). For any other
+    /// finding, `no_longer_applies` when the user confirmed an agent's word
+    /// that it no longer applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
     /// For a challenge recorded in the case, the counter goal's SACM id. A
@@ -286,7 +288,9 @@ pub struct Resolved {
     pub by: Option<String>,
     /// How it was resolved, if they said; null otherwise.
     pub note: Option<String>,
-    /// For a challenge (CR7): `fixed`, `refuted` or `recorded`.
+    /// For a challenge (CR7): `fixed`, `refuted` or `recorded`. For any
+    /// other finding, `no_longer_applies` when the user confirmed an agent's
+    /// word that it no longer applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
     /// For a challenge recorded in the case, the counter goal's SACM id. A

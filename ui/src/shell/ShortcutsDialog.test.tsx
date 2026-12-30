@@ -39,6 +39,8 @@ describe('Help ▸ Keyboard Shortcuts… (#1453)', () => {
     expect(windows.get('remove')?.[1]).toBe('Delete or Backspace');
     expect(windows.get('saveAs')).toEqual(['Save As', 'Ctrl+Shift+S']);
     expect(windows.get('new')?.[1]).toBe('Ctrl+N');
+    expect(windows.get('acceptNext')).toEqual(['Accept and open next', 'Ctrl+Enter']);
+    expect(windows.get('confirmNext')).toEqual(['Confirm and open next', 'Ctrl+Enter']);
     const mac = shown('en', false, true);
     expect(mac.get('fit')?.[1]).toBe('⇧1');
     expect(mac.get('remove')?.[1]).toBe('Delete');

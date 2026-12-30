@@ -231,9 +231,8 @@ export function ProblemsPanel({
   const chosenShown = useRef<string | null>(null);
   const rowMenu = useContextMenu({
     onOpen: (request) => {
-      // The row under the pointer, or the one with the focus, or the
-      // chosen row's, from its ⋯; none elsewhere, where the browser's own
-      // menu stays. The ⋯ under the pointer alone is no row's here.
+      // The row under the pointer, or the chosen row's, from its ⋯; none
+      // elsewhere, where the browser's own menu stays. The ⋯ under the pointer alone is no row's here.
       const option = request.target.closest<HTMLElement>('[role="option"]');
       const onMore = request.target.closest('.datum-list-row-action:not([data-hover])') !== null;
       const row = option ? shownRows.current[Number(option.dataset.index)] : onMore ? (chosenShown.current ?? undefined) : undefined;
@@ -607,8 +606,9 @@ export function ProblemsPanel({
           {t('problemsNoneShown')}
         </p>
       ) : (
-        // The row's menu from a right-click, Shift+F10 or the Menu key (PF2);
-        // the chosen row's ⋯ holds the same, for touch and the Tab key.
+        // The row's menu from a right-click (PF2). The row's ⋯ holds the same,
+        // for touch and the Tab key, and is what Shift+F10 and the Menu key
+        // open on a row (DATUM 0.6.6).
         <div className="af-problems-rows" {...rowMenu.triggerProps}>
           <ListBox
             label={t('problems')}

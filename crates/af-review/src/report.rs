@@ -236,6 +236,12 @@ enum FindingStatusOut {
             skip_serializing_if = "Option::is_none"
         )]
         countered_by: Option<String>,
+        /// Whether a person confirmed an agent's word that it no longer
+        /// applies (#1929), a challenge then being `fixed`; absent for any
+        /// other. A field of its own and not a word of `outcome`, so that an
+        /// earlier build names it as what it does not know.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
     },
     /// Withdrawn by its reviewer (#997).
     Withdrawn { at: f64 },
@@ -326,6 +332,10 @@ struct NoLongerAppliesOut {
     by: Option<String>,
     client: Option<String>,
     reason: String,
+    /// The element as it was when this was said (#1929); absent from a word
+    /// an earlier build recorded, of which it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    said_against: Option<AgainstOut>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -707,6 +717,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             outcome,
             counter_goal,
             countered_by,
+            confirmed,
             ..
         } = &finding.status
         {
@@ -718,6 +729,14 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             if (recorded || refuted_recorded) != counter_goal.is_some()
                 || (countered_by.is_some() && !refuted_recorded)
                 || (outcome.is_some() && finding.doubt.is_none())
+                // No outcome but `fixed` is given beside it.
+                || (*confirmed
+                    && (!matches!(outcome, None | Some(OutcomeOut::Fixed))
+                        || !crate::confirm::confirmation_holds(
+                            outcome.is_some(),
+                            finding.doubt.is_some(),
+                            (finding.no_longer_applies.as_ref()).map(|word| word.reason.as_str()),
+                        )))
                 || blank(counter_goal)
                 || blank(countered_by)
             {
@@ -1238,6 +1257,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 by: said.by.clone(),
                 client: said.client.clone(),
                 reason: said.reason.clone(),
+                said_against: said.said_against.as_ref().map(against_out),
             }),
         status: match &finding.status {
             Status::Open => FindingStatusOut::Open {},
@@ -1250,11 +1270,13 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
-                outcome: outcome.as_ref().map(|outcome| match outcome {
-                    Outcome::Fixed => OutcomeOut::Fixed,
-                    Outcome::Refuted { .. } => OutcomeOut::Refuted,
-                    Outcome::Recorded { .. } => OutcomeOut::Recorded,
+                outcome: outcome.as_ref().and_then(|outcome| match outcome {
+                    Outcome::Fixed { .. } => Some(OutcomeOut::Fixed),
+                    Outcome::Refuted { .. } => Some(OutcomeOut::Refuted),
+                    Outcome::Recorded { .. } => Some(OutcomeOut::Recorded),
+                    Outcome::NoLongerApplies => None,
                 }),
+                confirmed: finding.confirmed(),
                 counter_goal: outcome
                     .as_ref()
                     .and_then(Outcome::counter_goal)
@@ -1308,6 +1330,7 @@ fn finding_in(finding: FindingOut) -> Finding {
             by: said.by,
             client: said.client,
             reason: said.reason,
+            said_against: said.said_against.map(against_in),
         }),
         status: match finding.status {
             FindingStatusOut::Open {} => Status::Open,
@@ -1318,25 +1341,28 @@ fn finding_in(finding: FindingOut) -> Finding {
                 outcome,
                 counter_goal,
                 countered_by,
+                confirmed,
             } => Status::Resolved {
                 at,
                 by,
                 note,
                 // Read checks a recorded one names its counter goal, and a
                 // refuted one recorded in the case both its counter goals.
-                outcome: outcome.map(|outcome| match outcome {
-                    OutcomeOut::Fixed => Outcome::Fixed,
-                    OutcomeOut::Refuted => Outcome::Refuted {
-                        recorded: counter_goal.clone().zip(countered_by).map(
-                            |(counter_goal, countered_by)| crate::Refutation {
-                                counter_goal,
-                                countered_by,
-                            },
-                        ),
-                    },
-                    OutcomeOut::Recorded => Outcome::Recorded {
-                        counter_goal: counter_goal.unwrap_or_default(),
-                    },
+                outcome: outcome.map_or(confirmed.then_some(Outcome::NoLongerApplies), |outcome| {
+                    Some(match outcome {
+                        OutcomeOut::Fixed => Outcome::Fixed { confirmed },
+                        OutcomeOut::Refuted => Outcome::Refuted {
+                            recorded: counter_goal.clone().zip(countered_by).map(
+                                |(counter_goal, countered_by)| crate::Refutation {
+                                    counter_goal,
+                                    countered_by,
+                                },
+                            ),
+                        },
+                        OutcomeOut::Recorded => Outcome::Recorded {
+                            counter_goal: counter_goal.unwrap_or_default(),
+                        },
+                    })
                 }),
             },
             FindingStatusOut::Withdrawn { at } => Status::Withdrawn { at },

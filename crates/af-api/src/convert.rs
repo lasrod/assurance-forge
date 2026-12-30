@@ -351,6 +351,7 @@ fn drawn_kind(
 pub(crate) fn finding(
     finding: &af_review::Finding,
     state: af_review::State,
+    standing: Option<af_review::Standing>,
     view: &af_gsn::view::View,
     catalogue: &af_sccg::Catalogue,
 ) -> crate::contract::ReviewFinding {
@@ -408,6 +409,7 @@ pub(crate) fn finding(
                 by: by.clone(),
                 note: note.clone(),
                 outcome: outcome.as_ref().map(challenge_outcome),
+                confirmed: finding.confirmed().then_some(true),
                 counter_goal: outcome
                     .as_ref()
                     .and_then(af_review::Outcome::counter_goal)
@@ -437,6 +439,15 @@ pub(crate) fn finding(
                 by: said.by.clone(),
                 client: said.client.clone(),
                 reason: said.reason.clone(),
+                standing: match standing {
+                    Some(af_review::Standing::Current) => crate::contract::WordStanding::Current,
+                    Some(af_review::Standing::OutOfDate) => {
+                        crate::contract::WordStanding::OutOfDate
+                    }
+                    Some(af_review::Standing::Unknown) | None => {
+                        crate::contract::WordStanding::Unknown
+                    }
+                },
             }
         }),
         amended: finding
@@ -2530,9 +2541,10 @@ fn held_input(document: &sacm::model::Document, key: &str) -> Option<af_register
 pub(crate) fn challenge_outcome(outcome: &af_review::Outcome) -> crate::contract::ChallengeOutcome {
     use crate::contract::ChallengeOutcome;
     match outcome {
-        af_review::Outcome::Fixed => ChallengeOutcome::Fixed,
+        af_review::Outcome::Fixed { .. } => ChallengeOutcome::Fixed,
         af_review::Outcome::Refuted { .. } => ChallengeOutcome::Refuted,
         af_review::Outcome::Recorded { .. } => ChallengeOutcome::Recorded,
+        af_review::Outcome::NoLongerApplies => ChallengeOutcome::NoLongerApplies,
     }
 }
 

@@ -1047,6 +1047,7 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
 
     let said = review
         .no_longer_applies_by(
+            held.case(),
             "F1",
             "G2",
             Some(&f1_pass),
@@ -1065,6 +1066,7 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
             by: None,
             client: Some("Claude Code".to_owned()),
             reason: "G2 now names the brake test.".to_owned(),
+            said_against: before.as_ref().map(|finding| finding.filed_against.clone()),
         })
     );
     // Still open, and nothing else of it changes: the person resolves it.
@@ -1086,7 +1088,16 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
     };
     let no_longer = |review: &mut Review, id: &str, pass: &str, at: f64| {
         review
-            .no_longer_applies_by(id, "G2", Some(pass), "Fixed.", Some("Bo"), None, at)
+            .no_longer_applies_by(
+                held.case(),
+                id,
+                "G2",
+                Some(pass),
+                "Fixed.",
+                Some("Bo"),
+                None,
+                at,
+            )
             .cloned()
             .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     };
@@ -1107,22 +1118,58 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
         Err(refusal) => (refusal.code.to_owned(), refusal.arguments),
     };
     assert_eq!(
-        code(review.no_longer_applies_by("F1", "G2", Some(&f1_pass), "  ", None, None, 1.0)),
+        code(review.no_longer_applies_by(
+            held.case(),
+            "F1",
+            "G2",
+            Some(&f1_pass),
+            "  ",
+            None,
+            None,
+            1.0
+        )),
         ("AF-REVIEW-059".to_owned(), vec!["F1".to_owned()])
     );
     assert_eq!(
-        code(review.no_longer_applies_by("F9", "G2", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        code(review.no_longer_applies_by(
+            held.case(),
+            "F9",
+            "G2",
+            Some(&f1_pass),
+            "Fixed.",
+            None,
+            None,
+            1.0
+        )),
         ("AF-REVIEW-009".to_owned(), vec!["F9".to_owned()])
     );
     assert_eq!(
-        code(review.no_longer_applies_by("F1", "G1", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        code(review.no_longer_applies_by(
+            held.case(),
+            "F1",
+            "G1",
+            Some(&f1_pass),
+            "Fixed.",
+            None,
+            None,
+            1.0
+        )),
         (
             "AF-REVIEW-024".to_owned(),
             vec!["G2".to_owned(), "G1".to_owned()]
         )
     );
     assert_eq!(
-        code(review.no_longer_applies_by("F2", "G2", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        code(review.no_longer_applies_by(
+            held.case(),
+            "F2",
+            "G2",
+            Some(&f1_pass),
+            "Fixed.",
+            None,
+            None,
+            1.0
+        )),
         (
             "AF-REVIEW-039".to_owned(),
             vec!["F2".to_owned(), f2_pass.clone()]
@@ -1142,7 +1189,16 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(word(&review, "F1"), Some(true));
     assert_eq!(
-        code(review.no_longer_applies_by("F1", "G2", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        code(review.no_longer_applies_by(
+            held.case(),
+            "F1",
+            "G2",
+            Some(&f1_pass),
+            "Fixed.",
+            None,
+            None,
+            1.0
+        )),
         ("AF-REVIEW-038".to_owned(), vec!["F1".to_owned()])
     );
     review
@@ -1168,7 +1224,16 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
         .withdraw_by("F2", 8000.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
-        code(review.no_longer_applies_by("F2", "G2", Some(&f2_pass), "Fixed.", None, None, 1.0)),
+        code(review.no_longer_applies_by(
+            held.case(),
+            "F2",
+            "G2",
+            Some(&f2_pass),
+            "Fixed.",
+            None,
+            None,
+            1.0
+        )),
         ("AF-REVIEW-056".to_owned(), vec!["F2".to_owned()])
     );
 }

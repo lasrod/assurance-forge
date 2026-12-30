@@ -107,7 +107,8 @@ test('refuting offers Also record in the case: one edit, the line crossed, Undo 
   await form.getByRole('radio', { name: /^Refuted$/ }).check({ force: true });
   await expect(also).toBeChecked();
   // A reason is still needed: it becomes the second counter goal's statement.
-  await expect(end).toHaveAttribute('aria-disabled', 'true');
+  await end.click();
+  await expect(form.getByTestId('review-resolve-note')).toHaveAttribute('aria-invalid', 'true');
   await form.getByTestId('review-resolve-note').fill('Rain is covered by test T7.');
   const before = (await hook(page)).revision!;
   const shown = (await nodes(page)).length;
