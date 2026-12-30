@@ -62,8 +62,8 @@ These are stricter than, or outside, what the standards ask, and stay as they ar
 
 | Part | Measure | From Common Criteria | Decision | Not met or not shown |
 |---|---|---|---|---|
-| The claim, G1, G1.9 | Each threat is answered or accepted | ASE_INT.1, ASE_SPD.1, ASE_OBJ.2: scope, threats, objectives | Used in part: [the trace](threat-trace.md). There is no formal Security Target | 19 threats have a gap. No person has judged the trace |
-| G1.10 | [ASVS 5.0 Level 2](asvs-5-l2.md) | None | ASVS fits better | 11 requirements accepted in writing |
+| The claim, G1, G1.9 | Each threat is answered or accepted | ASE_INT.1, ASE_SPD.1, ASE_OBJ.2: scope, threats, objectives | Used in part: [the trace](threat-trace.md). There is no formal Security Target | 34 threats have a gap. No person has judged the trace |
+| G1.10 | [ASVS 5.0 Level 2](asvs-5-l2.md) | None | ASVS fits better | 12 requirements accepted in writing |
 | Architecture, G1.1 | The project's four rules | ADV_ARC.1: separate parts, self-protection, no way around | Used in part, to choose and explain the rules | That no control can be gone around is not shown as a whole (Ch19). G1.1.3.7 is one known place |
 | User data, G1.2 | The threats at each boundary, and ASVS | None needed | The threats are more exact | G1.2.15 to G1.2.21 |
 | Agents, G1.3 | What the user allowed: [the permissions](releases/1.0.md) | FDP_ACC.1 and FDP_ACF.1: who may do what to what, by which rule. ADV_FSP.2: every way in is described | The table of permissions is that policy. The tools' [reference](../reference/mcp.md) describes the ways in | Not compared interface by interface. A client's name is not proved (Ch5) |
