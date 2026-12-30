@@ -14,7 +14,7 @@ import { keptOnce, woff2Of } from './scripts/woff2.mjs';
 import { licences } from './scripts/licences.mjs';
 import { changelog } from './scripts/changelog.mjs';
 
-const testdata = resolve(__dirname, '../testdata/sacm');
+const testdata = resolve(import.meta.dirname, '../testdata/sacm');
 
 /**
  * Serves the sample cases at /samples/<file> in the development and preview
@@ -54,7 +54,7 @@ interface BuildInfo {
 /** `git` with `args` in the repository, its output trimmed, or null where there is no git or no repository. */
 function git(...args: string[]): string | null {
   try {
-    return execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('git', args, { cwd: import.meta.dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return null;
   }
@@ -73,7 +73,7 @@ function git(...args: string[]): string | null {
  * and AF_AGENTS_RELEASE for any other build: none where that is not set.
  */
 function buildInfo(): BuildInfo {
-  const cargo = readFileSync(resolve(__dirname, '../Cargo.toml'), 'utf8');
+  const cargo = readFileSync(resolve(import.meta.dirname, '../Cargo.toml'), 'utf8');
   // Line by line, as the Web application workflow's sed reads it: from the
   // section's header to the next line that starts a section.
   const lines = cargo.split(/\r?\n/);
@@ -109,7 +109,7 @@ const START_SIZES = startSizes();
 function startSizes(): Record<string, number> {
   let core = 0;
   try {
-    core = statSync(resolve(__dirname, 'src/wasm/af_wasm_bg.wasm')).size;
+    core = statSync(resolve(import.meta.dirname, 'src/wasm/af_wasm_bg.wasm')).size;
   } catch {
     // Not built yet.
   }
@@ -191,7 +191,7 @@ const SERVED = 4;
 async function keptName(inputs: string[], kind: string): Promise<string> {
   const hash = createHash('sha256');
   for (const file of inputs) hash.update(await readFile(file));
-  return resolve(__dirname, 'node_modules/.cache/af-woff2', `${hash.digest('hex')}.${kind}`);
+  return resolve(import.meta.dirname, 'node_modules/.cache/af-woff2', `${hash.digest('hex')}.${kind}`);
 }
 
 /**
@@ -205,7 +205,7 @@ function woff2Kept(path: string, quality: number): Promise<Uint8Array> {
   let made = madeWoff2.get(key);
   if (!made) {
     made = (async () => {
-      const kept = await keptName([path, resolve(__dirname, 'src/fonts/woff2.ts'), resolve(__dirname, 'scripts/woff2.mjs')], `q${quality}.woff2`);
+      const kept = await keptName([path, resolve(import.meta.dirname, 'src/fonts/woff2.ts'), resolve(import.meta.dirname, 'scripts/woff2.mjs')], `q${quality}.woff2`);
       return keptOnce(kept, () => woff2Of(path, quality));
     })();
     madeWoff2.set(key, made);
@@ -241,7 +241,7 @@ function coverageKept(command: 'build' | 'serve'): Promise<number[]> {
 function coverageMade(): Promise<number[]> {
   return (async () => {
     const paths = japaneseFacePaths();
-    const wasm = resolve(__dirname, 'src/wasm/af_wasm_bg.wasm');
+    const wasm = resolve(import.meta.dirname, 'src/wasm/af_wasm_bg.wasm');
     const kept = await keptName([paths.japaneseRegular, paths.japaneseSemiBold, wasm], 'coverage');
     const bytes = await keptOnce(kept, async () => {
       const core = await import('./src/wasm/af_wasm.js');
