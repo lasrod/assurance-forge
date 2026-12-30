@@ -1299,22 +1299,6 @@ on = "macOS"
 says = ["test x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen ... ok"]
 
 [[check]]
-evidence = "ui/src/review/reviewMarkdown.test.ts#escapes-the-ids-a-report-brings-which-a-hand-edited-report-may-give"
-title = "In a review exported as Markdown, asterisks in the review's text are shown as asterisks"
-checked = "Markdown is a text format in which some characters are formatting: words between asterisks are shown in italics, for example. A review was exported with asterisks in a finding's text, in a finding's number and in the reason for a proposal."
-expected = "Each asterisk is marked as plain text, so that a program that shows Markdown does not take it as formatting."
-limits = "Only asterisks are tried. Links, HTML and the other characters of Markdown are not, nor is text from the case itself."
-
-[[check.from]]
-workflow = "CI"
-job = "Interface (chromium 1/4)"
-on = "Windows"
-says = [
-  "*✓*src/review/reviewMarkdown.test.ts *tests*",
-  "*Test Files*passed*",
-]
-
-[[check]]
 evidence = "crates/af-desktop/tests/address.rs#an_address_the_case_does_not_hold_is_refused"
 title = "The desktop application refuses to open a web address the case does not have"
 checked = "The desktop application was asked to open three web addresses that are not in the open case, two of them only slightly different from one that is. It was also asked with no case open."
