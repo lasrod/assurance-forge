@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Viewport } from '../canvas/draw';
-import type { Core, FindGroupKind, FindHit } from '../core/Core';
+import type { Core, FindFilters, FindGroupKind, FindHit } from '../core/Core';
 import type { ListBoxHandle } from '../design';
 import type { DiagramAt } from '../core/Core';
 import type { Say } from '../shared/nodeNames';
@@ -57,11 +57,17 @@ interface FindInApp {
 export function useFind({ core, opened, diagram, reads, language, here, show, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
   const coreNow = useRef(core);
   coreNow.current = core;
-  const [finder] = useState(() => new Finder((typed, limit) => coreNow.current?.find(typed, limit) ?? Promise.resolve(null)));
+  // The element to count the results under: the one selected.
+  const near = useRef(here.selected);
+  near.current = here.selected;
+  const [finder] = useState(() => new Finder((typed, limit, filters) => coreNow.current?.find(typed, limit, filters, near.current) ?? Promise.resolve(null)));
   const state = useSyncExternalStore(finder.subscribe, () => finder.state);
   const [places, setPlaces] = useState<Place[]>([]);
   const [said, setSaid] = useState('');
-  const spoken = useSpoken(state, t, language);
+  // The filters' menu is open, over which nothing said would be heard; and the filter removed last.
+  const [choosing, setChoosing] = useState(false);
+  const [removed, setRemoved] = useState<{ words: string; by: FindFilters } | null>(null);
+  const spoken = useSpoken(state, t, language, choosing, removed?.by === state.filters ? removed.words : null);
   // Kept until another file: Back may have the focus as its last place goes.
   const [hadPlace, setHadPlace] = useState(false);
   const [ended, setEnded] = useState<string | null>(null);
@@ -240,6 +246,16 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
         finder.type(text);
       },
       onSearch: (text: string) => finder.search(text),
+      onFilter: (filters: FindFilters, gone?: string) => {
+        setSaid('');
+        setEnded(null);
+        setRemoved(gone === undefined ? null : { words: now.current.t('findFilterRemoved', { name: gone }), by: filters });
+        finder.filter(filters);
+      },
+      onChoosing: (open: boolean) => {
+        if (open) finder.offer();
+        setChoosing(open);
+      },
       onFirst: first,
       onOpen: opens,
       onMore: useCallback((kind: FindGroupKind) => void finder.more(kind), [finder]),

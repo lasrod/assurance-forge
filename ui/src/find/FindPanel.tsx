@@ -6,16 +6,17 @@
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 
-import type { FindExcerpt, FindField, FindGroupKind, FindHit, FindNotSearched, Found } from '../core/Core';
+import type { FindExcerpt, FindField, FindFilters, FindGroupKind, FindHit, FindNotSearched, Found } from '../core/Core';
 import { Button, ChevronLeft, HelpTip, languageCode, ListBox, MarkedText, SearchField, type ListBoxHandle, type ListGroup } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText, langOf } from '../shared/caseText';
 import { kindName, type Say } from '../shared/nodeNames';
 import { CheckingSlot } from '../shell/CheckingNote';
 import type { Freshness } from '../shell/checking';
-import { hitCount, MORE, shownOf, type FindState } from './finder';
+import { FilterBar } from './FilterBar';
+import { filterCount, hitCount, MORE, NO_FILTERS, shownOf, type FindState } from './finder';
 
-const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords' };
+const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords', filtered: 'findFiltered' };
 
 const FIELDS: Record<FindField, MessageKey> = {
   identifier: 'findFieldIdentifier',
@@ -53,15 +54,28 @@ export function scopeWords(found: Found, t: Say, language: string): { searched: 
 }
 
 /** What a search came to, in one or two sentences: shown over the results, and said. */
-export function outcomeWords(found: Found, t: Say, language: string): string[] {
+export function outcomeWords(found: Found, t: Say, language: string, filters: FindFilters = NO_FILTERS, names: FindState['names'] = {}): string[] {
   if (found.tooLong) return [];
   const count = hitCount(found);
-  if (count === 0) return [t('findNoMatch')];
-  const words = [t('findCount', { count })];
+  const isFiltered = filterCount(filters) > 0;
+  const total = found.unfiltered.reduce((sum, group) => sum + group.count, 0);
+  const gone = found.gone.map((id) => t('findGone', { id: names[id] ?? id }));
+  if (count === 0) {
+    if (!isFiltered || (total === 0 && found.nowhere.length > 0)) return [t('findNoMatch'), ...gone];
+    return [t('findNoMatchFiltered'), ...(total > 0 ? [t('findWithoutFilters', { count: total })] : []), ...gone];
+  }
+  const words = [isFiltered && total > 0 ? t('findCountOf', { shown: count, count: total }) : t('findCount', { count })];
   const only = found.groups.length === 1 && found.groups[0]?.kind === 'someWords';
+  // Without the filters, another has them all.
+  const isElsewhere = found.unfiltered.some((group) => group.kind !== 'someWords');
   if (found.nowhere.length > 0) words.push(t('findNowhere', { words: list(found.nowhere, language) }));
-  else if (only) words.push(t('findNoneWithAll'));
-  return words;
+  else if (only) words.push(t(isElsewhere && isFiltered ? 'findNoneWithAllFiltered' : 'findNoneWithAll'));
+  return [...words, ...gone];
+}
+
+/** Whether nothing was found for the words themselves, so that what was not searched matters: the filters did not cause it. */
+function isNothing(found: Found, filters: FindFilters): boolean {
+  return !found.tooLong && found.groups.length === 0 && found.unfiltered.length === 0 && (found.nowhere.length > 0 || filterCount(filters) === 0);
 }
 
 /** An excerpt, what was found in it marked, in its own language. */
@@ -143,6 +157,10 @@ export interface FindPanelProps {
   listRef: Ref<ListBoxHandle<string>>;
   onType: (text: string) => void;
   onSearch: (text: string) => void;
+  /** The filters chosen now, and the words of the one removed, if one was. */
+  onFilter: (filters: FindFilters, removed?: string) => void;
+  /** The filters' menu opened, or closed. */
+  onChoosing: (open: boolean) => void;
   /** Enter in the field: the first result of the text now in it. */
   onFirst: () => void;
   onOpen: (hit: FindHit) => void;
@@ -152,7 +170,7 @@ export interface FindPanelProps {
   onLeave: () => void;
 }
 
-export function FindPanel({ state, t, language, reads, open, freshness, back, hadPlace, selected, moduleLanguage, ended, fieldRef, listRef, onType, onSearch, onFirst, onOpen, onMore, onBack, onLeave }: FindPanelProps) {
+export function FindPanel({ state, t, language, reads, open, freshness, back, hadPlace, selected, moduleLanguage, ended, fieldRef, listRef, onType, onSearch, onFilter, onChoosing, onFirst, onOpen, onMore, onBack, onLeave }: FindPanelProps) {
   const field = useRef<HTMLInputElement | null>(null);
   const results = useRef<ListBoxHandle<string>>(null);
   const found = state.answer?.found ?? null;
@@ -175,8 +193,10 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [found, state.shown, t, language, reads, moduleLanguage, onMore],
   );
-  const outcome = found ? outcomeWords(found, t, language) : [];
-  const nothing = found !== null && !found.tooLong && found.groups.length === 0;
+  const filters = state.answer?.filters ?? NO_FILTERS;
+  const outcome = found ? outcomeWords(found, t, language, filters, state.names) : [];
+  const nothing = found !== null && isNothing(found, filters);
+  const isFilteredOut = found !== null && !found.tooLong && found.groups.length === 0 && filterCount(state.filters) > 0;
   const scope = found && !found.tooLong ? scopeWords(found, t, language) : null;
 
   // The result opened with F3 from the diagram is kept in view here.
@@ -187,9 +207,10 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
   // Another search is read from its first result.
   const scroller = useRef<HTMLDivElement | null>(null);
   const answered = state.answer?.typed ?? null;
+  const answeredBy = state.answer?.filters ?? null;
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
-  }, [answered]);
+  }, [answered, answeredBy]);
 
   // The results gone from under the focus, by an edit say, the field takes it.
   const inResults = useRef(false);
@@ -239,10 +260,21 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
             />
           }
         />
+        <FilterBar state={state} t={t} language={language} moduleLanguage={moduleLanguage} onFilter={onFilter} onChoosing={onChoosing} />
         <div className="af-find-status">
           <div className="af-find-outcome datum-meta" data-testid="find-outcome">
             {state.failed ? <p>{t('findFailed')}</p> : state.slow && !found ? <p>{t('findSearching')}</p> : outcome.map((words) => <p key={words}>{words}</p>)}
             {ended !== null && <p>{ended}</p>}
+            {isFilteredOut && (
+              <Button
+                onClick={() => {
+                  onFilter(NO_FILTERS);
+                  field.current?.focus();
+                }}
+              >
+                {t('findClearFilters')}
+              </Button>
+            )}
           </div>
           {(back !== null || hadPlace) && (
             <Button icon={<ChevronLeft />} variant="ghost" onClick={onBack} unavailable={back === null} reason={t('findBackNone')} aria-label={back ? t('findBackTo', { id: back }) : undefined}>
@@ -309,22 +341,30 @@ function asSentences(words: readonly string[], t: Say): string {
 /** How long the typing rests before what was found is said: never after each key. */
 export const SAID_AFTER = 500;
 
-/** What the search came to, once the typing rests: said for a text, and not again for an edit of the case. */
-export function useSpoken(state: FindState, t: Say, language: string): string {
-  const [spoken, setSpoken] = useState<{ of: string; words: string } | null>(null);
+/**
+ * What the search came to, once the typing rests, or once the filters' menu is
+ * closed: said for a text and its filters, `before` it the filter removed, and
+ * not again for an edit of the case.
+ */
+export function useSpoken(state: FindState, t: Say, language: string, choosing: boolean, before: string | null): string {
+  const [spoken, setSpoken] = useState<{ of: string; by: FindFilters; words: string } | null>(null);
   const found = state.answer?.found ?? null;
-  const outcome = found ? outcomeWords(found, t, language) : [];
-  if (found && !found.tooLong && found.groups.length === 0) outcome.push(t('findAboutNotSearched', { list: list(scopeWords(found, t, language).notSearched, language) }));
+  const outcome = found ? outcomeWords(found, t, language, state.answer?.filters, state.names) : [];
+  if (before !== null) outcome.unshift(before);
+  if (found && isNothing(found, state.answer?.filters ?? NO_FILTERS)) outcome.push(t('findAboutNotSearched', { list: list(scopeWords(found, t, language).notSearched, language) }));
   const words = state.failed ? t('findFailed') : asSentences(outcome, t);
-  const text = state.failed ? state.typed : (state.answer?.typed ?? null);
+  // With the last filter removed and no text, the removal alone is said.
+  const isIdle = state.answer === null && state.typed.trim() === '' && before !== null;
+  const text = state.failed || isIdle ? state.typed : (state.answer?.typed ?? null);
+  const by = state.failed || isIdle ? state.filters : (state.answer?.filters ?? null);
   const latest = useRef(words);
   latest.current = words;
   useEffect(() => {
     setSpoken(null);
-    if (text === null || text !== state.typed) return;
-    const timer = setTimeout(() => setSpoken({ of: text, words: latest.current }), SAID_AFTER);
+    if (choosing || text === null || by === null || text !== state.typed || by !== state.filters) return;
+    const timer = setTimeout(() => setSpoken({ of: text, by, words: latest.current }), SAID_AFTER);
     return () => clearTimeout(timer);
-  }, [text, state.typed, state.failed]);
+  }, [text, by, state.typed, state.filters, state.failed, choosing]);
   // Of the text in the field alone: never the last one's as another is typed.
-  return spoken?.of === state.typed ? spoken.words : '';
+  return spoken?.of === state.typed && spoken.by === state.filters ? spoken.words : '';
 }

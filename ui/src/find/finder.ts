@@ -3,7 +3,7 @@
 // with the core at a time, and only the latest text waits behind it, so a
 // slow answer never comes after, or in place of, that of a later text.
 
-import type { Found, FindGroupKind, FindHit } from '../core/Core';
+import type { FindFilters, FindLists, Found, FindGroupKind, FindHit } from '../core/Core';
 
 /** How long after the last key a search is made, and until it is said to be on its way. */
 export const REST = 120;
@@ -13,11 +13,26 @@ export const SLOW = 300;
 export const FIRST = 50;
 export const MORE = 200;
 
+/** The lists of filters, in the order they are offered. */
+export const LISTS = ['kinds', 'states', 'modules', 'languages', 'under'] as const;
+export type FilterList = (typeof LISTS)[number];
+
+export const NO_FILTERS: FindFilters = { kinds: [], states: [], modules: [], languages: [], under: [] };
+
+export function filterCount(filters: FindFilters): number {
+  return LISTS.reduce((sum, list) => sum + filters[list].length, 0);
+}
+
 export interface FindState {
   /** The text in the field. */
   typed: string;
-  /** The last answer and the text it is of, kept until the next: null with nothing looked for. */
-  answer: { typed: string; found: Found } | null;
+  filters: FindFilters;
+  /** What the filters may be set to, once asked for or once a search was answered. */
+  lists: FindLists | null;
+  /** The identifier last seen of each module and element a filter may name: one removed since keeps it. */
+  names: Readonly<Record<string, string>>;
+  /** The last answer and what it is of, kept until the next: null with nothing looked for. */
+  answer: { typed: string; filters: FindFilters; found: Found } | null;
   /** The last search failed: the answer shown is of none. */
   failed: boolean;
   /** A search is taking long enough to say so. */
@@ -28,7 +43,13 @@ export interface FindState {
   shown: Partial<Record<FindGroupKind, number>>;
 }
 
-const NOTHING: FindState = { typed: '', answer: null, failed: false, slow: false, opened: null, shown: {} };
+const NOTHING: FindState = { typed: '', filters: NO_FILTERS, lists: null, names: {}, answer: null, failed: false, slow: false, opened: null, shown: {} };
+
+/** Whether there is something to look for: words, or filters alone. */
+const isAsked = (state: FindState) => state.typed.trim() !== '' || filterCount(state.filters) > 0;
+
+/** Whether the answer is of what is asked now. */
+const isAnswered = (state: FindState) => state.answer !== null && state.answer.typed === state.typed && state.answer.filters === state.filters;
 
 /** How many of a group's results `state` shows. */
 export function shownOf(state: FindState, kind: FindGroupKind): number {
@@ -59,7 +80,7 @@ export class Finder {
   /** Bumped when the case is another one: what was asked of the last is dropped. */
   private of = 0;
 
-  constructor(private readonly ask: (typed: string, limit: number) => Promise<Found | null>) {}
+  constructor(private readonly ask: (typed: string, limit: number, filters: FindFilters) => Promise<Found | null>) {}
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -75,7 +96,7 @@ export class Finder {
   search(typed: string): void {
     this.set({ typed });
     clearTimeout(this.rest);
-    if (typed.trim() === '') {
+    if (!isAsked(this.state)) {
       this.stop();
       this.set({ answer: null, failed: false, slow: false, opened: null, shown: {} });
       return;
@@ -83,9 +104,23 @@ export class Finder {
     this.rest = setTimeout(() => void this.run(), REST);
   }
 
+  /** The filters changed: looked for at once. */
+  filter(filters: FindFilters): void {
+    clearTimeout(this.rest);
+    this.set({ filters });
+    if (!isAsked(this.state)) this.set({ answer: null, failed: false, opened: null, shown: {} });
+    // Nothing to look for, and the counts are other ones.
+    void this.run();
+  }
+
+  /** The filters are about to be chosen from: what they may be, and how many each gives, as things are now. */
+  offer(): void {
+    void this.run();
+  }
+
   /** The case changed: the same is looked for again, what is shown staying until then. */
   again(): void {
-    if (this.state.typed.trim() !== '') void this.run();
+    if (isAsked(this.state)) void this.run();
   }
 
   /** Another case is open, or none. */
@@ -100,13 +135,13 @@ export class Finder {
    * when there is none, or when another text was typed meanwhile.
    */
   async first(): Promise<FindHit | null> {
-    const { typed } = this.state;
+    const { typed, filters } = this.state;
     const of = this.of;
-    if (typed.trim() === '') return null;
+    if (!isAsked(this.state)) return null;
     clearTimeout(this.rest);
     this.rest = undefined;
-    if (this.state.answer?.typed !== typed || this.asking !== null) await this.run();
-    if (of !== this.of || this.state.typed !== typed || this.state.answer?.typed !== typed) return null;
+    if (!isAnswered(this.state) || this.asking !== null) await this.run();
+    if (of !== this.of || this.state.typed !== typed || this.state.filters !== filters || !isAnswered(this.state)) return null;
     return hitsShown(this.state)[0] ?? null;
   }
 
@@ -139,7 +174,7 @@ export class Finder {
     const group = answer.found.groups.find((each) => each.hits.slice(0, shownOf(this.state, each.kind)).at(-1)?.id === hits[at]?.id);
     if (by === 1 && at !== -1 && group && group.count > shownOf(this.state, group.kind)) {
       await this.more(group.kind);
-      if (this.state.answer?.typed !== answer.typed) return null;
+      if (this.state.answer?.typed !== answer.typed || this.state.answer.filters !== answer.filters) return null;
       hits = hitsShown(this.state);
     }
     const hit = hits[wanted];
@@ -165,7 +200,7 @@ export class Finder {
   private async loop(): Promise<void> {
     while (this.stale) {
       this.stale = false;
-      const { typed } = this.state;
+      const { typed, filters } = this.state;
       const of = this.of;
       const limit = Math.max(FIRST, ...Object.values(this.state.shown));
       clearTimeout(this.slow);
@@ -173,19 +208,25 @@ export class Finder {
       let found: Found | null = null;
       let failed = false;
       try {
-        found = await this.ask(typed, limit);
+        found = await this.ask(typed, limit, filters);
       } catch {
         failed = true;
       }
       clearTimeout(this.slow);
-      // Of a case closed since, or of a text emptied since.
-      if (of !== this.of || this.state.typed.trim() === '') {
+      // Of a case closed since.
+      if (of !== this.of) {
         this.set({ slow: false });
         continue;
       }
-      const isOther = this.state.answer?.typed !== typed;
+      if (found !== null) this.set({ lists: found.lists, names: namesIn(found.lists, this.state.names) });
+      // Of a text emptied since, or of the lists alone.
+      if (!isAsked(this.state) || (typed.trim() === '' && filterCount(filters) === 0)) {
+        this.set({ slow: false });
+        continue;
+      }
+      const isOther = this.state.answer?.typed !== typed || this.state.answer.filters !== filters;
       this.set({
-        answer: found === null ? null : { typed, found },
+        answer: found === null ? null : { typed, filters, found },
         failed,
         slow: false,
         // Another search starts at its first results, with none opened.
@@ -198,6 +239,13 @@ export class Finder {
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
   }
+}
+
+function namesIn(lists: FindLists, before: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
+  const names = { ...before };
+  for (const { module } of lists.modules) names[module.id] = module.identifier;
+  for (const { element } of lists.under) names[element.id] = element.identifier;
+  return names;
 }
 
 /** Where the result `id` is among all there are, from 1: those not shown of the groups before it counted. */

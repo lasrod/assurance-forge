@@ -8,6 +8,7 @@ import type {
   AgentSaved,
   ArtifactField,
   Agents as ShellAgents,
+  FindFilters,
   Found,
   ReviewAsk,
   ReviewScope,
@@ -785,9 +786,10 @@ export interface Core {
   /**
    * What a search of the case for `typed` finds, whichever module the
    * diagram is of (#1918): at most `limit` results a group, each group with
-   * its full count. Null when nothing is open.
+   * its full count, among what `filters` allow. The results are counted under
+   * the element `near` too, the one selected. Null when nothing is open.
    */
-  find(typed: string, limit: number): Promise<Found | null>;
+  find(typed: string, limit: number, filters: FindFilters, near: string | null): Promise<Found | null>;
   /**
    * The add menu for the node with this SACM id, or for the empty canvas
    * when null: the six kinds, each with the code of why it cannot be added

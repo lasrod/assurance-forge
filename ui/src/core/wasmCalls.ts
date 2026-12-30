@@ -417,7 +417,7 @@ export function createWasmCalls(
     removeModule: async (id, revision) => answered<EditResult>(core.removeModule(id, revision)),
     removePattern: async (id, revision) => answered<EditResult>(core.removePattern(id, revision)),
     problems: async () => checked(() => parse<Problems>(core.problems())),
-    find: async (typed, limit) => parse<Found>(core.find(typed, limit)),
+    find: async (typed, limit, filters, near) => parse<Found>(core.find(typed, limit, JSON.stringify(filters), near ?? undefined)),
     addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
     challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),
     challenge: async (at, line, kind, revision) => answered<EditResult>(core.challenge(at, line?.from, line?.to, kind, revision)),

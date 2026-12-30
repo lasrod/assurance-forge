@@ -148,6 +148,7 @@ Built:
 
 - elements by their identifier, by all and by some of the words typed, and phrases; full and half width, kana, case and accents as equal (`fold`), a reference with or without its separators, and no number within another (`query`); the searches with known answers (`testdata/find/`, `tests/searches.rs`) (step 1, FN2 to FN7, FN15)
 - what the elements cite: each document's name, version, date, owner, status and descriptions, and each location; what cites the document typed a group of its own before what only mentions it, when one of the words is a reference (TR-114) or they are the document's whole name (step 4, FN3)
+- filters by type, state, module, language and what stands under an element (`filter`, `below`), each value with how many results it would give alone in its list; with no words, all they allow in the order the argument is read (step 5, FN10)
 
 ## af-changes
 

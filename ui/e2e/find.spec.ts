@@ -410,3 +410,159 @@ test('what was found is readable in forced colours, whichever theme the applicat
     expect(mark, `${scheme} system, ${theme} application`).toBe(text);
   }
 });
+
+const bar = (page: Page) => page.getByTestId('find-filters');
+const filterMenu = (page: Page) => bar(page).getByRole('button', { name: /^Filter/ });
+const chosen = (page: Page) => bar(page).getByRole('button', { name: /remove filter$/ });
+
+/** Opens a list of the filters' menu by keys, and goes to a value of it. */
+async function listOf(page: Page, list: string) {
+  await filterMenu(page).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: list, exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+}
+
+test('filters with no words list what they allow, and stay as results are opened', async ({ page }) => {
+  await opened(page);
+  await found(page, 'G7');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).toBe('G7');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await listOf(page, 'Under');
+  const under = page.getByRole('menuitemcheckbox', { name: /^Under G7 / });
+  await expect(under).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(under).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await page.getByRole('menuitem', { name: 'State', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('menuitemcheckbox', { name: 'Undeveloped (1)' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(filterMenu(page)).toHaveAccessibleName('Filter, 2 chosen');
+  await expect(outcome(page)).toHaveText('1 result');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, 'G9')).toHaveCount(1);
+  await expect(said(page)).toHaveText('1 result.');
+
+  // Another element is selected: the filter names the same one.
+  await row(page, 'G9').click();
+  await expect.poll(() => selected(page)).toBe('G9');
+  await expect(chosen(page)).toHaveText(['Undeveloped', 'Under G7']);
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test('the menu stays open for several values, each number is what its value gives, and the end is said once', async ({ page }) => {
+  await opened(page);
+  await found(page, 'braking');
+  const total = Number(/^(\d+) results/.exec(await outcome(page).innerText())![1]);
+  await listOf(page, 'Type');
+  const goals = page.getByRole('menuitemcheckbox', { name: /^Goal \(/ });
+  await expect(goals).toBeFocused();
+  const count = Number(/\((\d+)\)/.exec(await goals.innerText())![1]);
+  await page.keyboard.press('Space');
+  await expect(outcome(page)).toContainText(`${count} of ${total} results`);
+  // Choosing one leaves its neighbours their numbers.
+  const contexts = page.getByRole('menuitemcheckbox', { name: /^Context \(/ });
+  const more = Number(/\((\d+)\)/.exec(await contexts.innerText())![1]);
+  expect(more).toBeGreaterThan(0);
+  await contexts.focus();
+  await page.keyboard.press('Space');
+  await expect(outcome(page)).toContainText(`${count + more} of ${total} results`);
+  await page.waitForTimeout(700);
+  await expect(said(page)).toHaveText('');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(filterMenu(page)).toBeFocused();
+  await expect(said(page)).toContainText(`${count + more} of ${total} results.`);
+});
+
+test('a filter removed gives the focus to the next, then to the one before, then to Filter', async ({ page }) => {
+  await opened(page);
+  await found(page, 'braking');
+  await listOf(page, 'Type');
+  for (const name of [/^Goal \(/, /^Strategy \(/, /^Solution \(/]) {
+    await page.getByRole('menuitemcheckbox', { name }).focus();
+    await page.keyboard.press('Space');
+  }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(chosen(page)).toHaveText(['Goal', 'Strategy', 'Solution']);
+  await expect(filterMenu(page)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(chosen(page).nth(0)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(chosen(page).nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(chosen(page)).toHaveText(['Goal', 'Solution']);
+  await expect(chosen(page).nth(1)).toBeFocused();
+  await expect(said(page)).toHaveText(/^Strategy removed\. \d+ of \d+ results\./);
+  await page.keyboard.press('Enter');
+  await expect(chosen(page).nth(0)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(chosen(page)).toHaveCount(0);
+  await expect(filterMenu(page)).toBeFocused();
+});
+
+test('an empty result of the filters says so, and how many there are without them', async ({ page }) => {
+  await opened(page);
+  await found(page, 'sensor');
+  const before = await outcome(page).innerText();
+  await listOf(page, 'Type');
+  await page.getByRole('menuitemcheckbox', { name: 'Solution (0)' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(outcome(page)).toContainText('No match with these filters');
+  await expect(outcome(page)).toContainText('1 result without them');
+  await expect(page.getByTestId('find-scope')).toHaveCount(0);
+  await outcome(page).getByRole('button', { name: 'Clear filters' }).click();
+  await expect(outcome(page)).toHaveText(before);
+  await expect(field(page)).toBeFocused();
+});
+
+test('a filter under an element that is removed stays, says so and allows nothing, until Undo', async ({ page }) => {
+  await opened(page);
+  await found(page, 'G9');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).toBe('G9');
+  await listOf(page, 'Under');
+  await expect(page.getByRole('menuitemcheckbox', { name: /^Under G9/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(chosen(page)).toHaveText(['Under G9']);
+  await canvas(page).focus();
+  await page.keyboard.press('Delete');
+  await expect(chosen(page)).toHaveText(['Under G9 (removed)']);
+  await expect(outcome(page)).toContainText('G9 is no longer there.');
+  await page.keyboard.press('Control+z');
+  await expect(chosen(page)).toHaveText(['Under G9']);
+});
+
+for (const language of ['en', 'ja'] as const) {
+  test(`filters fit the panel in a narrow dock, and pass axe (${language})`, async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await opened(page, `&lang=${language}`);
+    await page.keyboard.press('Control+f');
+    await expect(panel(page).getByRole('searchbox')).toBeFocused();
+    await page.keyboard.type('brake');
+    await expect(rows(page).first()).toBeVisible();
+    const menu = bar(page).getByRole('button').first();
+    await menu.click();
+    await page.getByRole('menu').getByRole('menuitem').nth(2).hover();
+    const items = page.getByRole('menuitemcheckbox');
+    await expect(items.first()).toBeVisible();
+    await items.first().click();
+    await items.nth(1).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    expect(await panel(page).evaluate((node) => [...node.querySelectorAll('.datum-button')].filter((each) => each.scrollWidth > each.clientWidth + 1 || each.getBoundingClientRect().right > node.getBoundingClientRect().right).length)).toBe(0);
+    await page.addScriptTag({ path: AXE });
+    const violations = await page.evaluate(async () => {
+      const run = (window as unknown as { axe: { run: (at: unknown, options: unknown) => Promise<{ violations: { id: string }[] }> } }).axe.run;
+      return (await run('[data-testid="find"]', { rules: { 'label-content-name-mismatch': { enabled: false } } })).violations.map((each) => each.id);
+    });
+    expect(violations).toEqual([]);
+  });
+}

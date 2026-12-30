@@ -4,6 +4,7 @@ import type { FindGroup, Found } from '../core/Core';
 import { translate } from '../i18n/messages';
 import type { Say } from '../shared/nodeNames';
 import { outcomeWords, scopeWords } from './FindPanel';
+import { NO_FILTERS } from './finder';
 
 const say = (language: 'en' | 'ja'): Say => (key, values) => translate(language, key, values);
 const group = (kind: FindGroup['kind'], count: number): FindGroup => ({ kind, count, hits: [] });
@@ -13,6 +14,9 @@ const found = (change: Partial<Found>): Found => ({
   longest: 300,
   groups: [],
   nowhere: [],
+  unfiltered: [],
+  lists: { kinds: [], states: [], modules: [], languages: [], under: [] },
+  gone: [],
   elements: 55,
   searched: ['identifier', 'name'],
   notSearched: ['uncited', 'glossary'],
@@ -33,7 +37,7 @@ describe('what a search came to, in words', () => {
   });
 
   it('never says the case does not have it: what was searched and what was not, as the core answers', () => {
-    const none = found({});
+    const none = found({ nowhere: ['xyzzy'] });
     expect(outcomeWords(none, say('en'), 'en')).toEqual(['No match']);
     expect(scopeWords(none, say('en'), 'en')).toEqual({ searched: '55 elements: identifiers, names', notSearched: ['Evidence nothing cites', 'Glossary'] });
     expect(scopeWords(found({ notSearched: ['glossary'] }), say('en'), 'en').notSearched).toEqual(['Glossary']);
@@ -41,5 +45,19 @@ describe('what a search came to, in words', () => {
 
   it('says nothing of a text too long to search: its field does', () => {
     expect(outcomeWords(found({ tooLong: true }), say('en'), 'en')).toEqual([]);
+  });
+
+  it('says what the filters leave out, and that they do', () => {
+    const goals = { ...NO_FILTERS, kinds: ['goal' as const] };
+    const words = (change: Partial<Found>) => outcomeWords(found(change), say('en'), 'en', goals, { g7: 'G7' });
+    const unfiltered = [
+      { kind: 'allWords' as const, count: 2 },
+      { kind: 'someWords' as const, count: 12 },
+    ];
+    expect(words({ groups: [group('someWords', 3)], unfiltered })).toEqual(['3 of 14 results', 'None with these filters has all the words.']);
+    expect(words({ unfiltered: [{ kind: 'allWords', count: 1 }] })).toEqual(['No match with these filters', '1 result without them']);
+    expect(words({ nowhere: ['xyzzy'] })).toEqual(['No match']);
+    expect(words({ groups: [group('filtered', 5)] })).toEqual(['5 results']);
+    expect(words({ gone: ['g7'] })).toEqual(['No match with these filters', 'G7 is no longer there.']);
   });
 });

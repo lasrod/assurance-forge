@@ -1,17 +1,22 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { FindGroupKind, FindHit, Found } from '../core/Core';
-import { FIRST, Finder, hitsShown, MORE, placeOf, REST, SLOW } from './finder';
+import type { FindFilters, FindLists, FindGroupKind, FindHit, Found } from '../core/Core';
+import { FIRST, Finder, hitsShown, MORE, NO_FILTERS, placeOf, REST, SLOW } from './finder';
 import { keepPlace, takePlace } from './places';
 
 const hit = (id: string): FindHit => ({ id, kind: 'goal', identifier: id, name: null, nameLanguage: null, module: null, parents: [], moreParents: 0, excerpt: null, lacks: [] });
 
 /** An answer whose groups hold `count` results each, of which at most `limit` are given. */
+const lists: FindLists = { kinds: [], states: [], modules: [], languages: [], under: [] };
+
 const found = (groups: Partial<Record<FindGroupKind, number>>, limit: number): Found => ({
   revision: 1,
   tooLong: false,
   longest: 300,
   nowhere: [],
+  unfiltered: [],
+  lists,
+  gone: [],
   elements: 9,
   searched: [],
   notSearched: [],
@@ -47,7 +52,7 @@ it('looks once the keys rest, and only for the last text', async () => {
   await vi.advanceTimersByTimeAsync(REST - 20);
   expect(ask).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(20);
-  expect(ask.mock.calls).toEqual([['se', FIRST]]);
+  expect(ask.mock.calls).toEqual([['se', FIRST, NO_FILTERS]]);
 });
 
 it('has one search with the core at a time, and skips the texts between', async () => {
@@ -165,4 +170,59 @@ it('goes back to the places the user chose, and not to the results between', () 
   expect(takePlace(places, () => false)).toBeNull();
   for (let at = 0; at < 30; at += 1) places = keepPlace(places, `p${at}`, null, same);
   expect(places).toHaveLength(20);
+});
+
+describe('filters', () => {
+  const goals: FindFilters = { ...NO_FILTERS, kinds: ['goal'] };
+
+  it('are looked for at once, with no text too, and kept as the field is emptied', async () => {
+    const { ask, asked } = slowCore();
+    const finder = new Finder(ask);
+    finder.filter(goals);
+    expect(ask.mock.calls).toEqual([['', FIRST, goals]]);
+    asked[0]!.answer(found({ filtered: 2 }, FIRST));
+    await settle();
+    expect(hitsShown(finder.state)).toHaveLength(2);
+    finder.search('a');
+    await vi.advanceTimersByTimeAsync(REST);
+    asked[1]!.answer(found({ allWords: 1 }, FIRST));
+    await settle();
+    finder.search('');
+    await vi.advanceTimersByTimeAsync(REST);
+    expect(ask.mock.calls.at(-1)).toEqual(['', FIRST, goals]);
+    finder.reset();
+    expect(finder.state.filters).toEqual(NO_FILTERS);
+  });
+
+  it('changed, leave no result opened, and an answer from before them is not theirs', async () => {
+    const { ask, asked } = slowCore();
+    const finder = new Finder(ask);
+    finder.search('a');
+    await vi.advanceTimersByTimeAsync(REST);
+    asked[0]!.answer(found({ allWords: 3 }, FIRST));
+    await settle();
+    finder.open('allWords2');
+    finder.filter(goals);
+    const first = finder.first();
+    asked[1]!.answer(found({ allWords: 1 }, FIRST));
+    await settle();
+    asked[2]?.answer(found({ allWords: 1 }, FIRST));
+    expect((await first)?.id).toBe('allWords1');
+    expect(finder.state.opened).toBeNull();
+    expect(finder.state.answer?.filters).toBe(goals);
+  });
+
+  it('are offered with no search shown, and one removed from the case keeps its name', async () => {
+    const { ask, asked } = slowCore();
+    const finder = new Finder(ask);
+    finder.offer();
+    const under = [{ element: { id: 'g7', identifier: 'G7' }, count: 3 }];
+    asked[0]!.answer({ ...found({}, FIRST), lists: { ...lists, under } });
+    await settle();
+    expect(finder.state).toMatchObject({ answer: null, lists: { under } });
+    finder.filter({ ...NO_FILTERS, under: ['g7'] });
+    asked[1]!.answer({ ...found({}, FIRST), gone: ['g7'] });
+    await settle();
+    expect(finder.state.names['g7']).toBe('G7');
+  });
 });

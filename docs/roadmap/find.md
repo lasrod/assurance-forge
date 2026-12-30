@@ -96,7 +96,12 @@ Each is a pull request that stands alone.
 - [x] **4. Evidence**, what cites it apart from what mentions it. What cites
       it is a group when a reference (TR-114) or a document's whole name is
       typed; of any other word, a citation counts as a text.
-- [ ] **5. Filters with counts.**
+- [x] **5. Filters with counts.** Any value of a list, and all the lists. A
+      number is what its value would give alone in its list. *Under* goes on to
+      the end of the argument: through an away element into the argument of what
+      it repeats, through a module reference into the module, and to what
+      challenges a line. A filter whose module or element is gone stays and
+      allows nothing: dropped, it would silently widen the search.
 - [ ] **6. The rest of the case:** glossary, modules, relationships, findings,
       problems, proposals, pattern packages.
 - [ ] **7. Word forms, the glossary's names, similar spelling.**

@@ -743,6 +743,14 @@
     overflow: auto;
   }
 
+  /* A filter with a long name takes the lines it needs, never more than the dock's width. */
+  .af-find-filters {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    padding: 0;
+    gap: var(--datum-space-4);
+  }
+
   .af-find-status {
     display: flex;
     align-items: start;
