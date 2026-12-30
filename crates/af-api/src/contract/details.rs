@@ -3,7 +3,7 @@
 use crate::contract::choices::RemovalCiter;
 use crate::contract::diagram::{EdgeKind, MultiplicityKind};
 use crate::contract::languages::LangText;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
@@ -555,7 +555,7 @@ pub struct ViewCode {
     pub end: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum NodeKind {

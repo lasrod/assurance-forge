@@ -10,14 +10,17 @@ pub(crate) fn problems(state: Shared<'_>) -> Result<Option<af_api::contract::Pro
 }
 
 /// What a search of the case for `typed` finds, at most `limit` results a group
-/// (#1918), or `None` when nothing is open.
+/// (#1918), among what `filters` allow, or `None` when nothing is open.
 #[tauri::command]
 pub(crate) fn find(
     state: Shared<'_>,
     typed: String,
     limit: u32,
+    filters: af_api::contract::FindFilters,
+    near: Option<String>,
 ) -> Result<Option<af_api::contract::Found>, String> {
-    Ok(lock(&state)?.core.find(&typed, limit))
+    let shared = lock(&state)?;
+    Ok(shared.core.find(&typed, limit, &filters, near.as_deref()))
 }
 
 /// The legend of GSN's symbols and those the diagram shown draws (#1320).

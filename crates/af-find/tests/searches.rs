@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
-use af_find::{Found, GroupKind, Texts, find};
+use af_find::{Filters, Found, GroupKind, Search as Looked, Texts, find};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 #[derive(serde::Deserialize)]
@@ -76,6 +76,12 @@ fn first(found: &Found, count: usize) -> Vec<&str> {
 
 #[test]
 fn each_search_finds_what_a_reader_of_the_case_would() {
+    let everything = Looked {
+        reads: "en",
+        limit: usize::MAX,
+        filters: &Filters::default(),
+        near: None,
+    };
     let file = std::fs::read_to_string(testdata("find/searches.toml"))
         .unwrap_or_else(|error| panic!("setup: {error}"));
     let searches: Searches = toml::from_str(&file).unwrap_or_else(|error| panic!("setup: {error}"));
@@ -85,7 +91,7 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
         let texts = cases
             .entry(&search.case)
             .or_insert_with(|| texts(&search.case));
-        let found = find(&texts.0, &search.typed, "en", usize::MAX)
+        let found = find(&texts.0, &search.typed, everything)
             .unwrap_or_else(|_| panic!("too long: {}", search.typed));
         let mut ids = HashSet::new();
         let hits = found.groups.iter().flat_map(|group| &group.hits);

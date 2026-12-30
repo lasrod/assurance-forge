@@ -116,10 +116,19 @@ impl WasmCore {
     }
 
     /// `Found` as JSON: what a search of the case for `typed` finds, at most
-    /// `limit` results a group (#1918), or `None` when nothing is open.
-    pub fn find(&self, typed: &str, limit: u32) -> Result<Option<String>, JsError> {
+    /// `limit` results a group (#1918), among what `filters` (`FindFilters` as
+    /// JSON) allow, or `None` when nothing is open.
+    pub fn find(
+        &self,
+        typed: &str,
+        limit: u32,
+        filters: &str,
+        near: Option<String>,
+    ) -> Result<Option<String>, JsError> {
+        let filters: af_api::contract::FindFilters =
+            serde_json::from_str(filters).map_err(|_| JsError::new("core-serialize"))?;
         self.core
-            .find(typed, limit)
+            .find(typed, limit, &filters, near.as_deref())
             .map(|found| json(&found))
             .transpose()
     }

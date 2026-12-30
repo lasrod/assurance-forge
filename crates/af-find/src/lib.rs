@@ -9,19 +9,23 @@
 //! answer ([`SEARCHED`], [`NOT_SEARCHED`]), so that nothing found is never
 //! taken for nothing there (FN13).
 
+mod below;
 mod excerpt;
+mod filter;
 mod fold;
 mod query;
 mod texts;
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use af_gsn::view::NodeKind;
 
 pub use excerpt::{Excerpt, Piece};
+pub use filter::{Filters, Lists, ModuleOffered, State, UnderOffered};
 pub use texts::Texts;
 
+use filter::{Fails, Sieve};
 use query::{Fit, Query, Term};
 use texts::{Entry, Text};
 
@@ -102,14 +106,38 @@ pub enum GroupKind {
     AllWords,
     /// At least one of the words typed, and not all (FN5).
     SomeWords,
+    /// What the filters allow, with no word typed.
+    Filtered,
+}
+
+/// How a search is made.
+#[derive(Clone, Copy, Debug)]
+pub struct Search<'a> {
+    /// The language on screen: of two texts that show a match as well, the one
+    /// in it is shown.
+    pub reads: &'a str,
+    /// The most hits a group gives.
+    pub limit: usize,
+    pub filters: &'a Filters,
+    /// An element to count the results under, though no filter names it: the
+    /// one selected.
+    pub near: Option<&'a str>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     /// The groups that hold something, in their order.
     pub groups: Vec<Group>,
-    /// The words typed that no element has.
+    /// The words typed that no element has, whatever the filters allow.
     pub nowhere: Vec<String>,
+    /// How many each group would hold without the filters: none with no word
+    /// typed.
+    pub unfiltered: Vec<(GroupKind, usize)>,
+    /// What each filter may be set to, and what it would give.
+    pub lists: Lists,
+    /// The modules and elements a filter names that the case has no more, by
+    /// SACM id. Such a filter allows nothing.
+    pub gone: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,60 +181,85 @@ pub fn is_too_long(typed: &str) -> bool {
     typed.chars().nth(LONGEST).is_some()
 }
 
-/// Finds `typed` in `texts`, at most `limit` hits a group. Of two texts that
-/// show a match as well, the one in `reads`, the language on screen, is shown.
-pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Found, TooLong> {
+/// Finds `typed` in `texts`. With no word typed, it finds all that the filters
+/// allow, or nothing with none.
+pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, TooLong> {
     if is_too_long(typed) {
         return Err(TooLong);
     }
     let query = Query::new(typed);
-    let read: Vec<Read> = texts
+    let mut sieve = Sieve::new(texts, search.filters, search.near);
+    let sets: Vec<Set> = texts
         .sets
         .iter()
-        .map(|set| Read::new(set, &query))
+        .map(|set| Set::new(set, &query, &sieve))
         .collect();
-    let matches: Vec<Match<'_>> = texts
-        .entries
-        .iter()
-        .map(|entry| Match::new(entry, &read, &query))
-        .collect();
+    let is_blank = query.terms.is_empty();
     let mut held = vec![0_u64; query.terms.len()];
-    for found in &matches {
-        for (count, place) in held.iter_mut().zip(&found.read.best) {
-            *count += u64::from(place.is_some());
+    let mut unfiltered = [0_usize; WITH_WORDS.len()];
+    let mut groups = [const { Vec::new() }; WITH_WORDS.len()];
+    let mut filtered = Vec::new();
+    for (place, entry) in texts.entries.iter().enumerate() {
+        let is_named = !is_blank && entry.is_named(&query);
+        let whole = Match::new(entry, &sets, &query, false);
+        for (count, found) in held.iter_mut().zip(&whole.read.best) {
+            *count += u64::from(found.is_some());
         }
-    }
-
-    let (mut exact, mut cites) = (Vec::new(), Vec::new());
-    let (mut all, mut some) = (Vec::new(), Vec::new());
-    for found in matches {
-        if found.entry.is_named(&query) {
-            exact.push(found);
-        } else if found.cites {
-            cites.push(found);
-        } else if !found.read.best.is_empty() && found.read.best.iter().all(Option::is_some) {
-            all.push(found);
-        } else if found.read.best.iter().any(Option::is_some) {
-            some.push(found);
+        if let Some(group) = whole.group(is_named) {
+            count_in(&mut unfiltered, group);
+        }
+        let fails = sieve.fails(place, entry);
+        if fails == Fails::Several {
+            continue;
+        }
+        let spoken = Spoken::new(entry, &sets);
+        if fails == Fails::None {
+            for (&language, &has_word) in &spoken.has {
+                if is_blank || is_named || has_word || spoken.has_word {
+                    sieve.count_language(language);
+                }
+            }
+        }
+        if !search.filters.languages.is_empty()
+            && !spoken.has.keys().any(|&it| sieve.reads(Some(it)))
+        {
+            continue;
+        }
+        let found = match search.filters.languages.is_empty() {
+            true => whole,
+            false => Match::new(entry, &sets, &query, true),
+        };
+        let group = found.group(is_named);
+        if !is_blank && group.is_none() {
+            continue;
+        }
+        sieve.count(place, entry, fails);
+        if fails != Fails::None {
+            continue;
+        }
+        match group.and_then(|group| WITH_WORDS.iter().position(|&kind| kind == group)) {
+            Some(at) => groups[at].push(found),
+            None if !search.filters.is_empty() => filtered.push((place, found)),
+            None => {}
         }
     }
     // Each sort keeps the file's order among equals. An away element repeats
     // the identifier of the one it cites, which comes first.
+    let [exact, cites, all, some] = &mut groups;
     exact.sort_by_key(|found| found.entry.is_away);
     cites.sort_by_key(|found| found.entry.is_away);
     all.sort_by_cached_key(|found| Reverse(found.score()));
     let worths = worths(&query, &held);
     some.sort_by_cached_key(|found| Reverse((found.rarity(&worths), found.score_of(&query))));
-
-    let mut excerpts = Excerpts {
-        texts,
-        query: &query,
-        worths: &worths,
-        reads,
-        made: HashMap::new(),
+    let order = match filtered.is_empty() {
+        true => Vec::new(),
+        false => texts.below.order(),
     };
+    filtered.sort_by_key(|(place, _)| order.get(*place).copied());
+    let filtered: Vec<Match<'_>> = filtered.into_iter().map(|(_, found)| found).collect();
+
     // What was typed is an identifier, not words: `[Braking]G1`.
-    let is_words = exact.is_empty();
+    let is_words = unfiltered[0] == 0;
     let nowhere = query
         .terms
         .iter()
@@ -214,25 +267,110 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
         .filter(|(_, count)| is_words && **count == 0)
         .map(|(term, _)| term.typed.clone())
         .collect();
-    let groups = [
-        (GroupKind::Identifier, exact),
-        (GroupKind::Cites, cites),
-        (GroupKind::AllWords, all),
-        (GroupKind::SomeWords, some),
-    ]
-    .into_iter()
-    .filter(|(_, found)| !found.is_empty())
-    .map(|(kind, found)| Group {
-        kind,
-        count: found.len(),
-        hits: found
-            .iter()
-            .take(limit)
-            .map(|found| found.hit(&mut excerpts, kind))
-            .collect(),
+    let mut excerpts = Excerpts {
+        texts,
+        query: &query,
+        worths: &worths,
+        reads: search.reads,
+        sieve: &sieve,
+        made: HashMap::new(),
+    };
+    let groups = WITH_WORDS
+        .into_iter()
+        .zip(groups)
+        .chain([(GroupKind::Filtered, filtered)])
+        .filter(|(_, found)| !found.is_empty())
+        .map(|(kind, found)| Group {
+            kind,
+            count: found.len(),
+            hits: found
+                .iter()
+                .take(search.limit)
+                .map(|found| found.hit(&mut excerpts, kind))
+                .collect(),
+        })
+        .collect();
+    let unfiltered = WITH_WORDS.into_iter().zip(unfiltered);
+    Ok(Found {
+        groups,
+        nowhere,
+        unfiltered: unfiltered.filter(|(_, count)| *count > 0).collect(),
+        gone: sieve.gone(),
+        lists: sieve.lists(),
     })
-    .collect();
-    Ok(Found { groups, nowhere })
+}
+
+/// The groups of a search with words, in their order.
+const WITH_WORDS: [GroupKind; 4] = [
+    GroupKind::Identifier,
+    GroupKind::Cites,
+    GroupKind::AllWords,
+    GroupKind::SomeWords,
+];
+
+fn count_in(counts: &mut [usize; WITH_WORDS.len()], group: GroupKind) {
+    for (count, kind) in counts.iter_mut().zip(WITH_WORDS) {
+        *count += usize::from(kind == group);
+    }
+}
+
+/// A set of texts read: all of them, and those in the languages chosen.
+struct Set {
+    whole: Read,
+    /// `None` when no language is chosen: `whole` is it.
+    allowed: Option<Read>,
+    /// Each language a text of it is in, and whether one in it has a word
+    /// typed: none of a case in one language alone.
+    has: BTreeMap<usize, bool>,
+    /// A text of it in no language has a word typed.
+    has_word: bool,
+}
+
+impl Set {
+    fn new(texts: &[Text], query: &Query, sieve: &Sieve<'_, '_>) -> Self {
+        let mut set = Self {
+            whole: Read::new(query),
+            allowed: sieve.has_languages().then(|| Read::new(query)),
+            has: BTreeMap::new(),
+            has_word: false,
+        };
+        for text in texts {
+            let read = Read::of(text, query);
+            let has_word = read.best.iter().any(Option::is_some);
+            match text.spoken {
+                Some(spoken) => *set.has.entry(spoken).or_default() |= has_word,
+                None => set.has_word |= has_word,
+            }
+            if let Some(allowed) = &mut set.allowed
+                && sieve.reads(text.spoken)
+            {
+                allowed.add(&read);
+            }
+            set.whole.add(&read);
+        }
+        set
+    }
+}
+
+/// The languages an element's texts are in, as [`Set`] has them.
+#[derive(Default)]
+struct Spoken {
+    has: BTreeMap<usize, bool>,
+    has_word: bool,
+}
+
+impl Spoken {
+    fn new(entry: &Entry, sets: &[Set]) -> Self {
+        let mut spoken = Self::default();
+        let places = entry.sets.iter().chain(&entry.cited);
+        for set in places.filter_map(|&set| sets.get(set)) {
+            for (&language, &has_word) in &set.has {
+                *spoken.has.entry(language).or_default() |= has_word;
+            }
+            spoken.has_word |= set.has_word;
+        }
+        spoken
+    }
 }
 
 /// What some texts have of what was typed.
@@ -250,28 +388,27 @@ struct Read {
 }
 
 impl Read {
-    fn new(texts: &[Text], query: &Query) -> Self {
-        let mut read = Self {
+    /// Of no text.
+    fn new(query: &Query) -> Self {
+        Self {
             best: vec![None; query.terms.len()],
             together: false,
             in_a_row: false,
             is_whole_name: false,
-        };
-        for text in texts {
-            read.is_whole_name |= text.is_named(query);
-            let mut has = 0;
-            for (term, best) in query.terms.iter().zip(&mut read.best) {
-                if let Some(fit) = term.best(&text.folded.text) {
-                    has += 1;
-                    *best = (*best).max(Some(weight(text.field) * quality(fit)));
-                }
-            }
-            if has > 1 && has == query.terms.len() {
-                read.together = true;
-                read.in_a_row = read.in_a_row || is_in_a_row(&query.terms, &text.folded.text);
-            }
         }
-        read
+    }
+
+    fn of(text: &Text, query: &Query) -> Self {
+        let folded = &text.folded.text;
+        let fit = |term: &Term| Some(weight(text.field) * quality(term.best(folded)?));
+        let best: Vec<Option<u32>> = query.terms.iter().map(fit).collect();
+        let together = best.len() > 1 && best.iter().all(Option::is_some);
+        Self {
+            in_a_row: together && is_in_a_row(&query.terms, folded),
+            is_whole_name: text.is_named(query),
+            together,
+            best,
+        }
     }
 
     fn add(&mut self, other: &Self) {
@@ -293,11 +430,14 @@ struct Match<'t> {
 }
 
 impl<'t> Match<'t> {
-    fn new(entry: &'t Entry, sets: &[Read], query: &Query) -> Self {
+    /// Of all its texts, or of those in the languages chosen alone.
+    fn new(entry: &'t Entry, sets: &[Set], query: &Query, only_allowed: bool) -> Self {
         let all = |places: &[usize]| {
-            let mut read = Read::new(&[], query);
-            let of = places.iter().filter_map(|&set| sets.get(set));
-            of.for_each(|set| read.add(set));
+            let mut read = Read::new(query);
+            for set in places.iter().filter_map(|&set| sets.get(set)) {
+                let allowed = set.allowed.as_ref().filter(|_| only_allowed);
+                read.add(allowed.unwrap_or(&set.whole));
+            }
             read
         };
         let mut read = all(&entry.sets);
@@ -307,6 +447,22 @@ impl<'t> Match<'t> {
                 && cited.best.iter().all(Option::is_some));
         read.add(&cited);
         Self { entry, read, cites }
+    }
+
+    /// The group it is in, or `None` when it has no word typed.
+    fn group(&self, is_named: bool) -> Option<GroupKind> {
+        let best = &self.read.best;
+        if is_named {
+            Some(GroupKind::Identifier)
+        } else if self.cites {
+            Some(GroupKind::Cites)
+        } else if !best.is_empty() && best.iter().all(Option::is_some) {
+            Some(GroupKind::AllWords)
+        } else if best.iter().any(Option::is_some) {
+            Some(GroupKind::SomeWords)
+        } else {
+            None
+        }
     }
 
     fn score(&self) -> u32 {
@@ -370,6 +526,8 @@ struct Excerpts<'a> {
     query: &'a Query,
     worths: &'a [u64],
     reads: &'a str,
+    /// A text in a language that is not chosen is not shown.
+    sieve: &'a Sieve<'a, 'a>,
     made: HashMap<usize, Option<(Shows, Excerpt)>>,
 }
 
@@ -400,7 +558,8 @@ impl Excerpts<'_> {
             let made = self.made.get(&set)?.as_ref()?;
             return Some(made.1.clone());
         }
-        let text = entry.first_text(self.texts, self.reads)?;
+        let text =
+            entry.first_text(self.texts, self.reads, |text| self.sieve.reads(text.spoken))?;
         Some(Excerpt::new(text, &[], 0))
     }
 
@@ -409,7 +568,7 @@ impl Excerpts<'_> {
     fn make(&self, set: usize) -> Option<(Shows, Excerpt)> {
         let mut best: Option<(Shows, &Text, &Term)> = None;
         for text in self.texts.sets.get(set)? {
-            if text.field == Field::Identifier {
+            if text.field == Field::Identifier || !self.sieve.reads(text.spoken) {
                 continue;
             }
             let (mut rarity, mut has, mut score) = (0, 0, 0);

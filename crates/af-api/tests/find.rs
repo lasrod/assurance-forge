@@ -1,7 +1,10 @@
 //! A search of the open case, as the interface asks for it (#1918).
 
 use af_api::Core;
-use af_api::contract::{EditResult, FindGroupKind, FindNotSearched, Found, OpenResult, TextField};
+use af_api::contract::{
+    EditResult, FindFilters, FindGroupKind, FindNotSearched, FindState, Found, OpenResult,
+    TextField,
+};
 use af_layout::Style;
 
 fn opened(name: &str) -> Core {
@@ -16,7 +19,8 @@ fn opened(name: &str) -> Core {
 }
 
 fn find(core: &Core, typed: &str) -> Found {
-    core.find(typed, 50).unwrap_or_else(|| panic!("open"))
+    core.find(typed, 50, &FindFilters::default(), None)
+        .unwrap_or_else(|| panic!("open"))
 }
 
 #[test]
@@ -81,7 +85,46 @@ fn a_search_shows_the_language_read() {
 fn nothing_open_is_not_nothing_found() {
     assert!(
         Core::without_fonts(Style::default(), "en")
-            .find("a", 1)
+            .find("a", 1, &FindFilters::default(), None)
             .is_none()
     );
+}
+
+/// The filters and the counts pass through the contract as `af-find` has them.
+#[test]
+fn a_filter_narrows_and_each_value_says_what_it_gives() {
+    let core = opened("demo/braking/braking.sacm");
+    let g7 = find(&core, "G7").groups[0].hits[0].id.clone();
+    let filters = FindFilters {
+        states: vec![FindState::Undeveloped],
+        under: vec![g7.clone()],
+        ..FindFilters::default()
+    };
+    let found = core
+        .find("", 50, &filters, None)
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!(found.groups.len(), 1);
+    assert_eq!(found.groups[0].kind, FindGroupKind::Filtered);
+    let named: Vec<&str> = found.groups[0]
+        .hits
+        .iter()
+        .map(|hit| hit.identifier.as_str())
+        .collect();
+    assert_eq!(named, ["G9"]);
+    assert!(found.unfiltered.is_empty() && found.gone.is_empty());
+    let state = found
+        .lists
+        .states
+        .iter()
+        .find(|offered| offered.state == FindState::Undeveloped);
+    assert_eq!(state.map(|offered| offered.count), Some(1));
+    assert_eq!(found.lists.under.len(), 1);
+    assert_eq!(found.lists.under[0].element.id, g7);
+
+    // The element selected is counted, chosen or not.
+    let near = core
+        .find("", 50, &FindFilters::default(), Some(&g7))
+        .unwrap_or_else(|| panic!("open"));
+    assert!(near.groups.is_empty());
+    assert!(near.lists.under[0].count > 1);
 }

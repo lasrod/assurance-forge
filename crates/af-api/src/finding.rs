@@ -3,16 +3,24 @@
 use std::sync::Arc;
 
 use crate::contract::{
-    FindExcerpt, FindField, FindGroup, FindGroupKind, FindHit, FindNode, FindNotSearched,
-    FindPiece, Found,
+    FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
+    FindKindOffered, FindLanguageOffered, FindLists, FindModuleOffered, FindNode, FindNotSearched,
+    FindPiece, FindState, FindStateOffered, FindUnderOffered, Found,
 };
 use crate::{Core, convert, count, kept};
 
 impl Core {
     /// Looks for `typed` in the case shown, whichever module the diagram is
-    /// of (FN2), and gives at most `limit` results a group, each group with
-    /// its full count. `None` when nothing is open.
-    pub fn find(&self, typed: &str, limit: u32) -> Option<Found> {
+    /// of (FN2), among what `filters` allow, and gives at most `limit` results
+    /// a group, each group with its full count. The results are counted under
+    /// the element `near` too, the one selected. `None` when nothing is open.
+    pub fn find(
+        &self,
+        typed: &str,
+        limit: u32,
+        filters: &FindFilters,
+        near: Option<&str>,
+    ) -> Option<Found> {
         let open = self.open.as_ref()?;
         // Nothing is read for what is refused.
         if af_find::is_too_long(typed) {
@@ -23,7 +31,25 @@ impl Core {
             Some(Arc::new(texts))
         })?;
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        let found = af_find::find(&texts, typed, &open.reads, limit).ok()?;
+        let filters = af_find::Filters {
+            kinds: filters
+                .kinds
+                .iter()
+                .copied()
+                .map(convert::view_kind)
+                .collect(),
+            states: filters.states.iter().copied().map(state_of).collect(),
+            modules: filters.modules.clone(),
+            languages: filters.languages.clone(),
+            under: filters.under.clone(),
+        };
+        let search = af_find::Search {
+            reads: &open.reads,
+            limit,
+            filters: &filters,
+            near,
+        };
+        let found = af_find::find(&texts, typed, search).ok()?;
         Some(self.found(false, texts.len(), found))
     }
 
@@ -36,6 +62,16 @@ impl Core {
             longest: count(af_find::LONGEST),
             groups: found.groups.into_iter().map(group).collect(),
             nowhere: found.nowhere,
+            unfiltered: found
+                .unfiltered
+                .into_iter()
+                .map(|(kind, many)| FindGroupCount {
+                    kind: group_kind(kind),
+                    count: count(many),
+                })
+                .collect(),
+            lists: lists(found.lists),
+            gone: found.gone,
             elements: count(elements),
             searched: searched.filter(|_| !too_long).collect(),
             not_searched: not_searched.filter(|_| !too_long).collect(),
@@ -45,14 +81,70 @@ impl Core {
 
 fn group(group: af_find::Group) -> FindGroup {
     FindGroup {
-        kind: match group.kind {
-            af_find::GroupKind::Identifier => FindGroupKind::Identifier,
-            af_find::GroupKind::Cites => FindGroupKind::Cites,
-            af_find::GroupKind::AllWords => FindGroupKind::AllWords,
-            af_find::GroupKind::SomeWords => FindGroupKind::SomeWords,
-        },
+        kind: group_kind(group.kind),
         count: count(group.count),
         hits: group.hits.into_iter().map(hit).collect(),
+    }
+}
+
+fn group_kind(kind: af_find::GroupKind) -> FindGroupKind {
+    match kind {
+        af_find::GroupKind::Identifier => FindGroupKind::Identifier,
+        af_find::GroupKind::Cites => FindGroupKind::Cites,
+        af_find::GroupKind::AllWords => FindGroupKind::AllWords,
+        af_find::GroupKind::SomeWords => FindGroupKind::SomeWords,
+        af_find::GroupKind::Filtered => FindGroupKind::Filtered,
+    }
+}
+
+fn lists(lists: af_find::Lists) -> FindLists {
+    let kinds = lists.kinds.into_iter().map(|(kind, many)| FindKindOffered {
+        kind: convert::node_kind(kind),
+        count: count(many),
+    });
+    let states = lists.states.into_iter();
+    let states = states.map(|(state, many)| FindStateOffered {
+        state: found_state(state),
+        count: count(many),
+    });
+    let modules = lists.modules.into_iter().map(|module| FindModuleOffered {
+        module: node((module.id, module.identifier)),
+        holder: module.holder,
+        count: count(module.count),
+    });
+    let languages = lists.languages.into_iter();
+    let languages = languages.map(|(language, many)| FindLanguageOffered {
+        language,
+        count: count(many),
+    });
+    let under = lists.under.into_iter().map(|under| FindUnderOffered {
+        element: node((under.id, under.identifier)),
+        count: count(under.count),
+    });
+    FindLists {
+        kinds: kinds.collect(),
+        states: states.collect(),
+        modules: modules.collect(),
+        languages: languages.collect(),
+        under: under.collect(),
+    }
+}
+
+fn state_of(state: FindState) -> af_find::State {
+    match state {
+        FindState::Undeveloped => af_find::State::Undeveloped,
+        FindState::SupportedByContract => af_find::State::SupportedByContract,
+        FindState::Uninstantiated => af_find::State::Uninstantiated,
+        FindState::Defeated => af_find::State::Defeated,
+    }
+}
+
+fn found_state(state: af_find::State) -> FindState {
+    match state {
+        af_find::State::Undeveloped => FindState::Undeveloped,
+        af_find::State::SupportedByContract => FindState::SupportedByContract,
+        af_find::State::Uninstantiated => FindState::Uninstantiated,
+        af_find::State::Defeated => FindState::Defeated,
     }
 }
 

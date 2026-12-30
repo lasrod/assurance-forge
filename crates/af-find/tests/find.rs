@@ -2,8 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use af_find::{Field, Found, GroupKind, Hit, LONGEST, Texts, TooLong, find};
-use af_gsn::view::{View, view};
+use af_find::{
+    Field, Filters, Found, GroupKind, Hit, LONGEST, Lists, Search, State, Texts, TooLong,
+};
+use af_gsn::view::{NodeKind, View, view};
 use sacm::model::{Document, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -23,6 +25,16 @@ fn case(name: &str) -> (Document, View) {
 fn texts(name: &str) -> Texts {
     let (document, view) = case(name);
     Texts::new(&document, &view)
+}
+
+fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Found, TooLong> {
+    let search = Search {
+        reads,
+        limit,
+        filters: &Filters::default(),
+        near: None,
+    };
+    af_find::find(texts, typed, search)
 }
 
 fn found(texts: &Texts, typed: &str) -> Found {
@@ -625,4 +637,298 @@ fn plainly(document: &Document, node: &af_gsn::view::Node) -> String {
         .chars()
         .map(hiragana)
         .collect()
+}
+
+fn filtered(texts: &Texts, typed: &str, filters: &Filters) -> Found {
+    let search = Search {
+        reads: "en",
+        limit: usize::MAX,
+        filters,
+        near: None,
+    };
+    af_find::find(texts, typed, search).unwrap_or_else(|_| panic!("too long: {typed}"))
+}
+
+fn count(found: &Found) -> usize {
+    found.groups.iter().map(|group| group.count).sum()
+}
+
+fn ids(found: &Found) -> BTreeSet<String> {
+    let hits = found.groups.iter().flat_map(|group| &group.hits);
+    hits.map(|hit| hit.id.clone()).collect()
+}
+
+fn id_of(view: &View, identifier: &str) -> String {
+    let is_it = |node: &&af_gsn::view::Node| node.identifier == identifier && node.away.is_none();
+    let node = view.nodes.iter().find(is_it);
+    node.map(|node| node.id.clone())
+        .unwrap_or_else(|| panic!("setup: {identifier}"))
+}
+
+/// Every filter that sets one value of one list.
+fn each_alone(lists: &Lists, with: &Filters) -> Vec<(String, Filters, usize)> {
+    let mut each = Vec::new();
+    let mut add = |name: String, change: &dyn Fn(&mut Filters), count: usize| {
+        let mut filters = with.clone();
+        change(&mut filters);
+        each.push((name, filters, count));
+    };
+    for &(kind, count) in &lists.kinds {
+        add(format!("{kind:?}"), &|to| to.kinds = vec![kind], count);
+    }
+    for &(state, count) in &lists.states {
+        add(format!("{state:?}"), &|to| to.states = vec![state], count);
+    }
+    for module in &lists.modules {
+        let set = |to: &mut Filters| to.modules = vec![module.id.clone()];
+        add(module.identifier.clone(), &set, module.count);
+    }
+    for (language, count) in &lists.languages {
+        let set = |to: &mut Filters| to.languages = vec![language.clone()];
+        add(language.clone(), &set, *count);
+    }
+    for under in &lists.under {
+        let set = |to: &mut Filters| to.under = vec![under.id.clone()];
+        add(format!("under {}", under.identifier), &set, under.count);
+    }
+    each
+}
+
+/// The number beside a value is what choosing it gives, whatever is chosen in
+/// the other lists.
+#[test]
+fn a_count_is_what_its_value_gives() {
+    let (document, view) = case(BRAKING);
+    let texts = Texts::new(&document, &view);
+    let g1 = id_of(&view, "G1");
+    let chosen = [
+        Filters::default(),
+        Filters {
+            states: vec![State::Undeveloped, State::Defeated],
+            ..Filters::default()
+        },
+        Filters {
+            languages: vec!["ja".to_owned()],
+            under: vec![g1.clone()],
+            ..Filters::default()
+        },
+    ];
+    let mut seen = 0;
+    for typed in ["", "braking", "電源", "G4", "FR-118", "sensor failure"] {
+        for with in &chosen {
+            let search = Search {
+                reads: "en",
+                limit: 0,
+                filters: with,
+                near: Some(&g1),
+            };
+            let lists = af_find::find(&texts, typed, search)
+                .unwrap_or_else(|_| panic!("short"))
+                .lists;
+            for (name, filters, expected) in each_alone(&lists, with) {
+                let given = count(&filtered(&texts, typed, &filters));
+                assert_eq!(given, expected, "{typed:?}, {name}, with {with:?}");
+                seen += usize::from(expected > 0);
+            }
+        }
+    }
+    assert!(seen > 50, "{seen}");
+}
+
+#[test]
+fn values_of_one_list_add_and_lists_narrow() {
+    let texts = texts(BRAKING);
+    let of = |kinds: &[NodeKind], states: &[State]| {
+        let filters = Filters {
+            kinds: kinds.to_vec(),
+            states: states.to_vec(),
+            ..Filters::default()
+        };
+        ids(&filtered(&texts, "", &filters))
+    };
+    let goals = of(&[NodeKind::Goal], &[]);
+    let strategies = of(&[NodeKind::Strategy], &[]);
+    let both: BTreeSet<String> = goals.union(&strategies).cloned().collect();
+    assert_eq!(of(&[NodeKind::Goal, NodeKind::Strategy], &[]), both);
+    let open = of(&[], &[State::Undeveloped]);
+    let open_goals: BTreeSet<String> = goals.intersection(&open).cloned().collect();
+    assert!(!open_goals.is_empty(), "setup");
+    assert_eq!(of(&[NodeKind::Goal], &[State::Undeveloped]), open_goals);
+}
+
+/// What the filters leave out is still said to be there, and no word is said to
+/// be nowhere that a filter alone hides.
+#[test]
+fn an_empty_result_says_what_there_is_without_the_filters() {
+    let (document, view) = case(BRAKING);
+    let texts = Texts::new(&document, &view);
+    let filters = Filters {
+        kinds: vec![NodeKind::Solution],
+        ..Filters::default()
+    };
+    let without = found(&texts, "sensor");
+    let with = filtered(&texts, "sensor", &filters);
+    assert!(with.groups.is_empty() && !without.groups.is_empty());
+    let total: usize = with.unfiltered.iter().map(|(_, count)| count).sum();
+    assert_eq!(total, count(&without));
+    assert!(with.nowhere.is_empty());
+    // An identifier left out is no word that is nowhere.
+    let named = filtered(&texts, "G4", &filters);
+    assert_eq!(named.unfiltered[0], (GroupKind::Identifier, 1));
+    assert!(named.nowhere.is_empty());
+}
+
+#[test]
+fn under_an_element_is_all_that_argues_it_and_not_itself() {
+    let (document, view) = case(BRAKING);
+    let texts = Texts::new(&document, &view);
+    let under = |id: &str| {
+        let filters = Filters {
+            under: vec![id.to_owned()],
+            ..Filters::default()
+        };
+        filtered(&texts, "", &filters)
+    };
+    let top = id_of(&view, "G1");
+    let whole = under(&top);
+    assert_eq!(whole.groups[0].kind, GroupKind::Filtered);
+    assert!(!ids(&whole).contains(&top));
+    // Through an away goal into the module that argues it.
+    let crossed = view.nodes.iter().find(|node| {
+        node.away.as_ref().is_some_and(|away| away.file.is_none()) && ids(&whole).contains(&node.id)
+    });
+    let away = crossed
+        .and_then(|node| node.away.as_ref())
+        .unwrap_or_else(|| panic!("setup: an away element under G1"));
+    assert!(ids(&whole).contains(&away.cites));
+    // What stands below what is found is found.
+    let found = ids(&whole);
+    for edge in view.edges.iter().filter(|edge| !edge.to_relationship) {
+        let (above, below) = match edge.kind {
+            af_gsn::view::EdgeKind::Challenge => (&edge.to, &edge.from),
+            _ => (&edge.from, &edge.to),
+        };
+        if found.contains(above) || *above == top {
+            assert!(found.contains(below) || *below == top, "{above} {below}");
+        }
+    }
+    // Each comes after the one it stands under.
+    let order: Vec<&str> = whole.groups[0]
+        .hits
+        .iter()
+        .map(|hit| hit.id.as_str())
+        .collect();
+    let g2 = id_of(&view, "G2");
+    let place = |id: &str| order.iter().position(|each| *each == id);
+    let inside = ids(&under(&g2));
+    assert!(!inside.is_empty() && inside.iter().any(|id| place(id) > place(&g2)));
+}
+
+/// A challenge of a line is a doubt about what the line supports.
+#[test]
+fn what_challenges_a_line_stands_below_its_upper_end() {
+    let (document, mut view) = case(BRAKING);
+    let line = view
+        .edges
+        .iter()
+        .find(|edge| edge.kind == af_gsn::view::EdgeKind::SupportedBy)
+        .cloned()
+        .unwrap_or_else(|| panic!("setup"));
+    let mut challenger = view.nodes[0].clone();
+    challenger.id = "doubt".to_owned();
+    let mut second = challenger.clone();
+    second.id = "doubt of the doubt".to_owned();
+    let challenge = |from: &str, to: &str, relationship: &str| af_gsn::view::Edge {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        to_relationship: true,
+        kind: af_gsn::view::EdgeKind::Challenge,
+        relationship: relationship.to_owned(),
+        ..line.clone()
+    };
+    view.edges
+        .push(challenge(&challenger.id, &line.relationship, "c1"));
+    view.edges.push(challenge(&second.id, "c1", "c2"));
+    view.nodes.extend([challenger, second]);
+    let texts = Texts::new(&document, &view);
+    let filters = Filters {
+        under: vec![line.from.clone()],
+        ..Filters::default()
+    };
+    let found = ids(&filtered(&texts, "", &filters));
+    assert!(found.contains("doubt") && found.contains("doubt of the doubt"));
+}
+
+/// An argument in a circle is read once.
+#[test]
+fn an_argument_in_a_circle_ends() {
+    let (document, mut view) = case(BRAKING);
+    let line = view.edges[0].clone();
+    view.edges = [(0, 1), (1, 2), (2, 0)]
+        .map(|(from, to)| af_gsn::view::Edge {
+            from: view.nodes[from].id.clone(),
+            to: view.nodes[to].id.clone(),
+            kind: af_gsn::view::EdgeKind::SupportedBy,
+            relationship: format!("r{from}"),
+            ..line.clone()
+        })
+        .into();
+    let (first, others) = (
+        view.nodes[0].id.clone(),
+        [&view.nodes[1].id, &view.nodes[2].id],
+    );
+    let texts = Texts::new(&document, &view);
+    let filters = Filters {
+        under: vec![first.clone()],
+        ..Filters::default()
+    };
+    let found = ids(&filtered(&texts, "", &filters));
+    assert!(others.iter().all(|id| found.contains(*id)) && !found.contains(&first));
+}
+
+#[test]
+fn a_language_chosen_leaves_the_words_of_the_others_out() {
+    let texts = texts(BRAKING);
+    let of = |typed: &str, language: &str| {
+        let filters = Filters {
+            languages: vec![language.to_owned()],
+            ..Filters::default()
+        };
+        filtered(&texts, typed, &filters)
+    };
+    assert!(count(&of("braking", "en")) > 0, "setup");
+    for hit in of("braking", "ja")
+        .groups
+        .iter()
+        .flat_map(|group| &group.hits)
+    {
+        let language = hit.excerpt.as_ref().and_then(|it| it.language.as_deref());
+        assert_ne!(language, Some("en"), "{}", hit.identifier);
+    }
+    assert!(count(&of("電源", "ja")) > 0);
+    assert_eq!(count(&of("電源", "en")), 0);
+    assert_eq!(count(&of("電源", "ja-JP")), count(&of("電源", "ja")));
+    // An identifier is in no language.
+    assert_eq!(of("G4", "ja").groups[0].kind, GroupKind::Identifier);
+}
+
+/// It allows nothing: were it left out, the search would silently be wider.
+#[test]
+fn a_filter_of_what_is_gone_allows_nothing_and_is_named() {
+    let texts = texts(BRAKING);
+    for filters in [
+        Filters {
+            modules: vec!["nowhere".to_owned()],
+            ..Filters::default()
+        },
+        Filters {
+            under: vec!["nowhere".to_owned()],
+            ..Filters::default()
+        },
+    ] {
+        let found = filtered(&texts, "braking", &filters);
+        assert!(found.groups.is_empty());
+        assert_eq!(found.gone, ["nowhere"]);
+        assert!(!found.unfiltered.is_empty());
+    }
 }

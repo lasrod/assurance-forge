@@ -3,11 +3,14 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use af_gsn::architecture;
 use af_gsn::view::{self, Node, NodeKind, View};
 use af_terms::text;
 use sacm::model::{Document, ElementKind, ReferenceEnd, SacmElement};
 
 use crate::Field;
+use crate::below::Below;
+use crate::filter::State;
 use crate::fold::{Folded, fold};
 use crate::query::{Query, is_same_identifier};
 
@@ -19,6 +22,12 @@ pub struct Texts {
     /// The texts, those of one element together. Many elements may show one
     /// set, and a search reads each set once.
     pub(crate) sets: Vec<Vec<Text>>,
+    /// The case's modules, each after the one that holds it.
+    pub(crate) modules: Vec<Arc<Module>>,
+    /// The languages the texts are in, by their first tag, the first read
+    /// first: each text says which by its place here.
+    pub(crate) languages: Vec<String>,
+    pub(crate) below: Below,
 }
 
 /// The module that holds an element: one for all of its elements.
@@ -26,7 +35,21 @@ pub struct Texts {
 pub(crate) struct Module {
     pub(crate) id: String,
     pub(crate) identifier: String,
+    /// The module that holds it, by its id.
+    pub(crate) holder: Option<String>,
     folded: String,
+}
+
+impl Module {
+    fn new(id: String, identifier: String, holder: Option<String>) -> Arc<Self> {
+        let folded = fold(&identifier).trim().to_owned();
+        Arc::new(Self {
+            id,
+            identifier,
+            holder,
+            folded,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -40,6 +63,7 @@ pub(crate) struct Entry {
     /// Where in [`Texts::entries`] what it stands under is.
     pub(crate) parents: Vec<usize>,
     pub(crate) is_away: bool,
+    pub(crate) states: Vec<State>,
     /// What it alone shows, its identifier first; then the sets it shares with
     /// the element they are of. Each is a place in [`Texts::sets`].
     pub(crate) sets: Vec<usize>,
@@ -54,6 +78,9 @@ pub(crate) struct Text {
     pub(crate) field: Field,
     /// Its `lang`, or `None` when it has none.
     pub(crate) language: Option<String>,
+    /// Its place in [`Texts::languages`]: one with no `lang` is English
+    /// (#1307). `None` for one in no language, such as an identifier.
+    pub(crate) spoken: Option<usize>,
     pub(crate) original: String,
     pub(crate) folded: Folded,
 }
@@ -63,6 +90,7 @@ impl Text {
         Self {
             field,
             language: language.map(str::to_owned),
+            spoken: None,
             original: original.to_owned(),
             folded: Folded::new(original),
         }
@@ -108,16 +136,18 @@ impl Texts {
                 parents.entry(below).or_default().push(place);
             }
         }
-        let mut modules: HashMap<&str, Option<Arc<Module>>> = HashMap::new();
+        let modules: Vec<Arc<Module>> = architecture::modules(document)
+            .into_iter()
+            .map(|module| Module::new(module.id, module.identifier, module.holder))
+            .collect();
+        let mut held_in: HashMap<&str, Option<Arc<Module>>> = modules
+            .iter()
+            .map(|module| (module.id.as_str(), Some(Arc::clone(module))))
+            .collect();
         for id in view.nodes.iter().filter_map(|node| node.module.as_deref()) {
-            modules.entry(id).or_insert_with(|| {
+            held_in.entry(id).or_insert_with(|| {
                 let identifier = view::module_identifier(document, id)?;
-                let folded = fold(&identifier).trim().to_owned();
-                Some(Arc::new(Module {
-                    id: id.to_owned(),
-                    identifier,
-                    folded,
-                }))
+                Some(Module::new(id.to_owned(), identifier, None))
             });
         }
         let mut sets = Sets::default();
@@ -132,18 +162,24 @@ impl Texts {
                     identifier: node.shown_identifier(),
                     name: node.name.clone(),
                     name_language: node.name_language.clone(),
-                    module: module.and_then(|id| modules.get(id)?.clone()),
+                    module: module.and_then(|id| held_in.get(id)?.clone()),
                     parents: parents.remove(node.id.as_str()).unwrap_or_default(),
                     is_away: node.away.is_some(),
+                    states: State::of(node),
                     sets: sets.of(document, node),
                     cited: sets.cited(document, node),
                     identifier_folded: fold(&node.identifier).trim().to_owned(),
                 }
             })
             .collect();
+        let mut sets = sets.sets;
+        let languages = spoken(&mut sets);
         Self {
             entries,
-            sets: sets.sets,
+            sets,
+            languages,
+            below: Below::new(view),
+            modules,
         }
     }
 
@@ -155,6 +191,28 @@ impl Texts {
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+}
+
+/// Says of each text which language it is in, and gives the languages.
+fn spoken(sets: &mut [Vec<Text>]) -> Vec<String> {
+    let mut places: HashMap<String, usize> = HashMap::new();
+    let mut languages = Vec::new();
+    for text in sets.iter_mut().flatten() {
+        if text.field == Field::Identifier {
+            continue;
+        }
+        let tag = text.language.as_deref().unwrap_or("en");
+        let tag = text::primary(tag);
+        if tag.is_empty() {
+            continue;
+        }
+        let place = *places.entry(tag).or_insert_with_key(|tag| {
+            languages.push(tag.clone());
+            languages.len() - 1
+        });
+        text.spoken = Some(place);
+    }
+    languages
 }
 
 /// The sets of texts read so far.
@@ -362,11 +420,17 @@ impl Entry {
     }
 
     /// What says what it is: its statement, else its name, in the language
-    /// read where it is in that.
-    pub(crate) fn first_text<'t>(&self, all: &'t Texts, reads: &str) -> Option<&'t Text> {
+    /// read where it is in that, of the texts that are `allowed`.
+    pub(crate) fn first_text<'t>(
+        &self,
+        all: &'t Texts,
+        reads: &str,
+        allowed: impl Fn(&Text) -> bool,
+    ) -> Option<&'t Text> {
         let of = |field| {
             let sets = self.sets.iter().filter_map(|&set| all.sets.get(set));
-            let mut texts = sets.flatten().filter(move |text| text.field == field);
+            let is_it = |text: &&Text| text.field == field && allowed(text);
+            let mut texts = sets.flatten().filter(is_it);
             let first = texts.clone().next();
             texts.find(|text| text.is_in(reads)).or(first)
         };

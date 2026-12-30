@@ -1015,14 +1015,74 @@ longest: number,
  */
 groups: Array<FindGroup>, 
 /**
- * The words typed that no element has.
+ * The words typed that no element has, whatever the filters allow.
  */
 nowhere: Array<string>, 
+/**
+ * How many there would be in each group without the filters: none with no
+ * word typed.
+ */
+unfiltered: Array<FindGroupCount>, lists: FindLists, 
+/**
+ * The modules and elements the filters name that the case has no more, by
+ * SACM id. Such a filter allows nothing.
+ */
+gone: Array<string>, 
 /**
  * How many elements were looked through, and which texts of each: none when
  * too much was typed.
  */
 elements: number, searched: Array<FindField>, notSearched: Array<FindNotSearched>, };
+
+export type FindFilters = { kinds: Array<NodeKind>, states: Array<FindState>, 
+/**
+ * Modules, by SACM id: held in one, or in one within it.
+ */
+modules: Array<string>, 
+/**
+ * Languages, by a tag. The words are then looked for in texts of these,
+ * and in what is in no language, such as an identifier.
+ */
+languages: Array<string>, 
+/**
+ * Elements, by SACM id: it stands below one, to the end of the argument,
+ * through away elements into other modules.
+ */
+under: Array<string>, };
+
+export type FindState = "undeveloped" | "supportedByContract" | "uninstantiated" | "defeated";
+
+export type FindLists = { 
+/**
+ * The kinds and states the case has.
+ */
+kinds: Array<FindKindOffered>, states: Array<FindStateOffered>, 
+/**
+ * Every module of the case, each after the one that holds it.
+ */
+modules: Array<FindModuleOffered>, 
+/**
+ * The languages of its texts, by their first tag. One alone is no choice.
+ */
+languages: Array<FindLanguageOffered>, 
+/**
+ * The element asked for, then those chosen that the case still has.
+ */
+under: Array<FindUnderOffered>, };
+
+export type FindKindOffered = { kind: NodeKind, count: number, };
+
+export type FindStateOffered = { state: FindState, count: number, };
+
+export type FindModuleOffered = { module: FindNode, 
+/**
+ * The SACM id of the module that holds it.
+ */
+holder: string | null, count: number, };
+
+export type FindLanguageOffered = { language: string, count: number, };
+
+export type FindUnderOffered = { element: FindNode, count: number, };
 
 export type FindGroup = { kind: FindGroupKind, 
 /**
@@ -1034,7 +1094,9 @@ count: number,
  */
 hits: Array<FindHit>, };
 
-export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords";
+export type FindGroupCount = { kind: FindGroupKind, count: number, };
+
+export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords" | "filtered";
 
 export type FindHit = { 
 /**

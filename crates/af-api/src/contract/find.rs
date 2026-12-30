@@ -1,9 +1,97 @@
 //! What a search of the case finds (#1918; `docs/roadmap/find.md`).
 
 use crate::contract::details::NodeKind;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
+
+/// What a result must be (FN10): of each list with something in it, one of what
+/// is in it. Nothing in any of them leaves everything.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct FindFilters {
+    pub kinds: Vec<NodeKind>,
+    pub states: Vec<FindState>,
+    /// Modules, by SACM id: held in one, or in one within it.
+    pub modules: Vec<String>,
+    /// Languages, by a tag. The words are then looked for in texts of these,
+    /// and in what is in no language, such as an identifier.
+    pub languages: Vec<String>,
+    /// Elements, by SACM id: it stands below one, to the end of the argument,
+    /// through away elements into other modules.
+    pub under: Vec<String>,
+}
+
+/// A state of an element that GSN draws a mark for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FindState {
+    Undeveloped,
+    SupportedByContract,
+    Uninstantiated,
+    Defeated,
+}
+
+/// The values of each list of [`FindFilters`], each with how many results it
+/// would give alone in its list, with the words and the other lists as they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindLists {
+    /// The kinds and states the case has.
+    pub kinds: Vec<FindKindOffered>,
+    pub states: Vec<FindStateOffered>,
+    /// Every module of the case, each after the one that holds it.
+    pub modules: Vec<FindModuleOffered>,
+    /// The languages of its texts, by their first tag. One alone is no choice.
+    pub languages: Vec<FindLanguageOffered>,
+    /// The element asked for, then those chosen that the case still has.
+    pub under: Vec<FindUnderOffered>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindKindOffered {
+    pub kind: NodeKind,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindStateOffered {
+    pub state: FindState,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindModuleOffered {
+    pub module: FindNode,
+    /// The SACM id of the module that holds it.
+    pub holder: Option<String>,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindLanguageOffered {
+    pub language: String,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindUnderOffered {
+    pub element: FindNode,
+    pub count: u32,
+}
 
 /// The answer to a search: what was found, why, and what was not looked
 /// through, so that nothing found is never shown as nothing there (FN13).
@@ -19,8 +107,15 @@ pub struct Found {
     pub longest: u32,
     /// The groups that hold something, the most certain first (FN3).
     pub groups: Vec<FindGroup>,
-    /// The words typed that no element has.
+    /// The words typed that no element has, whatever the filters allow.
     pub nowhere: Vec<String>,
+    /// How many there would be in each group without the filters: none with no
+    /// word typed.
+    pub unfiltered: Vec<FindGroupCount>,
+    pub lists: FindLists,
+    /// The modules and elements the filters name that the case has no more, by
+    /// SACM id. Such a filter allows nothing.
+    pub gone: Vec<String>,
     /// How many elements were looked through, and which texts of each: none when
     /// too much was typed.
     pub elements: u32,
@@ -39,6 +134,14 @@ pub struct FindGroup {
     pub hits: Vec<FindHit>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindGroupCount {
+    pub kind: FindGroupKind,
+    pub count: u32,
+}
+
 /// Why the results of a group are in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -52,6 +155,8 @@ pub enum FindGroupKind {
     AllWords,
     /// At least one of the words, and not all (FN5).
     SomeWords,
+    /// All the filters allow, with no word typed.
+    Filtered,
 }
 
 /// An element found.

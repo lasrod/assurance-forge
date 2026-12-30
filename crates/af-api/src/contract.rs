@@ -70,8 +70,9 @@ pub use files::{
     ReviewWrite, SaveResult, WriteResult,
 };
 pub use find::{
-    FindExcerpt, FindField, FindGroup, FindGroupKind, FindHit, FindNode, FindNotSearched,
-    FindPiece, Found,
+    FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
+    FindKindOffered, FindLanguageOffered, FindLists, FindModuleOffered, FindNode, FindNotSearched,
+    FindPiece, FindState, FindStateOffered, FindUnderOffered, Found,
 };
 pub use glossary::{
     Glossary, GlossaryCategory, GlossaryCategoryName, GlossaryPackage, GlossaryTerm, GlossaryUse,
@@ -191,7 +192,16 @@ pub fn typescript() -> String {
         ViewCode::decl(&cfg),
         NodeKind::decl(&cfg),
         Found::decl(&cfg),
+        FindFilters::decl(&cfg),
+        FindState::decl(&cfg),
+        FindLists::decl(&cfg),
+        FindKindOffered::decl(&cfg),
+        FindStateOffered::decl(&cfg),
+        FindModuleOffered::decl(&cfg),
+        FindLanguageOffered::decl(&cfg),
+        FindUnderOffered::decl(&cfg),
         FindGroup::decl(&cfg),
+        FindGroupCount::decl(&cfg),
         FindGroupKind::decl(&cfg),
         FindHit::decl(&cfg),
         FindNode::decl(&cfg),
