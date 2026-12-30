@@ -142,7 +142,7 @@ export function contentTotal(response: Response): number | null {
 }
 
 /** The whole body of `response`, telling `onBytes` the bytes read after each piece. */
-export async function readAll(response: Response, onBytes: (loaded: number) => void): Promise<Uint8Array> {
+export async function readAll(response: Response, onBytes: (loaded: number) => void): Promise<Uint8Array<ArrayBuffer>> {
   if (!response.body) {
     const bytes = new Uint8Array(await response.arrayBuffer());
     onBytes(bytes.byteLength);
