@@ -3389,7 +3389,7 @@ export function App({
             // is a file over a pattern's cap read at all (SD14, #910), as
             // the desktop reads it: the core refuses the empty text
             // (AF-EDIT-094).
-            let text = '';
+            let text: string;
             try {
               text = read.kind === 'bytes' ? new TextDecoder('utf-8', { fatal: true }).decode(read.bytes) : '';
             } catch {
