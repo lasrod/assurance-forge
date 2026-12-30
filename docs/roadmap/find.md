@@ -93,7 +93,9 @@ Each is a pull request that stands alone.
 - [x] **2. A search field in DATUM.** Raised and built there.
 - [x] **3. The Find panel.** Results, opening one, Back, the empty result, both
       languages.
-- [ ] **4. Evidence**, what cites it apart from what mentions it.
+- [x] **4. Evidence**, what cites it apart from what mentions it. What cites
+      it is a group when a reference (TR-114) or a document's whole name is
+      typed; of any other word, a citation counts as a text.
 - [ ] **5. Filters with counts.**
 - [ ] **6. The rest of the case:** glossary, modules, relationships, findings,
       problems, proposals, pattern packages.

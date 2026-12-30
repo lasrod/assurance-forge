@@ -46,6 +46,8 @@ pub struct FindGroup {
 pub enum FindGroupKind {
     /// The element whose identifier was typed.
     Identifier,
+    /// What cites the document typed, apart from what mentions it.
+    Cites,
     /// Every word typed.
     AllWords,
     /// At least one of the words, and not all (FN5).
@@ -120,6 +122,11 @@ pub enum FindField {
     Statement,
     /// A description after the first, which the diagram does not draw.
     Description,
+    /// What it cites: a document's name, version, date, owner and status as
+    /// one text, or its description.
+    Cited,
+    /// Where what it cites is.
+    Location,
 }
 
 /// What a search does not look through.
@@ -130,8 +137,8 @@ pub enum FindNotSearched {
     /// What the files the case links to hold. Of an element of one that the
     /// case shows, only the text shown is looked through.
     LinkedContents,
-    /// What the evidence cites.
-    Evidence,
+    /// The documents and locations no element cites.
+    Uncited,
     Glossary,
     /// The names and descriptions of modules.
     Modules,

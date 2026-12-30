@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use af_gsn::view::{self, Node, NodeKind, View};
 use af_terms::text;
-use sacm::model::Document;
+use sacm::model::{Document, ElementKind, ReferenceEnd, SacmElement};
 
 use crate::Field;
 use crate::fold::{Folded, fold};
@@ -43,6 +43,8 @@ pub(crate) struct Entry {
     /// What it alone shows, its identifier first; then the sets it shares with
     /// the element they are of. Each is a place in [`Texts::sets`].
     pub(crate) sets: Vec<usize>,
+    /// The sets of what it cites, one for each document or location.
+    pub(crate) cited: Vec<usize>,
     /// Its identifier folded.
     identifier_folded: String,
 }
@@ -64,6 +66,17 @@ impl Text {
             original: original.to_owned(),
             folded: Folded::new(original),
         }
+    }
+
+    /// Whether it is of a document whose whole name was typed.
+    pub(crate) fn is_named(&self, typed: &Query) -> bool {
+        let text = self.folded.text.trim();
+        let ends = |rest: &str| rest.is_empty() || rest.starts_with(BETWEEN);
+        self.field == Field::Cited
+            && typed
+                .wholes
+                .iter()
+                .any(|whole| text.strip_prefix(whole.as_str()).is_some_and(ends))
     }
 
     /// Whether it is read when the case is read in `language`: one with no
@@ -123,6 +136,7 @@ impl Texts {
                     parents: parents.remove(node.id.as_str()).unwrap_or_default(),
                     is_away: node.away.is_some(),
                     sets: sets.of(document, node),
+                    cited: sets.cited(document, node),
                     identifier_folded: fold(&node.identifier).trim().to_owned(),
                 }
             })
@@ -149,6 +163,9 @@ struct Sets<'d> {
     sets: Vec<Vec<Text>>,
     /// The set with the descriptions of an element, or with its first alone.
     held: HashMap<(&'d str, bool), usize>,
+    /// The set of each document and location cited, and of each cited in
+    /// another file, as written.
+    cited: HashMap<&'d str, usize>,
 }
 
 impl<'d> Sets<'d> {
@@ -194,6 +211,45 @@ impl<'d> Sets<'d> {
         sets
     }
 
+    /// The sets of what `node` cites, or the element it is away from; what a
+    /// linked file's element cites is of that file.
+    fn cited(&mut self, document: &'d Document, node: &'d Node) -> Vec<usize> {
+        let id = match &node.away {
+            Some(away) if away.file.is_some() => return Vec::new(),
+            Some(away) => away.cites.as_str(),
+            None => node.id.as_str(),
+        };
+        let Some(element) = document.get(id) else {
+            return Vec::new();
+        };
+        let end = ReferenceEnd::ReferencedArtifactElement;
+        let inside = element.references(end).iter().map(|id| id.as_str());
+        let outside = element.hrefs(end).iter().map(|href| (href.as_str(), true));
+        let mut sets = Vec::new();
+        for (id, is_href) in inside.map(|id| (id, false)).chain(outside) {
+            let set = match self.cited.get(id) {
+                Some(&set) => set,
+                None => {
+                    let texts = if is_href {
+                        vec![Text::new(Field::Location, id, Some(text::NO_LANGUAGE))]
+                    } else {
+                        document
+                            .get(id)
+                            .map(|cited| evidence(document, cited))
+                            .unwrap_or_default()
+                    };
+                    let set = self.add(texts);
+                    self.cited.insert(id, set);
+                    set
+                }
+            };
+            if !sets.contains(&set) {
+                sets.push(set);
+            }
+        }
+        sets
+    }
+
     fn held(&mut self, document: &Document, id: &'d str, first: bool) -> usize {
         if let Some(&set) = self.held.get(&(id, first)) {
             return set;
@@ -207,6 +263,56 @@ impl<'d> Sets<'d> {
         self.sets.push(texts);
         self.sets.len() - 1
     }
+}
+
+/// What stands between the parts of a document in one text.
+const BETWEEN: &str = " \u{B7} ";
+
+/// What a case holds of a document or a location it cites. A term's text is
+/// the glossary's.
+fn evidence(document: &Document, cited: SacmElement<'_>) -> Vec<Text> {
+    let mut texts = Vec::new();
+    if matches!(
+        cited.kind(),
+        ElementKind::Term | ElementKind::Expression | ElementKind::Category
+    ) {
+        return texts;
+    }
+    let name = cited.name();
+    let named = name.and_then(|name| text::value_text(document, name));
+    let tag = |key| af_gsn::evidence::tag_text(document, cited, key);
+    let parts = [
+        named.map(str::to_owned),
+        cited.version().map(str::to_owned),
+        cited.date().map(str::to_owned),
+        tag(af_gsn::evidence::OWNER_KEY),
+        tag(af_gsn::evidence::STATUS_KEY),
+    ];
+    let parts: Vec<String> = parts
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.trim().is_empty())
+        .collect();
+    if !parts.is_empty() {
+        let language = name.and_then(text::marked_language);
+        texts.push(Text::new(Field::Cited, &parts.join(BETWEEN), language));
+    }
+    let locations = cited.location().map(|location| location.values());
+    for value in locations.unwrap_or_default() {
+        if let Some(read) = text::value_text(document, value) {
+            let language = text::marked_language(value);
+            texts.push(Text::new(Field::Location, read, language));
+        }
+    }
+    texts.extend(
+        descriptions(document, cited.id().as_str(), false)
+            .into_iter()
+            .map(|text| Text {
+                field: Field::Cited,
+                ..text
+            }),
+    );
+    texts
 }
 
 /// The descriptions of the element `id`, or its first alone, in every language

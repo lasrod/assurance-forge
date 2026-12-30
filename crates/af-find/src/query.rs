@@ -127,6 +127,11 @@ impl Term {
         }
     }
 
+    /// Whether it has letters and digits, as the reference of a report has.
+    pub(crate) fn is_reference(&self) -> bool {
+        self.is_reference
+    }
+
     /// Whether it is a word a question is put with (`how does the …`). It is
     /// looked for as any other, and only counts for nothing in the order of
     /// what has some of the words. `no`, `not` and their like are not among

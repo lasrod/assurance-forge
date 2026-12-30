@@ -47,6 +47,7 @@ fn group(group: af_find::Group) -> FindGroup {
     FindGroup {
         kind: match group.kind {
             af_find::GroupKind::Identifier => FindGroupKind::Identifier,
+            af_find::GroupKind::Cites => FindGroupKind::Cites,
             af_find::GroupKind::AllWords => FindGroupKind::AllWords,
             af_find::GroupKind::SomeWords => FindGroupKind::SomeWords,
         },
@@ -93,6 +94,8 @@ fn field(field: af_find::Field) -> FindField {
         af_find::Field::Name => FindField::Name,
         af_find::Field::Statement => FindField::Statement,
         af_find::Field::Description => FindField::Description,
+        af_find::Field::Cited => FindField::Cited,
+        af_find::Field::Location => FindField::Location,
     }
 }
 
@@ -100,7 +103,7 @@ fn not_searched(what: af_find::NotSearched) -> FindNotSearched {
     use af_find::NotSearched as N;
     match what {
         N::LinkedContents => FindNotSearched::LinkedContents,
-        N::Evidence => FindNotSearched::Evidence,
+        N::Uncited => FindNotSearched::Uncited,
         N::Glossary => FindNotSearched::Glossary,
         N::Modules => FindNotSearched::Modules,
         N::Relationships => FindNotSearched::Relationships,

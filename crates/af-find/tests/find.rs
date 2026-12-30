@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use af_find::{Field, Found, GroupKind, Hit, LONGEST, Texts, TooLong, find};
 use af_gsn::view::{View, view};
-use sacm::model::Document;
+use sacm::model::{Document, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 const BRAKING: &str = "demo/braking/braking.sacm";
@@ -155,7 +155,7 @@ fn a_text_is_found_in_a_language_that_is_not_on_screen() {
     );
     // Where both languages have it, the one read is shown.
     for reads in ["en", "ja"] {
-        let found = find(&texts, "TT-12", reads, 10).unwrap_or_else(|_| panic!("short"));
+        let found = find(&texts, "FR-118", reads, 10).unwrap_or_else(|_| panic!("short"));
         let first = &group(&found, GroupKind::AllWords)[0];
         assert_eq!(
             first
@@ -406,6 +406,80 @@ fn a_text_that_many_show_is_read_once() {
     assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
 }
 
+/// FN3: what cites a document is a group of its own, before what mentions it.
+#[test]
+fn what_cites_a_document_comes_apart_from_what_mentions_it() {
+    let texts = texts(BRAKING);
+    let named =
+        |hits: &[Hit]| -> Vec<String> { hits.iter().map(|hit| hit.identifier.clone()).collect() };
+    let every = |typed: &str| {
+        let found = found(&texts, typed);
+        let cites = named(group(&found, GroupKind::Cites));
+        let hits = found.groups.iter().flat_map(|group| &group.hits);
+        let mut once = BTreeSet::new();
+        assert!(hits.into_iter().all(|hit| once.insert(&hit.id)), "{typed}");
+        (cites, found)
+    };
+    let (cites, answer) = every("TT-12");
+    assert_eq!(cites, ["Sn2", "Sn8", "Sn7"], "as the file has them");
+    assert_eq!(answer.groups[0].kind, GroupKind::Cites);
+    let hit = &group(&answer, GroupKind::Cites)[0];
+    assert_eq!(
+        shown(hit),
+        "Track test report *TT-12* \u{B7} 3 \u{B7} 2026-10-02"
+    );
+    assert_eq!(
+        hit.excerpt.as_ref().map(|one| one.field),
+        Some(Field::Cited)
+    );
+    // However it is written, and with words of where in it.
+    assert_eq!(every("tt12").0, cites);
+    assert_eq!(every("TT-12 table-3").0, ["Sn2"]);
+    // Its whole name, with no number in it or with.
+    assert_eq!(every("track test report tt-12").0, cites);
+    // A word of a document's name is a word as any other.
+    let (cites, answer) = every("investigation");
+    assert!(cites.is_empty());
+    assert!(named(group(&answer, GroupKind::AllWords)).contains(&"Sn6".to_owned()));
+}
+
+/// A document only a location names is found by it, and one in another file as
+/// it is written; one that nothing cites is said not to be looked for.
+#[test]
+fn a_citation_is_found_by_its_location_alone() {
+    assert!(af_find::NOT_SEARCHED.contains(&af_find::NotSearched::Uncited));
+    let bytes = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="c">
+  <argumentPackage xmi:id="p">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="r1" />
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="a1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="q">
+    <artifactElement xmi:type="sacm:Resource" xmi:id="r1"><location xmi:id="l1"><value lang="" content="https://example.org/reports/TR-114-issue-2.pdf#page=4" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="a1"><name content="Safety plan" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="a2"><name content="Report TR-900" /></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(
+        bytes.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let texts = Texts::new(&document, &view_of(&document));
+    let cites = |typed: &str| -> Vec<String> {
+        let found = found(&texts, typed);
+        let hits = group(&found, GroupKind::Cites).iter();
+        hits.map(|hit| hit.id.clone()).collect()
+    };
+    assert_eq!(cites("TR-114"), ["Sn1"]);
+    assert!(cites("TR-11").is_empty());
+    assert_eq!(cites("safety plan"), ["Sn2"]);
+    assert!(cites("safety").is_empty());
+    assert!(found(&texts, "TR-900").groups.is_empty());
+}
+
 fn view_of(document: &Document) -> View {
     view(document, "en")
 }
@@ -507,6 +581,35 @@ fn plainly(document: &Document, node: &af_gsn::view::Node) -> String {
             texts.extend(
                 values
                     .iter()
+                    .filter_map(|value| value.content())
+                    .map(str::to_owned),
+            );
+        }
+    }
+    if let Some(element) = document.get(own) {
+        for id in element.references(ReferenceEnd::ReferencedArtifactElement) {
+            let cited = document
+                .get(id.as_str())
+                .unwrap_or_else(|| panic!("{own} cites {}", id.as_str()));
+            let values = cited.descriptions().filter_map(|one| one.content());
+            let values = values.flat_map(|content| content.values());
+            texts.extend(
+                values
+                    .filter_map(|value| value.content())
+                    .map(str::to_owned),
+            );
+            texts.extend(cited.version().map(str::to_owned));
+            texts.extend(cited.date().map(str::to_owned));
+            texts.extend(
+                cited
+                    .name()
+                    .and_then(|name| name.content())
+                    .map(str::to_owned),
+            );
+            let locations = cited.location().map(|location| location.values());
+            let values = locations.unwrap_or_default().iter();
+            texts.extend(
+                values
                     .filter_map(|value| value.content())
                     .map(str::to_owned),
             );

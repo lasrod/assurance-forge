@@ -40,14 +40,21 @@ pub enum Field {
     Statement,
     /// A description after the first, which the diagram does not draw.
     Description,
+    /// What it cites: the name, version, date, owner and status of a document,
+    /// as one text, or a description of it.
+    Cited,
+    /// Where what it cites is.
+    Location,
 }
 
 /// What a search looks through, of each element drawn.
-pub const SEARCHED: [Field; 4] = [
+pub const SEARCHED: [Field; 6] = [
     Field::Identifier,
     Field::Name,
     Field::Statement,
     Field::Description,
+    Field::Cited,
+    Field::Location,
 ];
 
 /// What a case has, or leads to, that no search looks through.
@@ -55,8 +62,8 @@ pub const SEARCHED: [Field; 4] = [
 pub enum NotSearched {
     /// What the files the case links to hold.
     LinkedContents,
-    /// What the evidence cites: its names, locations, versions and dates.
-    Evidence,
+    /// The documents and locations the file holds and no element cites.
+    Uncited,
     Glossary,
     /// The names and descriptions of modules.
     Modules,
@@ -72,7 +79,7 @@ pub enum NotSearched {
 
 pub const NOT_SEARCHED: [NotSearched; 9] = [
     NotSearched::LinkedContents,
-    NotSearched::Evidence,
+    NotSearched::Uncited,
     NotSearched::Glossary,
     NotSearched::Modules,
     NotSearched::Relationships,
@@ -87,6 +94,10 @@ pub const NOT_SEARCHED: [NotSearched; 9] = [
 pub enum GroupKind {
     /// The element whose identifier was typed.
     Identifier,
+    /// What cites the document typed: every word is in what it cites, and one
+    /// is a reference (TR-114), or they are the document's whole name. A text
+    /// that only mentions the document is in the groups after.
+    Cites,
     /// Every word typed, in one text or in several of the element.
     AllWords,
     /// At least one of the words typed, and not all (FN5).
@@ -166,10 +177,13 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
         }
     }
 
-    let (mut exact, mut all, mut some) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut exact, mut cites) = (Vec::new(), Vec::new());
+    let (mut all, mut some) = (Vec::new(), Vec::new());
     for found in matches {
         if found.entry.is_named(&query) {
             exact.push(found);
+        } else if found.cites {
+            cites.push(found);
         } else if !found.read.best.is_empty() && found.read.best.iter().all(Option::is_some) {
             all.push(found);
         } else if found.read.best.iter().any(Option::is_some) {
@@ -179,6 +193,7 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
     // Each sort keeps the file's order among equals. An away element repeats
     // the identifier of the one it cites, which comes first.
     exact.sort_by_key(|found| found.entry.is_away);
+    cites.sort_by_key(|found| found.entry.is_away);
     all.sort_by_cached_key(|found| Reverse(found.score()));
     let worths = worths(&query, &held);
     some.sort_by_cached_key(|found| Reverse((found.rarity(&worths), found.score_of(&query))));
@@ -201,6 +216,7 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
         .collect();
     let groups = [
         (GroupKind::Identifier, exact),
+        (GroupKind::Cites, cites),
         (GroupKind::AllWords, all),
         (GroupKind::SomeWords, some),
     ]
@@ -229,6 +245,8 @@ struct Read {
     together: bool,
     /// One text has them next to one another, in the order typed.
     in_a_row: bool,
+    /// One text is of a document whose whole name was typed.
+    is_whole_name: bool,
 }
 
 impl Read {
@@ -237,8 +255,10 @@ impl Read {
             best: vec![None; query.terms.len()],
             together: false,
             in_a_row: false,
+            is_whole_name: false,
         };
         for text in texts {
+            read.is_whole_name |= text.is_named(query);
             let mut has = 0;
             for (term, best) in query.terms.iter().zip(&mut read.best) {
                 if let Some(fit) = term.best(&text.folded.text) {
@@ -260,6 +280,7 @@ impl Read {
         }
         self.together |= other.together;
         self.in_a_row |= other.in_a_row;
+        self.is_whole_name |= other.is_whole_name;
     }
 }
 
@@ -267,14 +288,25 @@ impl Read {
 struct Match<'t> {
     entry: &'t Entry,
     read: Read,
+    /// It cites the document typed ([`GroupKind::Cites`]).
+    cites: bool,
 }
 
 impl<'t> Match<'t> {
     fn new(entry: &'t Entry, sets: &[Read], query: &Query) -> Self {
-        let mut read = Read::new(&[], query);
-        let of = entry.sets.iter().filter_map(|&set| sets.get(set));
-        of.for_each(|set| read.add(set));
-        Self { entry, read }
+        let all = |places: &[usize]| {
+            let mut read = Read::new(&[], query);
+            let of = places.iter().filter_map(|&set| sets.get(set));
+            of.for_each(|set| read.add(set));
+            read
+        };
+        let mut read = all(&entry.sets);
+        let cited = all(&entry.cited);
+        let cites = cited.is_whole_name
+            || (query.terms.iter().any(Term::is_reference)
+                && cited.best.iter().all(Option::is_some));
+        read.add(&cited);
+        Self { entry, read, cites }
     }
 
     fn score(&self) -> u32 {
@@ -320,7 +352,7 @@ impl<'t> Match<'t> {
                 .map(|above| (above.id.clone(), above.identifier.clone()))
                 .collect(),
             more_parents: entry.parents.len().saturating_sub(PARENTS),
-            excerpt: excerpts.of(entry),
+            excerpt: excerpts.of(entry, group == GroupKind::Cites),
             lacks: if group == GroupKind::SomeWords {
                 let terms = excerpts.query.terms.iter();
                 terms.zip(&self.read.best).filter_map(lacks).collect()
@@ -349,9 +381,11 @@ type Shows = (u64, usize, bool, u32);
 impl Excerpts<'_> {
     /// Of `entry`, the text that shows best why it was found. An identifier is
     /// on the row already, so with only that found, what says what it is.
-    fn of(&mut self, entry: &Entry) -> Option<Excerpt> {
+    /// Of one found by what it cites, what it cites is shown.
+    fn of(&mut self, entry: &Entry, only_cited: bool) -> Option<Excerpt> {
         let mut best: Option<(Shows, usize)> = None;
-        for &set in &entry.sets {
+        let own: &[usize] = if only_cited { &[] } else { &entry.sets };
+        for &set in own.iter().chain(&entry.cited) {
             if !self.made.contains_key(&set) {
                 let made = self.make(set);
                 self.made.insert(set, made);
@@ -419,7 +453,8 @@ fn weight(field: Field) -> u32 {
         Field::Identifier => 10,
         Field::Name => 6,
         Field::Statement => 5,
-        Field::Description => 3,
+        Field::Description | Field::Cited => 3,
+        Field::Location => 2,
     }
 }
 

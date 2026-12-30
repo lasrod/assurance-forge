@@ -18,6 +18,9 @@ struct Search {
     typed: String,
     #[serde(default)]
     right: BTreeSet<String>,
+    /// Of `cites`, what only mentions the document.
+    #[serde(default)]
+    mentions: BTreeSet<String>,
     #[serde(default)]
     nowhere: Vec<String>,
 }
@@ -29,6 +32,7 @@ enum Task {
     Every,
     Subject,
     Absent,
+    Cites,
 }
 
 /// Of the subjects, how many in a hundred must have a right answer in the
@@ -115,6 +119,14 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
                 first(&found, 5)
                     .iter()
                     .any(|&one| search.right.contains(one))
+            }
+            Task::Cites => {
+                let cites = of(&found, GroupKind::Cites);
+                let leads = found.groups.first().map(|group| group.kind);
+                leads == Some(GroupKind::Cites)
+                    && cites.len() == search.right.len()
+                    && cites.iter().all(|&one| search.right.contains(one))
+                    && every == search.mentions
             }
             Task::Absent => {
                 let words = search.typed.split_whitespace().count();

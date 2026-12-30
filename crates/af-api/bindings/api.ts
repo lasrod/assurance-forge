@@ -1034,7 +1034,7 @@ count: number,
  */
 hits: Array<FindHit>, };
 
-export type FindGroupKind = "identifier" | "allWords" | "someWords";
+export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords";
 
 export type FindHit = { 
 /**
@@ -1086,9 +1086,9 @@ export type FindPiece = { text: string,
  */
 found: boolean, };
 
-export type FindField = "identifier" | "name" | "statement" | "description";
+export type FindField = "identifier" | "name" | "statement" | "description" | "cited" | "location";
 
-export type FindNotSearched = "linkedContents" | "evidence" | "glossary" | "modules" | "relationships" | "review" | "problems" | "patternPackages" | "notDrawn";
+export type FindNotSearched = "linkedContents" | "uncited" | "glossary" | "modules" | "relationships" | "review" | "problems" | "patternPackages" | "notDrawn";
 
 export type Overview = { 
 /**
