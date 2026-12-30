@@ -18,7 +18,8 @@ const HOSTILE = [
   (word: string) => `"><x-hostile></x-hostile><img src=x onerror="${run(word)}">${word}`,
   (word: string) => `'><svg onload="${run(word)}"><x-hostile></x-hostile></svg>${word}`,
   (word: string) => `${word}" onmouseover="${run(word)}" onfocus="${run(word)}" onclick="${run(word)}" data-hostile="`,
-  (word: string) => `${word}' onmouseover='${run(word)}' onclick='${run(word)}' data-hostile='`,
+  // Double quotes in the script, as single ones end the attribute it is in.
+  (word: string) => `${word}' onmouseover='ran("${word}")' onclick='ran("${word}")' data-hostile='`,
   (word: string) => `--></script></style></title></text></svg></af-diagram><script>${run(word)}</script><x-hostile></x-hostile>${word}`,
   (word: string) => `]]></tspan><script>${run(word)}</script><a href="javascript:${run(word)}"><x-hostile></x-hostile>${word}</a>`,
   (word: string) => `${word}<!--<script>${run(word)}//`,
@@ -165,7 +166,7 @@ const asMarkup = (page: Page, text: string) =>
   }, text);
 
 // Each text is another kind of markup in each: the first texts are the names, which a page shows in the most places.
-// The two ways a reader opens a kit take turns, each with four of the eight.
+// Each is opened in the two ways a reader opens a kit.
 for (const shift of HOSTILE.keys()) {
   test.describe(`with markup of kind ${shift + 1} first`, () => {
     test('a kit of a case whose texts are markup shows them as text and runs none of them', async ({ page, context }, info) => {
@@ -203,13 +204,14 @@ for (const shift of HOSTILE.keys()) {
       kit.set('page.html', `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>A page</title><script type="module" src="af-diagram-1.js"></script></head><body><af-diagram id="case" src="${encodeURIComponent(data)}"></af-diagram></body></html>`);
       const server = await served(kit);
       try {
-        for (const name of [shift % 2 === 0 ? 'bare.html' : 'page.html']) {
+        for (const name of ['bare.html', 'page.html']) {
           const reader = await context.newPage();
           const { ran, dialogs } = await heard(reader);
           await reader.setViewportSize({ width: 1280, height: 1000 });
           await reader.goto(`${server.origin}/${name}`);
           await expect(reader.locator('af-diagram [role=tree]')).toBeAttached();
-          // Heard here, and still known once the page has gone on to others.
+          // A script run in the page is heard here, and still known once the
+          // page has gone on to others: shown with the first kind of markup.
           await asMarkup(reader, HOSTILE[0]('before'));
           await expect.poll(() => ran).toEqual(['before']);
           await reader.reload();
@@ -277,7 +279,7 @@ for (const shift of HOSTILE.keys()) {
           expect(review.said.filter((text) => !words.includes(text))).toEqual([]);
           await reader.screenshot({ path: info.outputPath(`${name}.png`) });
 
-          // And would have been seen to run: the same text read as markup does.
+          // And is heard still: the first kind of markup, read as markup, runs.
           await asMarkup(reader, HOSTILE[0]('control'));
           await expect.poll(() => ran).toEqual(['before', 'after', 'control']);
           expect(await foreign(reader)).toEqual(['x-hostile', 'img', 'img onerror']);

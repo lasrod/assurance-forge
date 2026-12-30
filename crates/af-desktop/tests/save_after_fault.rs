@@ -119,7 +119,7 @@ fn after_a_page_command_panicked_the_users_save_is_refused_and_the_file_is_as_it
     assert!(before.contains("Detected within 50 ms."));
 
     // The command stopped halfway is refused, and Save and Save As… after
-    // it: neither writes, nor asks where to.
+    // it, and the case's file holds what it did.
     let refused = Err(json!("core-poisoned"));
     assert_eq!(answered(&window, "stopped_halfway", json!({})), refused);
     assert!(
