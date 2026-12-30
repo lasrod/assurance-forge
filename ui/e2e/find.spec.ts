@@ -111,6 +111,8 @@ test('the arrows only move along the results; Enter opens one and the focus stay
 });
 
 test('F3 steps through the results from the diagram, over the groups, and stops at the ends', async ({ page }) => {
+  // Every result is opened in turn, most of the time allowed in WebKit.
+  test.slow();
   await opened(page);
   await found(page, 'sensor failure');
   await page.keyboard.press('Enter');
