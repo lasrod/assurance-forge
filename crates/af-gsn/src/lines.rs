@@ -405,8 +405,10 @@ fn registers<'d>(document: &'d Document, texts: &mut Texts<'d>) -> usize {
         {
             let id = target.id().as_str();
             let of_target = lines.get(id).copied().unwrap_or_else(|| {
+                // Both its ends: what it is from, and what it is of.
                 distinct(target.sources())
                     .into_iter()
+                    .chain(target.target().map(ElementId::as_str))
                     .filter_map(|id| document.get(id))
                     .map(|source| texts.shown(source).saturating_add(A_REFERENCE))
                     .fold(0, usize::saturating_add)
@@ -415,7 +417,8 @@ fn registers<'d>(document: &'d Document, texts: &mut Texts<'d>) -> usize {
             let by = distinct(element.sources());
             total = total.saturating_add(of_target.saturating_mul(by.len()));
             challenges += by.len();
-            for id in by {
+            // A chain goes on through both ends of each line.
+            for id in by.into_iter().chain(target.target().map(ElementId::as_str)) {
                 let shown = document.get(id).map_or(0, |source| texts.shown(source));
                 challenger = challenger.max(shown);
             }

@@ -567,6 +567,34 @@ fn many_challenges_of_one_relationship_of_many_lines_are_refused() {
     refused_past(made, 200, 1_000);
 }
 
+/// Each challenge of a line names both its ends, and a challenge of that
+/// challenge the ends of both.
+#[test]
+fn a_long_identifier_at_the_end_of_a_challenged_line_is_refused() {
+    for through in [false, true] {
+        let made = |count: usize| {
+            let mut elements = format!(
+                "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"g\">{}</argumentElement>{}{}",
+                tagged(IDENTIFIER, 100_000),
+                solutions(1),
+                supported("g", 1)
+            );
+            let counter = |at: &str, of: &str| {
+                format!(
+                    "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"k{at}\"/><argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"n{at}\" isCounter=\"true\" source=\"k{at}\" target=\"{of}\"/>"
+                )
+            };
+            elements += &counter("first", "e");
+            let of = if through { "nfirst" } else { "e" };
+            for at in 0..count {
+                elements += &counter(&at.to_string(), of);
+            }
+            case(&elements)
+        };
+        refused_past(made, 10, 700);
+    }
+}
+
 /// An away solution's text stands at each claim it supports, not only once.
 #[test]
 fn a_long_text_cited_once_and_used_many_times_is_refused() {

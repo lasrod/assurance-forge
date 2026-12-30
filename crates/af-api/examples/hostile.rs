@@ -19,7 +19,7 @@ use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 38] = [
+const SHAPES: [(&str, &str); 39] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("defeated", "as lines, each of them defeated"),
@@ -76,6 +76,10 @@ const SHAPES: [(&str, &str); 38] = [
     (
         "justified",
         "n goals argued by one strategy, which n justifications are for",
+    ),
+    (
+        "challenged",
+        "one line to a goal with an identifier of 100,000 bytes, challenged n times",
     ),
     ("balls", "a pattern of one goal, n lines with a ball"),
     ("copies", "a case with n copies of a pattern of one goal"),
@@ -460,6 +464,19 @@ fn case(shape: &str, n: usize) -> Option<String> {
             xml.push_str(
                 "</argumentPackage><artifactPackage xmi:id=\"artifacts\"><name content=\"Artifacts\"/><artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"><name content=\"R\"/><location><value content=\"r.pdf\"/></location></artifactElement></artifactPackage><argumentPackage xmi:id=\"last\"><name content=\"Last\"/>",
             );
+        }
+        "challenged" => {
+            let _ = write!(
+                xml,
+                "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"g\"><taggedValue xmi:id=\"t\"><key><value content=\"assuranceForge.gsn.identifier\"/></key><content><value content=\"{}\"/></content></taggedValue></argumentElement><argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"s\"/><argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"e\" source=\"s\" target=\"g\"/>",
+                "g".repeat(100_000)
+            );
+            for at in 0..n {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"k{at}\"/><argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"n{at}\" isCounter=\"true\" source=\"k{at}\" target=\"e\"/>"
+                );
+            }
         }
         "again" | "sharers" | "covering" => evidence(&mut xml, shape, n),
         "justified" => {
