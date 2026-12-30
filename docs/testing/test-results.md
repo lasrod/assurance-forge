@@ -32,6 +32,8 @@ their words against the earlier file. What is found wrong with a result later is
 added to its page as a correction.
 When a check moves to another job, an older page can no longer be recorded again
 with it: the record already signed is what is kept.
+A check that is gone keeps its entry with `only = "retired"`, for the signed pages
+that have its result; no page recorded later has it.
 
 The record behind each page, `<page>.json` beside it, is made and signed on
 GitHub, not on a person's computer (#1666). When every run of the commit has
@@ -49,12 +51,24 @@ ended:
 4. Run `cargo xtask results`, which makes the page, and
    `cargo xtask results verify`. Commit and push them.
 5. Have the security case open the new pages:
-   `cargo run -p af-api --example security_case -- --link <that commit> --results <that commit>`,
-   then the same without either. A test fails while the case opens other
-   pages than these.
+   `cargo run -p af-api --example evidence_links -- <that commit>`.
+   A test fails while the case opens other pages than these.
 
 `cargo xtask results record <page> <commit>` does the first step on a person's
 computer, to see whether it would succeed. Its record is not signed.
+
+## How the security case changes
+
+`docs/assurance/security-1-0.sacm` is the case itself, not made from anything
+(the maintainer's decision of 30 December 2026). It is changed in Assurance
+Forge: an agent proposes, a person accepts or rejects, and the saved case and its
+review, `security-1-0.review.json`, are committed as they were saved.
+
+The one thing changed outside the application is where its evidence is:
+`evidence_links`, above, moves the addresses to another commit and touches
+nothing else. A digest in the review then no longer matches the case, so a
+proposal still open there reads as made on an earlier case. Moving evidence is
+to be done in Assurance Forge instead (#1375), and the command then goes.
 
 ## Recording a weekly page
 

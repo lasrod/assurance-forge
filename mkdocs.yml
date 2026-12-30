@@ -70,6 +70,9 @@ nav:
     - "OWASP: the plan and the self-assessment": security/owasp.md
     - "ASVS 5.0, Level 2, requirement by requirement": security/asvs-5-l2.md
     - "The security architecture and the threat model": security/threat-model.md
+    - "From each threat to what answers it": security/threat-trace.md
+    - "Does the evidence show what the goal claims?": security/evidence-review.md
+    - "What the security case takes from Common Criteria": security/common-criteria.md
     - "The web application's hosting": security/web-hosting.md
     - "The cause behind a security fault": security/causes.md
     - "Can anyone add code to Assurance Forge?": security/outside-contributions.md

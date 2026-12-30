@@ -4,14 +4,16 @@
 # docs/assurance/results/<page>.md; the results are never written by hand. What
 # an entry says, and why, is in docs/testing/test-results.md.
 #
-# evidence    what does the checking, as path#name: what the case's generator
-#             and docs/assurance/baseline.json know the evidence by
+# evidence    what does the checking, as path#name: what
+#             docs/assurance/links.json and baseline.json know the evidence by
 # title       what a pass shows, as a sentence without its full stop
 # checked     what was checked, in plain words
 # expected    what counts as a pass
 # limits      what a pass does not show
 # only        "release" or "weekly", for what CI does for a release alone, or each
-#             week; every other check is on the page of main and of a release
+#             week; "retired" for a check that is gone, kept for the signed pages
+#             that have its result and recorded on no other; every other check is
+#             on the page of main and of a release
 # from        the CI jobs it is read from, the system each runs on, and the
 #             lines each must have printed. * stands for any text: in a line,
 #             a count or a time; in a job's name, the parts a job is split in,
@@ -1840,6 +1842,25 @@ on = "macOS"
 says = ["test the_tool_list_is_held ... ok"]
 
 [[check]]
+evidence = "crates/af-desktop/tests/link.rs#no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed"
+title = "With every permission given, nothing an agent calls changes the case or decides a proposal"
+checked = "In the desktop application, an agent was given every permission there is, and one of its proposals waited for the user. The agent then used every tool it has, twice. Each tool was answered, not refused, at least once, but for three. It also asked for the user's own actions: accept, reject, undo, redo and restore."
+expected = "After each call the open case, its file and the whole waiting proposal are as before. When the user accepts the proposal, its one text changes in the case and nothing else."
+limits = "It covers one case and a few ways to call each tool. Those three answer only outside an open desktop application: to list files, open a file and pair with a browser. No window was open: the test gave the user's answers and accepted the proposal itself. That each tool does its own work is shown by its own tests."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed ... ok"]
+
+[[check]]
 evidence = "crates/af-review/tests/proposals.rs#pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept"
 title = "A proposal cannot hold an action that belongs to the user"
 checked = "A proposal is a list of edits. One was given an edit and also the restoring of a recovery copy, which is for the user alone."
@@ -2656,6 +2677,7 @@ title = "The file of this case is exactly what the project's generator makes"
 checked = "This security case is made by a program. It was made again and compared with the file in the project, and then opened and saved once more."
 expected = "The three are the same, byte for byte."
 limits = "It shows that nobody has changed the file by hand, not that the argument is right. It is of the case as it was in the version tested, which is earlier than the case that cites this result."
+only = "retired"
 
 [[check.from]]
 workflow = "CI"

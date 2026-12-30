@@ -152,25 +152,6 @@
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_7" source="artifact_reference_7" target="claim_1">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_8">
-      <name />
-      <taggedValue xmi:id="tagged_value_9">
-        <content>
-          <value content="C8" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_157">
-        <content>
-          <value lang="en" content="Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), connections by a dependency (G1.1.3.5), another computer contacted by looking up a file (G1.1.3.7), a search for threats the threat model leaves out (G1.1.5), a case file that freezes the application (G1.2.15) or holds a value that stops it (G1.2.16), a review report that causes later review work to be lost (G1.2.17), harm by a pattern or GSN Metamodel file (G1.2.18), acceptance of the gaps in NIST SSDF (G1.5.6), what opens .sacm files after a removal on macOS and Linux (G1.6.14), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), a check that each Solution shows what its goal claims (G1.8.6), and an answer to every threat in the threat model (G1.9). The fault in glib on Linux (Ch17) is accepted." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_8" source="artifact_reference_8" target="claim_1">
-      <name />
-    </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_1">
       <name />
       <taggedValue xmi:id="tagged_value_10">
@@ -261,7 +242,7 @@
       </taggedValue>
       <description xmi:id="description_591">
         <content>
-          <value lang="en" content="Still open: that this holds for each threat has not been checked one by one, and two are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
+          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
         </content>
       </description>
     </argumentElement>
@@ -1542,12 +1523,68 @@
         </content>
       </description>
     </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_149" category="category_2" value="ADV_ARC.1" externalReference="docs/security/common-criteria.md#one-example">
+      <name />
+      <description xmi:id="description_595">
+        <content>
+          <value lang="en" content="A requirement of Common Criteria, an international standard for judging the security of a product: how the product keeps its parts separate, protects itself and leaves no way around its controls." />
+        </content>
+      </description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_150" category="category_4" value="RL2" externalReference="docs/security/threat-model.md#b11-the-build-and-release-path">
+      <name />
+      <description xmi:id="description_598">
+        <content>
+          <value lang="en" content="Threat: a change reaches the main branch unchecked." />
+        </content>
+      </description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_151" category="category_4" value="PG3" externalReference="docs/security/threat-model.md#b2-the-page-and-the-core">
+      <name />
+      <description xmi:id="description_601">
+        <content>
+          <value lang="en" content="Threat: a command that panics or runs long freezes the window, a core that trapped answers wrongly, or a panic leaves no trace." />
+        </content>
+      </description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_152" category="category_4" value="EX3" externalReference="docs/security/threat-model.md#b9-exports-and-copies-the-user-gives-away">
+      <name />
+      <description xmi:id="description_604">
+        <content>
+          <value lang="en" content="Threat: an export carries more than the user meant." />
+        </content>
+      </description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_153" category="category_4" value="EX4" externalReference="docs/security/threat-model.md#b9-exports-and-copies-the-user-gives-away">
+      <name />
+      <description xmi:id="description_607">
+        <content>
+          <value lang="en" content="Threat: a review's Markdown carries markup from a case or a report into the program that shows it." />
+        </content>
+      </description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_154" category="category_4" value="HO4" externalReference="docs/security/threat-model.md#b8-the-hosting-and-its-deploy">
+      <name />
+      <description xmi:id="description_610">
+        <content>
+          <value lang="en" content="Threat: the host is reached over an old version of TLS or by plain HTTP, or answers in a way it should not." />
+        </content>
+      </description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_155" category="category_2" value="TLS" externalReference="docs/security/web-hosting.md#the-host">
+      <name lang="en" content="Transport Layer Security" />
+      <description xmi:id="description_611">
+        <content>
+          <value lang="en" content="The protocol that encrypts a connection between a browser and a web server." />
+        </content>
+      </description>
+    </terminologyElement>
   </terminologyPackage>
   <argumentPackage xmi:id="argument_package_2">
     <name content="Architecture" />
     <description xmi:id="description_160">
       <content>
-        <value lang="en" content="The principles the architecture is built on, and the threat model that reads it." />
+        <value lang="en" content="The security rules the architecture keeps to, and the threat model that reads it." />
       </content>
     </description>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_4">
@@ -1562,7 +1599,7 @@
       </taggedValue>
       <description xmi:id="description_161">
         <content>
-          <value lang="en" content="The software architecture applies appropriate security principles." />
+          <value lang="en" content="The architecture keeps to the security rules set for it, and its boundaries and threats are documented." />
         </content>
       </description>
     </argumentElement>
@@ -1578,7 +1615,7 @@
       </taggedValue>
       <description xmi:id="description_162">
         <content>
-          <value lang="en" content="Appropriate principles: a core that does no input or output; no unsafe code; no connection beyond the user's computer by the desktop application or af-mcp, and by the web application only to its own origin and the web link; and a threat model that reads the architecture boundary by boundary." />
+          <value lang="en" content="The rules, which are the project's own: a core that does no input or output; no unsafe code; and no connection beyond the user's computer by the desktop application or af-mcp, and by the web application only to its own origin and the web link." />
         </content>
       </description>
     </argumentElement>
@@ -1611,7 +1648,7 @@
       </taggedValue>
       <description xmi:id="description_163">
         <content>
-          <value lang="en" content="These principles hold for the whole architecture, so they are argued here. Those that act at one boundary are argued there: least privilege and the user's consent in Agents (G1.3), and what the page may do in User data (G1.2)." />
+          <value lang="en" content="The first two rules help to keep the parts of the product separate and to protect it from tampering, which Common Criteria asks of an architecture (Part 3, ADV_ARC.1). No conformance is claimed. Rules that act at one boundary are argued there: least privilege and the user's consent in Agents (G1.3), and what the page may do in User data (G1.2)." />
         </content>
       </description>
     </argumentElement>
@@ -1630,7 +1667,7 @@
       </taggedValue>
       <description xmi:id="description_164">
         <content>
-          <value lang="en" content="Argument over the principles the architecture is built on, each a rule the code keeps and a check holds, and over the threat model that reads the architecture boundary by boundary." />
+          <value lang="en" content="Argument over the rules of the architecture, each held by a check, and over the threat model that reads the architecture boundary by boundary." />
         </content>
       </description>
     </argumentElement>
@@ -2390,6 +2427,25 @@
       <argumentElement xmi:type="sacm:Claim" xmi:id="claim_35" isCitation="true" citedElement="claim_15" assertionDeclaration="asCited">
         <name />
       </argumentElement>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_175" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_551">
+        <content>
+          <value content="Ch19" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_631">
+        <content>
+          <value lang="en" content="Each rule is checked on its own. Nothing shows that the architecture as a whole leaves no way around its controls, and one way around them was open until release 0.9.0 (G1.1.3.7)." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_82" isCounter="true" source="claim_175" target="claim_4">
+      <name />
     </argumentElement>
   </argumentPackage>
   <artifactPackage xmi:id="artifact_package_1">
@@ -3845,12 +3901,6 @@
         <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case" />
       </location>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_173">
-      <name />
-      <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/348a652a32eeedcce463257964ec76615a4f8ee2/docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes" />
-      </location>
-    </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_174">
       <name />
       <location>
@@ -3950,7 +4000,7 @@
       </taggedValue>
       <description xmi:id="description_208">
         <content>
-          <value lang="en" content="Argument over the threats of access, modification and loss at each boundary of the threat model the user's data crosses: the user's files (B1), the page and the core (B2), the system's webview (B3), browser storage (B7) and exports (B9)." />
+          <value lang="en" content="Argument over the ways the user's data could come to harm: by a file from someone else, by Assurance Forge itself, through the page, in the browser's storage, and in an export." />
         </content>
       </description>
     </argumentElement>
@@ -3970,7 +4020,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_5" reasoning="argument_reasoning_4" source="claim_23 claim_39 claim_40 claim_41 claim_42 claim_43 claim_45 claim_46 claim_47 claim_48 claim_49" target="claim_20">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_5" reasoning="argument_reasoning_4" source="claim_160 claim_161 claim_162 claim_163 claim_164" target="claim_20">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_40">
@@ -3985,7 +4035,7 @@
       </taggedValue>
       <description xmi:id="description_209">
         <content>
-          <value lang="en" content="By boundary: G1.2.13 is of a case file from someone else, against harm to the user's computer and files, and G1.2.18 is the same for a pattern or GSN Metamodel file; G1.2.17 is of a review report from someone else, against loss; G1.2.2 to G1.2.5 are of the user's files, against modification and loss, and in G1.2.5 access; G1.2.7 is of browser storage, against access; and G1.2.8 is of exports, against script that reaches their reader." />
+          <value lang="en" content="By boundary of the threat model: the user's files (B1) are in G1.2.22, G1.2.23 and G1.2.24; the page and the core (B2) in the same three; the system's webview (B3) in G1.2.22 and G1.2.24; browser storage (B7) in G1.2.22 and G1.2.25; and exports (B9) in G1.2.26." />
         </content>
       </description>
     </argumentElement>
@@ -5833,6 +5883,305 @@
         <name />
       </argumentElement>
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_156" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_34">
+        <content>
+          <value content="G1.2.19" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_599">
+        <content>
+          <value lang="en" content="When a fault stops the core in the middle of a change, the half-changed case is not saved." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_342">
+      <name />
+      <taggedValue xmi:id="tagged_value_69">
+        <content>
+          <value content="C168" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_600">
+        <content>
+          <value lang="en" content="Threat PG3. The threat also names a command that runs long and a fault that leaves no trace. This goal is not about those." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_177" source="artifact_reference_342" target="claim_156">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_157" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_76">
+        <content>
+          <value content="G1.2.20" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_602">
+        <content>
+          <value lang="en" content="An export of the diagram holds none of the optional parts that the user did not choose." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_343">
+      <name />
+      <taggedValue xmi:id="tagged_value_99">
+        <content>
+          <value content="C169" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_603">
+        <content>
+          <value lang="en" content="Threat EX3. The optional parts: descriptions, the glossary, evidence locations, problems and review findings." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_178" source="artifact_reference_343" target="claim_157">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_158" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_196">
+        <content>
+          <value content="G1.2.21" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_605">
+        <content>
+          <value lang="en" content="In a review exported as Markdown, text from the case or a review report does not act as markup." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_344">
+      <name />
+      <taggedValue xmi:id="tagged_value_294">
+        <content>
+          <value content="C170" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_606">
+        <content>
+          <value lang="en" content="Threat EX4. Markup: characters that the program showing the Markdown reads as formatting, a link or HTML rather than as text." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_179" source="artifact_reference_344" target="claim_158">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_160">
+      <name />
+      <taggedValue xmi:id="tagged_value_341">
+        <content>
+          <value content="G1.2.22" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_612">
+        <content>
+          <value lang="en" content="A malformed or hostile file does not harm the user's computer, files or later work." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_161">
+      <name />
+      <taggedValue xmi:id="tagged_value_384">
+        <content>
+          <value content="G1.2.23" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_613">
+        <content>
+          <value lang="en" content="Assurance Forge does not silently change or lose the user's work." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_162">
+      <name />
+      <taggedValue xmi:id="tagged_value_388">
+        <content>
+          <value content="G1.2.24" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_614">
+        <content>
+          <value lang="en" content="The page cannot make the desktop application read or change a file of the page's own choosing." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_163">
+      <name />
+      <taggedValue xmi:id="tagged_value_419">
+        <content>
+          <value content="G1.2.25" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_615">
+        <content>
+          <value lang="en" content="The copies of a case that a browser keeps are limited, and are open only to the project's own builds." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_164">
+      <name />
+      <taggedValue xmi:id="tagged_value_459">
+        <content>
+          <value content="G1.2.26" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_616">
+        <content>
+          <value lang="en" content="An export is safe to give away." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_346">
+      <name />
+      <taggedValue xmi:id="tagged_value_499">
+        <content>
+          <value content="C172" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_617">
+        <content>
+          <value lang="en" content="Safe: where it is opened, no text in it runs as script or acts as markup, and it holds none of the optional parts that the user did not choose." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_181" source="artifact_reference_346" target="claim_164">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_18">
+      <name />
+      <taggedValue xmi:id="tagged_value_554">
+        <content>
+          <value content="S1.2.22" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_634">
+        <content>
+          <value lang="en" content="Argument over the kinds of file that Assurance Forge opens: a case, a review report, and a pattern or GSN Metamodel file." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_86" reasoning="argument_reasoning_18" source="claim_23 claim_48 claim_49" target="claim_160">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_19">
+      <name />
+      <taggedValue xmi:id="tagged_value_556">
+        <content>
+          <value content="S1.2.23" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_635">
+        <content>
+          <value lang="en" content="Argument over when work could be changed or lost: reading and writing, saving, a crash, and a fault in the middle of a change." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_87" reasoning="argument_reasoning_19" source="claim_39 claim_40 claim_41 claim_156" target="claim_161">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_20">
+      <name />
+      <taggedValue xmi:id="tagged_value_558">
+        <content>
+          <value content="S1.2.24" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_636">
+        <content>
+          <value lang="en" content="Argument over the ways the page asks for a file: to read or write one, and to connect an AI tool." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_88" reasoning="argument_reasoning_20" source="claim_42 claim_46" target="claim_162">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_21">
+      <name />
+      <taggedValue xmi:id="tagged_value_560">
+        <content>
+          <value content="S1.2.25" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_637">
+        <content>
+          <value lang="en" content="Argument over who can reach the copies and over how much is kept." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_89" reasoning="argument_reasoning_21" source="claim_43 claim_47" target="claim_163">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_22">
+      <name />
+      <taggedValue xmi:id="tagged_value_562">
+        <content>
+          <value content="S1.2.26" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_638">
+        <content>
+          <value lang="en" content="Argument over the three parts of safe in C172: script, markup, and optional parts." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_90" reasoning="argument_reasoning_22" source="claim_45 claim_157 claim_158" target="claim_164">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_4">
     <name content="Agents" />
@@ -5941,7 +6290,7 @@
       </taggedValue>
       <description xmi:id="description_306">
         <content>
-          <value lang="en" content="Argument over the threat model's boundaries an agent meets: af-mcp on stdio and the folders allowed to it (B4), af-link to the desktop (B5), and the web link to the page (B6)." />
+          <value lang="en" content="Argument over who can connect, what an agent reaches on a file, what it reaches in the application, and what passes between them." />
         </content>
       </description>
     </argumentElement>
@@ -5961,7 +6310,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_10" reasoning="argument_reasoning_7" source="claim_56 claim_57 claim_58 claim_59 claim_61 claim_63 claim_64 claim_65 claim_67 claim_68 claim_69 claim_70 claim_71" target="claim_52">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_10" reasoning="argument_reasoning_7" source="claim_165 claim_166 claim_167 claim_168" target="claim_52">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_122">
@@ -7436,6 +7785,165 @@
         <name />
       </argumentElement>
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_165">
+      <name />
+      <taggedValue xmi:id="tagged_value_518">
+        <content>
+          <value content="G1.3.14" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_618">
+        <content>
+          <value lang="en" content="A connection between an agent and the application joins only programs that the user runs." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_166">
+      <name />
+      <taggedValue xmi:id="tagged_value_539">
+        <content>
+          <value content="G1.3.15" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_619">
+        <content>
+          <value lang="en" content="On a file, an agent reaches only the folders the user allowed, and does not write the case." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_167">
+      <name />
+      <taggedValue xmi:id="tagged_value_540">
+        <content>
+          <value content="G1.3.16" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_620">
+        <content>
+          <value lang="en" content="In the application, an agent reads, files and saves only as the user allows." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_168">
+      <name />
+      <taggedValue xmi:id="tagged_value_541">
+        <content>
+          <value content="G1.3.17" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_621">
+        <content>
+          <value lang="en" content="What passes between an agent and Assurance Forge is checked and limited." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_347">
+      <name />
+      <taggedValue xmi:id="tagged_value_542">
+        <content>
+          <value content="C173" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_622">
+        <content>
+          <value lang="en" content="These cover the threat model's boundaries that an agent meets: af-mcp on stdio and the folders allowed to it (B4), af-link to the desktop (B5), and the web link to the page (B6)." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_182" source="artifact_reference_347" target="argument_reasoning_7">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_23">
+      <name />
+      <taggedValue xmi:id="tagged_value_564">
+        <content>
+          <value content="S1.3.14" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_639">
+        <content>
+          <value lang="en" content="Argument over the ways to connect: to the desktop application, over the web link, and from af-mcp to an application that is running." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_91" reasoning="argument_reasoning_23" source="claim_61 claim_65 claim_71" target="claim_165">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_24">
+      <name />
+      <taggedValue xmi:id="tagged_value_566">
+        <content>
+          <value content="S1.3.15" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_640">
+        <content>
+          <value lang="en" content="Argument over what af-mcp does with files: opening a case, writing it, and reading a file the case cites." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_92" reasoning="argument_reasoning_24" source="claim_56 claim_57 claim_67" target="claim_166">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_25">
+      <name />
+      <taggedValue xmi:id="tagged_value_568">
+        <content>
+          <value content="S1.3.16" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_641">
+        <content>
+          <value lang="en" content="Argument over what the user allows: reading the case and filing into its review, reading the files it cites, and saving." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_93" reasoning="argument_reasoning_25" source="claim_63 claim_68 claim_70" target="claim_167">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_26">
+      <name />
+      <taggedValue xmi:id="tagged_value_570">
+        <content>
+          <value content="S1.3.17" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_642">
+        <content>
+          <value lang="en" content="Argument over what passes: what an agent sends, the case's text it is given, the connection itself, and the files the case cites." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_94" reasoning="argument_reasoning_26" source="claim_58 claim_59 claim_64 claim_69" target="claim_168">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_5">
     <name content="Accountability" />
@@ -8249,6 +8757,44 @@
         <name />
       </argumentElement>
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_176" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_9">
+        <content>
+          <value content="Ch20" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_157">
+        <content>
+          <value lang="en" content="The results cited check the names of the tools and refuse one action, Restore, in a proposal. They do not show what each tool does when an agent calls it." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_83" isCounter="true" source="claim_176" target="claim_76">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_178" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_553">
+        <content>
+          <value content="Ch21" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_633">
+        <content>
+          <value lang="en" content="The test results for accepting a proposal come from the web application. None shows it in the desktop application." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_85" isCounter="true" source="claim_178" target="claim_77">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_6">
     <name content="Development" />
@@ -8323,7 +8869,7 @@
       </taggedValue>
       <description xmi:id="description_428">
         <content>
-          <value lang="en" content="Argument over the security requirements assessed, the checks on each change to main, the checks run on a schedule, and how the build that ships is hardened." />
+          <value lang="en" content="Argument over the security standards assessed, the checks on the code, and how the build that ships is hardened." />
         </content>
       </description>
     </argumentElement>
@@ -8343,7 +8889,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_19" reasoning="argument_reasoning_11" source="claim_88 claim_89 claim_90 claim_91 claim_92 claim_93 claim_94 claim_95" target="claim_87">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_19" reasoning="argument_reasoning_11" source="claim_172 claim_173 claim_174" target="claim_87">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_220" referencedArtifactElement="term_143">
@@ -9042,6 +9588,146 @@
         <name />
       </argumentElement>
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_155" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_11">
+        <content>
+          <value content="G1.5.9" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_596">
+        <content>
+          <value lang="en" content="No change reaches main without passing the required checks." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_341">
+      <name />
+      <taggedValue xmi:id="tagged_value_18">
+        <content>
+          <value content="C167" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_597">
+        <content>
+          <value lang="en" content="Threat RL2. The required checks are set on GitHub, not in the repository. Approval by a second person is not required, because the project has one maintainer." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_176" source="artifact_reference_341" target="claim_155">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_172">
+      <name />
+      <taggedValue xmi:id="tagged_value_548">
+        <content>
+          <value content="G1.5.10" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_628">
+        <content>
+          <value lang="en" content="The project has assessed itself against the security standards it follows." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_173">
+      <name />
+      <taggedValue xmi:id="tagged_value_549">
+        <content>
+          <value content="G1.5.11" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_629">
+        <content>
+          <value lang="en" content="The code is checked for security faults before and after it reaches main." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_174">
+      <name />
+      <taggedValue xmi:id="tagged_value_550">
+        <content>
+          <value content="G1.5.12" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_630">
+        <content>
+          <value lang="en" content="The build that ships is hardened: what only tests or development need does not work in it." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_30">
+      <name />
+      <taggedValue xmi:id="tagged_value_578">
+        <content>
+          <value content="S1.5.10" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_646">
+        <content>
+          <value lang="en" content="Argument over what is assessed: the security requirements, the practices of NIST SSDF, the risks of AI and MCP, and the maturity of the practices." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_98" reasoning="argument_reasoning_30" source="claim_88 claim_93 claim_94 claim_95" target="claim_172">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_31">
+      <name />
+      <taggedValue xmi:id="tagged_value_580">
+        <content>
+          <value content="S1.5.11" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_647">
+        <content>
+          <value lang="en" content="Argument over the analysis of each change, the fuzzing of what reads untrusted input, and the checks required before main." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_99" reasoning="argument_reasoning_31" source="claim_89 claim_90 claim_155" target="claim_173">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_32">
+      <name />
+      <taggedValue xmi:id="tagged_value_582">
+        <content>
+          <value content="S1.5.12" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_648">
+        <content>
+          <value lang="en" content="Argument over what only the tests need and what only development needs." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_100" reasoning="argument_reasoning_32" source="claim_91 claim_92" target="claim_174">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_7">
     <name content="Supply chain" />
@@ -9487,7 +10173,7 @@
       </taggedValue>
       <description xmi:id="description_486">
         <content>
-          <value lang="en" content="Argument over what a release artifact holds, how it is built, and how the web application is deployed." />
+          <value lang="en" content="Argument over what goes into a release, what installing and removing it does, and how it reaches the user." />
         </content>
       </description>
     </argumentElement>
@@ -9507,7 +10193,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_24" reasoning="argument_reasoning_14" source="claim_107 claim_108 claim_110 claim_111 claim_112 claim_113 claim_114 claim_115 claim_116" target="claim_106">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_24" reasoning="argument_reasoning_14" source="claim_169 claim_170 claim_171" target="claim_106">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_265" referencedArtifactElement="term_111">
@@ -10836,6 +11522,184 @@
         <name />
       </argumentElement>
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_159" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_299">
+        <content>
+          <value content="G1.6.22" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_608">
+        <content>
+          <value lang="en" content="The web application is served only over an encrypted connection, with TLS 1.2 or later." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_345">
+      <name />
+      <taggedValue xmi:id="tagged_value_325">
+        <content>
+          <value content="C171" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_609">
+        <content>
+          <value lang="en" content="Threat HO4. A request over plain HTTP is sent on to the encrypted address. This is set in the hosting account, not in the repository. The threat also names other answers the host should not give, such as a list of a folder's files. This goal is not about those." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_180" source="artifact_reference_345" target="claim_159">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_169">
+      <name />
+      <taggedValue xmi:id="tagged_value_543">
+        <content>
+          <value content="G1.6.23" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_623">
+        <content>
+          <value lang="en" content="Only what the project means to ship goes into a release." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_348">
+      <name />
+      <taggedValue xmi:id="tagged_value_544">
+        <content>
+          <value content="C174" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_624">
+        <content>
+          <value lang="en" content="Not meant to ship: a secret, a tool for an agent other than af-mcp's, and code written by people outside the project, except in the libraries and tools it uses." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_183" source="artifact_reference_348" target="claim_169">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_170">
+      <name />
+      <taggedValue xmi:id="tagged_value_545">
+        <content>
+          <value content="G1.6.24" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_625">
+        <content>
+          <value lang="en" content="Installing and removing the application changes nothing on the user's computer that the user did not ask for." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_349">
+      <name />
+      <taggedValue xmi:id="tagged_value_546">
+        <content>
+          <value content="C175" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_626">
+        <content>
+          <value lang="en" content="Changes meant here: a later version installed by itself, a file type other than .sacm claimed, and what opened .sacm files left changed after a removal." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_184" source="artifact_reference_349" target="claim_170">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_171">
+      <name />
+      <taggedValue xmi:id="tagged_value_547">
+        <content>
+          <value content="G1.6.25" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_627">
+        <content>
+          <value lang="en" content="A release reaches the user as CI built it." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_27">
+      <name />
+      <taggedValue xmi:id="tagged_value_572">
+        <content>
+          <value content="S1.6.23" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_643">
+        <content>
+          <value lang="en" content="Argument over the three things in C174 that are not meant to ship." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_95" reasoning="argument_reasoning_27" source="claim_107 claim_113 claim_116" target="claim_169">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_28">
+      <name />
+      <taggedValue xmi:id="tagged_value_574">
+        <content>
+          <value content="S1.6.24" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_644">
+        <content>
+          <value lang="en" content="Argument over the changes named in C175, with removal argued for each system." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_96" reasoning="argument_reasoning_28" source="claim_108 claim_110 claim_111 claim_112" target="claim_170">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_29">
+      <name />
+      <taggedValue xmi:id="tagged_value_576">
+        <content>
+          <value content="S1.6.25" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_645">
+        <content>
+          <value lang="en" content="Argument over the way from the build to the user: the build, the deployment of the site, and the connection it is served over." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_97" reasoning="argument_reasoning_29" source="claim_114 claim_115 claim_159" target="claim_171">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_8">
     <name content="Residual risk" />
@@ -11256,7 +12120,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_35" reasoning="argument_reasoning_17" source="claim_140 claim_141 claim_142 claim_143 claim_144 claim_145" target="claim_139">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_35" reasoning="argument_reasoning_17" source="claim_140 claim_141 claim_143 claim_144 claim_145" target="claim_139">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_329" referencedArtifactElement="resource_171">
@@ -11330,41 +12194,6 @@
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_172" source="artifact_reference_331" target="claim_141">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_142">
-      <name />
-      <taggedValue xmi:id="tagged_value_524">
-        <content>
-          <value content="G1.8.3" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_582">
-        <content>
-          <value lang="en" content="This case is made by the core's own commands from its generator, and the file is what the generator makes now." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_332" referencedArtifactElement="resource_173">
-      <name />
-      <taggedValue xmi:id="tagged_value_525">
-        <content>
-          <value content="Sn173" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_583">
-        <content>
-          <value lang="en" content="Test result: the file of this case is exactly what the project's generator makes." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_173" source="artifact_reference_332" target="claim_142">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_143" assertionDeclaration="needsSupport">
@@ -11493,7 +12322,7 @@
       </taggedValue>
       <description xmi:id="description_589">
         <content>
-          <value lang="en" content="The check needs a record of who made it and at which commit. The tests of this case show that each location exists, not that what is there supports the goal." />
+          <value lang="en" content="The check needs a record of who made it and at which commit. An AI agent has checked the Solutions of G1.4.1 and G1.4.2 (docs/security/evidence-review.md), and no person has judged that check yet. The other Solutions have not been checked. The tests of this case show that each location exists, not that what is there supports the goal." />
         </content>
       </description>
     </argumentElement>

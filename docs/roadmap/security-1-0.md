@@ -600,14 +600,23 @@ step ends with `owasp.md` brought up to date.
       generator changed and the file not made again. Undeveloped claims
       and challenges are no problem in the list: GSN v3 has them for what
       is not yet shown.
+      **Edited in Assurance Forge since 30 December 2026**, decided by the
+      user: the generator above is gone, and the saved file is the case. A
+      change is proposed there and accepted or rejected by a person
+      ([how](../testing/test-results.md#how-the-security-case-changes)). The
+      tests read the file.
       **Left, at the release checkpoint (SR15):** the evidence of
       `docs/assurance/baseline.json` looked at again and the baseline moved to
-      the release (#1503, [the pilot](../security/releases/0.5.0.md)), without
-      which the pin is refused; its evidence looked up at the release
-      (`--link <commit>`); the case made again with
-      `--pin <commit> <date>`, which gives each Solution an artifact whose
-      version is the release commit and whose date the release's (SD17),
-      and a person's review and acceptance (G1.8.5).
+      the release (#1503, [the pilot](../security/releases/0.5.0.md)); the
+      evidence moved to the release
+      (`cargo run -p af-api --example evidence_links -- <release commit>
+      --results <commit>`, the second the one that adds the release's page of
+      results, which is made after the release); each
+      Solution given an artifact whose version is the release commit and whose
+      date the release's (SD17), by a proposal in Assurance Forge, as the
+      generator's `--pin` did; no result cited of another commit than the
+      release's (`a_case_tied_to_a_release_is_tied_to_it_whole` fails on a
+      Solution left out); and a person's review and acceptance (G1.8.5).
       Before that, the search for threats the threat model leaves out
       (G1.1.5): for each trust boundary, a reviewer who has not read the
       case tries to break its security goals in the code, and what was
@@ -719,8 +728,8 @@ only the deployed sites; the development server's origins only in a debug
 build) and accepted WL5 as built, and accepted V4.4.1 and V12.3.3 (`ws://`
 on the loopback address, GP13) in writing (#1180). The same day af-mcp's
 log took the security event log's form with a UTC time, the pairing and
-each refusal among its events (SD13, changed). WL4, WL7 and WL10 are still
-proposed.
+each refusal among its events (SD13, changed). WL4, WL7 and WL10 were
+decided on 25 December, as built.
 
 How the web application is built and deployed was decided by the user on
 8 December 2026 (#562): **from this repository**, the deploy being the exact
@@ -803,8 +812,9 @@ who has not read the argument.
 
 On 29 December 2026 the maintainer added saving and exporting to G1.2.16, kept the
 words a review had changed in the contexts of G1.1.3.7 and G1.1.5, and had the top module's
-context on what is not yet established name all sixteen undeveloped claims. It had
-left out G1.1.3.5, G1.5.6, G1.6.14, G1.8.6 and G1.9.
+context on what is not yet established name all sixteen undeveloped claims. On
+30 December 2026 the maintainer removed that context, which repeated what the
+undeveloped marks say, and with it the test that held the two together.
 
 ### SD22. Remediation time frames
 

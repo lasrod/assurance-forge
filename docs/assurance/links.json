@@ -84,7 +84,6 @@
       "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read": "docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused",
       "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits": "docs/assurance/results/0.5.0.md#every-sample-case-that-can-be-saved-reads-back-the-same",
       "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository": "docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project",
-      "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes": "docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes",
       "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem": "docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case",
       "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left": "docs/assurance/results/0.7.0.md#installing-and-removing-the-application-on-windows-leaves-what-opened-sacm-files-as-it-was",
       "crates/af-desktop/packaging/network-check.mjs#read": "docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer",

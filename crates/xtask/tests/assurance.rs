@@ -91,7 +91,10 @@ fn a_report_that_says_nothing_of_what_it_covers_is_not_followed() {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     assert!(report.contains("of the 3 pieces of evidence followed"));
-    assert!(report.contains("the case's other 171 pieces"), "{report}");
+    // Every other Solution, by its identifier.
+    let others = text(CASE).matches("<value content=\"Sn").count() - 3;
+    let said = format!("the case's other {others} pieces");
+    assert!(others > 100 && report.contains(&said), "{said}: {report}");
     assert!(!report.contains(&left.location), "{report}");
 }
 
