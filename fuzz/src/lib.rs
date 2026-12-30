@@ -259,7 +259,7 @@ mod tests {
                 .iter()
                 .filter(|seed| seed.target == "mcp_arguments")
                 .count(),
-            14
+            15
         );
     }
 
