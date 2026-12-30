@@ -9,12 +9,15 @@ use crate::codes;
 use crate::patterns::{PatternRead, Patterns};
 use crate::requests::{
     AmendFinding, AssessRequest, CiteRequest, CitedFileRequest, DEFAULT_LIMIT, ElementRequest,
-    FileFinding, GuidelinesRequest, MAX_CITED_LINES, MAX_LIMIT, MAX_WAIT, MarkRequest,
-    NoLongerAppliesRequest, Nothing, OpenCase, OutcomeRequest, PacketRequest, PairRequest,
-    PatternRequest, ProblemsRequest, ProposeRequest, Request, ReviewChangesRequest, ReviewRequest,
-    TreeRequest, WhichRequest, WithdrawFinding,
+    FileFinding, GivenReview, GuidelinesRequest, MAX_CITED_LINES, MAX_FINDINGS_AT_ONCE, MAX_LIMIT,
+    MAX_REVIEWS, MAX_WAIT, MarkRequest, NoLongerAppliesRequest, Nothing, OpenCase, OutcomeRequest,
+    PacketRequest, PacketsRequest, PairRequest, PatternRequest, ProblemsRequest, ProposeRequest,
+    RecordReviews, Request, ReviewChangesRequest, ReviewRequest, TreeRequest, WhichRequest,
+    WithdrawFinding,
 };
-use crate::review::{Filed, Packet, Proposed, Review, ReviewChanges, ReviewRequested};
+use crate::review::{
+    Filed, Packet, Packets, Proposed, Recorded, Review, ReviewChanges, ReviewRequested,
+};
 use schemars::{Schema, schema_for};
 use serde_json::Value;
 
@@ -73,6 +76,27 @@ propose. Only the user accepts changes."
     };
 }
 pub(crate) use review_repairs;
+
+/// What a review goes by where it judges evidence, one node or many at a
+/// time (#1924): the plugin's skill and its reviewers say the same.
+macro_rules! review_evidence {
+    () => {
+        "Where a guideline turns on what a file shows that a Solution or a Context cites, read the file with \
+cited_file to its last page, asking again while more is true, before you say no_finding. What you \
+could not read, or were not given, is cannot_judge with its package and why, never no_finding. A \
+cited web address (AF-MCP-041) that you have no tool or no leave to read could not be read. The \
+package for a file not read is EVIDENCE_BASIS where the node's profile has it, STANDARD_LINKS for a \
+Context under review, and otherwise the supporting package that names the Solution or Context. An \
+assurance claim point's description argues confidence in a relationship and is no premise of the \
+nodes at its line's ends: judge the node without it, and say where it bears on a finding. A packet \
+leaves out a definition's name and the challenges on its node: call element for them before you file \
+a finding that rests on either being absent."
+    };
+}
+pub(crate) use review_evidence;
+
+/// [`review_evidence`], for the check that the plugin says it.
+pub const REVIEW_EVIDENCE: &str = review_evidence!();
 
 macro_rules! writing_kept {
     () => {
@@ -200,7 +224,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         WhichRequest,
         ReviewRequested,
-        "What the user asked to be reviewed or challenged in Assurance Forge (their active review request: its kind, review or challenge, the nodes, in the argument's order, each marked defeated when GSN's cross is on it, and still reviewed, and its scope), and the node selected there now (an ACP's description is marked description, and reviewed as a node is, as the justification it is). Call it first, before planning or reading. Before reading a cited file with your own tools, call it again with request and reading (the requested node id). Otherwise call it without request when the user asks you to review or challenge their request, or what they asked for, in Assurance Forge; follow review_node for a review, including proposals after the passes, and challenge_request for a challenge. On the first call give request (R1, R2, ...) only when the user names one: a request that is not the active one is refused. Needs the application open: refused on a file."
+        "What the user asked to be reviewed or challenged in Assurance Forge (their active review request: its kind, review or challenge, the nodes, in the argument's order, each marked defeated when GSN's cross is on it, and still reviewed, and its scope; of a request of more than 50, their count and profiles alone unless all_nodes is true), and the node selected there now (an ACP's description is marked description, and reviewed as a node is, as the justification it is). Call it first, before planning or reading. Before reading a cited file with your own tools, call it again with request and reading (the requested node id). Otherwise call it without request when the user asks you to review or challenge their request, or what they asked for, in Assurance Forge; follow review_node for a review, including proposals after the passes, and challenge_request for a challenge. On the first call give request (R1, R2, ...) only when the user names one: a request that is not the active one is refused. Needs the application open: refused on a file."
     ),
     tool!(
         "guidelines",
@@ -214,7 +238,25 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes, the merge rule and review_result, and no reference: read a pass, or the whole packet, to file. PARENT lists every parent (parent_elements) and STRATEGY every strategy (strategy_elements), in argument order. omitted says how many items a partial package left out of a field; for PROJECT_GLOSSARY that is the terms of the glossary too long (over 1,000 characters) to be looked for in the texts, used by this node or not, so do not conclude from it that a term is undefined. A confidence claim's CONFIDENCE_OF names each assurance claim point that shows it, as its element's acp_of does. In any list an away element, or a module or contract reference, says cites: the element or module it stands for. A defeated node is reviewed too: its element says defeated; each parent in PARENT, and each strategy in STRATEGY, says line_defeated when every line between it and the node is defeated; in a package's other lists an element says defeated when its node is, and line_defeated when the line that puts it in that list is. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats; but an away solution whose element is not here is reviewed here, for what it supports. An ACP's description has one, as a justification (a GSN Confidence Argument): its CONFIDENCE_OF names the line it gives reasons for confidence in, and its PARENT is empty. Its review_result is SCCG's instruction for what a review returns, with the four assessment codes and their meanings. File from it as file_finding says."
+        "One node's review packet (for a request of several nodes, call review_packets): its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes, the merge rule and review_result, and no reference: read a pass, or the whole packet, to file. PARENT lists every parent (parent_elements) and STRATEGY every strategy (strategy_elements), in argument order. omitted says how many items a partial package left out of a field; for PROJECT_GLOSSARY that is the terms of the glossary too long (over 1,000 characters) to be looked for in the texts, used by this node or not, so do not conclude from it that a term is undefined. A confidence claim's CONFIDENCE_OF names each assurance claim point that shows it, as its element's acp_of does. In any list an away element, or a module or contract reference, says cites: the element or module it stands for. A defeated node is reviewed too: its element says defeated; each parent in PARENT, and each strategy in STRATEGY, says line_defeated when every line between it and the node is defeated; in a package's other lists an element says defeated when its node is, and line_defeated when the line that puts it in that list is. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats; but an away solution whose element is not here is reviewed here, for what it supports. An ACP's description has one, as a justification (a GSN Confidence Argument): its CONFIDENCE_OF names the line it gives reasons for confidence in, and its PARENT is empty. Its review_result is SCCG's instruction for what a review returns, with the four assessment codes and their meanings. File from it as file_finding says."
+    ),
+    tool!(
+        "review_packets",
+        true,
+        PacketsRequest,
+        Packets,
+        "The review packets of several nodes in one answer, as many as fit: use it for a request of several nodes, and review_packet for one. Judge every node on its own data, pass by pass, as if you had been given it alone; being given together says nothing of how nodes compare. Without nodes, it gives the next nodes of the user's active review request that are not yet done, and left says how many remain after them: record these with record_reviews before you ask for the next, until left is 0. In request, give the id of the request you review: when another is active, the call is refused. With nodes, at most 200 a call, it gives those, done or not; next names the first it had no room for: record these, then give the list again from next on. What nodes share is given once: in catalogue, the guidelines, and by profile its passes, with review_result and review_pass_merge as review_packet explains them; in shared, elements that several nodes name (an object with shared_element is the shared element of that id, with its own fields added), glossary terms (a term given as text alone) and packages with nothing in them (a package given by its id alone). In have, give the sccg_version and the profiles whose texts you still have from earlier answers, and they are left out. skipped names nodes this answer passes over and why, and skipped_total how many of the request are in all; left does not count them. Once left is 0 the answer names them again: while it gives next_skipped, call again with it as skipped_from. One too large (AF-MCP-052) is still to review, with review_packet a pass at a time. A node whose profile has no passes is given alone, however large. A node changed since it was judged is given again. A node's packet_ref is its own: what you record of it carries that one."
+    ),
+    tool!(
+        "record_reviews",
+        false,
+        RecordReviews,
+        Recorded,
+        concat!(
+            "Records the results of several nodes in one call, each from its own packet: its findings, as file_finding takes them, each citing one guideline of one pass; its assessments, as assess takes them, but that guidelines with one code, package and reason are named together in guidelines; and, only when you judged every other guideline of the node and found nothing, others_no_finding true. Never set it for a node you did not judge whole: without it the guidelines you leave out stay not assessed. Each node is recorded whole or not at all, with the checks of file_finding and assess, and one refused leaves the others recorded: the answer says of each node the findings' ids or the refusal, in unassessed what is still to assess, and in prior_findings the open prior findings still to judge, or in prior_findings_left_out how many when there is no room for them. A node is done only when it was not refused and has none of these three. An open prior finding that states a problem is not filed again: call cite_finding, or no_longer_applies, on each of them, before you record the node; others_no_finding does not judge them. Findings count towards the batch the user allows (AF-MCP-048), asked before a node's would pass it; more for one node than that batch (AF-MCP-054) are filed one by one with file_finding. With an active review request in the application, left is how many of its nodes review_packets still has, and skipped_total how many it passed over that are not done; on a file neither is given, and you keep count of your own list. In request, give the id of the request you review: when another is active, nothing is recorded. ",
+            writing_findings!(),
+            writing_kept!()
+        )
     ),
     tool!(
         "file_finding",
@@ -239,7 +281,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         AssessRequest,
         Filed,
-        "Records how guidelines of the packet's node were assessed, each once, with the codes of the packet's review_result: no_finding, not_applicable, or cannot_judge with package, the id of a supporting package in this profile, and a non-blank reason explaining why it prevented judgment, even when available. A guideline with a problem is assessed finding by filing the finding with file_finding, and is not assessed here while the finding is open, a prior one said no longer to apply included: leave such a guideline out. A pass is completed when each of its guidelines is assessed: after filing in a pass, assess the rest of it here in one call; mark_nothing_found records no_finding on every guideline of a pass not assessed otherwise. Guidelines of several passes may be given together. All are recorded, or none is; a guideline assessed again takes the new code."
+        "Records how guidelines of the packet's node were assessed, each once, with the codes of the packet's review_result: no_finding, not_applicable, or cannot_judge with package, the id of a supporting package in this profile, and a non-blank reason explaining why it prevented judgment, even when available. A guideline with a problem is assessed finding by filing the finding with file_finding, and is not assessed here while the finding is open, a prior one said no longer to apply included: leave such a guideline out. One filed when the node had another role does not stand for its guideline: assess it here. A pass is completed when each of its guidelines is assessed: after filing in a pass, assess the rest of it here in one call; mark_nothing_found records no_finding on every guideline of a pass not assessed otherwise. Guidelines of several passes may be given together. All are recorded, or none is; a guideline assessed again takes the new code."
     ),
     tool!(
         "cite_finding",
@@ -253,7 +295,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         NoLongerAppliesRequest,
         Filed,
-        "Says that an open prior finding of the packet's node, in this pass, no longer applies, with reason saying why from the node as the packet shows it (what changed, or why its problem is not there). The finding stays open: the user sees your word and reason on it and decides whether to resolve it; you never resolve it. Neither the finding's text nor the case is changed. A finding this session filed in the review under way is withdrawn with withdraw_finding instead. The finding, still open, stays its guideline's assessment: mark_nothing_found is refused while it is open, so record the pass's other guidelines with assess."
+        "Says that an open prior finding of the packet's node, in this pass, no longer applies, with reason saying why from the node as the packet shows it (what changed, or why its problem is not there). The finding stays open: the user sees your word and reason on it and decides whether to resolve it; you never resolve it. Neither the finding's text nor the case is changed. A finding this session filed in the review under way is withdrawn with withdraw_finding instead. The finding, still open, stays its guideline's assessment, unless it was filed when the node had another role: mark_nothing_found is refused while it is open, so record the pass's other guidelines with assess."
     ),
     tool!(
         "amend_finding",
@@ -337,9 +379,8 @@ for, in Assurance Forge, or the selection there, call review_request first, befo
 their active review request and the node selected. Give request only if the user names one \
 (R1, R2, ...); if it is refused as not the active one, ask the user which to review. For a review with \
 no request, if they did not mean the selection, ask them to choose Ask an agent to review in \
-Assurance Forge. Then, for each node of the request (or the selected node) that has a profile, call \
-review_packet, work through each of its passes, and assess each guideline of each: file_finding for each problem, \
-assess for the rest, or mark_nothing_found for a pass with none. ",
+Assurance Forge. Then, for a request of several nodes, call review_packets, judge every node on its own data, pass by pass, \
+and record them with record_reviews, until left is 0; for one node call review_packet and assess each guideline of each pass. ",
     review_repairs!(),
     " When the request's kind is challenge, challenge its nodes instead, as the challenge_request and \
 challenge_node prompts say: each doubt a finding with its kind (doubt), each node with none \
@@ -360,7 +401,7 @@ To use a pattern, read it with patterns and pattern, then propose usePattern wit
 to make a new pattern, propose new_pattern with its whole file text, which the user opens and saves. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. To learn what the user decided of what you filed, call review_changes with the since review gave, and wait up to 50 seconds. \
-Each finding cites one guideline. In a review, a pass is completed when each of its guidelines is assessed: a finding is its \
+Each finding cites one guideline. In a review, a pass is completed when each of its guidelines is assessed: a finding filed under the node's present role is its \
 guideline's assessment, and assess records the others, a guideline that cannot be judged on the data supplied as cannot_judge \
 with the supporting package that stopped it and a reason. ",
     writing_answers!(),
@@ -474,6 +515,30 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         }
         "guidelines" => Call::Ask(Request::Guidelines(read(given)?)),
         "review_packet" => Call::Ask(Request::ReviewPacket(read(given)?)),
+        "review_packets" => Call::Ask(Request::ReviewPackets(read(given)?)),
+        "record_reviews" => {
+            let asked: RecordReviews = read(given)?;
+            let count = asked.reviews.len();
+            if !(1..=MAX_REVIEWS).contains(&count) {
+                return Err(Refusal::new(
+                    codes::ARGUMENT,
+                    vec!["reviews".to_owned(), count.to_string()],
+                ));
+            }
+            let findings: usize = (asked.reviews.iter())
+                .map(|each| match each {
+                    GivenReview::Read(review) => review.findings.len(),
+                    GivenReview::Unread { .. } => 0,
+                })
+                .sum();
+            if findings > MAX_FINDINGS_AT_ONCE {
+                return Err(Refusal::new(
+                    codes::ARGUMENT,
+                    vec!["findings".to_owned(), findings.to_string()],
+                ));
+            }
+            Call::Ask(Request::RecordReviews(asked))
+        }
         "file_finding" => Call::Ask(Request::FileFinding(read(given)?)),
         "mark_nothing_found" => Call::Ask(Request::MarkNothingFound(read(given)?)),
         "assess" => Call::Ask(Request::Assess(read(given)?)),

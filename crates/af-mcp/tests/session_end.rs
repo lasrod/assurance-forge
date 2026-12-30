@@ -219,3 +219,56 @@ fn what_was_allowed_for_a_session_lasts_as_long_as_its_agent() {
     }
     assert!(!reads());
 }
+
+#[test]
+fn a_question_asked_for_one_node_of_several_goes_with_its_agent() {
+    // #1924: the call is answered, and one node in it waits on the user.
+    let application = Application::start();
+    let side = || {
+        application
+            .side
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    };
+    side().set_findings_cap(1);
+    // Let read and file by what the user allowed another session, so that
+    // this one has asked nothing before.
+    let mut other = Agent::start(&application);
+    for (tool, arguments) in [
+        ("review", json!({})),
+        ("record_reviews", json!({ "reviews": [{ "packet": "{}" }] })),
+    ] {
+        let refused = other.call(tool, &arguments);
+        let ask = refused["arguments"][0].as_str().unwrap_or_default();
+        let answered = side().answer_ask(ask, af_agent::grants::Answer::WhileOpen, false);
+        assert!(answered.is_ok(), "{refused}");
+    }
+    let mut agent = Agent::start(&application);
+    let packets = agent.call("review_packets", &json!({ "nodes": ["G3", "G4"] }));
+    let pass = &packets["catalogue"]["profiles"]["claim_review"]["passes"][0];
+    let reviews: Vec<Value> = packets["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|node| {
+            json!({ "packet": node["packet_ref"], "findings": [{
+                "pass": pass["id"], "guideline": pass["guideline_ids"][0], "problem": "Vague."
+            }] })
+        })
+        .collect();
+    let recorded = agent.call("record_reviews", &json!({ "reviews": reviews }));
+    let refused = &recorded["reviews"][1]["refused"];
+    assert_eq!(refused["code"], "AF-MCP-048", "{recorded}");
+    assert!(refused["meaning"].is_string(), "{recorded}");
+    assert_eq!(agent.call("status", &json!({}))["mode"], "application");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(application.waiting().len(), 1);
+    // And it goes with the agent that asked.
+    agent.kill();
+    let until = Instant::now() + Duration::from_secs(10);
+    while !application.waiting().is_empty() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(application.waiting().is_empty());
+    other.kill();
+}

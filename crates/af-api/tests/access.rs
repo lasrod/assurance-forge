@@ -27,6 +27,8 @@ fn arguments(tool: &str) -> Value {
         "pattern" => json!({ "copy": "P1" }),
         "review_changes" => json!({ "since": "0" }),
         "review_packet" => json!({ "node": "G1" }),
+        "review_packets" => json!({ "nodes": ["G1"] }),
+        "record_reviews" => json!({ "reviews": [{ "packet": "x" }] }),
         "file_finding" => json!({ "packet": "x", "guideline": "", "problem": "p" }),
         "mark_nothing_found" => json!({ "packet": "x" }),
         "assess" => json!({ "packet": "x", "assessments": [] }),

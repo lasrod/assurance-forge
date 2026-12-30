@@ -53,6 +53,9 @@ pub(crate) struct Filings {
     /// The guidelines assessed (D3), by node, guideline and when (its
     /// bits), as the marks are.
     assessments: BTreeSet<(String, String, u64)>,
+    /// What it said of prior findings, that they still apply (MF18) or no
+    /// longer do (#832), by finding and when (its bits), as the marks are.
+    said: BTreeSet<(String, u64)>,
 }
 
 /// What the user is shown of the case, put aside while an agent's request is
@@ -72,6 +75,7 @@ impl Filings {
             marks: self.marks.clone(),
             challenged: self.challenged.clone(),
             assessments: self.assessments.clone(),
+            said: self.said.clone(),
         }
     }
 }
@@ -80,17 +84,19 @@ impl Filings {
 #[derive(Debug, Default)]
 pub(crate) struct Current {
     /// The findings' ids.
-    findings: BTreeSet<String>,
+    pub(crate) findings: BTreeSet<String>,
     /// The marks, by node, pass and when (its bits).
     marks: BTreeSet<(String, Option<String>, u64)>,
     /// The CR6 marks, by node and when (its bits).
     challenged: BTreeSet<(String, u64)>,
     /// The assessments, by node, guideline and when (its bits).
     assessments: BTreeSet<(String, String, u64)>,
+    /// What was said of prior findings, by finding and when (its bits).
+    said: BTreeSet<(String, u64)>,
 }
 
 impl Current {
-    fn has_assessment(&self, assessment: &af_review::Assessment) -> bool {
+    pub(crate) fn has_assessment(&self, assessment: &af_review::Assessment) -> bool {
         self.assessments.contains(&(
             assessment.node.clone(),
             assessment.guideline.clone(),
@@ -98,9 +104,15 @@ impl Current {
         ))
     }
 
-    fn has_mark(&self, mark: &af_review::Mark) -> bool {
+    pub(crate) fn has_mark(&self, mark: &af_review::Mark) -> bool {
         self.marks
             .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
+    }
+
+    /// Whether this session said, `at` then, that `finding` still applies
+    /// or no longer does.
+    pub(crate) fn has_said(&self, finding: &af_review::Finding, at: f64) -> bool {
+        self.said.contains(&(finding.id.clone(), at.to_bits()))
     }
 
     fn has_challenge_mark(&self, mark: &af_review::Mark) -> bool {
@@ -134,11 +146,56 @@ pub(crate) struct Sessions {
     /// The review request the user cancelled, with its nodes, until they
     /// ask again (RP6): no session reads a packet of those nodes, or files
     /// on them, meanwhile.
-    cancelled: Option<(String, BTreeSet<String>)>,
+    pub(crate) cancelled: Option<(String, BTreeSet<String>)>,
     /// The review request each session took with `review_request`, by its
     /// session (RP8): once the user asks again, a session on an earlier one
     /// is stopped until it takes the new one.
-    taken: HashMap<String, String>,
+    pub(crate) taken: HashMap<String, String>,
+    /// The nodes `review_packets` passed over (#1924): not left to give, and
+    /// not done.
+    pub(crate) passed_over: PassedOver,
+}
+
+/// The nodes of the active review request that `review_packets` passed over
+/// in one state of the case (#1924): of another request or state, it says
+/// nothing. It holds nodes of that request alone, so it is never larger.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PassedOver {
+    request: String,
+    state: String,
+    nodes: HashSet<String>,
+}
+
+impl PassedOver {
+    /// Whether `node` of `request` was passed over, in the case as `state`
+    /// names it.
+    pub(crate) fn has(&self, request: &str, state: &str, node: &str) -> bool {
+        self.request == request && self.state == state && self.nodes.contains(node)
+    }
+
+    /// Records the nodes `given` and those `passed` over in `state`: those
+    /// of `request` alone.
+    pub(crate) fn keep<'a>(
+        &mut self,
+        request: &af_review::Request,
+        state: &str,
+        given: impl Iterator<Item = &'a str>,
+        passed: Vec<String>,
+    ) {
+        if self.request != request.id || self.state != state {
+            request.id.clone_into(&mut self.request);
+            state.clone_into(&mut self.state);
+            self.nodes.clear();
+        }
+        for node in given {
+            self.nodes.remove(node);
+        }
+        self.nodes.extend(
+            passed
+                .into_iter()
+                .filter(|node| request.nodes.contains(node)),
+        );
+    }
 }
 
 /// What agents were told of the review (AU7): each proposal and each
@@ -303,7 +360,7 @@ fn packet_argument(reference: &str) -> String {
 /// The node a packet reference names, to stop a filing on a request the
 /// user cancelled (RP6); none for one that cannot be read, which is refused
 /// as it is checked.
-fn packet_node(reference: &str) -> Vec<String> {
+pub(crate) fn packet_node(reference: &str) -> Vec<String> {
     serde_json::from_str::<PacketRef>(reference)
         .map(|read| read.node)
         .into_iter()
@@ -627,7 +684,7 @@ impl<'a> Waiting<'a> {
     }
 }
 
-fn refused(code: &str, arguments: Vec<String>) -> Refusal {
+pub(crate) fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
 
@@ -1228,12 +1285,14 @@ impl Core {
     /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
     /// request, or the core's own code.
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
-        self.answer_gated(request, context, &mut || Ok(()))
+        self.answer_gated(request, context, &mut |_| Ok(()))
     }
 
     /// [`Core::answer`], with `gate` asked once a finding `file_finding`
-    /// files has passed every check of the core's, just before it is filed
-    /// (#1151): its refusal is the answer, and nothing is filed. The
+    /// files, or the findings of one node of `record_reviews`, whose number
+    /// it is given, have passed every check of the core's, just before they
+    /// are filed (#1151, #1924): its refusal is the answer, for that node
+    /// of several, and nothing of it is filed. The
     /// application's side counts an agent's findings there, so a finding
     /// refused anyway never asks the user for more.
     ///
@@ -1244,7 +1303,7 @@ impl Core {
         &mut self,
         request: Request,
         context: Context<'_>,
-        gate: &mut dyn FnMut() -> Result<(), Refusal>,
+        gate: &mut dyn FnMut(u32) -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
         // Asked each second while af-mcp waits (AU7): answered from what
         // was told while nothing has moved, the case not put in view.
@@ -1369,7 +1428,7 @@ impl Core {
         &mut self,
         request: Request,
         context: Context<'_>,
-        gate: &mut dyn FnMut() -> Result<(), Refusal>,
+        gate: &mut dyn FnMut(u32) -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
         match request {
             // The catalogue's, as its resources are: answered before a case
@@ -1414,20 +1473,23 @@ impl Core {
                 self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
                 let answer = self.agent_packet(of, &asked, &current)?;
-                if let (Answer::Packet(packet), Some(open)) = (&answer, self.open.as_mut())
-                    && let Some(sent) = history_sent(&packet.packet)
-                {
-                    let of_node = open.sessions.histories.entry(asked.node).or_default();
-                    if !of_node.contains(&sent) {
-                        of_node.push(sent);
-                    }
+                if let Answer::Packet(packet) = &answer {
+                    self.packet_sent(&asked.node, &packet.packet);
                 }
                 Ok(answer)
+            }
+            Request::ReviewPackets(asked) => {
+                let of = self.of(&context)?;
+                self.agent_packets(of, asked, &context)
+            }
+            Request::RecordReviews(asked) => {
+                let of = self.of(&context)?;
+                self.agent_record(of, asked, &context, gate)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
-                self.agent_file(of, asked, context, gate)
+                self.agent_file(of, asked, context, &mut || gate(1))
             }
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
@@ -1521,6 +1583,7 @@ impl Core {
             }
             Request::ReviewRequest(held, which) => {
                 let of = self.of(&context)?;
+                let all_nodes = which.all_nodes == Some(true);
                 the_active(&held, which)?;
                 // The request this session took: a later one stops it until
                 // it takes that (RP8). Taking one does not lift a cancel
@@ -1537,7 +1600,9 @@ impl Core {
                         }
                     }
                 }
-                Ok(Answer::ReviewRequested(self.agent_review_request(of, held)))
+                Ok(Answer::ReviewRequested(
+                    self.agent_review_request(of, held, all_nodes),
+                ))
             }
         }
     }
@@ -1547,7 +1612,12 @@ impl Core {
     /// since has no identifier, kind or profile. The view's nodes and ACPs'
     /// descriptions are found by id once, as a whole case's request names
     /// every one; a description is marked (AD2 of #847).
-    fn agent_review_request(&self, of: Of, held: InApplication) -> ReviewRequested {
+    fn agent_review_request(
+        &self,
+        of: Of,
+        held: InApplication,
+        all_nodes: bool,
+    ) -> ReviewRequested {
         let view = self.open.as_ref().map(|open| &open.view);
         let by_id: std::collections::HashMap<&str, (&af_gsn::view::Node, bool)> = view
             .map(|view| {
@@ -1579,13 +1649,23 @@ impl Core {
                 defeated: node.is_some_and(|node| node.defeated),
             }
         };
-        let request = held.asked.map(|asked| Requested {
-            nodes: asked.nodes.iter().map(|id| requested(id)).collect(),
-            // The page tells the request; its kind is the review's (CR3).
-            kind: self.request_kind(&asked.id).to_owned(),
-            id: asked.id,
-            scope: asked.scope,
-            at: asked.at,
+        let request = held.asked.map(|asked| {
+            let nodes: Vec<RequestedNode> = asked.nodes.iter().map(|id| requested(id)).collect();
+            let mut profiles: BTreeMap<String, u32> = BTreeMap::new();
+            for profile in nodes.iter().filter_map(|node| node.profile.clone()) {
+                *profiles.entry(profile).or_default() += 1;
+            }
+            let listed = all_nodes || nodes.len() <= af_agent::REQUEST_NODES_LISTED;
+            Requested {
+                count: u32::try_from(nodes.len()).unwrap_or(u32::MAX),
+                profiles,
+                nodes: if listed { nodes } else { Vec::new() },
+                // The page tells the request; its kind is the review's (CR3).
+                kind: self.request_kind(&asked.id).to_owned(),
+                id: asked.id,
+                scope: asked.scope,
+                at: asked.at,
+            }
         });
         ReviewRequested {
             of,
@@ -2026,7 +2106,7 @@ impl Core {
     }
 
     /// What the session asking filed in the review it is doing (MF17).
-    fn filings(&self, context: &Context<'_>) -> Current {
+    pub(crate) fn filings(&self, context: &Context<'_>) -> Current {
         self.open
             .as_ref()
             .and_then(|open| open.sessions.filed.get(context.session))
@@ -3270,14 +3350,65 @@ impl Core {
         current: &Current,
     ) -> Result<Answer, Refusal> {
         let node = asked.node.as_str();
-        let intent = asked.intent.as_deref();
+        let (mut whole, reference) = self.packet_read(
+            &of,
+            node,
+            asked.intent.as_deref(),
+            asked.pass.as_deref(),
+            current,
+        )?;
+        if asked.passes_only == Some(true)
+            && let Value::Object(fields) = &mut whole
+        {
+            fields.retain(|name, _| PASSES_ONLY.contains(&name.as_str()));
+            // The scheduler reads pass names alone. Each actual
+            // reviewer receives the rationales with the packages.
+            if let Some(Value::Object(profile)) = fields.get_mut("profile") {
+                profile.remove("data_rationale");
+            }
+        }
+        let whole_asked = asked.pass.is_none() && asked.passes_only != Some(true);
+        let passes = pass_ids(&whole);
+        // The passes alone hold no data to review on: nothing is
+        // filed from them, so no reference is given.
+        let packet_ref = if asked.passes_only == Some(true) {
+            String::new()
+        } else {
+            reference
+        };
+        let answer = Answer::Packet(Packet {
+            packet_ref,
+            packet: whole,
+            guideline_fields: packet_guideline_fields(),
+            of,
+        });
+        // One pass is never refused: it has no smaller part to ask for.
+        if whole_asked && passes.len() > 1 {
+            let size = answer.to_value().to_string().len();
+            if size > af_agent::PACKET_BYTES_MAX {
+                return Err(too_large(size, passes));
+            }
+        }
+        Ok(answer)
+    }
+
+    /// The packet of `node` for an agent, each guideline abridged (MF14),
+    /// and the reference what is filed from it gives back (MF7).
+    pub(crate) fn packet_read(
+        &self,
+        of: &Of,
+        node: &str,
+        intent: Option<&str>,
+        pass: Option<&str>,
+        current: &Current,
+    ) -> Result<(Value, String), Refusal> {
         // SF6: an element of a linked file is not reviewed in this case.
         if let Some(open) = self.open.as_ref()
             && linked_element(open.case().document(), node)
         {
             return Err(refused(codes::LINKED_ELEMENT, vec![node.to_owned()]));
         }
-        match self.packet_for(node, intent, asked.pass.as_deref(), &current.findings) {
+        match self.packet_for(node, intent, pass, &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
                 let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
                 let reference = PacketRef {
@@ -3288,55 +3419,26 @@ impl Core {
                     history: history_sent(&whole),
                 };
                 abridge_guidelines(&mut whole);
-                if asked.passes_only == Some(true)
-                    && let Value::Object(fields) = &mut whole
-                {
-                    fields.retain(|name, _| PASSES_ONLY.contains(&name.as_str()));
-                    // The scheduler reads pass names alone. Each actual
-                    // reviewer receives the rationales with the packages.
-                    if let Some(Value::Object(profile)) = fields.get_mut("profile") {
-                        profile.remove("data_rationale");
-                    }
-                }
-                let whole_asked = asked.pass.is_none() && asked.passes_only != Some(true);
-                let passes: Vec<String> = whole["passes"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|pass| pass["id"].as_str().map(str::to_owned))
-                    .collect();
-                // The passes alone hold no data to review on: nothing is
-                // filed from them, so no reference is given.
-                let packet_ref = if asked.passes_only == Some(true) {
-                    String::new()
-                } else {
-                    serde_json::to_string(&reference).unwrap_or_default()
-                };
-                let answer = Answer::Packet(Packet {
-                    packet_ref,
-                    packet: whole,
-                    guideline_fields: packet_guideline_fields(),
-                    of,
-                });
-                // One pass is never refused: it has no smaller part to ask
-                // for.
-                if whole_asked && passes.len() > 1 {
-                    let size = answer.to_value().to_string().len();
-                    if size > af_agent::PACKET_BYTES_MAX {
-                        let mut arguments = vec![size.to_string()];
-                        arguments.extend(passes);
-                        return Err(refused(codes::PACKET_TOO_LARGE, arguments));
-                    }
-                }
-                Ok(answer)
+                Ok((whole, serde_json::to_string(&reference).unwrap_or_default()))
             }
             contract::PacketResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
     }
 
+    /// Records that `packet` of `node` was sent: what is filed from it
+    /// carries the state of its history (#1788).
+    pub(crate) fn packet_sent(&mut self, node: &str, packet: &Value) {
+        if let (Some(open), Some(sent)) = (self.open.as_mut(), history_sent(packet)) {
+            let of_node = open.sessions.histories.entry(node.to_owned()).or_default();
+            if !of_node.contains(&sent) {
+                of_node.push(sent);
+            }
+        }
+    }
+
     /// The packet a reference names, built again for the case as it is, and
     /// checked to be of this case and this catalogue (MF7, MF13).
-    fn packet_again(
+    pub(crate) fn packet_again(
         &self,
         of: &Of,
         reference: &str,
@@ -3412,54 +3514,72 @@ impl Core {
         gate: &mut dyn FnMut() -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
         let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
-        {
-            let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
-                return Err(refused(codes::NO_CASE, Vec::new()));
-            };
-            let case = af_review::Case {
-                document: open.session.document(),
-                view: &open.view,
-                catalogue,
-            };
-            af_review::check_from_packet(
-                case,
-                &packet,
-                &node,
-                asked.pass.as_deref(),
-                &cited(&asked.guideline),
-            )
-            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
-        }
-        let content = af_review::Content {
-            guidelines: cited(&asked.guideline),
+        let found = af_agent::FoundProblem {
+            pass: asked.pass,
+            guideline: asked.guideline,
             problem: asked.problem,
             repair: asked.repair,
-            doubt: asked.doubt.map(review_doubt),
+            doubt: asked.doubt,
         };
+        let content = self.finding_checked(&node, &packet, found, &context)?;
         // Every check of the core's passed, the shell's own last word
         // before it is filed (#1151).
-        if let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) {
-            let case = af_review::Case {
-                document: open.session.document(),
-                view: &open.view,
-                catalogue,
-            };
-            open.review
-                .may_file_by(case, &node, &content, context.client)
-                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
-        }
         gate()?;
-        let reviewer = asked.reviewer;
+        self.finding_filed(
+            of,
+            &node,
+            &packet,
+            content,
+            asked.reviewer.as_deref(),
+            &context,
+        )
+    }
+
+    /// What `found` files on `node`, once it passed every check of the
+    /// core's against `packet` and the review: nothing is filed yet.
+    pub(crate) fn finding_checked(
+        &self,
+        node: &str,
+        packet: &af_review::Packet,
+        found: af_agent::FoundProblem,
+        context: &Context<'_>,
+    ) -> Result<af_review::Content, Refusal> {
+        let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
+            return Err(refused(codes::NO_CASE, Vec::new()));
+        };
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue,
+        };
+        let guidelines = cited(&found.guideline);
+        af_review::check_from_packet(case, packet, node, found.pass.as_deref(), &guidelines)
+            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        let content = af_review::Content {
+            guidelines,
+            problem: found.problem,
+            repair: found.repair,
+            doubt: found.doubt.map(review_doubt),
+        };
+        open.review
+            .may_file_by(case, node, &content, context.client)
+            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        Ok(content)
+    }
+
+    /// Files `content`, checked ([`Self::finding_checked`]), on `node`.
+    pub(crate) fn finding_filed(
+        &mut self,
+        of: Of,
+        node: &str,
+        packet: &af_review::Packet,
+        content: af_review::Content,
+        reviewer: Option<&str>,
+        context: &Context<'_>,
+    ) -> Result<Answer, Refusal> {
         let result = self.reviewed(|review, case| {
             review
-                .file_by(
-                    case,
-                    &node,
-                    content,
-                    reviewer.as_deref(),
-                    context.client,
-                    context.at,
-                )
+                .file_by(case, node, content, reviewer, context.client, context.at)
                 .map(|finding| Some(finding.id.clone()))
                 .inspect(|_| {
                     review.record_packet(packet.snapshot());
@@ -3475,7 +3595,7 @@ impl Core {
                     .and_then(|open| open.review.finding(id))
                     .cloned();
                 let warnings = self.identifier_warnings(id);
-                self.filed_by(&context, |filings| {
+                self.filed_by(context, |filings| {
                     filings.findings.extend(finding.map(|f| (f.id.clone(), f)));
                 });
                 warnings
@@ -3640,28 +3760,31 @@ impl Core {
         context: Context<'_>,
     ) -> Result<Answer, Refusal> {
         let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
-        let reviewer = asked.reviewer;
-        let items: Vec<af_review::Assess> = asked
-            .assessments
-            .into_iter()
-            .map(|each| af_review::Assess {
-                guideline: each.guideline,
-                code: each.code,
-                package: each.package,
-                reason: each.reason,
-            })
-            .collect();
+        let items = asked_to_assess(asked.assessments);
+        self.assessed(
+            of,
+            &node,
+            &packet,
+            &items,
+            asked.reviewer.as_deref(),
+            &context,
+        )
+    }
+
+    /// Records `items` on `node`, all or none.
+    pub(crate) fn assessed(
+        &mut self,
+        of: Of,
+        node: &str,
+        packet: &af_review::Packet,
+        items: &[af_review::Assess],
+        reviewer: Option<&str>,
+        context: &Context<'_>,
+    ) -> Result<Answer, Refusal> {
         let guidelines: Vec<String> = items.iter().map(|each| each.guideline.clone()).collect();
         let result = self.reviewed(|review, case| {
             review
-                .assess_by(
-                    case,
-                    &node,
-                    &items,
-                    reviewer.as_deref(),
-                    context.client,
-                    context.at,
-                )
+                .assess_by(case, node, items, reviewer, context.client, context.at)
                 .map(|()| None)
                 .inspect(|_| review.record_packet_of_assessments(packet.snapshot(), &guidelines))
         });
@@ -3678,7 +3801,7 @@ impl Core {
                         .collect()
                 })
                 .unwrap_or_default();
-            self.filed_by(&context, |filings| {
+            self.filed_by(context, |filings| {
                 filings.assessments.extend(made);
             });
         }
@@ -3721,6 +3844,11 @@ impl Core {
                     review.record_packet(packet.snapshot());
                 })
         });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            self.filed_by(context, |filings| {
+                (filings.said).insert((asked.finding, context.at.to_bits()));
+            });
+        }
         filed(of, result)
     }
 }
@@ -3765,6 +3893,11 @@ impl Core {
                     review.record_packet(packet.snapshot());
                 })
         });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            self.filed_by(context, |filings| {
+                (filings.said).insert((asked.finding, context.at.to_bits()));
+            });
+        }
         filed(of, result)
     }
 }
@@ -3866,6 +3999,37 @@ fn abridge_guidelines(packet: &mut Value) {
     }
 }
 
+/// The ids of the passes `packet` names.
+pub(crate) fn pass_ids(packet: &Value) -> Vec<String> {
+    packet["passes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pass| pass["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A packet of `size` bytes that is not sent whole: its passes are what to
+/// ask for (#1788).
+pub(crate) fn too_large(size: usize, passes: Vec<String>) -> Refusal {
+    let mut arguments = vec![size.to_string()];
+    arguments.extend(passes);
+    refused(codes::PACKET_TOO_LARGE, arguments)
+}
+
+/// The guidelines an agent assessed, as the review takes them.
+fn asked_to_assess(assessments: Vec<af_agent::AssessGuideline>) -> Vec<af_review::Assess> {
+    assessments
+        .into_iter()
+        .map(|each| af_review::Assess {
+            guideline: each.guideline,
+            code: each.code,
+            package: each.package,
+            reason: each.reason,
+        })
+        .collect()
+}
+
 /// The one guideline an agent's finding cites (D1 of the SCCG 0.12 plan),
 /// as the core takes it: none when blank, so refused as none given
 /// (`AF-REVIEW-007`).
@@ -3946,7 +4110,7 @@ fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, R
     })
 }
 
-fn packet_guideline_fields() -> Vec<String> {
+pub(crate) fn packet_guideline_fields() -> Vec<String> {
     af_agent::PACKET_GUIDELINE_FIELDS
         .iter()
         .map(|field| (*field).to_owned())

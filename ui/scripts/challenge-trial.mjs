@@ -835,7 +835,7 @@ async function scriptedChallenge(session, log, target, whileBuilding) {
   const request = whileBuilding ? null : await session.until('review_request');
   if (!whileBuilding) {
     if (request.request?.kind !== 'challenge') throw new Error(`the request is not a challenge: ${JSON.stringify(request).slice(0, 300)}`);
-    log.event('dry request', { id: request.request.id, nodes: request.request.nodes.length, scope: request.request.scope });
+    log.event('dry request', { id: request.request.id, nodes: request.request.count, scope: request.request.scope });
   }
   const tree = await readTree(session);
   const top = tree[0].node.id;

@@ -59,7 +59,8 @@ decide.
   choose. Open or create a case in the application first. Only changes
   you accept enter the argument.
 - The skills **review** and **challenge**. In Claude Code, each works through
-  agents of its own, **pass-reviewer** and **challenger**.
+  agents of its own, **pass-reviewer**, **batch-reviewer** and
+  **challenger**.
 
 Assurance Forge holds no API key and calls no AI service. What your agent
 reads of the case goes to the model you use it with.
