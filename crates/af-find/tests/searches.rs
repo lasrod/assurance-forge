@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
-use af_find::{Found, GroupKind, Texts, find};
+use af_find::{Filters, Found, GroupKind, Hit, Kind, Search as Looked, Texts, find};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 #[derive(serde::Deserialize)]
@@ -18,6 +18,9 @@ struct Search {
     typed: String,
     #[serde(default)]
     right: BTreeSet<String>,
+    /// Of `cites`, what only mentions the document.
+    #[serde(default)]
+    mentions: BTreeSet<String>,
     #[serde(default)]
     nowhere: Vec<String>,
 }
@@ -29,6 +32,7 @@ enum Task {
     Every,
     Subject,
     Absent,
+    Cites,
 }
 
 /// Of the subjects, how many in a hundred must have a right answer in the
@@ -51,13 +55,19 @@ fn texts(case: &str) -> (Texts, Vec<String>) {
     };
     let view = af_gsn::view::view(&document, "en");
     let identifiers = view.nodes.iter().map(af_gsn::view::Node::shown_identifier);
-    (Texts::new(&document, &view), identifiers.collect())
+    (Texts::new(&document, &view, "en"), identifiers.collect())
+}
+
+/// The elements of the case's own argument, which the answers are of.
+fn is_element(hit: &&Hit) -> bool {
+    matches!(hit.kind, Kind::Element(_)) && hit.pattern.is_none()
 }
 
 fn of(found: &Found, kind: GroupKind) -> Vec<&str> {
     let groups = found.groups.iter().filter(|group| group.kind == kind);
     groups
         .flat_map(|group| &group.hits)
+        .filter(is_element)
         .map(|hit| hit.identifier.as_str())
         .collect()
 }
@@ -72,6 +82,12 @@ fn first(found: &Found, count: usize) -> Vec<&str> {
 
 #[test]
 fn each_search_finds_what_a_reader_of_the_case_would() {
+    let everything = Looked {
+        reads: "en",
+        limit: usize::MAX,
+        filters: &Filters::default(),
+        near: None,
+    };
     let file = std::fs::read_to_string(testdata("find/searches.toml"))
         .unwrap_or_else(|error| panic!("setup: {error}"));
     let searches: Searches = toml::from_str(&file).unwrap_or_else(|error| panic!("setup: {error}"));
@@ -81,12 +97,13 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
         let texts = cases
             .entry(&search.case)
             .or_insert_with(|| texts(&search.case));
-        let found = find(&texts.0, &search.typed, "en", usize::MAX)
+        let found = find(&texts.0, &search.typed, everything)
             .unwrap_or_else(|_| panic!("too long: {}", search.typed));
         let mut ids = HashSet::new();
         let hits = found.groups.iter().flat_map(|group| &group.hits);
         assert!(
-            hits.into_iter().all(|hit| ids.insert(&hit.id)),
+            hits.into_iter()
+                .all(|hit| ids.insert((hit.kind, &hit.id, &hit.identifier))),
             "{} twice",
             search.typed
         );
@@ -99,7 +116,7 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
         let is_right = match search.task {
             Task::Identifier => {
                 let named = of(&found, GroupKind::Identifier);
-                found.groups.first().map(|group| group.kind) == Some(GroupKind::Identifier)
+                first(&found, 1) == named[..1.min(named.len())]
                     && named.len() == search.right.len()
                     && named.iter().all(|&one| search.right.contains(one))
             }
@@ -115,6 +132,14 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
                 first(&found, 5)
                     .iter()
                     .any(|&one| search.right.contains(one))
+            }
+            Task::Cites => {
+                let cites = of(&found, GroupKind::Cites);
+                let leads = found.groups.first().map(|group| group.kind);
+                leads == Some(GroupKind::Cites)
+                    && cites.len() == search.right.len()
+                    && cites.iter().all(|&one| search.right.contains(one))
+                    && every == search.mentions
             }
             Task::Absent => {
                 let words = search.typed.split_whitespace().count();

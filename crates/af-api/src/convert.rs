@@ -28,6 +28,25 @@ pub(crate) fn node_kind(kind: af_gsn::view::NodeKind) -> NodeKind {
     }
 }
 
+/// The same, the other way.
+pub(crate) fn view_kind(kind: NodeKind) -> af_gsn::view::NodeKind {
+    use af_gsn::view::NodeKind as K;
+    match kind {
+        NodeKind::Goal => K::Goal,
+        NodeKind::Strategy => K::Strategy,
+        NodeKind::Solution => K::Solution,
+        NodeKind::Context => K::Context,
+        NodeKind::Assumption => K::Assumption,
+        NodeKind::Justification => K::Justification,
+        NodeKind::ModuleReference => K::ModuleReference,
+        NodeKind::ContractReference => K::ContractReference,
+        NodeKind::Choice => K::Choice,
+        NodeKind::Neutral => K::Neutral,
+        NodeKind::Module => K::Module,
+        NodeKind::Contract => K::Contract,
+    }
+}
+
 /// `None` for a kind a later step adds to `af_gsn`, which is not offered
 /// until the contract names it.
 pub(crate) fn element_kind(kind: af_gsn::ElementKind) -> Option<ElementKind> {

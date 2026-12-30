@@ -2,7 +2,7 @@
 
 use crate::contract::details::{HeldLine, NodeKind};
 use crate::contract::opening::{DiagnosticCounts, MessageArgument};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
@@ -236,7 +236,7 @@ pub struct ProblemElement {
     pub kind: Option<NodeKind>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ProblemSeverity {

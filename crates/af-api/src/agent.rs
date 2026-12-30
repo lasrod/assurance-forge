@@ -419,7 +419,7 @@ fn tally(counts: &mut Vec<af_agent::Count>, name: &str) {
 }
 
 /// A value of the contract in its one word, as its JSON says it.
-fn word<T: Serialize>(value: &T) -> String {
+pub(crate) fn word<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(word)) => word,
         Ok(other) => other.to_string(),
@@ -1446,6 +1446,12 @@ impl Core {
             Request::ArgumentTree(asked) => {
                 let of = self.of(&context)?;
                 self.agent_tree(of, asked).map(Answer::Tree)
+            }
+            Request::Find(asked) => {
+                let of = self.of(&context)?;
+                // Each proposal is found as `review` gives it.
+                self.settle(None, true);
+                self.agent_find(of, &asked).map(Answer::Find)
             }
             Request::Problems(asked) => {
                 let of = self.of(&context)?;

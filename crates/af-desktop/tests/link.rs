@@ -2706,6 +2706,10 @@ fn calls_of(tool: &str, known: &Known) -> Vec<Value> {
         "open_case" => vec![json!({ "path": "case.sacm.xmi", "discard_review": true })],
         "pair" => vec![json!({ "code": "FCK9-BPQ9-SAYA-JJSA-AMG6-A5RN-NV" })],
         "element" => vec![json!({ "id": GOAL })],
+        "find" => vec![
+            json!({ "text": "braking" }),
+            json!({ "kind": ["goal"], "under": [GOAL] }),
+        ],
         "cited_file" => vec![json!({ "node": SOLUTION })],
         "argument_tree" => vec![json!({ "depth": 6, "limit": 200 })],
         "pattern" => vec![json!({ "library": known.pattern })],

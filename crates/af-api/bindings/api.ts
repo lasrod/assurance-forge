@@ -999,9 +999,9 @@ export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumptio
 
 export type Found = { 
 /**
- * The document's revision.
+ * The document's revision, and the review's.
  */
-revision: number, 
+revision: number, reviewRevision: number, 
 /**
  * More was typed than a search may have, and nothing was looked for.
  */
@@ -1015,14 +1015,111 @@ longest: number,
  */
 groups: Array<FindGroup>, 
 /**
- * The words typed that no element has.
+ * The words typed that nothing looked through has, whatever the filters allow.
  */
 nowhere: Array<string>, 
 /**
- * How many elements were looked through, and which texts of each: none when
- * too much was typed.
+ * How many there would be in each group without the filters: none with no
+ * word typed.
  */
-elements: number, searched: Array<FindField>, notSearched: Array<FindNotSearched>, };
+unfiltered: Array<FindGroupCount>, lists: FindLists, 
+/**
+ * The modules and elements the filters name that the case has no more, by
+ * SACM id. Such a filter allows nothing.
+ */
+gone: Array<string>, 
+/**
+ * What was looked through, and how many of each: nothing when too much was
+ * typed.
+ */
+looked: Array<FindLooked>, notSearched: Array<FindNotSearched>, };
+
+export type FindFilters = { kinds: Array<FindKind>, states: Array<FindState>, 
+/**
+ * Modules, by SACM id: held in one, or in one within it.
+ */
+modules: Array<string>, 
+/**
+ * Languages, by a tag. The words are then looked for in texts of these,
+ * and in what is in no language, such as an identifier.
+ */
+languages: Array<string>, 
+/**
+ * Elements, by SACM id: it stands below one, to the end of the argument,
+ * through away elements into other modules.
+ */
+under: Array<string>, };
+
+export type FindKind = NodeKind | FindItemKind;
+
+export type FindItemKind = "term" | "caseModule" | "line" | "claimPoint" | "patternPackage" | "finding" | "proposal" | "problem";
+
+export type FindProblems = { 
+/**
+ * The document's revision the list is of: of another, it is not looked
+ * through.
+ */
+revision: number, problems: Array<FindProblem>, };
+
+export type FindProblem = { 
+/**
+ * Its place in the problem list, which its result gives as its id.
+ */
+place: number, code: string, severity: ProblemSeverity, text: string, 
+/**
+ * The SACM ids of the elements it is about.
+ */
+elements: Array<string>, };
+
+export type FindLooked = { what: FindThings, count: number, };
+
+export type FindThings = "elements" | "terms" | "modules" | "lines" | "claimPoints" | "patterns" | "findings" | "proposals" | "problems";
+
+export type FindStanding = "open" | "resolved" | "withdrawn" | "stale" | "accepted" | "rejected" | "defeated" | "error" | "warning" | "info";
+
+export type FindPoint = { 
+/**
+ * The relationship it is on, whose ends are the hit's `on`.
+ */
+line: string, 
+/**
+ * Its claim is a text of its own, which no diagram draws.
+ */
+isDescription: boolean, };
+
+export type FindState = "undeveloped" | "supportedByContract" | "uninstantiated" | "defeated";
+
+export type FindLists = { 
+/**
+ * The kinds and states the case has.
+ */
+kinds: Array<FindKindOffered>, states: Array<FindStateOffered>, 
+/**
+ * Every module of the case, each after the one that holds it.
+ */
+modules: Array<FindModuleOffered>, 
+/**
+ * The languages of its texts, by their first tag. One alone is no choice.
+ */
+languages: Array<FindLanguageOffered>, 
+/**
+ * The element asked for, then those chosen that the case still has.
+ */
+under: Array<FindUnderOffered>, };
+
+export type FindKindOffered = { kind: FindKind, count: number, };
+
+export type FindStateOffered = { state: FindState, count: number, };
+
+export type FindModuleOffered = { module: FindNode, 
+/**
+ * The SACM id of the module that holds it.
+ */
+holder: string | null, count: number, };
+
+export type FindLanguageOffered = { language: string, count: number, };
+
+export type FindUnderOffered = { element: FindNode, count: number, };
 
 export type FindGroup = { kind: FindGroupKind, 
 /**
@@ -1034,21 +1131,50 @@ count: number,
  */
 hits: Array<FindHit>, };
 
-export type FindGroupKind = "identifier" | "allWords" | "someWords";
+export type FindGroupCount = { kind: FindGroupKind, count: number, };
+
+export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords" | "similar" | "patterns" | "filtered";
+
+export type FindThrough = { how: FindHow, typed: string, found: string, };
+
+export type FindHow = "form" | "glossary" | "similar";
 
 export type FindHit = { 
 /**
- * The SACM id.
+ * What it is opened by, with its kind: a SACM id, the id of a finding or
+ * a proposal, or a problem's place.
  */
-id: string, kind: NodeKind, 
+id: string, kind: FindKind, 
 /**
- * As the diagram of the whole case shows it.
+ * As the diagram of the whole case shows it; what it is called for a term,
+ * a module or a pattern, and a problem's code.
  */
 identifier: string, name: string | null, nameLanguage: string | null, 
 /**
  * The module that holds it.
  */
 module: FindNode | null, 
+/**
+ * The pattern that holds it, or that it is, by its package.
+ */
+pattern: FindNode | null, 
+/**
+ * The elements it is about, for what is no element: a line's ends.
+ */
+on: Array<FindNode>, 
+/**
+ * The glossary a term is in, by its name.
+ */
+within: string | null, 
+/**
+ * Of an assurance claim point, where it is.
+ */
+point: FindPoint | null, 
+/**
+ * How a finding, a proposal or a problem stands, or that the case has it
+ * as defeated.
+ */
+standing: FindStanding | null, 
 /**
  * What it stands under: what it supports, is in the context of or
  * challenges. The first few, and how many more there are.
@@ -1059,9 +1185,46 @@ parents: Array<FindNode>, moreParents: number,
  */
 excerpt: FindExcerpt | null, 
 /**
- * Of `someWords`, the words it does not have, as typed.
+ * Of `someWords`, the words it does not have, as typed; of `similar`,
+ * those it has nothing like either.
  */
-lacks: Array<string>, };
+lacks: Array<string>, 
+/**
+ * What it has in place of words typed.
+ */
+through: Array<FindThrough>, 
+/**
+ * Of an element, the ways it is connected, in the order they are offered,
+ * each with to how many (`Core::connections`).
+ */
+connected: Array<FindConnected>, };
+
+export type FindConnected = { relation: FindRelation, count: number, };
+
+export type FindRelation = "challengedBy" | "challenges" | "supports" | "supportedBy" | "context" | "inContextOf" | "cites" | "citedBy" | "sameDocument";
+
+export type FindConnections = { relation: FindRelation, to: Array<FindConnection>, };
+
+export type FindConnection = { to: FindConnectedTo, 
+/**
+ * Of a challenge of a line, the end of the line that is not the
+ * element's own, by its identifier.
+ */
+line: string | null, isDefeated: boolean, 
+/**
+ * The line between them is, by which it is then connected no longer.
+ */
+isLineDefeated: boolean, };
+
+export type FindConnectedTo = { "type": "element", id: string, kind: FindKind, identifier: string, name: string | null, nameLanguage: string | null, 
+/**
+ * Of one with no name, what it states.
+ */
+statement: string | null, statementLanguage: string | null, module: FindNode | null, 
+/**
+ * The pattern package that holds it, by its SACM id.
+ */
+pattern: string | null, } | { "type": "module", id: string, identifier: string, } | { "type": "document", name: string | null, language: string | null, version: string | null, date: string | null, } | { "type": "location", address: string, };
 
 export type FindNode = { 
 /**
@@ -1084,11 +1247,17 @@ export type FindPiece = { text: string,
 /**
  * It is what was looked for.
  */
-found: boolean, };
+found: boolean, 
+/**
+ * What it is of a document cited, for the interface to say.
+ */
+part: FindPart | null, };
 
-export type FindField = "identifier" | "name" | "statement" | "description";
+export type FindPart = "version" | "date";
 
-export type FindNotSearched = "linkedContents" | "evidence" | "glossary" | "modules" | "relationships" | "review" | "problems" | "patternPackages" | "notDrawn";
+export type FindField = "identifier" | "name" | "statement" | "description" | "cited" | "location";
+
+export type FindNotSearched = "linkedContents" | "uncited" | "assessments" | "problems" | "notDrawn" | "theCase";
 
 export type Overview = { 
 /**

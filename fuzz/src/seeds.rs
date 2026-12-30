@@ -98,6 +98,10 @@ fn calls(core: &mut Core) -> Vec<(String, Value)> {
         ("case_overview", json!({})),
         ("element", json!({ "id": "G1" })),
         ("argument_tree", json!({ "depth": 6, "limit": 200 })),
+        (
+            "find",
+            json!({ "text": "brake safe", "kind": ["goal"], "under": ["G1"], "limit": 5 }),
+        ),
         ("problems", json!({ "source": ["sacm", "gsn"] })),
         ("guidelines", json!({ "ids": [guideline] })),
         ("review_packet", json!({ "node": "G2" })),

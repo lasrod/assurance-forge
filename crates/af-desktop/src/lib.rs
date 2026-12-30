@@ -522,6 +522,8 @@ pub fn run(args: Args) -> i32 {
             commands::showing::legend,
             commands::showing::problems,
             commands::showing::find,
+            commands::showing::connections,
+            commands::showing::find_in_problems,
             commands::showing::packages,
             commands::saving::export_split_offer,
             commands::opening::close,

@@ -2272,7 +2272,7 @@ docs = ["docs/architecture/crates.md"]
 [[capability]]
 id = "AF-METH-107"
 title = "Find in a case"
-description = "A panel searches the identifiers, names and texts of every element of the case, in all its modules and languages: an identifier first, then the elements with all the words, then those with some. A result says why it was found and where it stands, and opens in its module. With nothing found, it says what was searched and what was not."
+description = "A panel searches the identifiers, names and texts of every element of the case, in all its modules and languages, and its glossary, modules, lines, findings, proposals, problems and pattern packages: an identifier first, then the elements with all the words, then those with some, then what is spelled nearly as a word found nowhere. Another form of a word and what the glossary joins count as it. A result says why it was found and where it stands, and opens where it is read. Filters narrow the results by type, state, module, language and what stands under an element, each value with its count. From a result, what it is connected to is a step away: its challenges, what it supports and what supports it, its context, what it cites and what else cites that. With nothing found, it says what was searched and what was not."
 status = "available"
 milestone = "later"
 tests = [
@@ -2280,6 +2280,27 @@ tests = [
   "ui/e2e/find.spec.ts::a result says why it is there: the word marked, those it lacks and where it stands",
   "ui/e2e/find.spec.ts::with nothing found, it says what was searched and what was not",
   "ui/e2e/find.spec.ts::Back returns to the places the user chose, not to the results between them",
+  "ui/e2e/find.spec.ts::filters with no words list what they allow, and stay as results are opened",
+  "ui/e2e/find.spec.ts::a term typed whole is first, opens in the Glossary, and Back closes what it opened",
+  "ui/e2e/find.spec.ts::a word spelled wrong brings what is spelled nearly so, in a group of its own that says it",
+  "ui/e2e/find.spec.ts::other forms of a word and what the glossary joins count as it, and say so",
+  "ui/e2e/find.spec.ts::findings and proposals are found as they are filed, and open in the Review tab with nothing previewed",
+  "ui/e2e/find.spec.ts::by keys alone, a connection is followed from its result, then another, and Back returns to the result",
+  "crates/af-find/tests/connections.rs::every_connection_leads_back",
+]
+docs = ["docs/roadmap/find.md"]
+
+[[capability]]
+id = "AF-AI-120"
+title = "An agent finds its way in a case"
+description = "An agent finds where a case speaks of something, or what cites a document, with the search the user has: the same results but for problems, which it reads with `problems`, each with why it is there and the text it was found in, in pages, narrowed by the same filters. It is told what was looked through and what was not, so that nothing found is not taken for nothing there."
+status = "available"
+milestone = "later"
+tests = [
+  "crates/af-api/tests/agent_find.rs::an_agent_finds_what_the_interface_finds_in_the_same_order",
+  "crates/af-api/tests/agent_find.rs::nothing_found_says_what_was_not_looked_through",
+  "crates/af-api/tests/agent_find.rs::pages_give_every_row_once_across_the_groups",
+  "crates/af-api/tests/agent_find.rs::what_would_read_as_nothing_there_is_refused",
 ]
 docs = ["docs/roadmap/find.md"]
 

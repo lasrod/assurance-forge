@@ -4,7 +4,7 @@ use crate::contract::{self, ArgumentValue, MessageArgument, OpenResult, Refusal}
 use crate::refusals::{NEW_CASE_NOT_MADE, edit_code};
 use crate::registers::argument;
 use crate::saving::strict_xmi;
-use crate::{Core, Kept, Open, agent, convert, count, gsn_metamodel, linked, recovery};
+use crate::{Core, Kept, Open, agent, convert, count, finding, gsn_metamodel, linked, recovery};
 use af_gsn::lines::{IDS_MAX, LINES_MAX, REPEATED_MAX};
 use af_gsn::{commands, view};
 use af_session::Session;
@@ -290,6 +290,7 @@ impl Core {
             proposed: None,
             sessions: agent::Sessions::default(),
             linked: linked::LinkedFiles::default(),
+            find_problems: finding::Problems::default(),
             changes: None,
         });
         if lay_out && self.engine.is_some() {

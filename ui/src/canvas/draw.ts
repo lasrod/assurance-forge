@@ -565,6 +565,11 @@ export function fit(bounds: Rect, width: number, height: number, least = MIN_SCA
   };
 }
 
+/** A view made for a canvas of the size `from`, in one of the size `to`: the point at its centre stays there. */
+export function inRoom(viewport: Viewport, from: { width: number; height: number }, to: { width: number; height: number }): Viewport {
+  return { ...viewport, offsetX: viewport.offsetX + (to.width - from.width) / 2, offsetY: viewport.offsetY + (to.height - from.height) / 2 };
+}
+
 /**
  * Zooms by `factor` about the canvas point (`x`, `y`) in CSS px, which stays
  * where it is, within 10% to 400%.
