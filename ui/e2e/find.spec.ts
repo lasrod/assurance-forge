@@ -16,10 +16,13 @@ const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const field = (page: Page) => page.getByRole('searchbox', { name: 'Find' });
 const panel = (page: Page) => page.getByTestId('find');
 const rows = (page: Page) => panel(page).getByRole('option');
-const row = (page: Page, id: string) => rows(page).filter({ hasText: new RegExp(`^${id}\\b`) });
+const row = (page: Page, id: string) => rows(page).filter({ hasText: new RegExp(`^${id}(?![0-9])`) });
 const outcome = (page: Page) => page.getByTestId('find-outcome');
 const said = (page: Page) => page.getByTestId('find-said');
 const canvas = (page: Page) => page.locator('.af-canvas-host');
+
+/** What is chosen in a panel. */
+const chosenIn = (page: Page, panel: string) => page.locator(`[data-af-panel="${panel}"] [aria-selected="true"]`);
 
 async function opened(page: Page, search = '', sample = EXAMPLE) {
   await page.goto(`/?sample=${sample}${/lang=/.test(search) ? '' : '&lang=en'}${/theme=/.test(search) ? '' : '&theme=light'}${search}`);
@@ -50,12 +53,12 @@ test('Enter at once opens the first result of the text typed, in its module', as
 test('a result says why it is there: the word marked, those it lacks and where it stands', async ({ page }) => {
   await opened(page);
   await found(page, 'sensor failure');
-  await expect(outcome(page)).toHaveText(/21 results\s*No element has all the words\./);
+  await expect(outcome(page)).toHaveText(/26 results\s*No result has all the words\./);
   await expect(rows(page).first()).toContainText('C3');
   await expect(rows(page).first()).toContainText('Lacks: failure');
   await expect(rows(page).first()).toContainText('Under G1');
   await expect(rows(page).first().locator('mark')).toHaveText('sensor');
-  await expect(said(page)).toHaveText('21 results. No element has all the words.');
+  await expect(said(page)).toHaveText('26 results. No result has all the words.');
 });
 
 test('with nothing found, it says what was searched and what was not', async ({ page }) => {
@@ -102,17 +105,24 @@ test('F3 steps through the results from the diagram, over the groups, and stops 
   await expect.poll(() => selected(page)).toBe('C3');
   await page.keyboard.press('Escape');
   await expect(canvas(page)).toBeFocused();
+  // A term is read in the Glossary: the diagram stays as it is, and the focus on it.
   await page.keyboard.press('F3');
-  await expect(said(page)).toHaveText('2 of 21');
+  await expect(said(page)).toHaveText('Opened single failure in Glossary, 2 of 26');
+  await expect(chosenIn(page, 'glossary')).toContainText('single failure');
+  expect(await selected(page)).toBe('C3');
+  await expect(canvas(page)).toBeFocused();
+  await page.keyboard.press('F3');
+  await expect(said(page)).toHaveText('3 of 26');
   await expect.poll(() => selected(page)).toBe('A1');
   await expect(canvas(page)).toBeFocused();
   await page.keyboard.press('Shift+F3');
-  await expect(said(page)).toHaveText('1 of 21');
+  await page.keyboard.press('Shift+F3');
+  await expect(said(page)).toHaveText('1 of 26');
   await page.keyboard.press('Shift+F3');
   await expect(said(page)).toHaveText('First result');
-  for (let place = 2; place <= 21; place += 1) {
+  for (let place = 2; place <= 26; place += 1) {
     await page.keyboard.press('F3');
-    await expect(said(page)).toHaveText(`${place} of 21`);
+    await expect(said(page)).toHaveText(new RegExp(`(^|, )${place} of 26$`));
   }
   await page.keyboard.press('F3');
   await expect(said(page)).toHaveText('Last result');
@@ -123,7 +133,7 @@ test('Back returns to the places the user chose, not to the results between them
   // From the modules' view, to a result and on to another.
   const before = await hook(page);
   expect(before.diagram?.architecture).toBe(true);
-  await found(page, 'failure');
+  await found(page, 'failure analysis');
   await page.keyboard.press('Enter');
   await expect.poll(() => shown(page)).not.toBeNull();
   await page.keyboard.press('F3');
@@ -184,11 +194,11 @@ test('Escape leaves Find open: to where it was asked from, or to the diagram onc
   await opened(page);
   const from = page.getByRole('button', { name: 'Fit' }).first();
   await from.focus();
-  await found(page, 'failure');
+  await found(page, 'failure analysis');
   await page.keyboard.press('Escape');
   await expect(from).toBeFocused();
   await page.keyboard.press('Control+f');
-  await expect(field(page)).toHaveValue('failure');
+  await expect(field(page)).toHaveValue('failure analysis');
   await page.keyboard.press('Enter');
   await expect.poll(() => selected(page)).not.toBeNull();
   await page.keyboard.press('Escape');
@@ -363,7 +373,7 @@ test('the focus is kept: on Back as its last place goes, and in the field as the
 
 test('with its panel hidden, F3 still says where it is, and an end shows the panel', async ({ page }) => {
   await opened(page);
-  await found(page, 'failure');
+  await found(page, 'failure analysis');
   await page.keyboard.press('Enter');
   await expect.poll(() => selected(page)).not.toBeNull();
   await page.getByRole('button', { name: 'Hide find' }).click();
@@ -390,7 +400,7 @@ test('a result looks selected only while it is, and its place is kept for F3', a
   await expect(row(page, 'C3')).toHaveAttribute('aria-selected', 'false');
   await page.keyboard.press('F3');
   // From the Navigator, which does not read it: named.
-  await expect(said(page)).toHaveText('Opened A1, 2 of 21');
+  await expect(said(page)).toHaveText('Opened single failure in Glossary, 2 of 26');
 });
 
 test('what was found is readable in forced colours, whichever theme the application has', async ({ page, browserName }) => {
@@ -399,6 +409,7 @@ test('what was found is readable in forced colours, whichever theme the applicat
     await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
     await opened(page, `&theme=${theme}`);
     await found(page, 'sensor failure');
+    await expect(rows(page).first().locator('mark')).toHaveText('sensor');
     const [mark, text] = await rows(page).first().evaluate((node) => {
       const probe = document.createElement('span');
       probe.style.cssText = 'color: CanvasText; forced-color-adjust: none';
@@ -615,5 +626,96 @@ for (const language of ['en', 'ja'] as const) {
       return (await run('[data-testid="find"]', { rules: { 'label-content-name-mismatch': { enabled: false } } })).violations.map((each) => each.id);
     });
     expect(violations).toEqual([]);
+  });
+}
+
+test('a term typed whole is first, opens in the Glossary, and Back closes what it opened', async ({ page }) => {
+  await opened(page);
+  const dock = page.locator('[data-af-panel="glossary"]');
+  await expect(dock).toBeHidden();
+  await found(page, 'asil');
+  const before = await hook(page);
+  await expect(rows(page).first()).toContainText('ASIL');
+  await expect(rows(page).first()).toContainText('Term');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(chosenIn(page, 'glossary')).toContainText('ASIL');
+  await expect(rows(page).first()).toBeFocused();
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+  await expect(said(page)).toHaveText('Opened ASIL in Glossary, 1 of 5');
+  // The Glossary opens below the diagram, which keeps its centre and its size.
+  const after = (await hook(page)).viewport;
+  expect([after?.scale, after?.offsetX]).toEqual([before.viewport?.scale, before.viewport?.offsetX]);
+
+  // Escape goes to where it is read.
+  await page.keyboard.press('Escape');
+  await expect(chosenIn(page, 'glossary')).toBeFocused();
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(dock).toBeHidden();
+});
+
+test('a module opens as its diagram', async ({ page }) => {
+  await opened(page);
+  await found(page, 'hazard analysis');
+  await expect(rows(page).first()).toContainText('Module');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => shown(page)).toBe('pkg_hazards');
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+  await expect(field(page)).toBeFocused();
+});
+
+interface Reply {
+  answer: Record<string, unknown> | null;
+  code: string | null;
+}
+
+const call = (page: Page, tool: string, args: Record<string, unknown> = {}) =>
+  page.evaluate(([tool, args]) => window.__assuranceForgeAgents!.call('Claude Code', 's1', tool, args) as Promise<Reply>, [tool, args] as const);
+
+test('findings and proposals are found as they are filed, and open in the Review tab with nothing previewed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&agents=fake');
+  await found(page, 'aquaplaning');
+  await expect(outcome(page)).toHaveText('No match');
+  const read = (await call(page, 'review_packet', { node: 'G9' })).answer as { packet_ref: string; packet: { passes: { id: string; guideline_ids: string[] }[] } };
+  const pass = read.packet.passes[0]!;
+  const filed = await call(page, 'file_finding', { packet: read.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'It leaves out aquaplaning.' });
+  expect(filed.code).toBeNull();
+  const { state } = ((await call(page, 'element', { id: 'G9' })).answer as { of: { state: string } }).of;
+  const proposed = await call(page, 'propose', { commands: [{ command: 'setText', element: 'G9', field: 'Statement', text: 'SG3 is met when aquaplaning.', language: 'en' }], state });
+  expect(proposed.code).toBeNull();
+
+  await expect(outcome(page)).toHaveText('2 results');
+  await expect(row(page, 'F1')).toContainText(/On G9 · Open[\s\S]*Finding/);
+  await expect(row(page, 'P1')).toContainText(/On G9 · Undecided[\s\S]*Proposal/);
+  await row(page, 'F1').click();
+  await expect(chosenIn(page, 'review')).toContainText('It leaves out aquaplaning.');
+  await expect.poll(() => selected(page)).toBe('G9');
+  await expect(row(page, 'F1')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(said(page)).toHaveText('Opened P1 in Review, 2 of 2');
+  await expect(row(page, 'P1')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Previewing P1')).toHaveCount(0);
+});
+
+for (const language of ['en', 'ja'] as const) {
+  test(`a problem is found by a word of its message, and shown though the panel's filters hide it (${language})`, async ({ page }) => {
+    await opened(page, `&lang=${language}`, 'problems-registers.sacm.xmi');
+    const problems = page.locator('[data-af-panel="problems"]');
+    await page.getByTestId('problem-counts').click();
+    const listed = problems.getByRole('option');
+    await expect(listed.first()).toBeVisible();
+    const words = (await listed.first().innerText()).split('\n')[0]!.trim();
+    for (const toggle of await problems.getByRole('toolbar').first().getByRole('button').all()) await toggle.click();
+    await expect(listed).toHaveCount(0);
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type(`"${words}"`);
+    const first = rows(page).filter({ hasText: language === 'ja' ? '問題' : 'Problem' }).first();
+    await expect(first).toBeVisible();
+    await first.click();
+    await expect(listed).toHaveCount(1);
+    await expect(listed).toHaveAttribute('aria-selected', 'true');
+    await expect(first).toBeFocused();
   });
 }

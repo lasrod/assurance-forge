@@ -29,7 +29,7 @@ fn case_of(name: &str, bytes: &[u8]) -> (Document, View) {
 
 fn texts(name: &str) -> Texts {
     let (document, view) = case(name);
-    Texts::new(&document, &view, "en", &[])
+    Texts::new(&document, &view, "en")
 }
 
 fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Found, TooLong> {
@@ -157,7 +157,7 @@ fn an_element_comes_before_the_away_elements_that_repeat_it() {
             .iter()
             .any(|node| node.id == id && node.away.is_some())
     };
-    let found = found(&Texts::new(&document, &view, "en", &[]), "HG1");
+    let found = found(&Texts::new(&document, &view, "en"), "HG1");
     let named = group(&found, GroupKind::Identifier);
     assert_eq!(named.len(), 2);
     assert!(!is_away(&named[0].id) && is_away(&named[1].id));
@@ -245,7 +245,7 @@ fn stating(statements: &[&str]) -> Texts {
             node
         })
         .collect();
-    Texts::new(&Document::default(), &view, "en", &[])
+    Texts::new(&Document::default(), &view, "en")
 }
 
 fn identifiers(hits: &[Hit]) -> Vec<&str> {
@@ -306,10 +306,7 @@ fn an_excerpt_shows_the_word_that_matters() {
             "It is the case that ".repeat(20)
         );
     });
-    let found = found(
-        &Texts::new(&document, &view, "en", &[]),
-        "how does the flywheel",
-    );
+    let found = found(&Texts::new(&document, &view, "en"), "how does the flywheel");
     let hit = &group(&found, GroupKind::SomeWords)[0];
     assert!(
         shown(hit).contains("backup *flywheel* closes"),
@@ -358,7 +355,7 @@ fn no_text_and_no_number_of_lines_makes_a_search_slow() {
         view.edges.push(line);
     }
     let started = std::time::Instant::now();
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     let reference = format!("{}b", "a1".repeat(31));
     let digits = format!("\"{}2\"", "1".repeat(200));
     let letters = "a b1 c2 d3 e4 f5 ".repeat(15);
@@ -422,7 +419,7 @@ fn a_text_that_many_show_is_read_once() {
         view.nodes.push(node);
     }
     let started = std::time::Instant::now();
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     assert!(group(&found(&texts, "a"), GroupKind::AllWords).len() > 2_000);
     // One that is nowhere, and one at the very end.
     assert!(found(&texts, "qzx").groups.is_empty());
@@ -491,7 +488,7 @@ fn a_citation_is_found_by_its_location_alone() {
         Ok(output) => output.into_document(),
         Err(error) => panic!("setup: {error:?}"),
     };
-    let texts = Texts::new(&document, &view_of(&document), "en", &[]);
+    let texts = Texts::new(&document, &view_of(&document), "en");
     let cites = |typed: &str| -> Vec<String> {
         let found = found(&texts, typed);
         let hits = group(&found, GroupKind::Cites).iter();
@@ -515,7 +512,7 @@ fn view_of(document: &Document) -> View {
 fn nothing_is_missed_and_nothing_added_against_a_plain_reading() {
     for name in [BRAKING, "sacm/oasc-ja.sacm.xmi", "sacm/languages.sacm.xmi"] {
         let (document, view) = case(name);
-        let texts = Texts::new(&document, &view, "en", &[]);
+        let texts = Texts::new(&document, &view, "en");
         let plain: Vec<(String, String)> = view
             .nodes
             .iter()
@@ -713,7 +710,7 @@ fn each_alone(lists: &Lists, with: &Filters) -> Vec<(String, Filters, usize)> {
 #[test]
 fn a_count_is_what_its_value_gives() {
     let (document, view) = case(BRAKING);
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     let g1 = id_of(&view, "G1");
     let chosen = [
         Filters::default(),
@@ -787,7 +784,7 @@ fn values_of_one_list_add_and_lists_narrow() {
 #[test]
 fn an_empty_result_says_what_there_is_without_the_filters() {
     let (document, view) = case(BRAKING);
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     let filters = Filters {
         kinds: vec![Kind::Element(NodeKind::Solution)],
         ..Filters::default()
@@ -807,7 +804,7 @@ fn an_empty_result_says_what_there_is_without_the_filters() {
 #[test]
 fn under_an_element_is_all_that_argues_it_and_not_itself() {
     let (document, view) = case(BRAKING);
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     let under = |id: &str| {
         let filters = Filters {
             under: vec![id.to_owned()],
@@ -876,7 +873,7 @@ fn what_challenges_a_line_stands_below_its_upper_end() {
         .push(challenge(&challenger.id, &line.relationship, "c1"));
     view.edges.push(challenge(&second.id, "c1", "c2"));
     view.nodes.extend([challenger, second]);
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     let filters = Filters {
         under: vec![line.from.clone()],
         ..Filters::default()
@@ -903,7 +900,7 @@ fn an_argument_in_a_circle_ends() {
         view.nodes[0].id.clone(),
         [&view.nodes[1].id, &view.nodes[2].id],
     );
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     let filters = Filters {
         under: vec![first.clone()],
         ..Filters::default()
@@ -1037,7 +1034,7 @@ fn case_with_a_pattern() -> (Document, View) {
 #[test]
 fn what_a_pattern_holds_is_in_a_group_of_its_own_and_last() {
     let (document, view) = case_with_a_pattern();
-    let texts = Texts::new(&document, &view, "en", &[]);
+    let texts = Texts::new(&document, &view, "en");
     let found = found(&texts, "G2");
     assert_eq!(
         kinds(&found, GroupKind::Identifier),
@@ -1046,7 +1043,13 @@ fn what_a_pattern_holds_is_in_a_group_of_its_own_and_last() {
     let last = found.groups.last().unwrap_or_else(|| panic!("found"));
     assert_eq!(last.kind, GroupKind::Patterns);
     assert_eq!(last.hits[0].identifier, "G2");
-    assert_eq!(last.hits[0].pattern.as_deref(), Some("pattern_commands"));
+    assert_eq!(
+        last.hits[0].pattern.clone(),
+        Some((
+            "pattern_commands".to_owned(),
+            "Argument over each command".to_owned()
+        ))
+    );
     for group in &found.groups[..found.groups.len() - 1] {
         assert!(group.hits.iter().all(|hit| hit.pattern.is_none()));
     }
@@ -1064,7 +1067,7 @@ fn a_finding_is_found_by_its_words_and_by_the_element_it_is_on() {
         Some(""),
     );
     finding.on = vec![g9];
-    let texts = Texts::new(&document, &view, "en", &[finding]);
+    let texts = Texts::new(&document, &view, "en").and(&[finding]);
     assert!(texts.looked().contains(&(Looked::Findings, 1)));
     let by_id = found(&texts, "f12");
     assert_eq!(

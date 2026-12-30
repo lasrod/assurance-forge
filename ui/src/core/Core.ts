@@ -9,6 +9,7 @@ import type {
   ArtifactField,
   Agents as ShellAgents,
   FindFilters,
+  FindProblems,
   Found,
   ReviewAsk,
   ReviewScope,
@@ -790,6 +791,8 @@ export interface Core {
    * the element `near` too, the one selected. Null when nothing is open.
    */
   find(typed: string, limit: number, filters: FindFilters, near: string | null): Promise<Found | null>;
+  /** Gives the core the problem list in words, for {@link find} to look through while the case is at its revision. */
+  findInProblems(problems: FindProblems): Promise<void>;
   /**
    * The add menu for the node with this SACM id, or for the empty canvas
    * when null: the six kinds, each with the code of why it cannot be added

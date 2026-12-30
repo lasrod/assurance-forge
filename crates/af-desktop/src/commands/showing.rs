@@ -23,6 +23,16 @@ pub(crate) fn find(
     Ok(shared.core.find(&typed, limit, &filters, near.as_deref()))
 }
 
+/// Takes the problem list in words, for `find` to look through.
+#[tauri::command]
+pub(crate) fn find_in_problems(
+    state: Shared<'_>,
+    problems: af_api::contract::FindProblems,
+) -> Result<(), String> {
+    lock(&state)?.core.find_in_problems(problems);
+    Ok(())
+}
+
 /// The legend of GSN's symbols and those the diagram shown draws (#1320).
 #[tauri::command]
 pub(crate) fn legend(state: Shared<'_>) -> Result<Option<af_api::contract::Legend>, String> {

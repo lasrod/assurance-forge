@@ -231,6 +231,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     removePattern: (id, revision) => invoke<EditResult>('remove_pattern', { id, revision }),
     problems: () => invoke<Problems | null>('problems'),
     find: (typed, limit, filters, near) => invoke<Found | null>('find', { typed, limit, filters, near }),
+    findInProblems: (problems) => invoke<void>('find_in_problems', { problems }),
     addChoices: (parent) => invoke<AddChoices | null>('add_choices', { parent }),
     challengeChoices: (at, line) => invoke<AddChoices | null>('challenge_choices', { at, from: line?.from ?? null, to: line?.to ?? null }),
     challenge: (at, line, kind, revision) =>

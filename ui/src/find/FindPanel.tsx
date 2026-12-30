@@ -6,36 +6,24 @@
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 
-import type { FindExcerpt, FindField, FindFilters, FindGroupKind, FindHit, FindNotSearched, Found } from '../core/Core';
+import type { FindExcerpt, FindFilters, FindGroupKind, FindHit, FindKind, FindNotSearched, Found } from '../core/Core';
 import { Button, ChevronLeft, HelpTip, languageCode, ListBox, MarkedText, SearchField, type ListBoxHandle, type ListGroup } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText, langOf } from '../shared/caseText';
-import { kindName, type Say } from '../shared/nodeNames';
+import type { Say } from '../shared/nodeNames';
 import { CheckingSlot } from '../shell/CheckingNote';
 import type { Freshness } from '../shell/checking';
 import { FilterBar, type FilterBarProps } from './FilterBar';
 import { filterCount, hitCount, MORE, NO_FILTERS, shownOf, type FindState } from './finder';
+import { findKindName, isElement, keyOf, STANDINGS, THINGS } from './results';
 
-const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords', filtered: 'findFiltered' };
-
-const FIELDS: Record<FindField, MessageKey> = {
-  identifier: 'findFieldIdentifier',
-  name: 'findFieldName',
-  statement: 'findFieldStatement',
-  description: 'findFieldDescription',
-  cited: 'findFieldCited',
-  location: 'findFieldLocation',
-};
+const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords', patterns: 'findPatternPackages', filtered: 'findFiltered' };
 
 const NOT_SEARCHED: Record<FindNotSearched, MessageKey> = {
   linkedContents: 'findLinkedContents',
   uncited: 'findUncited',
-  glossary: 'findGlossary',
-  modules: 'findModules',
-  relationships: 'findRelationships',
-  review: 'findReview',
+  assessments: 'findAssessments',
   problems: 'findProblems',
-  patternPackages: 'findPatternPackages',
   notDrawn: 'findNotDrawn',
 };
 
@@ -45,12 +33,8 @@ function list(words: readonly string[], language: string): string {
 }
 
 /** What was searched, and what was not, in words, from the answer itself. */
-export function scopeWords(found: Found, t: Say, language: string): { searched: string; notSearched: string[] } {
-  const fields = list(
-    found.searched.map((field) => t(FIELDS[field])),
-    language,
-  );
-  return { searched: t('findElements', { count: found.elements, fields }), notSearched: found.notSearched.map((what) => t(NOT_SEARCHED[what])) };
+export function scopeWords(found: Found, t: Say): { searched: string[]; notSearched: string[] } {
+  return { searched: found.looked.map(({ what, count }) => t(THINGS[what], { count })), notSearched: found.notSearched.map((what) => t(NOT_SEARCHED[what])) };
 }
 
 /** What a search came to, in one or two sentences: shown over the results, and said. */
@@ -90,9 +74,18 @@ function isRead(language: string | null, reads: string): boolean {
   return primary(language || 'en') === primary(reads);
 }
 
+/** What is called by a name, and not by an identifier. */
+const NAMED: ReadonlySet<FindKind> = new Set<FindKind>(['term', 'caseModule', 'patternPackage']);
+
+/** The most elements a row names that it is about. */
+const MOST_ON = 3;
+
 function row(hit: FindHit, t: Say, language: string, reads: string, moduleLanguage: (id: string) => string | null) {
   const { excerpt } = hit;
-  const inName = excerpt?.field === 'name';
+  const inCase = isElement(hit.kind) && hit.pattern === null;
+  const kind = findKindName(hit.kind, t);
+  const on = hit.on.slice(0, MOST_ON).map((each) => each.identifier);
+  const inName = isElement(hit.kind) && excerpt?.field === 'name';
   const name = inName ? marked(excerpt) : hit.name !== null && hit.name.trim() !== '' && hit.name.trim() !== hit.identifier ? caseText(hit.name, hit.nameLanguage) : null;
   const parents = hit.parents.map((parent) => parent.identifier);
   // `[Braking function]G4` names its module already.
@@ -100,24 +93,35 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
   const detail: ReactNode[] = [
     hit.lacks.length > 0 ? t('findLacks', { words: list(hit.lacks, language) }) : null,
     parents.length === 0 ? null : hit.moreParents > 0 ? t('findUnderMore', { ids: list(parents, language), more: hit.moreParents }) : t('findUnder', { ids: list(parents, language) }),
+    // A line is called by its ends, and an assurance claim point is on one.
+    hit.kind === 'claimPoint'
+      ? t('findOn', { ids: on.join(' \u2192 ') })
+      : hit.kind === 'line' || on.length === 0
+        ? null
+        : hit.on.length > on.length
+          ? t('findOnMore', { ids: list(on, language), more: hit.on.length - on.length })
+          : t('findOn', { ids: list(on, language) }),
+    hit.standing && t(hit.kind === 'proposal' && hit.standing === 'open' ? 'findStandingUndecided' : STANDINGS[hit.standing]),
     module,
-    excerpt?.field === 'description' ? t('findFurther') : null,
+    hit.pattern && isElement(hit.kind) ? hit.pattern.identifier : null,
+    inCase && excerpt?.field === 'description' ? t('findFurther') : null,
     excerpt?.field === 'cited' ? t('findCited') : excerpt?.field === 'location' ? t('findLocation') : null,
   ].filter((part) => part !== null);
   return {
-    value: hit.id,
+    value: keyOf(hit),
+    meta: isElement(hit.kind) ? undefined : kind,
     label: (
       <>
-        <span className="af-find-id">{hit.identifier}</span>
+        <span className={NAMED.has(hit.kind) ? undefined : 'af-find-id'}>{hit.identifier}</span>
         {name && <> {name}</>}
         {/* Last, so that what is seen is heard as it stands (WCAG 2.5.3). */}
-        <span className="af-visually-hidden">, {kindName(hit.kind, t)}</span>
+        {isElement(hit.kind) && <span className="af-visually-hidden">, {kind}</span>}
       </>
     ),
     description:
       excerpt && !inName ? (
         <>
-          {!isRead(excerpt.language, reads) && <span className="af-find-language">{languageCode(excerpt.language ?? 'en')} </span>}
+          {excerpt.language !== '' && !isRead(excerpt.language, reads) && <span className="af-find-language">{languageCode(excerpt.language ?? 'en')} </span>}
           {marked(excerpt)}
         </>
       ) : undefined,
@@ -147,8 +151,8 @@ export interface FindPanelProps {
   back: string | null;
   /** There has been a place: Back stays, unavailable once none is left, for it may have the focus. */
   hadPlace: boolean;
-  /** The element selected on the diagram: the result opened looks selected only while it is this. */
-  selected: string | null;
+  /** Whether what a result showed is still chosen there: it looks selected only while it is. */
+  isShown: (hit: FindHit) => boolean;
   /** The language of a module's name, by its id. */
   moduleLanguage: (id: string) => string | null;
   /** F3 was at an end of the results: said there in sight too. */
@@ -169,11 +173,11 @@ export interface FindPanelProps {
   onLeave: () => void;
 }
 
-export function FindPanel({ state, t, language, reads, open, freshness, back, hadPlace, selected, moduleLanguage, ended, fieldRef, listRef, onType, onSearch, onFilter, onChoosing, onFirst, onOpen, onMore, onBack, onLeave }: FindPanelProps) {
+export function FindPanel({ state, t, language, reads, open, freshness, back, hadPlace, isShown, moduleLanguage, ended, fieldRef, listRef, onType, onSearch, onFilter, onChoosing, onFirst, onOpen, onMore, onBack, onLeave }: FindPanelProps) {
   const field = useRef<HTMLInputElement | null>(null);
   const results = useRef<ListBoxHandle<string>>(null);
   const found = state.answer?.found ?? null;
-  const hits = useMemo(() => new Map((found?.groups ?? []).flatMap((group) => group.hits.map((hit) => [hit.id, hit] as const))), [found]);
+  const hits = useMemo(() => new Map((found?.groups ?? []).flatMap((group) => group.hits.map((hit) => [keyOf(hit), hit] as const))), [found]);
   const groups = useMemo<ListGroup<string>[]>(
     () =>
       (found?.groups ?? []).map((group) => {
@@ -192,11 +196,12 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [found, state.shown, t, language, reads, moduleLanguage, onMore],
   );
+  const openedHit = state.opened === null ? undefined : hits.get(state.opened);
   const filters = state.answer?.filters ?? NO_FILTERS;
   const outcome = found ? outcomeWords(found, t, language, filters, state.names) : [];
   const nothing = found !== null && isNothing(found, filters);
   const isFilteredOut = found !== null && !found.tooLong && found.groups.length === 0 && !nothing && filterCount(state.filters) > 0;
-  const scope = found && !found.tooLong ? scopeWords(found, t, language) : null;
+  const scope = found && !found.tooLong ? scopeWords(found, t) : null;
 
   // The result opened with F3 from the diagram is kept in view here.
   useEffect(() => {
@@ -285,7 +290,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
       {nothing && scope && (
         <dl className="af-find-scope af-find-results" data-testid="find-scope">
           <dt>{t('findSearched')}</dt>
-          <dd>{scope.searched}</dd>
+          <dd>{scope.searched.join(' · ')}</dd>
           <dt>{t('findNotSearched')}</dt>
           <dd>{scope.notSearched.join(' · ')}</dd>
         </dl>
@@ -295,6 +300,8 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
           ref={scroller}
           className="af-find-results"
           data-testid="find-results"
+          // Firefox makes what scrolls a Tab stop, with no name.
+          tabIndex={-1}
           onFocus={() => {
             inResults.current = true;
           }}
@@ -311,7 +318,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
             className={freshness === 'checking' ? 'af-checking' : undefined}
             activation="manual"
             descriptionLines={2}
-            value={state.opened === selected ? state.opened : null}
+            value={openedHit && isShown(openedHit) ? state.opened : null}
             onChange={(id) => {
               const hit = hits.get(id);
               if (hit) onOpen(hit);
@@ -350,7 +357,7 @@ export function useSpoken(state: FindState, t: Say, language: string, choosing: 
   const found = state.answer?.found ?? null;
   const outcome = found ? outcomeWords(found, t, language, state.answer?.filters, state.names) : [];
   if (before !== null) outcome.unshift(before);
-  if (found && isNothing(found, state.answer?.filters ?? NO_FILTERS)) outcome.push(t('findAboutNotSearched', { list: list(scopeWords(found, t, language).notSearched, language) }));
+  if (found && isNothing(found, state.answer?.filters ?? NO_FILTERS)) outcome.push(t('findAboutNotSearched', { list: list(scopeWords(found, t).notSearched, language) }));
   const words = state.failed ? t('findFailed') : asSentences(outcome, t);
   // With no filter left and no text, what was done alone is said.
   const isIdle = state.answer === null && state.typed.trim() === '' && before !== null;

@@ -162,6 +162,7 @@ import { usePatternLibrary } from './patterns/patternLibrary';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
 import { FindPanel } from './find/FindPanel';
+import { packageOf, panelOf, selectedBy } from './find/results';
 import { useFind } from './find/useFind';
 import { useFreshness } from './shell/checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
@@ -2254,11 +2255,42 @@ export function App({
     diagram,
     reads: editLanguages?.reads ?? 'en',
     language,
-    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, selected },
+    problems: doc.problems,
+    reviewRevision: review?.revision ?? null,
+    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, selected, dockOpen: layout.open.bottom },
     show: (hit) => {
-      showView(DIAGRAM);
-      setContractForm('diagram');
-      void showIn(hit.id, hit.module?.id ?? null);
+      const element = selectedBy(hit);
+      // An element a problem or a finding names and no diagram draws is not looked for.
+      if (element !== undefined) {
+        showView(DIAGRAM);
+        setContractForm('diagram');
+        const pkg = packageOf(hit);
+        if (element !== null) void showIn(element, pkg);
+        else {
+          setSelected(null);
+          void showPackage(pkg);
+        }
+      }
+      if (hit.kind === 'term') openTerm(hit.id, { focus: false });
+      if (hit.kind === 'finding' || hit.kind === 'proposal') {
+        setReviewReveal({ kind: hit.kind, id: hit.id, only: true });
+        showPanel('review');
+      }
+      if (hit.kind === 'problem' && doc.problems) {
+        setProblemReveal({ revision: doc.problems.revision, row: Number(hit.id) });
+        showPanel('problems');
+      }
+    },
+    isShown: (hit) => {
+      if (hit.kind === 'term') return glossarySelected === hit.id;
+      if (hit.kind === 'caseModule' || hit.kind === 'patternPackage') return shownPackage === hit.id;
+      return panelOf(hit.kind) !== null || selected === hit.id;
+    },
+    focusPanel: (panel) => {
+      const chosen = document.querySelector<HTMLElement>(`[${PANEL_OF}="${panel}"] [aria-selected="true"]`);
+      if (!chosen || chosen.getClientRects().length === 0) return false;
+      chosen.focus();
+      return true;
     },
     showDiagram: (pkg, architecture) => {
       wanted.current = null;
@@ -2269,6 +2301,7 @@ export function App({
       setSelected(place.selected);
       if (place.viewport) moveView(place.viewport);
       showView(place.centre ?? DIAGRAM);
+      if (!place.dockOpen) setLayout((now) => (now.open.bottom ? { ...now, open: { ...now.open, bottom: false } } : now));
     },
     isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
     nameOf: (id) => outline.find((row) => row.id === id)?.identifier ?? null,

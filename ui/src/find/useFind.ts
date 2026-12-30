@@ -5,15 +5,17 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Viewport } from '../canvas/draw';
-import type { Core, FindFilters, FindGroupKind, FindHit } from '../core/Core';
+import type { Core, FindFilters, FindGroupKind, FindHit, Problems } from '../core/Core';
 import type { ListBoxHandle } from '../design';
 import type { DiagramAt } from '../core/Core';
 import type { Say } from '../shared/nodeNames';
 import { useFreshness } from '../shell/checking';
 import type { FindCommand } from '../shell/shortcuts';
-import { filterCount, Finder, placeOf } from './finder';
+import { filterCount, Finder, hitOpened, placeOf } from './finder';
 import { useSpoken } from './FindPanel';
 import { keepPlace, takePlace } from './places';
+import { keyOf, packageOf, panelOf, problemsInWords, selectedBy } from './results';
+import type { Language } from '../i18n/messages';
 
 /** What was on screen, to come back to. */
 export interface Place {
@@ -23,10 +25,18 @@ export interface Place {
   architecture: boolean;
   viewport: Viewport | null;
   selected: string | null;
+  /** The bottom dock is open: closed again where a result opened it. */
+  dockOpen: boolean;
 }
 
 /** Whether both are the same element, or the same view with none: moving the diagram about makes no other place. */
 const isSamePlace = (a: Place, b: Place) => a.centre === b.centre && a.package === b.package && a.architecture === b.architecture && a.selected === b.selected;
+
+function openedWords(hit: FindHit, place: number, total: number, t: Say): string {
+  const panel = panelOf(hit.kind);
+  if (panel) return t('findOpenedIn', { id: hit.identifier, panel: t(panel.name), place, total });
+  return t('findOpened', { id: hit.identifier, place, total });
+}
 
 /** How many frames the panel may take to be drawn before its field is given the focus. */
 const FRAMES = 60;
@@ -38,10 +48,17 @@ interface FindInApp {
   diagram: DiagramAt | null;
   /** The language the case's texts are read in, and the interface's. */
   reads: string;
-  language: string;
+  language: Language;
+  /** The problem list and the review's revision: both are looked through. */
+  problems: Problems | null;
+  reviewRevision: number | null;
   here: Place;
-  /** Shows an element in the module that holds it, or the whole case. */
+  /** Shows a result where it is read, the focus staying where it is. */
   show: (hit: FindHit) => void;
+  /** Whether what a result showed is still what is chosen there. */
+  isShown: (hit: FindHit) => boolean;
+  /** Gives the focus to what a result chose in its panel: false with nothing there. */
+  focusPanel: (panel: 'glossary' | 'review' | 'problems') => boolean;
   /** Shows the diagram of a package, with nothing selected yet: false when it could not be. */
   showDiagram: (pkg: string | null, architecture: boolean) => Promise<boolean>;
   /** Puts back what was selected, the view of the diagram and what lay over it. */
@@ -54,13 +71,30 @@ interface FindInApp {
   t: Say;
 }
 
-export function useFind({ core, opened, diagram, reads, language, here, show, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
+export function useFind({ core, opened, diagram, reads, language, problems, reviewRevision, here, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
   const coreNow = useRef(core);
   coreNow.current = core;
   // The element to count the results under: the one selected.
   const near = useRef(here.selected);
   near.current = here.selected;
-  const [finder] = useState(() => new Finder((typed, limit, filters) => coreNow.current?.find(typed, limit, filters, near.current) ?? Promise.resolve(null)));
+  // The problems are in the interface's words, which the core is given once it is to look through them.
+  const words = useRef({ problems, language });
+  words.current = { problems, language };
+  const given = useRef<{ core: Core; problems: Problems; language: string } | null>(null);
+  const [finder] = useState(
+    () =>
+      new Finder(async (typed, limit, filters) => {
+        const core = coreNow.current;
+        if (!core) return null;
+        const { problems, language } = words.current;
+        const last = given.current;
+        if (problems && (last?.core !== core || last.problems !== problems || last.language !== language)) {
+          given.current = { core, problems, language };
+          await core.findInProblems(problemsInWords(problems, language));
+        }
+        return core.find(typed, limit, filters, near.current);
+      }),
+  );
   const state = useSyncExternalStore(finder.subscribe, () => finder.state);
   const [places, setPlaces] = useState<Place[]>([]);
   const [said, setSaid] = useState('');
@@ -79,8 +113,8 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
   const cameFrom = useRef<HTMLElement | null>(null);
   // Set by Back, until its diagram is the one shown.
   const returning = useRef<Place | null>(null);
-  const now = useRef({ here, show, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
-  now.current = { here, show, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
+  const now = useRef({ here, show, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
+  now.current = { here, show, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
 
   // Said again when it is the same as before: a live region says only a change.
   const say = useCallback((words: string) => setSaid((last) => (last === words ? `${words}\u00a0` : words)), []);
@@ -88,6 +122,7 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
   useEffect(() => {
     finder.reset();
     setChange(null);
+    given.current = null;
     setPlaces([]);
     setHadPlace(false);
     setEnded(null);
@@ -97,9 +132,11 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
     cameFrom.current = null;
   }, [finder, opened]);
   const revision = diagram?.revision ?? null;
+  // The problems of a new revision come after it: looked for once, when both are there.
+  const isListed = problems === null || problems.revision === revision;
   useEffect(() => {
-    if (revision !== null) finder.again();
-  }, [finder, revision, reads, language]);
+    if (revision !== null && isListed) finder.again();
+  }, [finder, revision, isListed, problems, reviewRevision, reads, language]);
   // What a filter names goes by an edit, which says nothing of the results: this is said, once.
   const gone = state.answer?.found.gone;
   const knownGone = useRef<readonly string[]>([]);
@@ -119,9 +156,10 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
       setPlaces((kept) => keepPlace(kept, from, before, isSamePlace));
       setHadPlace(true);
       setEnded(null);
-      led.current = { centre: null, package: hit.module?.id ?? null, architecture: false, viewport: null, selected: hit.id };
+      const selected = selectedBy(hit);
+      led.current = selected === undefined ? from : { centre: null, package: packageOf(hit), architecture: false, viewport: null, selected, dockOpen: true };
       returning.current = null;
-      finder.open(hit.id);
+      finder.open(hit);
       now.current.show(hit);
     },
     [finder],
@@ -131,7 +169,7 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
       open(hit);
       const { answer } = finder.state;
       const of = answer ? answer.found.groups.reduce((sum, group) => sum + group.count, 0) : 0;
-      say(now.current.t('findOpened', { id: hit.identifier, place: placeOf(finder.state, hit.id), total: of }));
+      say(openedWords(hit, placeOf(finder.state, keyOf(hit)), of, now.current.t));
     },
     [finder, open, say],
   );
@@ -179,10 +217,11 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
         return;
       }
       open(to.hit);
-      const values = { id: to.hit.identifier, place: to.place, total: to.of };
-      say(isRead ? now.current.t('findPlace', { place: to.place, total: to.of }) : now.current.t('findOpened', values));
+      // The diagram reads only what is on it.
+      const isHeard = inList || (isRead && panelOf(to.hit.kind) === null);
+      say(isHeard ? now.current.t('findPlace', { place: to.place, total: to.of }) : openedWords(to.hit, to.place, to.of, now.current.t));
       // The row is drawn first where the step showed more of its group.
-      if (inList) requestAnimationFrame(() => list.current?.focus(to.hit.id));
+      if (inList) requestAnimationFrame(() => list.current?.focus(keyOf(to.hit)));
     },
     [finder, open, say, start],
   );
@@ -225,6 +264,9 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
 
   const leave = useCallback(() => {
     const from = cameFrom.current;
+    const hit = hitOpened(finder.state);
+    const panel = hit && panelOf(hit.kind);
+    if (panel && now.current.focusPanel(panel.id)) return;
     if (finder.state.opened === null && from?.isConnected && from.getClientRects().length > 0) from.focus();
     else now.current.focusCanvas();
   }, [finder]);
@@ -245,7 +287,7 @@ export function useFind({ core, opened, diagram, reads, language, here, show, sh
       freshness,
       back: last === null ? null : last.place.selected === null ? '' : (nameOf(last.place.selected) ?? ''),
       hadPlace,
-      selected: here.selected,
+      isShown,
       ended,
       fieldRef: field,
       listRef: list,

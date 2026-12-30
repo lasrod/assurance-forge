@@ -136,6 +136,7 @@ const FORWARDED: Record<Forwarded, true> = {
   removePattern: true,
   problems: true,
   find: true,
+  findInProblems: true,
   addChoices: true,
   challengeChoices: true,
   challenge: true,

@@ -263,6 +263,7 @@ export function ProblemsPanel({
     return () => cancelAnimationFrame(frame);
   }, [regain]);
   // A problem asked for from the diagram: chosen, and brought into view.
+  const [asked, setAsked] = useState<{ revision: number; row: string } | null>(null);
   const [revealing, setRevealing] = useState<{ revision: number; row: string } | null>(null);
   // The revision a repair was asked at: when the list of the next comes,
   // the focus the repair's button took with it goes to the list (#860),
@@ -280,9 +281,10 @@ export function ProblemsPanel({
   }, [problems, refocus]);
   useEffect(() => {
     if (!reveal) return;
-    const asked = { revision: reveal.revision, row: String(reveal.row) };
-    setChosen(asked);
-    setRevealing(asked);
+    const row = { revision: reveal.revision, row: String(reveal.row) };
+    setAsked(row);
+    setChosen(row);
+    setRevealing(row);
   }, [reveal]);
   // Once the row is drawn chosen, after the render that chose it: brought
   // into view, and only then is the request done. Not on the next frame:
@@ -335,10 +337,12 @@ export function ProblemsPanel({
   }
   const all = problems.problems;
   const chosenRow = chosen?.revision === problems.revision ? chosen.row : null;
+  // One asked for from elsewhere is shown while it is chosen, whatever the filters hide.
+  const isAskedFor = (index: number) => asked?.revision === problems.revision && asked.row === chosenRow && Number(asked.row) === index;
   // Each row's value is its place in the whole list and its code
   // (`rowValue`): a row whose problem changes under a menu open on it is
   // another row, so the menu goes with it rather than act on another kind.
-  const rows = all.map((problem, index) => ({ problem, value: rowValue(index, problem) })).filter(({ problem }) => shown(problem, filters));
+  const rows = all.map((problem, index) => ({ problem, value: rowValue(index, problem) })).filter(({ problem }, index) => shown(problem, filters) || isAskedFor(index));
   shownRows.current = rows.map((row) => row.value);
   shownRevision.current = problems.revision;
   const menuRow = menuAt?.revision === problems.revision && shownRows.current.includes(menuAt.row) ? menuAt.row : null;

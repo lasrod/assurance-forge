@@ -220,6 +220,9 @@ struct Open {
     /// for the case as the proposal leaves it; only saving, the recovery
     /// copy and whether the case is saved reach the case.
     proposed: Option<Proposed>,
+    /// The problem list in words, as the interface last handed it in for a
+    /// search (#1918).
+    find_problems: finding::Problems,
     /// What each af-mcp session filed in the review it is doing, by its
     /// session (MF17).
     sessions: agent::Sessions,
@@ -240,8 +243,9 @@ struct Kept {
     glossary: std::cell::OnceCell<contract::Glossary>,
     term_uses: std::cell::OnceCell<contract::TermUses>,
     /// The texts a search looks through, folded (FN15 of
-    /// `docs/roadmap/find.md`).
-    find: std::cell::OnceCell<std::sync::Arc<af_find::Texts>>,
+    /// `docs/roadmap/find.md`): of the review and the problems too, and made
+    /// again when those change.
+    find: std::cell::RefCell<Option<finding::Kept>>,
     /// The problem list's own problems, without the review's: kept while
     /// only the review changes. Dropped too when the CSE register's
     /// problems are turned on or off.

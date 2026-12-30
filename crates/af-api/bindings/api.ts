@@ -999,9 +999,9 @@ export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumptio
 
 export type Found = { 
 /**
- * The document's revision.
+ * The document's revision, and the review's.
  */
-revision: number, 
+revision: number, reviewRevision: number, 
 /**
  * More was typed than a search may have, and nothing was looked for.
  */
@@ -1015,7 +1015,7 @@ longest: number,
  */
 groups: Array<FindGroup>, 
 /**
- * The words typed that no element has, whatever the filters allow.
+ * The words typed that nothing looked through has, whatever the filters allow.
  */
 nowhere: Array<string>, 
 /**
@@ -1029,12 +1029,12 @@ unfiltered: Array<FindGroupCount>, lists: FindLists,
  */
 gone: Array<string>, 
 /**
- * How many elements were looked through, and which texts of each: none when
- * too much was typed.
+ * What was looked through, and how many of each: nothing when too much was
+ * typed.
  */
-elements: number, searched: Array<FindField>, notSearched: Array<FindNotSearched>, };
+looked: Array<FindLooked>, notSearched: Array<FindNotSearched>, };
 
-export type FindFilters = { kinds: Array<NodeKind>, states: Array<FindState>, 
+export type FindFilters = { kinds: Array<FindKind>, states: Array<FindState>, 
 /**
  * Modules, by SACM id: held in one, or in one within it.
  */
@@ -1049,6 +1049,33 @@ languages: Array<string>,
  * through away elements into other modules.
  */
 under: Array<string>, };
+
+export type FindKind = NodeKind | FindItemKind;
+
+export type FindItemKind = "term" | "caseModule" | "line" | "claimPoint" | "patternPackage" | "finding" | "proposal" | "problem";
+
+export type FindProblems = { 
+/**
+ * The document's revision the list is of: of another, it is not looked
+ * through.
+ */
+revision: number, problems: Array<FindProblem>, };
+
+export type FindProblem = { 
+/**
+ * Its place in the problem list, which its result gives as its id.
+ */
+place: number, code: string, severity: ProblemSeverity, text: string, 
+/**
+ * The SACM ids of the elements it is about.
+ */
+elements: Array<string>, };
+
+export type FindLooked = { what: FindThings, count: number, };
+
+export type FindThings = "elements" | "terms" | "modules" | "lines" | "claimPoints" | "patterns" | "findings" | "proposals" | "problems";
+
+export type FindStanding = "open" | "resolved" | "withdrawn" | "stale" | "accepted" | "rejected" | "error" | "warning" | "info";
 
 export type FindState = "undeveloped" | "supportedByContract" | "uninstantiated" | "defeated";
 
@@ -1070,7 +1097,7 @@ languages: Array<FindLanguageOffered>,
  */
 under: Array<FindUnderOffered>, };
 
-export type FindKindOffered = { kind: NodeKind, count: number, };
+export type FindKindOffered = { kind: FindKind, count: number, };
 
 export type FindStateOffered = { state: FindState, count: number, };
 
@@ -1096,21 +1123,35 @@ hits: Array<FindHit>, };
 
 export type FindGroupCount = { kind: FindGroupKind, count: number, };
 
-export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords" | "filtered";
+export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords" | "patterns" | "filtered";
 
 export type FindHit = { 
 /**
- * The SACM id.
+ * What it is opened by, with its kind: a SACM id, the id of a finding or
+ * a proposal, or a problem's place.
  */
-id: string, kind: NodeKind, 
+id: string, kind: FindKind, 
 /**
- * As the diagram of the whole case shows it.
+ * As the diagram of the whole case shows it; what it is called for a term,
+ * a module or a pattern, and a problem's code.
  */
 identifier: string, name: string | null, nameLanguage: string | null, 
 /**
  * The module that holds it.
  */
 module: FindNode | null, 
+/**
+ * The pattern that holds it, or that it is, by its package.
+ */
+pattern: FindNode | null, 
+/**
+ * The elements it is about, for what is no element: a line's ends.
+ */
+on: Array<FindNode>, 
+/**
+ * How a finding, a proposal or a problem stands.
+ */
+standing: FindStanding | null, 
 /**
  * What it stands under: what it supports, is in the context of or
  * challenges. The first few, and how many more there are.
@@ -1150,7 +1191,7 @@ found: boolean, };
 
 export type FindField = "identifier" | "name" | "statement" | "description" | "cited" | "location";
 
-export type FindNotSearched = "linkedContents" | "uncited" | "glossary" | "modules" | "relationships" | "review" | "problems" | "patternPackages" | "notDrawn";
+export type FindNotSearched = "linkedContents" | "uncited" | "assessments" | "problems" | "notDrawn";
 
 export type Overview = { 
 /**

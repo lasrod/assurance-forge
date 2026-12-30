@@ -6,12 +6,13 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
-import type { FindFilters, FindState as StateKind, NodeKind } from '../core/Core';
+import type { FindFilters, FindKind, FindState as StateKind } from '../core/Core';
 import { Button, languageName, Menu, MenuItem, MenuSection, MenuSeparator, Submenu, Toolbar, X } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText, quoting, slot } from '../shared/caseText';
-import { kindName, type Say } from '../shared/nodeNames';
+import type { Say } from '../shared/nodeNames';
 import { filterCount, LISTS, NO_FILTERS, type FilterList, type FindState } from './finder';
+import { findKindName } from './results';
 
 const STATES: Record<StateKind, MessageKey> = {
   undeveloped: 'legendUndeveloped',
@@ -63,7 +64,7 @@ export function FilterBar({ state, t, language, moduleLanguage, onFilter, onChoo
 
   /** What a value is called: in the menu, and beside it once chosen. */
   const nameOf = (list: FilterList, id: string): string => {
-    if (list === 'kinds') return kindName(id as NodeKind, t);
+    if (list === 'kinds') return findKindName(id as FindKind, t);
     if (list === 'states') return t(STATES[id as StateKind]);
     if (list === 'languages') return languageName(id, language);
     return names[id] ?? id;

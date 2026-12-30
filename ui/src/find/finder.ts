@@ -4,6 +4,7 @@
 // slow answer never comes after, or in place of, that of a later text.
 
 import type { FindFilters, FindLists, Found, FindGroupKind, FindHit } from '../core/Core';
+import { keyOf } from './results';
 
 /** How long after the last key a search is made, and until it is said to be on its way. */
 export const REST = 120;
@@ -37,7 +38,7 @@ export interface FindState {
   failed: boolean;
   /** A search is taking long enough to say so. */
   slow: boolean;
-  /** The result opened last, by its SACM id. */
+  /** The result opened last, by its key (`keyOf`). */
   opened: string | null;
   /** How many results of each group are shown, where more than {@link FIRST} are. */
   shown: Partial<Record<FindGroupKind, number>>;
@@ -61,6 +62,12 @@ export function hitsShown(state: FindState): FindHit[] {
   return (state.answer?.found.groups ?? []).flatMap((group) => group.hits.slice(0, shownOf(state, group.kind)));
 }
 
+/** The result opened last, while it is one. */
+export function hitOpened(state: FindState): FindHit | null {
+  if (state.opened === null) return null;
+  return hitsShown(state).find((hit) => keyOf(hit) === state.opened) ?? null;
+}
+
 /** How many results there are, shown or not. */
 export function hitCount(found: Found): number {
   return found.groups.reduce((sum, group) => sum + group.count, 0);
@@ -77,6 +84,8 @@ export class Finder {
   private asking: Promise<void> | null = null;
   /** The state changed since that search was sent: another follows it. */
   private stale = false;
+  /** The field's text may be looked for: not one an input method is still at. */
+  private isReady = true;
   /** Bumped when the case is another one: what was asked of the last is dropped. */
   private of = 0;
 
@@ -89,11 +98,13 @@ export class Finder {
 
   /** The text in the field changed; nothing is looked for yet. */
   type(typed: string): void {
+    this.isReady = false;
     this.set({ typed });
   }
 
   /** The field's text is ready to look for (an input method is done with it): once the keys rest. */
   search(typed: string): void {
+    this.isReady = true;
     this.set({ typed });
     clearTimeout(this.rest);
     if (!isAsked(this.state)) {
@@ -120,7 +131,7 @@ export class Finder {
 
   /** The case changed: the same is looked for again, what is shown staying until then. */
   again(): void {
-    if (isAsked(this.state)) void this.run();
+    if (this.isReady && isAsked(this.state)) void this.run();
   }
 
   /** Another case is open, or none. */
@@ -146,8 +157,8 @@ export class Finder {
   }
 
   /** A result was opened. */
-  open(id: string): void {
-    this.set({ opened: id });
+  open(hit: FindHit): void {
+    this.set({ opened: keyOf(hit) });
   }
 
   /** More of a group's results. */
@@ -167,18 +178,18 @@ export class Finder {
     let hits = hitsShown(this.state);
     const of = hitCount(answer.found);
     if (hits.length === 0) return null;
-    const at = hits.findIndex((hit) => hit.id === opened);
+    const at = hits.findIndex((hit) => keyOf(hit) === opened);
     const wanted = at === -1 ? 0 : at + by;
     if (wanted < 0) return 'first';
     // The next one is one not shown yet: the group that ends here has more.
-    const group = answer.found.groups.find((each) => each.hits.slice(0, shownOf(this.state, each.kind)).at(-1)?.id === hits[at]?.id);
+    const group = answer.found.groups.find((each) => each.hits.slice(0, shownOf(this.state, each.kind)).at(-1) === hits[at]);
     if (by === 1 && at !== -1 && group && group.count > shownOf(this.state, group.kind)) {
       await this.more(group.kind);
       if (this.state.answer?.typed !== answer.typed || this.state.answer.filters !== answer.filters) return null;
       hits = hitsShown(this.state);
     }
     const hit = hits[wanted];
-    return hit ? { hit, place: placeOf(this.state, hit.id), of } : 'last';
+    return hit ? { hit, place: placeOf(this.state, keyOf(hit)), of } : 'last';
   }
 
   private stop(): void {
@@ -224,13 +235,15 @@ export class Finder {
         this.set({ slow: false });
         continue;
       }
+      // A problem is known by its place in the list, which an edit makes anew.
+      const isMoved = this.state.opened?.startsWith('problem:') === true && found?.revision !== this.state.answer?.found.revision;
       const isOther = this.state.answer?.typed !== typed || this.state.answer.filters !== filters;
       this.set({
         answer: found === null ? null : { typed, filters, found },
         failed,
         slow: false,
         // Another search starts at its first results, with none opened.
-        ...(isOther ? { opened: null, shown: {} } : {}),
+        ...(isOther ? { opened: null, shown: {} } : isMoved ? { opened: null } : {}),
       });
     }
   }
@@ -248,11 +261,11 @@ function namesIn(lists: FindLists, before: Readonly<Record<string, string>>): Re
   return names;
 }
 
-/** Where the result `id` is among all there are, from 1: those not shown of the groups before it counted. */
-export function placeOf(state: FindState, id: string): number {
+/** Where the result with this key is among all there are, from 1: those not shown of the groups before it counted. */
+export function placeOf(state: FindState, key: string): number {
   let before = 0;
   for (const group of state.answer?.found.groups ?? []) {
-    const at = group.hits.findIndex((hit) => hit.id === id);
+    const at = group.hits.findIndex((hit) => keyOf(hit) === key);
     if (at !== -1) return before + at + 1;
     before += group.count;
   }

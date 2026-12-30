@@ -55,10 +55,7 @@ fn texts(case: &str) -> (Texts, Vec<String>) {
     };
     let view = af_gsn::view::view(&document, "en");
     let identifiers = view.nodes.iter().map(af_gsn::view::Node::shown_identifier);
-    (
-        Texts::new(&document, &view, "en", &[]),
-        identifiers.collect(),
-    )
+    (Texts::new(&document, &view, "en"), identifiers.collect())
 }
 
 /// The elements of the case's own argument, which the answers are of.

@@ -59,14 +59,17 @@ pub enum NotSearched {
     LinkedContents,
     /// The documents and locations the file holds and no element cites.
     Uncited,
+    /// What a review marked and assessed, beside its findings and proposals.
+    Assessments,
     Problems,
     /// The elements the file holds and the diagram does not draw.
     NotDrawn,
 }
 
-pub const NOT_SEARCHED: [NotSearched; 3] = [
+pub const NOT_SEARCHED: [NotSearched; 4] = [
     NotSearched::LinkedContents,
     NotSearched::Uncited,
+    NotSearched::Assessments,
     NotSearched::NotDrawn,
 ];
 
@@ -139,8 +142,9 @@ pub struct Hit {
     /// The elements it is about, by SACM id and identifier: of a line, its
     /// ends.
     pub on: Vec<(String, String)>,
-    /// The pattern package that holds it, or that it is, by SACM id.
-    pub pattern: Option<String>,
+    /// The pattern package that holds it, or that it is: its SACM id and its
+    /// name.
+    pub pattern: Option<(String, String)>,
     /// As it is shown, `[Module]G1` where two modules have one.
     pub identifier: String,
     pub name: Option<String>,
@@ -500,7 +504,10 @@ impl<'t> Match<'t> {
             kind: entry.kind,
             item: entry.item,
             on: named(&entry.on),
-            pattern: entry.pattern.clone(),
+            pattern: entry.pattern.as_ref().map(|id| {
+                let name = excerpts.texts.patterns.get(id).unwrap_or(id);
+                (id.clone(), name.clone())
+            }),
             identifier: entry.identifier.clone(),
             name: entry.name.clone(),
             name_language: entry.name_language.clone(),
@@ -575,7 +582,7 @@ impl Excerpts<'_> {
     /// its words.
     fn make(&self, set: usize) -> Option<(Shows, Excerpt)> {
         let mut best: Option<(Shows, &Text, &Term)> = None;
-        for text in self.texts.sets.get(set)? {
+        for text in self.texts.sets.get(set)?.iter() {
             if text.field == Field::Identifier || !self.sieve.reads(text.spoken) {
                 continue;
             }

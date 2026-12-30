@@ -10,6 +10,7 @@ const say = (language: 'en' | 'ja'): Say => (key, values) => translate(language,
 const group = (kind: FindGroup['kind'], count: number): FindGroup => ({ kind, count, hits: [] });
 const found = (change: Partial<Found>): Found => ({
   revision: 1,
+  reviewRevision: 0,
   tooLong: false,
   longest: 300,
   groups: [],
@@ -17,9 +18,11 @@ const found = (change: Partial<Found>): Found => ({
   unfiltered: [],
   lists: { kinds: [], states: [], modules: [], languages: [], under: [] },
   gone: [],
-  elements: 55,
-  searched: ['identifier', 'name'],
-  notSearched: ['uncited', 'glossary'],
+  looked: [
+    { what: 'elements', count: 55 },
+    { what: 'terms', count: 1 },
+  ],
+  notSearched: ['uncited', 'problems'],
   ...change,
 });
 
@@ -31,16 +34,16 @@ describe('what a search came to, in words', () => {
 
   it('says that none has all the words, or which word none has', () => {
     const groups = [group('someWords', 21)];
-    expect(outcomeWords(found({ groups }), say('en'), 'en')).toEqual(['21 results', 'No element has all the words.']);
-    expect(outcomeWords(found({ groups, nowhere: ['happens', 'quince'] }), say('en'), 'en')).toEqual(['21 results', 'In no element: happens, quince']);
+    expect(outcomeWords(found({ groups }), say('en'), 'en')).toEqual(['21 results', 'No result has all the words.']);
+    expect(outcomeWords(found({ groups, nowhere: ['happens', 'quince'] }), say('en'), 'en')).toEqual(['21 results', 'Not found: happens, quince']);
     expect(outcomeWords(found({ groups, nowhere: ['林檎', '葡萄'] }), say('ja'), 'ja')[1]).toContain('林檎、葡萄');
   });
 
   it('never says the case does not have it: what was searched and what was not, as the core answers', () => {
     const none = found({ nowhere: ['xyzzy'] });
     expect(outcomeWords(none, say('en'), 'en')).toEqual(['No match']);
-    expect(scopeWords(none, say('en'), 'en')).toEqual({ searched: '55 elements: identifiers, names', notSearched: ['Evidence nothing cites', 'Glossary'] });
-    expect(scopeWords(found({ notSearched: ['glossary'] }), say('en'), 'en').notSearched).toEqual(['Glossary']);
+    expect(scopeWords(none, say('en'))).toEqual({ searched: ['55 elements', '1 term'], notSearched: ['Evidence nothing cites', 'Problems'] });
+    expect(scopeWords(found({ notSearched: ['notDrawn'] }), say('en')).notSearched).toEqual(['Elements not on the diagram']);
   });
 
   it('says nothing of a text too long to search: its field does', () => {

@@ -1,6 +1,7 @@
 //! What a search of the case finds (#1918; `docs/roadmap/find.md`).
 
 use crate::contract::details::NodeKind;
+use crate::contract::problems::ProblemSeverity;
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
@@ -11,7 +12,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct FindFilters {
-    pub kinds: Vec<NodeKind>,
+    pub kinds: Vec<FindKind>,
     pub states: Vec<FindState>,
     /// Modules, by SACM id: held in one, or in one within it.
     pub modules: Vec<String>,
@@ -21,6 +22,59 @@ pub struct FindFilters {
     /// Elements, by SACM id: it stands below one, to the end of the argument,
     /// through away elements into other modules.
     pub under: Vec<String>,
+}
+
+/// What a result is: an element of a kind, or something else of the case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(untagged)]
+pub enum FindKind {
+    Element(NodeKind),
+    Item(FindItemKind),
+}
+
+/// What a result is that is no element: none is called as a [`NodeKind`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FindItemKind {
+    Term,
+    /// A module or a contract module.
+    CaseModule,
+    /// A line, by its relationship.
+    Line,
+    /// An assurance claim point, by the relationship it is on.
+    ClaimPoint,
+    PatternPackage,
+    Finding,
+    Proposal,
+    /// A problem, by its place in the list handed in.
+    Problem,
+}
+
+/// The problem list in words, which the interface has and the core has not:
+/// handed in for a search to look through (`Core::find_in_problems`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindProblems {
+    /// The document's revision the list is of: of another, it is not looked
+    /// through.
+    pub revision: u32,
+    pub problems: Vec<FindProblem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindProblem {
+    /// Its place in the problem list, which its result gives as its id.
+    pub place: u32,
+    pub code: String,
+    pub severity: ProblemSeverity,
+    pub text: String,
+    /// The SACM ids of the elements it is about.
+    pub elements: Vec<String>,
 }
 
 /// A state of an element that GSN draws a mark for.
@@ -55,7 +109,7 @@ pub struct FindLists {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FindKindOffered {
-    pub kind: NodeKind,
+    pub kind: FindKind,
     pub count: u32,
 }
 
@@ -99,15 +153,16 @@ pub struct FindUnderOffered {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Found {
-    /// The document's revision.
+    /// The document's revision, and the review's.
     pub revision: u32,
+    pub review_revision: u32,
     /// More was typed than a search may have, and nothing was looked for.
     pub too_long: bool,
     /// How many characters it may have.
     pub longest: u32,
     /// The groups that hold something, the most certain first (FN3).
     pub groups: Vec<FindGroup>,
-    /// The words typed that no element has, whatever the filters allow.
+    /// The words typed that nothing looked through has, whatever the filters allow.
     pub nowhere: Vec<String>,
     /// How many there would be in each group without the filters: none with no
     /// word typed.
@@ -116,10 +171,9 @@ pub struct Found {
     /// The modules and elements the filters name that the case has no more, by
     /// SACM id. Such a filter allows nothing.
     pub gone: Vec<String>,
-    /// How many elements were looked through, and which texts of each: none when
-    /// too much was typed.
-    pub elements: u32,
-    pub searched: Vec<FindField>,
+    /// What was looked through, and how many of each: nothing when too much was
+    /// typed.
+    pub looked: Vec<FindLooked>,
     pub not_searched: Vec<FindNotSearched>,
 }
 
@@ -142,12 +196,38 @@ pub struct FindGroupCount {
     pub count: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindLooked {
+    pub what: FindThings,
+    pub count: u32,
+}
+
+/// The things a search looks through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FindThings {
+    Elements,
+    Terms,
+    Modules,
+    /// The lines that have a description or are defeated.
+    Lines,
+    ClaimPoints,
+    /// The patterns the case holds, and what they hold.
+    Patterns,
+    Findings,
+    Proposals,
+    Problems,
+}
+
 /// Why the results of a group are in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum FindGroupKind {
-    /// The element whose identifier was typed.
+    /// What has the identifier, or is called the name, that was typed.
     Identifier,
     /// What cites the document typed, apart from what mentions it.
     Cites,
@@ -155,24 +235,34 @@ pub enum FindGroupKind {
     AllWords,
     /// At least one of the words, and not all (FN5).
     SomeWords,
+    /// What a pattern the case holds has: no part of its argument.
+    Patterns,
     /// All the filters allow, with no word typed.
     Filtered,
 }
 
-/// An element found.
+/// Something found.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FindHit {
-    /// The SACM id.
+    /// What it is opened by, with its kind: a SACM id, the id of a finding or
+    /// a proposal, or a problem's place.
     pub id: String,
-    pub kind: NodeKind,
-    /// As the diagram of the whole case shows it.
+    pub kind: FindKind,
+    /// As the diagram of the whole case shows it; what it is called for a term,
+    /// a module or a pattern, and a problem's code.
     pub identifier: String,
     pub name: Option<String>,
     pub name_language: Option<String>,
     /// The module that holds it.
     pub module: Option<FindNode>,
+    /// The pattern that holds it, or that it is, by its package.
+    pub pattern: Option<FindNode>,
+    /// The elements it is about, for what is no element: a line's ends.
+    pub on: Vec<FindNode>,
+    /// How a finding, a proposal or a problem stands.
+    pub standing: Option<FindStanding>,
     /// What it stands under: what it supports, is in the context of or
     /// challenges. The first few, and how many more there are.
     pub parents: Vec<FindNode>,
@@ -181,6 +271,22 @@ pub struct FindHit {
     pub excerpt: Option<FindExcerpt>,
     /// Of `someWords`, the words it does not have, as typed.
     pub lacks: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FindStanding {
+    Open,
+    Resolved,
+    Withdrawn,
+    /// An open proposal the case has changed under.
+    Stale,
+    Accepted,
+    Rejected,
+    Error,
+    Warning,
+    Info,
 }
 
 /// An element or a module that a result names.
@@ -244,15 +350,10 @@ pub enum FindNotSearched {
     LinkedContents,
     /// The documents and locations no element cites.
     Uncited,
-    Glossary,
-    /// The names and descriptions of modules.
-    Modules,
-    /// The descriptions of lines, and assurance claim points.
-    Relationships,
-    /// Findings and proposals.
-    Review,
+    /// What a review marked and assessed, beside its findings and proposals.
+    Assessments,
+    /// The problem list, not handed in yet as it is now.
     Problems,
-    PatternPackages,
     /// The elements the file holds and the diagram does not draw.
     NotDrawn,
 }

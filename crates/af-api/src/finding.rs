@@ -1,15 +1,55 @@
-//! A search of the open case (#1918), by `af-find`.
+//! A search of the open case (#1918), by `af-find`: of its document, and of
+//! the review and the problem list, which are not in its file.
 
 use std::sync::Arc;
 
 use crate::contract::{
     FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
-    FindKindOffered, FindLanguageOffered, FindLists, FindModuleOffered, FindNode, FindNotSearched,
-    FindPiece, FindState, FindStateOffered, FindUnderOffered, Found,
+    FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
+    FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindProblem, FindProblems,
+    FindStanding, FindState, FindStateOffered, FindThings, FindUnderOffered, FindingStatus, Found,
+    ProblemSeverity, ProposalState, ProposalStatus, Review,
 };
-use crate::{Core, convert, count, kept};
+use crate::{Core, convert, count};
+use af_find::{Field, Item, Kind};
+
+/// The texts of a search, and what they were made of beside the document.
+pub(crate) struct Kept {
+    /// Those of the document alone.
+    case: Arc<af_find::Texts>,
+    review: u32,
+    problems: Option<u32>,
+    made: Arc<Made>,
+}
+
+struct Made {
+    texts: af_find::Texts,
+    /// How each item handed in stands, by its place among them.
+    standings: Vec<FindStanding>,
+}
+
+/// The problem list as it was last handed in.
+#[derive(Default)]
+pub(crate) struct Problems {
+    handed: Option<FindProblems>,
+    /// Goes up with every list that says something else.
+    stamp: u32,
+}
 
 impl Core {
+    /// Takes the problem list in words, for a search to look through: kept
+    /// until another is handed in, and used at its revision alone.
+    pub fn find_in_problems(&mut self, problems: FindProblems) {
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        let last = &mut open.find_problems;
+        if last.handed.as_ref() != Some(&problems) {
+            last.handed = Some(problems);
+            last.stamp = last.stamp.wrapping_add(1);
+        }
+    }
+
     /// Looks for `typed` in the case shown, whichever module the diagram is
     /// of (FN2), among what `filters` allow, and gives at most `limit` results
     /// a group, each group with its full count. The results are counted under
@@ -24,20 +64,12 @@ impl Core {
         let open = self.open.as_ref()?;
         // Nothing is read for what is refused.
         if af_find::is_too_long(typed) {
-            return Some(self.found(true, 0, af_find::Found::default()));
+            return Some(self.found(None, af_find::Found::default()));
         }
-        let texts = kept(&open.kept.find, || {
-            let texts = af_find::Texts::new(open.session.document(), &open.view);
-            Some(Arc::new(texts))
-        })?;
+        let made = self.find_made()?;
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
         let filters = af_find::Filters {
-            kinds: filters
-                .kinds
-                .iter()
-                .copied()
-                .map(convert::view_kind)
-                .collect(),
+            kinds: filters.kinds.iter().copied().map(kind_of).collect(),
             states: filters.states.iter().copied().map(state_of).collect(),
             modules: filters.modules.clone(),
             languages: filters.languages.clone(),
@@ -49,18 +81,74 @@ impl Core {
             filters: &filters,
             near,
         };
-        let found = af_find::find(&texts, typed, search).ok()?;
-        Some(self.found(false, texts.len(), found))
+        let found = af_find::find(&made.texts, typed, search).ok()?;
+        Some(self.found(Some(&made), found))
     }
 
-    fn found(&self, too_long: bool, elements: usize, found: af_find::Found) -> Found {
-        let searched = af_find::SEARCHED.into_iter().map(field);
-        let not_searched = af_find::NOT_SEARCHED.into_iter().map(not_searched);
+    /// The texts of the case, the review and the problems as they are now.
+    fn find_made(&self) -> Option<Arc<Made>> {
+        let open = self.open.as_ref()?;
+        let review = open.review.revision();
+        let handed = open.find_problems.handed.as_ref();
+        let handed = handed.filter(|handed| handed.revision == self.revision);
+        let problems = handed.map(|_| open.find_problems.stamp);
+        let is_now = |kept: &&Kept| kept.review == review && kept.problems == problems;
+        if let Some(kept) = open.kept.find.borrow().as_ref().filter(is_now) {
+            return Some(Arc::clone(&kept.made));
+        }
+        let (items, standings) = self
+            .review()
+            .iter()
+            .flat_map(reviewed)
+            .chain(
+                handed
+                    .iter()
+                    .flat_map(|handed| &handed.problems)
+                    .map(problem),
+            )
+            .unzip::<Item, FindStanding, Vec<_>, Vec<_>>();
+        let case = match open.kept.find.borrow().as_ref() {
+            Some(kept) => Arc::clone(&kept.case),
+            None => {
+                let document = open.session.document();
+                Arc::new(af_find::Texts::new(document, &open.view, &open.reads))
+            }
+        };
+        let texts = case.and(&items);
+        let made = Arc::new(Made { texts, standings });
+        open.kept.find.replace(Some(Kept {
+            case,
+            review,
+            problems,
+            made: Arc::clone(&made),
+        }));
+        Some(made)
+    }
+
+    /// The answer, of the texts `made`: of none when too much was typed.
+    fn found(&self, made: Option<&Arc<Made>>, found: af_find::Found) -> Found {
+        let open = self.open.as_ref();
+        let looked = made.map(|made| made.texts.looked()).unwrap_or_default();
+        let standings = made
+            .map(|made| made.standings.as_slice())
+            .unwrap_or_default();
+        let has_problems = open.is_some_and(|open| {
+            let handed = open.find_problems.handed.as_ref();
+            handed.is_some_and(|handed| handed.revision == self.revision)
+        });
+        let not_searched = af_find::NOT_SEARCHED
+            .into_iter()
+            .chain((!has_problems).then_some(af_find::NotSearched::Problems));
         Found {
             revision: self.revision,
-            too_long,
+            review_revision: open.map_or(0, |open| open.review.revision()),
+            too_long: made.is_none(),
             longest: count(af_find::LONGEST),
-            groups: found.groups.into_iter().map(group).collect(),
+            groups: found
+                .groups
+                .into_iter()
+                .map(|each| group(each, standings))
+                .collect(),
             nowhere: found.nowhere,
             unfiltered: found
                 .unfiltered
@@ -72,18 +160,148 @@ impl Core {
                 .collect(),
             lists: lists(found.lists),
             gone: found.gone,
-            elements: count(elements),
-            searched: searched.filter(|_| !too_long).collect(),
-            not_searched: not_searched.filter(|_| !too_long).collect(),
+            looked: looked
+                .iter()
+                .map(|&(what, many)| FindLooked {
+                    what: things(what),
+                    count: count(many),
+                })
+                .collect(),
+            not_searched: not_searched
+                .filter(|_| made.is_some())
+                .map(self::not_searched)
+                .collect(),
         }
     }
 }
 
-fn group(group: af_find::Group) -> FindGroup {
+/// In no language known: what a person or an agent wrote of a case, and a
+/// problem's words, which are in the interface's.
+const NO_LANGUAGE: Option<&str> = Some("");
+
+/// The findings and the proposals of `review`, settled or not, in its order.
+fn reviewed(review: &Review) -> Vec<(Item, FindStanding)> {
+    let findings = review.findings.iter().map(|finding| {
+        let mut item = Item::new(Kind::Finding, &finding.id, &finding.id)
+            .with(Field::Statement, Some(&finding.problem), NO_LANGUAGE)
+            .with(Field::Description, finding.repair.as_deref(), NO_LANGUAGE);
+        item.on = vec![finding.node.id.clone()];
+        let standing = match &finding.status {
+            FindingStatus::Open => FindStanding::Open,
+            FindingStatus::Withdrawn { .. } => FindStanding::Withdrawn,
+            FindingStatus::Resolved { note, .. } => {
+                item = item.with(Field::Description, note.as_deref(), NO_LANGUAGE);
+                FindStanding::Resolved
+            }
+        };
+        (item, standing)
+    });
+    let proposals = review.proposals.iter().map(|proposal| {
+        let mut item = Item::new(Kind::Proposal, &proposal.id, &proposal.id).with(
+            Field::Statement,
+            proposal.why.as_deref(),
+            NO_LANGUAGE,
+        );
+        if let Some(pattern) = &proposal.pattern {
+            let language = pattern.name_language.as_deref().or(NO_LANGUAGE);
+            item = item.with(Field::Description, pattern.name.as_deref(), language);
+            let language = pattern.intent_language.as_deref().or(NO_LANGUAGE);
+            item = item.with(Field::Description, pattern.intent.as_deref(), language);
+        }
+        for change in &proposal.changes {
+            for (at, text) in change.texts.iter().enumerate() {
+                let language = change.text_languages.get(at).and_then(Option::as_deref);
+                let language = language.or(NO_LANGUAGE);
+                item = item.with(Field::Description, Some(text), language);
+            }
+            for element in &change.elements {
+                if !item.on.contains(&element.id) {
+                    item.on.push(element.id.clone());
+                }
+            }
+        }
+        let standing = match (&proposal.status, proposal.state) {
+            (ProposalStatus::Accepted { .. }, _) => FindStanding::Accepted,
+            (ProposalStatus::Rejected { note, .. }, _) => {
+                item = item.with(Field::Description, note.as_deref(), NO_LANGUAGE);
+                FindStanding::Rejected
+            }
+            (ProposalStatus::Open, ProposalState::Current) => FindStanding::Open,
+            (ProposalStatus::Open, ProposalState::Stale) => FindStanding::Stale,
+        };
+        (item, standing)
+    });
+    findings.chain(proposals).collect()
+}
+
+fn problem(problem: &FindProblem) -> (Item, FindStanding) {
+    let id = problem.place.to_string();
+    let mut item = Item::new(Kind::Problem, &id, &problem.code).with(
+        Field::Statement,
+        Some(&problem.text),
+        NO_LANGUAGE,
+    );
+    item.on.clone_from(&problem.elements);
+    let standing = match problem.severity {
+        ProblemSeverity::Error => FindStanding::Error,
+        ProblemSeverity::Warning => FindStanding::Warning,
+        ProblemSeverity::Info => FindStanding::Info,
+    };
+    (item, standing)
+}
+
+fn kind_of(kind: FindKind) -> Kind {
+    match kind {
+        FindKind::Element(kind) => Kind::Element(convert::view_kind(kind)),
+        FindKind::Item(FindItemKind::Term) => Kind::Term,
+        FindKind::Item(FindItemKind::CaseModule) => Kind::Module,
+        FindKind::Item(FindItemKind::Line) => Kind::Line,
+        FindKind::Item(FindItemKind::ClaimPoint) => Kind::ClaimPoint,
+        FindKind::Item(FindItemKind::PatternPackage) => Kind::Pattern,
+        FindKind::Item(FindItemKind::Finding) => Kind::Finding,
+        FindKind::Item(FindItemKind::Proposal) => Kind::Proposal,
+        FindKind::Item(FindItemKind::Problem) => Kind::Problem,
+    }
+}
+
+fn found_kind(kind: Kind) -> FindKind {
+    FindKind::Item(match kind {
+        Kind::Element(kind) => return FindKind::Element(convert::node_kind(kind)),
+        Kind::Term => FindItemKind::Term,
+        Kind::Module => FindItemKind::CaseModule,
+        Kind::Line => FindItemKind::Line,
+        Kind::ClaimPoint => FindItemKind::ClaimPoint,
+        Kind::Pattern => FindItemKind::PatternPackage,
+        Kind::Finding => FindItemKind::Finding,
+        Kind::Proposal => FindItemKind::Proposal,
+        Kind::Problem => FindItemKind::Problem,
+    })
+}
+
+fn things(what: af_find::Looked) -> FindThings {
+    use af_find::Looked as L;
+    match what {
+        L::Elements => FindThings::Elements,
+        L::Terms => FindThings::Terms,
+        L::Modules => FindThings::Modules,
+        L::Lines => FindThings::Lines,
+        L::ClaimPoints => FindThings::ClaimPoints,
+        L::Patterns => FindThings::Patterns,
+        L::Findings => FindThings::Findings,
+        L::Proposals => FindThings::Proposals,
+        L::Problems => FindThings::Problems,
+    }
+}
+
+fn group(group: af_find::Group, standings: &[FindStanding]) -> FindGroup {
     FindGroup {
         kind: group_kind(group.kind),
         count: count(group.count),
-        hits: group.hits.into_iter().map(hit).collect(),
+        hits: group
+            .hits
+            .into_iter()
+            .map(|each| hit(each, standings))
+            .collect(),
     }
 }
 
@@ -93,13 +311,14 @@ fn group_kind(kind: af_find::GroupKind) -> FindGroupKind {
         af_find::GroupKind::Cites => FindGroupKind::Cites,
         af_find::GroupKind::AllWords => FindGroupKind::AllWords,
         af_find::GroupKind::SomeWords => FindGroupKind::SomeWords,
+        af_find::GroupKind::Patterns => FindGroupKind::Patterns,
         af_find::GroupKind::Filtered => FindGroupKind::Filtered,
     }
 }
 
 fn lists(lists: af_find::Lists) -> FindLists {
     let kinds = lists.kinds.into_iter().map(|(kind, many)| FindKindOffered {
-        kind: convert::node_kind(kind),
+        kind: found_kind(kind),
         count: count(many),
     });
     let states = lists.states.into_iter();
@@ -148,14 +367,17 @@ fn found_state(state: af_find::State) -> FindState {
     }
 }
 
-fn hit(hit: af_find::Hit) -> FindHit {
+fn hit(hit: af_find::Hit, standings: &[FindStanding]) -> FindHit {
     FindHit {
         id: hit.id,
-        kind: convert::node_kind(hit.kind),
+        kind: found_kind(hit.kind),
         identifier: hit.identifier,
         name: hit.name,
         name_language: hit.name_language,
         module: hit.module.map(node),
+        pattern: hit.pattern.map(node),
+        on: hit.on.into_iter().map(node).collect(),
+        standing: hit.item.and_then(|place| standings.get(place).copied()),
         parents: hit.parents.into_iter().map(node).collect(),
         more_parents: count(hit.more_parents),
         excerpt: hit.excerpt.map(|excerpt| FindExcerpt {
@@ -196,12 +418,8 @@ fn not_searched(what: af_find::NotSearched) -> FindNotSearched {
     match what {
         N::LinkedContents => FindNotSearched::LinkedContents,
         N::Uncited => FindNotSearched::Uncited,
-        N::Glossary => FindNotSearched::Glossary,
-        N::Modules => FindNotSearched::Modules,
-        N::Relationships => FindNotSearched::Relationships,
-        N::Review => FindNotSearched::Review,
+        N::Assessments => FindNotSearched::Assessments,
         N::Problems => FindNotSearched::Problems,
-        N::PatternPackages => FindNotSearched::PatternPackages,
         N::NotDrawn => FindNotSearched::NotDrawn,
     }
 }

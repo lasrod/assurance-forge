@@ -133,6 +133,16 @@ impl WasmCore {
             .transpose()
     }
 
+    /// Takes the problem list in words (`FindProblems` as JSON), for `find` to
+    /// look through.
+    #[wasm_bindgen(js_name = findInProblems)]
+    pub fn find_in_problems(&mut self, problems: &str) -> Result<(), JsError> {
+        let problems: af_api::contract::FindProblems =
+            serde_json::from_str(problems).map_err(|_| JsError::new("core-serialize"))?;
+        self.core.find_in_problems(problems);
+        Ok(())
+    }
+
     /// `Legend` as JSON (#1320): every symbol's diagram and the symbols the
     /// diagram shown draws; `None` before the fonts are handed in.
     pub fn legend(&mut self) -> Result<Option<String>, JsError> {

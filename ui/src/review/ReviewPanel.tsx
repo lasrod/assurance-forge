@@ -82,6 +82,8 @@ export interface ReviewReveal {
   filter?: ReviewFilter;
   /** Chosen where the tab is, its filters and pane left alone: a decision on it was taken back (#1929). */
   inPlace?: boolean;
+  /** Only chosen: a proposal is not shown on the diagram, and the one that is stays. */
+  only?: boolean;
 }
 
 /**
@@ -989,7 +991,11 @@ export function ReviewPanel({
       setFilter(reveal.filter ?? 'all');
       setSelectedOnly(false);
       if ((finding && !findingWaits(finding)) || (proposal && !proposalWaits(proposal))) setShowDone(true);
-      choose(itemKey(reveal.kind, reveal.id), reveal.select === true);
+      const key = itemKey(reveal.kind, reveal.id);
+      if (reveal.only) {
+        setChosen(key);
+        if (unseen.has(key)) onSeen?.(key);
+      } else void choose(key, reveal.select === true);
       setPane('detail');
     }
     onRevealed?.();

@@ -20,18 +20,20 @@ use crate::query::{Query, is_same_identifier};
 /// changes.
 #[derive(Clone, Debug, Default)]
 pub struct Texts {
-    pub(crate) entries: Vec<Entry>,
+    pub(crate) entries: Vec<Arc<Entry>>,
     /// The texts, those of one element together. Many elements may show one
     /// set, and a search reads each set once.
-    pub(crate) sets: Vec<Vec<Text>>,
+    pub(crate) sets: Vec<Arc<[Text]>>,
     /// The case's modules, each after the one that holds it.
     pub(crate) modules: Vec<Arc<Module>>,
     /// The languages the texts are in, by their first tag, the first read
     /// first: each text says which by its place here.
     pub(crate) languages: Vec<String>,
-    pub(crate) below: Below,
+    pub(crate) below: Arc<Below>,
     /// How many of the entries are elements the case's diagram draws: the first.
     pub(crate) elements: usize,
+    /// What each pattern the case holds is called, by its SACM id.
+    pub(crate) patterns: HashMap<String, String>,
     /// How many there are of each kind of thing, an element of whichever kind.
     pub(crate) looked: Vec<(Looked, usize)>,
 }
@@ -143,10 +145,9 @@ impl Text {
 }
 
 impl Texts {
-    /// The texts of what `view`, the case's whole view, draws of `document`, of
-    /// what else the case holds, and of `more`, what is not in its file. The
-    /// patterns are read in `language`.
-    pub fn new(document: &Document, view: &View, language: &str, more: &[Item]) -> Self {
+    /// The texts of what `view`, the case's whole view, draws of `document`, and
+    /// of what else the case holds. The patterns are read in `language`.
+    pub fn new(document: &Document, view: &View, language: &str) -> Self {
         let places: HashMap<&str, usize> = (0..)
             .zip(&view.nodes)
             .map(|(place, node)| (node.id.as_str(), place))
@@ -206,48 +207,18 @@ impl Texts {
             })
             .collect();
         let elements = entries.len();
-        let mut add = |item: &Item, place: Option<usize>| {
-            let on = item.on.iter();
+        let mut add = |item: &Item| {
             let module = item.module.as_deref();
-            let mut own = vec![Text::new(Field::Identifier, &item.identifier, None)];
-            own.extend(
-                item.texts
-                    .iter()
-                    .map(|(field, text, language)| Text::new(*field, text, language.as_deref())),
-            );
-            entries.push(Entry {
-                id: item.id.clone(),
-                kind: item.kind,
-                identifier: item.identifier.clone(),
-                name: None,
-                name_language: None,
-                module: module.and_then(|id| held_in.get(id)?.clone()),
-                parents: Vec::new(),
-                is_away: false,
-                states: item.states.clone(),
-                sets: vec![sets.add(own)],
-                cited: Vec::new(),
-                named: [&item.identifier]
-                    .into_iter()
-                    .chain(&item.aliases)
-                    .map(|name| fold(name).trim().to_owned())
-                    .collect(),
-                on: on
-                    .filter_map(|id| places.get(id.as_str()).copied())
-                    .collect(),
-                item: place,
-                pattern: item.pattern.clone(),
-            });
+            let module = module.and_then(|id| held_in.get(id)?.clone());
+            let set = sets.add(texts_of(item));
+            entries.push(entry_of(item, None, set, module, &places));
         };
         for item in items::of_case(document, view) {
-            add(&item, None);
-        }
-        for (place, item) in more.iter().enumerate() {
-            add(item, Some(place));
+            add(&item);
         }
         let patterns = items::patterns(document, language);
         for (item, view) in &patterns {
-            add(item, None);
+            add(item);
             for node in &view.nodes {
                 let mut held = Item::new(Kind::Element(node.kind), &node.id, &node.identifier);
                 held.states = State::of(node);
@@ -259,20 +230,50 @@ impl Texts {
                         .into_iter()
                         .map(|text| (text.field, text.original, text.language)),
                 );
-                add(&held, None);
+                add(&held);
             }
         }
         let mut sets = sets.sets;
-        let languages = spoken(&mut sets);
+        let mut languages = Vec::new();
+        sets.iter_mut().for_each(|set| spoken(set, &mut languages));
         Self {
-            sets,
+            sets: sets.into_iter().map(Arc::from).collect(),
             languages,
-            below: Below::new(view),
+            below: Arc::new(Below::new(view)),
             looked: looked(&entries, elements),
             elements,
-            entries,
+            patterns: patterns
+                .into_iter()
+                .map(|(item, _)| (item.id, item.identifier))
+                .collect(),
+            entries: entries.into_iter().map(Arc::new).collect(),
             modules,
         }
+    }
+
+    /// These and those of `items`, what there is to find that is not in the
+    /// case's file: nothing of the case is read again.
+    #[must_use]
+    pub fn and(&self, items: &[Item]) -> Self {
+        let mut all = self.clone();
+        let elements = self.entries.iter().take(self.elements);
+        let places: HashMap<&str, usize> = elements
+            .enumerate()
+            .map(|(place, entry)| (entry.id.as_str(), place))
+            .collect();
+        for (place, item) in items.iter().enumerate() {
+            let mut texts = texts_of(item);
+            spoken(&mut texts, &mut all.languages);
+            all.sets.push(Arc::from(texts));
+            let set = all.sets.len() - 1;
+            let mut entry = entry_of(item, Some(place), set, None, &places);
+            // It is where the first element it is about is.
+            let first = entry.on.first().and_then(|&at| self.entries.get(at));
+            entry.module = first.and_then(|first| first.module.clone());
+            all.entries.push(Arc::new(entry));
+        }
+        all.looked = looked(&all.entries, all.elements);
+        all
     }
 
     /// How many of each kind of thing a search looks through, none left out.
@@ -281,9 +282,49 @@ impl Texts {
     }
 }
 
-fn looked(entries: &[Entry], elements: usize) -> Vec<(Looked, usize)> {
+fn texts_of(item: &Item) -> Vec<Text> {
+    let own = item.texts.iter();
+    std::iter::once(Text::new(Field::Identifier, &item.identifier, None))
+        .chain(own.map(|(field, text, language)| Text::new(*field, text, language.as_deref())))
+        .collect()
+}
+
+/// The entry of `item`, the one at `place` of those handed in if it is one,
+/// with its texts at `set`; `places` has the elements'.
+fn entry_of(
+    item: &Item,
+    place: Option<usize>,
+    set: usize,
+    module: Option<Arc<Module>>,
+    places: &HashMap<&str, usize>,
+) -> Entry {
+    let names = std::iter::once(&item.identifier).chain(&item.aliases);
+    let on = item.on.iter();
+    Entry {
+        id: item.id.clone(),
+        kind: item.kind,
+        identifier: item.identifier.clone(),
+        name: None,
+        name_language: None,
+        module,
+        parents: Vec::new(),
+        is_away: false,
+        states: item.states.clone(),
+        sets: vec![set],
+        cited: Vec::new(),
+        named: names.map(|name| fold(name).trim().to_owned()).collect(),
+        on: on
+            .filter_map(|id| places.get(id.as_str()).copied())
+            .collect(),
+        item: place,
+        pattern: item.pattern.clone(),
+    }
+}
+
+fn looked(entries: &[impl std::borrow::Borrow<Entry>], elements: usize) -> Vec<(Looked, usize)> {
     let mut counts = vec![(Looked::Elements, elements)];
     for entry in entries.iter().skip(elements) {
+        let entry = entry.borrow();
         let of = match entry.kind {
             _ if entry.pattern.is_some() => Looked::Patterns,
             Kind::Element(_) => Looked::Elements,
@@ -304,26 +345,23 @@ fn looked(entries: &[Entry], elements: usize) -> Vec<(Looked, usize)> {
     counts
 }
 
-/// Says of each text which language it is in, and gives the languages.
-fn spoken(sets: &mut [Vec<Text>]) -> Vec<String> {
-    let mut places: HashMap<String, usize> = HashMap::new();
-    let mut languages = Vec::new();
-    for text in sets.iter_mut().flatten() {
+/// Says of each text which language it is in, by its place in `languages`, to
+/// which one not there yet is added.
+fn spoken(texts: &mut [Text], languages: &mut Vec<String>) {
+    for text in texts {
         if text.field == Field::Identifier {
             continue;
         }
-        let tag = text.language.as_deref().unwrap_or("en");
-        let tag = text::primary(tag);
+        let tag = text::primary(text.language.as_deref().unwrap_or("en"));
         if tag.is_empty() {
             continue;
         }
-        let place = *places.entry(tag).or_insert_with_key(|tag| {
-            languages.push(tag.clone());
+        let place = languages.iter().position(|each| *each == tag);
+        text.spoken = Some(place.unwrap_or_else(|| {
+            languages.push(tag);
             languages.len() - 1
-        });
-        text.spoken = Some(place);
+        }));
     }
-    languages
 }
 
 /// The sets of texts read so far.
@@ -542,7 +580,7 @@ impl Entry {
         let of = |field| {
             let sets = self.sets.iter().filter_map(|&set| all.sets.get(set));
             let is_it = |text: &&Text| text.field == field && allowed(text);
-            let mut texts = sets.flatten().filter(is_it);
+            let mut texts = sets.flat_map(|set| set.iter()).filter(is_it);
             let first = texts.clone().next();
             texts.find(|text| text.is_in(reads)).or(first)
         };

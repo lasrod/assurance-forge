@@ -4,21 +4,21 @@ import type { FindFilters, FindLists, FindGroupKind, FindHit, Found } from '../c
 import { FIRST, Finder, hitsShown, MORE, NO_FILTERS, placeOf, REST, SLOW } from './finder';
 import { keepPlace, takePlace } from './places';
 
-const hit = (id: string): FindHit => ({ id, kind: 'goal', identifier: id, name: null, nameLanguage: null, module: null, parents: [], moreParents: 0, excerpt: null, lacks: [] });
+const hit = (id: string): FindHit => ({ id, kind: 'goal', identifier: id, name: null, nameLanguage: null, module: null, pattern: null, on: [], standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [] });
 
 /** An answer whose groups hold `count` results each, of which at most `limit` are given. */
 const lists: FindLists = { kinds: [], states: [], modules: [], languages: [], under: [] };
 
 const found = (groups: Partial<Record<FindGroupKind, number>>, limit: number): Found => ({
   revision: 1,
+  reviewRevision: 0,
   tooLong: false,
   longest: 300,
   nowhere: [],
   unfiltered: [],
   lists,
   gone: [],
-  elements: 9,
-  searched: [],
+  looked: [{ what: 'elements', count: 9 }],
   notSearched: [],
   groups: Object.entries(groups).map(([kind, count]) => ({
     kind: kind as FindGroupKind,
@@ -101,7 +101,7 @@ it('keeps what is shown until the case changed is answered, and the result opene
   await vi.advanceTimersByTimeAsync(REST);
   asked[0]!.answer(found({ allWords: 2 }, FIRST));
   await settle();
-  finder.open('allWords2');
+  finder.open(hit('allWords2'));
   finder.again();
   expect(hitsShown(finder.state)).toHaveLength(2);
   asked[1]!.answer(found({ allWords: 3 }, FIRST));
@@ -144,12 +144,12 @@ it('steps over the groups, shows more where a group has more, and stops at both 
   await vi.advanceTimersByTimeAsync(REST);
   const step = async (by: 1 | -1) => {
     const next = await finder.step(by);
-    if (next !== null && typeof next === 'object') finder.open(next.hit.id);
+    if (next !== null && typeof next === 'object') finder.open(next.hit);
     return typeof next === 'object' && next !== null ? `${next.hit.id} ${next.place}/${next.of}` : next;
   };
   expect(await step(1)).toBe(`identifier1 1/${FIRST + 3}`);
   expect(await step(-1)).toBe('first');
-  finder.open(`allWords${FIRST}`);
+  finder.open(hit(`allWords${FIRST}`));
   expect(await step(1)).toBe(`allWords${FIRST + 1} ${FIRST + 2}/${FIRST + 3}`);
   expect(finder.state.shown).toEqual({ allWords: FIRST + MORE });
   expect(await step(1)).toBe(`someWords1 ${FIRST + 3}/${FIRST + 3}`);
@@ -170,6 +170,18 @@ it('goes back to the places the user chose, and not to the results between', () 
   expect(takePlace(places, () => false)).toBeNull();
   for (let at = 0; at < 30; at += 1) places = keepPlace(places, `p${at}`, null, same);
   expect(places).toHaveLength(20);
+});
+
+it('looks for nothing an input method is still at, though the case changes', async () => {
+  const { ask } = slowCore();
+  const finder = new Finder(ask);
+  finder.type('こしょう');
+  finder.again();
+  await vi.advanceTimersByTimeAsync(REST);
+  expect(ask).not.toHaveBeenCalled();
+  finder.search('故障');
+  await vi.advanceTimersByTimeAsync(REST);
+  expect(ask).toHaveBeenCalledTimes(1);
 });
 
 describe('filters', () => {
@@ -201,7 +213,7 @@ describe('filters', () => {
     await vi.advanceTimersByTimeAsync(REST);
     asked[0]!.answer(found({ allWords: 3 }, FIRST));
     await settle();
-    finder.open('allWords2');
+    finder.open(hit('allWords2'));
     finder.filter(goals);
     const first = finder.first();
     asked[1]!.answer(found({ allWords: 1 }, FIRST));
