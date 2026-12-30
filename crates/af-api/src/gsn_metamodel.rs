@@ -322,7 +322,7 @@ fn refusal_out(refused: af_gsn::metamodel::import::Refused) -> contract::ImportR
 /// is read once, strictly, as before. Every file opened is searched so,
 /// whole: by `memmem`, as a window compared at each byte took seconds over
 /// a file at the cap in the browser (#1202).
-fn declares_gsn(bytes: &[u8]) -> bool {
+pub(crate) fn declares_gsn(bytes: &[u8]) -> bool {
     NAMESPACES.iter().any(|namespace| {
         b"\"'".iter().any(|quote| {
             let quoted = [&[*quote][..], namespace.as_bytes(), &[*quote][..]].concat();

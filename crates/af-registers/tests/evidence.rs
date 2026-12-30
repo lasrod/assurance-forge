@@ -259,3 +259,28 @@ fn a_resource_cited_twice_is_cited_twice_and_has_its_location_once() {
     assert_eq!(sn1.locations.len(), 1, "{:?}", sn1.locations);
     assert!(sn1.locations[0].shared_with.is_empty());
 }
+
+#[test]
+fn a_resource_cited_by_many_names_the_first_twenty_others() {
+    let mut elements = String::from(
+        "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"G1\"><name content=\"G1\"/></argumentElement>",
+    );
+    for at in 1..=30 {
+        elements.push_str(&format!(
+            "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"Sn{at}\" referencedArtifactElement=\"r\"><name content=\"Sn{at}\"/></argumentElement><argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"e{at}\" source=\"Sn{at}\" target=\"G1\"/>"
+        ));
+    }
+    let text = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"C\"/><argumentPackage xmi:id=\"arg\"><name content=\"A\"/>{elements}</argumentPackage><artifactPackage xmi:id=\"art\"><name content=\"R\"/><artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"><name content=\"R\"/><location><value content=\"r.pdf\"/></location></artifactElement></artifactPackage></sacm:AssuranceCasePackage>"
+    );
+    let document = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("the case reads")
+    .into_document();
+    let drawn = view(&document, "en");
+    let found = evidence(&document, &drawn, "en");
+    let others: Vec<String> = (2..=21).map(|at| format!("Sn{at}")).collect();
+    assert_eq!(row(&found, "Sn1").locations[0].shared_with, others);
+}

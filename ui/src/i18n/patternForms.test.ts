@@ -80,9 +80,6 @@ describe('the messages of a pattern file (#838)', () => {
     // The welcome page's, with no file open (#1486).
     'welcomeLead',
     'exploreExampleAbout',
-    // The guide always teaches a new case, even with a pattern open.
-    'firstCaseItem',
-    'firstCaseTitle',
     'newCase',
     'newCaseMenu',
     'newCaseFile',

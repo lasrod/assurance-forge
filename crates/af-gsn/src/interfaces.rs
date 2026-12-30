@@ -18,6 +18,12 @@ use sacm::model::{Document, ElementId, ElementKind as SacmKind, ReferenceEnd, Sa
 
 use crate::view::argument_package_of;
 
+/// The most interfaces a citation is read through, each a module that holds
+/// the one before (§1:4.6.5). A longer chain reads as naming nothing: one for
+/// each of a file's elements would be walked again from every other (FL2 of
+/// `docs/security/threat-model.md`).
+pub(crate) const PROMOTED_MAX: usize = 100;
+
 /// The interface a citation is held in: its parent, when that is an
 /// `ArgumentPackageInterface` (§11.6). `None` for any other element.
 fn interface_of(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
@@ -52,8 +58,8 @@ fn implements_holder(interface: SacmElement<'_>, element: SacmElement<'_>) -> bo
 /// through further interface citations, each once, to the first element
 /// that is no citation in an interface; that element may itself be an away
 /// element, which §1:4.6.3 (item 6) lists in an interface as a dependency.
-/// `None` when the chain names nothing, goes into another file, returns,
-/// or goes through an interface, its own included, that implements no
+/// `None` when the chain names nothing, goes into another file, returns, is
+/// longer than [`PROMOTED_MAX`], or goes through an interface, its own included, that implements no
 /// argument package holding the element.
 pub fn published_by<'d>(
     document: &'d Document,
@@ -71,6 +77,7 @@ pub fn published_by<'d>(
             return None;
         }
         match interface_of(cited).filter(|_| cited.is_citation()) {
+            Some(_) if interfaces.len() == PROMOTED_MAX => return None,
             Some(interface) => {
                 interfaces.push(interface);
                 citing = cited;

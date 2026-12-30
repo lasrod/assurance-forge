@@ -133,6 +133,11 @@ impl Taken<'_> {
     }
 }
 
+/// What asking for the items near an area is counted as, beside the items it
+/// gives: a place with nothing near takes time to try too, and a line past
+/// thousands of rows has as many places.
+const A_QUERY: usize = 4;
+
 /// Boxes filed by where they are, so that a test of an area reads only the
 /// items near it (#858). An item it does not give has a box that does not
 /// meet the area, and a test that holds only where its item's box meets the
@@ -156,6 +161,11 @@ impl Near {
         near
     }
 
+    /// How much has been read since this was last asked.
+    pub(crate) fn read(&self) -> usize {
+        self.index.read.take()
+    }
+
     /// The next item, by its least and greatest corners.
     pub(crate) fn push(&mut self, corners: (Point, Point)) {
         self.index.insert(self.count, corners);
@@ -171,6 +181,8 @@ impl Near {
         }
         let mut found = self.found.take();
         self.index.query(route::corners(*area), &mut found);
+        let read = &self.index.read;
+        read.set(read.get() + A_QUERY);
         let any = found.iter().map(|&id| id as usize).any(test);
         self.found.set(found);
         any
@@ -255,6 +267,11 @@ impl Around {
             runs,
         }
     }
+
+    /// How much has been read of both since this was last asked.
+    pub(crate) fn read(&self) -> usize {
+        self.nodes.read() + self.runs.runs.read()
+    }
 }
 
 /// What an ACP's square and label are tested against ([`Taken`]), by where
@@ -295,7 +312,7 @@ impl<'a> Nearby<'a> {
             &self.acps,
         ]
         .into_iter()
-        .map(|near| near.index.read.take())
+        .map(Near::read)
         .sum()
     }
 

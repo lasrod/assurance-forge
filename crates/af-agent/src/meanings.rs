@@ -641,6 +641,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code.",
     ),
     (
+        "AF-OPEN-008",
+        "The file has more than 200,000 lines between its elements and assurance claim points on them (each source of each relationship is a line), more than Assurance Forge opens: drawing them would take minutes. Nothing is open. In AF-MCP-003 how many it has, and the most there may be, follow this code.",
+    ),
+    (
+        "AF-OPEN-009",
+        "The file's ids, or the text its diagram and lists would repeat, would take more than Assurance Forge opens: very long ids at each element or line, or a very long text at each element that cites or shares it. Nothing is open. In AF-MCP-003 how many bytes, and the most there may be, follow this code.",
+    ),
+    (
         "AF-EDIT-126",
         "The case is a GSN Metamodel file, open read-only: nothing is changed in it, and nothing is proposed to change it. File findings and marks instead.",
     ),
@@ -1319,6 +1327,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "A line of the pattern holds a text a use cannot build: a note, a tag or a description that names an element by reference, which would name the pattern's element from the case; or a description with a token that a solid ball's list below the line gives a value per instance, where the line, made once for all of them, keeps the token and no warning would say so. The token is kept with the warning AF-GSN-033, and not refused, where the pattern declares it and an end of the line that is always built, a choice aside, is uninstantiated in the pattern. In the pattern's file, write the reference as text, or take the token out of the line's description (setText on the line's relationship).",
     ),
     (
+        "AF-EDIT-146",
+        "The pattern has more than 200,000 lines between its elements or repeats more text than Assurance Forge opens, or would leave the case so. Nothing is changed.",
+    ),
+    (
         "AF-EDIT-101",
         "The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask. A ball inside a solid ball's branch is answered once per instance of it, `within` giving the index of that instance's row in the answer of each solid ball around it, outermost first (left out for a ball no solid ball holds), and only where each hollow ball around it is included. Each choice is answered in `choices`, by its element, with `chosen` the elements of the alternatives kept and `within` as for a ball; one inside an alternative's branch only where that alternative is chosen.",
     ),
@@ -1539,7 +1551,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-019",
-        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
+        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns, leaves the module it publishes or goes through more than 100 interfaces.",
     ),
     // A file the case cites by href, read beside it (modular-files plan SF2).
     (
@@ -1573,6 +1585,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-LINKED-008",
         "The file the case cites is the case's own file, which is never read beside it as another file.",
+    ),
+    (
+        "AF-LINKED-009",
+        "With the other files the case cites, this one has more bytes, lines, ids or repeated text than Assurance Forge opens. It is not read; the case is open without it.",
     ),
     (
         "AF-VIEW-020",

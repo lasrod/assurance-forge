@@ -21,6 +21,208 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+
+### Upgrading
+
+- **Cases and reviews from 0.9.0 open as they are**, except a case of more than
+  200,000 lines between its elements and assurance claim points, or one whose
+  very long texts or ids would be repeated very many times. No ordinary case is
+  near either. The files a case cites are held to the same limits together. A
+  case you bring past them by hand is saved, but does not open again (#1681).
+- An away element that goes through more than 100 interfaces, one after another,
+  is drawn neutral, with a problem that says so (#1681).
+- 0.9.0 opens the cases and reviews this release saves. It shows a review pass
+  made with the newer guidelines as out of date (#1179).
+
+### Added
+
+- **A goal that may say what is required is pointed out.** A goal or a
+  counter goal whose text says "shall", "must", "is required to" or "needs to"
+  is listed under Problems as a candidate for CL.1: a goal states what holds.
+  A requirement quoted inside a longer text is not counted. It is information
+  for a reviewer, not an error (#1179).
+
+- The Assurance Forge plugin includes a build skill that proposes small
+  changes to a case for you to accept. The generated marketplace also
+  includes a local extension for Gemini CLI. (#1321)
+
+- **Add a term as context from the Glossary tab.** Select a goal or
+  strategy, then choose a term. You can now add it even when the
+  statement does not mention it. (#1328)
+
+- **Show an assurance claim point from its line.** On the diagram, press
+  Alt+↑ to select the line above a node, then Shift+F10 and choose
+  **Show ACP1** (with the label on your line). This opens the description
+  or confidence argument you would see by clicking the square (#1885).
+
+- Before sharing your screen, choose **View ▸ Hide recent files** to hide
+  the list on the start page and in **File ▸ Open Recent**. Turn it off
+  to see your files again, including copies kept in the browser. (#1899)
+
+### Changed
+
+- **Reviews follow SCCG 0.17.0.** A goal supported directly by other goals
+  is now itself asked whether the step from them to it is explained (AR.2),
+  in the structure pass; until now only a strategy was. A split that can be
+  read from the goals themselves needs no strategy. A structure pass
+  marked as having found nothing under SCCG 0.15.0 or earlier is shown as out
+  of date (#1179).
+
+- In the browser, the Agents dialog shows how to enable pairing and
+  how to avoid running two servers when installing the Claude Desktop
+  bundle. After you close the dialog, the status bar keeps the latest
+  Copy result even if an earlier request finishes later. (#1465)
+
+- **Tall dialogs keep their title and buttons in view.** In a dialog taller
+  than the window, only the text between them scrolls.
+- **A corrected search in the finding dialog stays with its results.** The list
+  no longer jumps to the guideline already chosen.
+
+- **The status bar says when an agent starts a review or challenge.**
+  It shows the node the agent is on, or reading a file for, and how long
+  ago the last activity was. A long pause no longer shows a warning
+  (#1858).
+
+- **Reviews in the application now ask agents to propose fixes by
+  default.** Look under each finding for a proposed change or what the
+  reviewer still needs. Ask for “findings only” to skip proposals.
+  Challenges and reviews on a file stay findings-only (#1860).
+
+- **Long names in lists have the whole row.** What kind of thing it is goes
+  under the name where the two do not fit side by side (#1908).
+- **VoiceOver in Safari reads the rows of trees and tables.** It said some of
+  them without their name or their cells (#1908).
+
+### Fixed
+
+- **The macOS icon is no longer coloured noise at small sizes.** On a display
+  that is not Retina, Finder drew the application's 16 and 32 px icons as
+  noise. They are now stored the way macOS reads them (#1112).
+
+- The status bar counts every error and warning hidden by the Problems
+  filters, including those on glossary entries and elements outside
+  the current diagram. (#1329)
+
+- The evidence pilot now checks that the case and its accepted baseline
+  agree on the release and the inputs each report covers. If they differ,
+  `cargo xtask assurance` names the mismatch before writing a change file.
+  (#1503)
+
+- After Undo in an open proposal, a dependent edit can no longer follow
+  a goal’s reused id to its replacement. Make again also protects a
+  further description whose text changed since the proposal was made.
+  (#1782)
+
+- **Forge rejects a review snapshot of its own SCCG release that counts
+  items omitted from a single-valued field.** The evaluation and nightly checks also reject
+  incomplete or duplicate assessments, and the evaluation checks the
+  packet digest of every completed contract 5 pass (#1835).
+
+- **The Markdown export of a review counts what holds now.** A guideline
+  assessed before its element changed is no longer counted as assessed or as
+  one that could not be judged; it is still listed, marked "changed since"
+  (#1840).
+
+- **Desktop exports can no longer overwrite the open case's review
+  report.** When you first save a case dropped into the window, Forge
+  also checks relative links from the folder you choose so that the
+  save cannot overwrite a file the case cites (#1843).
+
+- **An agent that gives back a packet reference with a field left out is told
+  so.** The refusal names the field and says to copy the reference whole.
+  Before, it said only that `packet` was wrong, and an agent could send the
+  same again until what it had found was lost (#1849).
+
+- **The switch between Overview and Diagram is drawn whole.** Its first corner
+  was cut by the rounded edge of the diagram's panel (#1850).
+
+- **A review no longer says what does not hold after a finding is reopened,
+  confirmed or removed.** Reopening a finding takes back "nothing found" from
+  the pass its guideline is in now, also when SCCG has moved the guideline
+  since. **Still applies** is refused for a finding filed when the element was
+  of another kind, until it cites another guideline. A challenge recorded in
+  the case is not removed while its counter goal is there (#1853).
+
+- **Undo and Redo keep the review and the case together.** Undoing a counter
+  goal opens its challenge again, and now also takes back "nothing found" from
+  the pass the challenge is in; the status bar says so. A counter goal that
+  Undo or Redo brings back brings the finding it was recorded from, if that
+  was removed meanwhile (#1854).
+
+- **Saving a case on the desktop cannot overwrite its review report.**
+  Save As to the same case under another spelling of the path also keeps
+  the report you chose (#1871).
+
+- **Review evaluation checks every guideline for reviewers with `assess`.**
+  A single finding no longer completes an entire pass. Judging stops on
+  damaged records, and the nightly check rejects empty passes (#1872).
+
+- The browser reports when it could not clear recent files or add or
+  remove a library pattern. Opening a recent file whose copy is missing
+  removes the stale entry. Reopening a copy no longer restores a file
+  cleared or replaced in another tab while it opens. (#1878)
+
+- An out-of-range date no longer stops the start page from showing
+  recent files or prevents exporting findings. The unavailable date
+  is marked in the interface language. (#1880)
+
+- **Keys used to convert Japanese text stay with the input method.** While
+  entering a claim, Escape could discard the draft and F10 could move the
+  focus to the menu bar. A conversion key could also apply or save the text
+  before it was ready (#1882).
+
+- **Assurance Forge Connect reports the latest setup action.** A slow copy
+  could hide a later failure to open an editor. Switching clients now clears
+  the previous client's copy confirmation (#1884).
+
+- Cancelling a file open returns keyboard focus to **Open a file…** when
+  there is no previous welcome action. On the startup error page, a late
+  clipboard refusal no longer moves focus away from the next control or
+  replaces a newer copy result (#1888).
+
+- **Open a case by dropping it on the menu bar or status bar.** The
+  application used to ignore these drops. If you have unsaved changes,
+  it asks before opening the file. (#1890)
+
+- **Tell unnamed reports apart in the Overview.** What changed now shows
+  the report ID and the evidence items that cite it. After you decide,
+  the status bar identifies the same report. (#1892)
+
+- **The node menu stops offering an old evidence address after an edit.**
+  While the Evidence tab catches up, the menu keeps the addresses in the
+  node’s current text. It adds the new location when it arrives. (#1893)
+
+- **The keyboard stays on the diagram after a GSN import.** When a case
+  took longer to draw, the import dialog could close without giving the
+  keyboard back to the diagram (#1896).
+
+- **The zoom buttons explain when you reach the limit.** At 10% or 400%,
+  the button that would take you past the limit stays in reach of the
+  keyboard and tells you why you cannot zoom further (#1897).
+
+- **Save As… no longer replaces a file made while you save.** Where the name you
+  chose was free, and another program makes a file there before the save is
+  written, that file stays, and the save says it has changed. The same goes for
+  Save Review As… in the desktop application (#1901).
+- **A crash after an agent's save no longer brings back older work.** When the
+  case was saved and its review could not be, a new recovery copy is kept at
+  once, with the case as saved and every finding (#1901).
+- **A case opened through a link into another folder now says so.** Its
+  references to other files are read from the link's folder and may lead to the
+  wrong ones. The desktop application tells you as the case opens (#1901).
+
+### Security
+
+- **A case of a shape known to exhaust memory is no longer opened.** A file with more than
+  200,000 lines between its elements, or whose diagram and lists would repeat
+  long texts or ids too many times, is refused with a message that says so. Before,
+  such a file kept the desktop application busy for a minute or more with
+  gigabytes of memory, and could not be opened in a browser. Patterns and
+  linked files are held to the same (GHSA-32q3-jhfh-cvgx, #1681).
+- **Cancel is heard in cases with very many defeated lines or claim points on
+  very long lines**, and they are drawn much faster (#1681).
+
 ## [0.9.0] - 2026-12-27
 
 ### Upgrading
@@ -2517,7 +2719,8 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.9.0...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.10.0...main
+[0.10.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.10.0
 [0.9.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.9.0
 [0.8.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.8.0
 [0.7.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.7.0

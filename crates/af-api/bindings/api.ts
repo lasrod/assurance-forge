@@ -2704,7 +2704,7 @@ text: string,
 texts: LangText, 
 /**
  * The GSN identifiers of the other evidence citing the same `Resource`
- * (EV8).
+ * (EV8), the first twenty.
  */
 sharedWith: Array<string>, };
 

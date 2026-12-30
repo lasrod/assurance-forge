@@ -13,6 +13,9 @@ use sacm::model::Document;
 fn read_pattern(text: &str) -> Result<Document, AddError> {
     use sacm::xmi::{self, Mode, ReadOptions};
     let not_a_pattern = AddError::Refused(commands::Refusal::NotAPattern);
+    if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+        return Err(AddError::Refused(commands::Refusal::PatternLines));
+    }
     let read = xmi::read(
         text.as_bytes(),
         &ReadOptions::default().with_mode(Mode::Strict),

@@ -148,21 +148,6 @@
     display: none;
   }
 
-  .datum-dialog.af-first-case-dialog {
-    inline-size: min(38rem, calc(100vw - 2 * var(--datum-space-24)));
-  }
-  .af-first-case {
-    margin: var(--datum-space-12) 0 0;
-    padding-inline-start: var(--datum-space-24);
-    overflow-wrap: anywhere;
-  }
-  .af-first-case li + li {
-    margin-block-start: var(--datum-space-12);
-  }
-  .af-first-case h3 {
-    margin: 0 0 var(--datum-space-4);
-  }
-
   /* Help ▸ Keyboard Shortcuts… (#1453): what a key does, then the key; the
      diagram's beside the others where the window has room for two columns. */
   .datum-dialog.af-shortcuts-dialog {

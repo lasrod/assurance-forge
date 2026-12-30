@@ -5,6 +5,7 @@ use crate::refusals::{NEW_CASE_NOT_MADE, edit_code};
 use crate::registers::argument;
 use crate::saving::strict_xmi;
 use crate::{Core, Kept, Open, agent, convert, count, gsn_metamodel, linked, recovery};
+use af_gsn::lines::{IDS_MAX, LINES_MAX, REPEATED_MAX};
 use af_gsn::{commands, view};
 use af_session::Session;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -41,18 +42,54 @@ pub fn case_bytes_max() -> u64 {
     xmi::Limits::default().max_input_bytes()
 }
 
-/// libSACM's refusal of an input of `length` bytes, over its size limit
-/// (SACM-SEC-003), as its strict read gives it.
-fn too_large(length: u64) -> Refusal {
-    let count = |name: &str, count: u64| MessageArgument {
+/// `count` as the argument `name` of a refusal.
+fn counted(name: &str, count: u64) -> MessageArgument {
+    MessageArgument {
         name: name.to_owned(),
         value: ArgumentValue::Count(count),
         language: None,
-    };
+    }
+}
+
+/// The refusal `code` of a file with `count` of what `name` says, where a file
+/// may have `max`.
+fn over(code: &str, name: &str, count: usize, max: usize) -> Refusal {
+    let number = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+    Refusal {
+        code: code.to_owned(),
+        template: String::new(),
+        arguments: vec![counted(name, number(count)), counted("max", number(max))],
+        line: None,
+        column: None,
+    }
+}
+
+/// Why `document` is not drawn, for having more lines, or repeating more
+/// text, than a file is opened with ([`af_gsn::lines`]).
+fn too_much(document: &sacm::model::Document) -> Option<Refusal> {
+    let lines = af_gsn::lines::lines(document);
+    if lines > LINES_MAX {
+        return Some(over(contract::TOO_MANY_LINES, "lines", lines, LINES_MAX));
+    }
+    let size = af_gsn::lines::repeated(document);
+    if size > REPEATED_MAX {
+        return Some(over(
+            contract::TOO_MUCH_REPEATED,
+            "size",
+            size,
+            REPEATED_MAX,
+        ));
+    }
+    None
+}
+
+/// libSACM's refusal of an input of `length` bytes, over its size limit
+/// (SACM-SEC-003), as its strict read gives it.
+fn too_large(length: u64) -> Refusal {
     Refusal {
         code: "SACM-SEC-003".to_owned(),
         template: "SACM-SEC-003/input-bytes".to_owned(),
-        arguments: vec![count("size", length), count("max", case_bytes_max())],
+        arguments: vec![counted("size", length), counted("max", case_bytes_max())],
         line: None,
         column: None,
     }
@@ -94,7 +131,9 @@ impl Core {
     }
 
     /// Reads `bytes` as SACM 2.3 XMI by a strict read (plan decision D8).
-    /// A refused file leaves nothing open. The problem list is not made: it
+    /// A refused file leaves nothing open, one of more lines than are drawn
+    /// or with more text
+    /// repeated (AF-OPEN-008, AF-OPEN-009) too. The problem list is not made: it
     /// is made when it is first asked for (RS7 of
     /// `docs/roadmap/responsiveness.md`), and the diagram is laid out when
     /// it is.
@@ -127,6 +166,15 @@ impl Core {
             engine.clear_cache();
         }
         watch.phase(contract::OpenPhase::Reading);
+        let ids = if gsn_metamodel::declares_gsn(bytes) {
+            af_gsn::lines::ids_by_path(bytes)
+        } else {
+            af_gsn::lines::ids(bytes)
+        };
+        if ids > IDS_MAX {
+            self.open = None;
+            return OpenResult::Refused(over(contract::TOO_MUCH_REPEATED, "size", ids, IDS_MAX));
+        }
         // A GSN Metamodel file is read tolerantly with the GSN classes
         // declared, and opened read-only (GF-1, GM2, GM4); any other file
         // strictly (D8). One with a line that cannot be turned round is
@@ -172,6 +220,10 @@ impl Core {
             let read = output.diagnostics().to_vec();
             (output.into_document(), read, false)
         };
+        if let Some(refusal) = too_much(&document) {
+            self.open = None;
+            return OpenResult::Refused(refusal);
+        }
         if watch.cancelled() {
             return self.cancelled();
         }

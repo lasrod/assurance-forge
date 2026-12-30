@@ -6431,6 +6431,37 @@ fn a_gsn_metamodel_file_opens_read_only() {
         arguments[1..],
         ["AF-OPEN-006", "r2", "SACM-MULT-001"].map(str::to_owned)
     );
+    // Nor is a case of more lines than are drawn (FL2): AF-OPEN-008, with
+    // how many it has and the most there may be. 448 relationships, each
+    // from 447 goals to one: 200,256.
+    let goals: String = (0..448)
+        .map(|at| format!(r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c{at}"/>"#))
+        .collect();
+    let lines: String = (0..448)
+        .map(|target| {
+            let sources: Vec<String> = (0..448)
+                .filter(|source| *source != target)
+                .map(|source| format!("c{source}"))
+                .collect();
+            format!(
+                r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i{target}" source="{}" target="c{target}"/>"#,
+                sources.join(" ")
+            )
+        })
+        .collect();
+    std::fs::write(
+        folder.join("many-lines.sacm"),
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="arg">{goals}{lines}</argumentPackage></sacm:AssuranceCasePackage>"#
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let (code, arguments) = client.refused("open_case", json!({ "path": "many-lines.sacm" }));
+    assert_eq!(code, "AF-MCP-003");
+    assert_eq!(
+        arguments[1..],
+        ["AF-OPEN-008", "200256", "200000"].map(str::to_owned)
+    );
 }
 
 #[test]

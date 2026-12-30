@@ -117,3 +117,30 @@ one after another.
 **A check that lets through what it does not know**, again: two ways of writing a
 path were taken for one on this computer. A path is now taken apart into the forms
 known, and any other is refused.
+
+### 30 December 2026: before release 0.10.0
+
+Read: the case that asks for more memory than there is (GHSA-32q3-jhfh-cvgx),
+the one security fault closed since 0.9.0.
+
+**Work that grows faster than the file**, again. The slow files listed on 25 and
+26 December had at most half a million lines between their elements. A file under
+the size limit can have millions, and it ended the browser's core. The reviewer
+of the first repair, told to get past it, found four more ways with few lines:
+claim points, long ids, and long texts shared or cited by many. Told so again,
+it found nine more, such as a package's id at each of its elements.
+
+- **Cause:** the sizes in the list were chosen so that each file opened in some
+  tens of seconds. The largest file that is still read was not tried for every
+  shape. And the first two repairs listed what the view repeats today, one kind
+  at a time, which misses the kind nobody thought of.
+- **Changed:** what a view holds is counted before it is made, lines and points
+  by number and repeated text by size, on every way a file comes in but the
+  three FL2 names. The text is counted by one rule for every kind of reference,
+  so most new uses of one are counted already; a list made beside the view, as
+  the evidence register is, needs its own bound. The shapes known are in the
+  list, near the largest size that opens. The read itself was measured last:
+  libSACM keeps at each element the id of the one it is in, and in a GSN
+  Metamodel file the id a path leads to at each path. Both are now counted from
+  the text, before the read. Measuring them found two more that held a Cancel
+  unheard: claim points on very long lines, and very many defeated lines.

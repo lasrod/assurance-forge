@@ -33,7 +33,27 @@ pub(crate) struct LinkedFiles {
     files: BTreeMap<String, Linked>,
     /// The digest of each file read, of its bytes as handed in (SF6).
     digests: BTreeMap<String, String>,
+    /// How large each file handed in is, read or not: together they are held
+    /// to what one file is ([`LinkedFiles::link`]).
+    sizes: BTreeMap<String, Size>,
 }
+
+/// How large a linked file is.
+#[derive(Clone, Copy, Default)]
+struct Size {
+    bytes: usize,
+    /// Its lines and the text its view repeats, as [`af_gsn::lines`] counts
+    /// them; none for a file not read.
+    lines: usize,
+    repeated: usize,
+    /// What the ids its read keeps can come to ([`af_gsn::lines::ids`]).
+    ids: usize,
+}
+
+/// The most bytes the linked files of a case may have together, those handed
+/// in and not read among them: one file under many spellings of its name is
+/// as many files.
+const LINKED_BYTES_MAX: usize = 64 * 1024 * 1024;
 
 /// The document parts `document` cites by `href`, as written, in document
 /// order, each once, with how many citations name it. An `href` whose
@@ -420,6 +440,7 @@ impl LinkedFiles {
         // Taken from the old names into a map of the new, so that a new
         // name that is another file's old one takes nothing of that file's.
         let mut digests = std::mem::take(&mut self.digests);
+        let mut sizes = std::mem::take(&mut self.sizes);
         for (part, file) in std::mem::take(&mut self.files) {
             let Some(to) = documents
                 .iter()
@@ -436,11 +457,15 @@ impl LinkedFiles {
                 differ.push(to.clone());
             }
             // Two spellings of one file named anew alike: the one read is
-            // kept.
-            if !matches!(
-                (renamed.get(&to), &file),
-                (Some(Linked::Read(..)), Linked::Failed { .. })
-            ) {
+            // kept, but where the other was too much with what cites it, as
+            // both cite the one now.
+            let too_much = |file: &Linked| matches!(file, Linked::Failed { code, .. } if code == contract::LINKED_TOO_MUCH);
+            let keeps = match renamed.get(&to) {
+                Some(one) if too_much(one) => true,
+                Some(Linked::Read(..)) => matches!(file, Linked::Failed { .. }) && !too_much(&file),
+                _ => false,
+            };
+            if !keeps {
                 match digests.remove(&part) {
                     Some(digest) => {
                         self.digests.insert(to.clone(), digest);
@@ -449,11 +474,14 @@ impl LinkedFiles {
                         self.digests.remove(&to);
                     }
                 }
+                self.sizes
+                    .insert(to.clone(), sizes.remove(&part).unwrap_or_default());
                 renamed.insert(to, file);
             }
         }
         for to in &differ {
             renamed.remove(to);
+            self.sizes.remove(to);
             self.digests.remove(to);
         }
         self.files = renamed;
@@ -522,7 +550,9 @@ impl LinkedFiles {
 
     /// Reads `bytes` as the file `part` names, which `document` must cite
     /// by a relative reference: strictly, as a case is opened (D8). What it
-    /// gave replaces what that file gave before.
+    /// gave replaces what that file gave before. Refused when the files of
+    /// the case together would be more than is read, or hold or repeat more
+    /// than one file is opened with (FL2 of the threat model).
     pub(crate) fn link(&mut self, document: &Document, part: &str, bytes: &[u8]) -> LinkResult {
         if let Err(code) = cites(document, part) {
             return LinkResult::Refused {
@@ -530,10 +560,49 @@ impl LinkedFiles {
                 cause: None,
             };
         }
+        let too_much = || LinkResult::Refused {
+            code: crate::contract::LINKED_TOO_MUCH.to_owned(),
+            cause: None,
+        };
+        let others = self.others(part);
+        let mut size = Size {
+            bytes: bytes.len(),
+            ..Size::default()
+        };
+        // The bytes first: counting the ids reads them all.
+        let ids = (others.bytes.saturating_add(bytes.len()) <= LINKED_BYTES_MAX)
+            .then(|| af_gsn::lines::ids(bytes))
+            .filter(|ids| others.ids.saturating_add(*ids) <= af_gsn::lines::IDS_MAX);
+        let Some(ids) = ids else {
+            self.fail(document, part, contract::LINKED_TOO_MUCH);
+            self.sizes.insert(part.to_owned(), size);
+            return too_much();
+        };
         match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
             Ok(output) => {
                 let linked = output.into_document();
+                // Its view is made as soon as it is read.
+                let read = Size {
+                    lines: af_gsn::lines::lines(&linked),
+                    repeated: af_gsn::lines::repeated(&linked),
+                    ids,
+                    ..size
+                };
+                // The case's own view repeats its own text beside theirs.
+                let repeated = af_gsn::lines::repeated(document)
+                    .saturating_add(others.repeated)
+                    .saturating_add(read.repeated);
+                if others.lines.saturating_add(read.lines) > af_gsn::lines::LINES_MAX
+                    || repeated.saturating_add(self.repeated_with(document, part, &linked))
+                        > af_gsn::lines::REPEATED_MAX
+                {
+                    self.fail(document, part, contract::LINKED_TOO_MUCH);
+                    self.sizes.insert(part.to_owned(), size);
+                    return too_much();
+                }
+                size = read;
                 let elements = u32::try_from(linked.elements().count()).unwrap_or(u32::MAX);
+                self.sizes.insert(part.to_owned(), size);
                 self.files
                     .insert(part.to_owned(), Linked::Read(Box::new(linked), None));
                 self.digests
@@ -545,6 +614,7 @@ impl LinkedFiles {
             }
             Err(error) => {
                 self.digests.remove(part);
+                self.sizes.insert(part.to_owned(), size);
                 let cause = Some(error.code().as_str().to_owned());
                 self.files.insert(
                     part.to_owned(),
@@ -576,7 +646,39 @@ impl LinkedFiles {
             },
         );
         self.digests.remove(part);
+        self.sizes.remove(part);
         true
+    }
+
+    /// How large the files handed in are together, but for `part`, which is
+    /// handed in again.
+    fn others(&self, part: &str) -> Size {
+        self.sizes.iter().filter(|(name, _)| *name != part).fold(
+            Size::default(),
+            |sum, (_, size)| Size {
+                bytes: sum.bytes.saturating_add(size.bytes),
+                lines: sum.lines.saturating_add(size.lines),
+                repeated: sum.repeated.saturating_add(size.repeated),
+                ids: sum.ids.saturating_add(size.ids),
+            },
+        )
+    }
+
+    /// The text of the files read, with `read` as `part`, that the elements
+    /// of `document` that cite into them would repeat.
+    fn repeated_with(&self, document: &Document, part: &str, read: &Document) -> usize {
+        // Their texts are looked up, not their views: `read` has none yet.
+        let view = af_gsn::view::View::default();
+        let mut linked = af_gsn::view::Linked::default();
+        for (name, file) in &self.files {
+            if let Linked::Read(held, _) = file
+                && name != part
+            {
+                linked.read(name, held, &view);
+            }
+        }
+        linked.read(part, read, &view);
+        af_gsn::lines::repeated_of_linked(document, &linked)
     }
 
     /// Whether any file is read: only then does the view draw an element
@@ -592,6 +694,7 @@ impl LinkedFiles {
     pub(crate) fn forget(&mut self) {
         self.files.clear();
         self.digests.clear();
+        self.sizes.clear();
     }
 
     /// Draws each file read in `language`, unless it is drawn in it
@@ -684,6 +787,36 @@ mod tests {
         assert_eq!(digests(&files), ["b.sacm sha256:bb", "c.sacm sha256:aa"]);
         assert!(!files.rename(&[named("b.sacm", "b.sacm"), named("c.sacm", "c.sacm")]));
         assert!(files.rename(&[named("b.sacm", "b.sacm")]));
+    }
+
+    /// One spelling was read, and another refused as too much with all that
+    /// cites it: under one name both cite it, so it is not read.
+    #[test]
+    fn a_file_too_much_under_one_spelling_is_not_read_under_the_name_both_get() {
+        let named = |from: &str| af_session::Relinked {
+            from: from.to_owned(),
+            to: "c.sacm".to_owned(),
+        };
+        for (read, refused) in [("a.sacm", "b.sacm"), ("b.sacm", "a.sacm")] {
+            let mut files = LinkedFiles::default();
+            files.files.insert(
+                read.to_owned(),
+                Linked::Read(Box::new(sacm::model::Document::new()), None),
+            );
+            files
+                .digests
+                .insert(read.to_owned(), "sha256:aa".to_owned());
+            files.files.insert(
+                refused.to_owned(),
+                Linked::Failed {
+                    code: crate::contract::LINKED_TOO_MUCH.to_owned(),
+                    cause: None,
+                },
+            );
+            files.rename(&[named("a.sacm"), named("b.sacm")]);
+            assert!(matches!(files.files["c.sacm"], Linked::Failed { .. }));
+            assert!(files.digests().is_empty());
+        }
     }
 
     #[test]

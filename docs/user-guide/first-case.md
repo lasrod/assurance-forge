@@ -4,10 +4,6 @@ Build a small safety case in about ten minutes: one claim, the argument for
 it, a piece of evidence, and a gap you leave on purpose. It works the same
 [in your browser](https://app.assurance-forge.com) and on the desktop.
 
-In the application, **Help ▸ Your first case…** opens a short version
-of these steps in English or Japanese. You can read it offline once
-the application has loaded. Close the guide to work on the case.
-
 The case is about a kettle that boils dry. It is made up, and so is its test
 report.
 
