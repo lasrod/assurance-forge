@@ -79,8 +79,10 @@ permission over the link to the web application and calls every tool there.
 1. **The button on the desktop.** Press Accept once in the running desktop
    application and record it. That answers Ch21. The goal stays as it is: which
    application a result is of belongs in the result.
-2. **A person's judgement** of the table above, with name and date.
-3. **The other goals.** G1.8.6 stays open until every Solution has been looked at.
+2. **The web link.** No result gives an agent every permission over the link to the
+   web application and calls every tool there, so G1.4.1 is shown for the desktop alone.
+3. **A person's judgement** of the table above, with name and date.
+4. **The other goals.** G1.8.6 stays open until every Solution has been looked at.
 
 To repeat it for another goal: read what the result says was checked, then the test;
 write what it shows and what it does not; then ask for a better result, a narrower

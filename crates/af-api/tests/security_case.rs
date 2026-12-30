@@ -440,20 +440,26 @@ fn not_tied(rows: &[Tied], baseline: &cited::Baseline) -> Vec<String> {
     let all = rows
         .iter()
         .any(|row| (row.version.is_some() || row.date.is_some()) && !row.followed);
-    let source = format!("/blob/{}/", baseline.commit);
-    let page = format!("/docs/assurance/results/{}.md#", baseline.release);
+    let page = format!("docs/assurance/results/{}.md#", baseline.release);
+    // The commit and the path an address opens, not text elsewhere in it.
+    let right = |address: &str| {
+        address
+            .strip_prefix("https://github.com/lasrod/assurance-forge/blob/")
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(commit, path)| {
+                if path.starts_with("docs/assurance/results/") {
+                    path.starts_with(&page)
+                } else {
+                    commit == baseline.commit
+                }
+            })
+    };
     rows.iter()
         .filter(|row| all || row.followed)
         .filter(|row| {
             row.version.as_deref() != release
                 || row.date.as_ref() != Some(&baseline.date)
-                || !row
-                    .address
-                    .contains(if row.address.contains("/docs/assurance/results/") {
-                        &page
-                    } else {
-                        &source
-                    })
+                || !right(&row.address)
         })
         .map(|row| row.identifier.clone())
         .collect()
@@ -497,7 +503,10 @@ fn a_case_tied_to_a_release_is_tied_to_it_whole() {
 
     // It sees one left out, one of another day, a result of main, and a page
     // of another commit.
-    let page = format!("/docs/assurance/results/{}.md#a", baseline.release);
+    let page = format!(
+        "https://github.com/lasrod/assurance-forge/blob/0000000/docs/assurance/results/{}.md#a",
+        baseline.release
+    );
     let whole: Vec<Tied> = (rows.iter())
         .map(|row| Tied {
             version: Some(baseline.commit.clone()),
@@ -507,11 +516,23 @@ fn a_case_tied_to_a_release_is_tied_to_it_whole() {
         })
         .collect();
     assert_eq!(not_tied(&whole, &baseline), Vec::<String>::new());
-    let changes: [fn(&mut Tied); 4] = [
+    let changes: [fn(&mut Tied); 5] = [
         |row| row.version = None,
         |row| row.date = Some("2000-01-01".to_owned()),
-        |row| row.address = "/docs/assurance/results/main.md#a".to_owned(),
-        |row| row.address = "/blob/0000000/SECURITY.md#a".to_owned(),
+        |row| {
+            row.address = "https://github.com/lasrod/assurance-forge/blob/0000000/docs/assurance/results/main.md#a".to_owned()
+        },
+        |row| {
+            row.address =
+                "https://github.com/lasrod/assurance-forge/blob/0000000/SECURITY.md#a".to_owned()
+        },
+        // The right commit, but not where the address goes.
+        |row| {
+            let commit = row.version.clone().unwrap_or_default();
+            row.address = format!(
+                "https://github.com/lasrod/assurance-forge/blob/0000000/SECURITY.md#/blob/{commit}/"
+            );
+        },
     ];
     for change in changes {
         let mut rows = whole.clone();
@@ -570,26 +591,79 @@ fn the_asvs_challenge_states_the_assessments_counts() {
     );
 }
 
+/// The cells of each row of `page`'s tables whose first is a code of `of`.
+fn rows(page: &str, of: impl Fn(&str) -> bool) -> Vec<Vec<&str>> {
+    page.lines()
+        .filter_map(|line| line.trim_start().strip_prefix('|').map(str::trim_start))
+        .map(|line| line.split('|').map(str::trim).collect::<Vec<_>>())
+        .filter(|cells| of(cells[0]))
+        .collect()
+}
+
+/// Every code of two letters and a number is a threat's, but a gap's (GP) and
+/// a trust boundary's own (TM): a new boundary's threats are seen.
+fn threat(code: &str) -> bool {
+    let number = code.trim_start_matches(|c: char| c.is_ascii_uppercase());
+    let boundary = &code[..code.len() - number.len()];
+    boundary.len() == 2 && !["GP", "TM"].contains(&boundary) && number.parse::<u32>().is_ok()
+}
+
+/// Whether `note` names what a threat was accepted by: a day, a decision that
+/// `decisions` records, or another threat of `traced` accepted by itself.
+/// Whether it was is a person's to check.
+fn names_acceptance(note: &str, traced: &[Vec<&str>], decisions: &str) -> bool {
+    let words: Vec<&str> = note
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let day = words.windows(3).any(|of| {
+        const MONTHS: [&str; 12] = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        of[0]
+            .parse::<u32>()
+            .is_ok_and(|day| (1..=31).contains(&day))
+            && MONTHS.contains(&of[1])
+            && of[2].len() == 4
+            && of[2].parse::<u32>().is_ok()
+    });
+    let decided = words.iter().any(|word| {
+        word.starts_with("SD")
+            && decisions.lines().any(|line| {
+                let line = line.trim_start_matches(['#', '|', '-', '*', ' ']);
+                line.strip_prefix(word)
+                    .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))
+            })
+    });
+    // One step only, so that two rows cannot vouch for each other.
+    let other = note.strip_prefix("As ").is_some_and(|other| {
+        traced.iter().any(|row| {
+            row[0] == other
+                && row.get(5) == Some(&"accepted")
+                && row
+                    .get(6)
+                    .is_some_and(|note| names_acceptance(note, &[], decisions))
+        })
+    });
+    day || decided || other
+}
+
 /// What is wrong with `trace`, `docs/security/threat-trace.md`, as rows: a
 /// threat of `model` missing, twice or not there, and a goal, a challenge or
 /// an objective that is not one, or argued by goals all undeveloped (#1915). Whether the goals are enough is a
 /// person's to judge.
-fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
-    /// The cells of each table row whose first is a code of `of`.
-    fn rows(page: &str, of: impl Fn(&str) -> bool) -> Vec<Vec<&str>> {
-        page.lines()
-            .filter_map(|line| line.strip_prefix('|').map(str::trim_start))
-            .map(|line| line.split('|').map(str::trim).collect::<Vec<_>>())
-            .filter(|cells| of(cells[0]))
-            .collect()
-    }
-    // Every code of two letters and a number is a threat's, but a gap's (GP)
-    // and a trust boundary's own (TM): a new boundary's threats are seen.
-    let threat = |code: &str| {
-        let number = code.trim_start_matches(|c: char| c.is_ascii_uppercase());
-        let boundary = &code[..code.len() - number.len()];
-        boundary.len() == 2 && !["GP", "TM"].contains(&boundary) && number.parse::<u32>().is_ok()
-    };
+fn wrong_in_trace(trace: &str, model: &str, case: &str, decisions: &str) -> Vec<String> {
     let mut wrong = Vec::new();
     let known: Vec<&str> = rows(model, threat).iter().map(|row| row[0]).collect();
     let traced = rows(trace, threat);
@@ -651,14 +725,7 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
             goals.peek().is_some() && goals.all(|goal| undeveloped.get(goal) == Some(&false));
         let holds = match *state {
             "argued" => developed,
-            // By whom is a person's to check; that the row names the decision
-            // or its day, or the row that does, is not.
-            "accepted" => {
-                !by.is_empty()
-                    && [" 2026", "(SD", "As MC"]
-                        .iter()
-                        .any(|said| note.contains(said))
-            }
+            "accepted" => !by.is_empty() && names_acceptance(note, &traced, decisions),
             state => state == "gap",
         };
         if !holds {
@@ -684,17 +751,17 @@ fn each_threat_is_traced_once_to_what_is_in_the_case() {
     let trace = page("docs/security/threat-trace.md");
     let model = page("docs/security/threat-model.md");
     let case = committed();
-    let wrong = |trace: &str| wrong_in_trace(trace, &model, &case);
+    let decisions = page("docs/roadmap/security-1-0.md");
+    let wrong = |trace: &str| wrong_in_trace(trace, &model, &case, &decisions);
     assert_eq!(wrong(&trace), Vec::<String>::new());
 
-    let threats = trace.matches(" | argued | ").count()
-        + trace.matches(" | gap | ").count()
-        + trace.matches(" | accepted | ").count();
+    let traced = rows(&trace, threat);
+    let threats = traced.len();
     let said = format!("each of the {threats} threats");
     assert!(case.contains(&said), "should say \"{said}\"");
 
     // The states the page and G1.9's context count are those of its rows.
-    let count = |state: &str| trace.matches(&format!(" | {state} | ")).count();
+    let count = |state: &str| traced.iter().filter(|row| row[5] == state).count();
     let (argued, accepted, gaps) = (count("argued"), count("accepted"), count("gap"));
     for (of, said) in [
         (
@@ -737,13 +804,27 @@ fn each_threat_is_traced_once_to_what_is_in_the_case() {
         let broken = trace.replace(row, &row.replace(is, not));
         assert!(wrong(&broken).contains(&says.to_owned()), "{says}");
     }
-    // A second row written without spaces, and a gap called accepted.
+    // A second row written without spaces, set in or not, and a gap called accepted.
     let compact = row.replace("| ", "|").replace(" |", "|");
-    assert_eq!(
-        wrong(&trace.replace(&line, &format!("{line}{compact}\n"))),
-        ["MC1: 2 rows"]
-    );
+    for second in [compact.clone(), format!(" {compact}")] {
+        assert_eq!(
+            wrong(&trace.replace(&line, &format!("{line}{second}\n"))),
+            ["MC1: 2 rows"]
+        );
+    }
     let gap = (trace.lines().find(|line| line.starts_with("| RL8 |"))).expect("RL8's row");
     let taken = trace.replace(gap, &gap.replace("| gap |", "| accepted |"));
     assert_eq!(wrong(&taken), ["RL8: the state accepted"]);
+    // As a row that is a gap, and by what is no day or no decision.
+    let gap = (trace.lines().find(|line| line.starts_with("| LK5 |"))).expect("LK5's row");
+    for note in ["As MC4", "As MC999", "Not accepted in 2026", "(SD99999)"] {
+        let taken = gap
+            .replace("| gap |", "| accepted |")
+            .replace("As MC4", note);
+        assert_eq!(
+            wrong(&trace.replace(gap, &taken)),
+            ["LK5: the state accepted"],
+            "{note}"
+        );
+    }
 }

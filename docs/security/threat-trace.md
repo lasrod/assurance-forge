@@ -31,8 +31,8 @@ fault known in the product.
 
 **A threat has a gap** when part of what it names has no goal, or a goal without
 evidence, or when a goal that argues it has a challenge that is not yet answered.
-Until 31 December 2026 the page did not hold every threat to this, and counted 15
-more as argued. For most of them the product has a control and a test: what is missing
+Until 31 December 2026 the page did not hold every threat to this. Once it did, 15
+threats that it had counted as argued became gaps. For most of them the product has a control and a test: what is missing
 is a recorded result that the case can cite.
 
 ## What is to be achieved
@@ -51,11 +51,11 @@ By Assurance Forge and by how it is made:
 | O.CHANNEL | Only the user's own agent program and application reach each other |
 | O.BOUND | A request, a message or a broken connection cannot wear the application down or act twice |
 | O.TEXT | A case's text reaches an agent as content, and no log |
-| O.RECORD | What an agent did can be told from what a person did |
+| O.RECORD | What an agent did can be told from what a person did, and from what another agent did |
 | O.STORE | What the browser keeps is reached by the web application alone |
 | O.EXPORT | An export does its reader no harm, and holds what the user chose |
 | O.SUPPLY | What the software is made of is known, pinned and checked |
-| O.RELEASE | What the user gets is what the project built from checked source |
+| O.RELEASE | What the user gets is what the project built from checked source, and installing or removing it leaves their settings as they expect |
 
 By others, which Assurance Forge relies on and cannot enforce:
 
@@ -83,7 +83,8 @@ By others, which Assurance Forge relies on and cannot enforce:
 
 `cargo test -p af-api --test security_case` fails when a threat is missing here,
 is here twice, or names a goal or an objective that does not exist, and when an
-objective is used by no threat. It does not judge whether the goals are enough.
+objective is used by no threat. A threat called accepted must name the day, a recorded
+decision or another accepted threat. It does not judge whether the goals are enough.
 
 ## The threats
 
@@ -124,7 +125,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | MC11 | Files | The author of a file from someone else | O.FOLDER | G1.3.9 | argued | The cited location goes through the same check as a case's |
 | MC12 | Computer | The author of a file from someone else | O.BOUND | G1.3.11 | argued |  |
 | MC13 | Computer | The author of a file from someone else | O.BOUND | G1.3.11 | argued | No format but plain text is read |
-| MC14 | Files | The author of a file from someone else | O.GRANT, OE.AGENT | G1.3.10 | argued | On a file, the folders the user allowed are the consent |
+| MC14 | Files | The author of a file from someone else | O.GRANT, O.FOLDER, OE.AGENT | G1.3.10 | argued | On a file, the folders the user allowed are the consent |
 | MC15 | Case, files | The author of a file from someone else | O.TEXT, OE.AGENT | G1.3.11, Ch4 | accepted | As MC5 |
 | MC16 | Sign-in to other computers | The author of a file from someone else | O.LOCAL, O.FOLDER | G1.1.3.7, G1.3.9, G1.3.22 | gap | No result covers every lookup, and no check stops new code from going round the checked function |
 | LK1 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.5 | argued | The operating system refuses other users and remote clients |
@@ -137,7 +138,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | LK8 | Computer | Another program or user on the computer | O.BOUND | G1.3.7 | argued |  |
 | LK9 | Record | An AI agent the user connected | O.RECORD | G1.4.4 | gap | The log does not say which agent connected or was refused (Ch37). The web application keeps no log |
 | LK10 | Token | Another program or user on the computer | O.CHANNEL | G1.3.5 | argued |  |
-| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.2.3, G1.3.12 | gap | A change another program makes in the instant of the save is not seen (Ch36) |
+| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT, O.KEEP | G1.2.3, G1.3.12 | gap | A change another program makes in the instant of the save is not seen (Ch36) |
 | LK12 | Files | An AI agent the user connected | O.GRANT | G1.3.10 | argued |  |
 | WB1 | Case, consent | Another website | O.CHANNEL | G1.3.8 | argued |  |
 | WB2 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.8 | argued | A right address is not enough: the pairing code must be proved |
