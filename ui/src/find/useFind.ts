@@ -27,14 +27,25 @@ export interface Place {
   selected: string | null;
   /** The bottom dock is open: closed again where a result opened it. */
   dockOpen: boolean;
+  /** The panel in front in the bottom dock, which a result may have changed. */
+  front: string | null;
 }
 
 /** Whether both are the same element, or the same view with none: moving the diagram about makes no other place. */
-const isSamePlace = (a: Place, b: Place) => a.centre === b.centre && a.package === b.package && a.architecture === b.architecture && a.selected === b.selected;
+const isSamePlace = (a: Place, b: Place) =>
+  a.centre === b.centre &&
+  a.package === b.package &&
+  a.architecture === b.architecture &&
+  a.selected === b.selected &&
+  a.dockOpen === b.dockOpen &&
+  // None seen, in a narrow window say, is none known.
+  (a.front === b.front || a.front === null || b.front === null);
 
 function openedWords(hit: FindHit, place: number, total: number, t: Say): string {
   const panel = panelOf(hit.kind);
-  if (panel) return t('findOpenedIn', { id: hit.identifier, panel: t(panel.name), place, total });
+  // Many problems have one code: its words tell which.
+  const id = hit.kind === 'problem' && hit.excerpt ? hit.excerpt.pieces.map((piece) => piece.text).join('') : hit.identifier;
+  if (panel) return t('findOpenedIn', { id, panel: t(panel.name), place, total });
   return t('findOpened', { id: hit.identifier, place, total });
 }
 
@@ -52,7 +63,9 @@ interface FindInApp {
   /** The problem list and the review's revision: both are looked through. */
   problems: Problems | null;
   reviewRevision: number | null;
-  here: Place;
+  here: Omit<Place, 'front'>;
+  /** The panel in front in the bottom dock now. */
+  front: () => string | null;
   /** Shows a result where it is read, the focus staying where it is. */
   show: (hit: FindHit) => void;
   /** Whether what a result showed is still what is chosen there. */
@@ -71,7 +84,7 @@ interface FindInApp {
   t: Say;
 }
 
-export function useFind({ core, opened, diagram, reads, language, problems, reviewRevision, here, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
+export function useFind({ core, opened, diagram, reads, language, problems, reviewRevision, here, front, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
   const coreNow = useRef(core);
   coreNow.current = core;
   // The element to count the results under: the one selected.
@@ -113,8 +126,8 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
   const cameFrom = useRef<HTMLElement | null>(null);
   // Set by Back, until its diagram is the one shown.
   const returning = useRef<Place | null>(null);
-  const now = useRef({ here, show, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
-  now.current = { here, show, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
+  const now = useRef({ here, front, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
+  now.current = { here, front, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
 
   // Said again when it is the same as before: a live region says only a change.
   const say = useCallback((words: string) => setSaid((last) => (last === words ? `${words}\u00a0` : words)), []);
@@ -148,21 +161,43 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
   const answered = state.answer?.found.revision ?? null;
   const freshness = useFreshness(answered !== null && revision !== null && answered < revision);
 
+  // In a narrow window the panel opened lies over this one: the focus goes with it, never to the page (WCAG 2.4.3).
+  const follow = useCallback((panel: 'glossary' | 'review' | 'problems') => {
+    const from = document.activeElement;
+    if (!(from instanceof HTMLElement) || !from.closest('[data-testid="find"]')) return;
+    let frames = FRAMES;
+    let given: Element | null = null;
+    const attempt = () => {
+      const at = document.activeElement;
+      // The user has gone elsewhere meanwhile.
+      if (at !== from && at !== document.body && at !== null && at !== given) return;
+      const isHidden = !from.isConnected || from.getClientRects().length === 0;
+      // The panel may put its detail in place of its list once it is drawn: looked at until it is still.
+      if (isHidden && at !== given && now.current.focusPanel(panel)) given = document.activeElement;
+      if (--frames > 0) requestAnimationFrame(attempt);
+    };
+    requestAnimationFrame(attempt);
+  }, []);
   const open = useCallback(
     (hit: FindHit) => {
-      const { here: from } = now.current;
+      const from = { ...now.current.here, front: now.current.front() };
       // Read now: React may make the change after `led` has moved on.
       const before = led.current;
       setPlaces((kept) => keepPlace(kept, from, before, isSamePlace));
       setHadPlace(true);
       setEnded(null);
       const selected = selectedBy(hit);
-      led.current = selected === undefined ? from : { centre: null, package: packageOf(hit), architecture: false, viewport: null, selected, dockOpen: true };
+      const panel = panelOf(hit.kind);
+      // What opening it makes of the dock is not the user's doing.
+      const dock = panel ? { dockOpen: true, front: panel.id } : { dockOpen: from.dockOpen, front: from.front };
+      led.current = selected === undefined ? { ...from, ...dock } : { centre: null, package: packageOf(hit), architecture: false, viewport: null, selected, ...dock };
+      cameFrom.current = null;
       returning.current = null;
       finder.open(hit);
       now.current.show(hit);
+      if (panel) follow(panel.id);
     },
-    [finder],
+    [finder, follow],
   );
   const opens = useCallback(
     (hit: FindHit) => {
@@ -251,6 +286,7 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
     setEnded(null);
     led.current = to;
     const { here: from } = now.current;
+    cameFrom.current = null;
     say(now.current.t(name === null ? 'findBackDone' : 'findBackAt', name === null ? undefined : { id: name }));
     if (from.package === to.package && from.architecture === to.architecture) {
       arrive(to);
@@ -264,11 +300,15 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
 
   const leave = useCallback(() => {
     const from = cameFrom.current;
+    // Nothing was opened since Find was gone to.
+    if (from?.isConnected && from.getClientRects().length > 0) {
+      from.focus();
+      return;
+    }
     const hit = hitOpened(finder.state);
     const panel = hit && panelOf(hit.kind);
-    if (panel && now.current.focusPanel(panel.id)) return;
-    if (finder.state.opened === null && from?.isConnected && from.getClientRects().length > 0) from.focus();
-    else now.current.focusCanvas();
+    if (panel && now.current.isShown(hit) && now.current.focusPanel(panel.id)) return;
+    now.current.focusCanvas();
   }, [finder]);
 
   return {

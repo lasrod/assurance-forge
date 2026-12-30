@@ -12,7 +12,7 @@ use crate::Field;
 use crate::below::Below;
 use crate::filter::State;
 use crate::fold::{Folded, fold};
-use crate::items::{self, Item, Kind};
+use crate::items::{self, Item, Kind, Point};
 use crate::query::{Query, is_same_identifier};
 
 /// The texts of every element drawn, in the file's order, then those of all else
@@ -101,6 +101,8 @@ pub(crate) struct Entry {
     pub(crate) item: Option<usize>,
     /// The pattern package that holds it, or that it is.
     pub(crate) pattern: Option<String>,
+    pub(crate) within: Option<String>,
+    pub(crate) point: Option<Point>,
 }
 
 #[derive(Clone, Debug)]
@@ -203,6 +205,8 @@ impl Texts {
                     on: Vec::new(),
                     item: None,
                     pattern: None,
+                    within: None,
+                    point: None,
                 }
             })
             .collect();
@@ -318,6 +322,8 @@ fn entry_of(
             .collect(),
         item: place,
         pattern: item.pattern.clone(),
+        within: item.within.clone(),
+        point: item.point.clone(),
     }
 }
 

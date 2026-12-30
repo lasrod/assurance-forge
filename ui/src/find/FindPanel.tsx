@@ -85,6 +85,8 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
   const inCase = isElement(hit.kind) && hit.pattern === null;
   const kind = findKindName(hit.kind, t);
   const on = hit.on.slice(0, MOST_ON).map((each) => each.identifier);
+  // A problem is told from others by its words: they come first, as in Problems, and its code after.
+  const isProblem = hit.kind === 'problem' && excerpt !== null;
   const inName = isElement(hit.kind) && excerpt?.field === 'name';
   const name = inName ? marked(excerpt) : hit.name !== null && hit.name.trim() !== '' && hit.name.trim() !== hit.identifier ? caseText(hit.name, hit.nameLanguage) : null;
   const parents = hit.parents.map((parent) => parent.identifier);
@@ -93,6 +95,8 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
   const detail: ReactNode[] = [
     hit.lacks.length > 0 ? t('findLacks', { words: list(hit.lacks, language) }) : null,
     parents.length === 0 ? null : hit.moreParents > 0 ? t('findUnderMore', { ids: list(parents, language), more: hit.moreParents }) : t('findUnder', { ids: list(parents, language) }),
+    isProblem && hit.standing ? t(STANDINGS[hit.standing]) : null,
+    isProblem ? hit.identifier : null,
     // A line is called by its ends, and an assurance claim point is on one.
     hit.kind === 'claimPoint'
       ? t('findOn', { ids: on.join(' \u2192 ') })
@@ -101,25 +105,26 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
         : hit.on.length > on.length
           ? t('findOnMore', { ids: list(on, language), more: hit.on.length - on.length })
           : t('findOn', { ids: list(on, language) }),
-    hit.standing && t(hit.kind === 'proposal' && hit.standing === 'open' ? 'findStandingUndecided' : STANDINGS[hit.standing]),
+    hit.standing && !isProblem && t(hit.kind === 'proposal' && hit.standing === 'open' ? 'findStandingUndecided' : STANDINGS[hit.standing]),
+    hit.within,
     module,
     hit.pattern && isElement(hit.kind) ? hit.pattern.identifier : null,
     inCase && excerpt?.field === 'description' ? t('findFurther') : null,
     excerpt?.field === 'cited' ? t('findCited') : excerpt?.field === 'location' ? t('findLocation') : null,
-  ].filter((part) => part !== null);
+  ].filter((part) => part !== null && part !== false);
   return {
     value: keyOf(hit),
     meta: isElement(hit.kind) ? undefined : kind,
     label: (
       <>
-        <span className={NAMED.has(hit.kind) ? undefined : 'af-find-id'}>{hit.identifier}</span>
+        {isProblem ? marked(excerpt) : NAMED.has(hit.kind) ? <span>{caseText(hit.identifier, hit.kind === 'term' ? '' : moduleLanguage(hit.id))}</span> : <span className="af-find-id">{hit.identifier}</span>}
         {name && <> {name}</>}
         {/* Last, so that what is seen is heard as it stands (WCAG 2.5.3). */}
         {isElement(hit.kind) && <span className="af-visually-hidden">, {kind}</span>}
       </>
     ),
     description:
-      excerpt && !inName ? (
+      excerpt && !inName && !isProblem ? (
         <>
           {excerpt.language !== '' && !isRead(excerpt.language, reads) && <span className="af-find-language">{languageCode(excerpt.language ?? 'en')} </span>}
           {marked(excerpt)}
@@ -363,7 +368,9 @@ export function useSpoken(state: FindState, t: Say, language: string, choosing: 
   const isIdle = state.answer === null && state.typed.trim() === '' && before !== null;
   const text = state.failed || isIdle ? state.typed : (state.answer?.typed ?? null);
   const by = state.failed || isIdle ? state.filters : (state.answer?.filters ?? null);
-  const heard = useRef<{ of: string; by: FindFilters } | null>(null);
+  // Nothing found, or something: said again when an edit or a finding filed makes it the other (WCAG 4.1.3).
+  const none = found !== null && hitCount(found) === 0;
+  const heard = useRef<{ of: string; by: FindFilters; none: boolean } | null>(null);
   const latest = useRef(words);
   latest.current = words;
   useEffect(() => {
@@ -373,13 +380,13 @@ export function useSpoken(state: FindState, t: Say, language: string, choosing: 
       heard.current = null;
       return;
     }
-    if (!state.failed && heard.current?.of === text && heard.current.by === by) return;
+    if (!state.failed && heard.current?.of === text && heard.current.by === by && heard.current.none === none) return;
     const timer = setTimeout(() => {
-      heard.current = { of: text, by };
+      heard.current = { of: text, by, none };
       setSpoken({ of: text, by, words: latest.current });
     }, SAID_AFTER);
     return () => clearTimeout(timer);
-  }, [text, by, state.typed, state.filters, state.failed, choosing]);
+  }, [text, by, none, state.typed, state.filters, state.failed, choosing]);
   // Of the text in the field alone: never the last one's as another is typed.
   return spoken?.of === state.typed && spoken.by === state.filters ? spoken.words : '';
 }

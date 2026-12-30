@@ -508,6 +508,7 @@ export function ReviewPanel({
   onSeen,
   reveal = null,
   onRevealed,
+  onChosen,
   request = null,
   freshness = 'current',
   proposalsChecking = false,
@@ -541,6 +542,8 @@ export function ReviewPanel({
   /** A finding or a proposal to choose and show, asked for by another panel. */
   reveal?: ReviewReveal | null;
   onRevealed?: () => void;
+  /** The item chosen, by {@link itemKey}, or null. */
+  onChosen?: (key: string | null) => void;
   /** The user's active review request, shown above the list (DL16). */
   request?: ReactNode;
   /**
@@ -612,6 +615,7 @@ export function ReviewPanel({
   };
   /** Runs an action on the item chosen; a refusal is said beside it, and what was asked is done when it is not refused. */
   const chosenNow = useRef(chosen);
+  useEffect(() => onChosen?.(chosen), [onChosen, chosen]);
   const running = useRef(new Set<string | null>());
   chosenNow.current = chosen;
   const run = (action: () => Promise<string | FindingRefusal | null>, done?: () => void) => {

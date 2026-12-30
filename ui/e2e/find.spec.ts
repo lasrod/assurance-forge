@@ -677,6 +677,7 @@ test('findings and proposals are found as they are filed, and open in the Review
   await opened(page, '&agents=fake');
   await found(page, 'aquaplaning');
   await expect(outcome(page)).toHaveText('No match');
+  await expect(said(page)).toContainText('No match');
   const read = (await call(page, 'review_packet', { node: 'G9' })).answer as { packet_ref: string; packet: { passes: { id: string; guideline_ids: string[] }[] } };
   const pass = read.packet.passes[0]!;
   const filed = await call(page, 'file_finding', { packet: read.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'It leaves out aquaplaning.' });
@@ -686,6 +687,8 @@ test('findings and proposals are found as they are filed, and open in the Review
   expect(proposed.code).toBeNull();
 
   await expect(outcome(page)).toHaveText('2 results');
+  // The last thing heard was that there is none.
+  await expect(said(page)).toHaveText(/^\d results?\.$/);
   await expect(row(page, 'F1')).toContainText(/On G9 · Open[\s\S]*Finding/);
   await expect(row(page, 'P1')).toContainText(/On G9 · Undecided[\s\S]*Proposal/);
   await row(page, 'F1').click();
@@ -719,3 +722,103 @@ for (const language of ['en', 'ja'] as const) {
     await expect(first).toBeFocused();
   });
 }
+
+test('a line and an ACP opened are what is selected, and a defeated line says so', async ({ page }) => {
+  await opened(page, '', 'defeat.sacm.xmi');
+  await found(page, 'G1');
+  const line = rows(page).filter({ hasText: 'G1 → C1' }).filter({ hasText: 'Line' }).first();
+  await expect(line).toContainText('Defeated');
+  await line.click();
+  const edges = await page.evaluate(() => window.__assuranceForge!.diagram!.diagram.edges.map((edge) => `${edge.relationship} ${edge.from} ${edge.to}`));
+  await expect.poll(() => selected(page)).toMatch(/ G1 C1$/);
+  expect(edges).toContain(await selected(page));
+  await expect(line).toHaveAttribute('aria-selected', 'true');
+
+  await opened(page, '', 'acps.sacm.xmi');
+  // One with a text of its own: that is read in Element Properties.
+  await found(page, 'ACP1');
+  await row(page, 'ACP1').click();
+  await expect(page.locator('[data-af-panel="elementProperties"]')).toContainText('HAZOP');
+  await expect(row(page, 'ACP1')).toHaveAttribute('aria-selected', 'true');
+  // One whose claim is a goal: its line.
+  await page.keyboard.press('Control+f');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('ACP2');
+  const second = rows(page).filter({ hasText: 'On G2' });
+  await second.click();
+  await expect.poll(() => selected(page)).toMatch(/ G2 Sn1$/);
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+});
+
+for (const width of [640, 480]) {
+  test(`in a narrow window the focus goes with the panel that lies over Find (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+    await opened(page, '&agents=fake');
+    const read = (await call(page, 'review_packet', { node: 'G9' })).answer as { packet_ref: string; packet: { passes: { id: string; guideline_ids: string[] }[] } };
+    const pass = read.packet.passes[0]!;
+    await call(page, 'file_finding', { packet: read.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'It leaves out aquaplaning.' });
+    const focusedPanel = () => page.evaluate(() => document.activeElement?.closest('[data-af-panel]')?.getAttribute('data-af-panel') ?? null);
+    for (const [text, panelId] of [
+      ['asil', 'glossary'],
+      ['aquaplaning', 'review'],
+    ] as const) {
+      await page.keyboard.press('Control+f');
+      await expect(field(page)).toBeFocused();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type(text);
+      await expect(rows(page).first()).toContainText(text === 'asil' ? 'ASIL' : 'F1');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect.poll(focusedPanel).toBe(panelId);
+      // Back in Find, the row is still the one opened.
+      await page.keyboard.press('Control+f');
+      await expect(field(page)).toBeFocused();
+      await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+    }
+  });
+}
+
+test('Back brings back the panel that was in front, and leaves open the dock the user opened', async ({ page }) => {
+  await opened(page);
+  const dock = (id: string) => page.locator(`[data-af-panel="${id}"]`);
+  await found(page, 'G9');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).toBe('G9');
+  await page.getByTestId('problem-counts').click();
+  await expect(dock('problems')).toBeVisible();
+  await page.keyboard.press('Control+f');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('asil');
+  await expect(rows(page).first()).toContainText('Term');
+  await page.keyboard.press('Enter');
+  await expect(dock('glossary')).toBeVisible();
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+  await panel(page).getByRole('button', { name: /^Back/ }).click();
+  await expect(dock('problems')).toBeVisible();
+  await expect(dock('glossary')).toBeHidden();
+});
+
+test('a problem opened is the one marked, only while it is chosen there', async ({ page }) => {
+  await opened(page, '', 'problems-registers.sacm.xmi');
+  await found(page, 'goal');
+  const problem = rows(page).filter({ hasText: 'SOTIF' });
+  await problem.click();
+  await expect(said(page)).toContainText('SOTIF');
+  await expect(problem).toHaveAttribute('aria-selected', 'true');
+  await chosenIn(page, 'problems').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(problem).toHaveAttribute('aria-selected', 'false');
+});
+
+test('Escape goes back to the diagram the user came from, though a term was opened before', async ({ page }) => {
+  await opened(page);
+  await found(page, 'asil');
+  await page.keyboard.press('Enter');
+  await expect(chosenIn(page, 'glossary')).toContainText('ASIL');
+  await canvas(page).focus();
+  await page.keyboard.press('Control+f');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(canvas(page)).toBeFocused();
+});

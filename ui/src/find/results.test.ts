@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FindHit, Problem, Problems } from '../core/Core';
 import { keyOf, packageOf, problemsInWords, selectedBy } from './results';
 
-const hit = (change: Partial<FindHit>): FindHit => ({ id: 'x1', kind: 'goal', identifier: 'G1', name: null, nameLanguage: null, module: { id: 'm1', identifier: 'M' }, pattern: null, on: [], standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [], ...change });
+const hit = (change: Partial<FindHit>): FindHit => ({ id: 'x1', kind: 'goal', identifier: 'G1', name: null, nameLanguage: null, module: { id: 'm1', identifier: 'M' }, pattern: null, on: [], within: null, point: null, standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [], ...change });
 const on = [{ id: 'g2', identifier: 'G2' }];
 
 describe('what a result of Find leads to', () => {
@@ -15,7 +15,10 @@ describe('what a result of Find leads to', () => {
 
   it('selects the element, the line, or what a finding is about, and leaves the diagram for a term and a proposal', () => {
     expect(selectedBy(hit({}))).toBe('x1');
-    expect(selectedBy(hit({ kind: 'line', on }))).toBe('x1');
+    const ends = [{ id: 'g1', identifier: 'G1' }, { id: 'g2', identifier: 'G2' }];
+    expect(selectedBy(hit({ kind: 'line', on: ends }))).toBe('x1 g1 g2');
+    expect(selectedBy(hit({ kind: 'claimPoint', on: ends, point: { line: 'r1', isDescription: false } }))).toBe('r1 g1 g2');
+    expect(selectedBy(hit({ kind: 'claimPoint', on: ends, point: { line: 'r1', isDescription: true } }))).toBe('x1');
     expect(selectedBy(hit({ kind: 'finding', on }))).toBe('g2');
     expect(selectedBy(hit({ kind: 'problem' }))).toBeUndefined();
     expect(selectedBy(hit({ kind: 'term' }))).toBeUndefined();

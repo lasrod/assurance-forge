@@ -1075,7 +1075,17 @@ export type FindLooked = { what: FindThings, count: number, };
 
 export type FindThings = "elements" | "terms" | "modules" | "lines" | "claimPoints" | "patterns" | "findings" | "proposals" | "problems";
 
-export type FindStanding = "open" | "resolved" | "withdrawn" | "stale" | "accepted" | "rejected" | "error" | "warning" | "info";
+export type FindStanding = "open" | "resolved" | "withdrawn" | "stale" | "accepted" | "rejected" | "defeated" | "error" | "warning" | "info";
+
+export type FindPoint = { 
+/**
+ * The relationship it is on, whose ends are the hit's `on`.
+ */
+line: string, 
+/**
+ * Its claim is a text of its own, which no diagram draws.
+ */
+isDescription: boolean, };
 
 export type FindState = "undeveloped" | "supportedByContract" | "uninstantiated" | "defeated";
 
@@ -1149,7 +1159,16 @@ pattern: FindNode | null,
  */
 on: Array<FindNode>, 
 /**
- * How a finding, a proposal or a problem stands.
+ * The glossary a term is in, by its name.
+ */
+within: string | null, 
+/**
+ * Of an assurance claim point, where it is.
+ */
+point: FindPoint | null, 
+/**
+ * How a finding, a proposal or a problem stands, or that the case has it
+ * as defeated.
  */
 standing: FindStanding | null, 
 /**

@@ -261,7 +261,12 @@ pub struct FindHit {
     pub pattern: Option<FindNode>,
     /// The elements it is about, for what is no element: a line's ends.
     pub on: Vec<FindNode>,
-    /// How a finding, a proposal or a problem stands.
+    /// The glossary a term is in, by its name.
+    pub within: Option<String>,
+    /// Of an assurance claim point, where it is.
+    pub point: Option<FindPoint>,
+    /// How a finding, a proposal or a problem stands, or that the case has it
+    /// as defeated.
     pub standing: Option<FindStanding>,
     /// What it stands under: what it supports, is in the context of or
     /// challenges. The first few, and how many more there are.
@@ -271,6 +276,17 @@ pub struct FindHit {
     pub excerpt: Option<FindExcerpt>,
     /// Of `someWords`, the words it does not have, as typed.
     pub lacks: Vec<String>,
+}
+
+/// Where an assurance claim point is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindPoint {
+    /// The relationship it is on, whose ends are the hit's `on`.
+    pub line: String,
+    /// Its claim is a text of its own, which no diagram draws.
+    pub is_description: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -284,6 +300,7 @@ pub enum FindStanding {
     Stale,
     Accepted,
     Rejected,
+    Defeated,
     Error,
     Warning,
     Info,

@@ -72,7 +72,7 @@ pub use files::{
 pub use find::{
     FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
     FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
-    FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindProblem, FindProblems,
+    FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems,
     FindStanding, FindState, FindStateOffered, FindThings, FindUnderOffered, Found,
 };
 pub use glossary::{
@@ -201,6 +201,7 @@ pub fn typescript() -> String {
         FindLooked::decl(&cfg),
         FindThings::decl(&cfg),
         FindStanding::decl(&cfg),
+        FindPoint::decl(&cfg),
         FindState::decl(&cfg),
         FindLists::decl(&cfg),
         FindKindOffered::decl(&cfg),

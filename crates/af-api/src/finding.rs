@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::contract::{
     FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
     FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
-    FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindProblem, FindProblems,
+    FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems,
     FindStanding, FindState, FindStateOffered, FindThings, FindUnderOffered, FindingStatus, Found,
     ProblemSeverity, ProposalState, ProposalStatus, Review,
 };
@@ -377,7 +377,15 @@ fn hit(hit: af_find::Hit, standings: &[FindStanding]) -> FindHit {
         module: hit.module.map(node),
         pattern: hit.pattern.map(node),
         on: hit.on.into_iter().map(node).collect(),
-        standing: hit.item.and_then(|place| standings.get(place).copied()),
+        within: hit.within,
+        point: hit.point.map(|point| FindPoint {
+            line: point.line,
+            is_description: point.is_description,
+        }),
+        standing: match hit.item {
+            Some(place) => standings.get(place).copied(),
+            None => hit.is_defeated.then_some(FindStanding::Defeated),
+        },
         parents: hit.parents.into_iter().map(node).collect(),
         more_parents: count(hit.more_parents),
         excerpt: hit.excerpt.map(|excerpt| FindExcerpt {

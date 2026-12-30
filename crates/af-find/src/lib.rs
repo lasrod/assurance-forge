@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, HashMap};
 
 pub use excerpt::{Excerpt, Piece};
 pub use filter::{Filters, Lists, ModuleOffered, State, UnderOffered};
-pub use items::{Item, Kind};
+pub use items::{Item, Kind, Point};
 pub use texts::{Looked, Texts};
 
 use filter::{Fails, Sieve};
@@ -145,6 +145,12 @@ pub struct Hit {
     /// The pattern package that holds it, or that it is: its SACM id and its
     /// name.
     pub pattern: Option<(String, String)>,
+    /// The glossary a term is in, by its name.
+    pub within: Option<String>,
+    /// Of an assurance claim point, where it is.
+    pub point: Option<Point>,
+    /// The case has it as defeated.
+    pub is_defeated: bool,
     /// As it is shown, `[Module]G1` where two modules have one.
     pub identifier: String,
     pub name: Option<String>,
@@ -508,6 +514,9 @@ impl<'t> Match<'t> {
                 let name = excerpts.texts.patterns.get(id).unwrap_or(id);
                 (id.clone(), name.clone())
             }),
+            within: entry.within.clone(),
+            point: entry.point.clone(),
+            is_defeated: entry.states.contains(&State::Defeated),
             identifier: entry.identifier.clone(),
             name: entry.name.clone(),
             name_language: entry.name_language.clone(),

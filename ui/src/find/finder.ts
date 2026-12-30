@@ -86,6 +86,8 @@ export class Finder {
   private stale = false;
   /** The field's text may be looked for: not one an input method is still at. */
   private isReady = true;
+  /** Where the result opened last was, of one that is a result no more: what followed it is there now. */
+  private gap: number | null = null;
   /** Bumped when the case is another one: what was asked of the last is dropped. */
   private of = 0;
 
@@ -158,6 +160,7 @@ export class Finder {
 
   /** A result was opened. */
   open(hit: FindHit): void {
+    this.gap = null;
     this.set({ opened: keyOf(hit) });
   }
 
@@ -169,7 +172,7 @@ export class Finder {
 
   /**
    * The result after the one opened last, or before it: the first when none
-   * was, or it is a result no more. At either end it stops and says so, for
+   * was, and what followed it when it is a result no more. At either end it stops and says so, for
    * going round would hide that all were seen (the plan, step 3).
    */
   async step(by: 1 | -1): Promise<Step> {
@@ -179,7 +182,7 @@ export class Finder {
     const of = hitCount(answer.found);
     if (hits.length === 0) return null;
     const at = hits.findIndex((hit) => keyOf(hit) === opened);
-    const wanted = at === -1 ? 0 : at + by;
+    const wanted = at !== -1 ? at + by : this.gap === null ? 0 : by === 1 ? this.gap : this.gap - 1;
     if (wanted < 0) return 'first';
     // The next one is one not shown yet: the group that ends here has more.
     const group = answer.found.groups.find((each) => each.hits.slice(0, shownOf(this.state, each.kind)).at(-1) === hits[at]);
@@ -236,14 +239,20 @@ export class Finder {
         continue;
       }
       // A problem is known by its place in the list, which an edit makes anew.
-      const isMoved = this.state.opened?.startsWith('problem:') === true && found?.revision !== this.state.answer?.found.revision;
       const isOther = this.state.answer?.typed !== typed || this.state.answer.filters !== filters;
+      const was = hitsShown(this.state).findIndex((hit) => keyOf(hit) === this.state.opened);
+      const last = hitsShown(this.state)[was];
+      const now = found?.groups.flatMap((group) => group.hits) ?? [];
+      const isMoved = last?.kind === 'problem' && found?.revision !== this.state.answer?.found.revision;
+      const same = last && now.find((hit) => (isMoved ? isSameProblem(hit, last) : keyOf(hit) === keyOf(last)));
+      if (isOther) this.gap = null;
+      else if (last && !same) this.gap = was;
       this.set({
         answer: found === null ? null : { typed, filters, found },
         failed,
         slow: false,
         // Another search starts at its first results, with none opened.
-        ...(isOther ? { opened: null, shown: {} } : isMoved ? { opened: null } : {}),
+        ...(isOther ? { opened: null, shown: {} } : isMoved ? { opened: same ? keyOf(same) : null } : {}),
       });
     }
   }
@@ -252,6 +261,12 @@ export class Finder {
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Whether two problems of different lists are one: the same words of the same elements. */
+function isSameProblem(one: FindHit, other: FindHit): boolean {
+  const told = (hit: FindHit) => JSON.stringify([hit.kind, hit.identifier, hit.on.map((each) => each.id), hit.excerpt?.pieces.map((piece) => piece.text).join('')]);
+  return told(one) === told(other);
 }
 
 function namesIn(lists: FindLists, before: Readonly<Record<string, string>>): Readonly<Record<string, string>> {

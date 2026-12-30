@@ -11,6 +11,7 @@ use sacm::model::Document;
 
 use crate::Field;
 use crate::filter::State;
+use crate::fold::fold;
 
 /// What a result is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -22,7 +23,7 @@ pub enum Kind {
     Module,
     /// A line, by its relationship.
     Line,
-    /// An assurance claim point, by the relationship it is on.
+    /// An assurance claim point, by its claim.
     ClaimPoint,
     /// A pattern package the case holds.
     Pattern,
@@ -48,9 +49,21 @@ pub struct Item {
     /// The pattern package that holds it, or that it is.
     pub pattern: Option<String>,
     pub states: Vec<State>,
+    /// The glossary a term is in, by its name.
+    pub within: Option<String>,
+    pub point: Option<Point>,
     /// Its texts, each with its `lang` as an element's text has it: `""` for
     /// one that is in no language known.
     pub texts: Vec<(Field, String, Option<String>)>,
+}
+
+/// Where an assurance claim point is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Point {
+    /// The relationship it is on, by SACM id.
+    pub line: String,
+    /// Its claim is a text of its own, which no diagram draws, and not a goal.
+    pub is_description: bool,
 }
 
 impl Item {
@@ -64,6 +77,8 @@ impl Item {
             module: None,
             pattern: None,
             states: Vec::new(),
+            within: None,
+            point: None,
             texts: Vec::new(),
         }
     }
@@ -115,10 +130,14 @@ fn terms(document: &Document) -> Vec<Item> {
                 item.identifier = term.name.clone().unwrap_or_else(|| term.id.clone());
             }
             if let Some(name) = term.name.filter(|name| *name != item.identifier) {
-                item = item.with(Field::Name, Some(&name), Some(""));
+                // "Safety goal" says nothing more of "safety goal".
+                if fold(&name) != fold(&item.identifier) {
+                    item = item.with(Field::Name, Some(&name), Some(""));
+                }
                 item.aliases.push(name);
             }
             item.pattern.clone_from(&package.pattern);
+            item.within.clone_from(&package.name);
             items.push(item);
         }
     }
@@ -165,7 +184,11 @@ fn lines(document: &Document, view: &View) -> Vec<Item> {
 
 fn claim_points(document: &Document, view: &View) -> Vec<Item> {
     let points = view.acps.iter().map(|point| {
-        let mut item = Item::new(Kind::ClaimPoint, &point.relationship, &point.label);
+        let mut item = Item::new(Kind::ClaimPoint, &point.claim, &point.label);
+        item.point = Some(Point {
+            line: point.relationship.clone(),
+            is_description: point.description,
+        });
         // The text of a goal is the goal's, which is found itself.
         if point.description {
             item = item.described(document, &point.claim);

@@ -165,6 +165,7 @@ export function ProblemsPanel({
   onFilters,
   reveal = null,
   onRevealed,
+  onChosen,
   prechecks = null,
   onOpenFinding,
   freshness = 'current',
@@ -191,6 +192,8 @@ export function ProblemsPanel({
   /** A problem to choose, by its place in the list of `revision`: a mark clicked on the diagram (PL5). */
   reveal?: { revision: number; row: number } | null;
   onRevealed?: () => void;
+  /** The problem chosen, by its place in the list, or null. */
+  onChosen?: (row: number | null) => void;
   /**
    * SCCG's pre-checks: each one's interpretation, which goes with its
    * candidates (SG6), and the way to open a guideline in its tab.
@@ -262,6 +265,8 @@ export function ProblemsPanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [regain]);
+  const chosenNow = chosen !== null && chosen.revision === problems?.revision ? Number.parseInt(chosen.row, 10) : null;
+  useEffect(() => onChosen?.(chosenNow), [onChosen, chosenNow]);
   // A problem asked for from the diagram: chosen, and brought into view.
   const [asked, setAsked] = useState<{ revision: number; row: string } | null>(null);
   const [revealing, setRevealing] = useState<{ revision: number; row: string } | null>(null);

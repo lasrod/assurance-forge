@@ -4,7 +4,7 @@ import type { FindFilters, FindLists, FindGroupKind, FindHit, Found } from '../c
 import { FIRST, Finder, hitsShown, MORE, NO_FILTERS, placeOf, REST, SLOW } from './finder';
 import { keepPlace, takePlace } from './places';
 
-const hit = (id: string): FindHit => ({ id, kind: 'goal', identifier: id, name: null, nameLanguage: null, module: null, pattern: null, on: [], standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [] });
+const hit = (id: string): FindHit => ({ id, kind: 'goal', identifier: id, name: null, nameLanguage: null, module: null, pattern: null, on: [], within: null, point: null, standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [] });
 
 /** An answer whose groups hold `count` results each, of which at most `limit` are given. */
 const lists: FindLists = { kinds: [], states: [], modules: [], languages: [], under: [] };
@@ -108,6 +108,39 @@ it('keeps what is shown until the case changed is answered, and the result opene
   await settle();
   expect(hitsShown(finder.state)).toHaveLength(3);
   expect(finder.state.opened).toBe('allWords2');
+});
+
+it('goes on from where the result opened was when that is a result no more', async () => {
+  const { ask, asked } = slowCore();
+  const finder = new Finder(ask);
+  finder.search('a');
+  await vi.advanceTimersByTimeAsync(REST);
+  const three = found({ allWords: 3 }, FIRST);
+  asked[0]!.answer(three);
+  await settle();
+  finder.open(hitsShown(finder.state)[1]!);
+  finder.again();
+  const without = { ...three, groups: three.groups.map((group) => ({ ...group, count: 2, hits: group.hits.filter((_, at) => at !== 1) })) };
+  asked[1]!.answer(without);
+  await settle();
+  const next = await finder.step(1);
+  expect(next).toMatchObject({ hit: { id: 'allWords3' }, place: 2 });
+});
+
+it('keeps a problem opened as it moves in a new list', async () => {
+  const { ask, asked } = slowCore();
+  const finder = new Finder(ask);
+  finder.search('a');
+  await vi.advanceTimersByTimeAsync(REST);
+  const problem = (id: string, on: string): FindHit => ({ ...hit(id), kind: 'problem', identifier: 'AF-1', on: [{ id: on, identifier: on }] });
+  const of = (revision: number, hits: FindHit[]) => ({ ...found({}, FIRST), revision, groups: [{ kind: 'allWords' as const, count: hits.length, hits }] });
+  asked[0]!.answer(of(1, [problem('0', 'g1'), problem('1', 'g2')]));
+  await settle();
+  finder.open(hitsShown(finder.state)[1]!);
+  finder.again();
+  asked[1]!.answer(of(2, [problem('0', 'g2')]));
+  await settle();
+  expect(finder.state.opened).toBe('problem:0');
 });
 
 it('drops an answer of a case closed since, and of a text emptied since', async () => {

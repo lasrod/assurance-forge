@@ -180,7 +180,7 @@ import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
 import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
-import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
+import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
 import { touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
@@ -760,6 +760,9 @@ export function App({
   const [linkPointed, setLinkPointed] = useState<LinkPointed | null>(null);
   // The problem mark under the pointer, and a problem a mark asked the panel to choose (PL5).
   const [problemPointed, setProblemPointed] = useState<ProblemPointed | null>(null);
+  // What is chosen in each, for Find: whether what a result opened still is.
+  const [problemChosen, setProblemChosen] = useState<number | null>(null);
+  const [reviewChosen, setReviewChosen] = useState<string | null>(null);
   const [problemReveal, setProblemReveal] = useState<{ revision: number; row: number } | null>(null);
   const forgetProblemReveal = useCallback(() => setProblemReveal(null), []);
   const termClicked = useRef<string | null>(null);
@@ -2257,6 +2260,14 @@ export function App({
     language,
     problems: doc.problems,
     reviewRevision: review?.revision ?? null,
+    front: () => {
+      const shown = (['problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns', 'cse'] as const).find((id) => {
+        const panel = document.querySelector<HTMLElement>(`[${PANEL_OF}="${id}"]`);
+        // The panel's own element has no box.
+        return [...(panel?.querySelectorAll('*') ?? [])].some((each) => each.getClientRects().length > 0);
+      });
+      return shown ?? null;
+    },
     here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, selected, dockOpen: layout.open.bottom },
     show: (hit) => {
       const element = selectedBy(hit);
@@ -2282,14 +2293,23 @@ export function App({
       }
     },
     isShown: (hit) => {
+      const panel = panelOf(hit.kind);
+      // Narrow, a panel lies over this one, in no dock.
+      if (panel && measure?.tier !== 'narrow' && !layout.open.bottom) return false;
       if (hit.kind === 'term') return glossarySelected === hit.id;
+      if (hit.kind === 'finding' || hit.kind === 'proposal') return reviewChosen === itemKey(hit.kind, hit.id);
+      if (hit.kind === 'problem') return problemChosen === Number(hit.id);
       if (hit.kind === 'caseModule' || hit.kind === 'patternPackage') return shownPackage === hit.id;
-      return panelOf(hit.kind) !== null || selected === hit.id;
+      return selected === selectedBy(hit);
     },
     focusPanel: (panel) => {
-      const chosen = document.querySelector<HTMLElement>(`[${PANEL_OF}="${panel}"] [aria-selected="true"]`);
-      if (!chosen || chosen.getClientRects().length === 0) return false;
-      chosen.focus();
+      const isSeen = (each: HTMLElement) => each.getClientRects().length > 0;
+      const all = (what: string) => [...document.querySelectorAll<HTMLElement>(`[${PANEL_OF}="${panel}"] ${what}`)];
+      // With the list and its detail one at a time, the detail's heading or the way back to the list.
+      const to =
+        all('[aria-selected="true"]:not([role="tab"])').find(isSeen) ?? all('h3[tabindex="-1"]').find(isSeen) ?? all('.af-glossary-back').find(isSeen) ?? all('button:not(:disabled)').find(isSeen);
+      if (!to) return false;
+      to.focus();
       return true;
     },
     showDiagram: (pkg, architecture) => {
@@ -2301,6 +2321,7 @@ export function App({
       setSelected(place.selected);
       if (place.viewport) moveView(place.viewport);
       showView(place.centre ?? DIAGRAM);
+      if (place.dockOpen && place.front !== null) workspace.current?.showView(place.front);
       if (!place.dockOpen) setLayout((now) => (now.open.bottom ? { ...now, open: { ...now.open, bottom: false } } : now));
     },
     isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
@@ -3771,6 +3792,7 @@ export function App({
                       filters={problemFilters}
                       onFilters={filterProblems}
                       reveal={problemReveal}
+                      onChosen={setProblemChosen}
                       onRevealed={forgetProblemReveal}
                       prechecks={
                         guidelines && guidelines !== 'unavailable'
@@ -3958,6 +3980,7 @@ export function App({
                       unseen={agentLink.unseen}
                       onSeen={agentLink.seen}
                       reveal={reviewReveal}
+                      onChosen={setReviewChosen}
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
                       proposalsChecking={proposalsFreshness === 'checking'}

@@ -3,6 +3,7 @@
 // others by, and leads to.
 
 import type { FindHit, FindItemKind, FindKind, FindProblems, FindStanding, FindThings, NodeKind, Problems } from '../core/Core';
+import { edgeKey } from '../canvas/draw';
 import type { Language, MessageKey } from '../i18n/messages';
 import { wordProblem } from '../i18n/problems';
 import { kindName, type Say } from '../shared/nodeNames';
@@ -33,6 +34,7 @@ export const STANDINGS: Record<FindStanding, MessageKey> = {
   stale: 'findStandingStale',
   accepted: 'proposalAcceptedTag',
   rejected: 'proposalRejectedTag',
+  defeated: 'legendDefeated',
   error: 'severityError',
   warning: 'severityWarning',
   info: 'severityInfo',
@@ -63,7 +65,9 @@ export function panelOf(kind: FindKind) {
 }
 
 /** What a result is told from all others by: ids of different kinds may be equal. No SACM id has a colon. */
-export function keyOf({ kind, id }: Pick<FindHit, 'kind' | 'id'>): string {
+export function keyOf({ kind, id, point }: Pick<FindHit, 'kind' | 'id' | 'point'>): string {
+  // One claim may be the ACP of several lines.
+  if (point) return `${kind}:${id}:${point.line}`;
   return isItem(kind) ? `${kind}:${id}` : id;
 }
 
@@ -85,6 +89,12 @@ export function selectedBy(hit: FindHit): string | null | undefined {
     case 'caseModule':
     case 'patternPackage':
       return null;
+    case 'line':
+    case 'claimPoint': {
+      if (hit.point?.isDescription) return hit.id;
+      const [from, to] = hit.on;
+      return from && to ? edgeKey({ relationship: hit.point?.line ?? hit.id, from: from.id, to: to.id }) : null;
+    }
     default:
       return hit.id;
   }
