@@ -52,6 +52,9 @@ export const THINGS: Record<FindThings, MessageKey> = {
   problems: 'findProblemsLooked',
 };
 
+/** What is needed of a result to show it where it is read. */
+export type Shown = Pick<FindHit, 'kind' | 'id' | 'on' | 'point' | 'module' | 'pattern'>;
+
 const isItem = (kind: FindKind): kind is FindItemKind => kind in ITEMS;
 
 export const isElement = (kind: FindKind): kind is NodeKind => !isItem(kind);
@@ -72,13 +75,13 @@ export function keyOf({ kind, id, point }: Pick<FindHit, 'kind' | 'id' | 'point'
 }
 
 /** The package whose diagram a result is on. */
-export function packageOf(hit: FindHit): string | null {
+export function packageOf(hit: Shown): string | null {
   if (hit.kind === 'caseModule' || hit.kind === 'patternPackage') return hit.id;
   return hit.pattern?.id ?? hit.module?.id ?? null;
 }
 
 /** What is selected on the diagram with a result opened: undefined where opening it leaves the diagram as it is. */
-export function selectedBy(hit: FindHit): string | null | undefined {
+export function selectedBy(hit: Shown): string | null | undefined {
   switch (hit.kind) {
     case 'term':
     case 'proposal':

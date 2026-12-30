@@ -23,6 +23,17 @@ pub(crate) fn find(
     Ok(shared.core.find(&typed, limit, &filters, near.as_deref()))
 }
 
+/// What the element `id` is connected to, one step away, or `None` when nothing
+/// is open.
+#[tauri::command]
+pub(crate) fn connections(
+    state: Shared<'_>,
+    id: String,
+) -> Result<Option<Vec<af_api::contract::FindConnections>>, String> {
+    let shared = lock(&state)?;
+    Ok(shared.core.connections(&id))
+}
+
 /// Takes the problem list in words, for `find` to look through.
 #[tauri::command]
 pub(crate) fn find_in_problems(

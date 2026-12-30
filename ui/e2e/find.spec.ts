@@ -35,6 +35,8 @@ async function found(page: Page, text: string) {
   await expect(field(page)).toBeFocused();
   await page.keyboard.type(text);
   await expect(outcome(page)).toContainText(/result|No match/);
+  // Said only of the whole text: a slow answer to a part of it changes the list once more.
+  await expect(said(page)).toContainText(/result|No match/);
 }
 
 test('Enter at once opens the first result of the text typed, in its module', async ({ page }) => {
@@ -792,6 +794,8 @@ for (const width of [640, 480]) {
       await page.keyboard.press('Control+a');
       await page.keyboard.type(text);
       await expect(rows(page).first()).toContainText(text === 'asil' ? 'ASIL' : 'F1');
+      // The whole word: an answer to a part of it is another search.
+      await expect(rows(page).first().locator('mark').first()).toHaveText(new RegExp(`^${text}$`, 'i'));
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect.poll(focusedPanel).toBe(panelId);
@@ -879,4 +883,132 @@ test('other forms of a word and what the glossary joins count as it, and say so'
   const joined = rows(page).filter({ hasText: 'Glossary: Failure mode and effects analysis = FMEA' });
   await expect(joined.first()).toBeVisible();
   await expect(joined.first().locator('mark').filter({ hasText: 'FMEA' }).first()).toBeVisible();
+});
+
+const connectionsOf = (page: Page, id: string) => page.getByRole('button', { name: `Connections of ${id}`, exact: true });
+/** Those of the menus open, not of the menu bar. */
+const items = (page: Page) => page.locator('[data-kind="menu"]').getByRole('menuitem');
+const item = (page: Page, name: RegExp) => page.locator('[data-kind="menu"]').getByRole('menuitem', { name });
+
+test('by keys alone, a connection is followed from its result, then another, and Back returns to the result', async ({ page }) => {
+  await opened(page);
+  await page.locator('.af-canvas-host').focus();
+  const started = await selected(page);
+  await found(page, 'G6');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await hook(page)).selected).not.toBe(started);
+  const g6 = await selected(page);
+  const listed = await rows(page).allTextContents();
+  await page.keyboard.press('ArrowDown');
+  await expect(row(page, 'G6')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(connectionsOf(page, 'G6')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(items(page)).toHaveText([/^Challenged by \(1\)/, /^Supports \(1\)/, /^Supported by \(1\)/]);
+  await page.keyboard.press('ArrowRight');
+  // The counter goal is defeated, and says so.
+  await expect(item(page, /^CG1 /)).toBeFocused();
+  await expect(item(page, /^CG1 /)).toHaveAccessibleDescription(/Defeated/);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).not.toBe(g6);
+  await expect(said(page)).toHaveText('Opened CG1, from G6');
+  await expect(connectionsOf(page, 'G6')).toBeFocused();
+  // The list is as it was, its result still marked: it is where the reader is.
+  await expect(row(page, 'G6')).toHaveAttribute('aria-selected', 'true');
+  expect(await rows(page).allTextContents()).toEqual(listed);
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(item(page, /^S1 /)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(said(page)).toHaveText('Opened S1, from G6');
+  const back = panel(page).getByRole('button', { name: 'Back to G6' });
+  await back.click();
+  await expect.poll(() => selected(page)).toBe(g6);
+  await expect(said(page)).toHaveText('Back at G6');
+  await panel(page).getByRole('button', { name: /^Back/ }).click();
+  await expect.poll(() => selected(page)).toBe(started);
+  await expect(panel(page).getByRole('button', { name: /^Back/ })).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('F3 goes on from the result a connection was followed from, and that is no place to come back to', async ({ page }) => {
+  await opened(page);
+  await found(page, 'sensor failure');
+  await page.keyboard.press('Enter');
+  const first = rows(page).nth(0);
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+  const id = await first.locator('.af-find-id').textContent();
+  await panel(page).getByRole('button', { name: `Connections of ${id}`, exact: true }).click();
+  await item(page, /^In context of/).hover();
+  await item(page, /^G1 /).click();
+  await expect(said(page)).toHaveText(`Opened G1, from ${id}`);
+  await page.keyboard.press('F3');
+  await expect(said(page)).toHaveText(/, 2 of 26$/);
+  await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(panel(page).getByRole('button', { name: `Back to ${id}`, exact: true })).toHaveCount(0);
+});
+
+test('the pointer opens the connections of a row without opening the row, and a term has none', async ({ page }) => {
+  await opened(page);
+  await found(page, 'hazard');
+  const before = await selected(page);
+  await row(page, 'HG1').first().hover();
+  await connectionsOf(page, 'HG1').click();
+  await expect(item(page, /^Supports \(1\)/)).toBeVisible();
+  expect(await selected(page)).toBe(before);
+  await page.keyboard.press('Escape');
+  await expect(items(page)).toHaveCount(0);
+  const other = rows(page).filter({ hasText: /Module/ }).first();
+  await other.hover();
+  await expect(panel(page).locator('.datum-list-row-action:visible')).toHaveCount(0);
+});
+
+test('a document cited opens in the Evidence tab, and what else cites it is an element away', async ({ page }) => {
+  await opened(page);
+  await found(page, 'Sn2');
+  await page.keyboard.press('Enter');
+  await connectionsOf(page, 'Sn2').click();
+  await item(page, /^Cites \(1\)/).hover();
+  await item(page, /Track test report TT-12/).click();
+  await expect(chosenIn(page, 'evidence')).toContainText('Sn2');
+  await expect(said(page)).toHaveText(/^Opened Track test report TT-12.*, from Sn2$/);
+  await connectionsOf(page, 'Sn2').click();
+  await item(page, /^Cites the same document \(2\)/).hover();
+  await item(page, /^Sn7 /).click();
+  await expect(said(page)).toHaveText('Opened Sn7, from Sn2');
+});
+
+test('an away goal leads to the goal it repeats, in its module, and Back to where it was', async ({ page }) => {
+  await opened(page);
+  await found(page, 'HG1');
+  const away = rows(page).filter({ hasText: 'Under S1' }).first();
+  await away.click();
+  await expect(away).toHaveAttribute('aria-selected', 'true');
+  const at = await shown(page);
+  await panel(page).locator('.datum-list-row-action:visible').first().click();
+  await item(page, /^Cites \(1\)/).hover();
+  await item(page, /^HG1/).click();
+  await expect.poll(() => shown(page)).not.toBe(at);
+  await expect(away).toHaveAttribute('aria-selected', 'true');
+  await panel(page).getByRole('button', { name: /^Back to HG1|^Back to \[/ }).click();
+  await expect.poll(() => shown(page)).toBe(at);
+});
+
+test('a connection removed by an edit is no longer offered', async ({ page }) => {
+  await opened(page);
+  await found(page, 'G6');
+  await page.keyboard.press('Enter');
+  await connectionsOf(page, 'G6').click();
+  await item(page, /^Challenged by/).hover();
+  await item(page, /^CG1 /).click();
+  await expect(said(page)).toHaveText('Opened CG1, from G6');
+  await canvas(page).focus();
+  await page.keyboard.press('Delete');
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  if (await dialog.isVisible().catch(() => false)) await dialog.getByRole('button', { name: /^Remove/ }).click();
+  await row(page, 'G6').hover();
+  await connectionsOf(page, 'G6').first().click();
+  await expect(item(page, /^Supports \(1\)/)).toBeVisible();
+  await expect(item(page, /^Challenged by/)).toHaveCount(0);
 });

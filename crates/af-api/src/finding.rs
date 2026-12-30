@@ -4,9 +4,10 @@
 use std::sync::Arc;
 
 use crate::contract::{
-    FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
-    FindHow, FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
-    FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems,
+    FindConnected, FindConnectedTo, FindConnection, FindConnections, FindExcerpt, FindField,
+    FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit, FindHow, FindItemKind,
+    FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked, FindModuleOffered,
+    FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems, FindRelation,
     FindStanding, FindState, FindStateOffered, FindThings, FindThrough, FindUnderOffered,
     FindingStatus, Found, ProblemSeverity, ProposalState, ProposalStatus, Review,
 };
@@ -97,6 +98,18 @@ impl Core {
         };
         let found = af_find::find(&made.texts, typed, search).ok()?;
         Some(self.found(Some(&made), found))
+    }
+
+    /// What the element `id` is connected to, one step away: nothing of what
+    /// is no element, or is there no more. `None` when nothing is open.
+    pub fn connections(&self, id: &str) -> Option<Vec<FindConnections>> {
+        let made = self.find_made(true)?;
+        let all = af_find::connections(&made.texts, id).into_iter();
+        let all = all.map(|each| FindConnections {
+            relation: relation(each.relation),
+            to: each.to.into_iter().map(connection).collect(),
+        });
+        Some(all.collect())
     }
 
     /// The texts of the case and the review as they are now, and of the
@@ -445,6 +458,60 @@ fn hit(hit: af_find::Hit, standings: &[FindStanding]) -> FindHit {
                 found: through.found,
             })
             .collect(),
+        connected: hit
+            .connected
+            .into_iter()
+            .map(|(each, many)| FindConnected {
+                relation: relation(each),
+                count: count(many),
+            })
+            .collect(),
+    }
+}
+
+fn relation(relation: af_find::Relation) -> FindRelation {
+    use af_find::Relation as R;
+    match relation {
+        R::ChallengedBy => FindRelation::ChallengedBy,
+        R::Challenges => FindRelation::Challenges,
+        R::Supports => FindRelation::Supports,
+        R::SupportedBy => FindRelation::SupportedBy,
+        R::Context => FindRelation::Context,
+        R::InContextOf => FindRelation::InContextOf,
+        R::Cites => FindRelation::Cites,
+        R::CitedBy => FindRelation::CitedBy,
+        R::SameDocument => FindRelation::SameDocument,
+    }
+}
+
+fn connection(connection: af_find::Connection) -> FindConnection {
+    FindConnection {
+        to: match connection.to {
+            af_find::To::Element {
+                id,
+                kind,
+                identifier,
+                name,
+                name_language,
+                module,
+                pattern,
+            } => FindConnectedTo::Element {
+                id,
+                kind: found_kind(kind),
+                identifier,
+                name,
+                name_language,
+                module: module.map(node),
+                pattern,
+            },
+            af_find::To::Module { id, identifier } => FindConnectedTo::Module { id, identifier },
+            af_find::To::Document { text, language } => {
+                FindConnectedTo::Document { text, language }
+            }
+        },
+        line: connection.line,
+        is_defeated: connection.is_defeated,
+        is_line_defeated: connection.is_line_defeated,
     }
 }
 

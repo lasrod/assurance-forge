@@ -2292,6 +2292,12 @@ export function App({
         showPanel('problems');
       }
     },
+    showCited: (hit) => {
+      // The Evidence tab has the Solutions; what any other element cites is among its properties.
+      const panel = hit.kind === 'solution' && hit.pattern === null ? 'evidence' : 'elementProperties';
+      showPanel(panel);
+      return panel;
+    },
     isShown: (hit) => {
       const panel = panelOf(hit.kind);
       // Narrow, a panel lies over this one, in no dock.

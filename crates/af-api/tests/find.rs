@@ -2,9 +2,9 @@
 
 use af_api::Core;
 use af_api::contract::{
-    EditResult, FindFilters, FindGroupKind, FindItemKind, FindKind, FindNotSearched, FindProblem,
-    FindProblems, FindStanding, FindState, FindThings, Found, OpenResult, ProblemSeverity,
-    ReviewResult, TextField,
+    EditResult, FindConnectedTo, FindFilters, FindGroupKind, FindItemKind, FindKind,
+    FindNotSearched, FindProblem, FindProblems, FindRelation, FindStanding, FindState, FindThings,
+    Found, OpenResult, ProblemSeverity, ReviewResult, TextField,
 };
 use af_layout::Style;
 
@@ -273,4 +273,42 @@ fn measure_the_first_search_of_a_large_case() {
         let found = find(&core, typed);
         println!("{typed}: {:?} {}", start.elapsed(), found.groups.len());
     }
+}
+
+#[test]
+fn a_result_says_how_many_connections_it_has_and_they_are_what_the_case_draws() {
+    let mut core = opened("demo/braking/braking.sacm");
+    let hit = find(&core, "G6").groups[0].hits[0].clone();
+    let connections = core.connections(&hit.id).unwrap_or_else(|| panic!("open"));
+    let counted: Vec<_> = hit
+        .connected
+        .iter()
+        .map(|each| (each.relation, each.count as usize))
+        .collect();
+    let listed: Vec<_> = connections
+        .iter()
+        .map(|each| (each.relation, each.to.len()))
+        .collect();
+    assert_eq!(counted, listed);
+    assert_eq!(listed[0], (FindRelation::ChallengedBy, 1));
+    let challenge = &connections[0].to[0];
+    assert!(challenge.is_defeated);
+    let FindConnectedTo::Element { identifier, .. } = &challenge.to else {
+        panic!("{challenge:?}");
+    };
+    assert_eq!(identifier, "CG1");
+
+    let goal = find(&core, "Sn4").groups[0].hits[0].id.clone();
+    let edited = core.remove(&goal, core.revision());
+    assert!(
+        matches!(edited, EditResult::Applied { .. }),
+        "setup: {edited:?}"
+    );
+    let after = core.connections(&hit.id).unwrap_or_else(|| panic!("open"));
+    assert!(
+        after
+            .iter()
+            .all(|each| each.relation != FindRelation::SupportedBy)
+    );
+    assert_eq!(core.connections(&goal), Some(Vec::new()));
 }

@@ -120,7 +120,13 @@ Each is a pull request that stands alone.
       not have is refused, as it would read as nothing there. Problems have
       their own tool, and `not_searched` says so. A page's cursor is of its
       search, and of the case and the review as they were.
-- [ ] **9. Connections from a result.**
+- [x] **9. Connections from a result.** One step away, from the row's menu:
+      challenges first, then what it supports and what supports it, its context,
+      what it cites, what cites it, and what else cites the same document. A
+      challenge of a line belongs to the element the line leaves. What is
+      defeated is listed and says so. A relationship with neither meaning is
+      left out. Following one keeps the list, and Back returns to the result.
+      An agent reads an element's relationships from `element`, not from `find`.
 - [ ] **After trying it: hits marked on the diagram** (FN14).
 
 ## How it is known to work

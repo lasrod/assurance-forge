@@ -4,15 +4,16 @@
 // opens one on the diagram. An empty answer says what was looked through and
 // what was not, from the answer itself, never "not in the case" (FN13).
 
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 
-import type { FindExcerpt, FindFilters, FindGroupKind, FindHit, FindKind, FindNotSearched, FindThrough, Found } from '../core/Core';
+import type { FindConnection, FindExcerpt, FindFilters, FindGroupKind, FindHit, FindKind, FindNotSearched, FindThrough, Found } from '../core/Core';
 import { Button, ChevronLeft, HelpTip, languageCode, ListBox, MarkedText, SearchField, type ListBoxHandle, type ListGroup } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText, langOf } from '../shared/caseText';
 import type { Say } from '../shared/nodeNames';
 import { CheckingSlot } from '../shell/CheckingNote';
 import type { Freshness } from '../shell/checking';
+import { connectionAt, connectionItems, type Connections } from './connections';
 import { FilterBar, type FilterBarProps } from './FilterBar';
 import { filterCount, hitCount, MORE, NO_FILTERS, shownOf, type FindState } from './finder';
 import { findKindName, isElement, keyOf, STANDINGS, THINGS } from './results';
@@ -187,13 +188,16 @@ export interface FindPanelProps {
   /** Enter in the field: the first result of the text now in it. */
   onFirst: () => void;
   onOpen: (hit: FindHit) => void;
+  connections: Connections;
+  /** A connection of a result chosen, from its menu. */
+  onConnection: (hit: FindHit, connection: FindConnection) => void;
   onMore: (kind: FindGroupKind) => void;
   onBack: () => void;
   /** Escape: out of the panel, which stays. */
   onLeave: () => void;
 }
 
-export function FindPanel({ state, t, language, reads, open, freshness, back, hadPlace, isShown, moduleLanguage, ended, fieldRef, listRef, onType, onSearch, onFilter, onChoosing, onFirst, onOpen, onMore, onBack, onLeave }: FindPanelProps) {
+export function FindPanel({ state, t, language, reads, open, freshness, back, hadPlace, isShown, moduleLanguage, ended, fieldRef, listRef, onType, onSearch, onFilter, onChoosing, onFirst, onOpen, connections, onConnection, onMore, onBack, onLeave }: FindPanelProps) {
   const field = useRef<HTMLInputElement | null>(null);
   const results = useRef<ListBoxHandle<string>>(null);
   const found = state.answer?.found ?? null;
@@ -216,6 +220,8 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [found, state.shown, t, language, reads, moduleLanguage, onMore],
   );
+  // The menu open is drawn again once what it leads to is there.
+  useSyncExternalStore(connections.subscribe, () => connections.version);
   const openedHit = state.opened === null ? undefined : hits.get(state.opened);
   const filters = state.answer?.filters ?? NO_FILTERS;
   const outcome = found ? outcomeWords(found, t, language, filters, state.names) : [];
@@ -344,6 +350,19 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
               if (hit) onOpen(hit);
             }}
             onLeaveStart={() => field.current?.focus()}
+            rowAction={{
+              when: ({ value }) => (hits.get(value)?.connected.length ?? 0) > 0,
+              label: ({ value }) => t('findConnections', { id: hits.get(value)?.identifier ?? '' }),
+              children: ({ value }) => {
+                const hit = hits.get(value);
+                return hit ? connectionItems(hit, connections.read(found, hit.id), t) : null;
+              },
+              onAction: (item, value) => {
+                const hit = hits.get(value);
+                const connection = hit && connectionAt(connections.read(found, hit.id), item);
+                if (connection) onConnection(hit, connection);
+              },
+            }}
             groups={groups}
           />
         </div>

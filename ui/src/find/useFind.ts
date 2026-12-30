@@ -5,16 +5,17 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Viewport } from '../canvas/draw';
-import type { Core, FindFilters, FindGroupKind, FindHit, Problems } from '../core/Core';
+import type { Core, FindConnection, FindFilters, FindGroupKind, FindHit, Problems } from '../core/Core';
 import type { ListBoxHandle } from '../design';
 import type { DiagramAt } from '../core/Core';
 import type { Say } from '../shared/nodeNames';
 import { useFreshness } from '../shell/checking';
 import type { FindCommand } from '../shell/shortcuts';
+import { connectionName, Connections, shownBy } from './connections';
 import { filterCount, Finder, hitOpened, placeOf } from './finder';
 import { useSpoken } from './FindPanel';
 import { keepPlace, takePlace } from './places';
-import { keyOf, packageOf, panelOf, problemsInWords, selectedBy } from './results';
+import { keyOf, packageOf, panelOf, problemsInWords, selectedBy, type Shown } from './results';
 import type { Language } from '../i18n/messages';
 
 /** What was on screen, to come back to. */
@@ -29,6 +30,8 @@ export interface Place {
   dockOpen: boolean;
   /** The panel in front in the bottom dock, which a result may have changed. */
   front: string | null;
+  /** Not the user's own: a result, by its key, that a connection was followed from. */
+  result?: string;
 }
 
 /** Whether both are the same element, or the same view with none: moving the diagram about makes no other place. */
@@ -51,6 +54,9 @@ function openedWords(hit: FindHit, place: number, total: number, t: Say): string
   return t('findOpened', { id: hit.identifier, place, total });
 }
 
+/** How long until a menu closed has given the focus back. */
+const MENU_CLOSED = 150;
+
 /** How many frames the panel may take to be drawn before its field is given the focus. */
 const FRAMES = 60;
 
@@ -69,11 +75,13 @@ interface FindInApp {
   /** The panel in front in the bottom dock now. */
   front: () => string | null;
   /** Shows a result where it is read, the focus staying where it is. */
-  show: (hit: FindHit) => void;
+  show: (hit: Shown) => void;
+  /** Shows what the element selected cites, where it is read. */
+  showCited: (hit: FindHit) => 'evidence' | 'elementProperties';
   /** Whether what a result showed is still what is chosen there. */
-  isShown: (hit: FindHit) => boolean;
+  isShown: (hit: Shown) => boolean;
   /** Gives the focus to what a result chose in its panel: false with nothing there. */
-  focusPanel: (panel: 'glossary' | 'review' | 'problems') => boolean;
+  focusPanel: (panel: 'glossary' | 'review' | 'problems' | 'evidence' | 'elementProperties') => boolean;
   /** Shows the diagram of a package, with nothing selected yet: false when it could not be. */
   showDiagram: (pkg: string | null, architecture: boolean) => Promise<boolean>;
   /** Puts back what was selected, the view of the diagram and what lay over it. */
@@ -86,7 +94,7 @@ interface FindInApp {
   t: Say;
 }
 
-export function useFind({ core, opened, diagram, reads, language, problems, reviewRevision, here, front, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
+export function useFind({ core, opened, diagram, reads, language, problems, reviewRevision, here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
   const coreNow = useRef(core);
   coreNow.current = core;
   // The element to count the results under: the one selected.
@@ -111,6 +119,9 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
       }),
   );
   const state = useSyncExternalStore(finder.subscribe, () => finder.state);
+  const [connections] = useState(() => new Connections(async (id) => (await coreNow.current?.connections(id)) ?? null));
+  // What a connection of a result led to last, which leaves that result marked.
+  const [followed, setFollowed] = useState<{ from: string; to: Shown } | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [said, setSaid] = useState('');
   // The filters' menu is open, over which nothing said would be heard; and what is said of the filters' last change.
@@ -128,8 +139,8 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
   const cameFrom = useRef<HTMLElement | null>(null);
   // Set by Back, until its diagram is the one shown.
   const returning = useRef<Place | null>(null);
-  const now = useRef({ here, front, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
-  now.current = { here, front, show, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
+  const now = useRef({ here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
+  now.current = { here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
 
   // Said again when it is the same as before: a live region says only a change.
   const say = useCallback((words: string) => setSaid((last) => (last === words ? `${words}\u00a0` : words)), []);
@@ -140,6 +151,7 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
     given.current = null;
     setPlaces([]);
     setHadPlace(false);
+    setFollowed(null);
     setEnded(null);
     setSaid('');
     led.current = null;
@@ -185,9 +197,11 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
       const from = { ...now.current.here, front: now.current.front() };
       // Read now: React may make the change after `led` has moved on.
       const before = led.current;
-      setPlaces((kept) => keepPlace(kept, from, before, isSamePlace));
+      // The list still has the results between.
+      setPlaces((kept) => keepPlace(kept.filter((place) => place.result === undefined), from, before, isSamePlace));
       setHadPlace(true);
       setEnded(null);
+      setFollowed(null);
       const selected = selectedBy(hit);
       const panel = panelOf(hit.kind);
       // What opening it makes of the dock is not the user's doing.
@@ -209,6 +223,43 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
       say(openedWords(hit, placeOf(finder.state, keyOf(hit)), of, now.current.t));
     },
     [finder, open, say],
+  );
+  const connect = useCallback(
+    (hit: FindHit, connection: FindConnection) => {
+      const { here, front, isShown, show, showCited, t } = now.current;
+      const from = { ...here, front: front() };
+      const before = led.current;
+      const isHere = from.centre === null && isShown(hit);
+      const at: Place = isHere ? from : { ...from, centre: null, package: packageOf(hit), architecture: false, viewport: null, selected: hit.id };
+      const to = shownBy(connection);
+      // The result is a place to come back to, once, however many are followed from it.
+      setPlaces((kept) => {
+        const own = kept.filter((place) => place.result === undefined);
+        const places = isHere ? own : keepPlace(own, from, before, isSamePlace);
+        return to === null ? places : [...places, { ...at, result: keyOf(hit) }];
+      });
+      setHadPlace(true);
+      setEnded(null);
+      setFollowed(to && { from: keyOf(hit), to });
+      cameFrom.current = null;
+      returning.current = null;
+      finder.open(hit);
+      if (to) {
+        led.current = { ...at, package: packageOf(to), viewport: null, selected: selectedBy(to) ?? null };
+        show(to);
+      } else {
+        if (!isHere) show(hit);
+        const panel = showCited(hit);
+        led.current = panel === 'evidence' ? { ...at, dockOpen: true, front: panel } : at;
+        // In a narrow window the panel lies over this one, and the menu had nowhere to give the focus back to.
+        setTimeout(() => {
+          const has = document.activeElement;
+          if (has === null || has === document.body || has.getClientRects().length === 0) now.current.focusPanel(panel);
+        }, MENU_CLOSED);
+      }
+      say(t('findConnectionOpened', { id: connectionName(connection, t), from: hit.identifier }));
+    },
+    [finder, say],
   );
   const first = useCallback(() => {
     void finder.first().then((hit) => hit && opens(hit));
@@ -329,7 +380,7 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
       freshness,
       back: last === null ? null : last.place.selected === null ? '' : (nameOf(last.place.selected) ?? ''),
       hadPlace,
-      isShown,
+      isShown: (hit: FindHit) => isShown(hit) || (followed?.from === keyOf(hit) && isShown(followed.to)),
       ended,
       fieldRef: field,
       listRef: list,
@@ -356,6 +407,8 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
       },
       onFirst: first,
       onOpen: opens,
+      connections,
+      onConnection: connect,
       onMore: useCallback((kind: FindGroupKind) => void finder.more(kind), [finder]),
       onBack: back,
       onLeave: leave,

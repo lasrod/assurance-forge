@@ -5,6 +5,7 @@
 
 import type { WasmCore } from '../wasm/af_wasm';
 import type {
+  FindConnections,
   Found,
   KeptReview,
   LibraryPattern,
@@ -418,6 +419,7 @@ export function createWasmCalls(
     removePattern: async (id, revision) => answered<EditResult>(core.removePattern(id, revision)),
     problems: async () => checked(() => parse<Problems>(core.problems())),
     find: async (typed, limit, filters, near) => parse<Found>(core.find(typed, limit, JSON.stringify(filters), near ?? undefined)),
+    connections: async (id) => parse<FindConnections[]>(core.connections(id)),
     findInProblems: async (problems) => core.findInProblems(JSON.stringify(problems)),
     addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
     challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),

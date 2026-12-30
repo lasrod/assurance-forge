@@ -286,6 +286,89 @@ pub struct FindHit {
     pub lacks: Vec<String>,
     /// What it has in place of words typed.
     pub through: Vec<FindThrough>,
+    /// Of an element, the ways it is connected, in the order they are offered,
+    /// each with to how many (`Core::connections`).
+    pub connected: Vec<FindConnected>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindConnected {
+    pub relation: FindRelation,
+    pub count: u32,
+}
+
+/// How an element is connected to another, seen from the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FindRelation {
+    /// By a challenge of it, or of a line that leaves it.
+    ChallengedBy,
+    Challenges,
+    Supports,
+    SupportedBy,
+    Context,
+    InContextOf,
+    /// A document; of an away element, the element it repeats, and of a module
+    /// or contract reference, the module.
+    Cites,
+    CitedBy,
+    /// Another element that cites a document it cites.
+    SameDocument,
+}
+
+/// What an element is connected to in one way.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindConnections {
+    pub relation: FindRelation,
+    pub to: Vec<FindConnection>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindConnection {
+    pub to: FindConnectedTo,
+    /// Of a challenge of a line, the end of the line that is not the
+    /// element's own, by its identifier.
+    pub line: Option<String>,
+    pub is_defeated: bool,
+    /// The line between them is, by which it is then connected no longer.
+    pub is_line_defeated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum FindConnectedTo {
+    Element {
+        id: String,
+        kind: FindKind,
+        identifier: String,
+        name: Option<String>,
+        name_language: Option<String>,
+        module: Option<FindNode>,
+        /// The pattern package that holds it, by its SACM id.
+        pattern: Option<String>,
+    },
+    Module {
+        id: String,
+        identifier: String,
+    },
+    /// What the case says of a document, or its location: empty when it says
+    /// nothing.
+    Document {
+        text: String,
+        language: Option<String>,
+    },
 }
 
 /// What stands for a word typed, or for several where the glossary joins them.

@@ -9,6 +9,7 @@ import type {
   ArtifactField,
   Agents as ShellAgents,
   FindFilters,
+  FindConnections,
   FindProblems,
   Found,
   ReviewAsk,
@@ -791,6 +792,8 @@ export interface Core {
    * the element `near` too, the one selected. Null when nothing is open.
    */
   find(typed: string, limit: number, filters: FindFilters, near: string | null): Promise<Found | null>;
+  /** What the element `id` is connected to, one step away: nothing of what is there no more, and null when nothing is open. */
+  connections(id: string): Promise<FindConnections[] | null>;
   /** Gives the core the problem list in words, for {@link find} to look through while the case is at its revision. */
   findInProblems(problems: FindProblems): Promise<void>;
   /**

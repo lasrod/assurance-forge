@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FindHit, Problem, Problems } from '../core/Core';
 import { keyOf, packageOf, problemsInWords, selectedBy } from './results';
 
-const hit = (change: Partial<FindHit>): FindHit => ({ id: 'x1', kind: 'goal', identifier: 'G1', name: null, nameLanguage: null, module: { id: 'm1', identifier: 'M' }, pattern: null, on: [], within: null, point: null, standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [], through: [], ...change });
+const hit = (change: Partial<FindHit>): FindHit => ({ id: 'x1', kind: 'goal', identifier: 'G1', name: null, nameLanguage: null, module: { id: 'm1', identifier: 'M' }, pattern: null, on: [], within: null, point: null, standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [], through: [], connected: [], ...change });
 const on = [{ id: 'g2', identifier: 'G2' }];
 
 describe('what a result of Find leads to', () => {

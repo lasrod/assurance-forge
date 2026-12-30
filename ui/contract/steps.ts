@@ -53,6 +53,7 @@ async function readAll(core: Core): Promise<void> {
   await core.overviewPictures(nodes.slice(0, 2));
   for (const id of nodes) {
     await core.element(id);
+    await core.connections(id);
     await core.addChoices(id);
     await core.awayChoices(id);
     await core.challengeChoices(id, null);

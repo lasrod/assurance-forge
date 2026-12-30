@@ -1192,7 +1192,35 @@ lacks: Array<string>,
 /**
  * What it has in place of words typed.
  */
-through: Array<FindThrough>, };
+through: Array<FindThrough>, 
+/**
+ * Of an element, the ways it is connected, in the order they are offered,
+ * each with to how many (`Core::connections`).
+ */
+connected: Array<FindConnected>, };
+
+export type FindConnected = { relation: FindRelation, count: number, };
+
+export type FindRelation = "challengedBy" | "challenges" | "supports" | "supportedBy" | "context" | "inContextOf" | "cites" | "citedBy" | "sameDocument";
+
+export type FindConnections = { relation: FindRelation, to: Array<FindConnection>, };
+
+export type FindConnection = { to: FindConnectedTo, 
+/**
+ * Of a challenge of a line, the end of the line that is not the
+ * element's own, by its identifier.
+ */
+line: string | null, isDefeated: boolean, 
+/**
+ * The line between them is, by which it is then connected no longer.
+ */
+isLineDefeated: boolean, };
+
+export type FindConnectedTo = { "type": "element", id: string, kind: FindKind, identifier: string, name: string | null, nameLanguage: string | null, module: FindNode | null, 
+/**
+ * The pattern package that holds it, by its SACM id.
+ */
+pattern: string | null, } | { "type": "module", id: string, identifier: string, } | { "type": "document", text: string, language: string | null, };
 
 export type FindNode = { 
 /**

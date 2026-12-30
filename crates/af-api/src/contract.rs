@@ -70,9 +70,10 @@ pub use files::{
     ReviewWrite, SaveResult, WriteResult,
 };
 pub use find::{
-    FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
-    FindHow, FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
-    FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems,
+    FindConnected, FindConnectedTo, FindConnection, FindConnections, FindExcerpt, FindField,
+    FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit, FindHow, FindItemKind,
+    FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked, FindModuleOffered,
+    FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems, FindRelation,
     FindStanding, FindState, FindStateOffered, FindThings, FindThrough, FindUnderOffered, Found,
 };
 pub use glossary::{
@@ -215,6 +216,11 @@ pub fn typescript() -> String {
         FindThrough::decl(&cfg),
         FindHow::decl(&cfg),
         FindHit::decl(&cfg),
+        FindConnected::decl(&cfg),
+        FindRelation::decl(&cfg),
+        FindConnections::decl(&cfg),
+        FindConnection::decl(&cfg),
+        FindConnectedTo::decl(&cfg),
         FindNode::decl(&cfg),
         FindExcerpt::decl(&cfg),
         FindPiece::decl(&cfg),

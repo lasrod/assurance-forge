@@ -133,6 +133,13 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `FindConnections[]` as JSON: what the element `id` is connected to, one
+    /// step away, or `None` when nothing is open.
+    pub fn connections(&self, id: &str) -> Result<Option<String>, JsError> {
+        let connections = self.core.connections(id);
+        connections.map(|each| json(&each)).transpose()
+    }
+
     /// Takes the problem list in words (`FindProblems` as JSON), for `find` to
     /// look through.
     #[wasm_bindgen(js_name = findInProblems)]

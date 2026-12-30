@@ -14,6 +14,7 @@ mod excerpt;
 mod filter;
 mod fold;
 mod items;
+mod links;
 mod query;
 mod texts;
 mod words;
@@ -24,6 +25,7 @@ use std::collections::{BTreeMap, HashMap};
 pub use excerpt::{Excerpt, Piece};
 pub use filter::{Filters, Lists, ModuleOffered, State, UnderOffered};
 pub use items::{Item, Kind, Point};
+pub use links::{Connection, Connections, Relation, To, connections};
 pub use query::How;
 pub use texts::{Looked, Texts};
 
@@ -174,6 +176,9 @@ pub struct Hit {
     pub lacks: Vec<String>,
     /// What it has in place of words typed.
     pub through: Vec<Through>,
+    /// Of an element, in which ways it is connected and to how many
+    /// ([`connections`]).
+    pub connected: Vec<(Relation, usize)>,
 }
 
 /// What stands for a word typed, or for several of the glossary.
@@ -219,7 +224,7 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
     let mut is_exact = false;
     for (place, entry) in texts.entries.iter().enumerate() {
         let is_named = !is_blank && entry.is_named(&query);
-        let whole = Match::new(entry, &sets, &query, false);
+        let whole = Match::new((place, entry), &sets, &query, false);
         for (count, found) in held.iter_mut().zip(&whole.read.best) {
             *count += u64::from(found.is_some());
         }
@@ -246,7 +251,7 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
         }
         let found = match search.filters.languages.is_empty() {
             true => whole,
-            false => Match::new(entry, &sets, &query, true),
+            false => Match::new((place, entry), &sets, &query, true),
         };
         let group = found.group(is_named);
         if !is_blank && group.is_none() {
@@ -506,6 +511,8 @@ impl Read {
 /// An element, and what it has of what was typed.
 struct Match<'t> {
     entry: &'t Entry,
+    /// Its place in [`Texts::entries`].
+    place: usize,
     read: Read,
     /// It cites the document typed ([`GroupKind::Cites`]).
     cites: bool,
@@ -513,7 +520,12 @@ struct Match<'t> {
 
 impl<'t> Match<'t> {
     /// Of all its texts, or of those in the languages chosen alone.
-    fn new(entry: &'t Entry, sets: &[Set], query: &Query, only_allowed: bool) -> Self {
+    fn new(
+        (place, entry): (usize, &'t Entry),
+        sets: &[Set],
+        query: &Query,
+        only_allowed: bool,
+    ) -> Self {
         let all = |places: &[usize]| {
             let mut read = Read::new(query);
             for set in places.iter().filter_map(|&set| sets.get(set)) {
@@ -528,7 +540,12 @@ impl<'t> Match<'t> {
             || (query.terms.iter().any(Term::is_reference)
                 && cited.best.iter().all(Option::is_some));
         read.add(&cited);
-        Self { entry, read, cites }
+        Self {
+            entry,
+            place,
+            read,
+            cites,
+        }
     }
 
     /// The group it is in, or `None` when it has no word typed.
@@ -663,6 +680,13 @@ impl<'t> Match<'t> {
                 }
             },
             through: self.through(excerpts.query),
+            connected: match entry.kind {
+                Kind::Element(_) => {
+                    let texts = excerpts.texts;
+                    texts.links.counts(texts, entry, self.place)
+                }
+                _ => Vec::new(),
+            },
         }
     }
 }

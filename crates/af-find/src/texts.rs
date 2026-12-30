@@ -13,6 +13,7 @@ use crate::below::Below;
 use crate::filter::State;
 use crate::fold::{Folded, fold};
 use crate::items::{self, Item, Kind, Point};
+use crate::links::Links;
 use crate::query::{Query, Term, is_same_identifier};
 use crate::words::Words;
 
@@ -31,6 +32,7 @@ pub struct Texts {
     /// first: each text says which by its place here.
     pub(crate) languages: Vec<String>,
     pub(crate) below: Arc<Below>,
+    pub(crate) links: Arc<Links>,
     /// How many of the entries are elements the case's diagram draws: the first.
     pub(crate) elements: usize,
     /// What each pattern the case holds is called, by its SACM id.
@@ -134,6 +136,12 @@ pub(crate) struct Text {
     pub(crate) folded: Folded,
 }
 
+impl Entry {
+    pub(crate) fn is_defeated(&self) -> bool {
+        self.states.contains(&State::Defeated)
+    }
+}
+
 impl Text {
     fn new(field: Field, original: &str, language: Option<&str>) -> Self {
         Self {
@@ -229,11 +237,15 @@ impl Texts {
             })
             .collect();
         let elements = entries.len();
+        let mut links = Links::default();
+        links.add(view, &places);
+        links.cite(&entries);
         let mut add = |item: &Item| {
             let module = item.module.as_deref();
             let module = module.and_then(|id| held_in.get(id)?.clone());
             let set = sets.add(texts_of(item));
             entries.push(entry_of(item, None, set, module, &places));
+            entries.len() - 1
         };
         let mut joined = Vec::new();
         for item in items::of_case(document, view) {
@@ -243,6 +255,7 @@ impl Texts {
         let patterns = items::patterns(document, language);
         for (item, view) in &patterns {
             add(item);
+            let mut places = HashMap::new();
             for node in &view.nodes {
                 let mut held = Item::new(Kind::Element(node.kind), &node.id, &node.identifier);
                 held.states = State::of(node);
@@ -254,8 +267,9 @@ impl Texts {
                         .into_iter()
                         .map(|text| (text.field, text.original, text.language)),
                 );
-                add(&held);
+                places.entry(node.id.as_str()).or_insert(add(&held));
             }
+            links.add(view, &places);
         }
         let mut sets = sets.sets;
         let mut languages = Vec::new();
@@ -268,6 +282,7 @@ impl Texts {
             more_words: OnceLock::new(),
             languages,
             below: Arc::new(Below::new(view)),
+            links: Arc::new(links),
             looked: looked(&entries, elements),
             elements,
             patterns: patterns
