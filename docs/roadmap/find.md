@@ -93,13 +93,41 @@ Each is a pull request that stands alone.
 - [x] **2. A search field in DATUM.** Raised and built there.
 - [x] **3. The Find panel.** Results, opening one, Back, the empty result, both
       languages.
-- [ ] **4. Evidence**, what cites it apart from what mentions it.
-- [ ] **5. Filters with counts.**
-- [ ] **6. The rest of the case:** glossary, modules, relationships, findings,
-      problems, proposals, pattern packages.
-- [ ] **7. Word forms, the glossary's names, similar spelling.**
-- [ ] **8. The MCP tool `find`.**
-- [ ] **9. Connections from a result.**
+- [x] **4. Evidence**, what cites it apart from what mentions it. What cites
+      it is a group when a reference (TR-114) or a document's whole name is
+      typed; of any other word, a citation counts as a text.
+- [x] **5. Filters with counts.** Any value of a list, and all the lists. A
+      number is what its value would give alone in its list. *Under* goes on to
+      the end of the argument: through an away element into the argument of what
+      it repeats, through a module reference into the module, and to what
+      challenges a line. A filter whose module or element is gone stays and
+      allows nothing: dropped, it would silently widen the search.
+- [x] **6. The rest of the case:** glossary, modules, relationships, findings,
+      problems, proposals, pattern packages. Each opens where it is read: a term
+      in the Glossary, a finding or a proposal in the Review tab with nothing
+      previewed, a problem in Problems though its filters hide it. A problem is
+      searched in the words the interface gives it, which hands them to the core
+      in the language shown. What is drawn in a pattern package is a group of
+      its own, after the case's.
+- [x] **7. Word forms, the glossary's names, similar spelling.** A form (-s,
+      -ed, -ing) and what the glossary joins count as the word, after the word
+      itself, and the row says which. The glossary joins a term's name and its
+      text, never its definition. Similar spelling is looked for only of a word
+      that is nowhere in the case, which is still said to be not found: of one
+      that is there, it would only add doubt.
+- [x] **8. The MCP tool `find`.** The groups' results in one sequence, in
+      pages, each with why it is there; the same filters. A value the case does
+      not have is refused, as it would read as nothing there. Problems have
+      their own tool, and `not_searched` says so. A page's cursor is of its
+      search, and of the case and the review as they were.
+- [x] **9. Connections from a result.** One step away, from the row's menu:
+      challenges first, then what it supports and what supports it, its context,
+      what it cites, what cites it, and what else cites the same document. An
+      element without a name is told by the start of what it states. A
+      challenge of a line belongs to the element the line leaves. What is
+      defeated is listed and says so. A relationship with neither meaning is
+      left out. Following one keeps the list, and Back returns to the result.
+      An agent reads an element's relationships from `element`, not from `find`.
 - [ ] **After trying it: hits marked on the diagram** (FN14).
 
 ## How it is known to work
@@ -119,4 +147,5 @@ with what must be found. An agent judges first; the maintainer checks 10 to 15.
 ## Left out
 
 The contents of linked files, replacing, saved searches, regular expressions,
-translation, and cases that are not open.
+translation, and cases that are not open. The name and the description of the
+case itself are not searched, which an empty result says.

@@ -82,6 +82,8 @@ export interface ReviewReveal {
   filter?: ReviewFilter;
   /** Chosen where the tab is, its filters and pane left alone: a decision on it was taken back (#1929). */
   inPlace?: boolean;
+  /** Only chosen: a proposal is not shown on the diagram, and the one that is stays. */
+  only?: boolean;
 }
 
 /**
@@ -506,6 +508,7 @@ export function ReviewPanel({
   onSeen,
   reveal = null,
   onRevealed,
+  onChosen,
   request = null,
   freshness = 'current',
   proposalsChecking = false,
@@ -539,6 +542,8 @@ export function ReviewPanel({
   /** A finding or a proposal to choose and show, asked for by another panel. */
   reveal?: ReviewReveal | null;
   onRevealed?: () => void;
+  /** The item chosen, by {@link itemKey}, or null. */
+  onChosen?: (key: string | null) => void;
   /** The user's active review request, shown above the list (DL16). */
   request?: ReactNode;
   /**
@@ -593,6 +598,7 @@ export function ReviewPanel({
   // cancelled (#1043): of the item it was asked of, never another's (#1054),
   // as the bar's buttons are the same from item to item.
   const opener = useRef<{ key: string | null; element: HTMLElement } | null>(null);
+  // `from` is the button pressed: WebKit does not focus one clicked, so what has focus does not say.
   const ask = (what: Asking, from?: Element | null) => {
     if (what !== null && !acting) return;
     if (what !== null) {
@@ -610,6 +616,7 @@ export function ReviewPanel({
   };
   /** Runs an action on the item chosen; a refusal is said beside it, and what was asked is done when it is not refused. */
   const chosenNow = useRef(chosen);
+  useEffect(() => onChosen?.(chosen), [onChosen, chosen]);
   const running = useRef(new Set<string | null>());
   chosenNow.current = chosen;
   const run = (action: () => Promise<string | FindingRefusal | null>, done?: () => void) => {
@@ -989,7 +996,11 @@ export function ReviewPanel({
       setFilter(reveal.filter ?? 'all');
       setSelectedOnly(false);
       if ((finding && !findingWaits(finding)) || (proposal && !proposalWaits(proposal))) setShowDone(true);
-      choose(itemKey(reveal.kind, reveal.id), reveal.select === true);
+      const key = itemKey(reveal.kind, reveal.id);
+      if (reveal.only) {
+        setChosen(key);
+        if (unseen.has(key)) onSeen?.(key);
+      } else void choose(key, reveal.select === true);
       setPane('detail');
     }
     onRevealed?.();
@@ -1223,7 +1234,7 @@ export function ReviewPanel({
               </Button>
             )}
             {/* A challenge ends one of three ways, asked in place (CR7). */}
-            <Button data-testid="review-resolve-start" unavailable={held} reason={heldReason} onClick={() => !paused && resolve()}>
+            <Button data-testid="review-resolve-start" unavailable={held} reason={heldReason} onClick={(event) => !paused && resolve(event.currentTarget)}>
               {t('reviewResolveStart')}
             </Button>
           </>

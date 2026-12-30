@@ -41,7 +41,7 @@ pub fn new_name(text: &str, language: Option<&str>) -> LangString {
 }
 
 /// The primary subtag of a language tag, in lower case: `ja` of `ja-JP`.
-fn primary(tag: &str) -> String {
+pub fn primary(tag: &str) -> String {
     tag.split('-')
         .next()
         .unwrap_or_default()

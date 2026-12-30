@@ -743,6 +743,40 @@
     overflow: auto;
   }
 
+  .af-find-filters {
+    flex-wrap: wrap;
+    align-items: start;
+    min-inline-size: 0;
+    gap: 0;
+    padding: 0;
+  }
+
+  .af-find-filters > .datum-button {
+    margin-block: var(--datum-space-4);
+    margin-inline-end: var(--datum-space-4);
+  }
+
+  /* The filters chosen, beside Filter or in rows under it. One with a long name takes the lines it needs, never more
+     than the dock's width. */
+  .af-find-chosen {
+    display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: var(--datum-space-4);
+    /* Many of them scroll, two rows and a little of the next in sight, so that the results keep their place. */
+    max-block-size: calc(2.5 * var(--datum-control-height) + 3 * var(--datum-space-4));
+    overflow-y: auto;
+    /* Room for the focus ring, which the edge would cut. */
+    padding: var(--datum-space-4);
+    margin-inline: calc(-1 * var(--datum-space-4));
+  }
+
+  /* A part of a result's last line stays whole where it can. */
+  .af-find-part {
+    display: inline-block;
+    max-inline-size: 100%;
+  }
+
   .af-find-status {
     display: flex;
     align-items: start;
@@ -755,6 +789,10 @@
     overflow-wrap: anywhere;
   }
 
+  .af-find-outcome .datum-button {
+    margin-block-start: var(--datum-space-4);
+  }
+
   .af-find-outcome p {
     margin: 0;
   }
@@ -765,6 +803,11 @@
 
   .af-find-language {
     color: var(--datum-text-secondary);
+  }
+
+  /* A date is read whole, never "2026-08-" and then "07". */
+  .af-find-date {
+    white-space: nowrap;
   }
 
   .af-find-scope {

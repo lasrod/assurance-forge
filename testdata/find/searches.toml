@@ -38,33 +38,35 @@ right = ["EV_82"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
-task = "every"
+task = "cites"
 typed = "TT-12"
 right = ["Sn2", "Sn7", "Sn8"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
-task = "every"
+task = "cites"
 typed = "tt12"
 right = ["Sn2", "Sn7", "Sn8"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
-task = "every"
+task = "cites"
 typed = "FIT-07"
 right = ["Sn1", "Sn4"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
-task = "every"
+task = "cites"
 typed = "FR-118"
-right = ["Sn5", "CG2"]
+right = ["Sn5"]
+mentions = ["CG2"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
-task = "every"
+task = "cites"
 typed = "DFA-03"
-right = ["Sn3", "FC2"]
+right = ["Sn3"]
+mentions = ["FC2"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
@@ -74,9 +76,10 @@ right = ["HC1"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
-task = "every"
+task = "cites"
 typed = "HARA-BRK-01"
-right = ["C1", "HC1", "HSn1", "HSn2", "HSn3"]
+right = ["HSn1", "HSn2", "HSn3"]
+mentions = ["C1", "HC1"]
 
 [[search]]
 case = "demo/braking/braking.sacm"
@@ -480,3 +483,41 @@ case = "sacm/oasc-ja.sacm.xmi"
 task = "absent"
 typed = "訓練"
 nowhere = ["訓練"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "TT-12 table-3"
+right = ["Sn2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "Change log CL-4.2"
+right = ["FSn5"]
+
+# Typed otherwise than the case has it (FN8, FN9).
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "hydralic backup"
+right = ["G4", "C3", "G5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "hydrualics"
+right = ["G4", "C3", "G5", "FG2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "failure mode and effects analysis"
+right = ["FC1", "FG1", "FG2", "FG3", "FG6"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "detecting failures"
+right = ["G3", "G4"]

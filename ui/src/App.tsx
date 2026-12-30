@@ -39,7 +39,7 @@ import { promotionOf, promotionSaid } from './modules/moduleSharing';
 import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
+import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, inRoom, type ProblemMarkSeverity } from './canvas/draw';
 import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown, type PublicInto } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
@@ -162,6 +162,7 @@ import { usePatternLibrary } from './patterns/patternLibrary';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
 import { FindPanel } from './find/FindPanel';
+import { packageOf, panelOf, selectedBy } from './find/results';
 import { useFind } from './find/useFind';
 import { useFreshness } from './shell/checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
@@ -179,7 +180,7 @@ import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
 import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
-import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
+import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
 import { touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
@@ -759,6 +760,9 @@ export function App({
   const [linkPointed, setLinkPointed] = useState<LinkPointed | null>(null);
   // The problem mark under the pointer, and a problem a mark asked the panel to choose (PL5).
   const [problemPointed, setProblemPointed] = useState<ProblemPointed | null>(null);
+  // What is chosen in each, for Find: whether what a result opened still is.
+  const [problemChosen, setProblemChosen] = useState<number | null>(null);
+  const [reviewChosen, setReviewChosen] = useState<string | null>(null);
   const [problemReveal, setProblemReveal] = useState<{ revision: number; row: number } | null>(null);
   const forgetProblemReveal = useCallback(() => setProblemReveal(null), []);
   const termClicked = useRef<string | null>(null);
@@ -2254,11 +2258,65 @@ export function App({
     diagram,
     reads: editLanguages?.reads ?? 'en',
     language,
-    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, selected },
+    problems: doc.problems,
+    reviewRevision: review?.revision ?? null,
+    front: () => {
+      const shown = (['problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns', 'cse'] as const).find((id) => {
+        const panel = document.querySelector<HTMLElement>(`[${PANEL_OF}="${id}"]`);
+        // The panel's own element has no box.
+        return [...(panel?.querySelectorAll('*') ?? [])].some((each) => each.getClientRects().length > 0);
+      });
+      return shown ?? null;
+    },
+    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, room: centreSize, selected, dockOpen: layout.open.bottom },
     show: (hit) => {
-      showView(DIAGRAM);
-      setContractForm('diagram');
-      void showIn(hit.id, hit.module?.id ?? null);
+      const element = selectedBy(hit);
+      // An element a problem or a finding names and no diagram draws is not looked for.
+      if (element !== undefined) {
+        showView(DIAGRAM);
+        setContractForm('diagram');
+        const pkg = packageOf(hit);
+        if (element !== null) void showIn(element, pkg);
+        else {
+          setSelected(null);
+          void showPackage(pkg);
+        }
+      }
+      if (hit.kind === 'term') openTerm(hit.id, { focus: false });
+      if (hit.kind === 'finding' || hit.kind === 'proposal') {
+        setReviewReveal({ kind: hit.kind, id: hit.id, only: true });
+        showPanel('review');
+      }
+      if (hit.kind === 'problem' && doc.problems) {
+        setProblemReveal({ revision: doc.problems.revision, row: Number(hit.id) });
+        showPanel('problems');
+      }
+    },
+    showCited: (hit) => {
+      // The Evidence tab has the Solutions; what any other element cites is among its properties.
+      const panel = hit.kind === 'solution' && hit.pattern === null ? 'evidence' : 'elementProperties';
+      showPanel(panel);
+      return panel;
+    },
+    isShown: (hit) => {
+      const panel = panelOf(hit.kind);
+      // Narrow, a panel lies over this one, in no dock.
+      if (panel && measure?.tier !== 'narrow' && !layout.open.bottom) return false;
+      if (hit.kind === 'term') return glossarySelected === hit.id;
+      if (hit.kind === 'finding' || hit.kind === 'proposal') return reviewChosen === itemKey(hit.kind, hit.id);
+      if (hit.kind === 'problem') return problemChosen === Number(hit.id);
+      if (hit.kind === 'caseModule' || hit.kind === 'patternPackage') return shownPackage === hit.id;
+      return selected === selectedBy(hit);
+    },
+    focusPanel: (panel) => {
+      const isSeen = (each: HTMLElement) => each.getClientRects().length > 0;
+      const all = (what: string) => [...document.querySelectorAll<HTMLElement>(`[${PANEL_OF}="${panel}"] ${what}`)];
+      // With the list and its detail one at a time, the detail's heading or the way back to the list.
+      const to =
+        all('[aria-selected="true"]:not([role="tab"])').find(isSeen) ?? all('h3[tabindex="-1"]').find(isSeen) ?? all('.af-glossary-back').find(isSeen) ?? all('button:not(:disabled)').find(isSeen);
+      if (!to) return false;
+      to.focus();
+      return true;
     },
     showDiagram: (pkg, architecture) => {
       wanted.current = null;
@@ -2267,11 +2325,15 @@ export function App({
     restore: (place) => {
       if (place.centre !== null && place.selected !== selected) viewSelects.current = { id: place.selected, of: opened };
       setSelected(place.selected);
-      if (place.viewport) moveView(place.viewport);
+      // As it is in the room there is now: a dock closed below gives the rest back as the room grows.
+      if (place.viewport) moveView(inRoom(place.viewport, place.room, centreSize));
       showView(place.centre ?? DIAGRAM);
+      if (place.dockOpen && place.front !== null) workspace.current?.showView(place.front);
+      if (!place.dockOpen) setLayout((now) => (now.open.bottom ? { ...now, open: { ...now.open, bottom: false } } : now));
     },
     isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
     nameOf: (id) => outline.find((row) => row.id === id)?.identifier ?? null,
+    moduleName: (id) => packages.find((item) => item.id === id)?.name ?? null,
     showPanel: () => showPanel('find'),
     focusCanvas,
     t,
@@ -3738,6 +3800,7 @@ export function App({
                       filters={problemFilters}
                       onFilters={filterProblems}
                       reveal={problemReveal}
+                      onChosen={setProblemChosen}
                       onRevealed={forgetProblemReveal}
                       prechecks={
                         guidelines && guidelines !== 'unavailable'
@@ -3925,6 +3988,7 @@ export function App({
                       unseen={agentLink.unseen}
                       onSeen={agentLink.seen}
                       reveal={reviewReveal}
+                      onChosen={setReviewChosen}
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
                       proposalsChecking={proposalsFreshness === 'checking'}

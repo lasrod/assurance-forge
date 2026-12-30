@@ -250,6 +250,11 @@ test('a finding resolved or removed by keyboard, or either cancelled, leaves foc
   await page.keyboard.press('Enter');
   await expect(note).toHaveCount(0);
   await expect(start).toBeFocused();
+  // By mouse too, where a click focuses nothing (WebKit).
+  await start.click();
+  await page.getByTestId('review-detail').getByRole('button', { name: 'Cancel' }).click();
+  await expect(note).toHaveCount(0);
+  await expect(start).toBeFocused();
   // Resolved with Enter: on the finding's heading.
   await page.keyboard.press('Enter');
   await note.fill('Reworded with a measure.');

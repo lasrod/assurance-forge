@@ -328,6 +328,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "element",
                 "cited_file",
                 "argument_tree",
+                "find",
                 "problems",
                 "patterns",
                 "pattern",
@@ -3950,6 +3951,36 @@ const ENTRIES: &[Entry] = &[
             "rows.*.contract_module.name",
         ],
     },
+    // A row's texts, and what it is on, in or under, by their identifiers.
+    // `nowhere`, `lacks` and `asked` are the caller's own words.
+    Entry {
+        tool: "find",
+        calls: |probe| {
+            vec![
+                json!({ "text": "INJECTED", "limit": 200 }),
+                // A word in another form, for what it has instead.
+                json!({ "text": "INJECTS" }),
+                json!({ "text": probe.goal }),
+                json!({ "kind": ["goal", "term", "module", "line", "claimPoint", "pattern"],
+                        "limit": 200 }),
+                json!({ "text": "the", "under": [probe.goal] }),
+                json!({ "text": "the", "under": ["NOPE"] }),
+                json!({ "text": "the", "language": ["xx"] }),
+                json!({}),
+            ]
+        },
+        case_text: &[
+            "rows.*.identifier",
+            "rows.*.name",
+            "rows.*.module.identifier",
+            "rows.*.pattern.identifier",
+            "rows.*.under.*.identifier",
+            "rows.*.on.*.identifier",
+            "rows.*.glossary",
+            "rows.*.text.text",
+            "rows.*.instead.*.found",
+        ],
+    },
     Entry {
         tool: "problems",
         calls: |_| {
@@ -5004,6 +5035,12 @@ fn probe_patterns(client: &mut Client, app: &Application, case: &str, seen: &mut
         &format!("{case} patterns, one used"),
         &patterns,
         entry("patterns"),
+    );
+    seen.check(
+        "find",
+        &format!("{case} find, one used"),
+        &client.answered("find", json!({ "text": MARKER, "limit": 200 })),
+        entry("find"),
     );
     let copy = patterns["in_case"][0]["copy"].clone();
     assert!(copy.is_string(), "{case}: {patterns}");
