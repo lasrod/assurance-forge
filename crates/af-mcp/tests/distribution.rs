@@ -379,10 +379,11 @@ fn the_review_skill_proposes_supported_repairs_after_the_passes() {
     }
 }
 
-/// One node or many, a review judges evidence by the same words, which the
-/// server's prompts give too (#1924).
+/// One node or many, a review judges evidence, and does with a finding of
+/// another role, by the same words, which the server's prompts give too
+/// (#1924, #1931).
 #[test]
-fn both_ways_of_reviewing_say_how_evidence_is_judged() {
+fn both_ways_of_reviewing_say_the_same_of_evidence_and_of_another_role() {
     for path in [
         "skills/review/SKILL.md",
         "agents/pass-reviewer.md",
@@ -393,12 +394,72 @@ fn both_ways_of_reviewing_say_how_evidence_is_judged() {
             .replace('`', "");
         let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(words.contains(af_agent::REVIEW_EVIDENCE), "{path}");
+        assert!(words.contains(af_agent::REVIEW_ANOTHER_ROLE), "{path}");
     }
     for name in ["review_node", "review_case"] {
         let prompt = (af_agent::PROMPTS.iter())
             .find(|prompt| prompt.name == name)
             .unwrap_or_else(|| panic!("{name}"));
         assert!(prompt.text.contains(af_agent::REVIEW_EVIDENCE), "{name}");
+        assert!(
+            prompt.text.contains(af_agent::REVIEW_ANOTHER_ROLE),
+            "{name}"
+        );
+    }
+}
+
+/// Wherever a reviewer is told not to file an open problem again, the
+/// exception is said with it: the rule on a finding of another role files
+/// one again (#1931).
+#[test]
+fn no_word_against_filing_again_leaves_out_another_role() {
+    let mut texts: Vec<(String, String)> = [
+        "skills/review/SKILL.md",
+        "agents/pass-reviewer.md",
+        "agents/batch-reviewer.md",
+    ]
+    .into_iter()
+    .map(|path| {
+        let text = std::fs::read_to_string(root().join(distribution::PLUGIN).join(path))
+            .unwrap_or_else(|e| panic!("{e}"));
+        (path.to_owned(), text)
+    })
+    .collect();
+    for prompt in af_agent::PROMPTS {
+        if ["review_node", "review_case"].contains(&prompt.name) {
+            texts.push((prompt.name.to_owned(), prompt.text.to_owned()));
+        }
+    }
+    for tool in af_agent::TOOLS {
+        if ["record_reviews", "cite_finding"].contains(&tool.name) {
+            texts.push((tool.name.to_owned(), tool.description.to_owned()));
+        }
+    }
+    let instructions = af_agent::INSTRUCTIONS.to_owned();
+    texts.push(("the instructions".to_owned(), instructions));
+    assert_eq!(texts.len(), 8, "setup");
+    for (name, text) in texts {
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut said = 0;
+        for against in [
+            "not filed again",
+            "not file again",
+            "instead of filed again",
+            "instead of filing the same problem again",
+            "not file that problem again",
+        ] {
+            for (at, _) in words.match_indices(against) {
+                let after = &words[at + against.len()..];
+                assert!(
+                    after.starts_with(", unless") || after.starts_with(" unless"),
+                    "{name}: {against}"
+                );
+                let clause = after.split([';', '.', ':']).next().unwrap_or_default();
+                assert!(clause.contains("of another role"), "{name}: {clause}");
+                said += 1;
+            }
+        }
+        assert!(said > 0, "{name} says it in words this does not know");
     }
 }
 
@@ -497,6 +558,51 @@ fn may_call_only(agent: &str, reviewing: &[&str]) {
     assert_eq!(tools.len(), 2 * reviewing.len());
 }
 
+/// What af-mcp answers to `review_packet` of a goal with an open finding
+/// filed when it was a Solution: its report says so.
+fn packet_with_a_finding_of_another_role() -> Value {
+    use af_api::contract::{OpenResult, ReviewResult, ReviewWrite};
+    let case = "prechecks.sacm.xmi";
+    let bytes = std::fs::read(Path::new(&samples()).join(case)).unwrap_or_else(|e| panic!("{e}"));
+    let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let filed = core.file_finding("G3", &["LF.5".to_owned()], "Dry roads.", None, None, 1.0);
+    assert!(matches!(filed, ReviewResult::Done { .. }), "{filed:?}");
+    let ReviewWrite::Written { json, .. } = core.write_review(case, 2.0) else {
+        panic!("setup: not written");
+    };
+    let mut report: Value = serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}"));
+    report["findings"][0]["filedAgainst"]["role"] = "evidence".into();
+    report["findings"][0]["pass"] = Value::Null;
+    let beside = af_review::report::name_beside(case, "json");
+    let file = |path: &str, bytes: Vec<u8>| distribution::File {
+        path: path.to_owned(),
+        bytes,
+        executable: false,
+    };
+    let folder = lay_out(
+        "another-role",
+        &[
+            file(case, bytes),
+            file(&beside, report.to_string().into_bytes()),
+        ],
+    );
+    let mut client = Client::launch(
+        env!("CARGO_BIN_EXE_af-mcp"),
+        &["--allow".to_owned(), slashed(&folder)],
+    );
+    client.initialize();
+    let path = slashed(&folder.join(case));
+    client.call("open_case", json!({ "path": path }));
+    let one = client.call("review_packet", json!({ "node": "G3" }));
+    let many = client.call("review_packets", json!({ "nodes": ["G3"] }));
+    let said = json!([{ "finding_id": "F1", "element_role": "evidence" }]);
+    for element in [&one["packet"]["element"], &many["nodes"][0]["element"]] {
+        assert_eq!(element["findings_of_another_role"], said, "{element}");
+    }
+    one
+}
+
 /// Each name the skill and the agent put in code (`like_this`) is a tool of
 /// af-mcp, a field of what it answers on the sample, a value they say it
 /// gives, or the agent's own name: a renamed field fails here rather than
@@ -536,6 +642,8 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         })
         .collect();
     answers.extend(schemas);
+    // A packet's element has this only where there is one to say.
+    answers.push(packet_with_a_finding_of_another_role());
 
     let mut fields = BTreeSet::new();
     fn walk(value: &Value, fields: &mut BTreeSet<String>) {

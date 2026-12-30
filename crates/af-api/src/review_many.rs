@@ -35,6 +35,10 @@ const COMMON: [&str; 6] = [
     "review_result",
 ];
 
+/// The fields of a packet's `element` that hold other elements: the ends of
+/// the lines its ACPs are on, its challenges, and what is undeveloped below.
+const OF_OTHERS: [&str; 3] = ["acp_of", "challenges", "undeveloped_below"];
+
 /// A pre-check's fields that are the catalogue's, not the node's.
 const PRECHECK_TEXTS: [&str; 5] = [
     "precheck_id",
@@ -870,13 +874,17 @@ fn empty_packages(sent: &[Sent]) -> Map<String, Value> {
 }
 
 /// What of a node's packet may be shared: the data of its packages, but for
-/// the node itself, whose own text stays where it is judged, and the ends of
-/// the lines its ACPs are on.
+/// the node itself, whose own text stays where it is judged, and what its
+/// element says of others.
 fn shareable(packet: &Value) -> impl Iterator<Item = &Value> {
     items(&packet["data_packages"])
         .filter_map(|package| package["data"].as_object())
         .flat_map(|data| data.values())
-        .chain(packet["element"].get("acp_of"))
+        .chain(
+            OF_OTHERS
+                .iter()
+                .filter_map(|name| packet["element"].get(*name)),
+        )
 }
 
 /// Calls `found` on each object in `value`, itself among them.
@@ -1019,8 +1027,10 @@ fn node_packet(catalogue: &Catalogue, sent: &Sent, shared: &SharedData) -> NodeP
         })
         .collect();
     let mut element = packet["element"].clone();
-    if let Some(ends) = element.get_mut("acp_of") {
-        *ends = named(ends, shared);
+    for name in OF_OTHERS {
+        if let Some(others) = element.get_mut(name) {
+            *others = named(others, shared);
+        }
     }
     let prechecks = items(&packet["prechecks"])
         .map(|precheck| {
