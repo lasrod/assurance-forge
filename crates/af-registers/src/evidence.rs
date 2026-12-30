@@ -225,7 +225,7 @@ pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable>
 
 /// How deep a chain of challenged lines is followed before it is named by
 /// its relationship alone: a chain of challenges may come back on itself.
-const DEPTH: usize = 16;
+const DEPTH: usize = af_gsn::lines::CHALLENGED_MAX;
 
 /// The evidence of `document`, as `view` (its view) draws it, in document
 /// order; locations in `language` (T3).

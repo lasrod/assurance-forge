@@ -386,7 +386,11 @@ fn claim_points_whose_argument_is_large_are_refused() {
     let mut core = core();
     let opened = core.open(chain(100).as_bytes());
     assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
-    assert_eq!(refused_with(&mut core, &chain(5_000)), "AF-OPEN-009");
+    // Their ids come to some 30 MiB for the first of these: what each entry
+    // takes beside them counts too.
+    for points in [1_000, 5_000] {
+        assert_eq!(refused_with(&mut core, &chain(points)), "AF-OPEN-009");
+    }
 }
 
 #[test]
@@ -454,6 +458,165 @@ fn solution(id: &str, cited: &str, inner: &str) -> String {
     )
 }
 
+/// The evidence `s0` to `s{count - 1}`, of `goal`, in one relationship.
+fn supported(goal: &str, count: usize) -> String {
+    let named: Vec<String> = (0..count).map(|at| format!("s{at}")).collect();
+    format!(
+        "<argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"e\" source=\"{}\" target=\"{goal}\"/>",
+        named.join(" ")
+    )
+}
+
+fn solutions(count: usize) -> String {
+    (0..count)
+        .map(|at| {
+            solution(&format!("s{at}"), "", "").replace(" referencedArtifactElement=\"\"", "")
+        })
+        .collect()
+}
+
+/// Opened with `few`, refused with `many`.
+fn refused_past(made: impl Fn(usize) -> String, few: usize, many: usize) {
+    let mut core = core();
+    let opened = core.open(made(few).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    assert_eq!(refused_with(&mut core, &made(many)), "AF-OPEN-009");
+}
+
+const IDENTIFIER: &str = "assuranceForge.gsn.identifier";
+
+fn tagged(key: &str, long: usize) -> String {
+    format!(
+        "<taggedValue xmi:id=\"t\"><key><value content=\"{key}\"/></key><content><value content=\"{}\"/></content></taggedValue>",
+        "s".repeat(long)
+    )
+}
+
+/// The registers name a goal, and say what it says, at each piece of evidence
+/// of one relationship, which names it once.
+#[test]
+fn a_goal_of_much_evidence_in_one_relationship_counts_at_each() {
+    for inner in [
+        tagged(IDENTIFIER, 100_000),
+        format!(
+            "<description xmi:id=\"d\"><content><value content=\"{}\"/></content></description>",
+            "b".repeat(100_000)
+        ),
+    ] {
+        let made = |count: usize| {
+            case(&format!(
+                "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"g\">{inner}</argumentElement>{}{}",
+                solutions(count),
+                supported("g", count)
+            ))
+        };
+        refused_past(made, 10, 700);
+    }
+}
+
+#[test]
+fn a_long_identifier_of_one_solution_that_cites_much_is_refused() {
+    let made = |count: usize| {
+        let named: Vec<String> = (0..count).map(|at| format!("r{at}")).collect();
+        let resources: String = (0..count)
+            .map(|at| format!("<artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r{at}\"/>"))
+            .collect();
+        with_artifacts(
+            &solution("s0", &named.join(" "), &tagged(IDENTIFIER, 100_000)),
+            &resources,
+        )
+    };
+    refused_past(made, 10, 700);
+}
+
+#[test]
+fn claim_points_at_much_evidence_of_one_relationship_are_refused() {
+    let made = |count: usize| {
+        let claims: String = (0..count).map(bare).collect();
+        let points: Vec<String> = (0..count).map(|at| format!("c{at}")).collect();
+        let evidence = supported("g", count).replace(
+            " target=",
+            &format!(" metaClaim=\"{}\" target=", points.join(" ")),
+        );
+        case(&format!(
+            "{}{claims}{}{evidence}",
+            goal("g", "Safe."),
+            solutions(count)
+        ))
+    };
+    refused_past(made, 200, 1_000);
+}
+
+#[test]
+fn many_challenges_of_one_relationship_of_many_lines_are_refused() {
+    let made = |count: usize| {
+        let mut elements = format!(
+            "{}{}{}",
+            goal("g", "Safe."),
+            solutions(count),
+            supported("g", count)
+        );
+        for at in 0..count {
+            let _ = write!(
+                elements,
+                "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"k{at}\"/><argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"n{at}\" isCounter=\"true\" source=\"k{at}\" target=\"e\"/>"
+            );
+        }
+        case(&elements)
+    };
+    refused_past(made, 200, 1_000);
+}
+
+/// An away solution's text stands at each claim it supports, not only once.
+#[test]
+fn a_long_text_cited_once_and_used_many_times_is_refused() {
+    let made = |count: usize| {
+        let mut elements = String::from(
+            "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"away\" isCitation=\"true\" citedElement=\"far\"/>",
+        );
+        for at in 0..count {
+            let _ = write!(
+                elements,
+                "{}<argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"e{at}\" source=\"away\" target=\"c{at}\"/>",
+                bare(at)
+            );
+        }
+        case(&format!(
+            "{elements}</argumentPackage><argumentPackage xmi:id=\"other\"><name content=\"O\"/>{}",
+            goal("far", &"b".repeat(100_000)).replace("sacm:Claim", "sacm:ArtifactReference")
+        ))
+    };
+    refused_past(made, 10, 700);
+}
+
+/// The case's own text and that of a file it cites are held together.
+#[test]
+fn what_a_case_repeats_is_counted_with_a_linked_file() {
+    let repeating = |long: usize| {
+        format!(
+            "{}{}</argumentPackage><argumentPackage xmi:id=\"other\"><name content=\"O\"/>{}",
+            citing(200, "big"),
+            goal("c0", "Safe."),
+            goal("big", &"b".repeat(long))
+        )
+    };
+    let main = |long: usize| {
+        case(&format!(
+            "{}{}",
+            citing(1, "other.sacm#c0").replace("\"a0\"", "\"link\""),
+            repeating(long)
+        ))
+    };
+    let file = case(&repeating(100_000));
+    let mut core = core();
+    for (long, fits) in [(1_000, true), (100_000, false)] {
+        let opened = core.open(main(long).as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        let read = core.link_file("other.sacm", file.as_bytes());
+        assert_eq!(matches!(read, LinkResult::Read { .. }), fits, "{read:?}");
+    }
+}
+
 #[test]
 fn a_resource_cited_again_and_again_by_one_solution_is_refused() {
     // The register lists it as often as it is named.
@@ -481,15 +644,25 @@ fn a_long_identifier_among_those_that_share_a_resource_is_refused() {
         );
         let solutions: String = (0..count)
             .map(|at| solution(&format!("s{at}"), "r", if at == 0 { &long } else { "" }))
-            .collect();
+            .collect::<String>()
+            + &goal("g", "Safe.")
+            + &supported("g", count);
         with_artifacts(
             &solutions,
-            "<artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"/>",
+            "<artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"><location xmi:id=\"l\"><value content=\"r.pdf\"/></location></artifactElement>",
         )
     };
     let mut core = core();
     let opened = core.open(sharing(10).as_bytes());
     assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    let register = core.evidence().expect("open");
+    let sharers = register.rows.iter().filter(|row| {
+        row.locations.iter().any(|location| {
+            let mut names = location.shared_with.iter();
+            names.any(|name| name.len() == 100_000)
+        })
+    });
+    assert_eq!(sharers.count(), 9, "each of the others holds it");
     assert_eq!(refused_with(&mut core, &sharing(700)), "AF-OPEN-009");
 }
 

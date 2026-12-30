@@ -3079,7 +3079,7 @@ const en = {
   'AF-LINKED-006': 'this file has no folder: choose the file',
   'AF-LINKED-007': 'it is not SACM 2.3 that Assurance Forge reads ({cause})',
   'AF-LINKED-008': 'it is this file itself',
-  'AF-LINKED-009': 'with the other files linked, it has more lines, ids or repeated text than Assurance Forge opens',
+  'AF-LINKED-009': 'with the other files linked, it has more bytes, lines, ids or repeated text than Assurance Forge opens',
 };
 
 /** Every message's name, the English singulars' included. */
@@ -6074,7 +6074,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-LINKED-006': 'このファイルにはフォルダーがありません。ファイルを選んでください',
   'AF-LINKED-007': 'Assurance Forge が読める SACM 2.3 ではありません ({cause})',
   'AF-LINKED-008': 'このファイル自身です',
-  'AF-LINKED-009': 'リンクされた他のファイルと合わせて、線、ID、または繰り返されるテキストの量が、Assurance Forge で開ける上限を超えています',
+  'AF-LINKED-009': 'リンクされた他のファイルと合わせて、サイズ、線、ID、または繰り返されるテキストの量が、Assurance Forge で開ける上限を超えています',
 };
 
 /** Every message, by language: for the tests of their length and their singulars (UT11, #780). */

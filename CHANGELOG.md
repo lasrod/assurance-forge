@@ -214,7 +214,7 @@ each heading, have more for most of them.
 
 ### Security
 
-- **A case made to exhaust memory is no longer opened.** A file with more than
+- **A case of a shape known to exhaust memory is no longer opened.** A file with more than
   200,000 lines between its elements, or whose diagram and lists would repeat
   long texts or ids too many times, is refused with a message that says so. Before,
   such a file kept the desktop application busy for a minute or more with

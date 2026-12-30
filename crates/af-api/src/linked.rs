@@ -457,11 +457,15 @@ impl LinkedFiles {
                 differ.push(to.clone());
             }
             // Two spellings of one file named anew alike: the one read is
-            // kept.
-            if !matches!(
-                (renamed.get(&to), &file),
-                (Some(Linked::Read(..)), Linked::Failed { .. })
-            ) {
+            // kept, but where the other was too much with what cites it, as
+            // both cite the one now.
+            let too_much = |file: &Linked| matches!(file, Linked::Failed { code, .. } if code == contract::LINKED_TOO_MUCH);
+            let keeps = match renamed.get(&to) {
+                Some(one) if too_much(one) => true,
+                Some(Linked::Read(..)) => matches!(file, Linked::Failed { .. }) && !too_much(&file),
+                _ => false,
+            };
+            if !keeps {
                 match digests.remove(&part) {
                     Some(digest) => {
                         self.digests.insert(to.clone(), digest);
@@ -557,7 +561,7 @@ impl LinkedFiles {
             };
         }
         let too_much = || LinkResult::Refused {
-            code: contract::LINKED_TOO_MUCH.to_owned(),
+            code: crate::contract::LINKED_TOO_MUCH.to_owned(),
             cause: None,
         };
         let others = self.others(part);
@@ -565,14 +569,15 @@ impl LinkedFiles {
             bytes: bytes.len(),
             ..Size::default()
         };
-        let ids = af_gsn::lines::ids(bytes);
-        if others.bytes.saturating_add(bytes.len()) > LINKED_BYTES_MAX
-            || others.ids.saturating_add(ids) > af_gsn::lines::IDS_MAX
-        {
+        // The bytes first: counting the ids reads them all.
+        let ids = (others.bytes.saturating_add(bytes.len()) <= LINKED_BYTES_MAX)
+            .then(|| af_gsn::lines::ids(bytes))
+            .filter(|ids| others.ids.saturating_add(*ids) <= af_gsn::lines::IDS_MAX);
+        let Some(ids) = ids else {
             self.fail(document, part, contract::LINKED_TOO_MUCH);
             self.sizes.insert(part.to_owned(), size);
             return too_much();
-        }
+        };
         match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
             Ok(output) => {
                 let linked = output.into_document();
@@ -782,6 +787,36 @@ mod tests {
         assert_eq!(digests(&files), ["b.sacm sha256:bb", "c.sacm sha256:aa"]);
         assert!(!files.rename(&[named("b.sacm", "b.sacm"), named("c.sacm", "c.sacm")]));
         assert!(files.rename(&[named("b.sacm", "b.sacm")]));
+    }
+
+    /// One spelling was read, and another refused as too much with all that
+    /// cites it: under one name both cite it, so it is not read.
+    #[test]
+    fn a_file_too_much_under_one_spelling_is_not_read_under_the_name_both_get() {
+        let named = |from: &str| af_session::Relinked {
+            from: from.to_owned(),
+            to: "c.sacm".to_owned(),
+        };
+        for (read, refused) in [("a.sacm", "b.sacm"), ("b.sacm", "a.sacm")] {
+            let mut files = LinkedFiles::default();
+            files.files.insert(
+                read.to_owned(),
+                Linked::Read(Box::new(sacm::model::Document::new()), None),
+            );
+            files
+                .digests
+                .insert(read.to_owned(), "sha256:aa".to_owned());
+            files.files.insert(
+                refused.to_owned(),
+                Linked::Failed {
+                    code: crate::contract::LINKED_TOO_MUCH.to_owned(),
+                    cause: None,
+                },
+            );
+            files.rename(&[named("a.sacm"), named("b.sacm")]);
+            assert!(matches!(files.files["c.sacm"], Linked::Failed { .. }));
+            assert!(files.digests().is_empty());
+        }
     }
 
     #[test]

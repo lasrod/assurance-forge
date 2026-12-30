@@ -95,6 +95,7 @@ fn is_part(element: SacmElement<'_>) -> bool {
 /// The texts of the elements of one document, each worked out once.
 struct Texts<'d> {
     document: &'d Document,
+    shown: HashMap<&'d str, usize>,
     own: HashMap<&'d str, usize>,
     names: HashMap<&'d str, usize>,
 }
@@ -103,6 +104,7 @@ impl<'d> Texts<'d> {
     fn of(document: &'d Document) -> Self {
         Self {
             document,
+            shown: HashMap::new(),
             own: HashMap::new(),
             names: HashMap::new(),
         }
@@ -149,6 +151,26 @@ impl<'d> Texts<'d> {
         self.naming(package)
     }
 
+    /// The bytes `element` is shown by where another names it: its id, its
+    /// name, its tags, a GSN identifier among them, and its package's, which
+    /// stands before an identifier that two modules have.
+    fn shown(&mut self, element: SacmElement<'d>) -> usize {
+        let id = element.id().as_str();
+        if let Some(shown) = self.shown.get(id) {
+            return *shown;
+        }
+        let tags = element.children().filter(|child| child.key().is_some());
+        let shown = tags
+            .map(said)
+            .fold(
+                id.len() + element.name().map_or(0, long),
+                usize::saturating_add,
+            )
+            .saturating_add(self.package(element));
+        self.shown.insert(id, shown);
+        shown
+    }
+
     /// The bytes that name `package`, an argument package or an interface:
     /// its id, its name and its tags.
     fn naming(&mut self, package: SacmElement<'d>) -> usize {
@@ -161,16 +183,6 @@ impl<'d> Texts<'d> {
         self.names.insert(id, named);
         named
     }
-}
-
-/// The bytes `element` is shown by: its id, its name and its tags, a GSN
-/// identifier among them.
-fn shown(element: SacmElement<'_>) -> usize {
-    let tags = element.children().filter(|child| child.key().is_some());
-    tags.map(said).fold(
-        element.id().as_str().len() + element.name().map_or(0, long),
-        usize::saturating_add,
-    )
 }
 
 /// What a reference is counted as beside the text it repeats: the entry that
@@ -200,40 +212,78 @@ fn length(id: Option<&ElementId>) -> usize {
     id.map_or(0, |id| id.as_str().len())
 }
 
-/// The text, in bytes, that the view of `document` would hold again, of the
-/// document alone ([`REPEATED_MAX`]): each element's text for every reference
-/// to it after the first and for every element that cites it, read through;
-/// the ids of a relationship, its target and its reasoning at each of its
-/// lines and points; the name of each element's package at it; and the ids of
-/// each claim point at every line of the argument below it. And at every
-/// element, the longest name one may have of another ([`longest`]), whatever
-/// for.
-pub fn repeated(document: &Document) -> usize {
-    let mut texts = Texts::of(document);
-    let mut total = 0_usize;
+/// How often each element of `document` is named: once for each reference to
+/// it, in a line once for one named twice, and as often as it is written
+/// elsewhere, as evidence lists what it cites. Then, for what the register of
+/// claims says again: a claim at each piece of evidence of one relationship,
+/// and what is in the context of a Strategy at each relationship argued by it.
+fn named(document: &Document) -> HashMap<&str, usize> {
     let mut named: HashMap<&str, usize> = HashMap::new();
-    let nothing = Linked::default();
-    let longest = longest(document);
+    let mut argued: HashMap<&str, usize> = HashMap::new();
     for element in document.elements() {
         for end in ReferenceEnd::ALL {
             let ids = element.references(*end);
-            match ids {
-                [] => {}
-                [id] => *named.entry(id.as_str()).or_default() += 1,
-                // A line is drawn once for an element named twice.
-                ids if matches!(end, ReferenceEnd::Source | ReferenceEnd::MetaClaim) => {
-                    for id in distinct(ids) {
-                        *named.entry(id).or_default() += 1;
-                    }
+            if ids.len() > 1 && matches!(end, ReferenceEnd::Source | ReferenceEnd::MetaClaim) {
+                for id in distinct(ids) {
+                    *named.entry(id).or_default() += 1;
                 }
-                // Evidence lists what it cites as often as it names it.
-                ids => {
-                    for id in ids {
-                        *named.entry(id.as_str()).or_default() += 1;
-                    }
+            } else {
+                for id in ids {
+                    *named.entry(id.as_str()).or_default() += 1;
                 }
             }
         }
+        if let Some(target) = element.target() {
+            let again = evidence_of(document, element).saturating_sub(1);
+            *named.entry(target.as_str()).or_default() += again;
+        }
+        if let Some(reasoning) = element.reasoning() {
+            *argued.entry(reasoning.as_str()).or_default() += 1;
+        }
+    }
+    for element in document.elements() {
+        if element.kind() == ElementKind::AssertedContext
+            && let Some(times) = element
+                .target()
+                .and_then(|target| argued.get(target.as_str()))
+        {
+            for source in distinct(element.sources()) {
+                let named = named.entry(source).or_default();
+                *named = named.saturating_add(times - 1);
+            }
+        }
+    }
+    named
+}
+
+/// How many pieces of evidence the relationship `element` names as sources.
+fn evidence_of(document: &Document, element: SacmElement<'_>) -> usize {
+    if element.kind() == ElementKind::AssertedContext {
+        return 0;
+    }
+    distinct(element.sources())
+        .into_iter()
+        .filter_map(|id| document.get(id))
+        .filter(|source| source.kind() == ElementKind::ArtifactReference)
+        .count()
+}
+
+/// The text, in bytes, that the view of `document` and what is made beside it
+/// would hold again, of the document alone ([`REPEATED_MAX`]): each element's
+/// text for every time it is [`named`] after the first, and what a citation
+/// is read through to each time it is; what a relationship, its target and
+/// its reasoning are shown by at each of its lines and points; the name of
+/// each element's package at it; and the ids of each claim point at every
+/// node of the argument below it. At every element, the longest name one may
+/// have of another ([`longest`]), whatever for. And what the registers make of
+/// one list for each of another ([`registers`]).
+pub fn repeated(document: &Document) -> usize {
+    let mut texts = Texts::of(document);
+    let mut total = 0_usize;
+    let nothing = Linked::default();
+    let longest = longest(document);
+    let named = named(document);
+    for element in document.elements() {
         if is_part(element) {
             continue;
         }
@@ -246,7 +296,16 @@ pub fn repeated(document: &Document) -> usize {
                 + length(element.target())
                 + length(element.reasoning())
                 + length(element.sources().first());
-            total = total.saturating_add(ids.saturating_mul(at_each));
+            let ends = [element.target(), element.reasoning()];
+            let shown = ends
+                .into_iter()
+                .flatten()
+                .filter_map(|id| document.get(id.as_str()))
+                .map(|end| texts.shown(end))
+                .fold(0, usize::saturating_add);
+            total = total
+                .saturating_add(ids.saturating_mul(at_each))
+                .saturating_add(shown.saturating_mul(at_each - 1));
         }
         if element.is_citation()
             && element.hrefs(ReferenceEnd::CitedElement).is_empty()
@@ -255,7 +314,8 @@ pub fn repeated(document: &Document) -> usize {
             let cited = texts
                 .own(through.cited)
                 .saturating_add(texts.package(through.cited));
-            total = total.saturating_add(cited);
+            let times = named.get(element.id().as_str()).copied().unwrap_or(0);
+            total = total.saturating_add(cited.saturating_mul(times.max(1)));
         }
     }
     for (id, times) in named {
@@ -272,47 +332,101 @@ pub fn repeated(document: &Document) -> usize {
     }
     total
         .saturating_add(confidence(document))
-        .saturating_add(evidence(document))
-        .saturating_add(justified(document, &mut texts))
+        .saturating_add(registers(document, &mut texts))
 }
 
 /// How many of the evidence that cites a resource each piece of it names
 /// (EV8): what the evidence register makes, and what is counted here.
 pub const SHARED_WITH_MAX: usize = 20;
 
-/// The text, in bytes, that the evidence register holds again beside what is
-/// cited: at each piece of evidence, the others that cite its resource, and
-/// all that a report it cites covers.
-fn evidence(document: &Document) -> usize {
+/// How deep the evidence register follows a chain of challenged lines before
+/// it names one by its relationship alone.
+pub const CHALLENGED_MAX: usize = 16;
+
+/// The text, in bytes, that the registers of evidence and of claims make of
+/// one list for each of another: at each piece of evidence, the others that
+/// cite its resource, and all that a report it cites covers; at each thing
+/// cited, what cites it; at each piece of a relationship's evidence, the
+/// relationship's claim points; and at each challenge of a relationship, the
+/// lines of it and those the chain of challenges goes on through.
+fn registers<'d>(document: &'d Document, texts: &mut Texts<'d>) -> usize {
+    let mut total = 0_usize;
     // What the relationships of each artifact name as targets.
     let mut covered: HashMap<&str, usize> = HashMap::new();
+    // How many cite each thing, and the most one of them is shown by.
+    let mut citing: HashMap<&str, (usize, usize)> = HashMap::new();
+    // What the lines of a challenged relationship name.
+    let mut lines: HashMap<&str, usize> = HashMap::new();
+    let (mut challenges, mut challenger) = (0_usize, 0_usize);
     for element in document.elements() {
         let sources = element.references(ReferenceEnd::ArtifactSource);
-        if sources.is_empty() {
-            continue;
+        if !sources.is_empty() {
+            let targets = distinct(element.references(ReferenceEnd::ArtifactTarget))
+                .into_iter()
+                .filter_map(|id| document.get(id))
+                .map(|target| {
+                    let version = target.version().map_or(0, str::len);
+                    texts.shown(target).saturating_add(version + A_REFERENCE)
+                })
+                .fold(0, usize::saturating_add);
+            for source in distinct(sources) {
+                let covers = covered.entry(source).or_default();
+                *covers = covers.saturating_add(targets);
+            }
         }
-        let targets = distinct(element.references(ReferenceEnd::ArtifactTarget))
-            .into_iter()
-            .filter_map(|id| document.get(id))
-            .map(|target| shown(target) + target.version().map_or(0, str::len) + A_REFERENCE)
-            .fold(0, usize::saturating_add);
-        for source in distinct(sources) {
-            let covers = covered.entry(source).or_default();
-            *covers = covers.saturating_add(targets);
+        let cites = distinct(element.references(ReferenceEnd::ReferencedArtifactElement));
+        if !cites.is_empty() {
+            let shown = texts.shown(element);
+            let each = shown.saturating_add(A_REFERENCE);
+            total = total.saturating_add(each.saturating_mul(cites.len()));
+            for cited in cites {
+                let (count, most) = citing.entry(cited).or_default();
+                *count += 1;
+                *most = shown.max(*most);
+            }
         }
-    }
-    let mut total = 0_usize;
-    // How many cite each resource, and the most one of them is shown by.
-    let mut citing: HashMap<&str, (usize, usize)> = HashMap::new();
-    for element in document.elements() {
-        for cited in distinct(element.references(ReferenceEnd::ReferencedArtifactElement)) {
-            total = total.saturating_add(covered.get(cited).copied().unwrap_or(0));
-            let (count, most) = citing.entry(cited).or_default();
-            *count += 1;
-            *most = shown(element).max(*most);
+        let points = distinct(element.meta_claims());
+        let evidence = if points.is_empty() {
+            0
+        } else {
+            evidence_of(document, element)
+        };
+        if evidence > 0 {
+            let points = points
+                .into_iter()
+                .filter_map(|id| document.get(id))
+                .map(|claim| texts.shown(claim).saturating_add(A_REFERENCE))
+                .fold(0, usize::saturating_add);
+            total = total.saturating_add(points.saturating_mul(evidence));
+        }
+        if element.is_counter()
+            && let Some(target) = element.target().and_then(|id| document.get(id.as_str()))
+            && !target.sources().is_empty()
+        {
+            let id = target.id().as_str();
+            let of_target = lines.get(id).copied().unwrap_or_else(|| {
+                distinct(target.sources())
+                    .into_iter()
+                    .filter_map(|id| document.get(id))
+                    .map(|source| texts.shown(source).saturating_add(A_REFERENCE))
+                    .fold(0, usize::saturating_add)
+            });
+            lines.insert(id, of_target);
+            let by = distinct(element.sources());
+            total = total.saturating_add(of_target.saturating_mul(by.len()));
+            challenges += by.len();
+            for id in by {
+                let shown = document.get(id).map_or(0, |source| texts.shown(source));
+                challenger = challenger.max(shown);
+            }
         }
     }
     for (cited, (count, most)) in citing {
+        total = total.saturating_add(
+            covered
+                .get(cited)
+                .map_or(0, |all| all.saturating_mul(count)),
+        );
         if document
             .get(cited)
             .is_some_and(|cited| cited.kind() == ElementKind::Resource)
@@ -321,39 +435,10 @@ fn evidence(document: &Document) -> usize {
             total = total.saturating_add(most.saturating_mul(others).saturating_mul(count));
         }
     }
-    total
-}
-
-/// The text, in bytes, of what is in the context of a Strategy, at each
-/// relationship argued by it: the register of claims gives the Strategy's
-/// Justifications at every claim (CA-3).
-fn justified<'d>(document: &'d Document, texts: &mut Texts<'d>) -> usize {
-    let mut context: HashMap<&str, usize> = HashMap::new();
-    let mut argued: HashMap<&str, usize> = HashMap::new();
-    for element in document.elements() {
-        if let Some(reasoning) = element.reasoning() {
-            *argued.entry(reasoning.as_str()).or_default() += 1;
-        }
-        let (ElementKind::AssertedContext, Some(target)) = (element.kind(), element.target())
-        else {
-            continue;
-        };
-        let said = distinct(element.sources())
-            .into_iter()
-            .filter_map(|id| document.get(id))
-            .map(|source| texts.own(source).saturating_add(A_REFERENCE))
-            .fold(0, usize::saturating_add);
-        let at = context.entry(target.as_str()).or_default();
-        *at = at.saturating_add(said);
-    }
-    argued
-        .into_iter()
-        .filter(|(_, times)| *times > 1)
-        .map(|(id, times)| {
-            let said = context.get(id).copied().unwrap_or(0);
-            said.saturating_mul(times)
-        })
-        .fold(0, usize::saturating_add)
+    let chains = challenger
+        .saturating_mul(CHALLENGED_MAX)
+        .saturating_mul(challenges);
+    total.saturating_add(chains)
 }
 
 /// The most bytes the ids a read keeps may come to ([`ids`]); the read takes
@@ -502,8 +587,9 @@ fn confidence(document: &Document) -> usize {
         let mut todo = vec![claim];
         while let Some(at) = todo.pop() {
             let lines = down.get(at).map_or(&[][..], Vec::as_slice);
-            let entry = ids.saturating_mul(1 + lines.len()) + A_REFERENCE;
-            total = total.saturating_add(entry);
+            total = total
+                .saturating_add(ids.saturating_mul(1 + lines.len()))
+                .saturating_add(A_REFERENCE);
             if total > REPEATED_MAX {
                 return total;
             }
@@ -515,10 +601,11 @@ fn confidence(document: &Document) -> usize {
 
 /// The text, in bytes, that the view of `document` would hold again of the
 /// files `linked` it cites into: the text of each element cited, at each
-/// element that cites it.
+/// element that cites it, each time that is [`named`].
 pub fn repeated_of_linked(document: &Document, linked: &Linked<'_>) -> usize {
     let mut files: HashMap<&str, Texts<'_>> = HashMap::new();
     let mut total = 0_usize;
+    let named = named(document);
     for element in document.elements() {
         if element.hrefs(ReferenceEnd::CitedElement).is_empty() || !element.is_citation() {
             continue;
@@ -532,11 +619,13 @@ pub fn repeated_of_linked(document: &Document, linked: &Linked<'_>) -> usize {
         let texts = files
             .entry(part)
             .or_insert_with(|| Texts::of(file.document));
-        total = total
-            .saturating_add(texts.own(through.cited))
+        let cited = texts
+            .own(through.cited)
             .saturating_add(texts.package(through.cited))
             .saturating_add(through.interface.map_or(0, |each| texts.naming(each)))
             .saturating_add(A_REFERENCE);
+        let times = named.get(element.id().as_str()).copied().unwrap_or(0);
+        total = total.saturating_add(cited.saturating_mul(times.max(1)));
     }
     total
 }
