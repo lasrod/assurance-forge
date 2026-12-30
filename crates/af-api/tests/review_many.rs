@@ -942,7 +942,6 @@ fn activity_is_what_was_given_and_recorded() {
     let answer = side.answered("s1", "review_packets", &asked);
     let node = |side: &Side| side.activity().and_then(|activity| activity.node);
     assert_eq!(node(&side).as_deref(), Some("G3"));
-    let recorded = [nothing_found(&answer)[0].clone(), json!({ "packet": "{}" })];
     // A session that did not take the request, with every node refused.
     let mut fresh = Side::granted(PRECHECKS);
     fresh.ask(&strings(&["G3"]));
@@ -963,7 +962,11 @@ fn activity_is_what_was_given_and_recorded() {
         });
     assert!(request.is_some(), "listed as refused: {clients:?}");
     // Some refused, the last of them: the agent is on the one recorded.
-    side.answered("s1", "review_packets", &json!({ "nodes": ["G4"] }));
+    let last = side.answered("s1", "review_packets", &json!({ "nodes": ["G4"] }));
+    let recorded = [
+        nothing_found(&answer)[0].clone(),
+        json!({ "packet": last["nodes"][0]["packet_ref"], "others_no_finding": "yes" }),
+    ];
     assert_eq!(node(&side).as_deref(), Some("G4"));
     side.answered("s1", "record_reviews", &json!({ "reviews": recorded }));
     assert_eq!(node(&side).as_deref(), Some("G3"));
