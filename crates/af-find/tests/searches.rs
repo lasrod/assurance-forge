@@ -42,13 +42,16 @@ fn testdata(name: &str) -> PathBuf {
     ))
 }
 
-fn texts(case: &str) -> Texts {
+/// The texts of `case`, and the identifier of each element drawn.
+fn texts(case: &str) -> (Texts, Vec<String>) {
     let bytes = std::fs::read(testdata(case)).unwrap_or_else(|error| panic!("{case}: {error}"));
     let document = match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
         Ok(output) => output.into_document(),
         Err(error) => panic!("setup: {case}: {error:?}"),
     };
-    Texts::new(&document, &af_gsn::view::view(&document, "en"))
+    let view = af_gsn::view::view(&document, "en");
+    let identifiers = view.nodes.iter().map(af_gsn::view::Node::shown_identifier);
+    (Texts::new(&document, &view), identifiers.collect())
 }
 
 fn of(found: &Found, kind: GroupKind) -> Vec<&str> {
@@ -78,7 +81,7 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
         let texts = cases
             .entry(&search.case)
             .or_insert_with(|| texts(&search.case));
-        let found = find(texts, &search.typed, "en", usize::MAX)
+        let found = find(&texts.0, &search.typed, "en", usize::MAX)
             .unwrap_or_else(|_| panic!("too long: {}", search.typed));
         let mut ids = HashSet::new();
         let hits = found.groups.iter().flat_map(|group| &group.hits);
@@ -87,6 +90,8 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
             "{} twice",
             search.typed
         );
+        let is_all = |group: &af_find::Group| group.count == group.hits.len();
+        assert!(found.groups.iter().all(is_all), "{}", search.typed);
         let every: BTreeSet<_> = of(&found, GroupKind::AllWords)
             .into_iter()
             .map(str::to_owned)
@@ -98,14 +103,26 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
                     && named.len() == search.right.len()
                     && named.iter().all(|&one| search.right.contains(one))
             }
-            Task::Every => every == search.right,
+            // Away elements share the identifier of the one they cite.
+            Task::Every => {
+                let drawn = |one: &&String| search.right.contains(*one);
+                every == search.right
+                    && of(&found, GroupKind::Identifier).is_empty()
+                    && of(&found, GroupKind::AllWords).len() == texts.1.iter().filter(drawn).count()
+            }
             Task::Subject => {
                 subjects += 1;
                 first(&found, 5)
                     .iter()
                     .any(|&one| search.right.contains(one))
             }
-            Task::Absent => every.is_empty() && found.nowhere == search.nowhere,
+            Task::Absent => {
+                let words = search.typed.split_whitespace().count();
+                every.is_empty()
+                    && of(&found, GroupKind::Identifier).is_empty()
+                    && found.nowhere == search.nowhere
+                    && (found.nowhere.len() < words || found.groups.is_empty())
+            }
         };
         if is_right {
             continue;

@@ -1,6 +1,7 @@
 //! The texts of a case that a search looks through, each folded once.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use af_gsn::view::{self, Node, NodeKind, View};
 use af_terms::text;
@@ -20,6 +21,14 @@ pub struct Texts {
     pub(crate) sets: Vec<Vec<Text>>,
 }
 
+/// The module that holds an element: one for all of its elements.
+#[derive(Debug)]
+pub(crate) struct Module {
+    pub(crate) id: String,
+    pub(crate) identifier: String,
+    folded: String,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Entry {
     pub(crate) id: String,
@@ -27,9 +36,7 @@ pub(crate) struct Entry {
     pub(crate) identifier: String,
     pub(crate) name: Option<String>,
     pub(crate) name_language: Option<String>,
-    pub(crate) module: Option<(String, String)>,
-    /// Its module's identifier folded, or nothing.
-    module_folded: String,
+    pub(crate) module: Option<Arc<Module>>,
     /// Where in [`Texts::entries`] what it stands under is.
     pub(crate) parents: Vec<usize>,
     pub(crate) is_away: bool,
@@ -88,12 +95,16 @@ impl Texts {
                 parents.entry(below).or_default().push(place);
             }
         }
-        let mut modules: HashMap<&str, Option<(String, String)>> = HashMap::new();
+        let mut modules: HashMap<&str, Option<Arc<Module>>> = HashMap::new();
         for id in view.nodes.iter().filter_map(|node| node.module.as_deref()) {
             modules.entry(id).or_insert_with(|| {
                 let identifier = view::module_identifier(document, id)?;
                 let folded = fold(&identifier).trim().to_owned();
-                Some((identifier, folded))
+                Some(Arc::new(Module {
+                    id: id.to_owned(),
+                    identifier,
+                    folded,
+                }))
             });
         }
         let mut sets = Sets::default();
@@ -102,17 +113,13 @@ impl Texts {
             .iter()
             .map(|node| {
                 let module = node.module.as_deref();
-                let named = module.and_then(|id| Some((id, modules.get(id)?.as_ref()?)));
                 Entry {
                     id: node.id.clone(),
                     kind: node.kind,
                     identifier: node.shown_identifier(),
                     name: node.name.clone(),
                     name_language: node.name_language.clone(),
-                    module: named.map(|(id, (identifier, _))| (id.to_owned(), identifier.clone())),
-                    module_folded: named
-                        .map(|(_, (_, folded))| folded.clone())
-                        .unwrap_or_default(),
+                    module: module.and_then(|id| modules.get(id)?.clone()),
                     parents: parents.remove(node.id.as_str()).unwrap_or_default(),
                     is_away: node.away.is_some(),
                     sets: sets.of(document, node),
@@ -231,7 +238,7 @@ impl Entry {
     /// `[Braking]G23` or `Braking G23`.
     pub(crate) fn is_named(&self, typed: &Query) -> bool {
         let identifier = self.identifier_folded.as_str();
-        let module = self.module_folded.as_str();
+        let module = self.module.as_ref().map_or("", |module| &module.folded);
         typed.wholes.iter().any(|whole| {
             let in_brackets = || {
                 whole

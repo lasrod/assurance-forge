@@ -256,6 +256,24 @@ fn a_statement_that_repeats_the_identifier_is_still_shown() {
     assert_eq!(shown(&group(&found, GroupKind::Identifier)[0]), "*X0*");
 }
 
+#[test]
+fn a_place_that_lies_over_another_counts_for_the_order() {
+    let texts = stating(&["very very / safe", "very very very safe"]);
+    let found = found(&texts, "\"very very\" safe");
+    assert_eq!(
+        identifiers(group(&found, GroupKind::AllWords)),
+        ["X1", "X0"]
+    );
+}
+
+#[test]
+fn of_two_words_in_many_elements_the_rarer_still_leads() {
+    let mut statements = vec!["beta"; 2_000];
+    statements.extend(["alpha"; 1_999]);
+    let found = found(&stating(&statements), "alpha beta");
+    assert_eq!(group(&found, GroupKind::SomeWords)[0].identifier, "X2000");
+}
+
 /// The word that names the subject is what the excerpt is around, however early
 /// the words that only join are.
 #[test]
@@ -296,7 +314,8 @@ fn no_text_and_no_number_of_lines_makes_a_search_slow() {
     let (mut document, _) = case(BRAKING);
     let mut view = view_with(&mut document, |statement| {
         *statement = format!(
-            "{} {} {}",
+            "{} {} {} {}",
+            "^".repeat(300_000) + "3/s",
             "1".repeat(300_000),
             "a1".repeat(150_000),
             "a ".repeat(150_000)
@@ -319,7 +338,7 @@ fn no_text_and_no_number_of_lines_makes_a_search_slow() {
     let reference = format!("{}b", "a1".repeat(31));
     let digits = format!("\"{}2\"", "1".repeat(200));
     let letters = "a b1 c2 d3 e4 f5 ".repeat(15);
-    for typed in [reference.as_str(), &digits, &letters, "1", "a1"] {
+    for typed in [reference.as_str(), &digits, &letters, "1", "a1", "^2/s"] {
         let found = found(&texts, typed);
         let hits = found.groups.iter().flat_map(|group| &group.hits);
         assert!(hits.into_iter().all(|hit| hit.parents.len() <= 3));
@@ -346,7 +365,7 @@ fn a_text_that_many_show_is_read_once() {
         .find(is_goal)
         .unwrap_or_else(|| panic!("setup: an away node"));
     let statement = away.statement.clone().unwrap_or_default();
-    let long = format!("{statement} {}", "a ".repeat(300_000));
+    let long = format!("{statement} {}", "a ".repeat(300_000) + "lastly");
     assert!(file.contains(&statement), "setup: {statement}");
     let file = file.replace(&statement, &long);
     let read = xmi::read(
@@ -372,12 +391,18 @@ fn a_text_that_many_show_is_read_once() {
     for index in 0..2_000 {
         let mut node = away.clone();
         node.id = format!("n{index}");
-        node.statement = None;
+        // What a view holds of each is compared once, when the case changes.
+        if index > 100 {
+            node.statement = None;
+        }
         view.nodes.push(node);
     }
     let started = std::time::Instant::now();
-    let found = found(&Texts::new(&document, &view), "a");
-    assert!(group(&found, GroupKind::AllWords).len() > 2_000);
+    let texts = Texts::new(&document, &view);
+    assert!(group(&found(&texts, "a"), GroupKind::AllWords).len() > 2_000);
+    // One that is nowhere, and one at the very end.
+    assert!(found(&texts, "qzx").groups.is_empty());
+    assert!(group(&found(&texts, "lastly"), GroupKind::AllWords).len() > 2_000);
     assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
 }
 

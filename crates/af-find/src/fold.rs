@@ -126,6 +126,24 @@ fn letters(part: &str) -> String {
     text
 }
 
+/// `text` with no line broken within a Japanese sentence.
+pub(crate) fn join_lines(text: &str) -> String {
+    let is_japanese = |c: char| c.nfkc().next().is_some_and(is_japanese);
+    let mut joined = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(char::is_whitespace) {
+        let (before, space) = rest.split_at(at);
+        joined.push_str(before);
+        rest = space.trim_start();
+        let space = &space[..space.len() - rest.len()];
+        let is_within = joined.ends_with(is_japanese) && rest.starts_with(is_japanese);
+        if !(is_within && space.contains(is_break)) {
+            joined.push_str(space);
+        }
+    }
+    joined + rest
+}
+
 /// `text` folded, where the way back is not needed.
 pub(crate) fn fold(text: &str) -> String {
     Folded::new(text).text

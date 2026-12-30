@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use memchr::memmem::Finder;
 
-use crate::fold::{fold, is_japanese};
+use crate::fold::{fold, is_japanese, join_lines};
 
 /// Every word typed, and each `"phrase"`, in the order typed, once each.
 #[derive(Clone, Debug, Default)]
@@ -44,7 +44,8 @@ pub(crate) enum Fit {
 
 impl Query {
     pub(crate) fn new(typed: &str) -> Self {
-        let folded = fold(typed);
+        let typed = join_lines(typed);
+        let folded = fold(&typed);
         let mut wholes = vec![folded.trim().trim_matches('"').trim().to_owned()];
         let bare = trimmed(&wholes[0]).to_owned();
         // `[Braking]G4?` keeps the brackets of its module.
@@ -100,11 +101,17 @@ fn is_punctuation(c: char) -> bool {
     ",.;:!?()[]'。、・「」『』".contains(c)
 }
 
-/// Whether `phrase`, of several words, is a reference and no sentence:
-/// `TR 114`, `第 3 版`; not `within 5 s`.
-fn is_spaced_reference(phrase: &str) -> bool {
+/// Whether a phrase of several words is a reference and no sentence: `TR 114`,
+/// `第 3 版`; not `within 5`.
+fn is_spaced_reference(typed: &str, folded: &str) -> bool {
     let is_part = |c: char| is_japanese(c) || c.is_numeric() || c == ' ';
-    phrase.chars().all(is_part) || (phrase.split(' ').count() == 2 && !phrase.contains(['-', '_']))
+    let is_code = |(letters, number): (&str, &str)| {
+        letters.chars().all(char::is_alphabetic)
+            && number.starts_with(char::is_numeric)
+            && !number.contains(' ')
+            && !typed.chars().any(char::is_lowercase)
+    };
+    folded.chars().all(is_part) || folded.split_once(' ').is_some_and(is_code)
 }
 
 impl Term {
@@ -115,7 +122,7 @@ impl Term {
             finder: Finder::new(folded).into_owned(),
             is_reference: has(char::is_alphabetic)
                 && has(char::is_numeric)
-                && (is_word || !folded.contains(' ') || is_spaced_reference(folded)),
+                && (is_word || !folded.contains(' ') || is_spaced_reference(typed, folded)),
             folded: folded.to_owned(),
         }
     }
@@ -133,13 +140,31 @@ impl Term {
         &'t self,
         text: &'t str,
     ) -> impl Iterator<Item = (Range<usize>, Fit)> + 't {
+        self.scan(text, |place| place.end)
+    }
+
+    /// The same with those that lie over another: `very very` twice in `very
+    /// very very`.
+    pub(crate) fn every_place<'t>(
+        &'t self,
+        text: &'t str,
+    ) -> impl Iterator<Item = (Range<usize>, Fit)> + 't {
+        self.scan(text, |place| self.after(text, place.start))
+    }
+
+    /// The places, where after each the next is looked for from `on`.
+    fn scan<'t>(
+        &'t self,
+        text: &'t str,
+        on: impl Fn(&Range<usize>) -> usize + 't,
+    ) -> impl Iterator<Item = (Range<usize>, Fit)> + 't {
         let mut from = 0;
         std::iter::from_fn(move || {
             loop {
                 let (start, end) = self.next(text, from)?;
                 match end.and_then(|end| Some((end, self.fit(text, &(start..end))?))) {
                     Some((end, fit)) => {
-                        from = end;
+                        from = on(&(start..end));
                         return Some((start..end, fit));
                     }
                     None => from = self.after(text, start),
@@ -151,7 +176,7 @@ impl Term {
     /// How well it is in `text`, folded, at the best.
     pub(crate) fn best(&self, text: &str) -> Option<Fit> {
         let mut best = None;
-        for (_, fit) in self.places(text) {
+        for (_, fit) in self.every_place(text) {
             best = best.max(Some(fit));
             if fit == Fit::Whole {
                 break;
@@ -209,13 +234,7 @@ impl Term {
             return None;
         }
         // Nor is 5 in 0.5, or G3 in G3.1.
-        let is_number = first.is_numeric() || last.is_numeric();
-        if is_number && self.is_part_of_a_decimal(text, place) {
-            return None;
-        }
-        // TR-114B is another report than TR-114. `m2/s` may go on.
-        let is_code = self.is_reference && !self.folded.contains([' ', '/']);
-        if is_code && last.is_numeric() && after.is_some_and(in_word) {
+        if !self.has_whole_numbers(text, place) || self.is_part_of_a_reference(text, place) {
             return None;
         }
         // No spaces say where a Japanese word starts or ends.
@@ -236,47 +255,95 @@ impl Term {
 }
 
 impl Term {
-    /// Whether the number it starts or ends with is one side of a decimal in
-    /// `text`. With a second point it is none (`6.4.2`, `30.12.2026`), and each
-    /// of its parts is found.
-    fn is_part_of_a_decimal(&self, text: &str, place: &Range<usize>) -> bool {
-        let point = |rest: &str| {
-            let rest = rest.strip_prefix('.')?;
-            let digits = rest.trim_start_matches(char::is_numeric);
-            (digits.len() < rest.len()).then(|| rest.len() - digits.len() + 1)
+    /// Whether a number it starts or ends with is the whole of one in `text`:
+    /// 5 is not in 0.5 or .5, and .5 is in 0.5 and not in 12.5. With a second
+    /// point it is no decimal (`6.4.2`, `30.12.2026`), and each part is found.
+    fn has_whole_numbers(&self, text: &str, place: &Range<usize>) -> bool {
+        let is_whole = |own: usize, at: usize| {
+            let (own, found) = (Number::at(&self.folded, own), Number::at(text, at));
+            let is_same = own.text == found.text || found.points > 1;
+            is_same
+                || found.text.strip_suffix(own.text).is_some_and(|whole| {
+                    own.text.starts_with('.') && whole.chars().all(|c| c == '0')
+                })
         };
-        let point_back = |rest: &str| {
-            let rest = rest.strip_suffix('.')?;
-            let before = rest.trim_end_matches(char::is_numeric);
-            (before.len() < rest.len()).then_some(before.len())
-        };
-        let (before, after) = (&text[..place.start], &text[place.end..]);
-        let on = |rest| point(rest).filter(|_| self.folded.ends_with(char::is_numeric));
-        let back = |rest| point_back(rest).filter(|_| self.folded.starts_with(char::is_numeric));
-        let is_more = |c: Option<char>| c.is_some_and(char::is_numeric);
-        match (back(before), on(after)) {
-            (None, None) | (Some(_), Some(_)) => false,
-            _ if self.has_a_point() => false,
-            (Some(start), None) => {
-                let rest = before[..start].strip_suffix('.');
-                !rest.is_some_and(|rest| is_more(rest.chars().next_back()))
-            }
-            (None, Some(end)) => {
-                let rest = after[end..].strip_prefix('.');
-                !rest.is_some_and(|rest| is_more(rest.chars().next()))
-            }
-        }
+        let starts = self.folded.strip_prefix('.').unwrap_or(&self.folded);
+        let start = self.folded.len() - starts.len();
+        let last = self.folded.char_indices().next_back();
+        (!starts.starts_with(char::is_numeric) || is_whole(start, place.start + start))
+            && last.is_none_or(|(at, c)| !c.is_numeric() || is_whole(at, place.end - c.len_utf8()))
     }
 
-    /// Whether a point stands between two of its digits.
-    fn has_a_point(&self) -> bool {
-        let mut parts = self.folded.split('.').peekable();
-        while let (Some(part), Some(next)) = (parts.next(), parts.peek()) {
-            if part.ends_with(char::is_numeric) && next.starts_with(char::is_numeric) {
-                return true;
+    /// Whether `text` goes on at `place` to another reference: TR-114 to
+    /// TR-114B or TR-114-B, and G23 from S-G23. A longer part after a dash is
+    /// left to the reader: ISO 26262-3 is a part of ISO 26262.
+    fn is_part_of_a_reference(&self, text: &str, place: &Range<usize>) -> bool {
+        if !self.is_reference || self.folded.contains('/') {
+            return false;
+        }
+        let mut last = self.folded.chars().rev();
+        let ends_in_a_number = last.next().is_some_and(char::is_numeric);
+        let starts_as_a_code = self.folded.starts_with(char::is_alphabetic);
+        // TR-114A.
+        let ends_in_a_letter = starts_as_a_code && last.next().is_some_and(char::is_numeric);
+        // One letter, set apart by a dash.
+        let is_letter = |chars: &mut dyn Iterator<Item = char>| {
+            chars.next().is_some_and(|c| matches!(c, '-' | '_'))
+                && chars
+                    .next()
+                    .is_some_and(|c| c.is_alphabetic() && in_word(c))
+                && !chars.next().is_some_and(in_word)
+        };
+        let (before, after) = (&text[..place.start], &text[place.end..]);
+        let goes_on = after.starts_with(in_word);
+        (goes_on && (ends_in_a_number || ends_in_a_letter))
+            || (ends_in_a_number && is_letter(&mut after.chars()))
+            || (starts_as_a_code && is_letter(&mut before.chars().rev()))
+    }
+}
+
+/// A number, and how many points it has, counted no further than two.
+struct Number<'t> {
+    text: &'t str,
+    points: usize,
+}
+
+impl<'t> Number<'t> {
+    /// The number the digit at `at` is of, with a point before its first digit
+    /// unless that ends a word (`Fig.5`).
+    fn at(text: &'t str, at: usize) -> Self {
+        let mut points = 0;
+        let mut end = at;
+        loop {
+            let rest = &text[end..];
+            end += rest.len() - rest.trim_start_matches(char::is_numeric).len();
+            let more = text[end..].strip_prefix('.');
+            if points > 1 || !more.is_some_and(|more| more.starts_with(char::is_numeric)) {
+                break;
+            }
+            points += 1;
+            end += 1;
+        }
+        let mut start = at;
+        loop {
+            start = text[..start].trim_end_matches(char::is_numeric).len();
+            let Some(before) = text[..start].strip_suffix('.') else {
+                break;
+            };
+            let is_word = before.ends_with(|c: char| c.is_alphabetic() || c == '.');
+            if points > 1 || is_word {
+                break;
+            }
+            points += 1;
+            start -= 1;
+            if !before.ends_with(char::is_numeric) {
+                break;
             }
         }
-        false
+        Self {
+            text: &text[start..end],
+            points,
+        }
     }
 }
 
@@ -297,6 +364,7 @@ fn along(term: &str, text: &str, any_space: bool) -> Option<usize> {
     let mut text = text.char_indices().peekable();
     // The characters matched last: a run of letters, or one digit.
     let mut before = None;
+    let mut is_exponent = false;
     let mut letters = 0;
     let mut end = 0;
     while let Some(&(_, wanted)) = term.peek() {
@@ -307,6 +375,8 @@ fn along(term: &str, text: &str, any_space: bool) -> Option<usize> {
             } else {
                 0
             };
+            // 1e-5 is not 1e5.
+            is_exponent = wanted == 'e' && before.is_some_and(char::is_numeric);
             before = Some(wanted);
             end = at + found.len_utf8();
             term.next();
@@ -317,10 +387,13 @@ fn along(term: &str, text: &str, any_space: bool) -> Option<usize> {
         let next = |at: usize, c: char| whole[at + c.len_utf8()..].chars().next();
         // What is on the far side of the separator, in either.
         let skips = |separator: char, next: char, letters: usize| match separator {
-            '-' | '_' => meet(before, next) || (before.is_alphabetic() && next.is_alphabetic()),
+            '-' | '_' => {
+                !is_exponent
+                    && (meet(before, next) || (before.is_alphabetic() && next.is_alphabetic()))
+            }
             '.' => meet(before, next),
             // m/s² is typed m/s2.
-            '^' => is_unit,
+            '^' => is_unit && before.is_alphabetic() && (next.is_numeric() || next == '-'),
             ' ' => {
                 let is_spaced = |c: char| any_space || is_japanese(c);
                 meet(before, next) && (letters > 1 || is_spaced(before) || is_spaced(next))
@@ -470,6 +543,21 @@ mod tests {
             ("105", "10\u{2062}5"),
             ("\"re-sign form 5\"", "resign form 5"),
             ("\"within 5 s\"", "within5s"),
+            ("\"within 5\"", "within-5"),
+            ("\"a 5\"", "A5"),
+            ("1e5", "1e-5"),
+            ("1e-5", "1e5"),
+            ("1e5", "1e\u{2212}5"),
+            ("105/h", "10\u{2075}/h"),
+            ("5", "a limit of .5 bar"),
+            ("5", "-.5 bar"),
+            (".5", "12.5 bar"),
+            ("\"1.2 to 3\"", "1.2 to 3.5"),
+            ("\"5 to 6\"", "0.5 to 6.7"),
+            ("\"TR 114\"", "TR-114B"),
+            ("TR-114A", "TR-114AB"),
+            ("TR-114", "TR-114-B"),
+            ("G23", "S-G23"),
         ] {
             assert!(fits(typed, text).is_empty(), "{typed} in {text}");
         }
@@ -479,6 +567,12 @@ mod tests {
         assert_eq!(fits("m/s²", "5.0 m/s2"), [Fit::Whole]);
         for (typed, text) in [
             ("5", "It takes 5. Then it stops"),
+            ("5", "Fig.5"),
+            ("26262", "ISO 26262-3"),
+            ("ISO26262", "ISO 26262-3"),
+            ("BRK-01", "HARA-BRK-01"),
+            ("TR-114A", "TR-114A, issue 2"),
+            ("1e-5", "1e-5 per hour"),
             (".5", "0.5"),
             ("4", "6.4.2"),
             ("6", "6.4.2"),
@@ -533,6 +627,13 @@ mod tests {
                 "{typed} and {identifier}"
             );
         }
+    }
+
+    #[test]
+    fn a_line_broken_in_a_japanese_word_breaks_no_search() {
+        assert_eq!(typed("単一\n故障"), ["単一故障"]);
+        assert_eq!(typed("単一 故障"), ["単一", "故障"]);
+        assert_eq!(typed("single\nfailure"), ["single", "failure"]);
     }
 
     #[test]

@@ -308,7 +308,10 @@ impl<'t> Match<'t> {
             identifier: entry.identifier.clone(),
             name: entry.name.clone(),
             name_language: entry.name_language.clone(),
-            module: entry.module.clone(),
+            module: entry
+                .module
+                .as_ref()
+                .map(|module| (module.id.clone(), module.identifier.clone())),
             parents: entry
                 .parents
                 .iter()
@@ -406,7 +409,7 @@ impl Excerpts<'_> {
 fn worths(query: &Query, held: &[u64]) -> Vec<u64> {
     let worth = |(term, count): (&Term, &u64)| match term.is_joining() {
         true => 0,
-        false => 1_000_000 / count.max(&1),
+        false => 1_000_000_000_000 / count.max(&1),
     };
     query.terms.iter().zip(held).map(worth).collect()
 }
@@ -434,7 +437,7 @@ fn is_in_a_row(terms: &[Term], text: &str) -> bool {
     let Some((first, rest)) = terms.split_first() else {
         return false;
     };
-    first.places(text).any(|(place, _)| {
+    first.every_place(text).any(|(place, _)| {
         let mut end = place.end;
         rest.iter().all(|term| {
             let spaced = || text[end..].starts_with(' ').then_some(end + 1);
