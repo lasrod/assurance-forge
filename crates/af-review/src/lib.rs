@@ -46,7 +46,7 @@ pub use amend::{
 pub use assess::{
     ASSESSMENT_CODE_UNKNOWN, ASSESSMENT_UNKNOWN, Assess, Assessed, Assessment,
     CANNOT_JUDGE_PACKAGE, CannotJudge, Code as AssessmentCode, Covered, GUIDELINE_HAS_FINDING,
-    GUIDELINE_TWICE, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage,
+    GUIDELINE_TWICE, Looked, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage, Unassessed,
 };
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
@@ -1666,6 +1666,18 @@ impl<'a> NodeNow<'a> {
             statement: statement(case.document, &node.id),
             profile: role.and_then(|found| profile_of(case.catalogue, found)),
         }
+    }
+
+    /// Whether it has the role it had `then`.
+    pub(crate) fn has_role(&self, then: &FiledAgainst) -> bool {
+        self.role.map(Role::as_str) == Some(then.role.as_str())
+    }
+
+    /// Whether it is as it was `then`: its role, identifier and statement.
+    pub(crate) fn is_as(&self, then: &FiledAgainst) -> bool {
+        self.has_role(then)
+            && self.identifier == then.identifier
+            && self.statement == then.statement
     }
 }
 

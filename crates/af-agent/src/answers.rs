@@ -6,7 +6,9 @@ use crate::change::{ChangeImpact, SuggestionFiled};
 use crate::grants;
 use crate::patterns::{PatternRead, Patterns};
 use crate::requests::CitedLocation;
-use crate::review::{Filed, Packet, Proposed, Review, ReviewChanges, ReviewRequested};
+use crate::review::{
+    Filed, Packet, Packets, Proposed, Recorded, Review, ReviewChanges, ReviewRequested,
+};
 #[cfg(doc)]
 use crate::{PACKET_GUIDELINE_FIELDS, saves};
 use schemars::JsonSchema;
@@ -238,6 +240,8 @@ pub enum Answer {
     Review(Review),
     Guidelines(Guidelines),
     Packet(Packet),
+    Packets(Box<Packets>),
+    Recorded(Recorded),
     Filed(Filed),
     Proposed(Proposed),
     ReviewRequested(ReviewRequested),
@@ -260,6 +264,8 @@ impl Answer {
             Answer::Review(answer) => serde_json::to_value(answer),
             Answer::Guidelines(answer) => serde_json::to_value(answer),
             Answer::Packet(answer) => serde_json::to_value(answer),
+            Answer::Packets(answer) => serde_json::to_value(answer),
+            Answer::Recorded(answer) => serde_json::to_value(answer),
             Answer::Filed(answer) => serde_json::to_value(answer),
             Answer::Proposed(answer) => serde_json::to_value(answer),
             Answer::ReviewRequested(answer) => serde_json::to_value(answer),

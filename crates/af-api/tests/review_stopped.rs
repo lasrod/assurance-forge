@@ -404,6 +404,7 @@ fn rp8_a_replaced_requests_session_is_refused_until_it_takes_the_new_one() {
             WhichRequest {
                 request: Some(r1.clone()),
                 reading: None,
+                all_nodes: None,
             },
         ),
     );

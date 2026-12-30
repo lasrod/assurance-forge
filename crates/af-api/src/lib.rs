@@ -56,6 +56,7 @@ mod recovery;
 mod reference;
 mod refusals;
 mod registers;
+mod review_many;
 mod reviewing;
 #[cfg(test)]
 mod same_answers;

@@ -213,11 +213,17 @@ impl Entry {
         })
     }
 
-    /// What became of `call`, a filing, answered with `reply`.
+    /// What became of `call`, a filing, answered with `reply`: refused too
+    /// when each node of several was (#1924), by the code of one that waits
+    /// for the user's answer, as that is what the log is read for, and else
+    /// by the first one's.
     #[must_use]
     pub fn filing(call: &af_link::Call, reply: &af_link::Reply) -> Self {
         let (code, refusal) = match reply {
-            af_link::Reply::Answer { .. } => (codes::FILING_ALLOWED, None),
+            af_link::Reply::Answer { answer } => match af_agent::link::none_recorded(answer) {
+                Some(refusal) => (codes::FILING_REFUSED, Some(refusal.to_owned())),
+                None => (codes::FILING_ALLOWED, None),
+            },
             af_link::Reply::Refused { code, .. } => (codes::FILING_REFUSED, Some(code.clone())),
         };
         Self {
@@ -296,8 +302,8 @@ pub fn saves(call: &af_link::Call) -> bool {
 #[must_use]
 pub fn files(call: &af_link::Call) -> bool {
     match call.tool.as_str() {
-        "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies"
-        | "amend_finding" | "withdraw_finding" | "suggest_decision" => true,
+        "record_reviews" | "file_finding" | "mark_nothing_found" | "assess" | "cite_finding"
+        | "no_longer_applies" | "amend_finding" | "withdraw_finding" | "suggest_decision" => true,
         "propose" => !call
             .arguments
             .as_ref()

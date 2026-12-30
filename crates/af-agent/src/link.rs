@@ -41,5 +41,34 @@ pub enum Reply {
     },
 }
 
+impl Reply {
+    /// Whether the application asked its user something for this call and
+    /// the answer is not given yet: refused so, or answered with a node of
+    /// several refused so (`record_reviews`, #1924).
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        match self {
+            Self::Refused { code, .. } => crate::codes::asks(code),
+            Self::Answer { answer } => (answer["reviews"].as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|each| each["refused"]["code"].as_str())
+                .any(crate::codes::asks),
+        }
+    }
+}
+
+/// What a `record_reviews` answer comes to when each node was refused: the
+/// code of one that waits on the user, else of the first (#1924). Such a
+/// call did nothing, as one refused.
+#[must_use]
+pub fn none_recorded(answer: &serde_json::Value) -> Option<&str> {
+    let codes: Vec<&str> = (answer.get("reviews")?.as_array()?.iter())
+        .map(|each| each["refused"]["code"].as_str())
+        .collect::<Option<_>>()?;
+    let asks = codes.iter().find(|code| crate::codes::asks(code));
+    asks.or_else(|| codes.first()).copied()
+}
+
 /// A call that is not one of the link's: af-mcp of another version.
 pub const MALFORMED: &str = crate::codes::ARGUMENT;
