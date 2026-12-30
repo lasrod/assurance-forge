@@ -2,6 +2,9 @@
 //! GitHub workflow uses is named by the commit it is at, never by a tag or a
 //! branch, which its owner can move to other code. The Scorecard job reports
 //! one that is not, and passes all the same; this fails.
+//!
+//! And RL1: the token GitHub gives a workflow's job can write only what is in
+//! [`WRITES`], each with the reason beside it in the workflow.
 
 use std::path::Path;
 
@@ -122,4 +125,215 @@ fn a_uses_in_another_spelling_is_found() {
         assert!(uses(line).is_empty(), "{line}");
     }
     assert!(has_uses("# uses: a/b@v1\n      - run: echo this uses nothing").is_empty());
+}
+
+/// Every write a job's token is given: the workflow, the job and the scope. A
+/// new one is added here once somebody has read what the job does and found
+/// that it cannot do it without.
+const WRITES: &[(&str, &str, &str)] = &[
+    // actions/deploy-pages asks for both.
+    ("docs-pages.yml", "deploy", "pages"),
+    ("docs-pages.yml", "deploy", "id-token"),
+    // Each opens, labels or comments on an issue with `gh`.
+    ("nightly.yml", "report", "issues"),
+    ("outside.yml", "label", "issues"),
+    ("website-release.yml", "report", "issues"),
+    // The draft release and its files, and their attestations.
+    ("release.yml", "release", "contents"),
+    ("release.yml", "release", "id-token"),
+    ("release.yml", "release", "attestations"),
+    // The attestation of a record, and of the site.
+    ("results.yml", "sign", "id-token"),
+    ("results.yml", "sign", "attestations"),
+    ("web.yml", "attest", "id-token"),
+    ("web.yml", "attest", "attestations"),
+    // What codeql-action uploads.
+    ("security.yml", "osv-scanner", "security-events"),
+    ("security.yml", "codeql", "security-events"),
+    ("security.yml", "scorecard", "security-events"),
+    // Scorecard publishes its results as this workflow.
+    ("security.yml", "scorecard", "id-token"),
+];
+
+/// A line's plain key and what follows its colon: `None` for a quoted key, a
+/// list's entry, a brace, or anything else.
+fn plain_key(line: &str) -> Option<(&str, &str)> {
+    let (key, value) = line.trim_start().split_once(':')?;
+    let plain = !key.is_empty()
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    (plain && (value.is_empty() || value.starts_with(' '))).then_some((key, value.trim()))
+}
+
+/// The writes a workflow's jobs are given, as (job, scope), and what is wrong
+/// with its permissions. A workflow is read as they are written here: two
+/// spaces to a level, one plain key to a line. At the levels where a
+/// permission can be, any other spelling is a problem, never passed over.
+fn writes(text: &str) -> (Vec<(String, String)>, Vec<String>) {
+    let mut given = Vec::new();
+    let mut problems = Vec::new();
+    let mut at_the_top = false;
+    let mut in_jobs = false;
+    let mut job: Option<String> = None;
+    // The indent of the `permissions:` the lines are under.
+    let mut under: Option<usize> = None;
+    // YAML ends a line at a carriage return too, which would hide a key
+    // behind a comment.
+    if text.replace("\r\n", "\n").contains('\r') {
+        problems.push("a carriage return alone".to_owned());
+    }
+    for (at, line) in text.lines().enumerate() {
+        let indent = line.len() - line.trim_start().len();
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let mut wrong = |what: &str| problems.push(format!("line {}: {what}: {line}", at + 1));
+        if let Some(level) = under {
+            if indent > level {
+                let (code, why) = line.split_once(" #").unwrap_or((line, ""));
+                let key = plain_key(code).filter(|_| indent == level + 2);
+                match (key, &job) {
+                    (Some((_, "read" | "none")), _) => {}
+                    (Some((_, "write")), None) => wrong("a write for every job"),
+                    (Some((scope, "write")), Some(job)) => {
+                        if why.trim().is_empty() {
+                            wrong("a write with no reason on its line");
+                        }
+                        given.push((job.clone(), scope.to_owned()));
+                    }
+                    _ => wrong("a permission not read"),
+                }
+                continue;
+            }
+            under = None;
+        }
+        // Where a job's or the workflow's own keys are.
+        let level = match (in_jobs, indent) {
+            (_, 0) | (true, 1..=4) => indent,
+            (true, _) if job.is_none() => indent,
+            _ => continue,
+        };
+        let code = line.split(" #").next().unwrap_or_default();
+        let Some((key, value)) = plain_key(code) else {
+            wrong("a key not read");
+            continue;
+        };
+        match level {
+            0 => {
+                job = None;
+                in_jobs = key == "jobs";
+                if in_jobs && !value.is_empty() {
+                    wrong("jobs not read");
+                }
+            }
+            2 if value.is_empty() => job = Some(key.to_owned()),
+            4 if job.is_some() => {}
+            _ => wrong("a job not read"),
+        }
+        if key == "permissions" && level != 2 {
+            at_the_top |= level == 0;
+            match value {
+                "" => under = Some(level),
+                "{}" => {}
+                _ => wrong("permissions not read"),
+            }
+        }
+    }
+    if !at_the_top {
+        problems.push("no permissions at the top".to_owned());
+    }
+    (given, problems)
+}
+
+#[test]
+fn a_workflows_token_writes_only_what_a_job_is_listed_to_need() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let mut found = Vec::new();
+    let mut wrong = Vec::new();
+    for entry in std::fs::read_dir(&folder).expect("the workflows") {
+        let path = entry.expect("a workflow").path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).expect("a workflow's text");
+        let (given, problems) = writes(&text);
+        wrong.extend(problems.iter().map(|problem| format!("{name}: {problem}")));
+        found.extend(
+            given
+                .into_iter()
+                .map(|(job, scope)| (name.clone(), job, scope)),
+        );
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let mut listed: Vec<_> = WRITES
+        .iter()
+        .map(|(file, job, scope)| ((*file).to_owned(), (*job).to_owned(), (*scope).to_owned()))
+        .collect();
+    listed.sort();
+    found.sort();
+    assert_eq!(found, listed, "the writes given, and those listed");
+}
+
+#[test]
+fn a_permission_in_another_spelling_or_place_is_refused() {
+    let good = "name: A\non:\n  push:\npermissions:\n  contents: read\njobs:\n  one:\n    runs-on: x\n    permissions:\n      issues: write # to say so\n    steps:\n      - run: echo permissions\n  two:\n    runs-on: x\n";
+    assert_eq!(
+        writes(good),
+        (vec![("one".to_owned(), "issues".to_owned())], Vec::new())
+    );
+    let top = "permissions:\n  contents: read\n";
+    let own = "    permissions:\n      issues: write # to say so\n";
+    for (from, to) in [
+        // At the top: none, a write, every write.
+        (top, ""),
+        (top, "permissions:\n  contents: write # to say so\n"),
+        (top, "permissions: write-all\n"),
+        (top, "permissions: {contents: write}\n"),
+        (top, "permissions: read-all\n"),
+        (
+            top,
+            "permissions:\n  contents: read\n\"permissions\": write-all\n",
+        ),
+        // On a job: no reason, every write, and spellings not read.
+        (own, "    permissions:\n      issues: write\n"),
+        (own, "    permissions:\n      issues: write #\n"),
+        (own, "    permissions: write-all\n"),
+        (own, "    permissions: {issues: write}\n"),
+        (own, "    permissions: { \"issues\": \"write\" }\n"),
+        (own, "    permissions:\n      {issues: write}\n"),
+        (own, "    permissions: *all\n"),
+        (own, "    permissions : write-all\n"),
+        (
+            own,
+            "    \"permissions\":\n      issues: write # to say so\n",
+        ),
+        (own, "    'permissions': write-all\n"),
+        (own, "    \"permission\\u0073\": write-all\n"),
+        (own, "    ? permissions\n    : write-all\n"),
+        (
+            own,
+            "    permissions:\n      \"issues\": write # to say so\n",
+        ),
+        (own, "    permissions:\n      issues: 'write' # to say so\n"),
+        (
+            own,
+            "    permissions:\n      issues: \"write\" # to say so\n",
+        ),
+        (own, "    permissions:\n      issues: >-\n        write\n"),
+        (own, "    permissions:\n        issues: write # to say so\n"),
+        (own, "    # said\r    permissions: write-all\n"),
+        // A job itself in another spelling.
+        (
+            "  two:\n    runs-on: x\n",
+            "  two: {permissions: write-all}\n",
+        ),
+        ("  two:\n", "  \"two\":\n"),
+        ("  two:\n    runs-on: x\n", "  two: *one\n"),
+        ("jobs:\n  one:\n", "jobs:\n    one:\n"),
+        ("jobs:\n", "jobs: &all\n"),
+        ("jobs:\n", "\"jobs\":\n"),
+    ] {
+        let text = good.replacen(from, to, 1);
+        assert_ne!(text, good, "{from}");
+        assert!(!writes(&text).1.is_empty(), "passed over:\n{text}");
+    }
 }

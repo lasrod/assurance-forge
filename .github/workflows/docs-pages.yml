@@ -40,8 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
+      pages: write # to deploy the site to GitHub Pages
+      id-token: write # to show GitHub Pages which workflow made the deployment
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
