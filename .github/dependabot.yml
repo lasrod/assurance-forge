@@ -59,6 +59,8 @@ updates:
   #     above proposes; the two are moved together by hand.
   #   TypeScript 6.1 and later: typescript-eslint reads TypeScript below 6.1.
   #     Look again when it reads more.
+  #   A major version of Node.js's types: they follow .node-version, which
+  #     is moved by hand.
   # What deploys the web application (deploy/web, Wrangler) is moved by hand
   # with its workflow, and the kit's test sites are #865.
   - package-ecosystem: npm
@@ -78,6 +80,8 @@ updates:
       - dependency-name: "@tauri-apps/*"
       - dependency-name: "typescript"
         versions: [">=6.1.0"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # What builds the interface and the viewer, at any size of step, so
       # the two folders never differ.
