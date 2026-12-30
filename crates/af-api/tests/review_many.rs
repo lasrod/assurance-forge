@@ -1658,7 +1658,8 @@ fn a_prior_finding_of_what_was_is_judged_and_the_node_is_done() {
 /// A problem that is still there, its finding filed when the node had
 /// another role, is filed again under the present one, as the reviewers are
 /// told: nothing refuses it, it stands for its guideline, and the earlier
-/// finding stays open. Pass by pass as many nodes at a time.
+/// finding stays open. Pass by pass as many nodes at a time. A later review
+/// of the same case cites both, and files nothing.
 #[test]
 fn a_problem_of_another_role_is_filed_again_and_the_earlier_finding_stays_open() {
     const PROBLEM: &str = "On dry roads alone.";
@@ -1692,16 +1693,23 @@ fn a_problem_of_another_role_is_filed_again_and_the_earlier_finding_stays_open()
         ] });
         let left = side.record("s2", &one);
         assert!(list(&left["unassessed"]).contains(&json!("LF.5")), "{left}");
-        // The same words again, with the earlier one named.
+        // The same words again, the earlier one named.
         let mut again = found(&format!("{PROBLEM} F1 said so when it was evidence."));
-        if many {
+        let left = if many {
             let review = json!({ "packet": packet, "findings": [again] });
-            assert_eq!(side.record("s2", &review)["findings"], json!(["F2"]));
+            let filed = side.record("s2", &review);
+            assert_eq!(filed["findings"], json!(["F2"]), "{filed}");
+            filed
         } else {
             again["packet"] = packet.clone();
             let filed = side.answered("s2", "file_finding", &again);
             assert_eq!(filed["finding"], "F2", "{filed}");
-        }
+            side.record("s2", &one)
+        };
+        // It alone judges its guideline: the others are still to assess.
+        let left = list(&left["unassessed"]);
+        assert!(!left.is_empty(), "setup");
+        assert!(!left.contains(&json!("LF.5")), "{left:?}");
         let others = json!({ "reviews": [{ "packet": packet, "others_no_finding": true }] });
         let done = side.answered("s2", "record_reviews", &others);
         assert_eq!(done["left"], 0, "{done}");
@@ -1717,6 +1725,36 @@ fn a_problem_of_another_role_is_filed_again_and_the_earlier_finding_stays_open()
         let said = &after["packet"]["element"]["findings_of_another_role"];
         let earlier = json!([{ "finding_id": "F1", "element_role": "evidence" }]);
         assert_eq!(*said, earlier);
+        // A later review: F2 is a prior finding of the present role.
+        side.let_session_in("s3");
+        side.ask_at(&strings(&["G3"]), AT + 40.0);
+        side.at = AT + 50.0;
+        let answer = side.answered("s3", "review_packet", &json!({ "node": "G3" }));
+        let packet = &answer["packet_ref"];
+        assert_eq!(
+            answer["packet"]["element"]["findings_of_another_role"],
+            earlier
+        );
+        for id in ["F1", "F2"] {
+            let prior = find(&answer["packet"], &|each| {
+                each["finding_id"] == id && each.get("pass").is_some()
+            });
+            let prior = prior.unwrap_or_else(|| panic!("{id} is a prior finding"));
+            let cite = json!({ "packet": packet, "finding": id, "pass": prior["pass"] });
+            side.answered("s3", "cite_finding", &cite);
+        }
+        let one = json!({ "packet": packet, "assessments": [
+            { "guidelines": ["CL.1"], "code": "no_finding" }
+        ] });
+        let left = side.record("s3", &one);
+        assert!(
+            !list(&left["unassessed"]).contains(&json!("LF.5")),
+            "{left}"
+        );
+        let others = json!({ "reviews": [{ "packet": packet, "others_no_finding": true }] });
+        let done = side.answered("s3", "record_reviews", &others);
+        assert_eq!(done["left"], 0, "{done}");
+        assert_eq!(side.findings(), 2, "nothing filed again");
     }
 }
 

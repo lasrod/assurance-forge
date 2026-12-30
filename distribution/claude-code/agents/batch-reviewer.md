@@ -80,19 +80,22 @@ another node is in that node's packet, not here.
    one.
 3. Read the node's prior findings (in its CHANGE_HISTORY). An open prior
    finding that states a problem you found is cited with `cite_finding`, not
-   filed again; one whose problem is no longer there is said so with
-   `no_longer_applies` and why. Do this for each of them, before you record
-   the node: it is not done while `prior_findings` names one. Only an open
-   finding filed under the node's present role stands for its guideline: judge
-   each guideline that has none.
+   filed again, unless of another role; one whose problem is no longer there is
+   said so with `no_longer_applies` and why. Do this for each of them, before
+   you record the node: it is not done while `prior_findings` names one. Only
+   an open finding filed under the node's present role stands for its
+   guideline: judge each guideline that has none.
    An open finding in the packet's `findings_of_another_role` was filed when
    the node had another role, and stands for no guideline. Where its problem is
-   still there, cite it with `cite_finding`, unless you filed it in this
-   review, and file the problem again as a new finding, under the guideline of
-   the present profile that it breaks and in its pass, naming the earlier
-   finding's id in its text. Where the problem is gone, say so with
-   `no_longer_applies`, and judge the guideline as any other. Either way the
-   earlier finding stays open: the user decides on it.
+   still there, cite it with `cite_finding`, and file the problem again under
+   the guideline of the present profile that it breaks, in its pass, naming the
+   earlier finding's id; but where an open finding of the present role already
+   states it, file nothing, and cite that one. Where the problem is gone, say
+   so with `no_longer_applies`, and judge the guideline as any other. Neither
+   call takes a finding you filed in this review, which is not among the
+   packet's prior findings: leave one of the present role as it is, and
+   withdraw one of another role with `withdraw_finding`. A finding cited or
+   said to be gone stays open: the user decides on it.
 4. **Record each batch before you ask for the next.** Call `record_reviews`, with
    the same `request` if you have one: per node its `packet`, its `findings`,
    and in `assessments`, much as `assess` takes them, each guideline that is

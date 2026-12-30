@@ -408,6 +408,61 @@ fn both_ways_of_reviewing_say_the_same_of_evidence_and_of_another_role() {
     }
 }
 
+/// Wherever a reviewer is told not to file an open problem again, the
+/// exception is said with it: the rule on a finding of another role files
+/// one again (#1931).
+#[test]
+fn no_word_against_filing_again_leaves_out_another_role() {
+    let mut texts: Vec<(String, String)> = [
+        "skills/review/SKILL.md",
+        "agents/pass-reviewer.md",
+        "agents/batch-reviewer.md",
+    ]
+    .into_iter()
+    .map(|path| {
+        let text = std::fs::read_to_string(root().join(distribution::PLUGIN).join(path))
+            .unwrap_or_else(|e| panic!("{e}"));
+        (path.to_owned(), text)
+    })
+    .collect();
+    for prompt in af_agent::PROMPTS {
+        if ["review_node", "review_case"].contains(&prompt.name) {
+            texts.push((prompt.name.to_owned(), prompt.text.to_owned()));
+        }
+    }
+    for tool in af_agent::TOOLS {
+        if ["record_reviews", "cite_finding"].contains(&tool.name) {
+            texts.push((tool.name.to_owned(), tool.description.to_owned()));
+        }
+    }
+    let instructions = af_agent::INSTRUCTIONS.to_owned();
+    texts.push(("the instructions".to_owned(), instructions));
+    assert_eq!(texts.len(), 8, "setup");
+    for (name, text) in texts {
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut said = 0;
+        for against in [
+            "not filed again",
+            "not file again",
+            "instead of filed again",
+            "instead of filing the same problem again",
+            "not file that problem again",
+        ] {
+            for (at, _) in words.match_indices(against) {
+                let after = &words[at + against.len()..];
+                assert!(
+                    after.starts_with(", unless") || after.starts_with(" unless"),
+                    "{name}: {against}"
+                );
+                let clause = after.split([';', '.', ':']).next().unwrap_or_default();
+                assert!(clause.contains("of another role"), "{name}: {clause}");
+                said += 1;
+            }
+        }
+        assert!(said > 0, "{name} says it in words this does not know");
+    }
+}
+
 /// A challenge that could not read the evidence is not finished, however it
 /// is asked for: no mark says that nothing was found (CR6).
 #[test]

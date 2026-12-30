@@ -131,8 +131,8 @@ the user that no separate reviewer did:
   texts you still have.
 - Judge every node on its own data, pass by pass; a profile with no passes is
   one pass with no id. Cite each open prior finding with `cite_finding`, or
-  say why with `no_longer_applies`, before you record its node; the problem
-  of one of another role is filed again too, as "Each node" says.
+  say why with `no_longer_applies`, before you record its node; for one of
+  another role, do as "Each node" says.
 - Record each batch with `record_reviews` before you ask for the next, with
   the same `request` if there is one, at most 50 nodes and 500 findings a
   call. AF-MCP-018: stop, as in 3 above. Set `others_no_finding` only where you
@@ -197,17 +197,21 @@ reason. Even an available package can leave a question unresolved. Forge
 records the state from the packet. The pass is complete when each of its
 guidelines is assessed. An open prior finding of the
 node in that pass that already states a problem is cited with
-`cite_finding`, not filed again; one whose problem the node no longer has
+`cite_finding`, not filed again, unless of another role; one whose problem
+the node no longer has
 is said so with `no_longer_applies` and why, and stays open for the user to
 resolve.
 An open finding in the packet's `findings_of_another_role` was filed when the
 node had another role, and stands for no guideline. Where its problem is still
-there, cite it with `cite_finding`, unless you filed it in this review, and
-file the problem again as a new finding, under the guideline of the present
-profile that it breaks and in its pass, naming the earlier finding's id in its
-text. Where the problem is gone, say so with `no_longer_applies`, and judge the
-guideline as any other. Either way the earlier finding stays open: the user
-decides on it.
+there, cite it with `cite_finding`, and file the problem again under the
+guideline of the present profile that it breaks, in its pass, naming the
+earlier finding's id; but where an open finding of the present role already
+states it, file nothing, and cite that one. Where the problem is gone, say so
+with `no_longer_applies`, and judge the guideline as any other. Neither call
+takes a finding you filed in this review, which is not among the packet's prior
+findings: leave one of the present role as it is, and withdraw one of another
+role with `withdraw_finding`. A finding cited or said to be gone stays open:
+the user decides on it.
 
 ## After each node
 
