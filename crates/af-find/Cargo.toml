@@ -1,0 +1,24 @@
+[package]
+name = "af-find"
+description = "Find in a case: which elements match what was typed, in which order, and why (#1918)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+af-gsn = { path = "../af-gsn" }
+af-terms = { path = "../af-terms" }
+sacm = "0.7.4"
+# Full and half width, and accents (FN6). Already in the tree through rmcp.
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+# The searches with known answers (testdata/find/searches.toml).
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.1"
+
+[lints]
+workspace = true

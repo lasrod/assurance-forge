@@ -140,6 +140,14 @@ Built:
 - their problems (`problems`, step 4, G1)
 - whether a pairing's relationship and its claim are defeated (V5; challenges plan G8, DF10)
 
+## af-find
+
+Find in a case (#1918; [the plan](../roadmap/find.md)): the elements that match what was typed, in groups by why, the most certain first, each with where it stands and the text that shows it. Every text an element shows is read at each search, in every language it is held in, from a copy folded once a revision (`Texts`); there is no index. What is looked through and what is not are part of the answer (`SEARCHED`, `NOT_SEARCHED`), so that nothing found is not taken for nothing there: a step that adds a kind of text moves it from one to the other. It reaches the interface through `Core::find`.
+
+Built:
+
+- elements by their identifier, by all and by some of the words typed, and phrases; full and half width, kana, case and accents as equal (`fold`), a reference with or without its separators (`query`); the searches with known answers (`testdata/find/`, `tests/searches.rs`) (step 1, FN2 to FN7, FN15)
+
 ## af-changes
 
 What a change to the product affects in a case (#1489): the change file read (`file`), and each report the evidence cites compared with it, with the Solutions that cite the report and the goals, strategies and lines that rest on them (`impact`): up support, through away goals, module references and contracts, from an away goal in context to what it is context of, up the line a confidence argument is of, and from the answer to a challenge to what the challenge was about; never through what is defeated, and each inference of a shared Strategy apart; no I/O. Evidence that cites no report (`no_report`), what rests on another file or on something not there (`elsewhere`), and the file's keys no cited report covers (`unused`) are each said. What the case or the file does not say is not known, never the same. The file is held by `af-api` beside the open case (`Core::open_changes`, `change_impact`, `close_changes`), and never written to it.

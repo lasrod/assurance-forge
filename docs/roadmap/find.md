@@ -70,8 +70,8 @@ entries with nothing between them. So FN9 promises only the first.
 | FN2 | **The whole case is searched**, whichever module is shown, in every language a text is held in | People forget a limit they did not see |
 | FN3 | **Results in groups, in this order:** the exact identifier, what cites it, all the words, some of the words, similar spelling, pattern packages. Each says its full count; none is cut off | What is certain comes before what is likely |
 | FN4 | **A search is words with spaces between, and `"…"` for a phrase.** No other syntax, and no word ignored | Nobody in a meeting learns a query language |
-| FN5 | **Some of the words:** what holds at least one, the rarest first, each saying which words it lacks | All the words alone finds nothing for "sensor failure" in our own example |
-| FN6 | **Compared folded:** full and half width, case, hiragana and katakana, and accents on Latin letters are equal; the case's text is never changed. A Japanese word is found anywhere in a text; there is no dictionary | A safety case mixes them freely |
+| FN5 | **Some of the words:** what holds at least one, the rarest first, each saying which words it lacks. A word that only joins a question ("how does the") is looked for and counts for nothing in this order | All the words alone finds nothing for "sensor failure" in our own example |
+| FN6 | **Compared folded:** full and half width, case, hiragana and katakana, accents on Latin letters, and the forms of a dash or a quotation mark are equal; the case's text is never changed. A Japanese word is found anywhere in a text; there is no dictionary | A safety case mixes them freely |
 | FN7 | **An identifier or a number of a report** is found with or without its separators (TR-114, TR114), never by likeness | G23 is not G230, and TR-114 is not TR-115 |
 | FN8 | **Similar spelling** is a group of its own, showing the word found: one mistake from 5 letters, two from 9, the first letter right, never in a number, an identifier or Japanese | Help that cannot be taken for a match |
 | FN9 | **The glossary joins a term's name and its text** (FMEA and its full name), labelled as such. No other synonym | "Fault" and "failure" are different things in ISO 26262 |
@@ -87,8 +87,9 @@ entries with nothing between them. So FN9 promises only the first.
 
 Each is a pull request that stands alone.
 
-- [ ] **1. The search in the core.** `af-find`: elements by identifier, by all
-      and by some of the words, folded; `find` in `af-api`; the test set.
+- [x] **1. The search in the core.** `af-find`: elements by identifier, by all
+      and by some of the words, folded; `find` in `af-api`; the test set
+      (`testdata/find/`).
 - [ ] **2. A search field in DATUM.** Raised and built there.
 - [ ] **3. The Find panel.** Results, opening one, Back, the empty result, both
       languages.

@@ -13,6 +13,7 @@ mod diagram;
 mod edits;
 mod exports;
 mod files;
+mod find;
 mod glossary;
 mod guidelines;
 mod languages;
@@ -67,6 +68,10 @@ pub use files::{
     LINKED_NOT_CITED, LINKED_NOT_RELATIVE, LINKED_NOT_SACM, LINKED_OWN_FILE, LINKED_TOO_MUCH,
     LINKED_UNREADABLE, LinkResult, LinkedFile, LinkedState, RecoveryCopy, Relinked, ReviewOpened,
     ReviewWrite, SaveResult, WriteResult,
+};
+pub use find::{
+    FindExcerpt, FindField, FindGroup, FindGroupKind, FindHit, FindNode, FindNotSearched,
+    FindPiece, Found,
 };
 pub use glossary::{
     Glossary, GlossaryCategory, GlossaryCategoryName, GlossaryPackage, GlossaryTerm, GlossaryUse,
@@ -184,6 +189,15 @@ pub fn typescript() -> String {
         HeldLine::decl(&cfg),
         ViewCode::decl(&cfg),
         NodeKind::decl(&cfg),
+        Found::decl(&cfg),
+        FindGroup::decl(&cfg),
+        FindGroupKind::decl(&cfg),
+        FindHit::decl(&cfg),
+        FindNode::decl(&cfg),
+        FindExcerpt::decl(&cfg),
+        FindPiece::decl(&cfg),
+        FindField::decl(&cfg),
+        FindNotSearched::decl(&cfg),
         Overview::decl(&cfg),
         OverviewModule::decl(&cfg),
         OverviewPicture::decl(&cfg),
