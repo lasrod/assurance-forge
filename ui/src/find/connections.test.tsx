@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { FindConnection, FindConnections } from '../core/Core';
-import { connectionAt, Connections, endOf, shownBy } from './connections';
+import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import type { FindConnection, FindConnections, FindHit } from '../core/Core';
+import type { Say } from '../shared/nodeNames';
+import { connectionAt, connectionItems, Connections, endOf, shownBy } from './connections';
 
 const to = (id: string): FindConnection => ({ to: { type: 'element', id, kind: 'goal', identifier: id.toUpperCase(), name: null, nameLanguage: null, statement: null, statementLanguage: null, module: { id: 'm', identifier: 'M' }, pattern: null }, line: null, isDefeated: false, isLineDefeated: false });
 const settled = () => new Promise((done) => setTimeout(done));
@@ -59,6 +63,16 @@ describe('the connections of a result', () => {
     expect(shownBy(to('g1'))).toMatchObject({ kind: 'goal', id: 'g1', module: { id: 'm' } });
     expect(shownBy({ ...to('g1'), to: { type: 'module', id: 'm2', identifier: 'M2' } })).toMatchObject({ kind: 'caseModule', id: 'm2' });
     expect(shownBy({ ...to('g1'), to: { type: 'document', name: 'TR-114', language: null, version: null, date: null } })).toBeNull();
+  });
+
+  it('say the module they lead into in its own language, and the rest in the interface’s', () => {
+    const hit = { id: 'g2', identifier: 'G2', module: { id: 'top', identifier: 'Top' }, connected: [{ relation: 'supports', count: 1 }] } as unknown as FindHit;
+    const all: FindConnections[] = [{ relation: 'supports', to: [{ ...to('g1'), isDefeated: true }] }];
+    const say = ((key: string) => key) as Say;
+    const [submenu] = connectionItems(hit, all, (id) => (id === 'm' ? 'ja' : null), say) as ReactElement<{ children: ReactNode }>[];
+    const [item] = submenu!.props.children as ReactElement<{ note: ReactNode }>[];
+    expect(isValidElement(item)).toBe(true);
+    expect(renderToStaticMarkup(createElement('p', null, item!.props.note))).toBe('<p>legendDefeated · <span lang="ja">M</span></p>');
   });
 
   it('call an address by its end', () => {

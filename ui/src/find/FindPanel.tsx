@@ -375,7 +375,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
               label: ({ value }) => connectionsLabel(hits.get(value), shared, t),
               children: ({ value }) => {
                 const hit = hits.get(value);
-                return hit ? connectionItems(hit, connections.read(found, hit.id), t) : null;
+                return hit ? connectionItems(hit, connections.read(found, hit.id), moduleLanguage, t) : null;
               },
               onAction: (item, value) => {
                 const hit = hits.get(value);

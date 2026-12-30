@@ -2,7 +2,7 @@
 // menu on its row, with a submenu for each way it is connected, so that the
 // list keeps its length and its place as a connection is followed.
 
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 import type { FindConnection, FindConnections, FindHit, FindRelation } from '../core/Core';
 import { MenuItem, Submenu } from '../design';
@@ -85,17 +85,21 @@ export function endOf(address: string): string {
   return last === undefined ? address : [last, ...fragment].join('#');
 }
 
+/** The language of a module's name, by its id. */
+type LanguageOf = (module: string) => string | null | undefined;
+
 /** What a connection of `hit` leads to is called, and what else is said of it. */
-function wordsOf(connection: FindConnection, hit: FindHit, t: Say): { text: string; label: ReactNode; note: string | undefined; isMono?: boolean } {
+function wordsOf(connection: FindConnection, hit: FindHit, languageOf: LanguageOf, t: Say): { text: string; label: ReactNode; note: ReactNode; isMono?: boolean } {
   const { to, line, isDefeated, isLineDefeated } = connection;
-  const notes = [
+  // `[Braking function]G4` names its module already.
+  const module = to.type === 'element' && !to.identifier.startsWith('[') ? moduleLedTo(connection, hit) : null;
+  const notes: ReactNode[] = [
     line === null ? null : t('findLineTo', { id: line }),
     isDefeated ? t('legendDefeated') : null,
     isLineDefeated ? t('findLineDefeated') : null,
-    // `[Braking function]G4` names its module already.
-    to.type === 'element' && !to.identifier.startsWith('[') ? moduleLedTo(connection, hit) : null,
+    module && to.type === 'element' && to.module ? caseText(module, languageOf(to.module.id)) : null,
   ].filter((note) => note !== null);
-  const note = notes.length > 0 ? notes.join(' · ') : undefined;
+  const note = notes.length > 0 ? notes.map((each, at) => <Fragment key={at}>{at > 0 && ' · '}{each}</Fragment>) : undefined;
   if (to.type === 'document') {
     const said = [to.version === null ? null : t('findCitedVersion', { version: to.version }), to.date].filter((part) => part !== null);
     return { text: to.name ?? t('findDocument'), label: to.name === null ? t('findDocument') : caseText(to.name, to.language), note: said.length > 0 ? said.join(' · ') : undefined };
@@ -119,7 +123,7 @@ function wordsOf(connection: FindConnection, hit: FindHit, t: Say): { text: stri
 }
 
 /** The menu of a result: `all` is null until it is there, and the counts are the result's own. */
-export function connectionItems(hit: FindHit, all: readonly FindConnections[] | null, t: Say): ReactNode {
+export function connectionItems(hit: FindHit, all: readonly FindConnections[] | null, languageOf: LanguageOf, t: Say): ReactNode {
   return hit.connected.map(({ relation, count }) => {
     const to = all?.find((each) => each.relation === relation)?.to ?? [];
     return (
@@ -130,7 +134,7 @@ export function connectionItems(hit: FindHit, all: readonly FindConnections[] | 
           </MenuItem>
         ) : (
           to.map((each, at) => {
-            const { text, label, note, isMono } = wordsOf(each, hit, t);
+            const { text, label, note, isMono } = wordsOf(each, hit, languageOf, t);
             return (
               <MenuItem key={at} id={`${relation}:${at}`} textValue={text} note={note} noteMono={isMono}>
                 {label}
