@@ -11,7 +11,7 @@ import type { DiagramAt } from '../core/Core';
 import type { Say } from '../shared/nodeNames';
 import { useFreshness } from '../shell/checking';
 import type { FindCommand } from '../shell/shortcuts';
-import { connectionName, Connections, shownBy } from './connections';
+import { connectionOpened, Connections, shownBy } from './connections';
 import { filterCount, Finder, hitOpened, placeOf } from './finder';
 import { useSpoken } from './FindPanel';
 import { keepPlace, takePlace } from './places';
@@ -89,12 +89,14 @@ interface FindInApp {
   isThere: (place: Place) => boolean;
   /** An element by its identifier, or null for one that is gone. */
   nameOf: (id: string) => string | null;
+  /** A module by its name, or null for one that has none. */
+  moduleName: (id: string) => string | null;
   showPanel: () => void;
   focusCanvas: () => void;
   t: Say;
 }
 
-export function useFind({ core, opened, diagram, reads, language, problems, reviewRevision, here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t }: FindInApp) {
+export function useFind({ core, opened, diagram, reads, language, problems, reviewRevision, here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, moduleName, showPanel, focusCanvas, t }: FindInApp) {
   const coreNow = useRef(core);
   coreNow.current = core;
   // The element to count the results under: the one selected.
@@ -121,7 +123,13 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
   const state = useSyncExternalStore(finder.subscribe, () => finder.state);
   const [connections] = useState(() => new Connections(async (id) => (await coreNow.current?.connections(id)) ?? null));
   // What a connection of a result led to last, which leaves that result marked.
-  const [followed, setFollowed] = useState<{ from: string; to: Shown } | null>(null);
+  // `leaving` is what was selected then, until it is shown: its diagram may be yet to come.
+  const [followed, setFollowed] = useState<{ from: string; to: Shown; leaving: { selected: string | null } | null } | null>(null);
+  const hasArrived = followed !== null && followed.leaving !== null && isShown(followed.to);
+  useEffect(() => {
+    if (hasArrived) setFollowed((now) => now && { ...now, leaving: null });
+  }, [hasArrived]);
+  const isOnItsWay = followed?.leaving != null && (here.selected === null || here.selected === followed.leaving.selected);
   const [places, setPlaces] = useState<Place[]>([]);
   const [said, setSaid] = useState('');
   // The filters' menu is open, over which nothing said would be heard; and what is said of the filters' last change.
@@ -139,8 +147,8 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
   const cameFrom = useRef<HTMLElement | null>(null);
   // Set by Back, until its diagram is the one shown.
   const returning = useRef<Place | null>(null);
-  const now = useRef({ here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t });
-  now.current = { here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, showPanel, focusCanvas, t };
+  const now = useRef({ here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, moduleName, showPanel, focusCanvas, t });
+  now.current = { here, front, show, showCited, isShown, focusPanel, showDiagram, restore, isThere, nameOf, moduleName, showPanel, focusCanvas, t };
 
   // Said again when it is the same as before: a live region says only a change.
   const say = useCallback((words: string) => setSaid((last) => (last === words ? `${words}\u00a0` : words)), []);
@@ -240,16 +248,18 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
       });
       setHadPlace(true);
       setEnded(null);
-      setFollowed(to && { from: keyOf(hit), to });
+      setFollowed(to && { from: keyOf(hit), to, leaving: { selected: here.selected } });
       cameFrom.current = null;
       returning.current = null;
       finder.open(hit);
+      let citedIn: 'evidence' | 'elementProperties' | null = null;
       if (to) {
         led.current = { ...at, package: packageOf(to), viewport: null, selected: selectedBy(to) ?? null };
         show(to);
       } else {
         if (!isHere) show(hit);
         const panel = showCited(hit);
+        citedIn = panel;
         led.current = panel === 'evidence' ? { ...at, dockOpen: true, front: panel } : at;
         // In a narrow window the panel lies over this one, and the menu had nowhere to give the focus back to.
         setTimeout(() => {
@@ -257,7 +267,7 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
           if (has === null || has === document.body || has.getClientRects().length === 0) now.current.focusPanel(panel);
         }, MENU_CLOSED);
       }
-      say(t('findConnectionOpened', { id: connectionName(connection, t), from: hit.identifier }));
+      say(connectionOpened(connection, hit, t(citedIn === 'evidence' ? 'evidence' : 'elementProperties'), t));
     },
     [finder, say],
   );
@@ -340,7 +350,9 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
     led.current = to;
     const { here: from } = now.current;
     cameFrom.current = null;
-    say(now.current.t(name === null ? 'findBackDone' : 'findBackAt', name === null ? undefined : { id: name }));
+    const module = to.package === null || to.package === from.package ? null : now.current.moduleName(to.package);
+    if (name === null) say(now.current.t('findBackDone'));
+    else say(module === null ? now.current.t('findBackAt', { id: name }) : now.current.t('findBackAtIn', { id: name, module }));
     if (from.package === to.package && from.architecture === to.architecture) {
       arrive(to);
       return;
@@ -378,9 +390,9 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
     panel: {
       state,
       freshness,
-      back: last === null ? null : last.place.selected === null ? '' : (nameOf(last.place.selected) ?? ''),
+      back: last === null ? null : { id: last.place.selected === null ? null : nameOf(last.place.selected), module: last.place.package === null || last.place.package === here.package ? null : moduleName(last.place.package) },
       hadPlace,
-      isShown: (hit: FindHit) => isShown(hit) || (followed?.from === keyOf(hit) && isShown(followed.to)),
+      isShown: (hit: FindHit) => isShown(hit) || (followed?.from === keyOf(hit) && (isOnItsWay || isShown(followed.to))),
       ended,
       fieldRef: field,
       listRef: list,

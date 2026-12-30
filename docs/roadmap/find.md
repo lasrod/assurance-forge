@@ -122,7 +122,8 @@ Each is a pull request that stands alone.
       search, and of the case and the review as they were.
 - [x] **9. Connections from a result.** One step away, from the row's menu:
       challenges first, then what it supports and what supports it, its context,
-      what it cites, what cites it, and what else cites the same document. A
+      what it cites, what cites it, and what else cites the same document. An
+      element without a name is told by the start of what it states. A
       challenge of a line belongs to the element the line leaves. What is
       defeated is listed and says so. A relationship with neither meaning is
       left out. Following one keeps the list, and Back returns to the result.
@@ -146,4 +147,5 @@ with what must be found. An agent judges first; the maintainer checks 10 to 15.
 ## Left out
 
 The contents of linked files, replacing, saved searches, regular expressions,
-translation, and cases that are not open.
+translation, and cases that are not open. The name and the description of the
+case itself are not searched, which an empty result says.

@@ -69,7 +69,8 @@ pub struct FindAnswer {
     /// nothing there: `linkedContents`, what the files it links to hold;
     /// `uncited`, documents no element cites; `assessments`, what a review
     /// marked and assessed; `problems`, which `problems` lists; `notDrawn`,
-    /// what the file holds and no diagram draws.
+    /// what the file holds and no diagram draws; `theCase`, the name and the
+    /// description of the case itself, which `case_overview` gives.
     pub not_searched: Vec<String>,
     /// The most certain first.
     pub rows: Vec<FindRow>,

@@ -134,6 +134,16 @@ pub(crate) struct Text {
     pub(crate) is_name: bool,
     pub(crate) original: String,
     pub(crate) folded: Folded,
+    /// Of the one text of a document, what it is made of.
+    pub(crate) document: Option<Arc<Cited>>,
+}
+
+/// What a case says of a document, apart: its version is no part of its name.
+#[derive(Debug)]
+pub(crate) struct Cited {
+    pub(crate) name: Option<String>,
+    pub(crate) version: Option<String>,
+    pub(crate) date: Option<String>,
 }
 
 impl Entry {
@@ -151,6 +161,7 @@ impl Text {
             is_name: false,
             original: original.to_owned(),
             folded: Folded::new(original),
+            document: None,
         }
     }
 
@@ -569,10 +580,19 @@ fn evidence(document: &Document, cited: SacmElement<'_>) -> Vec<Text> {
     let name = cited.name();
     let named = name.and_then(|name| text::value_text(document, name));
     let tag = |key| af_gsn::evidence::tag_text(document, cited, key);
+    let said = |part: Option<&str>| {
+        part.filter(|part| !part.trim().is_empty())
+            .map(str::to_owned)
+    };
+    let document_cited = Cited {
+        name: said(named),
+        version: said(cited.version()),
+        date: said(cited.date()),
+    };
     let parts = [
-        named.map(str::to_owned),
-        cited.version().map(str::to_owned),
-        cited.date().map(str::to_owned),
+        document_cited.name.clone(),
+        document_cited.version.clone(),
+        document_cited.date.clone(),
         tag(af_gsn::evidence::OWNER_KEY),
         tag(af_gsn::evidence::STATUS_KEY),
     ];
@@ -583,7 +603,10 @@ fn evidence(document: &Document, cited: SacmElement<'_>) -> Vec<Text> {
         .collect();
     if !parts.is_empty() {
         let language = name.and_then(text::marked_language);
-        texts.push(Text::new(Field::Cited, &parts.join(BETWEEN), language));
+        texts.push(Text {
+            document: Some(Arc::new(document_cited)),
+            ..Text::new(Field::Cited, &parts.join(BETWEEN), language)
+        });
     }
     let locations = cited.location().map(|location| location.values());
     for value in locations.unwrap_or_default() {

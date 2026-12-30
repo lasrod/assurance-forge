@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FindConnection, FindConnections } from '../core/Core';
-import { connectionAt, Connections, shownBy } from './connections';
+import { connectionAt, Connections, endOf, shownBy } from './connections';
 
-const to = (id: string): FindConnection => ({ to: { type: 'element', id, kind: 'goal', identifier: id.toUpperCase(), name: null, nameLanguage: null, module: { id: 'm', identifier: 'M' }, pattern: null }, line: null, isDefeated: false, isLineDefeated: false });
+const to = (id: string): FindConnection => ({ to: { type: 'element', id, kind: 'goal', identifier: id.toUpperCase(), name: null, nameLanguage: null, statement: null, statementLanguage: null, module: { id: 'm', identifier: 'M' }, pattern: null }, line: null, isDefeated: false, isLineDefeated: false });
 const settled = () => new Promise((done) => setTimeout(done));
 
 describe('the connections of a result', () => {
@@ -58,6 +58,13 @@ describe('the connections of a result', () => {
     expect(connectionAt(null, 'supports:0')).toBeNull();
     expect(shownBy(to('g1'))).toMatchObject({ kind: 'goal', id: 'g1', module: { id: 'm' } });
     expect(shownBy({ ...to('g1'), to: { type: 'module', id: 'm2', identifier: 'M2' } })).toMatchObject({ kind: 'caseModule', id: 'm2' });
-    expect(shownBy({ ...to('g1'), to: { type: 'document', text: 'TR-114', language: null } })).toBeNull();
+    expect(shownBy({ ...to('g1'), to: { type: 'document', name: 'TR-114', language: null, version: null, date: null } })).toBeNull();
+  });
+
+  it('call an address by its end', () => {
+    expect(endOf('https://example.org/a/b/main.md#test-7')).toBe('main.md#test-7');
+    expect(endOf('https://example.org/')).toBe('example.org');
+    expect(endOf('reports\\TR-114.pdf')).toBe('TR-114.pdf');
+    expect(endOf('')).toBe('');
   });
 });

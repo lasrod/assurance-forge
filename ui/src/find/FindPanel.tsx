@@ -9,7 +9,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import type { FindConnection, FindExcerpt, FindFilters, FindGroupKind, FindHit, FindKind, FindNotSearched, FindThrough, Found } from '../core/Core';
 import { Button, ChevronLeft, HelpTip, languageCode, ListBox, MarkedText, SearchField, type ListBoxHandle, type ListGroup } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { caseText, langOf } from '../shared/caseText';
+import { caseText, IN_NO_LANGUAGE, langOf, quoting, slot } from '../shared/caseText';
 import type { Say } from '../shared/nodeNames';
 import { CheckingSlot } from '../shell/CheckingNote';
 import type { Freshness } from '../shell/checking';
@@ -26,6 +26,7 @@ const NOT_SEARCHED: Record<FindNotSearched, MessageKey> = {
   assessments: 'findAssessments',
   problems: 'findProblems',
   notDrawn: 'findNotDrawn',
+  theCase: 'findTheCase',
 };
 
 /** Words in a list, as each language sets them. */
@@ -76,14 +77,32 @@ function isRead(language: string | null, reads: string): boolean {
 }
 
 /** Why a result without a word typed is there: what it has in its place. */
-function throughWords(through: readonly FindThrough[], t: Say, language: string): string[] {
+function throughWords({ through, excerpt }: FindHit, t: Say, language: string): ReactNode[] {
   const of = (how: FindThrough['how']) => through.filter((each) => each.how === how);
-  const [alike, forms] = (['similar', 'form'] as const).map((how) => of(how).map((each) => each.found));
+  const [alike, forms, joined] = (['similar', 'form', 'glossary'] as const).map((how) => of(how).map((each) => each.found));
   return [
-    ...(alike!.length > 0 ? [t('findAlike', { words: list(alike!, language) })] : []),
-    ...(forms!.length > 0 ? [t('findForm', { words: list(forms!, language) })] : []),
-    ...of('glossary').map(({ typed, found }) => t('findGlossary', { typed, found })),
+    ...(alike!.length > 0 ? [quoting(t('findAlike', { words: slot(0) }), [{ text: list(alike!, language), language: excerpt?.language ?? null }])] : []),
+    // Only English words have their forms looked for.
+    ...(forms!.length > 0 ? [quoting(t('findForm', { words: slot(0) }), [{ text: list(forms!, language), language: 'en' }])] : []),
+    ...(joined!.length > 0 ? [quoting(t('findGlossary', { words: slot(0) }), [{ text: list(joined!, language), language: IN_NO_LANGUAGE }])] : []),
   ];
+}
+
+/** What the menu of a result's connections is called: its module too, where another result has its identifier. */
+function connectionsLabel(hit: FindHit | undefined, shared: ReadonlySet<string>, t: Say): string {
+  if (!hit) return t('findConnections', { id: '' });
+  return !shared.has(hit.identifier) || !hit.module ? t('findConnections', { id: hit.identifier }) : t('findConnectionsIn', { id: hit.identifier, module: hit.module.identifier });
+}
+
+/** The identifiers that more than one of `hits` has, among those with connections. */
+export function sharedIdentifiers(hits: Iterable<FindHit>): ReadonlySet<string> {
+  const [once, shared] = [new Set<string>(), new Set<string>()];
+  for (const { identifier, connected } of hits) {
+    if (connected.length === 0) continue;
+    if (once.has(identifier)) shared.add(identifier);
+    once.add(identifier);
+  }
+  return shared;
 }
 
 /** What is called by a name, and not by an identifier. */
@@ -106,7 +125,7 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
   const module = hit.module && !hit.identifier.startsWith('[') ? caseText(hit.module.identifier, moduleLanguage(hit.module.id)) : null;
   const detail: ReactNode[] = [
     hit.lacks.length > 0 ? t('findLacks', { words: list(hit.lacks, language) }) : null,
-    ...throughWords(hit.through, t, language),
+    ...throughWords(hit, t, language),
     parents.length === 0 ? null : hit.moreParents > 0 ? t('findUnderMore', { ids: list(parents, language), more: hit.moreParents }) : t('findUnder', { ids: list(parents, language) }),
     isProblem && hit.standing ? t(STANDINGS[hit.standing]) : null,
     isProblem ? hit.identifier : null,
@@ -168,8 +187,8 @@ export interface FindPanelProps {
   open: boolean;
   /** Whether the results are of the case as it is now. */
   freshness: Freshness;
-  /** The element Back goes to, or "" for a place with none; null with no place left. */
-  back: string | null;
+  /** The element Back goes to, if the place has one, and its module when that is another; null with no place left. */
+  back: { id: string | null; module: string | null } | null;
   /** There has been a place: Back stays, unavailable once none is left, for it may have the focus. */
   hadPlace: boolean;
   /** Whether what a result showed is still chosen there: it looks selected only while it is. */
@@ -202,6 +221,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
   const results = useRef<ListBoxHandle<string>>(null);
   const found = state.answer?.found ?? null;
   const hits = useMemo(() => new Map((found?.groups ?? []).flatMap((group) => group.hits.map((hit) => [keyOf(hit), hit] as const))), [found]);
+  const shared = useMemo(() => sharedIdentifiers(hits.values()), [hits]);
   const groups = useMemo<ListGroup<string>[]>(
     () =>
       (found?.groups ?? []).map((group) => {
@@ -307,7 +327,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
             )}
           </div>
           {(back !== null || hadPlace) && (
-            <Button icon={<ChevronLeft />} variant="ghost" onClick={onBack} unavailable={back === null} reason={t('findBackNone')} aria-label={back ? t('findBackTo', { id: back }) : undefined}>
+            <Button icon={<ChevronLeft />} variant="ghost" onClick={onBack} unavailable={back === null} reason={t('findBackNone')} aria-label={back === null || back.id === null ? undefined : back.module === null ? t('findBackTo', { id: back.id }) : t('findBackToIn', { id: back.id, module: back.module })}>
               {t('findBack')}
             </Button>
           )}
@@ -352,7 +372,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
             onLeaveStart={() => field.current?.focus()}
             rowAction={{
               when: ({ value }) => (hits.get(value)?.connected.length ?? 0) > 0,
-              label: ({ value }) => t('findConnections', { id: hits.get(value)?.identifier ?? '' }),
+              label: ({ value }) => connectionsLabel(hits.get(value), shared, t),
               children: ({ value }) => {
                 const hit = hits.get(value);
                 return hit ? connectionItems(hit, connections.read(found, hit.id), t) : null;

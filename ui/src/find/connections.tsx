@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import type { FindConnection, FindConnections, FindHit, FindRelation } from '../core/Core';
 import { MenuItem, Submenu } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { caseText } from '../shared/caseText';
+import { caseText, IN_NO_LANGUAGE } from '../shared/caseText';
 import type { Say } from '../shared/nodeNames';
 import type { Shown } from './results';
 
@@ -65,24 +65,53 @@ export class Connections {
   }
 }
 
-/** What a connection leads to is called, and what else is said of it. */
-function wordsOf({ to, line, isDefeated, isLineDefeated }: FindConnection, t: Say): { text: string; label: ReactNode; note: string | undefined } {
+/** The module a connection leads into, when it is not that of `hit`. */
+export function moduleLedTo({ to }: FindConnection, hit: FindHit): string | null {
+  return to.type === 'element' && to.module && to.module.id !== hit.module?.id ? to.module.identifier : null;
+}
+
+/** The most of a statement a menu shows in place of a name. */
+const MOST_STATED = 80;
+
+function shortened(statement: string): string {
+  const all = Array.from(statement.replace(/\s+/g, ' ').trim());
+  return all.length <= MOST_STATED ? all.join('') : `${all.slice(0, MOST_STATED).join('').trimEnd()}…`;
+}
+
+/** The last part of an address, with where in it: what tells it from others. */
+export function endOf(address: string): string {
+  const [path = '', ...fragment] = address.split('#');
+  const last = path.split(/[/\\]/).filter((part) => part !== '').at(-1);
+  return last === undefined ? address : [last, ...fragment].join('#');
+}
+
+/** What a connection of `hit` leads to is called, and what else is said of it. */
+function wordsOf(connection: FindConnection, hit: FindHit, t: Say): { text: string; label: ReactNode; note: string | undefined; isMono?: boolean } {
+  const { to, line, isDefeated, isLineDefeated } = connection;
   const notes = [
     line === null ? null : t('findLineTo', { id: line }),
     isDefeated ? t('legendDefeated') : null,
     isLineDefeated ? t('findLineDefeated') : null,
     // `[Braking function]G4` names its module already.
-    to.type === 'element' && to.module && !to.identifier.startsWith('[') ? to.module.identifier : null,
+    to.type === 'element' && !to.identifier.startsWith('[') ? moduleLedTo(connection, hit) : null,
   ].filter((note) => note !== null);
   const note = notes.length > 0 ? notes.join(' · ') : undefined;
-  if (to.type === 'document') return to.text.trim() === '' ? { text: t('findDocument'), label: t('findDocument'), note } : { text: to.text, label: caseText(to.text, to.language), note };
-  const name = to.type === 'element' && to.name !== null && to.name.trim() !== '' && to.name.trim() !== to.identifier ? to.name : null;
+  if (to.type === 'document') {
+    const said = [to.version === null ? null : t('findCitedVersion', { version: to.version }), to.date].filter((part) => part !== null);
+    return { text: to.name ?? t('findDocument'), label: to.name === null ? t('findDocument') : caseText(to.name, to.language), note: said.length > 0 ? said.join(' · ') : undefined };
+  }
+  if (to.type === 'location') {
+    const label = endOf(to.address);
+    return { text: label, label: caseText(label, IN_NO_LANGUAGE), note: label === to.address ? undefined : to.address, isMono: true };
+  }
+  const isNamed = to.type === 'element' && to.name !== null && to.name.trim() !== '' && to.name.trim() !== to.identifier;
+  const [name, language] = to.type !== 'element' ? [null, null] : isNamed ? [to.name, to.nameLanguage] : [to.statement && shortened(to.statement), to.statementLanguage];
   return {
     text: name === null ? to.identifier : `${to.identifier} ${name}`,
     label: (
       <>
         <span className="af-find-id">{to.identifier}</span>
-        {name !== null && to.type === 'element' && <> {caseText(name, to.nameLanguage)}</>}
+        {name !== null && <> {caseText(name, language)}</>}
       </>
     ),
     note,
@@ -101,9 +130,9 @@ export function connectionItems(hit: FindHit, all: readonly FindConnections[] | 
           </MenuItem>
         ) : (
           to.map((each, at) => {
-            const { text, label, note } = wordsOf(each, t);
+            const { text, label, note, isMono } = wordsOf(each, hit, t);
             return (
-              <MenuItem key={at} id={`${relation}:${at}`} textValue={text} note={note}>
+              <MenuItem key={at} id={`${relation}:${at}`} textValue={text} note={note} noteMono={isMono}>
                 {label}
               </MenuItem>
             );
@@ -122,12 +151,16 @@ export function connectionAt(all: readonly FindConnections[] | null, item: strin
 
 /** What a connection leads to, as a result that is opened: null for a document, which the element that cites it shows. */
 export function shownBy({ to }: FindConnection): Shown | null {
-  if (to.type === 'document') return null;
+  if (to.type === 'document' || to.type === 'location') return null;
   if (to.type === 'module') return { kind: 'caseModule', id: to.id, on: [], point: null, module: null, pattern: null };
   return { kind: to.kind, id: to.id, on: [], point: null, module: to.module, pattern: to.pattern === null ? null : { id: to.pattern, identifier: to.pattern } };
 }
 
-/** What is said of a connection opened. */
-export function connectionName({ to }: FindConnection, t: Say): string {
-  return to.type === 'document' ? to.text.trim() || t('findDocument') : to.identifier;
+/** What is said of a connection of `hit` opened: of what it cites, the `panel` that shows it. */
+export function connectionOpened(connection: FindConnection, hit: FindHit, panel: string, t: Say): string {
+  const { to } = connection;
+  if (to.type === 'document' || to.type === 'location') return t('findCitedOpened', { id: hit.identifier, panel });
+  const id = to.identifier;
+  const module = moduleLedTo(connection, hit);
+  return module === null ? t('findConnectionOpened', { id, from: hit.identifier }) : t('findConnectionOpenedIn', { id, module, from: hit.identifier });
 }

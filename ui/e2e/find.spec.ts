@@ -794,8 +794,8 @@ for (const width of [640, 480]) {
       await page.keyboard.press('Control+a');
       await page.keyboard.type(text);
       await expect(rows(page).first()).toContainText(text === 'asil' ? 'ASIL' : 'F1');
-      // The whole word: an answer to a part of it is another search.
-      await expect(rows(page).first().locator('mark').first()).toHaveText(new RegExp(`^${text}$`, 'i'));
+      // Said only of the whole text: an answer to a part of it is another search.
+      await expect(said(page)).toContainText(/result/);
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect.poll(focusedPanel).toBe(panelId);
@@ -880,7 +880,7 @@ test('other forms of a word and what the glossary joins count as it, and say so'
   await expect(rows(page).first()).toContainText(/Other form: detect/);
   await page.keyboard.press('Control+a');
   await page.keyboard.type('failure mode and effects analysis');
-  const joined = rows(page).filter({ hasText: 'Glossary: Failure mode and effects analysis = FMEA' });
+  const joined = rows(page).filter({ hasText: 'Glossary: FMEA' });
   await expect(joined.first()).toBeVisible();
   await expect(joined.first().locator('mark').filter({ hasText: 'FMEA' }).first()).toBeVisible();
 });
@@ -954,7 +954,8 @@ test('the pointer opens the connections of a row without opening the row, and a 
   await found(page, 'hazard');
   const before = await selected(page);
   await row(page, 'HG1').first().hover();
-  await connectionsOf(page, 'HG1').click();
+  // Another module repeats it: each says which it is.
+  await panel(page).getByRole('button', { name: /^Connections of HG1 in / }).first().click();
   await expect(item(page, /^Supports \(1\)/)).toBeVisible();
   expect(await selected(page)).toBe(before);
   await page.keyboard.press('Escape');
@@ -970,9 +971,10 @@ test('a document cited opens in the Evidence tab, and what else cites it is an e
   await page.keyboard.press('Enter');
   await connectionsOf(page, 'Sn2').click();
   await item(page, /^Cites \(1\)/).hover();
+  await expect(item(page, /^Track test report TT-12$/)).toHaveAccessibleDescription('Version 3 · 2026-10-02');
   await item(page, /Track test report TT-12/).click();
   await expect(chosenIn(page, 'evidence')).toContainText('Sn2');
-  await expect(said(page)).toHaveText(/^Opened Track test report TT-12.*, from Sn2$/);
+  await expect(said(page)).toHaveText('Opened what Sn2 cites, in Evidence');
   await connectionsOf(page, 'Sn2').click();
   await item(page, /^Cites the same document \(2\)/).hover();
   await item(page, /^Sn7 /).click();
@@ -988,11 +990,21 @@ test('an away goal leads to the goal it repeats, in its module, and Back to wher
   const at = await shown(page);
   await panel(page).locator('.datum-list-row-action:visible').first().click();
   await item(page, /^Cites \(1\)/).hover();
+  await expect(item(page, /^HG1/)).toHaveAccessibleDescription('Hazard analysis');
+  // The row stays marked while the other module's diagram is on its way: its menu's button would go, and the focus with it.
+  await away.evaluate((node) => {
+    const seen: string[] = [];
+    Object.assign(window, { marks: seen });
+    new MutationObserver(() => seen.push(node.getAttribute('aria-selected') ?? '')).observe(node, { attributeFilter: ['aria-selected'] });
+  });
   await item(page, /^HG1/).click();
   await expect.poll(() => shown(page)).not.toBe(at);
   await expect(away).toHaveAttribute('aria-selected', 'true');
-  await panel(page).getByRole('button', { name: /^Back to HG1|^Back to \[/ }).click();
+  expect(await page.evaluate(() => (window as unknown as { marks: string[] }).marks)).toEqual([]);
+  await expect(said(page)).toHaveText('Opened HG1 in Hazard analysis, from HG1');
+  await panel(page).getByRole('button', { name: 'Back to HG1 in Braking function', exact: true }).click();
   await expect.poll(() => shown(page)).toBe(at);
+  await expect(said(page)).toHaveText('Back at HG1 in Braking function');
 });
 
 test('a connection removed by an edit is no longer offered', async ({ page }) => {

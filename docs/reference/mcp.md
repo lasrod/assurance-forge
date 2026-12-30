@@ -485,7 +485,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - `groups` (array of [`FoundCount`](#foundcount-type), always): How many are in each group that has any, in the rows' order.
 - `looked` (array of [`FoundCount`](#foundcount-type), always): What was looked through, and how many of each.
 - `next` (string, may be absent): The cursor of the next page; absent on the last.
-- `not_searched` (array of string, always): What was not looked through, so that nothing found is not taken for nothing there: `linkedContents`, what the files it links to hold; `uncited`, documents no element cites; `assessments`, what a review marked and assessed; `problems`, which `problems` lists; `notDrawn`, what the file holds and no diagram draws.
+- `not_searched` (array of string, always): What was not looked through, so that nothing found is not taken for nothing there: `linkedContents`, what the files it links to hold; `uncited`, documents no element cites; `assessments`, what a review marked and assessed; `problems`, which `problems` lists; `notDrawn`, what the file holds and no diagram draws; `theCase`, the name and the description of the case itself, which `case_overview` gives.
 - `nowhere` (array of string, always): The words asked for that nothing looked through has, whatever the filters allow. The case may say it in other words.
 - `of` ([`Of`](#of-type), always)
 - `rows` (array of [`FindRow`](#findrow-type), always): The most certain first.

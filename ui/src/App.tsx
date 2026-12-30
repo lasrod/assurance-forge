@@ -2332,6 +2332,7 @@ export function App({
     },
     isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
     nameOf: (id) => outline.find((row) => row.id === id)?.identifier ?? null,
+    moduleName: (id) => packages.find((item) => item.id === id)?.name ?? null,
     showPanel: () => showPanel('find'),
     focusCanvas,
     t,

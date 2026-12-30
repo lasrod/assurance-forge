@@ -20,9 +20,13 @@ const ELEMENTS: [NodeKind; 10] = [
 fn texts(name: &str) -> Texts {
     let path = format!("{}/../../testdata/{name}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
-    let read = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict));
+    read(&bytes)
+}
+
+fn read(bytes: &[u8]) -> Texts {
+    let read = xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict));
     let document = read
-        .unwrap_or_else(|error| panic!("setup: {name}: {error:?}"))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
         .into_document();
     Texts::new(&document, &view(&document, "en"), "en")
 }
@@ -54,7 +58,16 @@ fn id(texts: &Texts, identifier: &str) -> String {
 fn called(connection: &Connection) -> String {
     let to = match &connection.to {
         To::Element { identifier, .. } | To::Module { identifier, .. } => identifier.clone(),
-        To::Document { text, .. } => text.clone(),
+        To::Document {
+            name,
+            version,
+            date,
+            ..
+        } => {
+            let parts = [name, version, date].into_iter().flatten();
+            parts.map(String::as_str).collect::<Vec<_>>().join(" / ")
+        }
+        To::Location { address } => address.clone(),
     };
     let line = connection.line.as_ref();
     let line = line.map_or_else(String::new, |line| format!(" (line {line})"));
@@ -72,7 +85,7 @@ fn called(connection: &Connection) -> String {
 }
 
 fn of(texts: &Texts, identifier: &str) -> Vec<(Relation, Vec<String>)> {
-    let all = connections(texts, &id(texts, identifier));
+    let all = connections(texts, &id(texts, identifier), "en");
     all.iter()
         .map(|each| (each.relation, each.to.iter().map(called).collect()))
         .collect()
@@ -111,7 +124,7 @@ fn a_document_is_cited_once_whatever_its_location_and_by_whom_else_is_said() {
     let texts = texts(BRAKING);
     assert_eq!(
         shown(&texts, "Sn2"),
-        "Supports: G4; Cites: Track test report TT-12 \u{B7} 3 \u{B7} 2026-10-02; SameDocument: Sn8, Sn7"
+        "Supports: G4; Cites: Track test report TT-12 / 3 / 2026-10-02; SameDocument: Sn8, Sn7"
     );
 }
 
@@ -128,7 +141,7 @@ fn an_away_goal_leads_to_the_goal_it_repeats_and_back() {
         panic!("setup: {goals:?}");
     };
     let leads = |from: &str, relation: Relation| {
-        let all = connections(&texts, from);
+        let all = connections(&texts, from, "en");
         let to = all.into_iter().find(|each| each.relation == relation);
         to.and_then(|each| match each.to.into_iter().next()?.to {
             To::Element { id, module, .. } => Some((id, module.map(|(_, module)| module))),
@@ -190,7 +203,7 @@ fn every_connection_leads_back() {
         }
         let texts = texts(&format!("sacm/{name}"));
         for (id, identifier, connected) in elements(&texts) {
-            let all = connections(&texts, &id);
+            let all = connections(&texts, &id, "en");
             let counts: Vec<_> = all
                 .iter()
                 .map(|each| (each.relation, each.to.len()))
@@ -212,7 +225,7 @@ fn every_connection_leads_back() {
                     let To::Element { id: other, .. } = &to.to else {
                         continue;
                     };
-                    let there = connections(&texts, other);
+                    let there = connections(&texts, other, "en");
                     let returns = there.iter().any(|each| {
                         each.relation == back
                             && each.to.iter().any(
@@ -231,7 +244,7 @@ fn every_connection_leads_back() {
 #[test]
 fn what_is_no_element_or_not_there_is_connected_to_nothing() {
     let texts = texts(BRAKING);
-    assert!(connections(&texts, "nope").is_empty());
+    assert!(connections(&texts, "nope", "en").is_empty());
     let search = Search {
         reads: "en",
         limit: usize::MAX,
@@ -245,4 +258,34 @@ fn what_is_no_element_or_not_there_is_connected_to_nothing() {
         .collect();
     assert!(!others.is_empty(), "setup");
     assert!(others.iter().all(|hit| hit.connected.is_empty()));
+}
+
+const NO_NAMES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name lang="en" content="No names" />
+<argumentPackage xmi:id="p"><name lang="en" content="Main" />
+<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><description xmi:id="d1"><content><value lang="en" content="The brakes hold." /><value lang="ja" content="JA1" /></content></description></argumentElement>
+<argumentElement xmi:type="sacm:Claim" xmi:id="G2"><description xmi:id="d2"><content><value lang="en" content="The backup holds." /><value lang="ja" content="JA2" /></content></description></argumentElement>
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1"><description xmi:id="d3"><content><value lang="en" content="Test 7" /></content></description></argumentElement>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" />
+<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2" />
+</argumentPackage>
+<artifactPackage xmi:id="a"><name lang="en" content="Documents" /><artifactElement xmi:type="sacm:Resource" xmi:id="R1"><location><value content="https://example.org/a/report.md#test-7" /></location></artifactElement></artifactPackage>
+</sacm:AssuranceCasePackage>"#;
+
+#[test]
+fn an_element_without_a_name_says_what_it_states_and_a_location_is_no_name() {
+    let texts = read(NO_NAMES.as_bytes());
+    let stated = |reads: &str| {
+        let all = connections(&texts, "G1", reads);
+        match &all[0].to[0].to {
+            To::Element { statement, .. } => statement.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let said = |text: &str, language: &str| Some((text.to_owned(), Some(language.to_owned())));
+    assert_eq!(stated("en"), said("The backup holds.", "en"));
+    assert_eq!(stated("ja"), said("JA2", "ja"));
+    let cites = connections(&texts, "Sn1", "en");
+    let address = "https://example.org/a/report.md#test-7".to_owned();
+    assert_eq!(cites[1].to[0].to, To::Location { address });
 }

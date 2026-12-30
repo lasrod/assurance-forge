@@ -355,6 +355,9 @@ pub enum FindConnectedTo {
         identifier: String,
         name: Option<String>,
         name_language: Option<String>,
+        /// Of one with no name, what it states.
+        statement: Option<String>,
+        statement_language: Option<String>,
         module: Option<FindNode>,
         /// The pattern package that holds it, by its SACM id.
         pattern: Option<String>,
@@ -363,11 +366,16 @@ pub enum FindConnectedTo {
         id: String,
         identifier: String,
     },
-    /// What the case says of a document, or its location: empty when it says
-    /// nothing.
+    /// By its name, in `language`: null where the case gives it none.
     Document {
-        text: String,
+        name: Option<String>,
         language: Option<String>,
+        version: Option<String>,
+        date: Option<String>,
+    },
+    /// The address of what is cited, of which the case says no more.
+    Location {
+        address: String,
     },
 }
 
@@ -488,4 +496,6 @@ pub enum FindNotSearched {
     Problems,
     /// The elements the file holds and the diagram does not draw.
     NotDrawn,
+    /// The name and the description of the case itself.
+    TheCase,
 }

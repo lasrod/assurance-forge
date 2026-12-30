@@ -57,17 +57,23 @@ pub enum To {
         identifier: String,
         name: Option<String>,
         name_language: Option<String>,
+        /// Of one with no name, what it states, and the language of that.
+        statement: Option<(String, Option<String>)>,
         /// The module that holds it: its SACM id and its identifier.
         module: Option<(String, String)>,
         pattern: Option<String>,
     },
     /// By its SACM id and its identifier.
     Module { id: String, identifier: String },
-    /// What the case says of it, in one text, and the language of that.
+    /// By its name, in `language`: `None` where the case gives it none.
     Document {
-        text: String,
+        name: Option<String>,
         language: Option<String>,
+        version: Option<String>,
+        date: Option<String>,
     },
+    /// The address of what is cited, of which the case says no more.
+    Location { address: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -213,7 +219,7 @@ impl Links {
     }
 
     /// Those of the element at `place`, in their order.
-    fn of(&self, texts: &Texts, place: usize) -> Vec<Connections> {
+    fn of(&self, texts: &Texts, place: usize, reads: &str) -> Vec<Connections> {
         let Some(entry) = texts.entries.get(place) else {
             return Vec::new();
         };
@@ -232,7 +238,7 @@ impl Links {
             let identifier = |at: usize| Some(texts.entries.get(at)?.identifier.clone());
             let (to, is_defeated) = match &link.to {
                 End::Element(at) => match texts.entries.get(*at) {
-                    Some(other) => (element(other), other.is_defeated()),
+                    Some(other) => (element(texts, other, reads), other.is_defeated()),
                     None => continue,
                 },
                 End::Module(id) => {
@@ -255,10 +261,7 @@ impl Links {
         }
         if !entry.is_away {
             for text in documents(texts, entry) {
-                let to = To::Document {
-                    text: text.original.clone(),
-                    language: text.language.clone(),
-                };
+                let to = document(text);
                 let connection = Connection {
                     to,
                     line: None,
@@ -270,7 +273,7 @@ impl Links {
             for other in self.beside(entry, place) {
                 if let Some(other) = texts.entries.get(other) {
                     let connection = Connection {
-                        to: element(other),
+                        to: element(texts, other, reads),
                         line: None,
                         is_defeated: other.is_defeated(),
                         is_line_defeated: false,
@@ -299,23 +302,55 @@ fn documents<'t>(texts: &'t Texts, entry: &Entry) -> Vec<&'t Text> {
     }
 }
 
-fn element(entry: &Entry) -> To {
+fn document(text: &Text) -> To {
+    if text.field == Field::Location {
+        let address = text.original.clone();
+        return To::Location { address };
+    }
+    let language = text.language.clone();
+    match &text.document {
+        Some(cited) => To::Document {
+            name: cited.name.clone(),
+            language,
+            version: cited.version.clone(),
+            date: cited.date.clone(),
+        },
+        // Only described.
+        None => To::Document {
+            name: Some(text.original.clone()),
+            language,
+            version: None,
+            date: None,
+        },
+    }
+}
+
+fn element(texts: &Texts, entry: &Entry, reads: &str) -> To {
+    let is_named = |name: &String| !name.trim().is_empty() && name.trim() != entry.identifier;
+    let statement = match entry.name.as_ref().is_some_and(is_named) {
+        true => None,
+        false => entry
+            .first_text(texts, reads, |text| !text.original.trim().is_empty())
+            .filter(|text| text.field == Field::Statement)
+            .map(|text| (text.original.clone(), text.language.clone())),
+    };
     To::Element {
         id: entry.id.clone(),
         kind: entry.kind,
         identifier: entry.identifier.clone(),
         name: entry.name.clone(),
         name_language: entry.name_language.clone(),
+        statement,
         module: (entry.module.as_ref())
             .map(|module| (module.id.clone(), module.identifier.clone())),
         pattern: entry.pattern.clone(),
     }
 }
 
-/// What the element `id` is connected to: nothing of what is no element, or is
-/// not there.
-pub fn connections(texts: &Texts, id: &str) -> Vec<Connections> {
+/// What the element `id` is connected to, for a case read in `reads`: nothing
+/// of what is no element, or is not there.
+pub fn connections(texts: &Texts, id: &str, reads: &str) -> Vec<Connections> {
     let mut entries = texts.entries.iter();
     let place = entries.position(|entry| matches!(entry.kind, Kind::Element(_)) && entry.id == id);
-    place.map_or_else(Vec::new, |place| texts.links.of(texts, place))
+    place.map_or_else(Vec::new, |place| texts.links.of(texts, place, reads))
 }

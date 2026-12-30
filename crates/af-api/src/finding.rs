@@ -104,7 +104,8 @@ impl Core {
     /// is no element, or is there no more. `None` when nothing is open.
     pub fn connections(&self, id: &str) -> Option<Vec<FindConnections>> {
         let made = self.find_made(true)?;
-        let all = af_find::connections(&made.texts, id).into_iter();
+        let reads = &self.open.as_ref()?.reads;
+        let all = af_find::connections(&made.texts, id, reads).into_iter();
         let all = all.map(|each| FindConnections {
             relation: relation(each.relation),
             to: each.to.into_iter().map(connection).collect(),
@@ -493,21 +494,36 @@ fn connection(connection: af_find::Connection) -> FindConnection {
                 identifier,
                 name,
                 name_language,
+                statement,
                 module,
                 pattern,
-            } => FindConnectedTo::Element {
-                id,
-                kind: found_kind(kind),
-                identifier,
-                name,
-                name_language,
-                module: module.map(node),
-                pattern,
-            },
-            af_find::To::Module { id, identifier } => FindConnectedTo::Module { id, identifier },
-            af_find::To::Document { text, language } => {
-                FindConnectedTo::Document { text, language }
+            } => {
+                let (statement, statement_language) = statement.unzip();
+                FindConnectedTo::Element {
+                    id,
+                    kind: found_kind(kind),
+                    identifier,
+                    name,
+                    name_language,
+                    statement,
+                    statement_language: statement_language.flatten(),
+                    module: module.map(node),
+                    pattern,
+                }
             }
+            af_find::To::Module { id, identifier } => FindConnectedTo::Module { id, identifier },
+            af_find::To::Document {
+                name,
+                language,
+                version,
+                date,
+            } => FindConnectedTo::Document {
+                name,
+                language,
+                version,
+                date,
+            },
+            af_find::To::Location { address } => FindConnectedTo::Location { address },
         },
         line: connection.line,
         is_defeated: connection.is_defeated,
@@ -538,5 +554,6 @@ fn not_searched(what: af_find::NotSearched) -> FindNotSearched {
         N::Assessments => FindNotSearched::Assessments,
         N::Problems => FindNotSearched::Problems,
         N::NotDrawn => FindNotSearched::NotDrawn,
+        N::TheCase => FindNotSearched::TheCase,
     }
 }

@@ -1216,11 +1216,15 @@ line: string | null, isDefeated: boolean,
  */
 isLineDefeated: boolean, };
 
-export type FindConnectedTo = { "type": "element", id: string, kind: FindKind, identifier: string, name: string | null, nameLanguage: string | null, module: FindNode | null, 
+export type FindConnectedTo = { "type": "element", id: string, kind: FindKind, identifier: string, name: string | null, nameLanguage: string | null, 
+/**
+ * Of one with no name, what it states.
+ */
+statement: string | null, statementLanguage: string | null, module: FindNode | null, 
 /**
  * The pattern package that holds it, by its SACM id.
  */
-pattern: string | null, } | { "type": "module", id: string, identifier: string, } | { "type": "document", text: string, language: string | null, };
+pattern: string | null, } | { "type": "module", id: string, identifier: string, } | { "type": "document", name: string | null, language: string | null, version: string | null, date: string | null, } | { "type": "location", address: string, };
 
 export type FindNode = { 
 /**
@@ -1247,7 +1251,7 @@ found: boolean, };
 
 export type FindField = "identifier" | "name" | "statement" | "description" | "cited" | "location";
 
-export type FindNotSearched = "linkedContents" | "uncited" | "assessments" | "problems" | "notDrawn";
+export type FindNotSearched = "linkedContents" | "uncited" | "assessments" | "problems" | "notDrawn" | "theCase";
 
 export type Overview = { 
 /**

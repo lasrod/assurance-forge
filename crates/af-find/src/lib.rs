@@ -68,13 +68,16 @@ pub enum NotSearched {
     Problems,
     /// The elements the file holds and the diagram does not draw.
     NotDrawn,
+    /// The name and the description of the case itself.
+    TheCase,
 }
 
-pub const NOT_SEARCHED: [NotSearched; 4] = [
+pub const NOT_SEARCHED: [NotSearched; 5] = [
     NotSearched::LinkedContents,
     NotSearched::Uncited,
     NotSearched::Assessments,
     NotSearched::NotDrawn,
+    NotSearched::TheCase,
 ];
 
 /// Why the results of a group are in it, the most certain first (FN3).
