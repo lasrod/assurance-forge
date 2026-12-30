@@ -767,9 +767,11 @@ test('a line and an ACP opened are what is selected, and a defeated line says so
   const line = rows(page).filter({ hasText: 'G1 → C1' }).filter({ hasText: 'Line' }).first();
   await expect(line).toContainText('Defeated');
   await line.click();
-  const edges = await page.evaluate(() => window.__assuranceForge!.diagram!.diagram.edges.map((edge) => `${edge.relationship} ${edge.from} ${edge.to}`));
   await expect.poll(() => selected(page)).toMatch(/ G1 C1$/);
-  expect(edges).toContain(await selected(page));
+  const line1 = await selected(page);
+  // Its module is shown first.
+  const edges = () => page.evaluate(() => window.__assuranceForge!.diagram!.diagram.edges.map((edge) => `${edge.relationship} ${edge.from} ${edge.to}`));
+  await expect.poll(edges).toContain(line1);
   await expect(line).toHaveAttribute('aria-selected', 'true');
 
   await opened(page, '', 'acps.sacm.xmi');
