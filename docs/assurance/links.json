@@ -1,7 +1,7 @@
 {
-  "commit": "13e3f1c6c77a0174fdff462309992d25ae682c34",
+  "commit": "d660bd05e3b1ae76a138ef6a3d6bddb02e92576e",
   "commits": {
-    "13e3f1c6c77a0174fdff462309992d25ae682c34": {
+    "d660bd05e3b1ae76a138ef6a3d6bddb02e92576e": {
       "GOVERNANCE.md#what-comes-from-outside": "what-comes-from-outside",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
@@ -38,7 +38,7 @@
     }
   },
   "results": {
-    "commit": "13e3f1c6c77a0174fdff462309992d25ae682c34",
+    "commit": "d660bd05e3b1ae76a138ef6a3d6bddb02e92576e",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
@@ -57,7 +57,7 @@
       ".github/workflows/release.yml#assemble": "docs/assurance/results/0.8.0.md#every-file-of-the-release-has-a-checksum-that-was-read-back-and-fits",
       ".github/workflows/release.yml#build": "docs/assurance/results/0.8.0.md#each-installer-was-built-from-exactly-the-released-version-of-the-files",
       ".github/workflows/release.yml#release": "docs/assurance/results/0.8.0.md#every-file-of-the-release-has-a-signed-proof-of-where-it-was-built",
-      ".github/workflows/security.yml#cargo-deny": "docs/assurance/results/0.5.0.md#no-rust-library-with-a-known-vulnerability-is-used",
+      ".github/workflows/security.yml#cargo-deny": "docs/assurance/results/0.10.0.md#no-rust-library-has-a-vulnerability-on-rustsecs-list-its-warnings-are-not-counted",
       ".github/workflows/security.yml#codeql": "docs/assurance/results/main.md#the-projects-code-was-analysed-for-security-mistakes",
       ".github/workflows/security.yml#fuzz": "docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail",
       ".github/workflows/security.yml#fuzz-targets": "docs/assurance/results/main.md#the-random-input-tests-are-ready-to-run-and-the-known-inputs-pass",
@@ -89,7 +89,7 @@
       "crates/af-api/tests/older_state.rs#au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_with_the_element": "docs/assurance/results/main.md#a-proposal-about-something-that-has-changed-since-the-agent-read-it-is-refused",
       "crates/af-api/tests/recovery.rs#a_copy_of_every_sample_edited_restores_to_the_document_copied": "docs/assurance/results/main.md#restoring-a-recovery-copy-gives-back-exactly-the-unsaved-work",
       "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read": "docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused",
-      "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits": "docs/assurance/results/0.5.0.md#every-sample-case-that-can-be-saved-reads-back-the-same",
+      "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits": "docs/assurance/results/0.10.0.md#every-sample-case-that-can-be-saved-reads-back-the-same",
       "crates/af-api/tests/save.rs#what_sacm_does_not_have_is_written_back_as_it_was": "docs/assurance/results/main.md#content-from-another-tool-that-assurance-forge-does-not-know-is-kept-in-the-saved-case",
       "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository": "docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project",
       "crates/af-api/tests/security_case.rs#the_security_case_is_written_again_as_it_is": "docs/assurance/results/main.md#this-case-does-not-change-when-assurance-forge-opens-and-saves-it",
@@ -110,7 +110,7 @@
       "crates/af-desktop/tests/link.rs#a_preview_is_a_read_and_files_nothing": "docs/assurance/results/main.md#an-agent-that-only-tries-out-a-proposal-files-nothing",
       "crates/af-desktop/tests/link.rs#after_a_page_command_panicked_an_agents_save_and_read_are_refused_and_write_nothing": "docs/assurance/results/main.md#after-a-fault-in-the-middle-of-a-command-the-desktop-application-saves-nothing-for-an-agent",
       "crates/af-desktop/tests/link.rs#agents_turned_on_and_off_are_logged": "docs/assurance/results/main.md#turning-agents-on-and-off-is-written-to-the-security-log",
-      "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": "docs/assurance/results/0.5.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows",
+      "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": "docs/assurance/results/0.10.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows",
       "crates/af-desktop/tests/link.rs#an_agent_reads_the_library_the_page_told_over_the_link": "docs/assurance/results/main.md#in-the-desktop-application-an-agent-reads-the-pattern-library-only-once-the-user-allows-it",
       "crates/af-desktop/tests/link.rs#an_agent_saves_what_the_user_accepted_once_they_allow_it": "docs/assurance/results/main.md#an-agents-save-writes-only-what-the-user-has-accepted",
       "crates/af-desktop/tests/link.rs#an_agents_save_refuses_what_would_need_a_dialog": "docs/assurance/results/main.md#an-agents-save-does-not-overwrite-a-file-that-another-program-changed",
@@ -180,7 +180,7 @@
       "crates/af-window/src/guard.rs#the_page_may_not_go_anywhere_else": "docs/assurance/results/main.md#the-desktop-applications-window-refuses-to-show-any-other-page",
       "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused": "docs/assurance/results/main.md#a-plugin-that-gives-an-agent-more-than-the-agent-programs-tools-would-be-noticed",
       "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": "docs/assurance/results/main.md#the-parts-of-the-program-keep-to-the-boundaries-the-architecture-sets",
-      "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "docs/assurance/results/0.5.0.md#the-projects-own-rust-code-opens-no-network-connection",
+      "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "docs/assurance/results/0.10.0.md#the-projects-own-rust-code-opens-no-network-connection",
       "crates/xtask/tests/web_hosting.rs#a_secret_an_environment_or_a_hidden_line_break_in_another_workflow_fails": "docs/assurance/results/main.md#the-automation-that-builds-a-release-is-given-none-of-the-projects-stored-passwords-or-keys",
       "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december": "docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses",
       "crates/xtask/tests/workflows.rs#every_action_a_workflow_uses_is_pinned_to_a_commit": "docs/assurance/results/main.md#every-outside-step-in-the-projects-automation-is-fixed-to-one-exact-version",

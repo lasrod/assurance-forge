@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:ab45474fa662b728d75c0de57dd1561774fbb3aff3fd2224d373976b5b32b7d9"
+    "digest": "sha256:0d0bd4d151e0c4aa19462bd8643010a11e136e6b0b415799595ec22122ca1652"
   },
-  "savedAt": 1798660208433.0,
+  "savedAt": 1798664832249.0,
   "reviewers": [
     "Jesper"
   ],
@@ -323,7 +323,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798664206321.0,
+        "by": "Jesper",
+        "note": "Proposal P104 accepted"
       },
       "client": "Claude Code"
     },
@@ -1850,7 +1853,10 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798664217005.0,
+        "by": "Jesper",
+        "note": "Proposal P107 accepted"
       },
       "client": "Claude Code"
     },
@@ -10209,6 +10215,376 @@
       ],
       "client": "Claude Code",
       "why": "With the new evidence, seven of the 34 threats with a gap are argued: MC6, LK4, LK9, WB3, WB7, WB8 and DE3. One more is counted as a gap: LK11, because a change another program makes in the very instant of a save is not seen. That gives 28. Accept this one last, and only if the proposals it rests on are accepted: P93, P94, P95, P99 and P101."
+    },
+    {
+      "id": "P104",
+      "answers": "F10",
+      "by": null,
+      "madeAt": 1798661280379.07,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664206321.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:117e628f5164d11a4e2258c9d7d125180c5f833359a31041dbe8c55e2e797e77",
+      "commands": [
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_24",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_5",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#the-projects-own-rust-code-opens-no-network-connection"
+        },
+        {
+          "artifact": "artifact_1",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_24",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_1",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_24",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_1",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates",
+          "version": "026eee65064627d2aace2c1e4e3568a87718474d"
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "artifact_reference_350"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn5 now shows the result of release 0.10.0 instead of 0.5.0. The old check had left out most of two source files; the corrected one passed on 0.10.0. C177 only warned about the old result, so it is removed. Judge Sn5 in the Assurance Overview before you accept this. Answers F10."
+    },
+    {
+      "id": "P105",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798661280461.1458,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664224244.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:4e7185e997744fd0581a91cc0b319b27e07bdfb814b6cafd5aa3e2eb9802bfd7",
+      "commands": [
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_85",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_37",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#every-sample-case-that-can-be-saved-reads-back-the-same"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_85",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_85",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-api",
+          "version": "eb063921a4fd4d447350977d400414866afe6b33"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-gsn",
+          "version": "571b2669afe09aea95cea8d563c6e805bf844c8c"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-registers",
+          "version": "60580b1f0e55a883079d5cdfd0d3f6620ff2b24d"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-session",
+          "version": "b027618b7fcc0301bcc437e19701c38cbf07e393"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-terms",
+          "version": "d94c52a4c56a3bfe2eda09564c5ae44ed358644b"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "testdata/sacm",
+          "version": "4b5c7089fc3e57807c794a294bd238fb0dd90cf5"
+        },
+        {
+          "artifact": "artifact_3",
+          "command": "setCovers",
+          "created": [],
+          "key": "crate sacm",
+          "version": "0.7.4"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn37 now shows the result of release 0.10.0 instead of 0.5.0: the same test, passed on the newer code. Its text does not change. Judge Sn37 in the Assurance Overview before you accept this."
+    },
+    {
+      "id": "P106",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798661280606.03,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664251303.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:dce9e72e32d9765efa85b43ce26a8cd611c350967f8e1d04969ba50273945b38",
+      "commands": [
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_152",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_71",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_152",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_152",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-agent",
+          "version": "16dc4db55c66a25365f39eb380c1660d234074ea"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-api",
+          "version": "eb063921a4fd4d447350977d400414866afe6b33"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-desktop",
+          "version": "ff7ebded13d118b97e220a824f0e8ea487c6c876"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-link",
+          "version": "08f79f506f306e997ddf6e4825d2c1c394ca3edb"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-review",
+          "version": "063833b23de34ec94641571ec2ea9a0612b3de33"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-session",
+          "version": "b027618b7fcc0301bcc437e19701c38cbf07e393"
+        },
+        {
+          "artifact": "artifact_11",
+          "command": "setCovers",
+          "created": [],
+          "key": "testdata/sacm",
+          "version": "4b5c7089fc3e57807c794a294bd238fb0dd90cf5"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn71 now shows the result of release 0.10.0 instead of 0.5.0: the same test, passed on the newer code. Its text does not change. Judge Sn71 in the Assurance Overview before you accept this."
+    },
+    {
+      "id": "P107",
+      "answers": "F58",
+      "by": null,
+      "madeAt": 1798661280794.8162,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664217005.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:e2781454dcdf55881f1a83b91a8c4775ecfa4664fabf25f320d91b872d50abc2",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_253",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: no Rust library has a vulnerability on RustSec's list; its warnings are not counted."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [],
+          "evidence": "artifact_reference_253",
+          "language": "en",
+          "newPackageName": "Artifacts",
+          "resource": "resource_128",
+          "text": "https://github.com/lasrod/assurance-forge/blob/d660bd05e3b1ae76a138ef6a3d6bddb02e92576e/docs/assurance/results/0.10.0.md#no-rust-library-has-a-vulnerability-on-rustsecs-list-its-warnings-are-not-counted"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_253",
+          "field": "Version",
+          "newPackageName": "Artifacts",
+          "text": "dff57875413b96e3bb35bbf8ef1066c312bacbfe"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setEvidenceArtifact",
+          "created": [],
+          "evidence": "artifact_reference_253",
+          "field": "Date",
+          "newPackageName": "Artifacts",
+          "text": "2026-12-30"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": ".github/workflows/security.yml",
+          "version": "46dab94ea6610e09ad51ded43cbc268664b03125"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "deny.toml",
+          "version": "e4abf7235d8c232bef54c5beb3d58dbe3cffef88"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "Cargo.lock",
+          "version": "333b6cc94759e3d07b0c3a1c63c2254acf0a2eb7"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "Cargo.toml",
+          "version": "3459fce249068162e4a173239e6d849c3546eb0e"
+        },
+        {
+          "artifact": "artifact_16",
+          "command": "setCovers",
+          "created": [],
+          "key": "crates/af-mcp/Cargo.toml",
+          "version": "e4ef5ec4dcf83134e8dcaa31785d1976a84920c5"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Sn128 now shows the result of release 0.10.0, and its text no longer says that no library has a known vulnerability. RustSec lists glib's fault as a warning, which this check does not count; Ch17 covers glib. Judge Sn128 in the Assurance Overview before you accept this. Answers F58."
+    },
+    {
+      "id": "P108",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798661281027.1655,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798664169360.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ab45474fa662b728d75c0de57dd1561774fbb3aff3fd2224d373976b5b32b7d9",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_153",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a permission to file findings is asked for separately and holds for one AI tool's name only."
+        },
+        {
+          "categories": [
+            "category_2"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_162",
+            "description_739"
+          ],
+          "definition": "The Structured Assurance Case Metamodel, the Object Management Group's standard for storing assurance cases. Assurance Forge saves a case in its version 2.3.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": null,
+          "text": "SACM"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Two small corrections. Sn72 says its result in the result's own words again: a permission goes by the name the AI tool gives, which another tool could give too. The glossary explains SACM, which Sn194 uses."
     }
   ],
   "requests": [],
@@ -222378,7 +222754,7 @@
   ],
   "next": {
     "finding": 75,
-    "proposal": 104,
+    "proposal": 109,
     "request": 1
   }
 }
