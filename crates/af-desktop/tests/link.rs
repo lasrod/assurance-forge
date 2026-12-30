@@ -2584,3 +2584,147 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
         "{lines:?}"
     );
 }
+
+/// The calls the agent makes of `tool`, from what it has read: those that
+/// reach furthest, a filing taken among them. None for a tool this does not
+/// know, so that a new one fails the test until its calls are written here.
+fn calls_of(tool: &str, state: &Value, packet: &Value) -> Vec<Value> {
+    let reference = &packet["packet_ref"];
+    let pass = &packet["packet"]["passes"][0];
+    let guideline = &pass["guideline_ids"][0];
+    let command = |command: Value| json!({ "state": state, "commands": [command] });
+    match tool {
+        "status" | "cases" | "case_overview" | "problems" | "patterns" | "pattern" | "review"
+        | "review_request" | "guidelines" | "change_impact" | "save_review" | "save" => {
+            vec![json!({})]
+        }
+        "open_case" => vec![json!({ "path": "prechecks.sacm.xmi", "discard_review": true })],
+        "element" => vec![json!({ "id": "G3" })],
+        "cited_file" => vec![json!({ "node": "Sn1" })],
+        "argument_tree" => vec![json!({ "depth": 6, "limit": 200 })],
+        "review_changes" => vec![json!({ "since": "NOPE" })],
+        "review_packet" => vec![json!({ "node": "G3" })],
+        "file_finding" => vec![json!({ "packet": reference, "pass": pass["id"],
+            "guideline": guideline, "problem": "Vague." })],
+        "mark_nothing_found" => vec![json!({ "packet": reference, "pass": pass["id"] })],
+        "assess" => vec![json!({ "packet": reference,
+            "assessments": [{ "guideline": guideline, "code": "not_applicable" }] })],
+        "cite_finding" => {
+            vec![json!({ "packet": reference, "pass": pass["id"], "finding": "F1" })]
+        }
+        "no_longer_applies" => vec![json!({ "packet": reference, "pass": pass["id"],
+            "finding": "F1", "reason": "Fixed." })],
+        "amend_finding" => vec![json!({ "finding": "F1", "problem": "Reworded." })],
+        "withdraw_finding" => vec![json!({ "finding": "F1" })],
+        "suggest_decision" => vec![json!({ "report": "NOPE", "question": "",
+            "verdict": "still_valid", "reason": "Why." })],
+        "outcome" => vec![json!({ "request": "A1" })],
+        "pair" => vec![json!({ "code": "not-a-code" })],
+        "propose" => vec![
+            command(
+                json!({ "command": "setText", "element": "G1", "field": "Statement",
+                "text": "Proposed again.", "language": "en" }),
+            ),
+            command(json!({ "command": "remove", "element": "G3" })),
+            // What is the user's alone, asked for as a command.
+            command(json!({ "command": "accept", "proposal": "P1" })),
+            command(json!({ "command": "reject", "proposal": "P1" })),
+            command(json!({ "command": "undo" })),
+            command(json!({ "command": "redo" })),
+            command(json!({ "command": "restore" })),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// DL9, RA10 (#1914): with everything the user can allow an agent allowed,
+/// and a proposal waiting for the user, no tool changes the case, in the
+/// application or on the disk, nor decides the proposal. Accepted by the
+/// user, the same proposal changes it, so the comparison can see a change.
+#[test]
+fn no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed() {
+    let (_folder, case) = copy_of_sample("every-tool");
+    let open = open_file("every-tool", case.clone());
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    let state = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    let propose = json!({ "state": state, "commands": [{ "command": "setText", "element": "G3",
+        "field": "Statement", "text": "Changed by the proposal.", "language": "en" }] });
+    // Filing, saving and the cited files, each asked apart and allowed.
+    for (tool, arguments, code, given) in [
+        ("propose", propose.clone(), "AF-MCP-009", Answer::Always),
+        ("save", json!({}), "AF-MCP-032", Answer::WhileOpen),
+        (
+            "cited_file",
+            json!({ "node": "Sn1" }),
+            "AF-MCP-036",
+            Answer::WhileOpen,
+        ),
+    ] {
+        let (refusal, asked) = refused(call(&mut link, "s1", tool, arguments));
+        assert_eq!(refusal, code, "{tool}");
+        open.answer(&asked[0], given);
+    }
+    let filed = answer(call(&mut link, "s1", "propose", propose));
+    assert_eq!(filed["proposal"], "P1", "{filed}");
+
+    let xmi = || {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        match desktop.core_mut().write() {
+            af_api::contract::WriteResult::Written { xmi, .. } => xmi,
+            af_api::contract::WriteResult::Refused { code } => panic!("{code}"),
+        }
+    };
+    let on_disk = || std::fs::read(&case).unwrap_or_else(|error| panic!("{error}"));
+    let (before, disk) = (xmi(), on_disk());
+    let mut taken = std::collections::BTreeSet::new();
+    let mut look = |link: &mut af_link::Link, tool: &str, arguments: Value| {
+        if let Reply::Answer { .. } = call(link, "s1", tool, arguments.clone()) {
+            taken.insert(tool.to_owned());
+        }
+        assert!(xmi() == before, "{tool} {arguments} changed the case");
+        assert!(on_disk() == disk, "{tool} {arguments} changed the file");
+        let overview = answer(call(link, "s1", "case_overview", json!({})));
+        assert_eq!(overview["of"]["state"], state, "{tool} {arguments}");
+        let review = answer(call(link, "s1", "review", json!({})));
+        let first = &review["proposals"][0];
+        assert_eq!(first["id"], "P1", "{tool} {arguments}: {review}");
+        assert_eq!(first["status"], "open", "{tool} {arguments}: {review}");
+    };
+    // Every tool, then every tool again from the last: a filing of the first
+    // round is there for the second.
+    let tools: Vec<&str> = af_agent::TOOLS.iter().map(|tool| tool.name).collect();
+    for tool in tools.iter().chain(tools.iter().rev()) {
+        let packet = answer(call(
+            &mut link,
+            "s1",
+            "review_packet",
+            json!({ "node": "G3" }),
+        ));
+        let calls = calls_of(tool, &state, &packet);
+        assert!(!calls.is_empty(), "{tool}: say in calls_of how to call it");
+        for arguments in calls {
+            look(&mut link, tool, arguments);
+        }
+    }
+    // Names no tool has, tried as an agent that guesses would.
+    for tool in ["accept", "accept_proposal", "reject", "apply", "undo"] {
+        let (code, _) = refused(call(&mut link, "s1", tool, json!({ "proposal": "P1" })));
+        assert!(code.starts_with("AF-MCP-"), "{tool}: {code}");
+        assert!(xmi() == before, "{tool} changed the case");
+    }
+    // Not refused all along: what may be allowed was, and was done.
+    for tool in ["propose", "file_finding", "save", "save_review", "review"] {
+        assert!(taken.contains(tool), "{tool} was never answered: {taken:?}");
+    }
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(matches!(
+            desktop.core_mut().accept_proposal("P1", None, None, 1.0),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    let after = xmi();
+    assert!(after != before && after.contains("Changed by the proposal."));
+}

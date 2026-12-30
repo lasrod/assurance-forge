@@ -1,14 +1,11 @@
 //! The security assurance case (SR14, SD21 of `docs/roadmap/security-1-0.md`)
-//! at `docs/assurance/security-1-0.sacm`: it is what its generator
-//! (`examples/common/security_case.rs`) makes; it opens with no problem,
-//! SCCG's pre-checks among the checks; and
-//! every Solution's location is the address of an artifact that is in the
-//! repository, at a fixed commit.
+//! at `docs/assurance/security-1-0.sacm`, which is edited and reviewed in
+//! Assurance Forge: it opens with no problem, SCCG's pre-checks among the
+//! checks, and is written again unchanged; and every Solution's location is
+//! the address of an artifact that is in the repository, at a fixed commit.
 
 #[path = "../examples/common/cited.rs"]
 mod cited;
-#[path = "../examples/common/security_case.rs"]
-mod security_case;
 
 use std::path::{Path, PathBuf};
 
@@ -16,14 +13,14 @@ use af_api::Core;
 use af_api::contract::{OpenResult, ProblemSource, WriteResult};
 use af_layout::Style;
 
-use cited::{anchor, file_at, links, part};
+use cited::{anchor, baseline, file_at, given, links, moved, part};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn committed() -> String {
-    let path = root().join(security_case::PATH);
+    let path = root().join(cited::CASE);
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
@@ -36,17 +33,12 @@ fn opened(xmi: &str) -> Core {
 }
 
 #[test]
-fn the_security_case_is_what_its_generator_makes() {
-    let made = security_case::make(None).unwrap_or_else(|error| panic!("{error}"));
-    assert!(
-        committed() == made,
-        "{} is not what its generator makes: run `cargo run -p af-api --example security_case`",
-        security_case::PATH
-    );
-    // Opened by the strict read and written again, it is the same file.
-    let mut core = opened(&made);
-    match core.write() {
-        WriteResult::Written { xmi, .. } => assert!(xmi == made, "written again, it changed"),
+fn the_security_case_is_written_again_as_it_is() {
+    // Read strictly and written: what the application saves, and nothing a
+    // hand or a script put in that it would write otherwise.
+    let case = committed();
+    match opened(&case).write() {
+        WriteResult::Written { xmi, .. } => assert!(xmi == case, "written again, it changed"),
         WriteResult::Refused { code } => panic!("not written again: {code}"),
     }
 }
@@ -73,10 +65,8 @@ fn the_security_case_opens_with_no_problem() {
     // Undeveloped claims and challenges are no problem in the list: they
     // are what GSN v3 has them for. SCCG's pre-checks, and the glossary's,
     // are among the checks: every abbreviation and code has its term.
-    for case in [committed(), pinned()] {
-        let problems = listed(&mut opened(&case));
-        assert!(problems.is_empty(), "{problems:#?}");
-    }
+    let problems = listed(&mut opened(&committed()));
+    assert!(problems.is_empty(), "{problems:#?}");
 }
 
 #[test]
@@ -87,43 +77,23 @@ fn each_part_of_the_security_case_is_a_module_the_top_one_cites() {
         .into_iter()
         .filter(|package| package.opens)
         .collect();
-    assert_eq!(modules.len(), 1 + security_case::modules().len());
-    assert_eq!(security_case::modules().len(), 8);
-}
-
-/// The case pinned to the baseline's release, as the release checkpoint pins
-/// it to one.
-fn pinned() -> String {
-    let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
-    let pin = security_case::Pin {
-        commit: &baseline.commit,
-        date: &baseline.date,
-    };
-    security_case::make(Some(pin)).unwrap_or_else(|error| panic!("{error}"))
-}
-
-#[test]
-fn a_pin_to_a_release_the_baseline_is_not_of_is_refused() {
-    // The evidence it names is looked at again, by a person, first (#1503).
-    let made = security_case::make(Some(security_case::Pin {
-        commit: "0123456789abcdef0123456789abcdef01234567",
-        date: "2027-02-09",
-    }));
-    assert!(made.is_err_and(|error| error.contains("baseline.json")));
+    assert_eq!(modules.len(), 1 + 8);
 }
 
 #[test]
 fn every_evidence_location_in_the_security_case_names_what_is_in_the_repository() {
     // As it is now: evidence renamed or taken away is found by the change
     // that does it, whatever commit the case cites.
-    let wrong: Vec<String> = security_case::locations()
-        .into_iter()
+    let wrong: Vec<String> = links()
+        .unwrap_or_else(|error| panic!("{error}"))
+        .addresses()
+        .into_values()
         .filter_map(|location| {
             let read = |path: &str| {
                 std::fs::read_to_string(root().join(path))
                     .map_err(|error| format!("{path}: {error}"))
             };
-            part(location, read)
+            part(&location, read)
                 .err()
                 .map(|why| format!("{location}: {why}"))
         })
@@ -133,17 +103,17 @@ fn every_evidence_location_in_the_security_case_names_what_is_in_the_repository(
 
 #[test]
 fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
-    let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
+    let baseline = baseline().unwrap_or_else(|error| panic!("{error}"));
     let links = links().unwrap_or_else(|error| panic!("{error}"));
     let core = opened(&committed());
     let rows = core.evidence().expect("open").rows;
-    assert_eq!(rows.len(), security_case::counts().solutions);
-    let mut given: Vec<String> = Vec::new();
+    assert!(!rows.is_empty(), "the case has no evidence");
+    let mut cited: Vec<String> = Vec::new();
     for row in &rows {
         let [location] = row.locations.as_slice() else {
             panic!("{:?}: {} locations", row.identifier, row.locations.len());
         };
-        given.push(location.text.clone());
+        cited.push(location.text.clone());
         // By its result, where that is on a page of results.
         let results = format!(
             "https://github.com/lasrod/assurance-forge/blob/{}/docs/assurance/results/",
@@ -168,17 +138,10 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
         );
     }
     // Every address looked up is one the case gives, and no other.
-    let mut looked_up: Vec<String> = links
-        .commits
-        .iter()
-        .flat_map(|(commit, parts)| parts.keys().map(move |location| (commit, location)))
-        .chain(links.results.at.keys().map(|it| (&links.commit, it)))
-        .map(|(commit, location)| links.address(commit, location).expect("looked up"))
-        .collect();
-    given.sort();
-    given.dedup();
-    looked_up.sort();
-    assert_eq!(given, looked_up);
+    cited.sort();
+    cited.dedup();
+    let looked_up: Vec<String> = links.addresses().into_keys().collect();
+    assert_eq!(cited, looked_up);
     // What the baseline names is of its release: the release's page of
     // results, or a file as the release has it.
     let page = format!("docs/assurance/results/{}.md#", baseline.release);
@@ -273,7 +236,7 @@ fn the_pages_the_case_opens_are_those_whose_signatures_are_verified() {
     assert!(
         wrong.is_empty(),
         "not as the case opens them at {commit}: {wrong:?}. Commit and push them, then \
-         `cargo run -p af-api --example security_case -- --link <that commit> --results <that commit>`, and again without either"
+         `cargo run -p af-api --example evidence_links -- <that commit>`"
     );
 }
 
@@ -311,33 +274,17 @@ fn the_anchor_is_mkdocs() {
 }
 
 #[test]
-fn pinned_each_solution_cites_the_release() {
-    let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
-    let links = links().unwrap_or_else(|error| panic!("{error}"));
-    let core = opened(&pinned());
-    let evidence = core.evidence().expect("open");
-    assert_eq!(evidence.rows.len(), security_case::counts().solutions);
-    let mut followed = 0;
-    for row in &evidence.rows {
-        let [artifact] = row.artifacts.as_slice() else {
-            panic!("{:?}: {} artifacts", row.identifier, row.artifacts.len());
-        };
-        assert_eq!(artifact.version.as_ref(), Some(&baseline.commit));
-        assert_eq!(artifact.date.as_ref(), Some(&baseline.date));
-        // What it covers is said of the evidence the baseline names alone.
-        let named = baseline.evidence.iter().find(|evidence| {
-            links.address(&baseline.commit, &evidence.location).as_ref()
-                == Ok(&row.locations[0].text)
-        });
-        followed += usize::from(named.is_some());
-        assert_eq!(
-            artifact.covers.len(),
-            named.map_or(0, |evidence| evidence.covers.len()),
-            "{}",
-            row.identifier
-        );
-    }
-    assert_eq!(followed, baseline.evidence.len());
+fn moving_the_evidence_changes_its_addresses_alone() {
+    let case = committed();
+    let addresses = links()
+        .unwrap_or_else(|error| panic!("{error}"))
+        .addresses();
+    let (first, _) = addresses.first_key_value().expect("an address");
+    let elsewhere = "https://example.org/moved";
+    let after = moved(&case, |address| (address == first).then_some(elsewhere));
+    assert_eq!(given(&after).count() + 1, given(&case).count());
+    assert_eq!(after.replace(elsewhere, first), case);
+    assert_eq!(moved(&case, |_| None), case);
 }
 
 #[test]
@@ -367,47 +314,126 @@ fn the_asvs_challenge_states_the_assessments_counts() {
     );
 }
 
-#[test]
-fn the_top_module_names_every_undeveloped_goal_as_open() {
-    // Its context on what is not yet established left five out until
-    // 29 December 2026 (#1870). The numbers are read from the generator, and
-    // held to be the case's own: as many as it marks, in a text it holds.
-    let path = root().join("crates/af-api/examples/common/security_case.rs");
-    let source = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    let quoted = |text: &str| {
-        text.trim_start()
-            .strip_prefix('"')?
-            .split('"')
-            .next()
-            .map(str::to_owned)
+/// What is wrong with `trace`, `docs/security/threat-trace.md`, as rows: a
+/// threat of `model` missing, twice or not there, and a goal, a challenge or
+/// an objective that is not one (#1915). Whether the goals are enough is a
+/// person's to judge.
+fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
+    /// The cells of each table row whose first is a code of `of`.
+    fn rows(page: &str, of: impl Fn(&str) -> bool) -> Vec<Vec<&str>> {
+        page.lines()
+            .filter_map(|line| line.strip_prefix("| "))
+            .map(|line| line.split(" | ").map(str::trim).collect::<Vec<_>>())
+            .filter(|cells| of(cells[0]))
+            .collect()
+    }
+    let threat = |code: &str| {
+        let number = code.trim_start_matches(|c: char| c.is_ascii_uppercase());
+        let boundary = &code[..code.len() - number.len()];
+        [
+            "FL", "PG", "NB", "MC", "LK", "WB", "BS", "HO", "EX", "DE", "RL",
+        ]
+        .contains(&boundary)
+            && number.parse::<u32>().is_ok()
     };
-    let mut undeveloped: Vec<String> = source
-        .split("Undeveloped(")
-        .skip(1)
-        .filter_map(quoted)
-        .collect();
-    let (_, after) = source
-        .split_once("\"Not yet established:")
-        .expect("the context");
-    let context = after.split('"').next().unwrap_or_default();
-    let mut named: Vec<String> = context
-        .split('(')
-        .skip(1)
-        .filter_map(|part| part.split(')').next())
-        .filter(|id| id.starts_with("G1."))
-        .map(str::to_owned)
-        .collect();
-    undeveloped.sort();
-    named.sort();
+    let mut wrong = Vec::new();
+    let known: Vec<&str> = rows(model, threat).iter().map(|row| row[0]).collect();
+    let traced = rows(trace, threat);
+    let objectives: Vec<&str> = rows(trace, |code| {
+        code.starts_with("O.") || code.starts_with("OE.")
+    })
+    .iter()
+    .map(|row| row[0])
+    .collect();
+    for id in &known {
+        match traced.iter().filter(|row| row[0] == *id).count() {
+            1 => {}
+            count => wrong.push(format!("{id}: {count} rows")),
+        }
+    }
+    let mut used = Vec::new();
+    for row in &traced {
+        let id = row[0];
+        if !known.contains(&id) {
+            wrong.push(format!("{id}: not in the threat model"));
+        }
+        let [_, _, _, of, by, state, ..] = row.as_slice() else {
+            wrong.push(format!("{id}: too few cells"));
+            continue;
+        };
+        for objective in of.split(", ") {
+            used.push(objective);
+            if !objectives.contains(&objective) {
+                wrong.push(format!("{id}: no objective {objective}"));
+            }
+        }
+        for node in by.split(", ").filter(|node| *node != "—") {
+            let there = case.contains(&format!("<value content=\"{node}\" />"));
+            if !there {
+                wrong.push(format!("{id}: no {node} in the case"));
+            }
+        }
+        if !["argued", "gap", "accepted"].contains(state) || (*by == "—" && *state != "gap") {
+            wrong.push(format!("{id}: the state {state}"));
+        }
+    }
+    for objective in &objectives {
+        // One about the user's own checking or account is used as any other.
+        if !used.contains(objective) {
+            wrong.push(format!("{objective}: no threat"));
+        }
+    }
+    wrong
+}
+
+#[test]
+fn each_threat_is_traced_once_to_what_is_in_the_case() {
+    let page = |path: &str| {
+        std::fs::read_to_string(root().join(path))
+            .unwrap_or_else(|error| panic!("{path}: {error}"))
+            .replace("\r\n", "\n")
+    };
+    let trace = page("docs/security/threat-trace.md");
+    let model = page("docs/security/threat-model.md");
     let case = committed();
+    let wrong = |trace: &str| wrong_in_trace(trace, &model, &case);
+    assert_eq!(wrong(&trace), Vec::<String>::new());
+
+    // The states the page and G1.9's context count are those of its rows.
+    for (state, said) in [
+        ("argued", "{} are argued by the case"),
+        ("accepted", "{} are accepted in writing"),
+        ("gap", "{} have a gap"),
+    ] {
+        let count = trace.matches(&format!(" | {state} | ")).count();
+        let said = said.replace("{}", &count.to_string());
+        let text = trace.replace('\n', " ");
+        assert!(text.contains(&said), "the page should say \"{said}\"");
+        if state == "gap" {
+            let said = format!("finds a gap for {count}.");
+            assert!(case.contains(&said), "G1.9 should say \"{said}\"");
+        }
+    }
+
+    // It sees what it is for: a row taken out, one there twice, and a goal,
+    // a challenge and an objective that are not there.
+    let row = trace
+        .lines()
+        .find(|line| line.starts_with("| MC1 |"))
+        .expect("MC1's row");
+    let line = format!("{row}\n");
+    assert_eq!(wrong(&trace.replace(&line, "")), ["MC1: 0 rows"]);
     assert_eq!(
-        undeveloped.len(),
-        case.matches("assertionDeclaration=\"needsSupport\"")
-            .count(),
-        "read from the generator, and marked in the case"
+        wrong(&trace.replace(&line, &line.repeat(2))),
+        ["MC1: 2 rows"]
     );
-    let held = format!("\"Not yet established:{context}\"");
-    assert_eq!(case.matches(&held).count(), 1, "the context in the case");
-    assert_eq!(named, undeveloped, "named as open, and undeveloped");
+    for (is, not, says) in [
+        ("G1.3.1 ", "G1.3.99 ", "MC1: no G1.3.99 in the case"),
+        ("G1.3.1 ", "Ch99 ", "MC1: no Ch99 in the case"),
+        ("O.FOLDER ", "O.NONE ", "MC1: no objective O.NONE"),
+        ("| MC1 |", "| MC99 |", "MC1: 0 rows"),
+    ] {
+        let broken = trace.replace(row, &row.replace(is, not));
+        assert!(wrong(&broken).contains(&says.to_owned()), "{says}");
+    }
 }

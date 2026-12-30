@@ -600,14 +600,20 @@ step ends with `owasp.md` brought up to date.
       generator changed and the file not made again. Undeveloped claims
       and challenges are no problem in the list: GSN v3 has them for what
       is not yet shown.
+      **Edited in Assurance Forge since 30 December 2026**, decided by the
+      user: the generator above is gone, and the saved file is the case. A
+      change is proposed there and accepted or rejected by a person
+      ([how](../testing/test-results.md#how-the-security-case-changes)). The
+      tests read the file.
       **Left, at the release checkpoint (SR15):** the evidence of
       `docs/assurance/baseline.json` looked at again and the baseline moved to
-      the release (#1503, [the pilot](../security/releases/0.5.0.md)), without
-      which the pin is refused; its evidence looked up at the release
-      (`--link <commit>`); the case made again with
-      `--pin <commit> <date>`, which gives each Solution an artifact whose
-      version is the release commit and whose date the release's (SD17),
-      and a person's review and acceptance (G1.8.5).
+      the release (#1503, [the pilot](../security/releases/0.5.0.md)); the
+      evidence moved to the release
+      (`cargo run -p af-api --example evidence_links -- <commit>`); each
+      Solution given an artifact whose version is the release commit and whose
+      date the release's (SD17), by a proposal in Assurance Forge, as the
+      generator's `--pin` did; no result cited of another commit than the
+      release's; and a person's review and acceptance (G1.8.5).
       Before that, the search for threats the threat model leaves out
       (G1.1.5): for each trust boundary, a reviewer who has not read the
       case tries to break its security goals in the code, and what was

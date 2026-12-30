@@ -205,7 +205,7 @@ jobs:
           git fetch --no-tags --depth 1 origin "$baseline"
           cargo xtask assurance --since "$base" >> "$GITHUB_STEP_SUMMARY"
 
-  # The security assurance case (SR14): it is what its generator makes, and
+  # The security assurance case (SR14): it opens with no problem, and
   # each Solution locates a file of the repository and the test, job, table
   # or heading in it. A change to a page, a test of the interface or a
   # workflow it cites builds no Rust otherwise, so the test runs here when

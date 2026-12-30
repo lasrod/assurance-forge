@@ -1,0 +1,147 @@
+//! Moves the security case's evidence to where it is at a commit (SR14, SD21
+//! of `docs/roadmap/security-1-0.md`).
+//!
+//! ```text
+//! cargo run -p af-api --example evidence_links -- <commit> [--results <commit>] [--add <path#name>]...
+//! ```
+//!
+//! The case, `docs/assurance/security-1-0.sacm`, is edited in Assurance Forge
+//! alone. This changes the addresses of its evidence there and nothing else,
+//! and writes `docs/assurance/links.json`, which holds what each address is
+//! of. It is a stopgap: doing this belongs in Assurance Forge (#1375).
+//!
+//! The commit must stay in the repository: one on `main`, or on a branch
+//! that is merged with a merge commit. The pages of results are cited at that
+//! commit too, or at the one `--results` names, for a release, whose pages are
+//! written after it. `--add` looks up evidence the case does not cite yet and
+//! prints its address, for a proposal that adds its Solution.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::ExitCode;
+
+#[path = "common/cited.rs"]
+mod cited;
+
+/// Looks up where each piece of evidence of the case, and each of `more`, is
+/// at `name`, a commit, and at the baseline's what the baseline names; and
+/// where the results are at `results`, or at `name`. Gives what to say.
+fn link(name: &str, results: Option<&str>, more: &[String]) -> Result<String, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let commit = commit_of(&root, name)?;
+    let results_commit = commit_of(&root, results.unwrap_or(name))?;
+    let baseline = cited::baseline()?;
+    let accepted = |location: &str| baseline.evidence.iter().any(|it| it.location == location);
+    let path = root.join(cited::CASE);
+    let case =
+        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", cited::CASE))?;
+    let before = cited::links()?.addresses();
+    let unknown: Vec<&str> = cited::given(&case)
+        .filter(|address| !before.contains_key(*address))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "{} does not say what these are of, so they cannot be moved: {unknown:#?}",
+            cited::LINKS
+        ));
+    }
+    let mut locations: Vec<&str> = cited::given(&case)
+        .map(|address| before[address].as_str())
+        .chain(more.iter().map(String::as_str))
+        .collect();
+    locations.sort_unstable();
+    locations.dedup();
+    let mut at = cited::results_at(
+        &root,
+        &results_commit,
+        (&baseline.release, &baseline.commit),
+        accepted,
+    )?;
+    at.retain(|location, _| locations.contains(&location.as_str()));
+    let mut links = cited::Links {
+        commit: commit.clone(),
+        results: cited::Results {
+            commit: results_commit,
+            at,
+        },
+        ..Default::default()
+    };
+    for location in locations {
+        if links.results.at.contains_key(location) {
+            continue;
+        }
+        let at = if accepted(location) {
+            &baseline.commit
+        } else {
+            &commit
+        };
+        let part = cited::part(location, |path| cited::file_at(&root, at, path))
+            .map_err(|error| format!("{location} at {at}: {error}"))?;
+        links
+            .commits
+            .entry(at.clone())
+            .or_default()
+            .insert(location.to_owned(), part);
+    }
+    let after: BTreeMap<String, String> = links
+        .addresses()
+        .into_iter()
+        .map(|(address, location)| (location, address))
+        .collect();
+    let moved = cited::moved(&case, |address| Some(after[before.get(address)?].as_str()));
+    let text = serde_json::to_string_pretty(&links).map_err(|error| error.to_string())?;
+    let write = |to: &str, text: String| {
+        std::fs::write(root.join(to), text).map_err(|error| format!("{to}: {error}"))
+    };
+    write(cited::LINKS, text + "\n")?;
+    write(cited::CASE, moved)?;
+    let mut said = format!("wrote {} and {}", cited::LINKS, cited::CASE);
+    for location in more {
+        said.push_str(&format!("\n{location}: {}", after[location]));
+    }
+    Ok(said)
+}
+
+/// The full id of the commit `name` says.
+fn commit_of(root: &Path, name: &str) -> Result<String, String> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--verify", "--end-of-options"])
+        .arg(format!("{name}^{{commit}}"))
+        .output()
+        .map_err(|error| format!("git: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("{name} is not a commit here"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn run() -> Result<String, String> {
+    let mut args = std::env::args().skip(1);
+    let (mut commit, mut results, mut more) = (None, None, Vec::new());
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--results" => results = Some(args.next().ok_or("--results takes a commit")?),
+            "--add" => more.push(args.next().ok_or("--add takes a path#name")?),
+            option if option.starts_with('-') => return Err(format!("unknown option: {option}")),
+            _ if commit.is_none() => commit = Some(arg),
+            _ => return Err(format!("unexpected argument: {arg}")),
+        }
+    }
+    let commit = commit.ok_or("name a commit that has the evidence")?;
+    link(&commit, results.as_deref(), &more)
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(said) => {
+            println!("{said}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("evidence_links: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

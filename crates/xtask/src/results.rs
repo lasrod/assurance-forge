@@ -54,8 +54,9 @@ pub struct Check {
     pub expected: String,
     pub limits: String,
     /// The page that alone can have it, `release` or `weekly`: what CI does
-    /// for a release, or each week. Without it, main and every release have
-    /// it.
+    /// for a release, or each week; or `retired`, for one that is no longer
+    /// made and stays for the pages that have it. Without it, main and every
+    /// release have it.
     pub only: Option<Only>,
     pub from: Vec<From>,
     /// What was found wrong with a result after its page was made.
@@ -69,16 +70,17 @@ pub struct Check {
 pub enum Only {
     Release,
     Weekly,
+    Retired,
 }
 
 impl Check {
-    /// Whether the page `name` has this check.
+    /// Whether the page `name`, recorded now, has this check.
     #[must_use]
     pub fn is_on(&self, name: &str) -> bool {
         match name {
             "main" => self.only.is_none(),
             "weekly" => self.only == Some(Only::Weekly),
-            _ => self.only != Some(Only::Weekly),
+            _ => matches!(self.only, None | Some(Only::Release)),
         }
     }
 }

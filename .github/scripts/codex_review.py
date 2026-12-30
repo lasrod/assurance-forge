@@ -49,6 +49,7 @@ SUBSCRIPTION = "Logged in using ChatGPT"
 # Made from other files, recorded, or another repository's.
 NOT_SENT = (
     ":!docs/assurance/security-1-0.sacm",
+    ":!docs/assurance/security-1-0.review.json",
     ":!docs/assurance/links.json",
     ":!docs/assurance/results",
     ":!external",
