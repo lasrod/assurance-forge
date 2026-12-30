@@ -39,7 +39,7 @@ import { promotionOf, promotionSaid } from './modules/moduleSharing';
 import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
+import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, inRoom, type ProblemMarkSeverity } from './canvas/draw';
 import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown, type PublicInto } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
@@ -2268,7 +2268,7 @@ export function App({
       });
       return shown ?? null;
     },
-    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, selected, dockOpen: layout.open.bottom },
+    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, room: centreSize, selected, dockOpen: layout.open.bottom },
     show: (hit) => {
       const element = selectedBy(hit);
       // An element a problem or a finding names and no diagram draws is not looked for.
@@ -2325,7 +2325,8 @@ export function App({
     restore: (place) => {
       if (place.centre !== null && place.selected !== selected) viewSelects.current = { id: place.selected, of: opened };
       setSelected(place.selected);
-      if (place.viewport) moveView(place.viewport);
+      // As it is in the room there is now: a dock closed below gives the rest back as the room grows.
+      if (place.viewport) moveView(inRoom(place.viewport, place.room, centreSize));
       showView(place.centre ?? DIAGRAM);
       if (place.dockOpen && place.front !== null) workspace.current?.showView(place.front);
       if (!place.dockOpen) setLayout((now) => (now.open.bottom ? { ...now, open: { ...now.open, bottom: false } } : now));

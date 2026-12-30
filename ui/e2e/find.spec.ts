@@ -676,6 +676,10 @@ test('a term typed whole is first, opens in the Glossary, and Back closes what i
   await expect(chosenIn(page, 'glossary')).toBeFocused();
   await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
   await expect(dock).toBeHidden();
+  // The diagram is where it was, though it was put back while the dock was open.
+  await expect.poll(async () => Math.round(((await hook(page)).viewport?.offsetY ?? NaN) - (before.viewport?.offsetY ?? NaN))).toBe(0);
+  const back = (await hook(page)).viewport;
+  expect([back?.scale, Math.round(back?.offsetX ?? NaN)]).toEqual([before.viewport?.scale, Math.round(before.viewport?.offsetX ?? NaN)]);
 });
 
 test('a module opens as its diagram', async ({ page }) => {

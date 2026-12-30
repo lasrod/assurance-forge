@@ -25,6 +25,8 @@ export interface Place {
   package: string | null;
   architecture: boolean;
   viewport: Viewport | null;
+  /** The size of the diagram's room that `viewport` is for. */
+  room: { width: number; height: number };
   selected: string | null;
   /** The bottom dock is open: closed again where a result opened it. */
   dockOpen: boolean;
@@ -214,7 +216,7 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
       const panel = panelOf(hit.kind);
       // What opening it makes of the dock is not the user's doing.
       const dock = panel ? { dockOpen: true, front: panel.id } : { dockOpen: from.dockOpen, front: from.front };
-      led.current = selected === undefined ? { ...from, ...dock } : { centre: null, package: packageOf(hit), architecture: false, viewport: null, selected, ...dock };
+      led.current = selected === undefined ? { ...from, ...dock } : { ...from, centre: null, package: packageOf(hit), architecture: false, viewport: null, selected, ...dock };
       cameFrom.current = null;
       returning.current = null;
       finder.open(hit);

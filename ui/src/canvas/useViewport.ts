@@ -4,7 +4,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { DiagramAt, DiagramNode } from '../core/Core';
-import { boundsOf, copyToShow, drawnNode, findEdge, fit, keepInPlace, nodeInPlace, reveal, zoomAbout, type Viewport } from './draw';
+import { boundsOf, copyToShow, drawnNode, findEdge, fit, inRoom, keepInPlace, nodeInPlace, reveal, zoomAbout, type Viewport } from './draw';
 
 export interface ViewState {
   /** Diagram coordinates to canvas px; null until a new file is fitted. */
@@ -106,12 +106,10 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
     const after = { width: size.inline, height: size.block };
     lastSize.current = after;
     if (before.width > 0 && before.height > 0 && after.width > 0 && after.height > 0) {
-      const dx = (after.width - before.width) / 2;
-      const dy = (after.height - before.height) / 2;
       const id = shown.current;
       setViewport((view) => {
         if (!view) return view;
-        const kept = { ...view, offsetX: view.offsetX + dx, offsetY: view.offsetY + dy };
+        const kept = inRoom(view, before, after);
         const on = diagramRef.current;
         const bounds =
           id !== null && id === selectedRef.current && on ? (drawnNode(on.diagram, id, shownUnder.current)?.bounds ?? boundsOf(on.diagram, id)) : null;
