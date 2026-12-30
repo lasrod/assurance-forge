@@ -16,6 +16,7 @@ mod fold;
 mod items;
 mod query;
 mod texts;
+mod words;
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
@@ -23,6 +24,7 @@ use std::collections::{BTreeMap, HashMap};
 pub use excerpt::{Excerpt, Piece};
 pub use filter::{Filters, Lists, ModuleOffered, State, UnderOffered};
 pub use items::{Item, Kind, Point};
+pub use query::How;
 pub use texts::{Looked, Texts};
 
 use filter::{Fails, Sieve};
@@ -86,6 +88,8 @@ pub enum GroupKind {
     AllWords,
     /// At least one of the words typed, and not all (FN5).
     SomeWords,
+    /// None of the words, but one spelled nearly as a word no text has (FN8).
+    Similar,
     /// What a pattern the case holds has, however it matches: it is no part of
     /// the case's argument.
     Patterns,
@@ -165,8 +169,19 @@ pub struct Hit {
     /// The text that shows best why it was found: the one with the rarest of
     /// the words. `None` when it has no text but its identifier.
     pub excerpt: Option<Excerpt>,
-    /// The words typed that it does not have, as typed.
+    /// The words typed that it does not have, as typed. In
+    /// [`GroupKind::Similar`], those it has nothing like either.
     pub lacks: Vec<String>,
+    /// What it has in place of words typed.
+    pub through: Vec<Through>,
+}
+
+/// What stands for a word typed, or for several of the glossary.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Through {
+    pub how: How,
+    pub typed: String,
+    pub found: String,
 }
 
 /// Nothing was looked for: more than [`LONGEST`] characters were typed.
@@ -184,7 +199,7 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
     if is_too_long(typed) {
         return Err(TooLong);
     }
-    let query = Query::new(typed);
+    let query = Query::new(typed).with_others(texts);
     let mut sieve = Sieve::new(texts, search.filters, search.near);
     let sets: Vec<Set> = texts
         .sets
@@ -244,12 +259,16 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
     }
     // Each sort keeps the file's order among equals. An away element repeats
     // the identifier of the one it cites, which comes first.
-    let [exact, cites, all, some, patterns] = &mut groups;
+    let [exact, cites, all, some, similar, patterns] = &mut groups;
     exact.sort_by_key(|found| found.entry.is_away);
     cites.sort_by_key(|found| found.entry.is_away);
-    all.sort_by_cached_key(|found| Reverse(found.score()));
+    all.sort_by_cached_key(|found| Reverse((found.typed(&query), found.score())));
     let worths = worths(&query, &held);
-    some.sort_by_cached_key(|found| Reverse((found.rarity(&worths), found.score_of(&query))));
+    some.sort_by_cached_key(|found| {
+        let (alike, typed) = (found.alike(), found.typed(&query));
+        Reverse((found.rarity(&worths), alike, typed, found.score_of(&query)))
+    });
+    similar.sort_by_cached_key(|found| Reverse(found.alike()));
     patterns.sort_by_cached_key(|found| {
         let is_named = found.entry.is_named(&query);
         Reverse((is_named, found.rarity(&worths), found.score()))
@@ -305,11 +324,12 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
 }
 
 /// The groups of a search with words, in their order.
-const WITH_WORDS: [GroupKind; 5] = [
+const WITH_WORDS: [GroupKind; 6] = [
     GroupKind::Identifier,
     GroupKind::Cites,
     GroupKind::AllWords,
     GroupKind::SomeWords,
+    GroupKind::Similar,
     GroupKind::Patterns,
 ];
 
@@ -341,7 +361,7 @@ impl Set {
         };
         for text in texts {
             let read = Read::of(text, query);
-            let has_word = read.best.iter().any(Option::is_some);
+            let has_word = read.best.iter().chain(&read.alike).any(Option::is_some);
             match text.spoken {
                 Some(spoken) => *set.has.entry(spoken).or_default() |= has_word,
                 None => set.has_word |= has_word,
@@ -378,12 +398,54 @@ impl Spoken {
     }
 }
 
+/// How well a text has a word: the greater, the better.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Has {
+    /// The word itself, and not what counts as it.
+    is_typed: bool,
+    /// The fewer the mistakes, the greater.
+    near: Reverse<usize>,
+    /// The field's weight by the fit's.
+    score: u32,
+    /// Of what counts as it, its place in [`Term::others`].
+    other: usize,
+}
+
+impl Has {
+    fn new(term: &Term, text: &Text, is_alike: bool) -> Option<Self> {
+        let folded = &text.folded.text;
+        let own = || {
+            Some(Self {
+                is_typed: true,
+                near: Reverse(0),
+                score: weight(text.field) * quality(term.best(folded)?),
+                other: 0,
+            })
+        };
+        let others = term.others.iter().enumerate();
+        let mut others = others
+            .filter(|(_, other)| (other.how == How::Similar) == is_alike)
+            .filter(|(_, other)| other.places(folded).next().is_some())
+            .map(|(place, other)| Self {
+                is_typed: false,
+                near: Reverse(other.mistakes),
+                score: weight(text.field) * OTHERWISE,
+                other: place,
+            });
+        match is_alike {
+            true => others.max(),
+            false => own().or_else(|| others.next()),
+        }
+    }
+}
+
 /// What some texts have of what was typed.
 #[derive(Clone, Debug)]
 struct Read {
-    /// For each word, how well its best text has it: the field's weight by
-    /// the fit's.
-    best: Vec<Option<u32>>,
+    /// For each word, how well its best text has it, or what counts as it.
+    best: Vec<Option<Has>>,
+    /// For each, how well one has what is spelled nearly so.
+    alike: Vec<Option<Has>>,
     /// One text has all the words.
     together: bool,
     /// One text has them next to one another, in the order typed.
@@ -397,6 +459,7 @@ impl Read {
     fn new(query: &Query) -> Self {
         Self {
             best: vec![None; query.terms.len()],
+            alike: vec![None; query.terms.len()],
             together: false,
             in_a_row: false,
             is_whole_name: false,
@@ -405,13 +468,19 @@ impl Read {
 
     fn of(text: &Text, query: &Query) -> Self {
         let folded = &text.folded.text;
-        let fit = |term: &Term| Some(weight(text.field) * quality(term.best(folded)?));
-        let best: Vec<Option<u32>> = query.terms.iter().map(fit).collect();
+        let of = |is_alike| {
+            let terms = query.terms.iter();
+            terms
+                .map(|term| Has::new(term, text, is_alike))
+                .collect::<Vec<_>>()
+        };
+        let best = of(false);
         let together = best.len() > 1 && best.iter().all(Option::is_some);
         Self {
             in_a_row: together && is_in_a_row(&query.terms, folded),
             is_whole_name: text.is_named(query),
             together,
+            alike: of(true),
             best,
         }
     }
@@ -419,6 +488,9 @@ impl Read {
     fn add(&mut self, other: &Self) {
         for (best, other) in self.best.iter_mut().zip(&other.best) {
             *best = (*best).max(*other);
+        }
+        for (alike, other) in self.alike.iter_mut().zip(&other.alike) {
+            *alike = (*alike).max(*other);
         }
         self.together |= other.together;
         self.in_a_row |= other.in_a_row;
@@ -457,8 +529,9 @@ impl<'t> Match<'t> {
     /// The group it is in, or `None` when it has no word typed.
     fn group(&self, is_named: bool) -> Option<GroupKind> {
         let best = &self.read.best;
+        let is_alike = self.read.alike.iter().any(Option::is_some);
         if self.entry.pattern.is_some() {
-            let has_any = is_named || best.iter().any(Option::is_some);
+            let has_any = is_named || is_alike || best.iter().any(Option::is_some);
             has_any.then_some(GroupKind::Patterns)
         } else if is_named {
             Some(GroupKind::Identifier)
@@ -468,13 +541,15 @@ impl<'t> Match<'t> {
             Some(GroupKind::AllWords)
         } else if best.iter().any(Option::is_some) {
             Some(GroupKind::SomeWords)
+        } else if is_alike {
+            Some(GroupKind::Similar)
         } else {
             None
         }
     }
 
     fn score(&self) -> u32 {
-        let words: u32 = self.read.best.iter().flatten().sum();
+        let words: u32 = self.read.best.iter().flatten().map(|has| has.score).sum();
         words + 20 * u32::from(self.read.together) + 40 * u32::from(self.read.in_a_row)
     }
 
@@ -482,8 +557,48 @@ impl<'t> Match<'t> {
     fn score_of(&self, query: &Query) -> u32 {
         let best = self.read.best.iter().zip(&query.terms);
         best.filter(|(_, term)| !term.is_joining())
-            .filter_map(|(best, _)| *best)
+            .filter_map(|(best, _)| Some((*best)?.score))
             .sum()
+    }
+
+    /// How many of the words it has as they were typed, those that only join
+    /// others left out.
+    fn typed(&self, query: &Query) -> usize {
+        let best = self.read.best.iter().zip(&query.terms);
+        best.filter(|(best, term)| !term.is_joining() && best.is_some_and(|has| has.is_typed))
+            .count()
+    }
+
+    /// How many words it has something like, then how near, then how well.
+    fn alike(&self) -> (usize, Reverse<usize>, u32) {
+        let alike = self.read.alike.iter().flatten();
+        alike.fold((0, Reverse(0), 0), |(count, Reverse(far), score), has| {
+            (count + 1, Reverse(far + has.near.0), score + has.score)
+        })
+    }
+
+    /// What it has in place of words typed, in the order they were.
+    fn through(&self, query: &Query) -> Vec<Through> {
+        let mut all: Vec<Through> = Vec::new();
+        let read = self.read.best.iter().zip(&self.read.alike);
+        for (term, (best, alike)) in query.terms.iter().zip(read) {
+            let best = best.filter(|has| !has.is_typed);
+            for other in [best, *alike].into_iter().flatten() {
+                let Some(other) = term.others.get(other.other) else {
+                    continue;
+                };
+                let through = Through {
+                    how: other.how,
+                    typed: other.for_typed.as_ref().unwrap_or(&term.typed).clone(),
+                    found: other.term.typed.clone(),
+                };
+                // Several words of one term of the glossary.
+                if !all.contains(&through) {
+                    all.push(through);
+                }
+            }
+        }
+        all
     }
 
     /// The rarer the words it has, all of them together, the greater (FN5).
@@ -503,8 +618,7 @@ impl<'t> Match<'t> {
                 .map(|one| (one.id.clone(), one.identifier.clone()))
                 .collect()
         };
-        let lacks =
-            |(term, best): (&Term, &Option<u32>)| best.is_none().then(|| term.typed.clone());
+        let lacks = |(term, has): (&Term, &Option<Has>)| has.is_none().then(|| term.typed.clone());
         Hit {
             id: entry.id.clone(),
             kind: entry.kind,
@@ -533,12 +647,17 @@ impl<'t> Match<'t> {
                 .collect(),
             more_parents: entry.parents.len().saturating_sub(PARENTS),
             excerpt: excerpts.of(entry, group == GroupKind::Cites),
-            lacks: if matches!(group, GroupKind::SomeWords | GroupKind::Patterns) {
+            lacks: {
                 let terms = excerpts.query.terms.iter();
-                terms.zip(&self.read.best).filter_map(lacks).collect()
-            } else {
-                Vec::new()
+                match group {
+                    GroupKind::SomeWords | GroupKind::Patterns => {
+                        terms.zip(&self.read.best).filter_map(lacks).collect()
+                    }
+                    GroupKind::Similar => terms.zip(&self.read.alike).filter_map(lacks).collect(),
+                    _ => Vec::new(),
+                }
             },
+            through: self.through(excerpts.query),
         }
     }
 }
@@ -556,9 +675,9 @@ struct Excerpts<'a> {
 }
 
 /// How well a text shows why it was found, the most important first: the rarity
-/// of the words it has, how many, whether it is in the language on screen, and
+/// of the words it has, how many, how many it has something like, whether it is in the language on screen, and
 /// how well it has them.
-type Shows = (u64, usize, bool, u32);
+type Shows = (u64, usize, usize, bool, u32);
 
 impl Excerpts<'_> {
     /// Of `entry`, the text that shows best why it was found. An identifier is
@@ -595,20 +714,24 @@ impl Excerpts<'_> {
             if text.field == Field::Identifier || !self.sieve.reads(text.spoken) {
                 continue;
             }
-            let (mut rarity, mut has, mut score) = (0, 0, 0);
+            let (mut rarity, mut has, mut alike, mut score) = (0, 0, 0, 0);
             let mut rarest = None;
             for (term, &worth) in self.query.terms.iter().zip(self.worths) {
-                let Some(fit) = term.best(&text.folded.text) else {
+                let found = Has::new(term, text, false);
+                let Some(best) = found.or_else(|| Has::new(term, text, true)) else {
                     continue;
                 };
+                // What is only like a word is shown where no word is.
+                let worth = if found.is_some() { worth + 1 } else { 0 };
                 rarity += worth;
-                has += 1;
-                score += weight(text.field) * quality(fit);
+                has += usize::from(found.is_some());
+                alike += usize::from(found.is_none());
+                score += best.score;
                 if rarest.is_none_or(|(most, _)| worth > most) {
                     rarest = Some((worth, term));
                 }
             }
-            let shows = (rarity, has, text.is_in(self.reads), score);
+            let shows = (rarity, has, alike, text.is_in(self.reads), score);
             if let Some((_, term)) = rarest
                 && best.is_none_or(|(most, ..)| shows > most)
             {
@@ -616,7 +739,7 @@ impl Excerpts<'_> {
             }
         }
         let (shows, text, term) = best?;
-        let (centre, _) = term.places(&text.folded.text).next()?;
+        let centre = term.all_places(&text.folded.text).next()?;
         Some((shows, Excerpt::new(text, &self.query.terms, centre.start)))
     }
 }
@@ -640,6 +763,9 @@ fn weight(field: Field) -> u32 {
         Field::Location => 2,
     }
 }
+
+/// The quality of what counts as a word, less than of any fit of the word.
+const OTHERWISE: u32 = 3;
 
 fn quality(fit: Fit) -> u32 {
     match fit {

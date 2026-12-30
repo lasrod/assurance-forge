@@ -42,10 +42,9 @@ impl Excerpt {
         let mut places: Vec<_> = terms
             .iter()
             .flat_map(|term| {
-                term.places(&text.folded.text)
-                    .map(|(place, _)| text.folded.original(&place))
-                    .skip_while(|place| place.end <= start)
-                    .take_while(|place| place.start < end)
+                term.all_places(&text.folded.text)
+                    .map(|place| text.folded.original(&place))
+                    .filter(|place| place.end > start && place.start < end)
             })
             .collect();
         places.sort_by_key(|place: &Range<usize>| (place.start, place.end));

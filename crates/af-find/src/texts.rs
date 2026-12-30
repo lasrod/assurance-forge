@@ -1,11 +1,11 @@
 //! The texts of a case that a search looks through, each folded once.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use af_gsn::architecture;
 use af_gsn::view::{self, Node, View};
-use af_terms::text;
+use af_terms::{text, tokens};
 use sacm::model::{Document, ElementKind, ReferenceEnd, SacmElement};
 
 use crate::Field;
@@ -13,7 +13,8 @@ use crate::below::Below;
 use crate::filter::State;
 use crate::fold::{Folded, fold};
 use crate::items::{self, Item, Kind, Point};
-use crate::query::{Query, is_same_identifier};
+use crate::query::{Query, Term, is_same_identifier};
+use crate::words::Words;
 
 /// The texts of every element drawn, in the file's order, then those of all else
 /// there is to find. Made from one state of the case and of no use after it
@@ -36,6 +37,20 @@ pub struct Texts {
     pub(crate) patterns: HashMap<String, String>,
     /// How many there are of each kind of thing, an element of whichever kind.
     pub(crate) looked: Vec<(Looked, usize)>,
+    /// What the case's glossary says is the same.
+    pub(crate) joined: Arc<[Joined]>,
+    /// The words of the case's own sets, the first `of_case`, and of those
+    /// handed in, each made when first asked for.
+    words: Arc<OnceLock<Words>>,
+    more_words: OnceLock<Words>,
+    of_case: usize,
+}
+
+/// A term's name and its text, where they are not the same.
+#[derive(Clone, Debug)]
+pub(crate) struct Joined {
+    pub(crate) name: String,
+    pub(crate) text: String,
 }
 
 /// The kinds of things a search looks through.
@@ -217,8 +232,10 @@ impl Texts {
             let set = sets.add(texts_of(item));
             entries.push(entry_of(item, None, set, module, &places));
         };
+        let mut joined = Vec::new();
         for item in items::of_case(document, view) {
             add(&item);
+            joined.extend(Joined::of(&item));
         }
         let patterns = items::patterns(document, language);
         for (item, view) in &patterns {
@@ -241,7 +258,11 @@ impl Texts {
         let mut languages = Vec::new();
         sets.iter_mut().for_each(|set| spoken(set, &mut languages));
         Self {
+            of_case: sets.len(),
             sets: sets.into_iter().map(Arc::from).collect(),
+            joined: Arc::from(joined),
+            words: Arc::default(),
+            more_words: OnceLock::new(),
             languages,
             below: Arc::new(Below::new(view)),
             looked: looked(&entries, elements),
@@ -260,6 +281,7 @@ impl Texts {
     #[must_use]
     pub fn and(&self, items: &[Item]) -> Self {
         let mut all = self.clone();
+        all.more_words = OnceLock::new();
         let elements = self.entries.iter().take(self.elements);
         let places: HashMap<&str, usize> = elements
             .enumerate()
@@ -280,9 +302,41 @@ impl Texts {
         all
     }
 
+    /// The words of all the texts.
+    pub(crate) fn words(&self) -> [&Words; 2] {
+        let (case, more) = self.sets.split_at(self.of_case);
+        let of = |sets: &[Arc<[Text]>]| Words::of(sets.iter().flat_map(|set| set.iter()));
+        [
+            self.words.get_or_init(|| of(case)),
+            self.more_words.get_or_init(|| of(more)),
+        ]
+    }
+
+    /// Whether a text has `term`, or what counts as it.
+    pub(crate) fn has(&self, term: &Term) -> bool {
+        let mut texts = self.sets.iter().flat_map(|set| set.iter());
+        texts.any(|text| term.all_places(&text.folded.text).next().is_some())
+    }
+
     /// How many of each kind of thing a search looks through, none left out.
     pub fn looked(&self) -> &[(Looked, usize)] {
         &self.looked
+    }
+}
+
+impl Joined {
+    /// Of a term of the case, if it has both. A pattern's parameter stands for
+    /// what is not known yet.
+    fn of(item: &Item) -> Option<Self> {
+        let name = item.aliases.first()?;
+        let is_term = item.kind == Kind::Term
+            && item.pattern.is_none()
+            && !tokens::is_token(&item.identifier)
+            && fold(name).trim() != fold(&item.identifier).trim();
+        is_term.then(|| Self {
+            name: name.clone(),
+            text: item.identifier.clone(),
+        })
     }
 }
 

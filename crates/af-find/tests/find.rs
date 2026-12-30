@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use af_find::{
-    Field, Filters, Found, GroupKind, Hit, Item, Kind, LONGEST, Lists, Looked, Search, State,
+    Field, Filters, Found, GroupKind, Hit, How, Item, Kind, LONGEST, Lists, Looked, Search, State,
     Texts, TooLong,
 };
 use af_gsn::view::{NodeKind, View, view};
@@ -544,14 +544,22 @@ fn nothing_is_missed_and_nothing_added_against_a_plain_reading() {
                 .map(|(id, _)| id.as_str())
                 .collect();
             let found = found(&texts, &word);
-            let hits: BTreeSet<&str> = found
-                .groups
-                .iter()
-                .flat_map(|group| &group.hits)
+            let hits = found.groups.iter().flat_map(|group| &group.hits);
+            let (hits, otherwise): (Vec<&Hit>, Vec<&Hit>) = hits
                 .filter(is_element)
-                .map(|hit| hit.id.as_str())
-                .collect();
+                .partition(|hit| hit.through.is_empty());
+            let hits: BTreeSet<&str> = hits.iter().map(|hit| hit.id.as_str()).collect();
             assert_eq!(hits, has, "{word} in {name}");
+            // The rest has what it says it has in place of the word.
+            for hit in otherwise {
+                let own = plain.iter().find(|(id, _)| *id == hit.id);
+                let instead = hit.through[0].found.to_lowercase();
+                assert!(
+                    own.is_some_and(|(_, text)| text.contains(&instead)),
+                    "{word} in {name}: {} has no {instead}",
+                    hit.id
+                );
+            }
         }
         for reference in plain.iter().flat_map(|(_, text)| references(text)) {
             let bare = reference.replace('-', "");
@@ -1083,4 +1091,178 @@ fn a_finding_is_found_by_its_words_and_by_the_element_it_is_on() {
     };
     assert_eq!(count(&filtered(&texts, "justified", &filters)), 1);
     assert_eq!(count(&filtered(&texts, "", &filters)), 1);
+}
+
+/// A case with a goal of each of `goals`, G1 and on, and the term FMEA.
+fn small(goals: &[&str]) -> Texts {
+    let claims: String = (1..)
+        .zip(goals)
+        .map(|(number, text)| {
+            format!(
+                r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G{number}"><description xmi:id="d{number}"><content><value lang="en" content="{text}" /></content></description></argumentElement>"#
+            )
+        })
+        .collect();
+    let source = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <terminologyPackage xmi:id="terms">
+    <terminologyElement xmi:type="sacm:Term" xmi:id="fmea" value="FMEA"><name lang="en" content="Failure mode and effects analysis" /></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="argument">{claims}</argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    let (document, view) = case_of("small", source.as_bytes());
+    Texts::new(&document, &view, "en")
+}
+
+/// The goals of each group.
+fn goals(found: &Found) -> Vec<(GroupKind, Vec<&str>)> {
+    let groups = found.groups.iter().map(|group| {
+        let hits = group.hits.iter().filter(is_element);
+        (
+            group.kind,
+            hits.map(|hit| hit.identifier.as_str()).collect(),
+        )
+    });
+    groups
+        .filter(|(_, hits): &(_, Vec<_>)| !hits.is_empty())
+        .collect()
+}
+
+/// Why `hit` is there though it lacks a word: how, for what, and what it has.
+fn through(hit: &Hit) -> Vec<(How, &str, &str)> {
+    let through = hit.through.iter();
+    through
+        .map(|one| (one.how, one.typed.as_str(), one.found.as_str()))
+        .collect()
+}
+
+#[test]
+fn another_form_of_a_word_is_the_word_and_comes_after_it() {
+    let texts = small(&[
+        "A fault is detected",
+        "No failure is left",
+        "All faults are found",
+        "Braking stays possible",
+    ]);
+    let faults = found(&texts, "faults");
+    assert_eq!(
+        goals(&faults),
+        [(GroupKind::AllWords, vec!["G3", "G1"])],
+        "never a failure"
+    );
+    let hits = group(&faults, GroupKind::AllWords);
+    assert!(through(&hits[0]).is_empty());
+    assert_eq!(through(&hits[1]), [(How::Form, "faults", "fault")]);
+    assert_eq!(shown(&hits[1]), "A *fault* is detected");
+    assert!(hits[1].lacks.is_empty() && faults.nowhere.is_empty());
+
+    let brakes = found(&texts, "brakes");
+    let hits = group(&brakes, GroupKind::AllWords);
+    assert_eq!(through(&hits[0]), [(How::Form, "brakes", "Braking")]);
+    let quoted = found(&texts, "\"faults\"");
+    assert_eq!(goals(&quoted), [(GroupKind::AllWords, vec!["G3"])]);
+}
+
+#[test]
+fn the_glossary_joins_a_name_and_its_text_both_ways() {
+    let texts = small(&[
+        "The failure mode and effects analysis of the backup is complete",
+        "The FMEA is complete",
+        "The analysis of each failure is complete",
+    ]);
+    let short = found(&texts, "FMEA complete");
+    let hits = group(&short, GroupKind::AllWords);
+    assert_eq!(
+        goals(&short),
+        [
+            (GroupKind::AllWords, vec!["G2", "G1"]),
+            (GroupKind::SomeWords, vec!["G3"])
+        ]
+    );
+    assert_eq!(
+        through(&hits[1]),
+        [(How::Glossary, "FMEA", "Failure mode and effects analysis")]
+    );
+    assert_eq!(
+        shown(&hits[1]),
+        "The *failure mode and effects analysis* of the backup is *complete*"
+    );
+    let full = "failure mode and effects analysis";
+    let long = found(&texts, full);
+    let every = group(&long, GroupKind::AllWords);
+    let every: Vec<&Hit> = every.iter().filter(is_element).collect();
+    assert_eq!(every.len(), 2);
+    assert_eq!(every[0].identifier, "G1");
+    assert!(through(every[0]).is_empty());
+    assert_eq!(
+        through(every[1]),
+        [(How::Glossary, "Failure mode and effects analysis", "FMEA")],
+        "once, and not for each word"
+    );
+    // Only some of its words, or as a phrase, say nothing of the FMEA.
+    for typed in ["effects analysis", "\"failure mode and effects analysis\""] {
+        let found = found(&texts, typed);
+        let has = |hit: &Hit| hit.identifier == "G2";
+        assert!(
+            !found.groups.iter().flat_map(|group| &group.hits).any(has),
+            "{typed}"
+        );
+    }
+}
+
+#[test]
+fn a_word_nowhere_brings_those_spelled_nearly_so_in_a_group_of_their_own() {
+    let texts = small(&[
+        "The watchdog trips at once",
+        "The timing budget is met",
+        "The watchdog keeps the timing",
+        "Report TR-114 of 2024",
+    ]);
+    let typed = found(&texts, "watchdgo timing");
+    assert_eq!(
+        goals(&typed),
+        [
+            (GroupKind::SomeWords, vec!["G3", "G2"]),
+            (GroupKind::Similar, vec!["G1"])
+        ]
+    );
+    assert_eq!(typed.nowhere, ["watchdgo"], "as typed, it is not there");
+    let some = group(&typed, GroupKind::SomeWords);
+    assert_eq!(some[0].lacks, ["watchdgo"]);
+    assert_eq!(through(&some[0]), [(How::Similar, "watchdgo", "watchdog")]);
+    assert!(through(&some[1]).is_empty());
+    let alike = group(&typed, GroupKind::Similar);
+    assert_eq!(alike[0].lacks, ["timing"]);
+    assert_eq!(shown(&alike[0]), "The *watchdog* trips at once");
+
+    // Of a word that is there, a number and a reference, nothing is like it.
+    for typed in ["timing", "TR-115", "2025", "\"watchdgo\"", "watc"] {
+        let found = found(&texts, typed);
+        assert!(group(&found, GroupKind::Similar).is_empty(), "{typed}");
+    }
+}
+
+/// What a filter would give is counted of what is only like a word too.
+#[test]
+fn what_is_spelled_nearly_so_is_filtered_and_counted() {
+    let texts = small(&["The watchdog trips in time"]);
+    let german = Filters {
+        languages: vec!["de".to_owned()],
+        ..Filters::default()
+    };
+    let search = |filters| Search {
+        reads: "en",
+        limit: 5,
+        filters,
+        near: None,
+    };
+    let all = Filters::default();
+    let found = |filters| {
+        af_find::find(&texts, "watchdgo", search(filters)).unwrap_or_else(|_| panic!("too long"))
+    };
+    assert_eq!(found(&all).unfiltered, [(GroupKind::Similar, 1)]);
+    assert!(found(&german).groups.is_empty());
+    assert_eq!(found(&german).unfiltered, [(GroupKind::Similar, 1)]);
 }
