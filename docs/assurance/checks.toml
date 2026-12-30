@@ -364,6 +364,81 @@ on = "macOS"
 says = ["test rr3_each_refusal_fires_and_the_report_reads_without_it ... ok"]
 
 [[check]]
+evidence = "crates/af-review/tests/reports.rs#a_report_over_its_cap_is_refused_and_one_at_it_read"
+title = "A review report over its size limit is refused"
+checked = "Two review reports were read: one of exactly the largest size allowed, 64 MiB, and one that is one byte larger."
+expected = "The first is read, and the second is refused with its size and the limit."
+limits = "It tests the part that reads a report. That the applications stop before they load a larger file is not shown here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_report_over_its_cap_is_refused_and_one_at_it_read ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_report_over_its_cap_is_refused_and_one_at_it_read ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_report_over_its_cap_is_refused_and_one_at_it_read ... ok"]
+
+[[check]]
+evidence = "crates/af-review/tests/reports.rs#a_report_numbered_near_the_largest_or_not_as_ids_are_is_refused"
+title = "A review report whose numbers would run out is refused"
+checked = "The findings, proposals and requests in a report are numbered. Reports were read with numbers close to the largest a computer can count to, and with numbers the application never writes."
+expected = "Each of them is refused."
+limits = "It covers the numbering alone. Before release 0.8.0, that fault could make later review work impossible to save. Other ways to lose work are not looked for."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_report_numbered_near_the_largest_or_not_as_ids_are_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_report_numbered_near_the_largest_or_not_as_ids_are_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_report_numbered_near_the_largest_or_not_as_ids_are_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-review/tests/reports.rs#a_review_at_the_highest_number_read_still_gives_each_id_once"
+title = "A review that starts from the highest number accepted can still be continued and saved"
+checked = "A report with the highest numbers that are accepted was read. Findings, proposals and requests were then added three times, and the review was saved and read again each time."
+expected = "Each new item has a number of its own, every saved review can be read again, and the open request can be withdrawn."
+limits = "It covers the numbering alone, not other ways in which a report could make later work be lost."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_review_at_the_highest_number_read_still_gives_each_id_once ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_review_at_the_highest_number_read_still_gives_each_id_once ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_review_at_the_highest_number_read_still_gives_each_id_once ... ok"]
+
+[[check]]
 evidence = "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not"
 title = "A recovery copy of an unknown version or format is refused"
 checked = "A recovery copy is what the application keeps of unsaved work. One was written and read back. It was then changed to a later version, to a version that never existed, to another format, to one with its version given twice, and to text that is no copy at all."
@@ -464,6 +539,31 @@ on = "macOS"
 says = ["test tests::bytes_that_read_back_as_another_document_are_not_given_out ... ok"]
 
 [[check]]
+evidence = "crates/af-api/tests/save.rs#what_sacm_does_not_have_is_written_back_as_it_was"
+title = "Content from another tool that Assurance Forge does not know is kept in the saved case"
+checked = "A case was given two things that the file format does not have, as another tool could add them, and a reference to something that does not exist. It was opened, edited and saved."
+expected = "The two unknown things are each reported when the case is opened. All of it is in the saved case, and that case, opened and saved again, does not change."
+limits = "It covers these three examples in one case."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test what_sacm_does_not_have_is_written_back_as_it_was ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test what_sacm_does_not_have_is_written_back_as_it_was ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test what_sacm_does_not_have_is_written_back_as_it_was ... ok"]
+
+[[check]]
 evidence = "crates/af-api/tests/core.rs#a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves"
 title = "Text that a case file cannot hold is refused when it is entered"
 checked = "Two characters that the file format cannot hold were entered in each of eleven places, such as a node's name, its statement and a term's definition."
@@ -489,6 +589,31 @@ on = "macOS"
 says = ["test a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves ... ok"]
 
 [[check]]
+evidence = "crates/af-session/tests/properties.rs#every_sequence_of_commands_keeps_what_must_hold"
+title = "An edit that is refused changes nothing, and one that is made is recorded exactly"
+checked = "200 made-up sequences of edits were tried on 13 sample cases. Many of the edits did not fit the part they were made on."
+expected = "A refused edit leaves the case as it was. The record of each edit names exactly what it added, changed and removed. The case can still be saved and read back, and Undo gives back exactly the case before."
+limits = "It does not show that an edit did what the user meant. The tests of each kind of edit look at that. A few kinds of edit are not among those tried."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test every_sequence_of_commands_keeps_what_must_hold ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test every_sequence_of_commands_keeps_what_must_hold ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test every_sequence_of_commands_keeps_what_must_hold ... ok"]
+
+[[check]]
 evidence = "crates/af-files/src/lib.rs#a_file_is_written_whole_and_nothing_is_left_beside_it"
 title = "Saving over a file replaces all of it and leaves nothing beside it"
 checked = "A file was written, and then written again with other content."
@@ -512,6 +637,56 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test tests::a_file_is_written_whole_and_nothing_is_left_beside_it ... ok"]
+
+[[check]]
+evidence = "crates/af-files/src/lib.rs#a_disk_full_half_way_leaves_the_file_as_it_was_and_nothing_beside_it"
+title = "A save that fails halfway because the disk is full leaves the file as it was"
+checked = "A file was saved, and then saved again. Halfway through the second time, the test answered as a full disk does."
+expected = "The save fails with that reason. The file still holds what was saved first, and nothing is left beside it."
+limits = "The disk was not really full. It tests the part of the program that writes files, not the whole application."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test tests::a_disk_full_half_way_leaves_the_file_as_it_was_and_nothing_beside_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::a_disk_full_half_way_leaves_the_file_as_it_was_and_nothing_beside_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::a_disk_full_half_way_leaves_the_file_as_it_was_and_nothing_beside_it ... ok"]
+
+[[check]]
+evidence = "crates/af-files/src/lib.rs#a_process_ended_half_way_leaves_the_file_as_it_was_and_the_next_save_is_made"
+title = "A program that stops halfway through a save leaves the file as it was"
+checked = "A program was made to stop suddenly when half of a file was written. The file was then read, and saved once more."
+expected = "The file still holds what was saved before, and the next save works."
+limits = "The program stopped, not the computer: a real power cut was not tried. The half that was written is left beside the file under another name."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test tests::a_process_ended_half_way_leaves_the_file_as_it_was_and_the_next_save_is_made ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::a_process_ended_half_way_leaves_the_file_as_it_was_and_the_next_save_is_made ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::a_process_ended_half_way_leaves_the_file_as_it_was_and_the_next_save_is_made ... ok"]
 
 [[check]]
 evidence = "crates/af-desktop/src/tests/saving.rs#a_file_changed_on_disk_since_it_was_opened_is_not_overwritten"
@@ -577,6 +752,60 @@ on = "macOS"
 says = ["test tests::copies::a_copy_of_other_content_is_flagged_and_save_asks_where ... ok"]
 
 [[check]]
+evidence = "crates/af-desktop/tests/link.rs#after_a_page_command_panicked_an_agents_save_and_read_are_refused_and_write_nothing"
+title = "After a fault in the middle of a command, the desktop application saves nothing for an agent"
+checked = "In the desktop application, a command was made to fail in the middle, when the case had unsaved work. An agent that was allowed to read and save then asked to do both."
+expected = "Every request is refused. The case file is unchanged, and no review file is written."
+limits = "It shows an agent's requests. That the user's own Save is refused too is not tried here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test after_a_page_command_panicked_an_agents_save_and_read_are_refused_and_write_nothing ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test after_a_page_command_panicked_an_agents_save_and_read_are_refused_and_write_nothing ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/src/tests/reviews.rs#a_crash_leaves_the_copy_kept_before_it_to_be_offered_again"
+title = "After a fault in the desktop application, the recovery copy from before it is kept"
+checked = "In the desktop application, a recovery copy was kept, and a command then failed in the middle. The application was asked to keep a new copy, to remove the old one and to close the case. The window was then closed and the case opened again."
+expected = "The three requests are refused, and the copy is as it was. It is offered when the case is opened again, and it can be restored."
+limits = "It does not try to save the case after the fault. Work done after the copy was kept is lost."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::reviews::a_crash_leaves_the_copy_kept_before_it_to_be_offered_again ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::reviews::a_crash_leaves_the_copy_kept_before_it_to_be_offered_again ... ok"]
+
+[[check]]
+evidence = "ui/src/core/wasmWorker.test.ts#once-poisoned-neither-writes-over-nor-removes-the-recovery-copy-kept-before-whatever-the-page-asks-1154"
+title = "After a fault in the web application, nothing more is done with the case, and the recovery copy is kept"
+checked = "The part of the web application that holds the case was made to fail. It was then asked to keep or remove a recovery copy, to mark the case or its review as saved, to close, and to open or make another case."
+expected = "Every request is refused, and the recovery copy from before the fault is not touched."
+limits = "It uses a stand-in for the part that failed and for the browser's storage. The request that writes a file to save is not among those tried."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "*✓*src/core/wasmWorker.test.ts *tests*",
+  "*Test Files*passed*",
+]
+
+[[check]]
 evidence = "ui/e2e/recovery.spec.ts#a-copy-a-crash-left-is-offered-on-open-restore-makes-one-change-that-undo-takes-back"
 title = "After a crash, the web application offers the unsaved work and Undo takes it back"
 checked = "In the web application, a case was edited and the page was then ended as in a crash. The case was opened again, Restore was pressed, and then Undo."
@@ -602,6 +831,100 @@ on = "WebKit (Windows)"
 says = ["  ok * [webkit] › *recovery.spec.ts:* › a copy a crash left is offered on open; Restore makes one change that Undo takes back (*s)"]
 
 [[check]]
+evidence = "ui/e2e/save.spec.ts#dropping-a-case-on-the-status-bar-asks-about-unsaved-edits-and-respects-cancel"
+title = "Opening another case asks about work that is not saved"
+checked = "In the web application, a case was edited and another case file was dropped on the window. Cancel was then pressed."
+expected = "The user is asked whether to save. After Cancel, the first case is still open with its unsaved work."
+limits = "It covers one way to open another case, in the web application. The desktop application was not used here."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium (Windows)"
+says = ["  ok * [chromium] › *save.spec.ts:* › dropping a case on the status bar asks about unsaved edits and respects Cancel (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox (Windows)"
+says = ["  ok * [firefox] › *save.spec.ts:* › dropping a case on the status bar asks about unsaved edits and respects Cancel (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit (Windows)"
+says = ["  ok * [webkit] › *save.spec.ts:* › dropping a case on the status bar asks about unsaved edits and respects Cancel (*s)"]
+
+[[check]]
+evidence = "ui/e2e/unsaved-fonts.spec.ts#close-asks-about-an-edit-its-own-click-applied-and-save-there-saves-it-with-the-faces-still-on-their-way"
+title = "Closing a case asks about work that is not saved, even the last text typed"
+checked = "In the web application, a text was typed in a case, and Close was chosen at once. Save was then pressed in the question."
+expected = "The user is asked before the case closes, and the saved file has the text."
+limits = "It covers one edit in the web application. The desktop application was not used here."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium (Windows)"
+says = ["  ok * [chromium] › *unsaved-fonts.spec.ts:* › Close asks about an edit its own click applied, and Save there saves it with the faces still on their way (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox (Windows)"
+says = ["  ok * [firefox] › *unsaved-fonts.spec.ts:* › Close asks about an edit its own click applied, and Save there saves it with the faces still on their way (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit (Windows)"
+says = ["  ok * [webkit] › *unsaved-fonts.spec.ts:* › Close asks about an edit its own click applied, and Save there saves it with the faces still on their way (*s)"]
+
+[[check]]
+evidence = "ui/e2e/save.spec.ts#leaving-the-page-asks-at-once-after-an-edit-before-the-page-knows-that-the-case-has-changed-1799"
+title = "Leaving the web application asks about work that is not saved"
+checked = "In the web application, the page was told that it was about to be left: before an edit, at the moment of the edit, and after it."
+expected = "The page asks the browser to warn the user once there is an edit, and not before."
+limits = "The browser shows the warning itself, and that is not seen here. A browser that is ended by force shows none."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium (Windows)"
+says = ["  ok * [chromium] › *save.spec.ts:* › leaving the page asks at once after an edit, before the page knows that the case has changed (#1799) (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox (Windows)"
+says = ["  ok * [firefox] › *save.spec.ts:* › leaving the page asks at once after an edit, before the page knows that the case has changed (#1799) (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit (Windows)"
+says = ["  ok * [webkit] › *save.spec.ts:* › leaving the page asks at once after an edit, before the page knows that the case has changed (#1799) (*s)"]
+
+[[check]]
+evidence = "crates/af-desktop/src/tests/saving.rs#a_close_with_an_edit_queued_and_the_lock_free_is_held_for_the_page"
+title = "The desktop application's window does not close while an edit is still being made"
+checked = "In the desktop application, the window was asked to close when an edit had been sent but not yet made."
+expected = "The window is kept open until the page can ask the user, and by then the case is marked as not saved."
+limits = "It tests the part that decides whether the window may close. No window was open, and the question itself is not shown."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::saving::a_close_with_an_edit_queued_and_the_lock_free_is_held_for_the_page ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::saving::a_close_with_an_edit_queued_and_the_lock_free_is_held_for_the_page ... ok"]
+
+[[check]]
 evidence = "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"
 title = "No command the page can use asks for the place of a file, apart from listed exceptions"
 checked = "The interface is a page that asks the desktop application to do things through a fixed set of commands. The source code of every command was read for anything the page sends that could be used as the place of a file."
@@ -619,6 +942,63 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test no_command_takes_a_path_from_the_page ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/linked_files.rs#a_path_the_case_does_not_cite_is_never_read"
+title = "The desktop application does not read a case file that the open case does not name"
+checked = "A case that names two other case files was open. The application was asked to read a third one in the same folder, and one that does not exist."
+expected = "Both are refused with the same reason, so the answer does not tell which files are in the folder."
+limits = "It covers files asked for as linked case files. A cited report, and what the application keeps beside the case, are read in other ways."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_path_the_case_does_not_cite_is_never_read ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_path_the_case_does_not_cite_is_never_read ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/linked_files.rs#sf5_a_linked_file_is_never_written_over"
+title = "The desktop application does not save a case over a case file it links to"
+checked = "A case that links to another case file was open. It was then saved under that file's name."
+expected = "The save is refused, and the other file is unchanged."
+limits = "It covers one case and one linked file."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test sf5_a_linked_file_is_never_written_over ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test sf5_a_linked_file_is_never_written_over ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/linked_files.rs#sf5_a_report_or_an_export_is_never_written_over_the_case_or_a_file_it_cites"
+title = "A review report or an export is not written over the case or a case file it links to"
+checked = "A review report and an export were saved under the name of the open case and of the case files it links to, also with the folder written in another way."
+expected = "Each is refused, and the files are unchanged. Under a new name, both are saved."
+limits = "It covers one case and the files it links to. A user may still choose another file and replace it."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test sf5_a_report_or_an_export_is_never_written_over_the_case_or_a_file_it_cites ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test sf5_a_report_or_an_export_is_never_written_over_the_case_or_a_file_it_cites ... ok"]
 
 [[check]]
 evidence = "ui/eslint.config.js#no-restricted-properties"
@@ -844,6 +1224,97 @@ says = [
 ]
 
 [[check]]
+evidence = "ui/e2e/reader-options.spec.ts#each-thing-readers-can-see-is-in-the-file-only-when-its-checkbox-is-on-and-is-kept-for-the-next-export"
+title = "An exported interactive page has descriptions, the glossary and SACM details only when they are chosen"
+checked = "In the web application, a case was exported as an interactive page four times: with all three parts, with none, with the descriptions alone and with the glossary alone. Each file was read."
+expected = "A part that was not chosen is not among the data of the file."
+limits = "The drawing itself still shows each statement, whatever is chosen. It covers one case and the interactive page: the website kit and exported pictures are not looked at."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium (Windows)"
+says = ["  ok * [chromium] › *reader-options.spec.ts:* › each thing readers can see is in the file only when its checkbox is on, and is kept for the next export (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox (Windows)"
+says = ["  ok * [firefox] › *reader-options.spec.ts:* › each thing readers can see is in the file only when its checkbox is on, and is kept for the next export (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit (Windows)"
+says = ["  ok * [webkit] › *reader-options.spec.ts:* › each thing readers can see is in the file only when its checkbox is on, and is kept for the next export (*s)"]
+
+[[check]]
+evidence = "ui/e2e/reader-evidence.spec.ts#each-is-offered-off-carried-only-when-its-checkbox-is-on-and-kept-for-the-next-export"
+title = "An exported interactive page has evidence locations, problems and findings only when they are chosen"
+checked = "In the web application, a case was exported as an interactive page with none of the three, and with each of them alone. Each file was read."
+expected = "All three are off until the user chooses them. A part that was not chosen is not among the data of the file."
+limits = "It covers one case and the interactive page. The website kit offers the same choices, but its files are not read here."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium (Windows)"
+says = ["  ok * [chromium] › *reader-evidence.spec.ts:* › each is offered off, carried only when its checkbox is on, and kept for the next export (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox (Windows)"
+says = ["  ok * [firefox] › *reader-evidence.spec.ts:* › each is offered off, carried only when its checkbox is on, and kept for the next export (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit (Windows)"
+says = ["  ok * [webkit] › *reader-evidence.spec.ts:* › each is offered off, carried only when its checkbox is on, and kept for the next export (*s)"]
+
+[[check]]
+evidence = "crates/af-export/tests/page.rs#x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen"
+title = "The core puts a part in an exported page only when it is asked for"
+checked = "The core, the part of the program that makes the export, was asked for the data of two cases with nothing optional, with one part at a time and with everything. The parts are descriptions, the glossary, SACM details and other modules."
+expected = "The data has the parts asked for, and no other of these."
+limits = "Evidence locations, problems and review findings are not among the parts looked at here. It covers the interactive page, not the website kit."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen ... ok"]
+
+[[check]]
+evidence = "ui/src/review/reviewMarkdown.test.ts#escapes-the-ids-a-report-brings-which-a-hand-edited-report-may-give"
+title = "In a review exported as Markdown, asterisks in the review's text are shown as asterisks"
+checked = "Markdown is a text format in which some characters are formatting: words between asterisks are shown in italics, for example. A review was exported with asterisks in a finding's text, in a finding's number and in the reason for a proposal."
+expected = "Each asterisk is marked as plain text, so that a program that shows Markdown does not take it as formatting."
+limits = "Only asterisks are tried. Links, HTML and the other characters of Markdown are not, nor is text from the case itself."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "*✓*src/review/reviewMarkdown.test.ts *tests*",
+  "*Test Files*passed*",
+]
+
+[[check]]
 evidence = "crates/af-desktop/tests/address.rs#an_address_the_case_does_not_hold_is_refused"
 title = "The desktop application refuses to open a web address the case does not have"
 checked = "The desktop application was asked to open three web addresses that are not in the open case, two of them only slightly different from one that is. It was also asked with no case open."
@@ -977,6 +1448,56 @@ on = "macOS"
 says = ["test a_path_out_of_the_allowed_folders_is_refused ... ok"]
 
 [[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#an_agent_reads_the_pattern_files_allowed_it"
+title = "The agent program reads pattern files only in the folders the user allowed"
+checked = "The agent program was allowed one folder. It was asked to list the pattern files, to read one of them, and to read one in another folder."
+expected = "The two pattern files in the allowed folder are listed, and the one asked for is read. The one in the other folder is refused. No file is written."
+limits = "The other folder was named directly. A way to it through a link is tried for cases and reports, not here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test an_agent_reads_the_pattern_files_allowed_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test an_agent_reads_the_pattern_files_allowed_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test an_agent_reads_the_pattern_files_allowed_it ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/src/lib.rs#a_linked_file_is_read_only_inside_an_allowed_folder"
+title = "The agent program reads linked case files only in the folders the user allowed"
+checked = "The agent program opened a case that names three other case files: one in the allowed folder, one that is missing and one outside the folder."
+expected = "Only the first is read. The one outside is refused, with a reason of its own."
+limits = "It covers one case, and a file outside that is named directly. A way to it through a link is not tried here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test tests::a_linked_file_is_read_only_inside_an_allowed_folder ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::a_linked_file_is_read_only_inside_an_allowed_folder ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::a_linked_file_is_read_only_inside_an_allowed_folder ... ok"]
+
+[[check]]
 evidence = "crates/af-mcp/tests/stdio.rs#a_report_is_not_written_through_a_folder_linked_out"
 title = "A review report is not written outside the allowed folders"
 checked = "A case was opened in an allowed folder. The folder was then replaced by a link to a folder that is not allowed, and the agent asked to save its review."
@@ -1077,6 +1598,56 @@ on = "macOS"
 says = ["test every_tool_takes_a_closed_object_and_answers_one ... ok"]
 
 [[check]]
+evidence = "crates/af-agent/tests/tools.rs#a_call_is_read_strictly_naming_the_argument_wrong"
+title = "Every tool refuses an input it does not know"
+checked = "Each tool an agent can use was called with an input it does not have. A few were also called with an input of the wrong kind, without one they need, and by a name that is no tool's."
+expected = "Each call is refused, and the answer names the input that is wrong."
+limits = "The unknown input was tried on every tool, and the other mistakes on a few of them."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_call_is_read_strictly_naming_the_argument_wrong ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_call_is_read_strictly_naming_the_argument_wrong ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_call_is_read_strictly_naming_the_argument_wrong ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error"
+title = "The agent program refuses a request with a wrong or unknown input"
+checked = "The agent program was started and sent requests with an unknown input, with a word where a number belongs, without an input that is needed, and for a tool that does not exist."
+expected = "Each request is refused, and the answer names what is wrong."
+limits = "It covers one or two examples of each mistake."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error ... ok"]
+
+[[check]]
 evidence = "crates/af-agent/tests/tools.rs#limits_over_their_caps_are_refused_not_cut_down"
 title = "An agent that asks for more than the limit is refused"
 checked = "An agent may ask for up to 200 items at a time. The function that checks this was given 200, 201 and 0. It was also given a bookmark for the next page that belongs to another tool or to an older version of the case."
@@ -1100,6 +1671,56 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test limits_over_their_caps_are_refused_not_cut_down ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/agent.rs#a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time"
+title = "What an agent is sent to review a claim is refused when it is too large, and can be read in parts"
+checked = "An agent asked for everything needed to review one claim, with a very long request text that made the answer larger than the limit of 64,000 bytes. It then asked for one part of the review at a time."
+expected = "The whole answer is refused, and the refusal says its size and names the parts. Each part can be read by itself."
+limits = "It covers this one kind of answer. The limit is not held for a part of a case whose review has no smaller parts, such as evidence: the same test shows that such an answer is sent even when it is over the limit."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/agent.rs#the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused"
+title = "An agent reads the argument of a case in pages of a limited length"
+checked = "An agent asked for the argument of a case with a small number of levels and of rows, and then for more of each than the limit allows."
+expected = "No more levels or rows are sent than were asked for, and the rest comes on the next page. A request over the limit is refused."
+limits = "It limits the number of rows, not the length of the texts in them."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused ... ok"]
 
 [[check]]
 evidence = "crates/af-mcp/tests/stdio.rs#a_cases_text_comes_back_only_in_the_fields_that_carry_it"
@@ -1289,6 +1910,75 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test filing_is_asked_apart_and_always_is_kept_for_the_client ... ok"]
+
+[[check]]
+evidence = "crates/af-agent/tests/grants.rs#the_library_is_read_only_when_the_user_included_it_with_reading"
+title = "A permission to read the case does not include the user's pattern library"
+checked = "The rules for permissions were given several answers from a user: reading the case with and without the pattern library, Not now, a permission to file, and an end to the sharing."
+expected = "The library may be read only when the user included it with a permission to read. It ends when the user stops it, or with the case."
+limits = "It tests the rules alone. That a connected agent is held to them is shown by two other checks."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_library_is_read_only_when_the_user_included_it_with_reading ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_library_is_read_only_when_the_user_included_it_with_reading ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_library_is_read_only_when_the_user_included_it_with_reading ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#an_agent_reads_the_library_the_page_told_over_the_link"
+title = "In the desktop application, an agent reads the pattern library only once the user allows it"
+checked = "In the desktop application, a user let an agent read the case without the pattern library in one session, and with it in another. The agent asked for the library in both. The user then stopped sharing it."
+expected = "The library is read only in the session where the user allowed it, and by no session after the user stopped it."
+limits = "The library had one pattern. The test gave the user's answers: no window was open."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test an_agent_reads_the_library_the_page_told_over_the_link ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test an_agent_reads_the_library_the_page_told_over_the_link ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#over_the_web_link_an_agent_reads_the_library_the_page_told"
+title = "In the web application, an agent reads the pattern library only once the user allows it"
+checked = "An agent was connected to a stand-in for the web page, which used the application's own core. The user let it read the case without the pattern library, then with it, and then stopped sharing it."
+expected = "The library is hidden and refused, then read, and then hidden and refused again."
+limits = "The library had one pattern. The real page in a browser was not used, and the test gave the user's answers."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test over_the_web_link_an_agent_reads_the_library_the_page_told ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test over_the_web_link_an_agent_reads_the_library_the_page_told ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test over_the_web_link_an_agent_reads_the_library_the_page_told ... ok"]
 
 [[check]]
 evidence = "crates/af-desktop/tests/link.rs#turned_off_the_link_stops_and_what_was_granted_goes"
@@ -1585,6 +2275,72 @@ on = "macOS"
 says = ["test four_handshakes_are_held_at_once_and_a_fifth_closed_unread ... ok"]
 
 [[check]]
+evidence = "ui/src/core/webAgents.test.ts#proves-nothing-to-a-program-that-cannot-prove-the-code-first"
+title = "The web application gives nothing to a program that does not know the pairing code"
+checked = "A program that poses as the agent program answered the web application, but had the wrong pairing code."
+expected = "The web application sends only its first greeting. It closes the connection and shows that the program was refused."
+limits = "It uses a stand-in for the browser's connection. The greeting itself is sent before the other side has proved anything."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "*✓*src/core/webAgents.test.ts *tests*",
+  "*Test Files*passed*",
+]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#a_change_the_connection_closed_during_is_never_sent_again"
+title = "Over the connection to the web application, a change is not sent twice"
+checked = "An agent filed a finding, and the page closed the connection as the finding arrived. The page then connected again."
+expected = "The agent is told that the connection was lost. The page is not sent the finding again, and the next request to read goes through."
+limits = "It tries one kind of change, a finding. A stand-in was used for the page."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_change_the_connection_closed_during_is_never_sent_again ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_change_the_connection_closed_during_is_never_sent_again ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_change_the_connection_closed_during_is_never_sent_again ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#a_message_of_the_limit_is_read_and_one_longer_closes_the_connection"
+title = "A message over the size limit closes the connection between a web page and the agent program"
+checked = "Two messages were sent to the agent program the way the web application sends them: one of exactly the largest size allowed, 16 MiB, and one that is one byte larger."
+expected = "The first is read and answered. For the larger one, the connection is closed without an answer."
+limits = "It tries the first message of a connection, before pairing is complete. Messages in the other direction are not tried."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_message_of_the_limit_is_read_and_one_longer_closes_the_connection ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_message_of_the_limit_is_read_and_one_longer_closes_the_connection ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_message_of_the_limit_is_read_and_one_longer_closes_the_connection ... ok"]
+
+[[check]]
 evidence = "crates/af-mcp/tests/cited_file.rs#a_way_out_of_the_allowed_folders_is_refused"
 title = "An agent cannot read a cited file outside the allowed folders"
 checked = "A case can refer to files. An agent asked for files outside the folder the user allowed: by a path that climbs out, by a full path, through links, and on another computer."
@@ -1751,7 +2507,7 @@ says = ["test saving_is_asked_apart_and_never_kept_beyond_the_case ... ok"]
 evidence = "crates/af-desktop/tests/link.rs#an_agent_saves_what_the_user_accepted_once_they_allow_it"
 title = "An agent's save writes only what the user has accepted"
 checked = "A user edited a case and had a proposal open that was not accepted. An agent asked to save."
-expected = "The user is asked first. The saved file has the user's edit and nothing of the open proposal."
+expected = "The user is asked first. The saved file has the user's edit and nothing of the open proposal. The security log says that the case and its review were saved, and has a line for each permission and each refusal."
 limits = "It covers one edit and one open proposal, in the desktop application."
 
 [[check.from]]
@@ -1765,6 +2521,25 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test an_agent_saves_what_the_user_accepted_once_they_allow_it ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#an_agents_save_refuses_what_would_need_a_dialog"
+title = "An agent's save does not overwrite a file that another program changed"
+checked = "In the desktop application, an agent was allowed to save. Another program then changed the case file, and the agent asked to save. The same was tried with another file in the place of the review report, and with a new case that has no file yet."
+expected = "The save over the changed case file is refused, and that file is untouched. So is the other file in the place of the report. The new case is not saved either: the user must do it."
+limits = "The change was made before the save started. One made in the instant of the save is not noticed."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test an_agents_save_refuses_what_would_need_a_dialog ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test an_agents_save_refuses_what_would_need_a_dialog ... ok"]
 
 [[check]]
 evidence = "crates/af-link/tests/link.rs#find_takes_the_one_that_answers_and_removes_records_that_do_not"
@@ -1936,6 +2711,38 @@ on = "WebKit (Windows)"
 says = ["  ok * [webkit] › *proposal-boundary.spec.ts:* › a proposal an agent filed, previewed and closed, leaves the case as it was, and only Accept applies it (*s)"]
 
 [[check]]
+evidence = "crates/af-desktop/src/tests/agents.rs#saving_on_accept_writes_the_case_and_its_review"
+title = "In the desktop application, an accepted proposal is applied, and saved when the user has chosen that"
+checked = "In the desktop application, a proposal was made and then accepted, with the setting that saves at once after an accept."
+expected = "The accept changes the case. The case file is written with the change, and the review file says that the proposal was accepted."
+limits = "The test accepted the proposal itself: no window was open and no button was pressed. That the case is unchanged before the accept is shown by another check."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::agents::saving_on_accept_writes_the_case_and_its_review ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::agents::saving_on_accept_writes_the_case_and_its_review ... ok"]
+
+[[check]]
+evidence = ".github/workflows/ci.yml#contract"
+title = "The desktop application and the web application give the same answers, also when a proposal is accepted"
+checked = "The same steps were run in the real desktop application on Windows and in the web application in a browser: opening, editing and saving cases, and making, closing, accepting, undoing and rejecting proposals. Every answer and every saved file was then compared."
+expected = "All answers and saved files are the same, apart from differences the project has written down."
+limits = "It shows that the two are alike, not that they are right: the checks of the web application look at that. The steps call the application directly, so no button was pressed. The desktop application was a test build, not a release."
+
+[[check.from]]
+workflow = "CI"
+job = "Contract (desktop and browser answer alike)"
+on = "Windows (compared on Linux)"
+says = ["* calls answered alike, * files saved alike"]
+
+[[check]]
 evidence = "crates/af-desktop/tests/link.rs#a_preview_is_a_read_and_files_nothing"
 title = "An agent that only tries out a proposal files nothing"
 checked = "An agent that was allowed to read the case, and not to file, asked what a proposal would do."
@@ -2005,6 +2812,81 @@ on = "macOS"
 says = ["test a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it ... ok"]
 
 [[check]]
+evidence = "crates/af-api/tests/agent.rs#a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays"
+title = "A proposal says which AI tool filed it"
+checked = "An agent tried out a proposal and then filed it. The review was read as the user and as the agent see it."
+expected = "Trying it out files nothing. The filed proposal is marked with the name of the AI tool, and the case is unchanged."
+limits = "The name is the one the AI tool gives itself. It covers one proposal."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/agent.rs#a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused"
+title = "A record that nothing was found says which AI tool made it"
+checked = "An agent marked one part of a review as done with nothing found, and then a part that does not exist."
+expected = "The first record has the name of the AI tool, both for the user and for the agent. The second is refused."
+limits = "The name is the one the AI tool gives itself. A record made after the case has changed is not tried here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/older_state.rs#au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_with_the_element"
+title = "A proposal about something that has changed since the agent read it is refused"
+checked = "An agent read a case, and the user then changed one goal. The agent proposed to add evidence to that goal, and to another goal that had not changed."
+expected = "The proposal about the changed goal is refused, and the answer names the goal. The other one is accepted for the user to decide on. Once the agent has the new state of the case, the first is taken too."
+limits = "It covers one kind of change and one kind of proposal."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_with_the_element ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_with_the_element ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_with_the_element ... ok"]
+
+[[check]]
 evidence = "crates/af-desktop/tests/link.rs#agents_turned_on_and_off_are_logged"
 title = "Turning agents on and off is written to the security log"
 checked = "In the desktop application, agents were turned on and off, and the log was read. Turning them on was also tried when it could not succeed, and when they were on already."
@@ -2043,6 +2925,44 @@ on = "macOS"
 says = ["test grants_and_filings_are_logged_without_the_cases_text ... ok"]
 
 [[check]]
+evidence = "crates/af-desktop/tests/link.rs#each_connection_to_the_link_is_logged"
+title = "Each connection of an agent to the desktop application is written to the security log"
+checked = "Programs connected to the desktop application's connection for agents: two that were let in, one with a wrong key, one that said nothing, and one that was too many."
+expected = "The security log has one line for each, with the time and what happened."
+limits = "It covers the desktop application. The web application keeps no log."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test each_connection_to_the_link_is_logged ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test each_connection_to_the_link_is_logged ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it"
+title = "Each request of an agent for a cited file is written to the security log"
+checked = "In the desktop application, an agent asked for files that the case cites: before the user allowed it, after, and once for a web address."
+expected = "The log has a line for each request and for each permission, and the reason for each refusal. It does not have the file's name or place, or the name of the case."
+limits = "It covers one case in the desktop application. The web application keeps no log."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it ... ok"]
+
+[[check]]
 evidence = "crates/af-mcp/tests/stdio.rs#af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token"
 title = "The agent program logs each call and each refusal, and never its key"
 checked = "Several calls were made to the agent program, among them some it refuses, on a file and through the application. Its log was then read."
@@ -2069,9 +2989,9 @@ says = ["test af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token 
 
 [[check]]
 evidence = ".github/workflows/security.yml#cargo-deny"
-title = "No Rust library with a known vulnerability is used"
+title = "No Rust library has a vulnerability on RustSec's list, apart from the exceptions named"
 checked = "The exact versions of all the Rust libraries the program is built from were compared with the public list of known vulnerabilities, RustSec. It was also checked that one library that nobody maintains any more, chrono, is in no part of the program."
-expected = "No library matches a vulnerability in RustSec's list. None has been withdrawn, but for field-offset 0.3.6, let through under issue #1859. chrono is not used."
+expected = "No library matches a vulnerability in RustSec's list, apart from the exceptions named below. None has been withdrawn, but for field-offset 0.3.6, let through under issue #1859. chrono is not used."
 limits = "It covers what was known that day. A warning that a library is unsafe in some uses, or no longer maintained, is reported here only for libraries the program uses directly. Two are known among the others, both on Linux: glib, which has a memory safety fault, and proc-macro-error, which nobody maintains. The check against OSV lists both as exceptions, with the reasons. One withdrawn version is let through, on Linux: field-offset 0.3.6, which has a memory safety fault that RustSec did not list on 27 December 2026. A search of the sources that day found no use of the faulty function; this check does not look for one. It is to be replaced by hand once the repaired version is a week old, on 3 January 2027 (issue #1859): this check does not fail when that is late."
 
 [[check.from]]
@@ -2114,6 +3034,32 @@ says = [
 ]
 
 [[check]]
+evidence = "ui/scripts/npm-signatures.mjs#readLockfile"
+title = "Every library of the interface is fixed to one exact version that the official site has signed"
+checked = "The interface, the website and what deploys the web application use libraries from npm, the official site for them. The project's lists of those libraries were read. For each library, the exact version and its checksum were compared with the signature npm gives."
+expected = "Every library in the lists has one exact version and a checksum that npm signed. A list written in a way the check does not know is refused."
+limits = "It shows that the lists are exact and genuine, not that a library is safe. That each build uses the lists, and that the check runs on every change, is not shown here."
+
+[[check.from]]
+workflow = "Security"
+job = "Known vulnerabilities (osv-scanner)"
+on = "Linux"
+says = ["* npm packages, each with the hash the registry signed; * of DATUM's, each built by lasrod/datum-ui"]
+
+[[check]]
+evidence = "ui/scripts/new-versions.mjs#lockedCrates"
+title = "Every Rust library is fixed to one exact version, and none is in its first week"
+checked = "The project's list of Rust libraries was read. For each library, the exact version and its checksum were compared with the official site, crates.io, and so was the day it was published. The libraries from npm had their days checked too."
+expected = "Every Rust library has one exact version with the checksum crates.io has. Every version was published at least seven days before, apart from the maintainer's own libraries and versions that repair a known vulnerability."
+limits = "It does not show that a library is safe: harmful code may be found later than the first week. That the check runs on every change is not shown here."
+
+[[check.from]]
+workflow = "Security"
+job = "Known vulnerabilities (osv-scanner)"
+on = "Linux"
+says = ["* Rust libraries and * npm packages, each published 7 days ago or more*"]
+
+[[check]]
 evidence = ".github/workflows/security.yml#sbom"
 title = "A list of all the parts the software is made of was made"
 checked = "A software bill of materials lists every library a program is built from. One was made for each part of the program, for the interface, for the website and for what deploys the web application."
@@ -2135,7 +3081,7 @@ says = [
 evidence = "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release"
 title = "The review guidelines built into the application are the intended version"
 checked = "The guidelines the application reviews a case against, SCCG, are built into it. Their version, their number and some of their content were read."
-expected = "They are version 0.12.2, with its 46 guidelines and 7 kinds of review."
+expected = "They are version 0.17.0, with its 46 guidelines and 7 kinds of review."
 limits = "It compares the version and counts, not every word."
 
 [[check.from]]
@@ -2155,6 +3101,44 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test sg1_the_built_in_catalogue_is_the_pinned_release ... ok"]
+
+[[check]]
+evidence = "crates/af-sccg/tests/release.rs#the_built_in_catalogue_is_the_recorded_releases_file"
+title = "The review guidelines built into the application are, to the last character, those of the recorded release"
+checked = "The checksum of the guidelines built into the application was compared with the one that their release gives in two places. A checksum changes when any character does."
+expected = "All of them are the same, and the version is the release's."
+limits = "The release's checksums are read from copies kept in the project. That those copies are the real ones is shown by another check."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_built_in_catalogue_is_the_recorded_releases_file ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_built_in_catalogue_is_the_recorded_releases_file ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_built_in_catalogue_is_the_recorded_releases_file ... ok"]
+
+[[check]]
+evidence = ".github/workflows/ci.yml#sccg-release"
+title = "The review guidelines in the project are the ones their own project released"
+checked = "The released guidelines were downloaded from GitHub, with their checksums and the signed proof of where they were made. They were compared with the copy the application is built from."
+expected = "The proof is valid, and the two copies have the same checksum."
+limits = "It says that the text is the released one, not that the guidelines are good. The proof relies on GitHub."
+
+[[check.from]]
+workflow = "CI"
+job = "SCCG release (attestation, hashes)"
+on = "Linux"
+says = ["external/safety-case-core-guidelines/dist/sccg.full.json: the attested sccg.full.json of release *, SHA-256 *"]
 
 [[check]]
 evidence = "crates/af-sccg/tests/catalogue.rs#sg2_each_check_refuses_what_it_is_for"
@@ -2218,6 +3202,40 @@ workflow = "Security"
 job = "Secrets in the history (gitleaks)"
 on = "Linux"
 says = ["*no leaks found*"]
+
+[[check]]
+evidence = "crates/xtask/tests/web_hosting.rs#a_secret_an_environment_or_a_hidden_line_break_in_another_workflow_fails"
+title = "The automation that builds a release is given none of the project's stored passwords or keys"
+checked = "GitHub can store passwords and keys, and give them to the project's automation. All the files of that automation were read for any use of them. The check was also tried on a file changed to use one, in five ways."
+expected = "Only the steps that put the web application on its addresses use a stored password or key. Each changed file is noticed."
+limits = "GitHub also gives each run a temporary key of its own, which is not looked for. The files of a release were not searched for passwords or keys."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = [
+  "test the_hosting_holds_the_decisions_of_5_and_8_december ... ok",
+  "test a_secret_an_environment_or_a_hidden_line_break_in_another_workflow_fails ... ok",
+]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = [
+  "test the_hosting_holds_the_decisions_of_5_and_8_december ... ok",
+  "test a_secret_an_environment_or_a_hidden_line_break_in_another_workflow_fails ... ok",
+]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = [
+  "test the_hosting_holds_the_decisions_of_5_and_8_december ... ok",
+  "test a_secret_an_environment_or_a_hidden_line_break_in_another_workflow_fails ... ok",
+]
 
 [[check]]
 evidence = ".github/scripts/check_tauri_config.py#check_packages"
@@ -2672,6 +3690,31 @@ on = "macOS"
 says = ["test the_security_case_opens_with_no_problem ... ok"]
 
 [[check]]
+evidence = "crates/af-api/tests/security_case.rs#the_security_case_is_written_again_as_it_is"
+title = "This case does not change when Assurance Forge opens and saves it"
+checked = "The file of this case was opened and written again by the core, the part of the application that reads and writes cases."
+expected = "What is written is the same as the file, to the last character."
+limits = "The case was not edited in between, and it was not written to a disk. It covers this version of the case."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_security_case_is_written_again_as_it_is ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_security_case_is_written_again_as_it_is ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_security_case_is_written_again_as_it_is ... ok"]
+
+[[check]]
 evidence = "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes"
 title = "The file of this case is exactly what the project's generator makes"
 checked = "This security case is made by a program. It was made again and compared with the file in the project, and then opened and saved once more."
@@ -2715,6 +3758,25 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/address.rs#only_the_links_of_the_changelog_the_application_ships_open"
+title = "Only the links in the application's own list of changes open"
+checked = "The desktop application was given a list of changes with three links. It was then asked to open those three, and four others of the right form that are not in the list."
+expected = "The three are let through, and each of the others is refused. Without a list, or with one that cannot be read, no link from it is known."
+limits = "The list was made for the test: it is not the one a release has. That the browser opens the page is not shown here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test only_the_links_of_the_changelog_the_application_ships_open ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test only_the_links_of_the_changelog_the_application_ships_open ... ok"]
 
 [[check]]
 evidence = ".github/scripts/test_outside.py#test_one_from_outside_fails"
