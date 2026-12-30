@@ -423,7 +423,7 @@ fn a_challenge_with_evidence_not_read_marks_nothing() {
 
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
 /// a reviewer of one pass needs (no `propose`, no `save_review`, no
-/// `open_case`; no `review`, `problems` or `case_overview`, which give what
+/// `open_case`; no `review`, `problems`, `case_overview` or `find`, which give what
 /// the other passes of its review filed, MF17; `cited_file`, for what a
 /// Solution's or Context's file shows, #1025), by the plugin's server and
 /// by the name the MCP dialog registers it under.

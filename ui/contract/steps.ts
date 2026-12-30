@@ -38,7 +38,8 @@ async function readAll(core: Core): Promise<void> {
   await core.review();
   await core.proposing();
   await core.problems();
-  for (const typed of ['G1', 'the system', '故障', 'x'.repeat(301)]) await core.find(typed, 5);
+  for (const typed of ['G1', 'the system', 'sytem', 'systems', '故障', 'x'.repeat(301)]) await core.find(typed, 5, { kinds: [], states: [], modules: [], languages: [], under: [] }, null);
+  await core.find('', 5, { kinds: ['goal'], states: ['undeveloped'], modules: [], languages: ['en'], under: [] }, null);
   await core.linkedFiles();
   await core.contractParticipants();
   await core.editLanguages();
@@ -52,6 +53,7 @@ async function readAll(core: Core): Promise<void> {
   await core.overviewPictures(nodes.slice(0, 2));
   for (const id of nodes) {
     await core.element(id);
+    await core.connections(id);
     await core.addChoices(id);
     await core.awayChoices(id);
     await core.challengeChoices(id, null);
@@ -281,6 +283,10 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.fileFinding('G4', ['CL.5'], 'Unbounded.', null, null, AT + 1);
   await core.editFinding('F1', await shownOf(core, 'F1'), ['CL.2'], 'Two claims in one.', null, AT + 2);
   const shown = await shownOf(core, 'F1');
+  // Found with the case, and a problem in the words handed in for it.
+  const { revision } = await core.history();
+  await core.findInProblems({ revision, problems: [{ place: 0, code: 'UNSUPPORTED', severity: 'warning', text: 'G3 has no support.', elements: ['G3'] }] });
+  for (const typed of ['two claims', 'no support', 'F1']) await core.find(typed, 5, { kinds: [], states: [], modules: [], languages: [], under: [] }, null);
   // Of what it does not say: refused (#1800).
   await core.resolveFinding('F1', { ...shown, problem: 'Two claims.' }, 'Bo', 'Split.', AT + 3);
   await core.resolveFinding('F1', shown, 'Bo', 'Split.', AT + 3);

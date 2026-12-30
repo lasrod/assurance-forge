@@ -11,6 +11,8 @@ A search has:
 - `typed`: what the user types.
 - `task`: what it stands for.
   - `identifier`: the element comes first, alone in its group.
+  - `cites`: the elements that cite the document are these and no others, and
+    lead; those in `mentions` have the words and do not cite it.
   - `every`: the elements with every word are these and no others.
   - `subject`: one of these is in the first five of all that is found.
   - `absent`: no element has every word, and the words in `nowhere` are said to

@@ -22,6 +22,7 @@ pub mod meanings;
 mod answers;
 mod case;
 pub mod change;
+mod find;
 mod patterns;
 mod prompts;
 mod requests;
@@ -38,6 +39,7 @@ pub use case::{
     HeldConsistent, Line, ModuleRelationship, Multiplicity, Names, NodeRef, NodeToken, Overview,
     Problem, Problems, TableElement, Tree, TreeRow,
 };
+pub use find::{FindAnswer, FindRequest, FindRow, FoundCount, FoundInstead, FoundNode, FoundText};
 pub use meanings::{explain, explain_with, meaning, refusal_meaning};
 pub use patterns::{
     FormAlternative, FormBall, FormChoice, FormParameter, PatternListed, PatternParameter,

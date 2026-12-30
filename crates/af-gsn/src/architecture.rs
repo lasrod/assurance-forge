@@ -138,6 +138,35 @@ pub fn case_modules(document: &Document) -> Vec<String> {
         .collect()
 }
 
+/// A module of the case, as [`modules`] lists them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CaseModule {
+    /// The SACM id.
+    pub id: String,
+    /// [`view::module_identifier`] (MX5).
+    pub identifier: String,
+    /// The SACM id of the module that holds it, nearest first.
+    pub holder: Option<String>,
+}
+
+/// Every module and contract module of the case, whether or not it holds
+/// anything, a pattern package's aside, in document order: each after the one
+/// that holds it.
+pub fn modules(document: &Document) -> Vec<CaseModule> {
+    let names = view::ModuleNames::new(document);
+    document
+        .elements()
+        .filter(|element| {
+            is_module(*element) && af_terms::scope::pattern_package_of(document, *element).is_none()
+        })
+        .map(|element| CaseModule {
+            id: element.id().as_str().to_owned(),
+            identifier: names.identifier(element),
+            holder: holder(element),
+        })
+        .collect()
+}
+
 /// The architecture view of the whole case (`of` `None`: the modules held
 /// in no module, CA9), or of the module of modules `of` (MX21): `None` when
 /// `of` names no argument package that holds modules. `view` is the

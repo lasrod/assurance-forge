@@ -302,6 +302,17 @@ pub const ACCESS: &[Access] = &[
         particular: &[codes::CURSOR],
     },
     Access {
+        tool: "find",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[codes::CURSOR],
+    },
+    Access {
         tool: "problems",
         grant: Grant::Read,
         library: false,

@@ -5,11 +5,15 @@ use std::ops::Range;
 use memchr::memmem::Finder;
 
 use crate::fold::{fold, is_japanese, join_lines};
+use crate::texts::{Joined, Texts};
 
 /// Every word typed, and each `"phrase"`, in the order typed, once each.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Query {
     pub(crate) terms: Vec<Term>,
+    /// The words in the order typed, each by its place in `terms`, as often as
+    /// typed; `None` where a phrase stands between.
+    row: Vec<Option<usize>>,
     /// All of it as one, to compare with an identifier: folded, and folded
     /// without the punctuation around it.
     pub(crate) wholes: Vec<String>,
@@ -25,6 +29,33 @@ pub(crate) struct Term {
     /// It has letters and digits, as a reference has: a text may separate its
     /// parts otherwise (FN7).
     is_reference: bool,
+    /// It was typed as a word, and not between quotation marks.
+    is_word: bool,
+    /// What else counts as it.
+    pub(crate) others: Vec<Other>,
+}
+
+/// What a text may have in place of a word typed.
+#[derive(Clone, Debug)]
+pub(crate) struct Other {
+    pub(crate) how: How,
+    /// Looked for as a word of its own.
+    pub(crate) term: Term,
+    /// How far from the word typed, of one spelled nearly the same.
+    pub(crate) mistakes: usize,
+    /// Of the glossary: what was typed of it, in full.
+    pub(crate) for_typed: Option<String>,
+}
+
+/// How a word found stands for the one typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum How {
+    /// Another form of it: "sensor" for "sensors".
+    Form,
+    /// A term's name for its text, or its text for its name (FN9).
+    Glossary,
+    /// Spelled nearly the same (FN8).
+    Similar,
 }
 
 /// The words a question is put with.
@@ -55,6 +86,7 @@ impl Query {
         wholes.retain(|whole| !whole.is_empty());
         let mut query = Self {
             terms: Vec::new(),
+            row: Vec::new(),
             wholes,
         };
         // A quotation mark not closed yet is one still being typed.
@@ -74,9 +106,104 @@ impl Query {
         let folded = folded.trim();
         // "G23?" asks for G23. A word of punctuation alone is kept.
         let kept = if is_word { trimmed(folded) } else { folded };
-        if !kept.is_empty() && self.terms.iter().all(|term| term.folded != kept) {
-            self.terms.push(Term::new(typed, kept, is_word));
+        if kept.is_empty() {
+            return;
         }
+        let known = self.terms.iter().position(|term| term.folded == kept);
+        let place = known.unwrap_or_else(|| {
+            self.terms.push(Term::new(typed, kept, is_word));
+            self.terms.len() - 1
+        });
+        // A phrase is looked for as it is written.
+        self.terms[place].is_word &= is_word;
+        self.row.push(is_word.then_some(place));
+    }
+
+    /// The same with what the case has in place of the words: other forms of
+    /// them, what its glossary says is the same, and, of a word that is nowhere
+    /// in it, those spelled nearly so.
+    pub(crate) fn with_others(mut self, texts: &Texts) -> Self {
+        for term in self.terms.iter_mut().filter(|term| term.has_forms()) {
+            let forms = texts.words().into_iter().flat_map(|words| {
+                let forms = words.forms(&term.folded);
+                forms.map(|form| Other::new(How::Form, words.written(form).unwrap_or(form), 0))
+            });
+            term.others = forms.collect();
+        }
+        for joined in texts.joined.iter() {
+            self.join(joined);
+        }
+        for term in self.terms.iter_mut().filter(|term| term.has_likes()) {
+            if texts.has(term) {
+                continue;
+            }
+            let likes = texts.words().into_iter().flat_map(|words| {
+                let likes = words.alike(&term.folded);
+                likes.map(|(like, mistakes)| {
+                    Other::new(How::Similar, words.written(like).unwrap_or(like), mistakes)
+                })
+            });
+            let mut likes: Vec<Other> = likes.collect();
+            likes.sort_by(|one, other| {
+                let key = |other: &Other| (other.mistakes, other.term.folded.clone());
+                key(one).cmp(&key(other))
+            });
+            likes.dedup_by(|one, other| one.term.folded == other.term.folded);
+            term.others.extend(likes);
+        }
+        self
+    }
+
+    /// Lets the one side of `joined` count for the other, where its words stand
+    /// together in what was typed.
+    fn join(&mut self, joined: &Joined) {
+        for (typed, other) in [(&joined.name, &joined.text), (&joined.text, &joined.name)] {
+            let folded = fold(typed);
+            let words: Vec<&str> = folded.split_whitespace().map(trimmed).collect();
+            let is_it = |places: &&[Option<usize>]| {
+                let mut both = places.iter().zip(&words);
+                both.all(|(place, word)| place.is_some_and(|at| self.terms[at].folded == *word))
+            };
+            let is_only_joining = words.iter().all(|word| JOINING.contains(word));
+            if words.is_empty() || is_only_joining {
+                continue;
+            }
+            let Some(places) = self.row.windows(words.len()).find(is_it) else {
+                continue;
+            };
+            let mut places: Vec<usize> = places.iter().copied().flatten().collect();
+            places.sort_unstable();
+            places.dedup();
+            for place in places {
+                let mut found = Other::new(How::Glossary, other, 0);
+                found.for_typed = Some(typed.clone());
+                self.terms[place].others.push(found);
+            }
+        }
+    }
+}
+
+impl Other {
+    fn new(how: How, written: &str, mistakes: usize) -> Self {
+        let folded = fold(written);
+        Self {
+            how,
+            term: Term::new(written, folded.trim(), false),
+            mistakes,
+            for_typed: None,
+        }
+    }
+
+    /// The places of `text`, folded, that have it as a word of its own, or as
+    /// the plural of one.
+    pub(crate) fn places<'t>(&'t self, text: &'t str) -> impl Iterator<Item = Range<usize>> + 't {
+        self.term.places(text).filter_map(|(place, fit)| {
+            let is_plural = || {
+                let after = text[place.end..].strip_prefix('s');
+                fit == Fit::Start && after.is_some_and(|after| !after.starts_with(in_word))
+            };
+            (fit == Fit::Whole || is_plural()).then_some(place)
+        })
     }
 }
 
@@ -124,7 +251,35 @@ impl Term {
                 && has(char::is_numeric)
                 && (is_word || !folded.contains(' ') || is_spaced_reference(typed, folded)),
             folded: folded.to_owned(),
+            is_word,
+            others: Vec::new(),
         }
+    }
+
+    /// Whether it is an English word that may have other forms.
+    fn has_forms(&self) -> bool {
+        self.is_word && !self.is_joining() && self.folded.bytes().all(|c| c.is_ascii_lowercase())
+    }
+
+    /// Whether another word may be meant by it: never by a number, an
+    /// identifier or a Japanese word.
+    fn has_likes(&self) -> bool {
+        let is_letter = |c: char| c.is_alphabetic() && in_word(c);
+        self.is_word && !self.is_joining() && self.folded.chars().all(is_letter)
+    }
+
+    /// The places of what was typed and of all that counts as it.
+    pub(crate) fn all_places<'t>(
+        &'t self,
+        text: &'t str,
+    ) -> impl Iterator<Item = Range<usize>> + 't {
+        let own = self.places(text).map(|(place, _)| place);
+        own.chain(self.others.iter().flat_map(|other| other.places(text)))
+    }
+
+    /// Whether it has letters and digits, as the reference of a report has.
+    pub(crate) fn is_reference(&self) -> bool {
+        self.is_reference
     }
 
     /// Whether it is a word a question is put with (`how does the …`). It is
@@ -428,7 +583,7 @@ fn along(term: &str, text: &str, any_space: bool) -> Option<usize> {
     Some(end)
 }
 
-fn in_word(c: char) -> bool {
+pub(crate) fn in_word(c: char) -> bool {
     c.is_alphanumeric() && !is_japanese(c)
 }
 
