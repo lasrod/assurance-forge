@@ -945,10 +945,10 @@ says = ["test no_command_takes_a_path_from_the_page ... ok"]
 
 [[check]]
 evidence = "crates/af-desktop/tests/linked_files.rs#a_path_the_case_does_not_cite_is_never_read"
-title = "The desktop application does not read a case file that the open case does not name"
+title = "The desktop application refuses to read a case file that the open case does not name"
 checked = "A case that names two other case files was open. The application was asked to read a third one in the same folder, and one that does not exist."
 expected = "Both are refused with the same reason, so the answer does not tell which files are in the folder."
-limits = "It covers files asked for as linked case files. A cited report, and what the application keeps beside the case, are read in other ways."
+limits = "It covers files asked for as linked case files. A cited report, and what the application keeps beside the case, are read in other ways. That the file is not looked at before the refusal is not shown."
 
 [[check.from]]
 workflow = "CI"
@@ -1252,7 +1252,7 @@ says = ["  ok * [webkit] › *reader-options.spec.ts:* › each thing readers ca
 evidence = "ui/e2e/reader-evidence.spec.ts#each-is-offered-off-carried-only-when-its-checkbox-is-on-and-kept-for-the-next-export"
 title = "An exported interactive page has evidence locations, problems and findings only when they are chosen"
 checked = "In the web application, a case was exported as an interactive page with none of the three, and with each of them alone. Each file was read."
-expected = "All three are off until the user chooses them. A part that was not chosen is not among the data of the file. The choice is kept for the next export."
+expected = "All three are off until the user chooses them. A part that was not chosen is not among the data of the file, but for one that was not checked, named below. The choice is kept for the next export."
 limits = "It covers one case and the interactive page. The website kit offers the same choices, but its files are not read here. The page with the findings alone was not checked for evidence locations."
 
 [[check.from]]
@@ -1872,7 +1872,7 @@ says = ["test an_agent_reads_and_files_only_as_the_user_lets_it ... ok"]
 
 [[check]]
 evidence = "crates/af-agent/tests/grants.rs#filing_is_asked_apart_and_always_is_kept_for_the_client"
-title = "A permission to file findings is asked for separately and holds for one AI tool only"
+title = "A permission to file findings is asked for separately and holds for one AI tool's name only"
 checked = "An AI tool asked to file findings, and the answer was Always. The case was then replaced by another, and a second tool asked too."
 expected = "The answer is kept for the first tool, and the other one must ask. The permission to file gives no permission to read."
 limits = "A tool is known by the name it gives, and another program could give the same name."
@@ -2260,9 +2260,9 @@ says = ["test four_handshakes_are_held_at_once_and_a_fifth_closed_unread ... ok"
 
 [[check]]
 evidence = "ui/src/core/webAgents.test.ts#proves-nothing-to-a-program-that-cannot-prove-the-code-first"
-title = "The web application gives nothing to a program that does not know the pairing code"
+title = "The web application sends only a first greeting to a program that does not know the pairing code"
 checked = "A program that poses as the agent program answered the web application, but had the wrong pairing code."
-expected = "The web application sends only its first greeting. It closes the connection and shows that the program was refused."
+expected = "The web application sends nothing after its first greeting. It closes the connection and shows that the program was refused."
 limits = "It uses a stand-in for the browser's connection. The greeting itself is sent before the other side has proved anything."
 
 [[check.from]]
@@ -3022,7 +3022,7 @@ evidence = "ui/scripts/npm-signatures.mjs#readLockfile"
 title = "Every library of the interface is fixed to one exact version that the official site has signed"
 checked = "The interface, the website and what deploys the web application use libraries from npm, the official site for them. The project's lists of those libraries were read. For each library, the exact version and its checksum were compared with the signature npm gives."
 expected = "Every library in the lists has one exact version and a checksum that npm signed. A list written in a way the check does not know is refused."
-limits = "It shows that the lists are exact and genuine, not that a library is safe. That each build uses the lists, and that the check runs on every change, is not shown here."
+limits = "It shows that each library in the lists is one that npm published and signed, not that it is safe or that it is the one the project meant to choose. That each build uses the lists, and that the check runs on every change, is not shown here."
 
 [[check.from]]
 workflow = "Security"
