@@ -95,10 +95,12 @@ const HEAD =
   '<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case"/>';
 const END = '</argumentPackage></sacm:AssuranceCasePackage>';
 const HUNGRY: Record<string, { code: string; made: () => string }> = {
-  'millions of lines': {
+  'more lines than the limit': {
     code: 'AF-OPEN-008',
     made: () => {
-      const goals = 2_000;
+      // 244,650 lines, over the limit of 200,000. WebKit takes 45 s to read
+      // 2,000 goals so linked, which Chromium reads in 1.4 s.
+      const goals = 700;
       let xml = `${HEAD}<argumentPackage xmi:id="arg"><name content="A"/>`;
       for (let at = 0; at < goals; at += 1) xml += `<argumentElement xmi:type="sacm:Claim" xmi:id="c${at}"/>`;
       const below = Array.from({ length: goals }, (_, at) => `c${at}`);
@@ -118,7 +120,7 @@ const HUNGRY: Record<string, { code: string; made: () => string }> = {
 };
 
 for (const [what, { code, made }] of Object.entries(HUNGRY)) {
-  test(`a small case that would take gigabytes is refused, and the next case opens: ${what}`, async ({ page }) => {
+  test(`a small case that asks for too much is refused, and the next case opens: ${what}`, async ({ page }) => {
     await page.goto('/');
     const dropped = await page.evaluateHandle((text) => {
       const data = new DataTransfer();
