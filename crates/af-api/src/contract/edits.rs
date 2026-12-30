@@ -96,7 +96,8 @@ pub struct History {
     pub read_only: Option<String>,
 }
 
-/// What [`crate::Core::rebase_next`] did: how many open proposals still
+/// What [`crate::Core::rebase_next`] or [`crate::Core::settle_proposal`]
+/// did: how many open proposals still
 /// wait to be made again on the case as it is, and the review's revision,
 /// which goes up once every one is made again if one of them changed (RS6).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

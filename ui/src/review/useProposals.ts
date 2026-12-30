@@ -569,6 +569,7 @@ export function useProposals({
   // A proposal from the Review tab (PP6, PP7, PP9, RT9).
   const proposalActions: ReviewActions['proposals'] = {
     preview,
+    settle: doc.settleProposal,
     accept: (id) => setDeciding({ id, how: 'accept' }),
     acceptNow,
     rejectNow: (id) => rejectProposal(id, ''),

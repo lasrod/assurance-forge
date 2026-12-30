@@ -1833,6 +1833,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     };
     next();
   }, [history, reached, readProblems]);
+  /**
+   * The open proposal `id` made again before the others that wait (RT9), and
+   * the review read again with it. Those are still asked for above, which
+   * says when none is left; with no answer here, that is when it is read.
+   */
+  const settleProposal = useCallback(async (id: string): Promise<void> => {
+    const request = latest.current;
+    const made = await coreRef.current?.settleProposal(id).catch(() => null);
+    if (made && request === latest.current) setRebased((count) => count + 1);
+  }, []);
   useEffect(() => {
     if (!core || !history || fileName === null || recovery !== null) return;
     const { revision, modified } = history;
@@ -2049,8 +2059,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
      * once it has taken 300 ms.
      */
     rebasing,
-    /** Counts the times every open proposal was made again and the review did not move: the review is read again after each. */
+    /**
+     * Counts the times the review is read again though its revision did not
+     * move: every open proposal made again, or one before the others.
+     */
     rebased,
+    settleProposal,
     relinked,
     fileName,
     recent,

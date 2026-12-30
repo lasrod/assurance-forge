@@ -8,6 +8,14 @@ use crate::{Core, Proposed, count};
 use af_gsn::commands;
 use af_session::Session;
 
+/// How many proposals of `review` still wait to be made again, and its revision.
+fn rebasing(review: &af_review::Review, waiting: usize) -> contract::Rebasing {
+    contract::Rebasing {
+        waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
+        review_revision: review.revision(),
+    }
+}
+
 impl Core {
     /// Makes the open proposals again after each change of the case one a
     /// call, as the shell asks for each ([`Core::rebase_next`]), so the
@@ -41,10 +49,7 @@ impl Core {
         if open.review.revision() != before {
             open.problems = None;
         }
-        Some(contract::Rebasing {
-            waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
-            review_revision: open.review.revision(),
-        })
+        Some(rebasing(&open.review, waiting))
     }
 
     /// Makes every open proposal that waits again now (RS6): before the
@@ -55,9 +60,15 @@ impl Core {
     }
 
     /// Makes proposal `id` again now if it waits, with those built on the
-    /// same (RS6).
-    pub(crate) fn settle_proposal(&mut self, id: &str) {
+    /// same, before the others that wait (RS6): what an accept, an open and
+    /// the rest do first, and what the Review tab asks for the one it is to
+    /// open next (RT9, #1926). How many still wait, and the review's
+    /// revision; `None` when nothing is open.
+    pub fn settle_proposal(&mut self, id: &str) -> Option<contract::Rebasing> {
         self.settle(Some(id), false);
+        self.open
+            .as_ref()
+            .map(|open| rebasing(&open.review, open.review.waiting()))
     }
 
     /// Makes proposal `id` again now if it waits, with those built on the

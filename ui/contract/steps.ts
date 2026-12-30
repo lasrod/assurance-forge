@@ -325,6 +325,7 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   // Decided once: neither accepted nor rejected again.
   await core.acceptProposal(proposal, null, null, AT + 18);
   await core.rejectProposal(proposal, null, null, AT + 19);
+  await core.settleProposal(proposal);
   await core.remakeProposal(proposal, AT + 20);
   await core.reopenProposal(proposal);
   await core.reopenProposal('P9');
