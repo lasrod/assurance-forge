@@ -463,6 +463,7 @@ pub fn run(args: Args) -> i32 {
             commands::agents::set_agent_findings_cap,
             commands::reviewing::review,
             commands::reviewing::rebase_next,
+            commands::reviewing::settle_proposal,
             commands::reviewing::file_finding,
             commands::reviewing::edit_finding,
             commands::reviewing::resolve_finding,

@@ -1485,7 +1485,8 @@ In order; each is small and checked on its own.
       of a chain and Make again wait for it (Reject and Remove do not). The
       review is read again once none waits, and the recovery copy kept
       again, as one kept while they waited records them as not current
-      (PP11). A core no shell asks (af-mcp
+      (PP11). Accept and open next has the one it opens next made again
+      first (`settleProposal`), and the review read then too (#1926). A core no shell asks (af-mcp
       on its own, the tests) makes them inside the change, as before. The
       review read compares each distinct case a proposal was made against
       with the case once (`CaseNow`), not about three times a proposal;

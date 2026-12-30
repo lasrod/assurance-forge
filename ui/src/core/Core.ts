@@ -567,6 +567,13 @@ export interface Core {
    */
   rebaseNext(): Promise<Rebasing | null>;
   /**
+   * Makes the open proposal `id` again on the case as it is, if it waits,
+   * with those built on the same, before the others that wait (RS6): what
+   * the Review tab asks for the one it opens next (RT9). Answers as
+   * {@link rebaseNext}, which is still asked for the rest.
+   */
+  settleProposal(id: string): Promise<Rebasing | null>;
+  /**
    * Files a finding on the node `node`, citing `guidelines` of its profile
    * (FI3); `at` is the time, milliseconds since 1970 (the core has no clock).
    */

@@ -89,7 +89,8 @@ export function useGuidelines(core: Core | null) {
  * The open case's review (milestone 4, step 1): read again when the
  * document changes, since a finding's state is against the case as it is,
  * when the review does (`reviewRevision`, from the problem list), and once
- * every open proposal is made again after a change (`rebased`, RS6).
+ * every open proposal, or one asked for before the others, is made again
+ * after a change (`rebased`, RS6).
  */
 export function useReview(
   core: Laned | null,

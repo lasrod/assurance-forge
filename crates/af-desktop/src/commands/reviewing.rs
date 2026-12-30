@@ -17,6 +17,16 @@ pub(crate) fn rebase_next(state: Shared<'_>) -> Result<Option<af_api::contract::
     Ok(lock(&state)?.core.rebase_next())
 }
 
+/// The proposal `id` made again on the case as it is, if it waits, before
+/// the others that do (RS6).
+#[tauri::command]
+pub(crate) fn settle_proposal(
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::Rebasing>, String> {
+    Ok(lock(&state)?.core.settle_proposal(&id))
+}
+
 #[tauri::command]
 pub(crate) fn file_finding(
     node: String,

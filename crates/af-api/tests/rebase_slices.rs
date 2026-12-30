@@ -330,6 +330,61 @@ fn rs6_a_change_between_slices_starts_them_again_and_makes_the_same() {
 }
 
 #[test]
+fn rs6_one_asked_for_is_made_again_before_the_others_which_then_come_out_as_they_did() {
+    let mut inside = opened(false);
+    let mut sliced = opened(true);
+    let ids = proposed(&mut inside);
+    assert_eq!(proposed(&mut sliced), ids);
+    for core in [&mut inside, &mut sliced] {
+        applied(&core.set_text("G3", TextField::Name, "Braking"));
+    }
+    let checking = |core: &Core| -> Vec<String> {
+        core.review()
+            .map(|review| review.proposals)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|proposal| proposal.checking)
+            .map(|proposal| proposal.id)
+            .collect()
+    };
+    let waiting = |made: Option<af_api::contract::Rebasing>| {
+        made.map(|made| made.waiting as usize)
+            .unwrap_or_else(|| panic!("open"))
+    };
+    let revision = |core: &Core| core.review().map(|review| review.revision);
+    let before = revision(&sliced);
+    // One the edit made stale, third in line: judged so at once, alone.
+    let left = waiting(sliced.settle_proposal(&ids[2]));
+    assert_eq!(of(&sliced, &ids[2]).state, ProposalState::Stale);
+    assert_eq!(checking(&sliced), [&ids[..2], &ids[3..]].concat());
+    assert_eq!(left, checking(&sliced).len());
+    // The first of a chain, with those built on it, and nothing for one
+    // that waits no more or is not there.
+    assert_eq!(waiting(sliced.settle_proposal(&ids[4])), 3);
+    assert_eq!(checking(&sliced), [&ids[..2], &ids[3..4]].concat());
+    assert_eq!(waiting(sliced.settle_proposal(&ids[4])), 3);
+    assert_eq!(waiting(sliced.settle_proposal("P99")), 3);
+    // The review's revision moves once none waits, as it did.
+    assert_eq!(revision(&sliced), before);
+    // Opened, the rest are made again under it, on the case.
+    for core in [&mut inside, &mut sliced] {
+        assert!(matches!(
+            core.open_proposal(&ids[4]),
+            EditResult::Shown { .. }
+        ));
+    }
+    slices(&mut sliced);
+    assert_eq!(checking(&sliced), Vec::<String>::new());
+    assert_eq!(proposals(&sliced), proposals(&inside));
+    assert_ne!(revision(&sliced), before);
+    assert!(
+        Core::without_fonts(Style::default(), "en")
+            .settle_proposal("P1")
+            .is_none()
+    );
+}
+
+#[test]
 fn rs6_a_proposal_built_on_another_is_taken_in_with_it() {
     let mut core = opened(true);
     let ids = proposed(&mut core);

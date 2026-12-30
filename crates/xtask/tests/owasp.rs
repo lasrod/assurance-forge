@@ -230,7 +230,8 @@ fn the_counts_in_words_are_their_tables() {
     for words in [
         format!("{} of its 19 practices", count(&ssdf, "partly")),
         format!(
-            "Of the {applies} requirements that apply, {met} are met and {accepted} are accepted"
+            "Of the {} requirements of Level 2, {applies} apply: {met} are met and {accepted} are accepted in writing",
+            all.len()
         ),
         format!(
             "{} risks met, {} met in part, {} accepted in writing and {} not applicable",

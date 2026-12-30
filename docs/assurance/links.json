@@ -2,7 +2,6 @@
   "commit": "9095abbae0add63ce2dfa5b2f18a34b689781ed0",
   "commits": {
     "9095abbae0add63ce2dfa5b2f18a34b689781ed0": {
-      "GOVERNANCE.md#roles": "roles",
       "GOVERNANCE.md#what-comes-from-outside": "what-comes-from-outside",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
@@ -13,6 +12,7 @@
       "docs/security/guide.md#removing-what-the-application-keeps": "removing-what-the-application-keeps",
       "docs/security/guide.md#the-grants": "the-grants",
       "docs/security/guide.md#what-an-agents-review-is-and-is-not": "what-an-agents-review-is-and-is-not",
+      "docs/security/guide.md#what-leaves-your-computer": "what-leaves-your-computer",
       "docs/security/maintainer-account.md#what-is-done-if-it-happens": "what-is-done-if-it-happens",
       "docs/security/maintainer-account.md#what-is-still-possible": "what-is-still-possible",
       "docs/security/maintainer-account.md#what-makes-it-unlikely": "what-makes-it-unlikely",
@@ -131,7 +131,6 @@
       "crates/af-mcp/tests/stdio.rs#a_read_is_tried_again_and_a_change_is_never_sent_twice": "docs/assurance/results/main.md#a-change-is-never-sent-twice-when-the-connection-breaks",
       "crates/af-mcp/tests/stdio.rs#a_report_is_not_written_through_a_folder_linked_out": "docs/assurance/results/main.md#a-review-report-is-not-written-outside-the-allowed-folders",
       "crates/af-mcp/tests/stdio.rs#a_tool_name_cannot_forge_a_line_of_the_log": "docs/assurance/results/main.md#an-agent-cannot-write-a-false-line-into-the-log",
-      "crates/af-mcp/tests/stdio.rs#af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token": "docs/assurance/results/main.md#the-agent-program-logs-each-call-and-each-refusal-and-never-its-key",
       "crates/af-mcp/tests/stdio.rs#no_sequence_of_af_mcps_tools_on_a_file_changes_the_case": "docs/assurance/results/main.md#when-the-agent-program-works-on-a-file-nothing-an-agent-calls-changes-the-case",
       "crates/af-mcp/tests/web.rs#a_code_no_page_used_in_time_expires": "docs/assurance/results/main.md#a-pairing-code-that-is-not-used-in-time-stops-working",
       "crates/af-mcp/tests/web.rs#a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped": "docs/assurance/results/main.md#a-wrong-pairing-code-is-refused-and-five-wrong-tries-end-the-code",
