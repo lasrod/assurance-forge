@@ -62,6 +62,9 @@ fn the_review_of_the_security_case_is_written_again_as_it_is() {
     let mut expected: serde_json::Value = serde_json::from_slice(&report).expect("JSON");
     // When it was saved, not what.
     expected["savedAt"] = written["savedAt"].clone();
+    // The case it was saved with: `evidence_links` moves the addresses of the
+    // evidence after that, so the case committed is another file.
+    expected["case"]["digest"] = written["case"]["digest"].clone();
     // RR4: the case a proposal was made against is kept only while it is the
     // case open.
     let open = expected["case"]["digest"].clone();
