@@ -82,6 +82,9 @@
        too, told from a proposal's marks by its round corners and its tick,
        and never shown with them. */
     --af-diagram-requested: var(--datum-status-info);
+    /* What Find found (FN14): neither the selection's blue nor a status
+       colour, 3:1 and more on the ground. */
+    --af-diagram-found: #8a3fc2;
     /* The keyboard's active node or line (#1293, #1291): DATUM's focus
        ring, drawn around it, since the focus is on the canvas's host. */
     --af-diagram-focus: var(--datum-focus-ring);
@@ -100,6 +103,7 @@
       --af-diagram-selected-line: #74b4ff;
       --af-diagram-on-error: #0a0d12;
       --af-diagram-on-warning: #0a0d12;
+      --af-diagram-found: #c58fff;
     }
   }
 
@@ -115,6 +119,7 @@
     --af-diagram-selected-line: #74b4ff;
     --af-diagram-on-error: #0a0d12;
     --af-diagram-on-warning: #0a0d12;
+    --af-diagram-found: #c58fff;
   }
 
   /* The frame: the menu bar and the status bar sit on it, at its edges. */

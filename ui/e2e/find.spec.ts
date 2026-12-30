@@ -1042,3 +1042,51 @@ test('a connection removed by an edit is no longer offered', async ({ page }) =>
   await expect(item(page, /^Supports \(1\)/)).toBeVisible();
   await expect(item(page, /^Challenged by/)).toHaveCount(0);
 });
+
+test('what is found is marked on the diagram while the panel is seen, in every module, and said of its element', async ({ page }) => {
+  await opened(page);
+  const marks = async () => (await hook(page)).found ?? null;
+  expect(await marks()).toBeNull();
+  await found(page, 'sensor failure');
+  // Only in part: no element has both words.
+  await expect.poll(async () => (await marks())?.whole).toEqual([]);
+  const part = (await marks())!.part;
+  expect(part.length).toBeGreaterThan(10);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('G4');
+  await expect.poll(async () => (await marks())?.whole).toContain('G4');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => selected(page)).toBe('G4');
+  expect((await marks())?.whole).toContain('G4');
+  await expect(canvas(page).locator('[role="treeitem"][data-key^="G4"]').first()).toHaveAccessibleName(/, found$/);
+
+  // With the panel hidden, or nothing looked for, no mark is left with nothing that explains it.
+  await page.getByRole('button', { name: 'Hide find' }).click();
+  await expect.poll(marks).toBeNull();
+  await page.keyboard.press('Control+f');
+  await expect.poll(async () => (await marks())?.whole).toContain('G4');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await expect.poll(marks).toBeNull();
+});
+
+test('a module and an ACP found are said to be, where the diagram has them', async ({ page }) => {
+  await opened(page);
+  await found(page, 'hazard analysis');
+  await canvas(page).focus();
+  await expect(canvas(page).getByRole('treeitem', { name: /Hazard analysis.*, found$/ }).first()).toBeAttached();
+
+  await opened(page, '', 'acps.sacm.xmi');
+  await found(page, 'ACP1');
+  await expect(outcome(page)).toHaveText('1 result');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-af-panel="elementProperties"]')).toContainText('HAZOP');
+  // The line it is on, from the Strategy below.
+  await row(page, 'ACP1').click();
+  await page.keyboard.press('Escape');
+  await expect(canvas(page)).toBeFocused();
+  await page.keyboard.press('Home');
+  for (let step = 0; step < 20 && !(await hook(page)).active?.startsWith('S1'); step += 1) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(canvas(page).locator('[data-line]')).toHaveAccessibleName(/ACP1 found/);
+});

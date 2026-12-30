@@ -4,11 +4,11 @@
 use std::sync::Arc;
 
 use crate::contract::{
-    FindConnected, FindConnectedTo, FindConnection, FindConnections, FindExcerpt, FindField,
-    FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit, FindHow, FindItemKind,
-    FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked, FindModuleOffered,
-    FindNode, FindNotSearched, FindPart, FindPiece, FindPoint, FindProblem, FindProblems,
-    FindRelation, FindStanding, FindState, FindStateOffered, FindThings, FindThrough,
+    FindConnected, FindConnectedTo, FindConnection, FindConnections, FindDrawn, FindExcerpt,
+    FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit, FindHow,
+    FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
+    FindModuleOffered, FindNode, FindNotSearched, FindPart, FindPiece, FindPoint, FindProblem,
+    FindProblems, FindRelation, FindStanding, FindState, FindStateOffered, FindThings, FindThrough,
     FindUnderOffered, FindingStatus, Found, ProblemSeverity, ProposalState, ProposalStatus, Review,
 };
 use crate::{Core, convert, count};
@@ -190,6 +190,10 @@ impl Core {
                 .collect(),
             lists: lists(found.lists),
             gone: found.gone,
+            drawn: FindDrawn {
+                whole: found.drawn.whole.into_iter().collect(),
+                part: found.drawn.part.into_iter().collect(),
+            },
             looked: looked
                 .iter()
                 .map(|&(what, many)| FindLooked {

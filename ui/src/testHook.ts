@@ -22,6 +22,7 @@ export interface TestState {
   proposed?: { added: string[]; changed: string[]; theirs?: string[] } | null;
   /** The nodes of the user's review request, those checked and those being checked, as marked (DL16, step 2); null when none is. */
   requested?: { nodes: string[]; checked: string[]; being: string[] } | null;
+  found?: { whole: string[]; part: string[] } | null;
   /** The nodes the Case Explorer's selected row names, drawn in full and the rest faint (#1309). */
   chosen?: string[];
   /** The canvas's active row (#1293): its node's id, or for a reference row its parent's and its node's after a space each; null when none is. */

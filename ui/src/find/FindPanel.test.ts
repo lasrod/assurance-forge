@@ -16,6 +16,7 @@ const found = (change: Partial<Found>): Found => ({
   groups: [],
   nowhere: [],
   unfiltered: [],
+  drawn: { whole: [], part: [] },
   lists: { kinds: [], states: [], modules: [], languages: [], under: [] },
   gone: [],
   looked: [

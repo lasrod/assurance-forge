@@ -1029,6 +1029,11 @@ unfiltered: Array<FindGroupCount>, lists: FindLists,
  */
 gone: Array<string>, 
 /**
+ * All that a diagram draws of what was found, however many the groups
+ * hold, to mark it there (FN14).
+ */
+drawn: FindDrawn, 
+/**
  * What was looked through, and how many of each: nothing when too much was
  * typed.
  */
@@ -1204,6 +1209,16 @@ export type FindConnected = { relation: FindRelation, count: number, };
 export type FindRelation = "challengedBy" | "challenges" | "supports" | "supportedBy" | "context" | "inContextOf" | "cites" | "citedBy" | "sameDocument";
 
 export type FindConnections = { relation: FindRelation, to: Array<FindConnection>, };
+
+export type FindDrawn = { 
+/**
+ * With all that was looked for.
+ */
+whole: Array<string>, 
+/**
+ * With some of the words alone, or with one only spelled nearly so.
+ */
+part: Array<string>, };
 
 export type FindConnection = { to: FindConnectedTo, 
 /**

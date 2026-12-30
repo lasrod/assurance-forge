@@ -171,10 +171,25 @@ pub struct Found {
     /// The modules and elements the filters name that the case has no more, by
     /// SACM id. Such a filter allows nothing.
     pub gone: Vec<String>,
+    /// All that a diagram draws of what was found, however many the groups
+    /// hold, to mark it there (FN14).
+    pub drawn: FindDrawn,
     /// What was looked through, and how many of each: nothing when too much was
     /// typed.
     pub looked: Vec<FindLooked>,
     pub not_searched: Vec<FindNotSearched>,
+}
+
+/// What a diagram draws of what was found, by SACM id: elements, modules,
+/// relationships, and the claims that describe an assurance claim point.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindDrawn {
+    /// With all that was looked for.
+    pub whole: Vec<String>,
+    /// With some of the words alone, or with one only spelled nearly so.
+    pub part: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

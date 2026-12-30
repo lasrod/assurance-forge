@@ -321,7 +321,7 @@ export function FindPanel({ state, t, language, reads, open, freshness, back, ha
           toggletip={
             <HelpTip
               label={t('findAbout')}
-              text={scope ? `${t('findAboutPhrase')} ${t('findAboutNotSearched', { list: list(scope.notSearched, language) })}` : t('findAboutPhrase')}
+              text={[t('findAboutPhrase'), t('findAboutMarks'), ...(scope ? [t('findAboutNotSearched', { list: list(scope.notSearched, language) })] : [])].join(t('sentenceJoin'))}
             />
           }
         />
