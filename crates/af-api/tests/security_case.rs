@@ -109,6 +109,32 @@ struct Node<'a> {
     undeveloped: bool,
 }
 
+/// Each goal of `case` with a challenge marked undeveloped, one nobody has
+/// answered or accepted, and that challenge.
+fn open_challenges(case: &str) -> Vec<(&str, &str)> {
+    fn attribute<'a>(line: &'a str, name: &str) -> &'a str {
+        (line.split_once(&format!(" {name}=\"")))
+            .map_or("", |(_, rest)| rest.split('"').next().unwrap_or_default())
+    }
+    let nodes = nodes(case);
+    let node = |id: &str| nodes.iter().find(|node| node.id == id);
+    (case.lines())
+        .filter(|line| line.contains("AssertedInference") && line.contains(" isCounter=\"true\""))
+        .flat_map(|line| {
+            attribute(line, "source")
+                .split(' ')
+                .map(move |by| (line, by))
+        })
+        .filter_map(|(line, by)| {
+            let challenge = node(by).filter(|node| node.undeveloped)?;
+            Some((
+                node(attribute(line, "target"))?.identifier,
+                challenge.identifier,
+            ))
+        })
+        .collect()
+}
+
 /// The nodes of `case`, in the file's order. The application writes one
 /// element a line, which `the_security_case_is_written_again_as_it_is` holds.
 fn nodes(case: &str) -> Vec<Node<'_>> {
@@ -515,6 +541,7 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
     let undeveloped: std::collections::BTreeMap<&str, bool> = (nodes(case).iter())
         .map(|node| (node.identifier, node.undeveloped))
         .collect();
+    let open = open_challenges(case);
     let mut used = Vec::new();
     for row in &traced {
         let id = row[0];
@@ -539,6 +566,16 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
                 && (node.starts_with("Ch") || !node.starts_with('C'));
             if !there {
                 wrong.push(format!("{id}: no {node} in the case"));
+            }
+        }
+        // Nor argued by one with a challenge nobody has answered.
+        if *state == "argued" {
+            for (goal, challenge) in &open {
+                if by.contains(goal) {
+                    wrong.push(format!(
+                        "{id}: argued by {goal}, which {challenge} challenges"
+                    ));
+                }
             }
         }
         // Argued by a goal that is developed, and no challenge alone.
@@ -620,6 +657,11 @@ fn each_threat_is_traced_once_to_what_is_in_the_case() {
         ("| MC1 |", "| MC99 |", "MC1: 0 rows"),
         ("G1.3.1 ", "G1.2.19 ", "MC1: the state argued"),
         ("G1.3.1 ", "—, — ", "MC1: no — in the case"),
+        (
+            "G1.3.1 ",
+            "G1.3.3 ",
+            "MC1: argued by G1.3.3, which Ch24 challenges",
+        ),
     ] {
         let broken = trace.replace(row, &row.replace(is, not));
         assert!(wrong(&broken).contains(&says.to_owned()), "{says}");
