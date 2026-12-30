@@ -45,8 +45,8 @@ fn has_uses(text: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The lines with a key in quotes, or an explicit key (`? `): neither is
-/// written here, and a quoted one can have its letters escaped, so that no
+/// The lines with a key in quotes, an explicit key (`?`) or a tab, which a
+/// comment may begin after: none is written here, and a quoted key can have its letters escaped, so that no
 /// search for a word finds it (`"us\u0065s"`). The lines of a text after
 /// `key: |` are not read: they are no keys, and a script has JSON in it.
 fn unread_keys(text: &str) -> Vec<usize> {
@@ -74,11 +74,20 @@ fn unread_keys(text: &str) -> Vec<usize> {
             after.trim_start().starts_with(':') || quote == '\'' && after.starts_with('\'')
         })
     }
+    /// Whether `text` starts with an explicit key's mark.
+    fn explicit(text: &str) -> bool {
+        text.trim_start()
+            .strip_prefix('?')
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    }
     // The column of the key whose text is being passed over.
     let mut within: Option<usize> = None;
     text.lines()
         .enumerate()
         .filter(|(_, whole)| {
+            if whole.contains('\t') {
+                return true;
+            }
             let mut line = whole.trim_start();
             if let Some(key) = within {
                 if line.is_empty() || whole.len() - line.len() > key {
@@ -96,11 +105,11 @@ fn unread_keys(text: &str) -> Vec<usize> {
             {
                 within = Some(whole.len() - line.len());
             }
-            line.starts_with("? ")
+            explicit(line)
                 || quoted(line)
                 || line
-                    .match_indices(['{', ','])
-                    .any(|(at, _)| quoted(&line[at + 1..]))
+                    .match_indices(['{', '[', ','])
+                    .any(|(at, _)| quoted(&line[at + 1..]) || explicit(&line[at + 1..]))
         })
         .map(|(at, _)| at + 1)
         .collect()
@@ -108,15 +117,18 @@ fn unread_keys(text: &str) -> Vec<usize> {
 
 /// Whether `name` ends with a whole commit, or is a workflow of this
 /// repository, which is read here itself. An action of the repository is not
-/// pinned: what it uses in turn is not read.
+/// pinned, whatever its folder is named: what it uses in turn is not read.
 fn is_pinned(name: &str) -> bool {
-    name.strip_prefix("./.github/workflows/")
-        .is_some_and(|file| !file.contains('/'))
-        || name.rsplit_once('@').is_some_and(|(action, commit)| {
-            !action.is_empty()
-                && commit.len() == 40
-                && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
-        })
+    if name.starts_with('.') {
+        return name
+            .strip_prefix("./.github/workflows/")
+            .is_some_and(|file| !file.contains(['/', '@']));
+    }
+    name.rsplit_once('@').is_some_and(|(action, commit)| {
+        !action.is_empty()
+            && commit.len() == 40
+            && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
 }
 
 #[test]
@@ -174,6 +186,9 @@ fn an_action_named_by_a_tag_or_a_branch_is_not_pinned() {
         "docker://alpine:3.22",
         "./.github/actions/own",
         "./.github/workflows/../actions/own",
+        "./.github/actions/own@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "./.github/workflows/own@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "../own@3d3c42e5aac5ba805825da76410c181273ba90b1",
         "@3d3c42e5aac5ba805825da76410c181273ba90b1",
     ] {
         assert!(!is_pinned(loose), "{loose}");
@@ -203,6 +218,12 @@ fn a_key_in_quotes_is_refused_as_its_letters_may_be_escaped() {
         "      - {name: x, \"us\\u0065s\": actions/checkout@v7}",
         "      - - \"\\x75ses\": actions/checkout@v7",
         "      - ? \"us\\u0065s\"",
+        "      - ?",
+        "        ?",
+        "      - { ? \"us\\u0065s\" : actions/checkout@v7 }",
+        "      - [a, ? uses : actions/checkout@v7]",
+        "    steps: [\"us\\u0065s\": actions/checkout@v7]",
+        "      - uses: actions/checkout@v7\t#@0123456789012345678901234567890123456789",
         "        &a \"us\\u0065s\": actions/checkout@v7",
         "        !!str \"us\\u0065s\": actions/checkout@v7",
         "        \"a\\\"b\": c",
