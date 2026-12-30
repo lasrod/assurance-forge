@@ -1477,6 +1477,7 @@ fn sent(
     id: &RequestId,
     say: impl Fn(&Refusal) -> Value,
 ) -> (CallToolResult, Result<Value, Refusal>) {
+    let refused = |refusal: &Refusal| refused_result(&held(say(refusal)));
     let result = match &answer {
         Ok(value) if value.is_object() => CallToolResult::structured(value.clone()),
         // Structured content is an object: a build's tool may answer with
@@ -1485,7 +1486,7 @@ fn sent(
         // A refusal is not the tool's answer, so it is not structured
         // content, which the tool's output schema describes: its code and
         // arguments are the text.
-        Err(refusal) => refused_result(&held(say(refusal))),
+        Err(refusal) => refused(refusal),
     };
     let Some(sizes) = too_large(&result, id) else {
         return (result, answer);
@@ -1496,12 +1497,13 @@ fn sent(
         // Held to its size above: it is the request's own id that is long.
         Err(_) => return (result, answer),
     };
-    (refused_result(&say(&instead)), Err(instead))
+    (refused(&instead), Err(instead))
 }
 
 /// What a refusal says, with what a build adds to it: a meaning that makes it
-/// very long is left out, and it says so, its code kept. A code as long, which
-/// no build has a use for, is cut and said to be.
+/// very long is left out, and it says so; then its arguments, where they still
+/// make it so. Its code is kept. One as long, which no build has a use for, is
+/// cut and said to be.
 fn held(mut said: Value) -> Value {
     const MOST: usize = af_agent::ANSWER_BYTES_MAX / 4;
     if json_bytes(&said) > MOST
@@ -1511,9 +1513,19 @@ fn held(mut said: Value) -> Value {
         said["meaning_left_out"] = Value::Bool(true);
     }
     if json_bytes(&said) > MOST
-        && let Some(code) = said["code"].as_str().map(|code| log::cut(code, 64))
+        && let Some(arguments) = said["arguments"].as_array_mut()
+        && !arguments.is_empty()
     {
-        said["code"] = Value::String(code);
+        arguments.clear();
+        said["arguments_left_out"] = Value::Bool(true);
+    }
+    // Long still, and nothing else is left that can be: its code is.
+    if json_bytes(&said) > MOST
+        && let Some(code) = said["code"].as_str()
+        && let short = log::cut(code, 64)
+        && short != code
+    {
+        said["code"] = Value::String(short);
         said["code_cut"] = Value::Bool(true);
     }
     said
@@ -1530,7 +1542,7 @@ fn refused_result(said: &Value) -> CallToolResult {
 /// most twice as long, so it is held to a quarter of an answer's limit.
 fn refusal_value(refusal: &Refusal) -> Value {
     let said = refusal_said(refusal);
-    if json_bytes(&said) <= af_agent::ANSWER_BYTES_MAX / 4 {
+    if refusal.arguments.is_empty() || json_bytes(&said) <= af_agent::ANSWER_BYTES_MAX / 4 {
         return said;
     }
     let mut said = refusal_said(&Refusal::new(&refusal.code, Vec::new()));
@@ -2225,8 +2237,54 @@ mod tests {
             &RequestId::Number(1),
             refusal_value,
         );
-        assert_eq!(told(&result)["code_cut"], true);
-        assert!(json_bytes(&result) < 4_096);
+        assert_eq!(
+            told(&result),
+            serde_json::json!({
+                "code": format!("{}...", "a".repeat(64)), "arguments": [], "code_cut": true
+            })
+        );
+        assert_eq!(result.is_error, Some(true));
+        // The refusal made in place of an answer is held to its size as well.
+        let worded = |refusal: &Refusal| {
+            let mut said = refusal_value(refusal);
+            said["meaning"] = serde_json::Value::String(long.clone());
+            said
+        };
+        for (reads, code) in [
+            (true, codes::ANSWER_TOO_LARGE),
+            (false, codes::DONE_NOT_SENT),
+        ] {
+            let answer = Ok(serde_json::json!({ "text": long }));
+            let (result, _) = sent(answer, reads, &RequestId::Number(1), worded);
+            assert_eq!(told(&result)["code"], code);
+            assert_eq!(told(&result)["meaning_left_out"], true);
+            assert!(json_bytes(&result) < 4_096, "{code}");
+        }
+        // Just at its size without the meaning, so that the word of its being
+        // left out is too much: the arguments go, and a code of 80 stays whole.
+        let code = "b".repeat(80);
+        let most = af_agent::ANSWER_BYTES_MAX / 4;
+        let bare = json_bytes(&serde_json::json!({ "code": code, "arguments": [""] }));
+        let argument = "c".repeat(most - bare);
+        let refusal = Refusal::new(&code, vec![argument]);
+        assert_eq!(json_bytes(&refusal_value(&refusal)), most, "setup");
+        let (result, _) = sent(Err(refusal), true, &RequestId::Number(1), worded);
+        assert_eq!(
+            told(&result),
+            serde_json::json!({
+                "code": code, "arguments": [], "meaning_left_out": true, "arguments_left_out": true
+            })
+        );
+        // A short code is never said to be cut, whatever else is long.
+        let more = |refusal: &Refusal| {
+            let mut said = refusal_value(refusal);
+            said["more"] = serde_json::Value::String(long.clone());
+            said
+        };
+        let refusal = Refusal::new(codes::NO_CASE, Vec::new());
+        let (result, _) = sent(Err(refusal), true, &RequestId::Number(1), more);
+        assert_eq!(told(&result)["code"], codes::NO_CASE);
+        assert!(told(&result)["code_cut"].is_null());
     }
 
     #[test]
