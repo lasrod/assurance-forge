@@ -97,7 +97,8 @@ reasoning as given: you look for what could make the node fail.
    `counter_goal_gone` was recorded in the case and its counter goal has
    since been removed, so it is open again.
 7. When no doubt holds, call `mark_nothing_found` with the `packet_ref` as
-   `packet` and `challenge` true, and no `pass`.
+   `packet` and `challenge` true, and no `pass`. With no doubt but evidence
+   you could not read, do not mark the node: report which evidence it was.
 8. AF-MCP-006 means the case changed since the packet, as when it is being
    built: call `review_packet` again and redo the challenge, once. Refused
    again, file nothing more and report the node as left for a later round.

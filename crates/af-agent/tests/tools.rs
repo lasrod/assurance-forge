@@ -3,6 +3,7 @@
 //! tools that only read are marked so (RA12).
 
 use af_agent::{TOOLS, tool};
+use serde_json::{Value, json};
 
 #[test]
 fn the_tool_list_is_held() {
@@ -25,6 +26,8 @@ fn the_tool_list_is_held() {
             "review_request",
             "guidelines",
             "review_packet",
+            "review_packets",
+            "record_reviews",
             "file_finding",
             "mark_nothing_found",
             "assess",
@@ -83,6 +86,7 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "review_request",
             "guidelines",
             "review_packet",
+            "review_packets",
             "change_impact",
             "outcome"
         ]
@@ -950,6 +954,10 @@ fn review_proposals_follow_the_passes_and_are_never_part_of_a_challenge() {
     ] {
         assert!(!challenge.contains("call propose"));
     }
+    // Every node of a large request, listed the first time it is asked for.
+    let request =
+        af_agent::prompt("challenge_request", &Default::default()).expect("challenge_request");
+    assert!(request.contains("call review_request with all_nodes true and without request"));
 }
 
 #[test]
@@ -967,4 +975,25 @@ fn review_and_challenge_pickup_precedes_planning_and_external_reads_are_reported
     let request = tool("review_request").unwrap_or_else(|| panic!("review_request"));
     assert!(request.description.contains("before planning or reading"));
     assert!(request.description.contains("with request and reading"));
+}
+
+/// #1924: what one `record_reviews` takes is bounded, so its answer is.
+#[test]
+fn a_record_of_too_much_is_refused_whole() {
+    let reviews = |nodes: usize, findings: usize| {
+        let found = json!({ "guideline": "CL.1", "problem": "Vague." });
+        let each = json!({ "packet": "{}", "findings": vec![found; findings] });
+        json!({ "reviews": vec![each; nodes] })
+    };
+    let refused = |given: Value| af_agent::call("record_reviews", Some(&given)).err();
+    assert_eq!(refused(reviews(50, 10)), None);
+    for (given, argument, count) in [
+        (reviews(51, 0), "reviews", "51"),
+        (reviews(0, 0), "reviews", "0"),
+        (reviews(3, 167), "findings", "501"),
+    ] {
+        let refusal = refused(given).unwrap_or_else(|| panic!("{argument} {count}"));
+        assert_eq!(refusal.code, "AF-MCP-011");
+        assert_eq!(refusal.arguments, [argument, count]);
+    }
 }

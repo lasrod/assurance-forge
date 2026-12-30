@@ -388,6 +388,47 @@ pub const ACCESS: &[Access] = &[
         ],
     },
     Access {
+        tool: "review_packets",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[
+            codes::REVIEW_STOPPED,
+            // With `request` alone.
+            codes::ONLY_IN_APPLICATION,
+            codes::NOT_THE_LATEST_REQUEST,
+            // Of one node, which the answer says it passes over.
+            codes::LINKED_ELEMENT,
+            codes::PACKET_TOO_LARGE,
+            codes::NOT_PERFORMED,
+        ],
+    },
+    Access {
+        tool: "record_reviews",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[
+            codes::REVIEW_STOPPED,
+            // With `request` alone.
+            codes::ONLY_IN_APPLICATION,
+            codes::NOT_THE_LATEST_REQUEST,
+            // Of one node, which the answer says beside the others.
+            codes::STATE_CHANGED,
+            codes::FINDINGS_BATCH,
+            codes::FINDINGS_NOT_NOW,
+            codes::OVER_A_BATCH,
+        ],
+    },
+    Access {
         tool: "file_finding",
         grant: Grant::File,
         library: false,

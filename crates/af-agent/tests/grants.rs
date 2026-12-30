@@ -519,6 +519,84 @@ fn a_client_is_stopped_after_a_batch_of_findings_until_the_user_lets_it_go_on() 
 }
 
 #[test]
+fn a_nodes_findings_are_let_together_or_not_at_all() {
+    // #1924.
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(3);
+    assert!(grants.may_file_findings("Codex", "s1", 2).is_ok());
+    grants.filed_findings("Codex", 2);
+    // Two more would pass the batch, though one would not.
+    assert!(grants.may_file_findings("Codex", "s1", 1).is_ok());
+    assert_eq!(
+        code(grants.may_file_findings("Codex", "s1", 2)),
+        (
+            "AF-MCP-048".to_owned(),
+            vec!["A1".to_owned(), "2".to_owned()]
+        )
+    );
+    assert!(grants.answer("A1", Answer::Once).is_ok());
+    assert!(grants.may_file_findings("Codex", "s1", 2).is_ok());
+    grants.filed_findings("Codex", 2);
+    // More than a whole batch at once: no answer of the user's lets it.
+    assert_eq!(
+        code(grants.may_file_findings("Codex", "s1", 4)),
+        (
+            "AF-MCP-054".to_owned(),
+            vec!["4".to_owned(), "3".to_owned()]
+        )
+    );
+    assert_eq!(grants.waiting().count(), 0);
+}
+
+#[test]
+fn a_raised_cap_answers_only_what_it_holds() {
+    // #1924: of findings asked for together, all of them.
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(4);
+    grants.filed_findings("Codex", 3);
+    assert_eq!(
+        code(grants.may_file_findings("Codex", "s1", 4)).0,
+        "AF-MCP-048"
+    );
+    // Asked for fewer meanwhile: the question is still of the four.
+    assert_eq!(
+        code(grants.may_file_findings("Codex", "s1", 2)).0,
+        "AF-MCP-048"
+    );
+    assert!(grants.set_findings_cap(6).is_empty(), "three and four");
+    assert_eq!(grants.waiting().count(), 1);
+    assert_eq!(
+        grants.outcome("A1", "Codex", "s1").ok(),
+        Some(Outcome::Waiting)
+    );
+    assert_eq!(grants.set_findings_cap(7).len(), 1);
+    assert_eq!(
+        grants.outcome("A1", "Codex", "s1").ok(),
+        Some(Outcome::Allowed)
+    );
+    assert!(grants.may_file_findings("Codex", "s1", 4).is_ok());
+    // The most last, and from another session of the client: a count kept
+    // from the first call would let the two in at six.
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(4);
+    grants.filed_findings("Codex", 3);
+    for (session, count) in [("s1", 2), ("s2", 4)] {
+        let asked = code(grants.may_file_findings("Codex", session, count));
+        assert_eq!(
+            asked,
+            (
+                "AF-MCP-048".to_owned(),
+                vec!["A1".to_owned(), "3".to_owned()]
+            ),
+            "{session}"
+        );
+    }
+    assert!(grants.set_findings_cap(6).is_empty(), "three and four");
+    assert_eq!(grants.waiting().count(), 1);
+    assert_eq!(grants.set_findings_cap(7).len(), 1);
+}
+
+#[test]
 fn the_cap_is_fifty_until_set_and_kept_within_its_bounds() {
     let mut grants = Grants::new([]);
     assert_eq!(grants.findings_cap(), 50);

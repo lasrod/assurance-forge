@@ -86,7 +86,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-018",
-        "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
+        "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered or recorded: ask the user which to review before reviewing anything; where another agent gave you the request, stop and tell it.",
     ),
     (
         "AF-MCP-019",
@@ -198,7 +198,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-048",
-        "You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), counted for your client across its sessions, a new connection or af-mcp included: this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken.",
+        "You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), or those of this node would pass that number, counted for your client across its sessions, a new connection or af-mcp included: this finding, or nothing of this node, was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken.",
     ),
     (
         "AF-MCP-049",
@@ -215,6 +215,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-052",
         "This node's whole packet is too large for one answer, which some clients would cut or not show: nothing of it was sent. The first argument is its size in bytes, and the others are its passes. Call review_packet with pass once for each pass you review, and judge that pass from the packet you get: it holds all the node's data and the same reference to file from. With passes_only it says which guidelines each pass has.",
+    ),
+    (
+        "AF-MCP-053",
+        "These nodes hold nothing to judge, such as a goal with no text, so review_packets gives no packet of them and nothing is recorded on them; the argument is the data package missing and its state. Go on with the others, and tell the user which nodes could not be reviewed and why.",
+    ),
+    (
+        "AF-MCP-054",
+        "You gave more findings for this node in one record_reviews than the user lets an agent file at a time; the arguments are how many you gave and how many they let. Nothing of the node was recorded. File them one by one with file_finding, which asks the user where it must, then record the rest of the node with record_reviews and no findings.",
     ),
     // The review (milestone 4).
     (

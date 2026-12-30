@@ -13,9 +13,12 @@ The plugin carries:
   argument for the selected goal from the brake test report. Leave gaps
   undeveloped.";
 - the skill **review**, which finds what to review and starts one reviewer
-  per pass of the guidelines, one after another;
+  per pass of the guidelines, one after another, or, for more than ten
+  nodes, one that reviews many nodes at a time;
 - the agent **pass-reviewer**, which reads its pass's packet and files
   findings with af-mcp's tools, and has no other tools;
+- the agent **batch-reviewer**, which judges all passes of many nodes, with
+  the same kind of tools and no others;
 - the skill **challenge**, which starts one challenger per node of what you
   ask to have challenged;
 - the agent **challenger**, which looks for what could make its node fail

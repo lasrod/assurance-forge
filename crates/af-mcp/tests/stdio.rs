@@ -336,6 +336,8 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "review_request",
                 "guidelines",
                 "review_packet",
+                "review_packets",
+                "record_reviews",
                 "file_finding",
                 "mark_nothing_found",
                 "assess",
@@ -360,6 +362,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
             let read_only = tool["annotations"]["readOnlyHint"] == true;
             let writes = [
                 "open_case",
+                "record_reviews",
                 "file_finding",
                 "mark_nothing_found",
                 "assess",
@@ -667,6 +670,28 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     let cases = client.answered("cases", json!({}));
     assert_eq!(cases["cases"].as_array().map(Vec::len), Some(1), "{cases}");
     assert_eq!(cases["more"], false);
+}
+
+// #1924: on a file there is no request to review, so one named is refused
+// and nothing is recorded; and no count is given of what is left.
+#[test]
+fn many_nodes_on_a_file_are_of_no_request() {
+    let allowed = scratch("many-on-a-file", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&allowed], LEGACY);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let packets = client.answered("review_packets", json!({ "nodes": ["G1", "G3"] }));
+    assert!(packets.get("skipped_total").is_none(), "{packets}");
+    let reviews =
+        json!([{ "packet": packets["nodes"][0]["packet_ref"], "others_no_finding": true }]);
+    let of_none = ("AF-MCP-017".to_owned(), Vec::new());
+    let asked = json!({ "request": "R1" });
+    assert_eq!(client.refused("review_packets", asked), of_none);
+    let asked = json!({ "request": "R1", "reviews": reviews });
+    assert_eq!(client.refused("record_reviews", asked), of_none);
+    let recorded = client.answered("record_reviews", json!({ "reviews": reviews }));
+    assert!(recorded["reviews"][0]["assessed"].as_u64() > Some(0));
+    assert!(recorded.get("left").is_none(), "{recorded}");
+    assert!(recorded.get("skipped_total").is_none(), "{recorded}");
 }
 
 // #1025: over stdio, on a file, the text a Solution cites is given as data,
@@ -3970,6 +3995,7 @@ const ENTRIES: &[Entry] = &[
             "findings.*.reviewer",
             "findings.*.client",
             "marks.*.node.identifier",
+            "assessments.*.node.identifier",
             "marks.*.client",
             "proposals.*.client",
             // Why it is proposed, who decided it and a rejection's note (AU8).
@@ -4045,6 +4071,53 @@ const ENTRIES: &[Entry] = &[
             "packet.element.acp_of.*.from.**",
             "packet.element.acp_of.*.to.**",
         ],
+    },
+    // The same data (MF29), with what several nodes share beside them. A
+    // glossary's terms are the case's words, and name what is shared.
+    Entry {
+        tool: "review_packets",
+        calls: |probe| {
+            let all: Vec<&String> = probe.nodes.iter().chain(&probe.claims).collect();
+            let mut calls: Vec<Value> = all
+                .chunks(8)
+                .map(|nodes| json!({ "nodes": nodes }))
+                .collect();
+            calls.push(json!({ "nodes": [probe.goal, "NOPE"] }));
+            calls.push(json!({ "nodes": [probe.goal], "have": { "sccg_version": "0.0.0", "profiles": ["claim_review"] } }));
+            calls.push(json!({}));
+            calls
+        },
+        case_text: &[
+            "nodes.*.element.identifier",
+            "nodes.*.data_packages.*.data.**",
+            // The ends of an ACP's line are in CONFIDENCE_OF too, so shared.
+            "shared.elements.**",
+            "shared.terms.**",
+        ],
+    },
+    Entry {
+        tool: "record_reviews",
+        calls: |probe| match &probe.packet {
+            Some((packet, pass, guideline)) => vec![
+                json!({ "reviews": [
+                    { "packet": packet,
+                      "findings": [{ "pass": pass, "guideline": guideline, "problem": "Vague." }],
+                      "others_no_finding": true },
+                    { "packet": "{}", "others_no_finding": true },
+                    { "packet": 3 }
+                ] }),
+                json!({ "reviews": [{ "packet": packet,
+                  "findings": [{ "pass": pass, "guideline": "NOPE", "problem": "Vague." }] }] }),
+                json!({ "reviews": [{ "packet": packet,
+                  "assessments": [{ "guidelines": [guideline], "code": "cannot_judge" }] }] }),
+                json!({ "reviews": [
+                    { "packet": packet, "others_no_finding": true },
+                    { "packet": packet, "others_no_finding": true }
+                ] }),
+            ],
+            None => vec![json!({ "reviews": [{ "packet": "{}" }] })],
+        },
+        case_text: NONE,
     },
     Entry {
         tool: "file_finding",

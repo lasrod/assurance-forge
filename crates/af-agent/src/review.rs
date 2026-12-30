@@ -325,6 +325,174 @@ pub struct Packet {
     pub guideline_fields: Vec<String>,
 }
 
+/// `review_packets`: the packets of several nodes, what they share given
+/// once (#1924). A node's packet is what its entry in `nodes` holds, with
+/// what `catalogue` says of its profile and what `shared` holds of the
+/// elements, terms and packages it names: the same as `review_packet`
+/// gives of the node.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Packets {
+    pub of: Of,
+    /// The version of SCCG the packets are of: give it with `have`.
+    pub sccg_version: String,
+    /// The texts of SCCG that every node of a profile shares, but for those
+    /// of the profiles given in `have`; absent when that leaves none.
+    /// `profiles` holds each profile by its id: `profile`, its `passes`, its
+    /// `guideline_ids`, and which of its `data_packages` are required, with
+    /// when_absent, what an empty or not implemented one means.
+    /// `guidelines` and `prechecks` are given once each, by id, and what
+    /// every packet says (review_result, review_pass_merge,
+    /// when_unavailable, when_partial, availability_states) beside them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalogue: Option<Value>,
+    pub shared: SharedData,
+    pub nodes: Vec<NodePacket>,
+    /// The nodes this answer passes over, by why, as the code says: one too
+    /// large (AF-MCP-052) is still to review, with `review_packet`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<Skipped>,
+    /// How many of the request's nodes are passed over in all and not
+    /// assessed, those in `skipped` among them. Absent for none, and with
+    /// `nodes`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped_total: u32,
+    /// Once `left` is 0, the first of the request's nodes passed over that
+    /// this answer has no room to name: ask for the rest with it as
+    /// `skipped_from`. Absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_skipped: Option<String>,
+    /// How many nodes of the request have no profile, and so no packet:
+    /// `review_request` with `all_nodes` says which. Absent for none, and
+    /// with `nodes`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub no_profile: u32,
+    /// How many more nodes `review_packets` has to give after these: of the
+    /// request, or of the `nodes` named. The nodes passed over are not
+    /// among them.
+    pub left: u32,
+    /// The first of those left; null for none.
+    pub next: Option<String>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's shape
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
+/// What several nodes of one answer of `review_packets` hold alike.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SharedData {
+    /// Elements that several places name, by SACM id: an object with
+    /// `shared_element` in a node's data is the element of that id here,
+    /// with its own fields added.
+    pub elements: serde_json::Map<String, Value>,
+    /// Glossary terms that several places hold, each with its `term` and
+    /// `definition`: a term given as a text alone in a node's data is the
+    /// one here. A list, as a term is the case's text and never a key.
+    pub terms: Vec<Value>,
+    /// Data packages with nothing in them, by id: one given by its id alone
+    /// in a node's `data_packages` is the one here.
+    pub packages: serde_json::Map<String, Value>,
+}
+
+/// One node of `review_packets`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NodePacket {
+    /// The node's own reference, as `review_packet` gives it: what
+    /// `record_reviews`, `file_finding`, `assess` and the rest take as
+    /// `packet`.
+    pub packet_ref: String,
+    /// The id of its review profile.
+    pub profile: String,
+    /// The node.
+    pub element: Value,
+    /// Its data packages, in the profile's order, each with its state and
+    /// data: judge the node on these. One given by its id alone holds
+    /// nothing: `shared.packages` says why.
+    pub data_packages: Vec<Value>,
+    /// Each pre-check's result, with `missing_fields` when it names any.
+    pub prechecks: Vec<Value>,
+}
+
+/// Nodes `review_packets` gives no packet of, for one reason.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Skipped {
+    /// Why, as a refusal's code.
+    pub code: String,
+    pub nodes: Vec<SkippedNode>,
+}
+
+/// A node `review_packets` passes over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SkippedNode {
+    /// Its SACM id.
+    pub node: String,
+    /// The code's arguments for it.
+    pub arguments: Vec<String>,
+}
+
+/// `record_reviews`: what was recorded of each node, in the order given
+/// (#1924).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Recorded {
+    pub of: Of,
+    pub reviews: Vec<RecordedNode>,
+    /// How many nodes of the user's active review request are still to
+    /// assess and to be had from `review_packets`; absent on a file and
+    /// where no review request is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u32>,
+    /// How many of the request's nodes `review_packets` passed over and
+    /// that are still not assessed: not in `left`, and not done.
+    /// `review_packets` names them once `left` is 0. Absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped_total: u32,
+    /// How many warnings are left out of `reviews`, the last ones, as the
+    /// answer has no room for them; absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub warnings_left_out: u32,
+}
+
+/// What `record_reviews` recorded of one node, or why nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecordedNode {
+    /// The node's SACM id, cut where it is very long; null when the packet
+    /// reference cannot be read. The nodes are in the order given.
+    pub node: Option<String>,
+    /// Why nothing of it was recorded; absent when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<Warning>,
+    /// The ids of its findings filed, in the order given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<String>,
+    /// How many of its guidelines were assessed here beside the findings.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub assessed: u32,
+    /// The guidelines nothing in this review has judged yet: assess them,
+    /// or cite a prior finding that states a problem under one. One still
+    /// here once its prior findings are judged is to be assessed itself.
+    /// Absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unassessed: Vec<String>,
+    /// The ids of the node's open prior findings that nobody has cited or
+    /// said no longer to apply in this review, whether or not their
+    /// guidelines are judged: call cite_finding or no_longer_applies on
+    /// each, with the pass its packet gives it. The node is not done
+    /// before. Absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prior_findings: Vec<String>,
+    /// How many of them are left out, as the answer has no room for them:
+    /// read them in the node's packet. Absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub prior_findings_left_out: u32,
+    /// The marks its findings took away, as `file_finding` gives them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmarked: Vec<String>,
+    /// What may be a slip in its findings, as `file_finding` gives it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Warning>,
+}
+
 /// `file_finding`, `mark_nothing_found`, `cite_finding`,
 /// `no_longer_applies`, `amend_finding` and `withdraw_finding`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -466,8 +634,15 @@ pub struct Requested {
     /// first node is the element the user chose.
     pub scope: String,
     /// The nodes to review, in the argument's order. A node removed since
-    /// has no identifier or kind.
+    /// has no identifier or kind. Absent when they are more than 50 and
+    /// `all_nodes` was not given: `review_packets` gives them to review.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nodes: Vec<RequestedNode>,
+    /// How many nodes it is of, listed or not.
+    pub count: u32,
+    /// How many of them each review profile is for, by its id. Those of
+    /// none have no packet.
+    pub profiles: std::collections::BTreeMap<String, u32>,
     /// When the user asked, in milliseconds since 1970.
     pub at: u64,
 }

@@ -909,9 +909,7 @@ fn answer(mut stream: Stream, with: &Answering<'_>) -> io::Result<()> {
             if its(call.session.as_ref()) {
                 let session = call.session.clone();
                 let reply = handler(instance, call);
-                let asks =
-                    matches!(&reply, Reply::Refused { code, .. } if af_agent::codes::asks(code));
-                asking = session.filter(|_| asks);
+                asking = session.filter(|_| reply.asks());
                 reply
             } else {
                 malformed()

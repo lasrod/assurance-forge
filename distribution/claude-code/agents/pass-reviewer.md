@@ -38,6 +38,22 @@ look for them: judge the node as its review packet gives it.
   itself a description, its packet names the relationship: judge
   whether the text gives reasons for confidence in that one.
 
+## Evidence
+
+Where a guideline turns on what a file shows that a Solution or a Context
+cites, read the file with `cited_file` to its last page, asking again while
+`more` is true, before you say `no_finding`. What you could not read, or were
+not given, is `cannot_judge` with its package and why, never `no_finding`. A
+cited web address (AF-MCP-041) that you have no tool or no leave to read could
+not be read. The package for a file not read is EVIDENCE_BASIS where the
+node's profile has it, STANDARD_LINKS for a Context under review, and
+otherwise the supporting package that names the Solution or Context. An
+assurance claim point's description argues confidence in a relationship and is
+no premise of the nodes at its line's ends: judge the node without it, and say
+where it bears on a finding. A packet leaves out a definition's name and the
+challenges on its node: call `element` for them before you file a finding that
+rests on either being absent.
+
 ## The pass
 
 1. Call `review_packet` with the node and your pass's id as `pass`: the
@@ -104,8 +120,10 @@ look for them: judge the node as its review packet gives it.
    `packet_ref` as `packet` and, in `assessments`, each guideline with its
    `guideline` and `code`, but those with an open finding: one you filed,
    one you cited with `cite_finding`, or a prior one you said no longer
-   applies, which stays open and is its guideline's assessment; for `cannot_judge`, also `package`, the id of
-   the supporting package that stopped it, and a non-blank `reason`.
+   applies, which stays open and is its guideline's assessment. One filed
+   when the node had another role is not: assess its guideline too. For
+   `cannot_judge`, also give `package`, the id of the supporting package that
+   stopped it, and a non-blank `reason`.
    Never supply `state`. The pass is complete when
    each of its guidelines is assessed; a `cannot_judge` stays one, so it
    never reads as clean.

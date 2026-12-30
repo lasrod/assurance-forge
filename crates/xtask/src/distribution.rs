@@ -593,6 +593,7 @@ const PARTS: &[&str] = &[
     "skills/build/SKILL.md",
     "skills/challenge/SKILL.md",
     "skills/review/SKILL.md",
+    "agents/batch-reviewer.md",
     "agents/challenger.md",
     "agents/pass-reviewer.md",
 ];
@@ -622,6 +623,7 @@ const CHALLENGE_SAYS: &[&str] = &[
     "`next`",
     "`more`",
     "`selected`",
+    "`all_nodes` set to",
     "`guideline_ids`",
     "SU.1",
     "Rebutting",
@@ -1130,6 +1132,18 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to review an ACP's description by its own packet"
             ));
         }
+        // Many nodes at a time (#1924): judged by an agent that has not seen
+        // the coordinator's view, which the user knows of and may decline.
+        if starts_reviewers && !MANY_NODES.iter().all(|said| words.contains(said)) {
+            problems.push(format!(
+                "{path}: does not say to leave many nodes to a batch reviewer of their own"
+            ));
+        }
+        if agent == Some("batch-reviewer") {
+            for said in BATCH_SAYS.iter().filter(|said| !words.contains(**said)) {
+                problems.push(format!("{path}: does not say: {said}"));
+            }
+        }
         if agent == Some("pass-reviewer") && !NOT_A_PREMISE.iter().all(|said| words.contains(said))
         {
             problems.push(format!(
@@ -1140,7 +1154,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         // pass reviewer, and the skill that judges a pass itself where it
         // cannot start one, assess each guideline, cite one guideline per
         // finding (D1), and record each other guideline with `assess` (D3).
-        if (agent == Some("pass-reviewer") || starts_reviewers)
+        if (matches!(agent, Some("pass-reviewer" | "batch-reviewer")) || starts_reviewers)
             && !ASSESSED.iter().all(|said| words.contains(said))
         {
             problems.push(format!(
@@ -1165,6 +1179,42 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
 /// How the review skill asks for a node's passes alone (#807), as read
 /// lowercased with its lines joined.
 const PASSES_ALONE: &str = "call `review_packet` for the node with `passes_only` set to true";
+/// How the review skill has many nodes reviewed (#1924).
+const MANY_NODES: &[&str] = &[
+    "start one **batch-reviewer** and wait for its report",
+    "tell the user before you start",
+    "do not give it your own reasoning, your view of the case",
+    "while its report says nodes are `left`, or still to review pass by pass, start a fresh one the same way, with the same request id, or with the ids the report names as left",
+    "call `review_request` with the request's id as `request` and `all_nodes` true",
+    "without one, keep the list from `argument_tree`",
+    "assessed and each open prior finding is cited or said no longer to apply",
+    "a batch-reviewer has done so",
+    // Where the client cannot start it, the skill does the same itself.
+    "cite each open prior finding with `cite_finding`",
+    "record each batch with `record_reviews` before you ask for the next",
+    "done only when it was not `refused` and has no `unassessed`, no `prior_findings` and no `prior_findings_left_out`",
+    "where it stopped because the user refused more filing (af-mcp-005, af-mcp-049), stopped the review (af-mcp-024) or asked for something else (af-mcp-018), start no other",
+    "with `next_skipped` as `skipped_from`",
+];
+/// How the batch reviewer works through a request or a list (#1924), as read
+/// lowercased with its lines joined.
+const BATCH_SAYS: &[&str] = &[
+    "with its id as `request`, and without `nodes`",
+    "give the same list from `next` on",
+    "a profile with no passes is one pass with no id",
+    "judged as a node by its own packet",
+    "record each batch before you ask for the next",
+    "it is not done while `prior_findings` names one",
+    "with `next_skipped` as `skipped_from`",
+    "apply `review_pass_merge` to each node's passes yourself",
+    "done only when it was not `refused` and has no `unassessed`, no `prior_findings` and no `prior_findings_left_out`",
+    "the code that made you stop",
+    "nothing found, but guidelines not judged",
+    "with its pass, package and reason",
+    "those not yet judged",
+    "the sacm id of each one not yet recorded",
+    "each node still to review pass by pass (af-mcp-052)",
+];
 /// How the pass reviewer asks for its own pass's packet (#807).
 const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's id as `pass`";
 /// How the review skill meets an ACP's description (D4), and what
@@ -1448,6 +1498,7 @@ mod tests {
                     licences::FILE,
                     "README.md",
                     "THIRD-PARTY-NOTICES.md",
+                    "agents/batch-reviewer.md",
                     "agents/challenger.md",
                     "agents/pass-reviewer.md",
                     server.as_str(),
@@ -1502,6 +1553,43 @@ mod tests {
             assert!(
                 problems.contains(&format!("skills/challenge/SKILL.md: missing {word}")),
                 "{word}: {problems:?}"
+            );
+        }
+        // One rule taken out, wherever its lines break, is named.
+        fn after<'t>(text: &'t str, word: &str) -> Option<&'t str> {
+            let start = text.get(..word.len())?;
+            start
+                .eq_ignore_ascii_case(word)
+                .then(|| &text[word.len()..])
+        }
+        let without = |text: &str, said: &str| {
+            let starts = text.char_indices().map(|(at, _)| at);
+            let found = starts.filter_map(|at| {
+                let mut words = said.split(' ');
+                let mut rest = after(&text[at..], words.next()?)?;
+                for word in words {
+                    rest = after(rest.trim_start(), word)?;
+                }
+                Some((at, text.len() - rest.len()))
+            });
+            let ranges: Vec<_> = found.collect();
+            let mut kept = text.to_owned();
+            for (start, end) in ranges.into_iter().rev() {
+                kept.replace_range(start..end, "");
+            }
+            kept
+        };
+        let agent = "agents/batch-reviewer.md";
+        for said in BATCH_SAYS {
+            let problems = broken(agent, &|text| without(&text, said));
+            assert_eq!(problems, [format!("{agent}: does not say: {said}")]);
+        }
+        let skill = "skills/review/SKILL.md";
+        for said in MANY_NODES {
+            let problems = broken(skill, &|text| without(&text, said));
+            assert!(
+                problems.iter().any(|each| each.contains("many nodes")),
+                "{said}: {problems:?}"
             );
         }
         for part in PARTS {
@@ -1657,8 +1745,8 @@ mod tests {
         for (said, instead) in [
             ("review it as a\n   node, by", "skip it, by"),
             ("as the reasons for confidence", "as a claim"),
-            ("is no premise", "is a premise"),
-            ("say where it bears", "never say where it bears"),
+            ("no premise", "a premise"),
+            ("where it bears", "whether it bears"),
         ] {
             assert_eq!(
                 broken("skills/review/SKILL.md", &|t| t.replace(said, instead)),
@@ -1697,15 +1785,17 @@ mod tests {
                 );
             }
         }
-        for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
+        for path in [
+            "skills/review/SKILL.md",
+            "agents/pass-reviewer.md",
+            "agents/batch-reviewer.md",
+        ] {
             for (said, instead) in [("`cite_finding`", "`review`"), ("prior", "earlier")] {
-                assert_eq!(
-                    broken(path, &|t| t.replace(said, instead)),
-                    vec![format!(
-                        "{path}: does not say to cite an open prior finding instead of filing it again"
-                    )],
-                    "{path}: {said}"
+                let missing = format!(
+                    "{path}: does not say to cite an open prior finding instead of filing it again"
                 );
+                let problems = broken(path, &|t| t.replace(said, instead));
+                assert!(problems.contains(&missing), "{path}, {said}: {problems:?}");
             }
         }
         for (said, instead) in [
@@ -1754,6 +1844,7 @@ mod tests {
             "skills/review/SKILL.md",
             "skills/challenge/SKILL.md",
             "agents/pass-reviewer.md",
+            "agents/batch-reviewer.md",
             "agents/challenger.md",
         ] {
             assert_eq!(
