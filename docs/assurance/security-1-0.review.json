@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:0d0bd4d151e0c4aa19462bd8643010a11e136e6b0b415799595ec22122ca1652"
+    "digest": "sha256:74101ed83fbbc9bc73f2225d7c0c81232cf317ab48803287669550e2bc7e7fd8"
   },
-  "savedAt": 1798664832249.0,
+  "savedAt": 1798668585842.0,
   "reviewers": [
     "Jesper"
   ],
@@ -10585,6 +10585,424 @@
       ],
       "client": "Claude Code",
       "why": "Two small corrections. Sn72 says its result in the result's own words again: a permission goes by the name the AI tool gives, which another tool could give too. The glossary explains SACM, which Sn194 uses."
+    },
+    {
+      "id": "P109",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434061.4873,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668477142.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:a64a0def75360c753203c368a47681bcdc68c007686bb4b80beb118ca84ed660",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_283",
+          "field": "Statement",
+          "language": "en",
+          "text": "Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, and a software bill of materials for each package and each file that holds af-mcp (decisions SD18 and SD19). In use since release 0.4.0-alpha.1. Since release 0.8.0 the web application's site is one of the release's files, built and attested by the same workflow. The result cited on building from the tag covers the installers, not the site."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_73",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat NB5: the page has the desktop open an address of its choosing, or a program through a scheme. What remains: a script in the page could write an address into the case, have it opened and undo the edit. G1.2.6 argues that no such script gets into the page."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_358",
+          "field": "Statement",
+          "language": "en",
+          "text": "The result is of an earlier version of this case. The same test runs on each later version, and its result for the released case is recorded at the release checkpoint."
+        },
+        {
+          "command": "connect",
+          "created": [
+            "asserted_context_197"
+          ],
+          "element": "artifact_reference_358",
+          "to": "claim_212"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Three contexts became false when the evidence moved to newer results. C140 said the results are of release 0.7.0: they are now of 0.8.0, and only the one on building from the tag leaves out the site. C43 said Sn34 is of an older rule: it now cites the result of today's rule. C183 gave a date that has passed, and G1.8.7 needs the same limit as G1.8.1 and G1.8.2. Found by the independent review of pull request 1953."
+    },
+    {
+      "id": "P110",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434148.9685,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668491612.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:2c068f294d33391eaae61a1a9fcb2ecbf86542ee53b44ee6c3d275fa817ab3d6",
+      "commands": [
+        {
+          "at": "claim_40",
+          "command": "challenge",
+          "created": [
+            "claim_220",
+            "tagged_value_671",
+            "asserted_inference_115"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_220",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch36"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_740"
+          ],
+          "element": "claim_220",
+          "field": "Statement",
+          "language": "en",
+          "text": "A change that another program makes to the file in the instant of the save is not noticed, and is overwritten."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_220",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.3 says a save never goes over a file another program changed. There is one known exception: a change made between the check and the replacement of the file. The threat model (LK11) and the result Sn179 both say so, but the case does not. The threat trace already counts LK11 as a gap for this reason."
+    },
+    {
+      "id": "P111",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434241.14,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668524098.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:d484c78d4eaf2759edd7c6a3ee6e13c22585cd85a8d8d40697bcd274e14dc42b",
+      "commands": [
+        {
+          "at": "claim_79",
+          "command": "challenge",
+          "created": [
+            "claim_221",
+            "tagged_value_672",
+            "asserted_inference_116"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_221",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch37"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_741"
+          ],
+          "element": "claim_221",
+          "field": "Statement",
+          "language": "en",
+          "text": "The security log does not say which agent connected or was refused a connection. It names the agent only for what it was allowed and what it filed."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_221",
+          "undeveloped": true
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 29. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threat LK9 is that the user cannot tell later which agent connected, was refused or was allowed what. The log's line for a connection has the time and what happened, and no name. So LK9 has a gap, and C165's number of gaps goes from 28 to 29. The threat trace follows once this is accepted."
+    },
+    {
+      "id": "P112",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434355.2878,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668527809.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:51d89a29748724a3aada5a13aeca3c542d3b8821f57eeb143e92884c8a6d813c",
+      "commands": [
+        {
+          "at": "claim_196",
+          "command": "challenge",
+          "created": [
+            "claim_222",
+            "tagged_value_673",
+            "asserted_inference_117"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_222",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch38"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_742"
+          ],
+          "element": "claim_222",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows the question about unsaved work being asked in the desktop application."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_222",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.30 says work that is not saved is not closed without asking. Three of its results are from the web application. The fourth, Sn184, is from the desktop application but shows only that the window is kept open, not that the question comes. It is the same kind of gap as Ch21."
+    },
+    {
+      "id": "P113",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434562.7986,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668554833.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:1550a31423b9af0a8fe9a1b4691534d7a210c536e0b99ee0d62f085a1c5b3b4c",
+      "commands": [
+        {
+          "at": "claim_193",
+          "command": "challenge",
+          "created": [
+            "claim_223",
+            "tagged_value_674",
+            "asserted_inference_118"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_223",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch39"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_743"
+          ],
+          "element": "claim_223",
+          "field": "Statement",
+          "language": "en",
+          "text": "The results cited cover the linked case files. None shows that a case file cannot lead the application to another file in some other way, such as through a report it cites."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_223",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.2.28 is about every file on the computer. Its three results, Sn191 to Sn193, try linked case files only, and Sn191 says itself that cited reports are read in another way. The review found no fault in the code: this is about what is shown."
+    },
+    {
+      "id": "P114",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666434711.548,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668563661.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:9373511cfaf6e90ac75585ecb6aa767d8bfe3bad3dce49797563775c2f3864b2",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_405",
+            "tagged_value_675",
+            "asserted_context_198"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_185"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_744"
+          ],
+          "element": "artifact_reference_405",
+          "field": "Statement",
+          "language": "en",
+          "text": "A first greeting is sent before the other program has proved anything. It holds nothing of the case."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_406",
+            "tagged_value_676",
+            "asserted_context_199"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_188"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_745"
+          ],
+          "element": "artifact_reference_406",
+          "field": "Statement",
+          "language": "en",
+          "text": "Tried with one kind of change, a finding."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_407",
+            "tagged_value_677",
+            "asserted_context_200"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_200"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_746"
+          ],
+          "element": "artifact_reference_407",
+          "field": "Statement",
+          "language": "en",
+          "text": "Tried with files outside the folders that are named directly. A way out through a link in the file system was tried for cases and reports, not for these files."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_408",
+            "tagged_value_678",
+            "asserted_context_201"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_213"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_747"
+          ],
+          "element": "artifact_reference_408",
+          "field": "Statement",
+          "language": "en",
+          "text": "Tried with the first message of a connection, from the web application to af-mcp. The other direction was not tried."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Four goals got their first evidence in the last round (G1.3.18, G1.3.21, G1.3.22, G1.3.24). Each result says what it does not show, but the case does not. These contexts say it at the goal. No goal's text changes."
+    },
+    {
+      "id": "P115",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798666454172.628,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798668426720.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:0d0bd4d151e0c4aa19462bd8643010a11e136e6b0b415799595ec22122ca1652",
+      "commands": [
+        {
+          "command": "setPublic",
+          "created": [
+            "artifact_reference_403"
+          ],
+          "element": "artifact_reference_184",
+          "public": true
+        },
+        {
+          "asContext": false,
+          "cites": "artifact_reference_184",
+          "command": "addAway",
+          "created": [
+            "artifact_reference_404",
+            "asserted_evidence_219"
+          ],
+          "kind": "Solution",
+          "parent": "claim_79"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_207",
+          "field": "Statement",
+          "language": "en",
+          "text": "Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_208",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows that the checks of the libraries run on every change, or that each build uses the versions that were checked."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C105 says no result covers the logging of saves, but Sn93 does: it passes only when the log says that the case and its review were saved. Sn93 is therefore cited under G1.4.4 too. It is in another module, so it is made public there and cited by an away solution. Ch29 was cut too short in the last round: Sn217 also says it does not show that a build uses the checked versions."
     }
   ],
   "requests": [],
@@ -222754,7 +223172,7 @@
   ],
   "next": {
     "finding": 75,
-    "proposal": 109,
+    "proposal": 116,
     "request": 1
   }
 }

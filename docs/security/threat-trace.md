@@ -19,8 +19,8 @@ the threat's own row of the threat model.
 
 ## The result
 
-Of the 81 threats, 47 are argued by the case, 6 are accepted in writing and
-28 have a gap. *Argued* means that the case has goals with evidence for it, not
+Of the 81 threats, 46 are argued by the case, 6 are accepted in writing and
+29 have a gap. *Argued* means that the case has goals with evidence for it, not
 that a person has found them enough; the last column says what a goal leaves out.
 
 **Five threats had no goal in the case**: PG3, HO4, EX3, EX4 and RL2. Each has one
@@ -94,7 +94,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | FL1 | Files, computer | The author of a file from someone else | O.INPUT | G1.2.1 | argued |  |
 | FL2 | Computer | The author of a file from someone else | O.INPUT | G1.2.1, G1.2.15, G1.2.16 | gap | A file within the limits that freezes or stops the application is open |
 | FL3 | Case | A fault in the application | O.KEEP | G1.2.2 | gap | No result shows that every save is read back and compared (Ch27) |
-| FL4 | Case | A fault, or another program | O.KEEP | G1.2.3 | gap | A full disk and a program that stops are shown. A power cut was not tried (Ch23) |
+| FL4 | Case | A fault, or another program | O.KEEP | G1.2.3 | gap | A full disk and a program that stops are shown. A power cut was not tried (Ch23), and a change another program makes in the instant of the save is not seen (Ch36) |
 | FL5 | Case | A crash | O.KEEP | G1.2.4 | argued |  |
 | FL6 | Review | The author of a file from someone else | O.INPUT, O.KEEP | G1.2.1, G1.2.17, G1.2.27 | gap | The numbers in a report are shown. Other ways it could lose later work were not looked for (Ch33), and G1.2.27 has no evidence yet |
 | FL7 | Files | A script in the page | O.PAGE | G1.2.5 | argued |  |
@@ -135,9 +135,9 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | LK6 | Case | Another program or user on the computer | O.CHANNEL | G1.3.13 | argued |  |
 | LK7 | Review | A broken connection | O.BOUND | G1.3.7 | argued | A change is never sent twice |
 | LK8 | Computer | Another program or user on the computer | O.BOUND | G1.3.7 | argued |  |
-| LK9 | Record | An AI agent the user connected | O.RECORD | G1.4.4 | argued | On the desktop: the web application keeps no log |
+| LK9 | Record | An AI agent the user connected | O.RECORD | G1.4.4 | gap | The log does not say which agent connected or was refused (Ch37). The web application keeps no log |
 | LK10 | Token | Another program or user on the computer | O.CHANNEL | G1.3.5 | argued |  |
-| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.2.3, G1.3.12 | gap | A change another program makes in the instant of the save is not seen |
+| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.2.3, G1.3.12 | gap | A change another program makes in the instant of the save is not seen (Ch36) |
 | LK12 | Files | An AI agent the user connected | O.GRANT | G1.3.10 | argued |  |
 | WB1 | Case, consent | Another website | O.CHANNEL | G1.3.8 | argued |  |
 | WB2 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.8 | argued | A right address is not enough: the pairing code must be proved |

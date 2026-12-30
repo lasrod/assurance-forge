@@ -242,7 +242,7 @@
       </taggedValue>
       <description xmi:id="description_591">
         <content>
-          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 28. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
+          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 29. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
         </content>
       </description>
     </argumentElement>
@@ -5121,7 +5121,7 @@
       </taggedValue>
       <description xmi:id="description_248">
         <content>
-          <value lang="en" content="Threat NB5: the page has the desktop open an address of its choosing, or a program through a scheme. What remains: a script in the page could write an address into the case, have it opened and undo the edit. G1.2.6 argues that no such script gets into the page. Sn34 is of an older rule: now only the links in the application's own list of changes open." />
+          <value lang="en" content="Threat NB5: the page has the desktop open an address of its choosing, or a program through a scheme. What remains: a script in the page could write an address into the case, have it opened and undo the edit. G1.2.6 argues that no such script gets into the page." />
         </content>
       </description>
     </argumentElement>
@@ -7078,6 +7078,63 @@
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_113" isCounter="true" source="claim_218" target="claim_157">
       <name />
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_220" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_671">
+        <content>
+          <value content="Ch36" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_740">
+        <content>
+          <value lang="en" content="A change that another program makes to the file in the instant of the save is not noticed, and is overwritten." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_115" isCounter="true" source="claim_220" target="claim_40">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_222" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_673">
+        <content>
+          <value content="Ch38" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_742">
+        <content>
+          <value lang="en" content="No result cited shows the question about unsaved work being asked in the desktop application." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_117" isCounter="true" source="claim_222" target="claim_196">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_223" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_674">
+        <content>
+          <value content="Ch39" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_743">
+        <content>
+          <value lang="en" content="The results cited cover the linked case files. None shows that a case file cannot lead the application to another file in some other way, such as through a report it cites." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_118" isCounter="true" source="claim_223" target="claim_193">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_4">
     <name content="Agents" />
@@ -8680,6 +8737,9 @@
       <argumentElement xmi:type="sacm:Claim" xmi:id="claim_153" isCitation="true" citedElement="claim_55" assertionDeclaration="asCited">
         <name />
       </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_403" isCitation="true" citedElement="artifact_reference_184">
+        <name />
+      </argumentElement>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_165">
       <name />
@@ -9205,6 +9265,82 @@
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_205" source="artifact_reference_389" target="claim_205">
       <name />
     </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_405">
+      <name />
+      <taggedValue xmi:id="tagged_value_675">
+        <content>
+          <value content="C184" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_744">
+        <content>
+          <value lang="en" content="A first greeting is sent before the other program has proved anything. It holds nothing of the case." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_198" source="artifact_reference_405" target="claim_185">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_406">
+      <name />
+      <taggedValue xmi:id="tagged_value_676">
+        <content>
+          <value content="C185" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_745">
+        <content>
+          <value lang="en" content="Tried with one kind of change, a finding." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_199" source="artifact_reference_406" target="claim_188">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_407">
+      <name />
+      <taggedValue xmi:id="tagged_value_677">
+        <content>
+          <value content="C186" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_746">
+        <content>
+          <value lang="en" content="Tried with files outside the folders that are named directly. A way out through a link in the file system was tried for cases and reports, not for these files." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_200" source="artifact_reference_407" target="claim_200">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_408">
+      <name />
+      <taggedValue xmi:id="tagged_value_678">
+        <content>
+          <value content="C187" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_747">
+        <content>
+          <value lang="en" content="Tried with the first message of a connection, from the web application to af-mcp. The other direction was not tried." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_201" source="artifact_reference_408" target="claim_213">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_5">
     <name content="Accountability" />
@@ -9710,7 +9846,7 @@
       </taggedValue>
       <description xmi:id="description_407">
         <content>
-          <value lang="en" content="Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused. No result cited covers saves." />
+          <value lang="en" content="Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants, filings, saves by an agent, and cited files given or refused." />
         </content>
       </description>
     </argumentElement>
@@ -10212,6 +10348,31 @@
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_213" source="artifact_reference_397" target="claim_79">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_404" isCitation="true" citedElement="artifact_reference_184">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_219" source="artifact_reference_404" target="claim_79">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_221" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_672">
+        <content>
+          <value content="Ch37" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_741">
+        <content>
+          <value lang="en" content="The security log does not say which agent connected or was refused a connection. It names the agent only for what it was allowed and what it filed." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_116" isCounter="true" source="claim_221" target="claim_79">
       <name />
     </argumentElement>
   </argumentPackage>
@@ -12105,7 +12266,7 @@
       </taggedValue>
       <description xmi:id="description_509">
         <content>
-          <value lang="en" content="Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, and a software bill of materials for each package and each file that holds af-mcp (decisions SD18 and SD19). In use since release 0.4.0-alpha.1. Since release 0.8.0 the web application's site is one of the release's files, built and attested by the same workflow. The results cited are of release 0.7.0 and do not cover it." />
+          <value lang="en" content="Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, and a software bill of materials for each package and each file that holds af-mcp (decisions SD18 and SD19). In use since release 0.4.0-alpha.1. Since release 0.8.0 the web application's site is one of the release's files, built and attested by the same workflow. The result cited on building from the tag covers the installers, not the site." />
         </content>
       </description>
     </argumentElement>
@@ -13191,7 +13352,7 @@
       </taggedValue>
       <description xmi:id="description_677">
         <content>
-          <value lang="en" content="No result cited shows that the checks of the libraries run on every change." />
+          <value lang="en" content="No result cited shows that the checks of the libraries run on every change, or that each build uses the versions that were checked." />
         </content>
       </description>
     </argumentElement>
@@ -14080,7 +14241,7 @@
       </taggedValue>
       <description xmi:id="description_684">
         <content>
-          <value lang="en" content="The result is of the case as it was on 25 December 2026. The same test runs on each later version, and its result for the released case is recorded at the release checkpoint." />
+          <value lang="en" content="The result is of an earlier version of this case. The same test runs on each later version, and its result for the released case is recorded at the release checkpoint." />
         </content>
       </description>
     </argumentElement>
@@ -14107,6 +14268,9 @@
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_195" source="artifact_reference_379" target="claim_212">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_197" source="artifact_reference_358" target="claim_212">
       <name />
     </argumentElement>
   </argumentPackage>
