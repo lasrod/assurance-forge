@@ -136,7 +136,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | LK8 | Computer | Another program or user on the computer | O.BOUND | G1.3.7 | argued |  |
 | LK9 | Record | An AI agent the user connected | O.RECORD | G1.4.4 | gap | No cited result covers the logging of connections. On the desktop: the web application keeps no log |
 | LK10 | Token | Another program or user on the computer | O.CHANNEL | G1.3.5 | argued |  |
-| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.12 | argued | A change to the file in the instant of the save is not seen |
+| LK11 | Case | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.12 | argued | A change to the file in the instant of the save is not seen, and no goal speaks of an agent writing over another program's change: a gap once the case counts it (#1915) |
 | LK12 | Files | An AI agent the user connected | O.GRANT | G1.3.10 | argued |  |
 | WB1 | Case, consent | Another website | O.CHANNEL | G1.3.8 | argued |  |
 | WB2 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.8 | argued | A right address is not enough: the pairing code must be proved |
