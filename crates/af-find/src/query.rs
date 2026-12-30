@@ -209,7 +209,8 @@ impl Term {
             return None;
         }
         // Nor is 5 in 0.5, or G3 in G3.1.
-        if self.is_part_of_a_decimal(text, place) {
+        let is_number = first.is_numeric() || last.is_numeric();
+        if is_number && self.is_part_of_a_decimal(text, place) {
             return None;
         }
         // TR-114B is another report than TR-114. `m2/s` may go on.

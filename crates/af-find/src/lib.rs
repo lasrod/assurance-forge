@@ -179,9 +179,9 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
     // Each sort keeps the file's order among equals. An away element repeats
     // the identifier of the one it cites, which comes first.
     exact.sort_by_key(|found| found.entry.is_away);
-    all.sort_by_key(|found| Reverse(found.score()));
+    all.sort_by_cached_key(|found| Reverse(found.score()));
     let worths = worths(&query, &held);
-    some.sort_by_key(|found| Reverse((found.rarity(&worths), found.score_of(&query))));
+    some.sort_by_cached_key(|found| Reverse((found.rarity(&worths), found.score_of(&query))));
 
     let mut excerpts = Excerpts {
         texts,
