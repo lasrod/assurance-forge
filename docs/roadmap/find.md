@@ -109,7 +109,12 @@ Each is a pull request that stands alone.
       searched in the words the interface gives it, which hands them to the core
       in the language shown. What is drawn in a pattern package is a group of
       its own, after the case's.
-- [ ] **7. Word forms, the glossary's names, similar spelling.**
+- [x] **7. Word forms, the glossary's names, similar spelling.** A form (-s,
+      -ed, -ing) and what the glossary joins count as the word, after the word
+      itself, and the row says which. The glossary joins a term's name and its
+      text, never its definition. Similar spelling is looked for only of a word
+      that is nowhere in the case, which is still said to be not found: of one
+      that is there, it would only add doubt.
 - [ ] **8. The MCP tool `find`.**
 - [ ] **9. Connections from a result.**
 - [ ] **After trying it: hits marked on the diagram** (FN14).

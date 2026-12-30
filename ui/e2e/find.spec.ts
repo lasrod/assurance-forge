@@ -824,3 +824,37 @@ test('Escape goes back to the diagram the user came from, though a term was open
   await page.keyboard.press('Escape');
   await expect(canvas(page)).toBeFocused();
 });
+
+test('a word spelled wrong brings what is spelled nearly so, in a group of its own that says it', async ({ page }) => {
+  await opened(page);
+  await found(page, 'hydrualics');
+  await expect(outcome(page)).toContainText('Not found: hydrualics');
+  await expect(panel(page).getByRole('group', { name: /Similar spelling/ })).toBeVisible();
+  await expect(rows(page).first()).toContainText('Similar: hydraulics');
+  await expect(rows(page).first().locator('mark')).toHaveText('hydraulics');
+  await expect(said(page)).toContainText('Only similar spelling');
+  await page.keyboard.press('Enter');
+  await expect(said(page)).toHaveText(/^Opened FG2, similar spelling, 1 of \d+$/);
+});
+
+test('nothing is like a number, a reference or a phrase', async ({ page }) => {
+  await opened(page);
+  for (const text of ['FR-119', '"hydrualics"']) {
+    await found(page, text);
+    await expect(outcome(page)).toHaveText('No match');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
+    await expect(outcome(page)).toHaveText('');
+  }
+});
+
+test('other forms of a word and what the glossary joins count as it, and say so', async ({ page }) => {
+  await opened(page);
+  await found(page, 'detecting');
+  await expect(rows(page).first()).toContainText(/Other form: detect/);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('failure mode and effects analysis');
+  const joined = rows(page).filter({ hasText: 'Glossary: Failure mode and effects analysis = FMEA' });
+  await expect(joined.first()).toBeVisible();
+  await expect(joined.first().locator('mark').filter({ hasText: 'FMEA' }).first()).toBeVisible();
+});

@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use crate::contract::{
     FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
-    FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
+    FindHow, FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
     FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems,
-    FindStanding, FindState, FindStateOffered, FindThings, FindUnderOffered, FindingStatus, Found,
-    ProblemSeverity, ProposalState, ProposalStatus, Review,
+    FindStanding, FindState, FindStateOffered, FindThings, FindThrough, FindUnderOffered,
+    FindingStatus, Found, ProblemSeverity, ProposalState, ProposalStatus, Review,
 };
 use crate::{Core, convert, count};
 use af_find::{Field, Item, Kind};

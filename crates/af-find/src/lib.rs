@@ -739,7 +739,14 @@ impl Excerpts<'_> {
             }
         }
         let (shows, text, term) = best?;
-        let centre = term.all_places(&text.folded.text).next()?;
+        // What the glossary joins stands for all its words: seen before one of them.
+        let folded = &text.folded.text;
+        let joined = term.others.iter();
+        let joined = joined.filter(|other| other.how == How::Glossary);
+        let centre = joined
+            .filter_map(|other| other.places(folded).next())
+            .next()
+            .or_else(|| term.all_places(folded).next())?;
         Some((shows, Excerpt::new(text, &self.query.terms, centre.start)))
     }
 }

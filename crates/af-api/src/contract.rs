@@ -71,9 +71,9 @@ pub use files::{
 };
 pub use find::{
     FindExcerpt, FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit,
-    FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
+    FindHow, FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
     FindModuleOffered, FindNode, FindNotSearched, FindPiece, FindPoint, FindProblem, FindProblems,
-    FindStanding, FindState, FindStateOffered, FindThings, FindUnderOffered, Found,
+    FindStanding, FindState, FindStateOffered, FindThings, FindThrough, FindUnderOffered, Found,
 };
 pub use glossary::{
     Glossary, GlossaryCategory, GlossaryCategoryName, GlossaryPackage, GlossaryTerm, GlossaryUse,

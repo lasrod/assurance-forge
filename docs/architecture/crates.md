@@ -150,6 +150,7 @@ Built:
 - what the elements cite: each document's name, version, date, owner, status and descriptions, and each location; what cites the document typed a group of its own before what only mentions it, when one of the words is a reference (TR-114) or they are the document's whole name (step 4, FN3)
 - filters by type, state, module, language and what stands under an element (`filter`, `below`), each value with how many results it would give alone in its list; with no words, all they allow in the order the argument is read (step 5, FN10)
 - the glossary's terms, the modules, the lines and their claim points, and the pattern packages, read from the case; findings, proposals and problems, handed in (`Item`, `Texts::and`) without the case being read again when only they changed. A problem has no words in the core, so the interface hands in the list as it words it, with its revision (`Core::find_in_problems`); a list of another revision is not looked through, and the answer says so (step 6, FN2)
+- another form of an English word (`words`: the endings -s, -ed and -ing alone), what the glossary joins, and what is spelled nearly as a word that is nowhere, each from the case's own words, of which a list is made once a revision; each hit says what it has in place of what was typed (`Hit::through`) (step 7, FN8, FN9)
 
 ## af-changes
 
