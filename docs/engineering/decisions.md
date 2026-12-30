@@ -73,6 +73,7 @@ in progress, or one of which a part waits.
 | UT1 to UT11 | [The interface's words](../roadmap/ui-text.md) | 6 December 2026 | the page |
 | RS1 to RS13 | [Large cases](../roadmap/responsiveness.md) | 4 December 2026 | the page |
 | IV1 to IV9 | [The interface's views as parts](../roadmap/interface-views.md) | 25 December 2026 | the page |
+| FN1 to FN16 | [Find](../roadmap/find.md) | 30 December 2026 | the page |
 
 ## GSN and SACM
 
