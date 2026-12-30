@@ -41,5 +41,22 @@ pub enum Reply {
     },
 }
 
+impl Reply {
+    /// Whether the application asked its user something for this call and
+    /// the answer is not given yet: refused so, or answered with a node of
+    /// several refused so (`record_reviews`, #1924).
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        match self {
+            Self::Refused { code, .. } => crate::codes::asks(code),
+            Self::Answer { answer } => (answer["reviews"].as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|each| each["refused"]["code"].as_str())
+                .any(crate::codes::asks),
+        }
+    }
+}
+
 /// A call that is not one of the link's: af-mcp of another version.
 pub const MALFORMED: &str = crate::codes::ARGUMENT;

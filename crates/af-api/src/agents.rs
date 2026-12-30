@@ -416,6 +416,8 @@ impl AgentSide {
                     )),
                     // Guidelines assessed one by one (D3): filed, as a mark is.
                     Request::Assess(asked) => Some(("assessment", packet_node(&asked.packet))),
+                    // Of several nodes: each told on its own below (#1924).
+                    Request::RecordReviews(_) => Some(("reviews", None)),
                     // A word on a finding of the review: filed, as a mark is (DL7).
                     Request::CiteFinding(asked) => Some(("citation", packet_node(&asked.packet))),
                     // Its counterpart (#832): a word on a finding, filed.
@@ -460,10 +462,14 @@ impl AgentSide {
                 // nothing.
                 let asked = self.grants.last_ask();
                 let grants = &mut self.grants;
-                let mut gate = || {
+                let mut gate = |count: u32| {
                     if finding {
                         grants.may_file_finding(&client, &session)
                     } else {
+                        // The findings of one node of several, filed at once
+                        // when let: the next node's are counted after them.
+                        grants.may_file_findings(&client, &session, count)?;
+                        grants.filed_findings(&client, count);
                         Ok(())
                     }
                 };
@@ -476,6 +482,9 @@ impl AgentSide {
                     && !library
                 {
                     listed.library.clear();
+                }
+                if let af_agent::Answer::Recorded(recorded) = &answered {
+                    self.recorded_nodes(&shown(call), recorded);
                 }
                 let mut answer = answered.to_value();
                 // Counted once it is filed: a finding's id is in the answer.
@@ -491,8 +500,8 @@ impl AgentSide {
                 }
                 // An amendment that changed nothing is not one (#997).
                 let unchanged = core.review_revision() == before;
-                if let Some((kind, node)) =
-                    filing.filter(|(kind, _)| !(*kind == "amended" && unchanged))
+                if let Some((kind, node)) = filing
+                    .filter(|(kind, _)| !(*kind == "amended" && unchanged) && *kind != "reviews")
                 {
                     self.filed(&shown(call), kind, &answer, node);
                 }
@@ -707,6 +716,31 @@ impl AgentSide {
             }
         }
         Ok(())
+    }
+
+    /// Tells the page what `client` recorded of several nodes (#1924), node
+    /// by node, as it is told of each finding and assessment filed alone.
+    fn recorded_nodes(&mut self, client: &str, recorded: &af_agent::Recorded) {
+        for each in recorded
+            .reviews
+            .iter()
+            .filter(|each| each.refused.is_none())
+        {
+            let filed = |kind: &str, id: Option<String>| {
+                AgentEvent::Filed(AgentFiled {
+                    client: client.to_owned(),
+                    kind: kind.to_owned(),
+                    id,
+                    node: each.node.clone(),
+                })
+            };
+            let findings = each.findings.iter();
+            self.events
+                .extend(findings.map(|id| filed("finding", Some(id.clone()))));
+            if each.assessed > 0 {
+                self.events.push(filed("assessment", None));
+            }
+        }
     }
 
     /// Tells the page what `client` filed (DL8).
@@ -946,18 +980,18 @@ fn answer_core(
     request: Request,
     call: &Call,
 ) -> Result<af_agent::Answer, Refusal> {
-    answer_core_gated(core, case, instance, request, call, &mut || Ok(()))
+    answer_core_gated(core, case, instance, request, call, &mut |_| Ok(()))
 }
 
-/// [`answer_core`], with `gate` asked just before a finding is filed
-/// (`Core::answer_gated`, #1151).
+/// [`answer_core`], with `gate` asked just before findings are filed, with
+/// how many (`Core::answer_gated`, #1151).
 fn answer_core_gated(
     core: &mut Core,
     case: Option<&str>,
     instance: &str,
     request: Request,
     call: &Call,
-    gate: &mut dyn FnMut() -> Result<(), Refusal>,
+    gate: &mut dyn FnMut(u32) -> Result<(), Refusal>,
 ) -> Result<af_agent::Answer, Refusal> {
     // What is filed is stamped as people are shown the client: an agent's
     // whatever its name, one with none or no client named at all as
@@ -998,6 +1032,12 @@ fn named_node(call: &Call) -> Option<String> {
         "review_request" => arguments.get("reading")?.as_str().map(str::to_owned),
         // A cited file read for a node of the request is work on it (#1025).
         "review_packet" | "cited_file" => arguments.get("node")?.as_str().map(str::to_owned),
+        // Of several nodes, the first it reads and the last it recorded.
+        "review_packets" => arguments.get("nodes")?.get(0)?.as_str().map(str::to_owned),
+        "record_reviews" => {
+            let last = arguments.get("reviews")?.as_array()?.last()?;
+            packet_node(last.get("packet")?.as_str()?)
+        }
         "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies" => {
             packet_node(arguments.get("packet")?.as_str()?)
         }

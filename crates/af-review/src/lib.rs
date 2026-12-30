@@ -46,7 +46,7 @@ pub use amend::{
 pub use assess::{
     ASSESSMENT_CODE_UNKNOWN, ASSESSMENT_UNKNOWN, Assess, Assessed, Assessment,
     CANNOT_JUDGE_PACKAGE, CannotJudge, Code as AssessmentCode, Covered, GUIDELINE_HAS_FINDING,
-    GUIDELINE_TWICE, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage,
+    GUIDELINE_TWICE, Looked, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage,
 };
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,

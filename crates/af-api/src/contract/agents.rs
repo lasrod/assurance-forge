@@ -40,8 +40,8 @@ pub struct Agents {
 /// A call is for the request when it was made since the request was asked
 /// and it is `review_request`, or its session took the request with
 /// `review_request`, or it requests a cited file or packet of a requested node or
-/// files on one (`cited_file`, `review_packet`, `file_finding`, `mark_nothing_found`,
-/// `cite_finding`), whichever session made it: a pass reviewer in a
+/// files on one (`cited_file`, `review_packet`, `review_packets`, `file_finding`,
+/// `record_reviews`, `mark_nothing_found`, `cite_finding`), whichever session made it: a pass reviewer in a
 /// process of its own never calls `review_request`. Not `status` and
 /// `outcome`, which a client polls, and not a call refused, but while it
 /// waits on the user's question to read or file (AF-MCP-004, AF-MCP-009):

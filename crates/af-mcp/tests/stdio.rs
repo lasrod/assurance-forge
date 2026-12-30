@@ -336,6 +336,8 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "review_request",
                 "guidelines",
                 "review_packet",
+                "review_packets",
+                "record_reviews",
                 "file_finding",
                 "mark_nothing_found",
                 "assess",
@@ -360,6 +362,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
             let read_only = tool["annotations"]["readOnlyHint"] == true;
             let writes = [
                 "open_case",
+                "record_reviews",
                 "file_finding",
                 "mark_nothing_found",
                 "assess",
@@ -3970,6 +3973,7 @@ const ENTRIES: &[Entry] = &[
             "findings.*.reviewer",
             "findings.*.client",
             "marks.*.node.identifier",
+            "assessments.*.node.identifier",
             "marks.*.client",
             "proposals.*.client",
             // Why it is proposed, who decided it and a rejection's note (AU8).
@@ -4045,6 +4049,46 @@ const ENTRIES: &[Entry] = &[
             "packet.element.acp_of.*.from.**",
             "packet.element.acp_of.*.to.**",
         ],
+    },
+    // The same data (MF29), with what several nodes share beside them. A
+    // glossary's terms are the case's words, and name what is shared.
+    Entry {
+        tool: "review_packets",
+        calls: |probe| {
+            let all: Vec<&String> = probe.nodes.iter().chain(&probe.claims).collect();
+            let mut calls: Vec<Value> = all
+                .chunks(8)
+                .map(|nodes| json!({ "nodes": nodes }))
+                .collect();
+            calls.push(json!({ "nodes": [probe.goal, "NOPE"] }));
+            calls.push(json!({ "nodes": [probe.goal], "have": ["claim_review"] }));
+            calls.push(json!({}));
+            calls
+        },
+        case_text: &[
+            "nodes.*.element.identifier",
+            "nodes.*.data_packages.*.data.**",
+            // The ends of an ACP's line are in CONFIDENCE_OF too, so shared.
+            "shared.elements.**",
+            "shared.terms.**",
+        ],
+    },
+    Entry {
+        tool: "record_reviews",
+        calls: |probe| match &probe.packet {
+            Some((packet, pass, guideline)) => vec![json!({ "reviews": [
+                { "packet": packet,
+                  "findings": [{ "pass": pass, "guideline": guideline, "problem": "Vague." }],
+                  "others_no_finding": true },
+                { "packet": packet,
+                  "findings": [{ "pass": pass, "guideline": "NOPE", "problem": "Vague." }] },
+                { "packet": packet,
+                  "assessments": [{ "guideline": guideline, "code": "cannot_judge" }] },
+                { "packet": "{}", "others_no_finding": true }
+            ] })],
+            None => vec![json!({ "reviews": [{ "packet": "{}" }] })],
+        },
+        case_text: NONE,
     },
     Entry {
         tool: "file_finding",

@@ -213,11 +213,15 @@ impl Entry {
         })
     }
 
-    /// What became of `call`, a filing, answered with `reply`.
+    /// What became of `call`, a filing, answered with `reply`: refused too
+    /// when each node of several was (#1924), by the first one's code.
     #[must_use]
     pub fn filing(call: &af_link::Call, reply: &af_link::Reply) -> Self {
         let (code, refusal) = match reply {
-            af_link::Reply::Answer { .. } => (codes::FILING_ALLOWED, None),
+            af_link::Reply::Answer { answer } => match none_recorded(answer) {
+                Some(refusal) => (codes::FILING_REFUSED, Some(refusal)),
+                None => (codes::FILING_ALLOWED, None),
+            },
             af_link::Reply::Refused { code, .. } => (codes::FILING_REFUSED, Some(code.clone())),
         };
         Self {
@@ -296,8 +300,8 @@ pub fn saves(call: &af_link::Call) -> bool {
 #[must_use]
 pub fn files(call: &af_link::Call) -> bool {
     match call.tool.as_str() {
-        "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies"
-        | "amend_finding" | "withdraw_finding" | "suggest_decision" => true,
+        "record_reviews" | "file_finding" | "mark_nothing_found" | "assess" | "cite_finding"
+        | "no_longer_applies" | "amend_finding" | "withdraw_finding" | "suggest_decision" => true,
         "propose" => !call
             .arguments
             .as_ref()
@@ -306,6 +310,15 @@ pub fn files(call: &af_link::Call) -> bool {
             .unwrap_or(false),
         _ => false,
     }
+}
+
+/// The code the first node of a `record_reviews` answer was refused with,
+/// when every node was.
+fn none_recorded(answer: &serde_json::Value) -> Option<String> {
+    let reviews = answer.get("reviews")?.as_array()?;
+    let mut refused = reviews.iter().map(|each| each["refused"]["code"].as_str());
+    let first = refused.next()??;
+    refused.all(|code| code.is_some()).then(|| first.to_owned())
 }
 
 /// `value` as its serde name.

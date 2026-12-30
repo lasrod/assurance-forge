@@ -1446,6 +1446,74 @@ fn grants_and_filings_are_logged_without_the_cases_text() {
 }
 
 #[test]
+fn an_agent_reads_and_records_several_nodes_over_the_link() {
+    // #1924: the same two calls as on a file, told to the page node by node.
+    let open = open("many");
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    let nodes = json!({ "nodes": ["G3", "G4"] });
+    let (code, asked) = refused(call(&mut link, "s1", "review_packets", nodes.clone()));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    let packets = answer(call(&mut link, "s1", "review_packets", nodes));
+    assert_eq!(packets["left"], 0, "{packets}");
+    let pass = &packets["catalogue"]["profiles"]["claim_review"]["passes"][0];
+    let reviews = json!({ "reviews": [
+        {
+            "packet": packets["nodes"][0]["packet_ref"],
+            "findings": [{ "pass": pass["id"], "guideline": pass["guideline_ids"][0],
+                           "problem": "Vague and secret." }],
+            "others_no_finding": true
+        },
+        { "packet": packets["nodes"][1]["packet_ref"], "others_no_finding": true }
+    ] });
+    let (code, asked) = refused(call(&mut link, "s1", "record_reviews", reviews.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Once);
+    let _ = open.events();
+    let recorded = answer(call(&mut link, "s1", "record_reviews", reviews));
+    assert_eq!(recorded["reviews"][0]["findings"], json!(["F1"]));
+    let told: Vec<(String, Option<String>)> = open
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::Filed(filed) => Some((filed.kind, filed.node)),
+            _ => None,
+        })
+        .collect();
+    let of = |kind: &str, node: &str| (kind.to_owned(), Some(node.to_owned()));
+    assert_eq!(
+        told,
+        [
+            of("finding", "G3"),
+            of("assessment", "G3"),
+            of("assessment", "G4")
+        ]
+    );
+    // Answered, with no node recorded: logged as a filing refused.
+    let none = json!({ "reviews": [{ "packet": "{}", "others_no_finding": true }] });
+    let recorded = answer(call(&mut link, "s1", "record_reviews", none));
+    assert_eq!(recorded["reviews"][0]["refused"]["code"], "AF-MCP-011");
+    let lines = logged(&log, 5);
+    assert_eq!(
+        codes(&lines),
+        [
+            "AF-SEC-007",
+            "AF-SEC-010",
+            "AF-SEC-007",
+            "AF-SEC-009",
+            "AF-SEC-010"
+        ]
+    );
+    assert_eq!(lines[3]["tool"], "record_reviews");
+    assert_eq!(lines[4]["refusal"], "AF-MCP-011");
+}
+
+#[test]
 fn a_grant_refused_is_logged() {
     // SD13: a grant refused (Not now).
     let open = open("log-not-now");

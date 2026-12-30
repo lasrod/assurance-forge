@@ -25,6 +25,8 @@ fn the_tool_list_is_held() {
             "review_request",
             "guidelines",
             "review_packet",
+            "review_packets",
+            "record_reviews",
             "file_finding",
             "mark_nothing_found",
             "assess",
@@ -83,6 +85,7 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "review_request",
             "guidelines",
             "review_packet",
+            "review_packets",
             "change_impact",
             "outcome"
         ]

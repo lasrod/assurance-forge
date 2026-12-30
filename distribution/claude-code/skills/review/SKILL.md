@@ -6,10 +6,11 @@ description: Review a safety case in Assurance Forge against the Safety Case Cor
 # Review in Assurance Forge
 
 Assurance Forge's tools come from its MCP server, af-mcp: `status`,
-`review_request`, `argument_tree`, `element`, `cited_file`, `review_packet`, `file_finding`,
+`review_request`, `argument_tree`, `element`, `cited_file`, `review_packet`, `review_packets`, `record_reviews`, `file_finding`,
 `cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `assess`, `review`, `propose`, `outcome`, `save_review`, `save`,
 `cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
-the node's review profile, each pass judged by a reviewer of its own.
+the node's review profile, each pass judged by a reviewer of its own; a
+request of many nodes is read and recorded many nodes at a time, by you.
 
 ## Rules
 
@@ -70,6 +71,34 @@ that `language` before anything is filed, or after `save_review`. In the
 application, the case is read in the language Assurance Forge shows: for
 another, the user switches it there. Reviewers file in the language of
 the case's texts as they read them, and you sum up in it.
+
+## Many nodes
+
+`review_request` says how many nodes the request has, as `count`. For more
+than ten, or for the whole case, do not start a reviewer per pass, unless
+the user asks for one: it reads the same guidelines again for every node.
+Review them yourself, a batch at a time:
+
+1. Call `review_packets` without `nodes` for the next nodes of the request
+   not yet assessed, or with the ids you want as `nodes`. Where there are
+   more, it says how many are `left`.
+2. Read the guidelines and passes in `catalogue` once. In each later call,
+   name in `have` every profile whose texts you still have, and they are
+   left out. When you no longer have them, leave `have` out.
+3. **Judge every node on its own data**, pass by pass, against each
+   guideline, as if it had been given alone. What is in `shared` is part of
+   each node that names it. Never carry a judgement from one node to
+   another, and never judge a node by its text alone.
+4. Call `record_reviews` for the batch: per node its `packet`, `findings`
+   and `assessments`. Set `others_no_finding` only where you looked at every
+   other guideline of the node and found nothing. A node refused says why
+   and the others are recorded: act on the meaning and send that node again.
+5. Cite an open prior finding that states a problem you found with
+   `cite_finding`, and say one is over with `no_longer_applies`, as below.
+6. Go on until none are `left`. A node in `skipped` with AF-MCP-052 is too
+   large for a batch: review it as below, pass by pass.
+
+Then go to "After each node" for the proposals.
 
 ## Each node
 

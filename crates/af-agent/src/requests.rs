@@ -66,7 +66,16 @@ pub struct WhichRequest {
     /// request id and its node's SACM id here. Reports activity only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reading: Option<String>,
+    /// True for the whole list of `nodes` of a request of more than 50,
+    /// which is otherwise left out: `review_packets` gives those left to
+    /// review without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_nodes: Option<bool>,
 }
+
+/// The most nodes of a request `review_request` lists unasked (#1924): the
+/// list of a request of 528 nodes alone was 45 KB.
+pub const REQUEST_NODES_LISTED: usize = 50;
 
 /// `open_case`: a case file, by its path, inside an allowed folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -296,6 +305,80 @@ pub struct PacketRequest {
     /// or pre-checks, and no `packet_ref`. What a review needs to start one reviewer per pass
     /// (#807).
     pub passes_only: Option<bool>,
+}
+
+/// `review_packets`: the packets of several nodes in one answer (#1924).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PacketsRequest {
+    /// The SACM ids of the nodes, given in this order. Without it, the next
+    /// nodes of the user's active review request that have a profile and
+    /// are not yet assessed in full since it was asked: record what you
+    /// were given before you ask for the next. Needed on a file, and where
+    /// no review request is active.
+    pub nodes: Option<Vec<String>>,
+    /// The ids of the review profiles whose texts you have from an earlier
+    /// answer, as its `catalogue.profiles` named them: their guidelines,
+    /// passes and pre-checks are left out. Leave it out once you no longer
+    /// have them.
+    pub have: Option<Vec<String>>,
+    /// What the user wants the review to look at, as `review_packet`'s.
+    pub intent: Option<String>,
+}
+
+/// The most nodes one `record_reviews` takes (#1924).
+pub const MAX_REVIEWS: usize = 200;
+
+/// `record_reviews`: the results of several nodes, each from its own packet
+/// (#1924).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecordReviews {
+    /// One for each node, at most 200. Each is recorded whole or not at
+    /// all, and one refused leaves the others recorded.
+    pub reviews: Vec<NodeReview>,
+    /// The reviewer's name, if the agent's user gave one.
+    pub reviewer: Option<String>,
+}
+
+/// What the review of one node came to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NodeReview {
+    /// The text of the node's `packet_ref` in the answer of
+    /// `review_packets` or `review_packet`, copied whole and unchanged.
+    pub packet: String,
+    /// Each problem found, as `file_finding` takes it.
+    #[serde(default)]
+    pub findings: Vec<FoundProblem>,
+    /// The guidelines assessed one by one, as `assess` takes them.
+    #[serde(default)]
+    pub assessments: Vec<AssessGuideline>,
+    /// True when you judged every other guideline of the node, in all its
+    /// passes, and found nothing: each that has no open finding and is not
+    /// assessed here or before in this review is recorded no_finding.
+    /// Without it they stay not assessed.
+    #[serde(default)]
+    pub others_no_finding: Option<bool>,
+}
+
+/// A finding of [`NodeReview`]: what [`FileFinding`] has beside the packet
+/// and the reviewer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FoundProblem {
+    /// The pass it was found in; absent where the profile has none.
+    pub pass: Option<String>,
+    /// The id of the one guideline it cites, of that pass.
+    pub guideline: String,
+    /// What is wrong.
+    pub problem: String,
+    /// The repair, if the reviewer proposes one: for a challenge, what would
+    /// settle the doubt.
+    pub repair: Option<String>,
+    /// For a challenge, its kind of doubt, as `file_finding`'s.
+    #[serde(default)]
+    pub doubt: Option<Doubt>,
 }
 
 /// `file_finding`: a finding, from the packet it was found in (PK9).
@@ -662,6 +745,10 @@ pub enum Request {
     Review(ReviewRequest),
     Guidelines(GuidelinesRequest),
     ReviewPacket(PacketRequest),
+    /// `review_packets` (#1924).
+    ReviewPackets(PacketsRequest),
+    /// `record_reviews` (#1924).
+    RecordReviews(RecordReviews),
     FileFinding(FileFinding),
     MarkNothingFound(MarkRequest),
     Assess(AssessRequest),

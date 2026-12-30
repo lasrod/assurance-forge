@@ -50,7 +50,8 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   is needed.
 - **The user's request in Assurance Forge**, when they named nothing here:
   before planning or reading, call `review_request` without
-  `request`. When its request's `kind` is `challenge`, challenge its nodes.
+  `request`. When its request's `kind` is `challenge`, challenge its nodes;
+  of more than 50 nodes, call it with `all_nodes` set to true to list them.
   A request of kind `review` is a review: use the review skill. With no
   request, ask the user which nodes they mean, or to
   choose **Ask an agent to challenge** in Assurance Forge.

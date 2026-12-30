@@ -433,8 +433,7 @@ impl Server {
     /// again, in the place of the one kept before, or this process ends
     /// (#1761). An application of an earlier version keeps no account of it.
     fn leave(&mut self, mut link: af_link::Link, reply: &af_link::Reply) {
-        let asks = matches!(reply, af_link::Reply::Refused { code, .. } if codes::asks(code));
-        if !asks {
+        if !reply.asks() {
             self.link = Some(link);
         } else if link.stay(&self.instance).is_ok_and(|stays| stays) {
             self.asked = Some(link);

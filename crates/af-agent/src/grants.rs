@@ -457,13 +457,36 @@ impl Grants {
     /// many as it may: the user is asked, or the ask waiting named again,
     /// handed to this session too.
     pub fn may_file_finding(&mut self, client: &str, session: &str) -> Result<(), Refusal> {
+        self.may_file_findings(client, session, 1)
+    }
+
+    /// [`Grants::may_file_finding`] for the `count` findings of one node,
+    /// filed all or none (#1924): `Ok` while they stay within the batch.
+    ///
+    /// # Errors
+    ///
+    /// As [`Grants::may_file_finding`], the user asked before the batch is
+    /// passed; AF-MCP-011 (`findings`, `count`) for more than a whole batch,
+    /// which no answer of the user's would let in at once.
+    pub fn may_file_findings(
+        &mut self,
+        client: &str,
+        session: &str,
+        count: u32,
+    ) -> Result<(), Refusal> {
         let cap = self.findings_cap();
         let batch = self.batches.entry(client.to_owned()).or_default();
         if batch.refused {
             return Err(Refusal::new(codes::FINDINGS_NOT_NOW, Vec::new()));
         }
-        if batch.filed < batch.limit(cap) {
+        if batch.filed.saturating_add(count) <= batch.limit(cap) {
             return Ok(());
+        }
+        if count > cap {
+            return Err(Refusal::new(
+                codes::ARGUMENT,
+                vec!["findings".to_owned(), count.to_string()],
+            ));
         }
         let filed = batch.filed;
         let arguments = |id: &str| vec![id.to_owned(), filed.to_string()];
@@ -499,7 +522,13 @@ impl Grants {
 
     /// `client` filed a finding on the case open (#1151), in any session.
     pub fn filed_finding(&mut self, client: &str) {
-        self.batches.entry(client.to_owned()).or_default().filed += 1;
+        self.filed_findings(client, 1);
+    }
+
+    /// `client` filed `count` findings, as [`Grants::filed_finding`].
+    pub fn filed_findings(&mut self, client: &str, count: u32) {
+        let batch = self.batches.entry(client.to_owned()).or_default();
+        batch.filed = batch.filed.saturating_add(count);
     }
 
     /// The user's `answer` to the ask `id`: **Once** is for the session that
