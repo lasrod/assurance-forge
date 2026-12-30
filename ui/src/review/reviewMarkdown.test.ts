@@ -246,7 +246,7 @@ describe('reviewMarkdown', () => {
       time: (at) => `t${at}`,
       t: t as never,
     });
-    expect(text).toContain('mdNothingFound(pass=claim_review:wording) (mdStale)');
+    expect(text).toContain('mdNothingFound(pass=claim\\_review:wording) (mdStale)');
     expect(text).toContain('## mdOrphaned');
     expect(text).toContain('— G9');
     expect(text).not.toContain('**P1**');

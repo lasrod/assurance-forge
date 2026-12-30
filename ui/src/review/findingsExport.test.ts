@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewFinding } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
-import { csvCell, findingsCsv, findingsMarkdown, markdownText, type FindingsInput } from './findingsExport';
+import { csvCell, findingsCsv, findingsMarkdown, type FindingsInput } from './findingsExport';
 import { findingsName } from '../core/reviewFile';
+import { markdownText } from '../shared/markdownText';
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
   ({
@@ -95,7 +96,7 @@ describe('a CSV cell (OWASP, CSV injection)', () => {
 
 describe('Markdown text from a reviewer', () => {
   it('starts no Markdown of its own, and stays on its line and in its cell', () => {
-    expect(markdownText('**bold** | `code` <b>x</b> [link](http://x) # h')).toBe('\\*\\*bold\\*\\* \\| \\`code\\` \\<b\\>x\\</b\\> \\[link\\](http://x) \\# h');
+    expect(markdownText('**bold** | `code` <b>x</b> [link](http://x) # h')).toBe('\\*\\*bold\\*\\* \\| \\`code\\` \\<b\\>x\\</b\\> \\[link\\](http:/\u2060/x) \\# h');
     expect(markdownText('one\r\ntwo\nthree')).toBe('one two three');
     expect(markdownText('![image](x) & ~strike~')).toBe('\\!\\[image\\](x) \\& \\~strike\\~');
   });
@@ -134,7 +135,7 @@ describe('Export Findings… (CR9)', () => {
     expect(lines[4]).toBe('| ID | Element | Statement | Kind of doubt | Guidelines | Summary | What would settle it | Outcome | Note | Filed by | Filed |');
     expect(lines[6]).toContain('| F1 | G1 | The brake is safe. | rebutting | SU.1 |');
     // A pipe in the problem stays in its cell.
-    expect(lines.find((line) => line.startsWith('| F5 '))).toContain('| =cmd\\|"/c calc"\\! |');
+    expect(lines.find((line) => line.startsWith('| F5 '))).toContain('| \\=cmd\\|"/c calc"\\! |');
     expect(md).toContain('## F2 · G2');
     expect(md).toContain('- **Note**: Covered by T7.');
     expect(md).toContain('  - SU.1 Identify and address plausible challenges');

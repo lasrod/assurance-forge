@@ -10,6 +10,7 @@
 import type { ReviewFinding } from '../core/Core';
 import { storedDate } from '../shared/storedDate';
 import { codeList } from '../shared/codeList';
+import { markdownText } from '../shared/markdownText';
 import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
 import { findingSummary } from '../shared/findingSummary';
@@ -115,11 +116,6 @@ function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv')
       guidelines: was.guidelines.join(',') === finding.guidelines.join(',') ? null : was.guidelines,
     })),
   };
-}
-
-/** Text from a reviewer, kept from starting Markdown of its own, on one line. */
-export function markdownText(text: string): string {
-  return text.replace(/([\\`*_[\]#<>|~!&])/g, '\\$1').replace(/\r\n|\r|\n/g, ' ');
 }
 
 /**

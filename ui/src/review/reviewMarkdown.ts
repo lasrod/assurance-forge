@@ -6,6 +6,7 @@
 
 import type { ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
 import { codeList } from '../shared/codeList';
+import { markdownText as plain } from '../shared/markdownText';
 import type { MessageKey } from '../i18n/messages';
 import { newPatternName, newPatternVersion, proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
@@ -43,11 +44,6 @@ export interface MarkdownInput {
   /** A time, milliseconds since 1970, in words as the Review tab gives it, with its zone: the file is read elsewhere. */
   time: (at: number) => string;
   t: T;
-}
-
-/** Text from the user, kept from starting Markdown of its own; every line break is one, a lone carriage return too (#1779). */
-function plain(text: string): string {
-  return text.replace(/([\\`*_[\]#<>|])/g, '\\$1').replace(/\r\n|[\n\v\f\r\u0085\u2028\u2029]/g, ' ');
 }
 
 function named(element: ProblemElement | null | undefined, nodeText: (id: string) => string | null): string {
@@ -102,7 +98,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (proposal.status.status !== 'open' && proposal.status.by) reviewers.add(proposal.status.by);
   }
   lines.push(`# ${t('mdTitle', { name: plain(input.caseName) })}`, '');
-  lines.push(`${t('mdSccg', { version: review.sccgVersion })}  `);
+  lines.push(`${t('mdSccg', { version: plain(review.sccgVersion) })}  `);
   const people = reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(t('listSeparator')) }) : t('mdNoReviewers');
   if (agents.size > 0) {
     lines.push(`${people}  `, t('mdAgents', { names: [...agents].map((name) => clientName(name, t)).sort().map(plain).join(t('listSeparator')) }), '');
@@ -198,7 +194,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
 
   // "Nothing else" of a mark of the element as it is goes by what could not be judged of it as it is.
   const mark = (each: Review['marks'][number]) =>
-    `- ${t(assessments.some((one) => one.code === 'cannot_judge' && one.node.id === each.node.id && one.pass === each.pass && (each.state.state !== 'current' || one.state.state === 'current')) ? 'mdNothingElse' : 'mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
+    `- ${t(assessments.some((one) => one.code === 'cannot_judge' && one.node.id === each.node.id && one.pass === each.pass && (each.state.state !== 'current' || one.state.state === 'current')) ? 'mdNothingElse' : 'mdNothingFound', { pass: plain(input.passName(each.profile, each.pass)) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
       each.client ? ` (${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)})` : ''
     }`;
   // What was assessed one guideline at a time on a node: each that could not be judged, then its passes.
@@ -207,8 +203,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
     for (const each of these.filter((one) => one.code === 'cannot_judge')) {
       const title = input.guidelineTitle(each.guideline);
       const by = each.client ? `, ${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)}` : '';
-      out.push(`- **${t('mdNotJudged')}**: ${each.guideline}${title ? ` ${plain(title)}` : ''} (${input.passName(each.profile, each.pass)}${by})${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}`);
-      out.push(`  - ${stoppedText(each, input.packages ?? [], t)}`);
+      out.push(`- **${t('mdNotJudged')}**: ${plain(each.guideline)}${title ? ` ${plain(title)}` : ''} (${plain(input.passName(each.profile, each.pass))}${by})${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}`);
+      out.push(`  - ${plain(stoppedText(each, input.packages ?? [], t))}`);
       if (each.reason) out.push(`  - ${t('changesReason')}: ${plain(each.reason)}`);
     }
     for (const pass of new Set(these.map((one) => one.pass))) {
@@ -218,7 +214,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
       const total = covered?.guidelines.length ?? own.length;
       const assessed = covered?.guidelines.filter((one) => one.assessed !== null).length ?? own.filter((one) => one.state.state === 'current').length;
       const stale = own.some((one) => one.state.state === 'stale') ? ` (${t('mdStale')})` : '';
-      out.push(`- ${t('mdAssessed', { assessed, total, pass: input.passName(own[0].profile, pass) })}${stale}`);
+      out.push(`- ${t('mdAssessed', { assessed, total, pass: plain(input.passName(own[0].profile, pass)) })}${stale}`);
     }
     return out;
   };
@@ -230,7 +226,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   for (const snapshot of review.snapshots ?? []) {
     lines.push(`## ${t('mdPackageAvailability')} · ${plain(snapshot.node)} · SCCG ${plain(snapshot.sccgVersion)}`, '');
     const profile = covering.get(snapshot.node)?.profile ?? null;
-    if (snapshot.passes.length > 0) lines.push(t('mdJudgedOn', { passes: snapshot.passes.map((pass) => input.passName(profile, pass)).join(t('listSeparator')) }), '');
+    if (snapshot.passes.length > 0) lines.push(t('mdJudgedOn', { passes: snapshot.passes.map((pass) => plain(input.passName(profile, pass))).join(t('listSeparator')) }), '');
     else if (several.has(snapshot.node)) lines.push(t('reviewNoPassNow'), '');
     if (snapshot.notPerformed) lines.push(`${t('mdNotPerformed')} · ${plain(snapshot.notPerformed)}`, '');
     for (const item of snapshot.packages) {
@@ -294,7 +290,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     for (const each of orphaned) {
       lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${plain(each.filedAgainst.identifier)}` : line)));
     }
-    for (const each of orphanedAssessed) lines.push(`- **${t('mdNotJudged')}**: ${each.guideline} — ${plain(each.node.identifier ?? each.node.id)}`);
+    for (const each of orphanedAssessed) lines.push(`- **${t('mdNotJudged')}**: ${plain(each.guideline)} — ${plain(each.node.identifier ?? each.node.id)}`);
     for (const each of orphanedMarks) lines.push(`${mark(each)} — ${plain(each.node.identifier ?? each.node.id)}`);
     lines.push('');
   }
@@ -319,7 +315,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     for (const each of review.suggestions) {
       lines.push(affected(each, each.suggestion.verdict));
       lines.push(`  - ${t('changesReason')}: ${plain(each.suggestion.reason)}`);
-      lines.push(`  - ${plain(t('changesSuggestedBy', { client: clientName(each.suggestion.client, t) }))}${t('listSeparator')}${input.time(each.suggestion.at)}`);
+      lines.push(`  - ${plain(t('changesSuggestedBy', { client: clientName(each.suggestion.client, t) }))}${t('listSeparator')}${plain(input.time(each.suggestion.at))}`);
     }
     lines.push('');
   }
