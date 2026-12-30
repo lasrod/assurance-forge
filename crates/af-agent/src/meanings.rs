@@ -220,6 +220,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-053",
         "These nodes hold nothing to judge, such as a goal with no text, so review_packets gives no packet of them and nothing is recorded on them; the argument is the data package missing and its state. Go on with the others, and tell the user which nodes could not be reviewed and why.",
     ),
+    (
+        "AF-MCP-054",
+        "You gave more findings for this node in one record_reviews than the user lets an agent file at a time; the arguments are how many you gave and how many they let. Nothing of the node was recorded. File them one by one with file_finding, which asks the user where it must, then record the rest of the node with record_reviews and no findings.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

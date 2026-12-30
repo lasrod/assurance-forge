@@ -4061,7 +4061,7 @@ const ENTRIES: &[Entry] = &[
                 .map(|nodes| json!({ "nodes": nodes }))
                 .collect();
             calls.push(json!({ "nodes": [probe.goal, "NOPE"] }));
-            calls.push(json!({ "nodes": [probe.goal], "have": ["claim_review"] }));
+            calls.push(json!({ "nodes": [probe.goal], "have": { "sccg_version": "0.0.0", "profiles": ["claim_review"] } }));
             calls.push(json!({}));
             calls
         },
@@ -4076,16 +4076,23 @@ const ENTRIES: &[Entry] = &[
     Entry {
         tool: "record_reviews",
         calls: |probe| match &probe.packet {
-            Some((packet, pass, guideline)) => vec![json!({ "reviews": [
-                { "packet": packet,
-                  "findings": [{ "pass": pass, "guideline": guideline, "problem": "Vague." }],
-                  "others_no_finding": true },
-                { "packet": packet,
-                  "findings": [{ "pass": pass, "guideline": "NOPE", "problem": "Vague." }] },
-                { "packet": packet,
-                  "assessments": [{ "guideline": guideline, "code": "cannot_judge" }] },
-                { "packet": "{}", "others_no_finding": true }
-            ] })],
+            Some((packet, pass, guideline)) => vec![
+                json!({ "reviews": [
+                    { "packet": packet,
+                      "findings": [{ "pass": pass, "guideline": guideline, "problem": "Vague." }],
+                      "others_no_finding": true },
+                    { "packet": "{}", "others_no_finding": true },
+                    { "packet": 3 }
+                ] }),
+                json!({ "reviews": [{ "packet": packet,
+                  "findings": [{ "pass": pass, "guideline": "NOPE", "problem": "Vague." }] }] }),
+                json!({ "reviews": [{ "packet": packet,
+                  "assessments": [{ "guideline": guideline, "code": "cannot_judge" }] }] }),
+                json!({ "reviews": [
+                    { "packet": packet, "others_no_finding": true },
+                    { "packet": packet, "others_no_finding": true }
+                ] }),
+            ],
             None => vec![json!({ "reviews": [{ "packet": "{}" }] })],
         },
         case_text: NONE,

@@ -58,5 +58,17 @@ impl Reply {
     }
 }
 
+/// What a `record_reviews` answer comes to when each node was refused: the
+/// code of one that waits on the user, else of the first (#1924). Such a
+/// call did nothing, as one refused.
+#[must_use]
+pub fn none_recorded(answer: &serde_json::Value) -> Option<&str> {
+    let codes: Vec<&str> = (answer.get("reviews")?.as_array()?.iter())
+        .map(|each| each["refused"]["code"].as_str())
+        .collect::<Option<_>>()?;
+    let asks = codes.iter().find(|code| crate::codes::asks(code));
+    asks.or_else(|| codes.first()).copied()
+}
+
 /// A call that is not one of the link's: af-mcp of another version.
 pub const MALFORMED: &str = crate::codes::ARGUMENT;

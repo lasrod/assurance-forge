@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a safety case in Assurance Forge against the Safety Case Core Guidelines (SCCG), one reviewer per pass. Use when the user asks to review their request, the selection, a node or the whole case in Assurance Forge.
+description: Review a safety case in Assurance Forge against the Safety Case Core Guidelines (SCCG), one reviewer per pass, or one for many nodes of a large request. Use when the user asks to review their request, the selection, a node or the whole case in Assurance Forge.
 ---
 
 # Review in Assurance Forge
@@ -9,8 +9,8 @@ Assurance Forge's tools come from its MCP server, af-mcp: `status`,
 `review_request`, `argument_tree`, `element`, `cited_file`, `review_packet`, `review_packets`, `record_reviews`, `file_finding`,
 `cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `assess`, `review`, `propose`, `outcome`, `save_review`, `save`,
 `cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
-the node's review profile, each pass judged by a reviewer of its own; a
-request of many nodes is read and recorded many nodes at a time, by you.
+the node's review profile, each pass judged by a reviewer of its own; the
+nodes of a large request are judged by one reviewer, many at a time.
 
 ## Rules
 
@@ -72,33 +72,47 @@ application, the case is read in the language Assurance Forge shows: for
 another, the user switches it there. Reviewers file in the language of
 the case's texts as they read them, and you sum up in it.
 
+## Evidence
+
+Where a guideline turns on what a file shows that a Solution or a Context
+cites, read the file with `cited_file` to its last page, asking again while
+`more` is true, before you say `no_finding`. What you could not read, or were
+not given, is `cannot_judge` with its package and why, never `no_finding`. An
+assurance claim point's description argues confidence in a relationship and is
+no premise of the nodes at its line's ends: judge the node without it, and say
+where it bears on a finding.
+
 ## Many nodes
 
 `review_request` says how many nodes the request has, as `count`. For more
-than ten, or for the whole case, do not start a reviewer per pass, unless
-the user asks for one: it reads the same guidelines again for every node.
-Review them yourself, a batch at a time:
+than ten, or for the whole case, a reviewer per pass reads the same
+guidelines again for every node. A **batch-reviewer** agent
+(`assurance-forge:batch-reviewer`) reads them once and records many nodes at a
+time instead.
 
-1. Call `review_packets` without `nodes` for the next nodes of the request
-   not yet assessed, or with the ids you want as `nodes`. Where there are
-   more, it says how many are `left`.
-2. Read the guidelines and passes in `catalogue` once. In each later call,
-   name in `have` every profile whose texts you still have, and they are
-   left out. When you no longer have them, leave `have` out.
-3. **Judge every node on its own data**, pass by pass, against each
-   guideline, as if it had been given alone. What is in `shared` is part of
-   each node that names it. Never carry a judgement from one node to
-   another, and never judge a node by its text alone.
-4. Call `record_reviews` for the batch: per node its `packet`, `findings`
-   and `assessments`. Set `others_no_finding` only where you looked at every
-   other guideline of the node and found nothing. A node refused says why
-   and the others are recorded: act on the meaning and send that node again.
-5. Cite an open prior finding that states a problem you found with
-   `cite_finding`, and say one is over with `no_longer_applies`, as below.
-6. Go on until none are `left`. A node in `skipped` with AF-MCP-052 is too
-   large for a batch: review it as below, pass by pass.
+1. **Tell the user before you start**: one reviewer judges all passes of a
+   node, where the pass-by-pass way has a reviewer of its own for each pass.
+   Both judge every node on its own data. The pass-by-pass way takes much
+   longer and costs more. Ask which they want, unless they said so already.
+   For pass by pass, go to "Each node".
+2. Start one **batch-reviewer** and wait for its report. Give it only the
+   request's id (it asks for the request's next nodes itself), or the nodes'
+   SACM ids where there is no request, and the reviewer's name if the user
+   gave one. Do not give it your own reasoning, your view of the case, the
+   case author's reasoning or what others found.
+3. While its report says nodes are `left`, start a fresh one the same way:
+   one at a time, never several in one message and never in the background.
+   Two in a row that record nothing: stop, and tell the user why.
+4. Nodes it could not review are not done: tell the user which and why.
+5. Then go to "After each node" for the proposals, for all the nodes at once.
 
-Then go to "After each node" for the proposals.
+If this client cannot start the named agent, review them yourself, and tell
+the user that no separate reviewer did: call `review_packets` for the next
+nodes, judge every node on its own data, pass by pass, and record them with
+`record_reviews`, until `left` is 0. In `have`, give the `sccg_version` and the
+profiles whose texts you still have. Set `others_no_finding` only where you
+judged every other guideline of the node. A node in `skipped` with AF-MCP-052
+is still to review, pass by pass, as below.
 
 ## Each node
 
@@ -134,9 +148,7 @@ Then go to "After each node" for the proposals.
 If this client cannot start the named agent, review each pass yourself in turn: call
 `review_packet` with the node and the pass's id as `pass` (without `pass`
 for the one pass with no id), and judge from that packet, citing only that
-pass's guidelines. Read a file the node cites with `cited_file` to its end,
-while there is `more`. A guideline that turns on a part you could not read
-is `cannot_judge`. Assess each guideline of the pass once, with a code
+pass's guidelines, as "Evidence" above says. Assess each guideline of the pass once, with a code
 of the packet's `review_result`, as its `instruction` says. File each
 problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
@@ -154,10 +166,7 @@ guidelines is assessed. An open prior finding of the
 node in that pass that already states a problem is cited with
 `cite_finding`, not filed again; one whose problem the node no longer has
 is said so with `no_longer_applies` and why, and stays open for the user to
-resolve. An assurance claim point's description
-argues confidence in a relationship and is no premise of the nodes at its
-line's ends: judge the node without it, and say where it bears on a
-finding.
+resolve.
 
 ## After each node
 

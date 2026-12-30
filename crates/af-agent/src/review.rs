@@ -329,6 +329,8 @@ pub struct Packet {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Packets {
     pub of: Of,
+    /// The version of SCCG the packets are of: give it with `have`.
+    pub sccg_version: String,
     /// The texts of SCCG that every node of a profile shares, but for those
     /// of the profiles given in `have`; absent when that leaves none.
     /// `profiles` holds each profile by its id: `profile`, its `passes`, its
@@ -341,7 +343,8 @@ pub struct Packets {
     pub catalogue: Option<Value>,
     pub shared: SharedData,
     pub nodes: Vec<NodePacket>,
-    /// The nodes passed over, by why, as the code says.
+    /// The nodes passed over, by why, as the code says: one too large
+    /// (AF-MCP-052) is still to review, with `review_packet`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
     /// How many nodes of the request have no profile, and so no packet:
@@ -349,8 +352,9 @@ pub struct Packets {
     /// with `nodes`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub no_profile: u32,
-    /// How many more nodes there are to review after those given and
-    /// skipped here: of the request, or of the `nodes` named.
+    /// How many more nodes `review_packets` has to give after these: of the
+    /// request, or of the `nodes` named. Those in `skipped` are not among
+    /// them.
     pub left: u32,
     /// The first of those left; null for none.
     pub next: Option<String>,
@@ -365,8 +369,8 @@ fn is_zero(count: &u32) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SharedData {
     /// Elements that several places name, by SACM id: an object with
-    /// `element` in a node's data is the element of that id here, with its
-    /// own fields added.
+    /// `shared_element` in a node's data is the element of that id here,
+    /// with its own fields added.
     pub elements: serde_json::Map<String, Value>,
     /// Glossary terms that several places hold, each with its `term` and
     /// `definition`: a term given as a text alone in a node's data is the
@@ -419,10 +423,19 @@ pub struct SkippedNode {
 pub struct Recorded {
     pub of: Of,
     pub reviews: Vec<RecordedNode>,
-    /// How many nodes of the user's active review request are not yet
-    /// assessed in full; absent where none is active.
+    /// How many nodes of the user's active review request are still to
+    /// assess and to be had from `review_packets`; absent where none is
+    /// active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left: Option<u32>,
+    /// The request's nodes `review_packets` passed over that are still not
+    /// assessed, by why: not in `left`, and not done.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<Skipped>,
+    /// How many warnings are left out of `reviews`, the last ones, as the
+    /// answer has no room for them; absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub warnings_left_out: u32,
 }
 
 /// What `record_reviews` recorded of one node, or why nothing.

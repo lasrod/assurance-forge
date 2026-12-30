@@ -218,8 +218,8 @@ impl Entry {
     #[must_use]
     pub fn filing(call: &af_link::Call, reply: &af_link::Reply) -> Self {
         let (code, refusal) = match reply {
-            af_link::Reply::Answer { answer } => match none_recorded(answer) {
-                Some(refusal) => (codes::FILING_REFUSED, Some(refusal)),
+            af_link::Reply::Answer { answer } => match af_agent::link::none_recorded(answer) {
+                Some(refusal) => (codes::FILING_REFUSED, Some(refusal.to_owned())),
                 None => (codes::FILING_ALLOWED, None),
             },
             af_link::Reply::Refused { code, .. } => (codes::FILING_REFUSED, Some(code.clone())),
@@ -310,15 +310,6 @@ pub fn files(call: &af_link::Call) -> bool {
             .unwrap_or(false),
         _ => false,
     }
-}
-
-/// The code the first node of a `record_reviews` answer was refused with,
-/// when every node was.
-fn none_recorded(answer: &serde_json::Value) -> Option<String> {
-    let reviews = answer.get("reviews")?.as_array()?;
-    let mut refused = reviews.iter().map(|each| each["refused"]["code"].as_str());
-    let first = refused.next()??;
-    refused.all(|code| code.is_some()).then(|| first.to_owned())
 }
 
 /// `value` as its serde name.

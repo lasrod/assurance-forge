@@ -2690,6 +2690,10 @@ fn calls_of(tool: &str, known: &Known) -> Vec<Value> {
         "pattern" => vec![json!({ "library": known.pattern })],
         "review_changes" => vec![json!({ "since": known.since })],
         "review_packet" => vec![json!({ "node": GOAL })],
+        "review_packets" => vec![json!({ "nodes": [GOAL, SOLUTION] })],
+        "record_reviews" => vec![json!({ "reviews": [{ "packet": reference,
+            "findings": [{ "pass": pass["id"], "guideline": guideline, "problem": "Vague." }],
+            "others_no_finding": true }] })],
         "file_finding" => vec![json!({ "packet": reference, "pass": pass["id"],
             "guideline": guideline, "problem": "Vague." })],
         "mark_nothing_found" => vec![json!({ "packet": reference, "pass": clean(1)["id"] })],
@@ -2870,6 +2874,8 @@ fn no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed() {
                     if *tool == "file_finding" {
                         known.own = answer["finding"].clone();
                     }
+                    // With its one node refused, it did nothing.
+                    assert_eq!(af_agent::link::none_recorded(&answer), None, "{answer}");
                     taken.insert(*tool);
                 }
                 Reply::Refused { code, arguments } => {

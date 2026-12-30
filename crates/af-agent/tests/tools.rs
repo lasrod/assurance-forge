@@ -953,6 +953,10 @@ fn review_proposals_follow_the_passes_and_are_never_part_of_a_challenge() {
     ] {
         assert!(!challenge.contains("call propose"));
     }
+    // Every node of a large request, listed the first time it is asked for.
+    let request =
+        af_agent::prompt("challenge_request", &Default::default()).expect("challenge_request");
+    assert!(request.contains("call review_request with all_nodes true and without request"));
 }
 
 #[test]

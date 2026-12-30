@@ -379,6 +379,29 @@ fn the_review_skill_proposes_supported_repairs_after_the_passes() {
     }
 }
 
+/// One node or many, a review judges evidence by the same words, which the
+/// server's prompts give too (#1924).
+#[test]
+fn both_ways_of_reviewing_say_how_evidence_is_judged() {
+    for path in [
+        "skills/review/SKILL.md",
+        "agents/pass-reviewer.md",
+        "agents/batch-reviewer.md",
+    ] {
+        let text = std::fs::read_to_string(root().join(distribution::PLUGIN).join(path))
+            .unwrap_or_else(|e| panic!("{e}"))
+            .replace('`', "");
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains(af_agent::REVIEW_EVIDENCE), "{path}");
+    }
+    for name in ["review_node", "review_case"] {
+        let prompt = (af_agent::PROMPTS.iter())
+            .find(|prompt| prompt.name == name)
+            .unwrap_or_else(|| panic!("{name}"));
+        assert!(prompt.text.contains(af_agent::REVIEW_EVIDENCE), "{name}");
+    }
+}
+
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
 /// a reviewer of one pass needs (no `propose`, no `save_review`, no
 /// `open_case`; no `review`, `problems` or `case_overview`, which give what
@@ -387,10 +410,56 @@ fn the_review_skill_proposes_supported_repairs_after_the_passes() {
 /// by the name the MCP dialog registers it under.
 #[test]
 fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
+    may_call_only(
+        "pass-reviewer",
+        &[
+            "status",
+            "element",
+            "cited_file",
+            "argument_tree",
+            "guidelines",
+            "review_packet",
+            "file_finding",
+            "mark_nothing_found",
+            "assess",
+            "cite_finding",
+            "no_longer_applies",
+            "amend_finding",
+            "withdraw_finding",
+            "outcome",
+        ],
+    );
+}
+
+/// What the batch reviewer may call (#1924): what the pass reviewer may, by
+/// the tools for many nodes, and likewise nothing that changes the case,
+/// saves, opens another, or gives what others filed.
+#[test]
+fn the_batch_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
+    may_call_only(
+        "batch-reviewer",
+        &[
+            "element",
+            "cited_file",
+            "guidelines",
+            "review_packets",
+            "record_reviews",
+            "review_packet",
+            "file_finding",
+            "cite_finding",
+            "no_longer_applies",
+            "amend_finding",
+            "withdraw_finding",
+            "outcome",
+        ],
+    );
+}
+
+fn may_call_only(agent: &str, reviewing: &[&str]) {
     let text = std::fs::read_to_string(
         root()
             .join(distribution::PLUGIN)
-            .join("agents/pass-reviewer.md"),
+            .join(format!("agents/{agent}.md")),
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
@@ -398,23 +467,7 @@ fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
     let tools = distribution::agent_tools(&keys["tools"], distribution::NAME)
         .unwrap_or_else(|tool| panic!("{tool}"));
     let listed = listed();
-    let reviewing: BTreeSet<&str> = [
-        "status",
-        "element",
-        "cited_file",
-        "argument_tree",
-        "guidelines",
-        "review_packet",
-        "file_finding",
-        "mark_nothing_found",
-        "assess",
-        "cite_finding",
-        "no_longer_applies",
-        "amend_finding",
-        "withdraw_finding",
-        "outcome",
-    ]
-    .into();
+    let reviewing: BTreeSet<&str> = reviewing.iter().copied().collect();
     for (server, tool) in &tools {
         assert_eq!(server, distribution::NAME);
         assert!(listed.contains(tool), "{tool} is not af-mcp's");
@@ -520,6 +573,7 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         "file",
         af_agent::saves::DOWNLOAD,
         "assurance-forge:pass-reviewer",
+        "assurance-forge:batch-reviewer",
         "assurance-forge:challenger",
         "challenge",
     ];
@@ -528,6 +582,7 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         "skills/build/SKILL.md",
         "skills/review/SKILL.md",
         "agents/pass-reviewer.md",
+        "agents/batch-reviewer.md",
         "skills/challenge/SKILL.md",
         "agents/challenger.md",
     ] {

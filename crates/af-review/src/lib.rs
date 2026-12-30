@@ -1667,6 +1667,18 @@ impl<'a> NodeNow<'a> {
             profile: role.and_then(|found| profile_of(case.catalogue, found)),
         }
     }
+
+    /// Whether it has the role it had `then`.
+    pub(crate) fn has_role(&self, then: &FiledAgainst) -> bool {
+        self.role.map(Role::as_str) == Some(then.role.as_str())
+    }
+
+    /// Whether it is as it was `then`: its role, identifier and statement.
+    pub(crate) fn is_as(&self, then: &FiledAgainst) -> bool {
+        self.has_role(then)
+            && self.identifier == then.identifier
+            && self.statement == then.statement
+    }
 }
 
 /// [`pass_state_at`] of a node read already.

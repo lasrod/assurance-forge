@@ -318,9 +318,16 @@ impl AgentSide {
     ) -> Reply {
         let client = call.client.clone().unwrap_or_default();
         if !matches!(call.tool.as_str(), "status" | "outcome" | "review_changes") {
-            let refused = answered.as_ref().err().map(|refusal| refusal.code.as_str());
+            let refused = match &answered {
+                Ok(answer) => af_agent::link::none_recorded(answer),
+                Err(refusal) => Some(refusal.code.as_str()),
+            };
             self.grants.record(&client, &call.tool, call.at, refused);
-            self.heard(core, call, refused);
+            let nodes = match &answered {
+                Ok(answer) => nodes_answered(call, answer),
+                Err(_) => named_node(call).into_iter().collect(),
+            };
+            self.heard(core, call, &nodes, refused);
             self.events.push(AgentEvent::Changed);
         }
         match answered {
@@ -534,7 +541,8 @@ impl AgentSide {
         // Waiting on the user is activity on the request the agent took; let
         // through, only the application knows whether it did anything.
         if refused.is_some() {
-            self.heard(core, call, refused);
+            let nodes: Vec<String> = named_node(call).into_iter().collect();
+            self.heard(core, call, &nodes, refused);
         }
         self.events.push(AgentEvent::Changed);
         permitted
@@ -592,9 +600,11 @@ impl AgentSide {
     /// for it ([`ReviewActivity`]): made since the request was asked,
     /// answered or waiting on the user's question to read or file, and
     /// `review_request` itself, from a session that took the request, or
-    /// naming one of its nodes. `refused` is its refusal's code: any other
-    /// refusal, such as Not now or stopped, is not activity.
-    fn heard(&mut self, core: &Core, call: &Call, refused: Option<&str>) {
+    /// of one of its nodes: `nodes`, those it is about, the one the agent is
+    /// on first. `refused` is its refusal's code: any other refusal, such as
+    /// Not now or stopped, is not activity, nor is `record_reviews` with
+    /// each node refused (#1924).
+    fn heard(&mut self, core: &Core, call: &Call, nodes: &[String], refused: Option<&str>) {
         let Some(asked) = self.held.asked.as_ref() else {
             return;
         };
@@ -607,7 +617,10 @@ impl AgentSide {
         if waits_on_user && call.tool == "review_request" && named_node(call).is_some() {
             return;
         }
-        let node = named_node(call).filter(|node| asked.nodes.contains(node));
+        let node = nodes
+            .iter()
+            .find(|node| asked.nodes.contains(node))
+            .cloned();
         let took = call
             .session
             .as_deref()
@@ -615,7 +628,8 @@ impl AgentSide {
             .and_then(|session| core.request_taken(session))
             == Some(asked.id.as_str());
         // Asked for while the user is asked to let it read: it is on it.
-        let asks_for_it = call.tool == "review_request";
+        let asks_for_it =
+            call.tool == "review_request" || call.tool == "review_packets" && !names_nodes(call);
         if !took && !asks_for_it && node.is_none() {
             return;
         }
@@ -1023,21 +1037,49 @@ fn json(value: &impl serde::Serialize) -> Result<serde_json::Value, Refusal> {
     serde_json::to_value(value).map_err(|_| Refusal::new(codes::ARGUMENT, Vec::new()))
 }
 
+/// The nodes `answer` is about, for [`ReviewActivity`]: of `review_packets`
+/// those given, and of `record_reviews` those recorded, the last first
+/// (#1924), as what was asked for may have been passed over or refused; of
+/// any other call the node it names.
+fn nodes_answered(call: &Call, answer: &serde_json::Value) -> Vec<String> {
+    let of = |list: &str, node: fn(&serde_json::Value) -> Option<&str>| {
+        let each = answer.get(list).and_then(serde_json::Value::as_array);
+        (each.into_iter().flatten())
+            .filter_map(node)
+            .map(str::to_owned)
+            .collect::<Vec<String>>()
+    };
+    match call.tool.as_str() {
+        "review_packets" => of("nodes", |each| each["element"]["element_id"].as_str()),
+        "record_reviews" => {
+            let mut nodes = of("reviews", |each| {
+                (each["node"].as_str()).filter(|_| each["refused"].is_null())
+            });
+            nodes.reverse();
+            nodes
+        }
+        _ => named_node(call).into_iter().collect(),
+    }
+}
+
+/// Whether a `review_packets` names its nodes, rather than ask for the next
+/// of the user's request.
+fn names_nodes(call: &Call) -> bool {
+    (call.arguments.as_ref())
+        .and_then(|arguments| arguments.get("nodes"))
+        .is_some_and(|nodes| !nodes.is_null())
+}
+
 /// The node `call` reads a packet or file for, or files on from a packet: what
 /// [`ReviewActivity`] says the agent is on. Read from its arguments, as
-/// they were sent, whether or not they are answered.
+/// they were sent, whether or not they are answered. None of a call for
+/// several nodes ([`nodes_answered`]).
 fn named_node(call: &Call) -> Option<String> {
     let arguments = call.arguments.as_ref()?;
     match call.tool.as_str() {
         "review_request" => arguments.get("reading")?.as_str().map(str::to_owned),
         // A cited file read for a node of the request is work on it (#1025).
         "review_packet" | "cited_file" => arguments.get("node")?.as_str().map(str::to_owned),
-        // Of several nodes, the first it reads and the last it recorded.
-        "review_packets" => arguments.get("nodes")?.get(0)?.as_str().map(str::to_owned),
-        "record_reviews" => {
-            let last = arguments.get("reviews")?.as_array()?.last()?;
-            packet_node(last.get("packet")?.as_str()?)
-        }
         "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies" => {
             packet_node(arguments.get("packet")?.as_str()?)
         }

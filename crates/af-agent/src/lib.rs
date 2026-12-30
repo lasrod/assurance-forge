@@ -47,12 +47,13 @@ pub use prompts::{PROMPTS, Prompt, prompt};
 pub use requests::{
     AmendFinding, AskedReview, AssessGuideline, AssessRequest, CITED_PAGE_BYTES, CiteRequest,
     CitedFileRequest, CitedLocation, DEFAULT_CITED_LINES, DEFAULT_LIMIT, Doubt, ElementRequest,
-    FileFinding, FoundProblem, GuidelinesRequest, InApplication, MAX_CITED_LINES, MAX_DEPTH,
-    MAX_LIMIT, MAX_REVIEWS, MAX_WAIT, MAX_WHOLE_GUIDELINES, MarkRequest, NoLongerAppliesRequest,
-    NodeReview, Nothing, OpenCase, OutcomeRequest, PACKET_GUIDELINE_FIELDS, PacketRequest,
-    PacketsRequest, PairRequest, PatternRequest, ProblemsRequest, ProposeRequest, ProposedCommand,
-    REQUEST_NODES_LISTED, RecordReviews, Request, ReviewChangesRequest, ReviewRequest, TreeRequest,
-    WhichRequest, WithdrawFinding, is_web_address,
+    FileFinding, FoundProblem, GivenReview, GuidelinesRequest, InApplication, KnownTexts,
+    MAX_CITED_LINES, MAX_DEPTH, MAX_FINDINGS_AT_ONCE, MAX_LIMIT, MAX_PACKET_NODES, MAX_REVIEWS,
+    MAX_WAIT, MAX_WHOLE_GUIDELINES, MarkRequest, NoLongerAppliesRequest, NodeReview, Nothing,
+    OpenCase, OutcomeRequest, PACKET_GUIDELINE_FIELDS, PacketRequest, PacketsRequest, PairRequest,
+    PatternRequest, ProblemsRequest, ProposeRequest, ProposedCommand, REQUEST_NODES_LISTED,
+    RecordReviews, Request, ReviewChangesRequest, ReviewRequest, TreeRequest, WhichRequest,
+    WithdrawFinding, is_web_address,
 };
 pub use review::{
     Assessment, CannotJudge, DescriptionKept, Filed, Finding, Mark, NodePacket, Packet, Packets,
@@ -62,8 +63,8 @@ pub use review::{
 };
 pub use schemars::Schema;
 pub use tools::{
-    Call, INSTRUCTIONS, RESOURCE_TEMPLATES, RESOURCES, TOOLS, Tool, WRITING, WRITING_FINDINGS,
-    WRITING_NODES, call, cursor, limit, read_cursor, tool,
+    Call, INSTRUCTIONS, RESOURCE_TEMPLATES, RESOURCES, REVIEW_EVIDENCE, TOOLS, Tool, WRITING,
+    WRITING_FINDINGS, WRITING_NODES, call, cursor, limit, read_cursor, tool,
 };
 
 /// The `AF-MCP-*` codes (MF5 to MF13; DL of step 2).
@@ -270,6 +271,11 @@ pub mod codes {
     /// nothing is filed from its packet. The package and its state are the
     /// argument.
     pub const NOT_PERFORMED: &str = "AF-MCP-053";
+
+    /// A node of `record_reviews` with more findings than the user lets an
+    /// agent file at a time (#1924), which no answer of theirs would let in
+    /// together: how many were given and how many are let are the arguments.
+    pub const OVER_A_BATCH: &str = "AF-MCP-054";
 
     /// Whether `code` says that the application asked its user something
     /// and the answer is not given yet: the question's id is its argument.

@@ -9,10 +9,11 @@ use crate::codes;
 use crate::patterns::{PatternRead, Patterns};
 use crate::requests::{
     AmendFinding, AssessRequest, CiteRequest, CitedFileRequest, DEFAULT_LIMIT, ElementRequest,
-    FileFinding, GuidelinesRequest, MAX_CITED_LINES, MAX_LIMIT, MAX_REVIEWS, MAX_WAIT, MarkRequest,
-    NoLongerAppliesRequest, Nothing, OpenCase, OutcomeRequest, PacketRequest, PacketsRequest,
-    PairRequest, PatternRequest, ProblemsRequest, ProposeRequest, RecordReviews, Request,
-    ReviewChangesRequest, ReviewRequest, TreeRequest, WhichRequest, WithdrawFinding,
+    FileFinding, GivenReview, GuidelinesRequest, MAX_CITED_LINES, MAX_FINDINGS_AT_ONCE, MAX_LIMIT,
+    MAX_REVIEWS, MAX_WAIT, MarkRequest, NoLongerAppliesRequest, Nothing, OpenCase, OutcomeRequest,
+    PacketRequest, PacketsRequest, PairRequest, PatternRequest, ProblemsRequest, ProposeRequest,
+    RecordReviews, Request, ReviewChangesRequest, ReviewRequest, TreeRequest, WhichRequest,
+    WithdrawFinding,
 };
 use crate::review::{
     Filed, Packet, Packets, Proposed, Recorded, Review, ReviewChanges, ReviewRequested,
@@ -75,6 +76,22 @@ propose. Only the user accepts changes."
     };
 }
 pub(crate) use review_repairs;
+
+/// What a review goes by where it judges evidence, one node or many at a
+/// time (#1924): the plugin's skill and its reviewers say the same.
+macro_rules! review_evidence {
+    () => {
+        "Where a guideline turns on what a file shows that a Solution or a Context cites, read the file with \
+cited_file to its last page, asking again while more is true, before you say no_finding. What you \
+could not read, or were not given, is cannot_judge with its package and why, never no_finding. An \
+assurance claim point's description argues confidence in a relationship and is no premise of the \
+nodes at its line's ends: judge the node without it, and say where it bears on a finding."
+    };
+}
+pub(crate) use review_evidence;
+
+/// [`review_evidence`], for the check that the plugin says it.
+pub const REVIEW_EVIDENCE: &str = review_evidence!();
 
 macro_rules! writing_kept {
     () => {
@@ -223,7 +240,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketsRequest,
         Packets,
-        "The review packets of several nodes in one answer, as many as fit: use it for a request of several nodes, and review_packet for one. Judge every node on its own data, pass by pass, as if you had been given it alone; being given together says nothing of how nodes compare. Without nodes, it gives the next nodes of the user's active review request that are not yet assessed in full, and left says how many remain after them: record these with record_reviews, then call it again, until left is 0. With nodes, it gives those; next names the first it had no room for. What nodes share is given once: in catalogue, the guidelines, and by profile its passes, with review_result and review_pass_merge as review_packet explains them; in shared, elements that several nodes name (an object with element is the shared element of that id, with its own fields added), glossary terms (a term given as text alone) and packages with nothing in them (a package given by its id alone). In have, give the profiles whose texts you already have from an earlier answer, and they are left out. skipped names nodes passed over and why: one too large to share an answer (AF-MCP-052) is read with review_packet, a pass at a time. A node's packet_ref is its own: what you record of it carries that one."
+        "The review packets of several nodes in one answer, as many as fit: use it for a request of several nodes, and review_packet for one. Judge every node on its own data, pass by pass, as if you had been given it alone; being given together says nothing of how nodes compare. Without nodes, it gives the next nodes of the user's active review request that are not yet assessed in full, and left says how many remain after them: record these with record_reviews, then call it again, until left is 0. With nodes, at most 200, it gives those; next names the first it had no room for. What nodes share is given once: in catalogue, the guidelines, and by profile its passes, with review_result and review_pass_merge as review_packet explains them; in shared, elements that several nodes name (an object with shared_element is the shared element of that id, with its own fields added), glossary terms (a term given as text alone) and packages with nothing in them (a package given by its id alone). In have, give the sccg_version and the profiles whose texts you still have from earlier answers, and they are left out. skipped names nodes passed over and why, which left does not count: one too large (AF-MCP-052) is still to review, with review_packet a pass at a time. A node whose profile has no passes is given alone, however large. A node changed since it was judged is given again. A node's packet_ref is its own: what you record of it carries that one."
     ),
     tool!(
         "record_reviews",
@@ -231,7 +248,7 @@ pub const TOOLS: &[Tool] = &[
         RecordReviews,
         Recorded,
         concat!(
-            "Records the results of several nodes in one call, each from its own packet: its findings, as file_finding takes them, each citing one guideline of one pass; its assessments, as assess takes them; and, only when you judged every other guideline of the node and found nothing, others_no_finding true. Never set it for a node you did not judge whole: without it the guidelines you leave out stay not assessed. Each node is recorded whole or not at all, with the checks of file_finding and assess, and one refused leaves the others recorded: the answer says of each node the findings' ids or the refusal, and in unassessed what is still to assess. An open prior finding that states a problem is not filed again: call cite_finding, or no_longer_applies, on it. Findings count towards the batch the user allows (AF-MCP-048), asked before a node's would pass it. ",
+            "Records the results of several nodes in one call, each from its own packet: its findings, as file_finding takes them, each citing one guideline of one pass; its assessments, as assess takes them; and, only when you judged every other guideline of the node and found nothing, others_no_finding true. Never set it for a node you did not judge whole: without it the guidelines you leave out stay not assessed. Each node is recorded whole or not at all, with the checks of file_finding and assess, and one refused leaves the others recorded: the answer says of each node the findings' ids or the refusal, and in unassessed what is still to assess. An open prior finding that states a problem is not filed again: call cite_finding, or no_longer_applies, on it. An earlier review's open finding is not judged by others_no_finding: its guideline stays in unassessed until you do so. Findings count towards the batch the user allows (AF-MCP-048), asked before a node's would pass it; more for one node than that batch (AF-MCP-054) are filed one by one with file_finding. In left is how many nodes review_packets still has for you, and in skipped those it passed over that are not done. ",
             writing_findings!(),
             writing_kept!()
         )
@@ -501,6 +518,18 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
                 return Err(Refusal::new(
                     codes::ARGUMENT,
                     vec!["reviews".to_owned(), count.to_string()],
+                ));
+            }
+            let findings: usize = (asked.reviews.iter())
+                .map(|each| match each {
+                    GivenReview::Read(review) => review.findings.len(),
+                    GivenReview::Unread { .. } => 0,
+                })
+                .sum();
+            if findings > MAX_FINDINGS_AT_ONCE {
+                return Err(Refusal::new(
+                    codes::ARGUMENT,
+                    vec!["findings".to_owned(), findings.to_string()],
                 ));
             }
             Call::Ask(Request::RecordReviews(asked))

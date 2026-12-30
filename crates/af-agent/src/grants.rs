@@ -138,6 +138,10 @@ pub struct Ask {
     /// on the case when it was asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filed: Option<u32>,
+    /// For [`Need::MoreFindings`], how many it asked to file at once, the
+    /// most of any call that waits on it (#1924).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
     /// For [`Need::MoreFindings`], the batch the user is asked to allow:
     /// the cap when it was asked, which the question says and an answer
     /// that allows grants, whatever the cap is set to meanwhile.
@@ -163,6 +167,11 @@ impl Batch {
     /// allowed, or the cap if that is higher.
     fn limit(&self, cap: u32) -> u32 {
         self.until.map_or(cap, |until| until.max(cap))
+    }
+
+    /// Whether `count` more findings stay within it.
+    fn lets(&self, count: u32, cap: u32) -> bool {
+        self.filed.saturating_add(count) <= self.limit(cap)
     }
 }
 
@@ -323,6 +332,7 @@ impl Grants {
             need,
             outcome: Outcome::Waiting,
             filed: None,
+            count: None,
             batch: None,
         });
         Err(Refusal::new(code, vec![id]))
@@ -419,8 +429,9 @@ impl Grants {
     /// [`FINDINGS_CAP_MIN`] and [`FINDINGS_CAP_MAX`]. It holds from the next
     /// finding: a client past a lowered cap is asked at its next, but a
     /// batch the user allowed runs out first; a client waiting on a question
-    /// below a raised cap is allowed, its question answered so. The
-    /// questions it answered, for the shell to log as grants (SD13).
+    /// whose findings a raised cap holds, all it asked to file at once, is
+    /// allowed, its question answered so. The questions it answered, for the
+    /// shell to log as grants (SD13).
     pub fn set_findings_cap(&mut self, cap: u32) -> Vec<Ask> {
         self.findings_cap = Some(cap.clamp(FINDINGS_CAP_MIN, FINDINGS_CAP_MAX));
         let cap = self.findings_cap();
@@ -431,7 +442,7 @@ impl Grants {
                 && ask.outcome == Outcome::Waiting
                 && batches
                     .get(&ask.client)
-                    .is_some_and(|batch| batch.filed < batch.limit(cap))
+                    .is_some_and(|batch| batch.lets(ask.count.unwrap_or(1), cap))
             {
                 ask.outcome = Outcome::Allowed;
                 answered.push(ask.clone());
@@ -466,7 +477,7 @@ impl Grants {
     /// # Errors
     ///
     /// As [`Grants::may_file_finding`], the user asked before the batch is
-    /// passed; AF-MCP-011 (`findings`, `count`) for more than a whole batch,
+    /// passed; AF-MCP-054 (`count`, the cap) for more than a whole batch,
     /// which no answer of the user's would let in at once.
     pub fn may_file_findings(
         &mut self,
@@ -479,13 +490,13 @@ impl Grants {
         if batch.refused {
             return Err(Refusal::new(codes::FINDINGS_NOT_NOW, Vec::new()));
         }
-        if batch.filed.saturating_add(count) <= batch.limit(cap) {
+        if batch.lets(count, cap) {
             return Ok(());
         }
         if count > cap {
             return Err(Refusal::new(
-                codes::ARGUMENT,
-                vec!["findings".to_owned(), count.to_string()],
+                codes::OVER_A_BATCH,
+                vec![count.to_string(), cap.to_string()],
             ));
         }
         let filed = batch.filed;
@@ -503,6 +514,7 @@ impl Grants {
                 waiting.sessions.remove(0);
             }
             waiting.sessions.push(session.to_owned());
+            waiting.count = waiting.count.max(Some(count));
             return Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&waiting.id)));
         }
         self.make_room(client);
@@ -515,6 +527,7 @@ impl Grants {
             need: Need::MoreFindings,
             outcome: Outcome::Waiting,
             filed: Some(filed),
+            count: Some(count),
             batch: Some(cap),
         });
         Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&id)))

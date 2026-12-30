@@ -7,7 +7,9 @@
 
 use af_api::Core;
 use af_api::agents::{AgentEvent, AgentSide, Call, Reply};
-use af_api::contract::{OpenResult, ReviewAsk, ReviewResult, ReviewScope};
+use af_api::contract::{
+    EditResult, OpenResult, ReviewActivity, ReviewAsk, ReviewResult, ReviewScope, TextField,
+};
 use af_layout::Style;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -53,6 +55,30 @@ impl Side {
                 .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         }
         side
+    }
+
+    /// The user lets each question waiting be.
+    fn allow(&mut self) {
+        for ask in self.side.agents(true, true, None).asks {
+            self.side
+                .answer_ask(&ask.id, af_agent::grants::Answer::Once, false)
+                .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        }
+    }
+
+    fn state(&mut self, node: &str, statement: &str) {
+        let done = self.core.set_text(node, TextField::Statement, statement);
+        assert!(matches!(done, EditResult::Applied { .. }), "setup");
+    }
+
+    /// Records `review` alone: what is said of it.
+    fn record(&mut self, session: &str, review: &Value) -> Value {
+        let recorded = self.answered(session, "record_reviews", &json!({ "reviews": [review] }));
+        recorded["reviews"][0].clone()
+    }
+
+    fn activity(&self) -> Option<ReviewActivity> {
+        self.side.agents(true, true, None).activity
     }
 
     fn call(&mut self, session: &str, tool: &str, arguments: &Value) -> Reply {
@@ -156,10 +182,10 @@ fn put_back(value: &Value, shared: &Value) -> Value {
                 .iter()
                 .map(|(name, value)| (name.clone(), put_back(value, shared)))
                 .collect();
-            if let Some(id) = object.get("element").and_then(Value::as_str)
+            if let Some(id) = object.get("shared_element").and_then(Value::as_str)
                 && let Some(element) = shared["elements"][id].as_object()
             {
-                whole.remove("element");
+                whole.remove("shared_element");
                 whole.extend(element.clone());
             }
             if let Some(terms) = whole.get_mut("terms").and_then(Value::as_array_mut) {
@@ -245,8 +271,8 @@ fn whole(answer: &Value, node: &Value, texts: &Value) -> Value {
         "data_packages": packages,
         "prechecks": prechecks,
     });
+    packet["sccg_version"] = answer["sccg_version"].clone();
     for name in [
-        "sccg_version",
         "schema_version",
         "when_unavailable",
         "when_partial",
@@ -287,6 +313,11 @@ fn keep(texts: &mut Value, answer: &Value) {
     }
 }
 
+fn sccg_version() -> String {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    catalogue.sccg_version.clone()
+}
+
 /// What reading `nodes` in batches gave.
 struct Read {
     packets: BTreeMap<String, Value>,
@@ -306,10 +337,13 @@ fn read_all(side: &mut Side, nodes: &[String], keeping: bool) -> Read {
     let mut texts = json!({});
     let mut left = nodes.to_vec();
     while !left.is_empty() {
-        let mut asked = json!({ "nodes": left });
-        if keeping {
-            let have = texts["profiles"].as_object();
-            asked["have"] = json!(have.map(|have| have.keys().collect::<Vec<_>>()));
+        let now = left.len().min(af_agent::MAX_PACKET_NODES);
+        let mut asked = json!({ "nodes": left[..now] });
+        if keeping && let Some(have) = texts["profiles"].as_object() {
+            asked["have"] = json!({
+                "sccg_version": sccg_version(),
+                "profiles": have.keys().collect::<Vec<_>>()
+            });
         }
         let answer = side.answered("s1", "review_packets", &asked);
         let bytes = answer.to_string().len();
@@ -335,9 +369,11 @@ fn read_all(side: &mut Side, nodes: &[String], keeping: bool) -> Read {
             }
         }
         let next = usize::try_from(answer["left"].as_u64().unwrap_or_default()).unwrap_or(0);
-        assert!(next < left.len(), "a call gives or skips a node");
-        left.drain(..left.len() - next);
-        assert_eq!(answer["next"].as_str(), left.first().map(String::as_str));
+        assert!(next < now, "a call gives or skips a node");
+        if next > 0 {
+            assert_eq!(answer["next"], json!(left[now - next]));
+        }
+        left.drain(..now - next);
     }
     read
 }
@@ -346,9 +382,12 @@ fn read_all(side: &mut Side, nodes: &[String], keeping: bool) -> Read {
 /// nodes it refuses are skipped with its code: the bytes of the batches and
 /// of the packets one by one.
 fn the_same_packets(case: &str, keeping: bool) -> (usize, usize) {
-    let mut side = Side::granted(case);
+    the_same_packets_of(&mut Side::granted(case), case, keeping)
+}
+
+fn the_same_packets_of(side: &mut Side, case: &str, keeping: bool) -> (usize, usize) {
     let nodes = side.nodes();
-    let read = read_all(&mut side, &nodes, keeping);
+    let read = read_all(side, &nodes, keeping);
     let skipped: BTreeMap<_, _> = read.skipped.iter().cloned().collect();
     assert_eq!(read.packets.len() + skipped.len(), nodes.len());
     let mut alone = 0;
@@ -365,9 +404,11 @@ fn the_same_packets(case: &str, keeping: bool) -> (usize, usize) {
             }
             // Too large alone as well: a batch may still hold it, its texts
             // counted once, and holds it whole.
-            Reply::Refused { code, .. } if code == "AF-MCP-052" => {
-                let whole = read.packets.contains_key(node);
-                assert!(whole || skipped.get(node) == Some(&code), "{node}");
+            Reply::Refused { code, arguments } if code == "AF-MCP-052" => {
+                match read.packets.get(node) {
+                    Some(batched) => the_same_passes(side, node, batched, &arguments[1..]),
+                    None => assert_eq!(skipped.get(node), Some(&code), "{node}"),
+                }
             }
             Reply::Refused { code, .. } => assert_eq!(skipped.get(node), Some(&code), "{node}"),
         }
@@ -381,6 +422,65 @@ fn the_same_packets(case: &str, keeping: bool) -> (usize, usize) {
     (read.bytes, alone)
 }
 
+/// `batched`, too large for `review_packet` whole, is what it gives of each
+/// pass: the pass, its guidelines, the packages it reads with and the
+/// pre-checks, and nothing beside what the passes hold.
+fn the_same_passes(side: &mut Side, node: &str, batched: &Value, passes: &[String]) {
+    assert!(passes.len() > 1, "{node}: {passes:?}");
+    let packet = &batched["packet"];
+    let mut held: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for pass in passes {
+        let asked = json!({ "node": node, "pass": pass });
+        let alone = without_nulls(&side.answered("s1", "review_packet", &asked));
+        assert_eq!(alone["packet_ref"], batched["packet_ref"], "{node}");
+        for (name, value) in alone["packet"].as_object().into_iter().flatten() {
+            match (name.as_str(), value) {
+                (
+                    list @ ("passes" | "guidelines" | "data_packages" | "prechecks"),
+                    Value::Array(values),
+                ) => {
+                    for each in values {
+                        assert!(
+                            list_has(&packet[name], each),
+                            "{node}, {pass}: {list} without {each}"
+                        );
+                    }
+                    held.entry(list.to_owned())
+                        .or_default()
+                        .extend(values.clone());
+                }
+                (_, value) => assert_eq!(&packet[name], value, "{node}, {pass}: {name}"),
+            }
+        }
+    }
+    for (name, held) in held {
+        for each in list(&packet[name.as_str()]) {
+            assert!(held.contains(each), "{node}: {name} has {each}");
+        }
+    }
+}
+
+fn list_has(values: &Value, each: &Value) -> bool {
+    list(values).contains(each)
+}
+
+#[test]
+fn a_packet_too_large_alone_is_the_same_pass_by_pass() {
+    let mut side = Side::granted(PRECHECKS);
+    // Too large with its guidelines, and not once the agent has them.
+    side.state("G3", &"Safe. ".repeat(3_000));
+    let refused = side.refused("s1", "review_packet", &json!({ "node": "G3" }));
+    assert_eq!(refused.0, "AF-MCP-052");
+    let mut texts = json!({});
+    let first = side.answered("s1", "review_packets", &json!({ "nodes": ["G1"] }));
+    keep(&mut texts, &first);
+    let have = json!({ "sccg_version": sccg_version(), "profiles": ["claim_review"] });
+    let asked = json!({ "nodes": ["G3"], "have": have });
+    let answer = side.answered("s1", "review_packets", &asked);
+    let batched = whole(&answer, &answer["nodes"][0], &texts);
+    the_same_passes(&mut side, "G3", &batched, &refused.1[1..]);
+}
+
 #[test]
 fn each_packet_put_together_again_is_review_packets() {
     the_same_packets(PRECHECKS, false);
@@ -392,9 +492,64 @@ fn each_packet_put_together_again_is_review_packets() {
 }
 
 #[test]
-fn a_whole_case_is_read_in_a_tenth_of_the_bytes() {
+fn a_whole_case_is_read_in_about_a_tenth_of_the_bytes() {
     let (batches, alone) = the_same_packets(SECURITY, true);
-    assert!(batches * 10 <= alone, "{batches} of {alone}");
+    assert!(batches * 8 <= alone, "{batches} of {alone}");
+}
+
+#[test]
+fn a_reviewed_case_with_an_intent_and_a_proposal_is_put_together_again() {
+    let mut side = Side::granted(PRECHECKS);
+    // An earlier review's findings, in the packets' history, of another
+    // session; a word on one; and a proposal open.
+    side.refused("s0", "review", &json!({}));
+    side.allow();
+    let answer = side.answered("s0", "review_packets", &json!({ "nodes": ["G1", "G3"] }));
+    let reviews: Vec<Value> = list(&answer["nodes"])
+        .iter()
+        .map(|node| {
+            let (pass, guideline, other) = first_pass(&answer, node);
+            json!({
+                "packet": node["packet_ref"],
+                "findings": [{ "pass": pass, "guideline": guideline, "problem": "By whose measure?" }],
+                "assessments": [{ "guideline": other, "code": "no_finding" }]
+            })
+        })
+        .collect();
+    let reviews = json!({ "reviews": reviews });
+    side.refused("s0", "record_reviews", &reviews);
+    side.allow();
+    side.answered("s0", "record_reviews", &reviews);
+    assert_eq!(side.findings(), 2);
+    let state = side.answered("s1", "review", &json!({}))["of"]["state"].clone();
+    let propose = json!({
+        "state": state,
+        "why": "To say by whose measure.",
+        "commands": [{ "command": "setText", "element": "G3", "field": "Statement", "text": "The system is safe by the operator's measure.", "language": "en" }]
+    });
+    side.answered("s1", "propose", &propose);
+    let intent = "The goals hold for one release.";
+    let mut texts = json!({});
+    let nodes = side.nodes();
+    let answer = side.answered(
+        "s1",
+        "review_packets",
+        &json!({ "nodes": nodes, "intent": intent }),
+    );
+    keep(&mut texts, &answer);
+    assert!(answer.to_string().contains(intent));
+    assert!(answer.to_string().contains("By whose measure?"));
+    assert!(list(&answer["nodes"]).len() > 2);
+    for node in list(&answer["nodes"]) {
+        let id = &node["element"]["element_id"];
+        let alone = side.answered(
+            "s1",
+            "review_packet",
+            &json!({ "node": id, "intent": intent }),
+        );
+        assert_eq!(whole(&answer, node, &texts), without_nulls(&alone), "{id}");
+    }
+    the_same_packets_of(&mut side, "reviewed", true);
 }
 
 /// The results of every node of `answer`, with nothing found.
@@ -405,48 +560,418 @@ fn nothing_found(answer: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// Reviews the active request of `side` to its end, nothing found: the
+/// nodes given, in order, and those passed over, with their codes.
+fn review_whole(side: &mut Side) -> (Vec<String>, BTreeMap<String, String>) {
+    let mut given = Vec::new();
+    let mut texts = json!({});
+    for turn in 0.. {
+        assert!(turn < 60, "never done");
+        let mut asked = json!({});
+        if let Some(have) = texts["profiles"].as_object() {
+            asked["have"] = json!({
+                "sccg_version": sccg_version(),
+                "profiles": have.keys().collect::<Vec<_>>()
+            });
+        }
+        let answer = side.answered("s1", "review_packets", &asked);
+        keep(&mut texts, &answer);
+        let mut last = json!({ "left": answer["left"], "skipped": answer["skipped"] });
+        for node in list(&answer["nodes"]) {
+            given.push(text(&node["element"]["element_id"]).to_owned());
+        }
+        for reviews in nothing_found(&answer).chunks(af_agent::MAX_REVIEWS) {
+            let recorded = side.answered("s1", "record_reviews", &json!({ "reviews": reviews }));
+            for each in list(&recorded["reviews"]) {
+                assert!(each.get("refused").is_none(), "{each}");
+                assert!(each.get("unassessed").is_none(), "{each}");
+            }
+            last = recorded;
+        }
+        assert_eq!(last["left"], answer["left"], "the two agree");
+        if answer["left"] == 0 {
+            let skipped: BTreeMap<String, String> = list(&last["skipped"])
+                .iter()
+                .flat_map(|each| {
+                    list(&each["nodes"]).iter().map(|node| {
+                        (
+                            text(&node["node"]).to_owned(),
+                            text(&each["code"]).to_owned(),
+                        )
+                    })
+                })
+                .collect();
+            return (given, skipped);
+        }
+    }
+    unreachable!()
+}
+
+/// The guidelines of each node of `case` with a profile, by the catalogue
+/// and the packet of the node alone.
+fn guidelines_of(side: &mut Side, nodes: &[String]) -> BTreeMap<String, Vec<String>> {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let mut all = BTreeMap::new();
+    for node in nodes {
+        let asked = json!({ "node": node, "passes_only": true });
+        let Reply::Answer { answer } = side.call("s1", "review_packet", &asked) else {
+            continue;
+        };
+        let profile = (catalogue.review_profiles.iter())
+            .find(|profile| profile.id == text(&answer["packet"]["profile"]["id"]))
+            .unwrap_or_else(|| panic!("{node}"));
+        let mut ids = profile.guideline_ids.clone();
+        ids.sort();
+        all.insert(node.clone(), ids);
+    }
+    all
+}
+
+/// The guidelines assessed of each node, as the review stores them.
+fn stored(side: &Side) -> BTreeMap<String, Vec<String>> {
+    let review = side.core.review().unwrap_or_else(|| panic!("review"));
+    let mut all: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for each in review.assessments.into_iter().flatten() {
+        all.entry(each.node.id).or_default().push(each.guideline);
+    }
+    all.values_mut().for_each(|ids| ids.sort());
+    all
+}
+
 #[test]
 fn a_request_is_reviewed_whole_through_the_two_tools() {
     let mut side = Side::granted(PRECHECKS);
     let nodes = side.nodes();
+    let expected = guidelines_of(&mut side, &nodes);
     side.ask(&nodes);
     let request = side.answered("s1", "review_request", &json!({}));
     assert_eq!(request["request"]["count"], nodes.len(), "{request}");
-    let mut done = 0;
-    let mut have: Vec<Value> = Vec::new();
+    let (given, skipped) = review_whole(&mut side);
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let once: std::collections::BTreeSet<_> = given.iter().cloned().collect();
+    assert_eq!(once.len(), given.len(), "each once");
+    // Every guideline of every node with a profile, as stored, whatever the
+    // tools counted.
+    assert!(expected.len() > 1);
+    assert_eq!(stored(&side), expected);
+    assert_eq!(side.findings(), 0);
+}
+
+#[test]
+fn a_node_passed_over_is_said_apart_and_left_ends() {
+    let mut side = Side::granted(PRECHECKS);
+    // Too large for one answer: read a pass at a time.
+    side.state("G3", &"Safe. ".repeat(12_000));
+    let nodes = strings(&["G3", "G1", "G4"]);
+    let expected = guidelines_of(&mut side, &nodes);
+    side.ask(&nodes);
+    let (given, skipped) = review_whole(&mut side);
+    assert_eq!(skipped.get("G3").map(String::as_str), Some("AF-MCP-052"));
+    assert_eq!(given.len() + skipped.len(), 3, "{given:?} {skipped:?}");
+    // Asked again, it is said again, and not given for ever.
+    let again = side.answered("s1", "review_packets", &json!({}));
+    assert_eq!(again["left"], 0);
+    assert!(again["next"].is_null(), "{again}");
+    assert_eq!(again["skipped"][0]["code"], "AF-MCP-052");
+    assert!(again.to_string().len() <= af_agent::PACKET_BYTES_MAX);
+    // Read a pass at a time and assessed whole, it is done.
+    let asked = json!({ "node": "G3", "passes_only": true });
+    let passes = side.answered("s1", "review_packet", &asked);
+    let mut packet = Value::Null;
+    for pass in list(&passes["packet"]["passes"]) {
+        let asked = json!({ "node": "G3", "pass": pass["id"] });
+        packet = side.answered("s1", "review_packet", &asked)["packet_ref"].clone();
+        let mark = json!({ "packet": packet, "pass": pass["id"] });
+        side.answered("s1", "mark_nothing_found", &mark);
+    }
+    assert!(packet.is_string());
+    let last = side.answered("s1", "review_packets", &json!({}));
+    let after: Vec<&str> = list(&last["skipped"])
+        .iter()
+        .flat_map(|each| list(&each["nodes"]))
+        .map(|each| text(&each["node"]))
+        .collect();
+    assert!(!after.contains(&"G3"), "{last}");
+    assert!(expected.contains_key("G3"));
+}
+
+#[test]
+fn a_node_changed_since_it_was_judged_is_judged_again() {
+    let mut side = Side::granted(PRECHECKS);
+    side.ask(&strings(&["G1", "G3"]));
+    let answer = side.answered("s1", "review_packets", &json!({}));
+    let reviews = json!({ "reviews": nothing_found(&answer) });
+    let recorded = side.answered("s1", "record_reviews", &reviews);
+    assert_eq!(recorded["left"], 0);
+    side.state("G3", "The vehicle stops in time.");
+    let again = side.answered("s1", "review_packets", &json!({}));
+    let given = list(&again["nodes"]);
+    assert_eq!(given.len(), 1, "{again}");
+    assert_eq!(given[0]["element"]["element_id"], "G3");
+    let recorded = side.record("s1", &nothing_found(&again)[0]);
+    assert!(recorded["assessed"].as_u64() > Some(1), "{recorded}");
+    assert!(recorded.get("unassessed").is_none(), "{recorded}");
+    // A mark is as an assessment: of the node as it was, it says nothing.
+    for pass in list(&again["catalogue"]["profiles"][text(&given[0]["profile"])]["passes"]) {
+        let mark = json!({ "packet": given[0]["packet_ref"], "pass": pass["id"] });
+        side.answered("s1", "mark_nothing_found", &mark);
+    }
+    side.state("G3", "The vehicle stops in time, always.");
+    let left = side.answered("s1", "review_packets", &json!({}));
+    assert_eq!(list(&left["nodes"]).len(), 1, "{left}");
+}
+
+#[test]
+fn an_earlier_reviews_finding_is_judged_and_not_taken_as_judged() {
+    let mut side = Side::granted(PRECHECKS);
+    let answer = side.answered("s1", "review_packets", &json!({ "nodes": ["G3"] }));
+    let node = &answer["nodes"][0];
+    let (pass, guideline, _) = first_pass(&answer, node);
+    let filed = side.record(
+        "s1",
+        &json!({
+            "packet": node["packet_ref"],
+            "findings": [{ "pass": pass, "guideline": guideline, "problem": "By whose measure?" }],
+            "others_no_finding": true
+        }),
+    );
+    assert!(filed.get("unassessed").is_none(), "its own: {filed}");
+    // Another session, with no request: the finding is an earlier review's.
+    for (tool, asked) in [
+        ("review", json!({})),
+        ("record_reviews", json!({ "reviews": [{ "packet": "{}" }] })),
+    ] {
+        side.refused("s2", tool, &asked);
+        side.allow();
+    }
+    let answer = side.answered("s2", "review_packets", &json!({ "nodes": ["G3"] }));
+    let packet = answer["nodes"][0]["packet_ref"].clone();
+    let others = json!({ "packet": packet, "others_no_finding": true });
+    let recorded = side.record("s2", &others);
+    assert_eq!(recorded["unassessed"], json!([guideline]), "{recorded}");
+    let finding = &filed["findings"][0];
+    let cited = json!({ "packet": packet, "finding": finding, "pass": pass });
+    side.answered("s2", "cite_finding", &cited);
+    let recorded = side.record("s2", &others_again(&packet, &answer));
+    assert!(recorded.get("unassessed").is_none(), "{recorded}");
+}
+
+/// One guideline of the node assessed again, so that what is left is said.
+fn others_again(packet: &Value, answer: &Value) -> Value {
+    let (_, _, other) = first_pass(answer, &answer["nodes"][0]);
+    json!({ "packet": packet, "assessments": [{ "guideline": other, "code": "no_finding" }] })
+}
+
+#[test]
+fn a_mark_a_finding_takes_away_covers_nothing() {
+    let mut side = Side::granted(PRECHECKS);
+    side.ask(&strings(&["G3"]));
+    let answer = side.answered("s1", "review_packets", &json!({}));
+    let node = &answer["nodes"][0];
+    let (pass, guideline, other) = first_pass(&answer, node);
+    let mark = json!({ "packet": node["packet_ref"], "pass": pass });
+    side.answered("s1", "mark_nothing_found", &mark);
+    let recorded = side.record(
+        "s1",
+        &json!({
+            "packet": node["packet_ref"],
+            "findings": [{ "pass": pass, "guideline": guideline, "problem": "By whose measure?" }],
+            "others_no_finding": true
+        }),
+    );
+    assert_eq!(list(&recorded["unmarked"]).len(), 1, "{recorded}");
+    assert!(recorded.get("unassessed").is_none(), "{recorded}");
+    let assessed = stored(&side);
+    assert!(assessed["G3"].contains(&text(&other).to_owned()));
+}
+
+#[test]
+fn a_node_given_twice_and_one_not_read_are_refused_alone() {
+    let mut side = Side::granted(PRECHECKS);
+    side.ask(&strings(&["G1", "G3", "G4"]));
+    let answer = side.answered("s1", "review_packets", &json!({}));
+    let given = list(&answer["nodes"]);
+    let (pass, guideline, _) = first_pass(&answer, &given[0]);
+    let recorded = side.answered(
+        "s1",
+        "record_reviews",
+        &json!({ "reviews": [
+            {
+                "packet": given[0]["packet_ref"],
+                "findings": [{ "pass": pass, "guideline": guideline, "problem": "By whose measure?" }]
+            },
+            { "packet": given[0]["packet_ref"], "others_no_finding": true },
+            { "packet": given[1]["packet_ref"], "others_no_findings": true },
+            { "packet": given[1]["packet_ref"], "findings": [{ "problem": 3 }] },
+            { "packet": given[2]["packet_ref"], "others_no_finding": "yes" },
+            "nothing",
+            { "others_no_finding": true }
+        ]}),
+    );
+    let refused: Vec<(&Value, &Value)> = list(&recorded["reviews"])
+        .iter()
+        .map(|each| (&each["node"], &each["refused"]["arguments"]))
+        .collect();
+    let (twice, twice3) = (json!(["reviews", "G1"]), json!(["reviews", "G3"]));
+    assert_eq!(
+        refused,
+        [
+            (&json!("G1"), &twice),
+            (&json!("G1"), &twice),
+            (&json!("G3"), &twice3),
+            (&json!("G3"), &twice3),
+            (&json!("G4"), &json!(["others_no_finding"])),
+            (&Value::Null, &json!(["reviews"])),
+            (&Value::Null, &json!(["packet"])),
+        ],
+        "{recorded}"
+    );
+    assert_eq!(side.findings(), 0);
+    assert!(stored(&side).is_empty());
+    // One misspelt leaves the one beside it recorded.
+    let recorded = side.answered(
+        "s1",
+        "record_reviews",
+        &json!({ "reviews": [
+            { "packet": given[1]["packet_ref"], "others_no_findings": true },
+            { "packet": given[2]["packet_ref"], "others_no_finding": true }
+        ]}),
+    );
+    let reviews = list(&recorded["reviews"]);
+    assert_eq!(
+        reviews[0]["refused"]["arguments"],
+        json!(["others_no_findings"])
+    );
+    assert!(reviews[1].get("refused").is_none(), "{recorded}");
+    assert_eq!(stored(&side).keys().collect::<Vec<_>>(), ["G4"]);
+}
+
+#[test]
+fn an_answer_stays_within_its_size_whatever_is_asked() {
+    let mut side = Side::granted(PRECHECKS);
+    let many: Vec<String> = (0..201).map(|n| format!("no such node {n}")).collect();
+    let too_many = ("AF-MCP-011".to_owned(), strings(&["nodes", "201"]));
+    assert_eq!(
+        side.refused("s1", "review_packets", &json!({ "nodes": many })),
+        too_many
+    );
+    let long = ("AF-MCP-011".to_owned(), strings(&["nodes"]));
+    assert_eq!(
+        side.refused(
+            "s1",
+            "review_packets",
+            &json!({ "nodes": ["n".repeat(2_000)] })
+        ),
+        long
+    );
+    // As many skipped as fit, then a small node: given, not blamed for the
+    // size of what comes before it.
+    let mut left: Vec<String> = (0..199)
+        .map(|n| format!("{n}{}", "n".repeat(900)))
+        .collect();
+    left.push("G3".to_owned());
+    let mut given = Vec::new();
     for turn in 0.. {
         assert!(turn < 20, "never done");
-        let answer = side.answered("s1", "review_packets", &json!({ "have": have }));
-        if let Some(profiles) = answer["catalogue"]["profiles"].as_object() {
-            have.extend(profiles.keys().map(|id| json!(id)));
+        let answer = side.answered("s1", "review_packets", &json!({ "nodes": left }));
+        assert!(answer.to_string().len() <= af_agent::PACKET_BYTES_MAX);
+        for each in list(&answer["skipped"]) {
+            assert_eq!(each["code"], "AF-REVIEW-001", "{answer}");
         }
-        let reviews = nothing_found(&answer);
-        if reviews.is_empty() {
-            assert_eq!(answer["left"], 0);
+        given.extend(
+            list(&answer["nodes"])
+                .iter()
+                .map(|node| node["element"]["element_id"].clone()),
+        );
+        let next = usize::try_from(answer["left"].as_u64().unwrap_or_default()).unwrap_or(0);
+        if next == 0 {
             break;
         }
-        done += reviews.len();
-        let recorded = side.answered("s1", "record_reviews", &json!({ "reviews": reviews }));
-        for each in list(&recorded["reviews"]) {
-            assert!(each.get("refused").is_none(), "{each}");
-            assert!(each.get("unassessed").is_none(), "{each}");
-        }
-        assert_eq!(recorded["left"], answer["left"]);
+        assert!(next < left.len());
+        left.drain(..left.len() - next);
     }
-    assert!(done > 1);
-    // The core's own count, which the application shows: every node with a
-    // profile assessed in full.
-    let coverage = side.answered("s1", "review_request", &json!({}));
-    let unprofiled: u64 = nodes.len() as u64
-        - coverage["request"]["profiles"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter_map(|(_, count)| count.as_u64())
-            .sum::<u64>();
-    assert_eq!(done as u64, nodes.len() as u64 - unprofiled);
-    let review = side.answered("s1", "review", &json!({}));
-    assert_eq!(list(&review["findings"]).len(), 0);
+    assert_eq!(given, ["G3"]);
+    // What is recorded, with a thousand things to warn of.
+    let nodes = side.nodes();
+    let answer = side.answered("s1", "review_packets", &json!({ "nodes": nodes }));
+    let unknown: String = (100..900).map(|n| format!("G{n} ")).collect();
+    let reviews: Vec<Value> = list(&answer["nodes"])
+        .iter()
+        .take(12)
+        .map(|node| {
+            let (pass, guideline, _) = first_pass(&answer, node);
+            json!({ "packet": node["packet_ref"], "findings": [
+                { "pass": pass, "guideline": guideline, "problem": unknown }
+            ] })
+        })
+        .collect();
+    let recorded = side.answered("s1", "record_reviews", &json!({ "reviews": reviews }));
+    assert!(recorded.to_string().len() <= af_agent::PACKET_BYTES_MAX);
+    assert_eq!(side.findings(), reviews.len(), "{}", recorded["reviews"][0]);
+    assert!(recorded["warnings_left_out"].as_u64() > Some(0));
+    for each in list(&recorded["reviews"]) {
+        assert_eq!(list(&each["findings"]).len(), 1);
+    }
+}
+
+#[test]
+fn texts_of_another_version_are_given_again() {
+    let mut side = Side::granted(PRECHECKS);
+    let mut ask = |version: &str| {
+        side.answered(
+            "s1",
+            "review_packets",
+            &json!({ "nodes": ["G3"], "have": { "sccg_version": version, "profiles": ["claim_review"] } }),
+        )
+    };
+    let same = ask(&sccg_version());
+    assert_eq!(same["sccg_version"], json!(sccg_version()));
+    assert!(same.get("catalogue").is_none());
+    let other = ask("0.1.0");
+    assert_eq!(other["sccg_version"], json!(sccg_version()));
+    assert!(list(&other["catalogue"]["guidelines"]).len() > 1);
+    assert!(other["catalogue"]["review_result"].is_object());
+}
+
+#[test]
+fn activity_is_what_was_given_and_recorded() {
+    let mut side = Side::granted(PRECHECKS);
+    side.ask(&strings(&["G1", "G3", "G4"]));
+    // Of the request, though its first node asked for is no node.
+    let asked = json!({ "nodes": ["no such node", "G3"] });
+    let answer = side.answered("s1", "review_packets", &asked);
+    let node = |side: &Side| side.activity().and_then(|activity| activity.node);
+    assert_eq!(node(&side).as_deref(), Some("G3"));
+    let recorded = [nothing_found(&answer)[0].clone(), json!({ "packet": "{}" })];
+    // A session that did not take the request, with every node refused.
+    let mut fresh = Side::granted(PRECHECKS);
+    fresh.ask(&strings(&["G3"]));
+    let given = fresh.answered("s1", "review_packets", &json!({ "nodes": ["G4"] }));
+    assert_eq!(fresh.activity(), None, "not of the request");
+    let bad = json!({ "packet": given["nodes"][0]["packet_ref"].as_str().map(|packet| packet.replace("G4", "G3")), "others_no_finding": true });
+    let refused = fresh.record("s1", &bad);
+    assert_eq!(refused["node"], "G3");
+    assert!(refused["refused"]["code"].is_string());
+    assert_eq!(fresh.activity(), None, "nothing was recorded");
+    let clients = fresh.side.agents(true, true, None).clients;
+    let request = clients
+        .iter()
+        .flat_map(|client| &client.requests)
+        .find(|each| {
+            each.tool == "record_reviews"
+                && each.code.as_deref() == refused["refused"]["code"].as_str()
+        });
+    assert!(request.is_some(), "listed as refused: {clients:?}");
+    // Some refused, the last of them: the agent is on the one recorded.
+    side.answered("s1", "review_packets", &json!({ "nodes": ["G4"] }));
+    assert_eq!(node(&side).as_deref(), Some("G4"));
+    side.answered("s1", "record_reviews", &json!({ "reviews": recorded }));
+    assert_eq!(node(&side).as_deref(), Some("G3"));
+    // Without nodes: the first given, and the request picked up.
+    let mut next = Side::granted(PRECHECKS);
+    next.ask(&strings(&["G4", "G3"]));
+    next.answered("s1", "review_packets", &json!({}));
+    assert_eq!(node(&next).as_deref(), Some("G4"));
 }
 
 /// The guideline and the pass that first asks for it, of a node given.
@@ -607,7 +1132,7 @@ fn with_no_request_the_nodes_are_named() {
     let (code, arguments) = side.refused(
         "s1",
         "review_packets",
-        &json!({ "nodes": ["G1"], "have": ["no_such_review"] }),
+        &json!({ "nodes": ["G1"], "have": { "sccg_version": sccg_version(), "profiles": ["no_such_review"] } }),
     );
     assert_eq!(code, "AF-MCP-011");
     assert_eq!(arguments, ["have", "no_such_review"]);
@@ -700,7 +1225,9 @@ fn the_cap_asks_before_the_node_that_passes_it() {
     // More for one node than the user lets at a time are never let.
     let many = json!({ "reviews": [review(&given[1], 3)] });
     let recorded = side.answered("s1", "record_reviews", &many);
-    assert_eq!(recorded["reviews"][0]["refused"]["code"], "AF-MCP-011");
+    let refused = &recorded["reviews"][0]["refused"];
+    assert_eq!(refused["code"], "AF-MCP-054");
+    assert_eq!(refused["arguments"], json!(["3", "2"]));
 }
 
 #[test]

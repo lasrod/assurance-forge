@@ -462,6 +462,39 @@ fn fi4_another_role_is_stale_and_still_applies_takes_the_node_as_it_is() {
 }
 
 #[test]
+fn a_finding_filed_under_another_role_is_no_look_at_its_guideline() {
+    // #1924: the evidence it was filed on is a claim now, with the same
+    // guideline in its profile.
+    let shared = guidelines_of("evidence_review", None)
+        .into_iter()
+        .find(|id| guidelines_of("claim_review", None).contains(id))
+        .unwrap_or_else(|| panic!("setup: no guideline of both"));
+    let left = |held: &Held, review: &Review| {
+        let left = review.unassessed(held.case(), &["Sn1".to_owned()], |_| true);
+        assert_eq!(left.len(), 1);
+        left[0].1.contains(&shared)
+    };
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    assert!(left(&held, &review));
+    file(&mut review, &held, "Sn1", std::slice::from_ref(&shared))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(!left(&held, &review));
+    let changed = Held::new(parse(
+        &CASE
+            .replace(
+                r#"xmi:type="sacm:ArtifactReference" xmi:id="Sn1""#,
+                r#"xmi:type="sacm:Claim" xmi:id="Sn1""#,
+            )
+            .replace(
+                r#"xmi:type="sacm:AssertedEvidence" xmi:id="E1""#,
+                r#"xmi:type="sacm:AssertedInference" xmi:id="E1""#,
+            ),
+    ));
+    assert!(left(&changed, &review));
+}
+
+#[test]
 fn fi4_a_guideline_this_catalogue_does_not_publish_is_stale_naming_its_replacement() {
     // A finding restored from a copy another build wrote, citing a guideline
     // this catalogue has retired.

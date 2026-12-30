@@ -38,6 +38,16 @@ look for them: judge the node as its review packet gives it.
   itself a description, its packet names the relationship: judge
   whether the text gives reasons for confidence in that one.
 
+## Evidence
+
+Where a guideline turns on what a file shows that a Solution or a Context
+cites, read the file with `cited_file` to its last page, asking again while
+`more` is true, before you say `no_finding`. What you could not read, or were
+not given, is `cannot_judge` with its package and why, never `no_finding`. An
+assurance claim point's description argues confidence in a relationship and is
+no premise of the nodes at its line's ends: judge the node without it, and say
+where it bears on a finding.
+
 ## The pass
 
 1. Call `review_packet` with the node and your pass's id as `pass`: the

@@ -77,6 +77,9 @@ pub struct WhichRequest {
 /// list of a request of 528 nodes alone was 45 KB.
 pub const REQUEST_NODES_LISTED: usize = 50;
 
+/// The most nodes `review_packets` is named at a time (#1924).
+pub const MAX_PACKET_NODES: usize = 200;
+
 /// `open_case`: a case file, by its path, inside an allowed folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -311,34 +314,84 @@ pub struct PacketRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PacketsRequest {
-    /// The SACM ids of the nodes, given in this order. Without it, the next
-    /// nodes of the user's active review request that have a profile and
-    /// are not yet assessed in full since it was asked: record what you
-    /// were given before you ask for the next. Needed on a file, and where
-    /// no review request is active.
+    /// The SACM ids of the nodes, at most 200, given in this order. Without
+    /// it, the next nodes of the user's active review request that have a
+    /// profile and are still to assess: record what you were given before
+    /// you ask for the next. Needed on a file, and where no review request
+    /// is active.
     pub nodes: Option<Vec<String>>,
-    /// The ids of the review profiles whose texts you have from an earlier
-    /// answer, as its `catalogue.profiles` named them: their guidelines,
-    /// passes and pre-checks are left out. Leave it out once you no longer
-    /// have them.
-    pub have: Option<Vec<String>>,
+    /// The catalogue's texts you still have from earlier answers, which are
+    /// then left out. Leave it out once you no longer have them.
+    pub have: Option<KnownTexts>,
     /// What the user wants the review to look at, as `review_packet`'s.
     pub intent: Option<String>,
 }
 
-/// The most nodes one `record_reviews` takes (#1924).
-pub const MAX_REVIEWS: usize = 200;
+/// The texts of SCCG an agent still has (#1924).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KnownTexts {
+    /// The `sccg_version` of the answers that gave them: of another version
+    /// than the one now, everything is given again.
+    pub sccg_version: String,
+    /// The ids of the review profiles, as `catalogue.profiles` named them:
+    /// their guidelines, passes and pre-checks are left out.
+    pub profiles: Vec<String>,
+}
+
+/// The most nodes one `record_reviews` takes (#1924): more than one answer
+/// of `review_packets` holds, and few enough that its answer stays small.
+pub const MAX_REVIEWS: usize = 50;
+
+/// The most findings one `record_reviews` takes, of all its nodes (#1924).
+pub const MAX_FINDINGS_AT_ONCE: usize = 500;
 
 /// `record_reviews`: the results of several nodes, each from its own packet
 /// (#1924).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecordReviews {
-    /// One for each node, at most 200. Each is recorded whole or not at
-    /// all, and one refused leaves the others recorded.
-    pub reviews: Vec<NodeReview>,
+    /// One for each node, at most 50. Each is recorded whole or not at
+    /// all, and one refused leaves the others recorded. A node given twice
+    /// is refused both times. At most 500 findings in all.
+    #[schemars(with = "Vec<NodeReview>")]
+    pub reviews: Vec<GivenReview>,
     /// The reviewer's name, if the agent's user gave one.
     pub reviewer: Option<String>,
+}
+
+/// One entry of [`RecordReviews`], read on its own: one that is not a
+/// [`NodeReview`] is refused by itself, and the others are recorded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GivenReview {
+    Read(NodeReview),
+    /// The entry's `packet`, if it has one, and the argument wrong in it.
+    Unread {
+        packet: Option<String>,
+        argument: String,
+    },
+}
+
+impl<'de> Deserialize<'de> for GivenReview {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let given = serde_json::Value::deserialize(deserializer)?;
+        let Some(fields) = given.as_object() else {
+            return Ok(Self::Unread {
+                packet: None,
+                argument: "reviews".to_owned(),
+            });
+        };
+        Ok(match crate::tools::read::<NodeReview>(fields) {
+            Ok(review) => Self::Read(review),
+            Err(refusal) => Self::Unread {
+                packet: fields
+                    .get("packet")
+                    .and_then(|packet| packet.as_str())
+                    .map(str::to_owned),
+                argument: refusal.arguments.into_iter().next().unwrap_or_default(),
+            },
+        })
+    }
 }
 
 /// What the review of one node came to.
@@ -348,7 +401,9 @@ pub struct NodeReview {
     /// The text of the node's `packet_ref` in the answer of
     /// `review_packets` or `review_packet`, copied whole and unchanged.
     pub packet: String,
-    /// Each problem found, as `file_finding` takes it.
+    /// Each problem found, as `file_finding` takes it. More for one node
+    /// than the user lets you file at a time are refused (AF-MCP-054): file
+    /// those one by one with `file_finding`.
     #[serde(default)]
     pub findings: Vec<FoundProblem>,
     /// The guidelines assessed one by one, as `assess` takes them.
@@ -356,8 +411,8 @@ pub struct NodeReview {
     pub assessments: Vec<AssessGuideline>,
     /// True when you judged every other guideline of the node, in all its
     /// passes, and found nothing: each that has no open finding and is not
-    /// assessed here or before in this review is recorded no_finding.
-    /// Without it they stay not assessed.
+    /// assessed here or before in this review, of the node as it is, is
+    /// recorded no_finding. Without it they stay not assessed.
     #[serde(default)]
     pub others_no_finding: Option<bool>,
 }

@@ -419,6 +419,7 @@ pub const ACCESS: &[Access] = &[
             codes::STATE_CHANGED,
             codes::FINDINGS_BATCH,
             codes::FINDINGS_NOT_NOW,
+            codes::OVER_A_BATCH,
         ],
     },
     Access {

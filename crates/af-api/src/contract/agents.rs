@@ -41,8 +41,11 @@ pub struct Agents {
 /// and it is `review_request`, or its session took the request with
 /// `review_request`, or it requests a cited file or packet of a requested node or
 /// files on one (`cited_file`, `review_packet`, `review_packets`, `file_finding`,
-/// `record_reviews`, `mark_nothing_found`, `cite_finding`), whichever session made it: a pass reviewer in a
-/// process of its own never calls `review_request`. Not `status` and
+/// `record_reviews`, `mark_nothing_found`, `cite_finding`), whichever session
+/// made it: a pass reviewer in a process of its own never calls
+/// `review_request`. Of several nodes, those given or recorded count, not
+/// those asked for, and `record_reviews` with each node refused is no
+/// activity (MF29). Not `status` and
 /// `outcome`, which a client polls, and not a call refused, but while it
 /// waits on the user's question to read or file (AF-MCP-004, AF-MCP-009):
 /// refused as stopped (AF-MCP-024), that session is on another request;

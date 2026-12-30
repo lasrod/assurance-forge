@@ -53,6 +53,9 @@ pub(crate) struct Filings {
     /// The guidelines assessed (D3), by node, guideline and when (its
     /// bits), as the marks are.
     assessments: BTreeSet<(String, String, u64)>,
+    /// What it said of prior findings, that they still apply (MF18) or no
+    /// longer do (#832), by finding and when (its bits), as the marks are.
+    said: BTreeSet<(String, u64)>,
 }
 
 /// What the user is shown of the case, put aside while an agent's request is
@@ -72,6 +75,7 @@ impl Filings {
             marks: self.marks.clone(),
             challenged: self.challenged.clone(),
             assessments: self.assessments.clone(),
+            said: self.said.clone(),
         }
     }
 }
@@ -87,6 +91,8 @@ pub(crate) struct Current {
     challenged: BTreeSet<(String, u64)>,
     /// The assessments, by node, guideline and when (its bits).
     assessments: BTreeSet<(String, String, u64)>,
+    /// What was said of prior findings, by finding and when (its bits).
+    said: BTreeSet<(String, u64)>,
 }
 
 impl Current {
@@ -101,6 +107,12 @@ impl Current {
     pub(crate) fn has_mark(&self, mark: &af_review::Mark) -> bool {
         self.marks
             .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
+    }
+
+    /// Whether this session said, `at` then, that `finding` still applies
+    /// or no longer does.
+    pub(crate) fn has_said(&self, finding: &af_review::Finding, at: f64) -> bool {
+        self.said.contains(&(finding.id.clone(), at.to_bits()))
     }
 
     fn has_challenge_mark(&self, mark: &af_review::Mark) -> bool {
@@ -139,6 +151,41 @@ pub(crate) struct Sessions {
     /// session (RP8): once the user asks again, a session on an earlier one
     /// is stopped until it takes the new one.
     pub(crate) taken: HashMap<String, String>,
+    /// The nodes `review_packets` passed over (#1924): not left to give, and
+    /// not done.
+    pub(crate) passed_over: PassedOver,
+}
+
+/// The nodes `review_packets` passed over in one state of the case, each
+/// with why (#1924): of another state, it says nothing.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PassedOver {
+    state: String,
+    nodes: HashMap<String, Refusal>,
+}
+
+impl PassedOver {
+    /// Why `node` was passed over, in the case as `state` names it.
+    pub(crate) fn why(&self, state: &str, node: &str) -> Option<&Refusal> {
+        self.nodes.get(node).filter(|_| self.state == state)
+    }
+
+    /// Records the nodes `given` and those `passed` over in `state`.
+    pub(crate) fn keep<'a>(
+        &mut self,
+        state: &str,
+        given: impl Iterator<Item = &'a str>,
+        passed: Vec<(String, Refusal)>,
+    ) {
+        if self.state != state {
+            state.clone_into(&mut self.state);
+            self.nodes.clear();
+        }
+        for node in given {
+            self.nodes.remove(node);
+        }
+        self.nodes.extend(passed);
+    }
 }
 
 /// What agents were told of the review (AU7): each proposal and each
@@ -3787,6 +3834,11 @@ impl Core {
                     review.record_packet(packet.snapshot());
                 })
         });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            self.filed_by(context, |filings| {
+                (filings.said).insert((asked.finding, context.at.to_bits()));
+            });
+        }
         filed(of, result)
     }
 }
@@ -3831,6 +3883,11 @@ impl Core {
                     review.record_packet(packet.snapshot());
                 })
         });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            self.filed_by(context, |filings| {
+                (filings.said).insert((asked.finding, context.at.to_bits()));
+            });
+        }
         filed(of, result)
     }
 }

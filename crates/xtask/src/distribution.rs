@@ -593,6 +593,7 @@ const PARTS: &[&str] = &[
     "skills/build/SKILL.md",
     "skills/challenge/SKILL.md",
     "skills/review/SKILL.md",
+    "agents/batch-reviewer.md",
     "agents/challenger.md",
     "agents/pass-reviewer.md",
 ];
@@ -622,6 +623,7 @@ const CHALLENGE_SAYS: &[&str] = &[
     "`next`",
     "`more`",
     "`selected`",
+    "`all_nodes` set to",
     "`guideline_ids`",
     "SU.1",
     "Rebutting",
@@ -1130,6 +1132,13 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to review an ACP's description by its own packet"
             ));
         }
+        // Many nodes at a time (#1924): judged by an agent that has not seen
+        // the coordinator's view, which the user knows of and may decline.
+        if starts_reviewers && !MANY_NODES.iter().all(|said| words.contains(said)) {
+            problems.push(format!(
+                "{path}: does not say to leave many nodes to a batch reviewer of their own"
+            ));
+        }
         if agent == Some("pass-reviewer") && !NOT_A_PREMISE.iter().all(|said| words.contains(said))
         {
             problems.push(format!(
@@ -1140,7 +1149,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         // pass reviewer, and the skill that judges a pass itself where it
         // cannot start one, assess each guideline, cite one guideline per
         // finding (D1), and record each other guideline with `assess` (D3).
-        if (agent == Some("pass-reviewer") || starts_reviewers)
+        if (matches!(agent, Some("pass-reviewer" | "batch-reviewer")) || starts_reviewers)
             && !ASSESSED.iter().all(|said| words.contains(said))
         {
             problems.push(format!(
@@ -1165,6 +1174,13 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
 /// How the review skill asks for a node's passes alone (#807), as read
 /// lowercased with its lines joined.
 const PASSES_ALONE: &str = "call `review_packet` for the node with `passes_only` set to true";
+/// How the review skill has many nodes reviewed (#1924).
+const MANY_NODES: &[&str] = &[
+    "start one **batch-reviewer** and wait for its report",
+    "tell the user before you start",
+    "do not give it your own reasoning, your view of the case",
+    "start a fresh one the same way",
+];
 /// How the pass reviewer asks for its own pass's packet (#807).
 const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's id as `pass`";
 /// How the review skill meets an ACP's description (D4), and what
@@ -1448,6 +1464,7 @@ mod tests {
                     licences::FILE,
                     "README.md",
                     "THIRD-PARTY-NOTICES.md",
+                    "agents/batch-reviewer.md",
                     "agents/challenger.md",
                     "agents/pass-reviewer.md",
                     server.as_str(),
@@ -1657,8 +1674,8 @@ mod tests {
         for (said, instead) in [
             ("review it as a\n   node, by", "skip it, by"),
             ("as the reasons for confidence", "as a claim"),
-            ("is no premise", "is a premise"),
-            ("say where it bears", "never say where it bears"),
+            ("no premise", "a premise"),
+            ("where it bears", "whether it bears"),
         ] {
             assert_eq!(
                 broken("skills/review/SKILL.md", &|t| t.replace(said, instead)),
@@ -1697,7 +1714,24 @@ mod tests {
                 );
             }
         }
-        for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
+        for (said, instead) in [
+            ("Start one **batch-reviewer**", "Be the **batch-reviewer**"),
+            ("**Tell the user before you start**", "**Start**"),
+            ("your view of the case", "but your view of the case"),
+        ] {
+            assert_eq!(
+                broken("skills/review/SKILL.md", &|t| t.replace(said, instead)),
+                vec![
+                    "skills/review/SKILL.md: does not say to leave many nodes to a batch reviewer of their own"
+                ],
+                "{said}"
+            );
+        }
+        for path in [
+            "skills/review/SKILL.md",
+            "agents/pass-reviewer.md",
+            "agents/batch-reviewer.md",
+        ] {
             for (said, instead) in [("`cite_finding`", "`review`"), ("prior", "earlier")] {
                 assert_eq!(
                     broken(path, &|t| t.replace(said, instead)),
@@ -1754,6 +1788,7 @@ mod tests {
             "skills/review/SKILL.md",
             "skills/challenge/SKILL.md",
             "agents/pass-reviewer.md",
+            "agents/batch-reviewer.md",
             "agents/challenger.md",
         ] {
             assert_eq!(

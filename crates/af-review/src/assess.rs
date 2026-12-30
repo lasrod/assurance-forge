@@ -529,20 +529,39 @@ impl Review {
             .collect()
     }
 
-    /// The guidelines of each of `nodes` that nothing `counts` says is of
-    /// the review asked about has looked at (#1924), in the order given; a
-    /// node with no profile, or none in the case, is left out. A guideline
-    /// is looked at by a finding that cites it, by its own assessment or by
-    /// its pass's mark, made while the node had the profile and the pass it
-    /// has now, as the application counts a request's progress (RP2). An
-    /// open challenge is its guideline's assessment whenever it was filed,
-    /// and a finding withdrawn is none.
+    /// The guidelines of each of `nodes` still to assess in the review asked
+    /// about (#1924, MF29), in the order given; a node with no profile, or
+    /// none in the case, is left out. `counts` says what is of that review.
+    /// A guideline is looked at by:
+    ///
+    /// - its own assessment or its pass's mark, while the node is as it was
+    ///   judged: one judged before its statement or identifier changed is to
+    ///   be judged again. The application's progress on a request keeps such
+    ///   a node checked (RP2): it says what was done, this what is to do;
+    /// - a finding of its pass that is open, or of the node as it is now;
+    /// - a prior finding the reviewer said still applies or no longer does,
+    ///   while it is open or the node is as it was filed on.
+    ///
+    /// A finding withdrawn is none.
     pub fn unassessed(
         &self,
         case: Case<'_>,
         nodes: &[String],
         counts: impl Fn(Looked<'_>) -> bool,
     ) -> Vec<(String, Vec<String>)> {
+        // One node is found without reading the whole case into maps.
+        if let [id] = nodes {
+            return case
+                .node(id)
+                .and_then(|node| {
+                    let now = NodeNow::of(case, node, role(case.view, node));
+                    let filed = Filed::of(self, |each| each == id);
+                    left_of(case, &now, &filed, &counts)
+                })
+                .map(|left| (id.clone(), left))
+                .into_iter()
+                .collect();
+        }
         let by_node = self.filed_by_node();
         let none = Filed::default();
         let roles = roles(case.view);
@@ -555,13 +574,7 @@ impl Review {
                 let node = *read.get(id.as_str())?;
                 let filed = by_node.get(id.as_str()).unwrap_or(&none);
                 let now = NodeNow::of(case, node, roles.get(id.as_str()).copied());
-                let profile = now.profile?;
-                let looked = looked_at(case, &now, filed, &counts);
-                let left = (profile.guideline_ids.iter())
-                    .filter(|each| !looked.contains(each.as_str()))
-                    .cloned()
-                    .collect();
-                Some((id.clone(), left))
+                Some((id.clone(), left_of(case, &now, filed, &counts)?))
             })
             .collect()
     }
@@ -594,74 +607,101 @@ impl Review {
     }
 }
 
-/// Something filed that looked at a guideline: what [`Review::unassessed`]
-/// asks its caller about.
+impl Mark {
+    /// Whether its pass, in its node's profile now, holds one of
+    /// `guidelines`: a finding citing it takes the mark away (PK7).
+    pub fn is_of_any(&self, case: Case<'_>, guidelines: &HashSet<String>) -> bool {
+        !guidelines.is_empty()
+            && (case.node(&self.node))
+                .and_then(|node| role(case.view, node))
+                .and_then(|role| af_sccg::profile_of(case.catalogue, role))
+                .and_then(|profile| guidelines_of(profile, self.pass.as_deref()))
+                .is_some_and(|ids| ids.iter().any(|id| guidelines.contains(id)))
+    }
+}
+
+/// Something filed that may have looked at a guideline: what
+/// [`Review::unassessed`] asks its caller about.
 #[derive(Clone, Copy)]
 pub enum Looked<'a> {
+    /// A finding, by when it was filed.
     Finding(&'a Finding),
+    /// A prior finding, by an agent's last word on it, still applying or no
+    /// longer, said at this time.
+    Said(&'a Finding, f64),
     Mark(&'a Mark),
     Assessment(&'a Assessment),
 }
 
 impl Looked<'_> {
-    /// Whether it was filed, or a finding said to apply still or no longer,
-    /// at `since` or after.
-    pub fn since(self, since: f64) -> bool {
+    /// Whether it was filed or said at `since` or after: of a review request
+    /// asked then. An open challenge is of every request, as a guideline
+    /// with one is not assessed while it is open (RP2).
+    pub fn since(self, view: &af_gsn::view::View, since: f64) -> bool {
         match self {
             Self::Finding(finding) => {
-                finding.filed_at >= since
-                    || (finding.still_applies.as_ref()).is_some_and(|said| said.at >= since)
-                    || (finding.no_longer_applies.as_ref()).is_some_and(|said| said.at >= since)
+                finding.filed_at >= since || finding.doubt.is_some() && finding.is_open_in(view)
             }
+            Self::Said(_, at) => at >= since,
             Self::Mark(mark) => mark.at >= since,
             Self::Assessment(each) => each.at >= since,
         }
     }
 }
 
-/// The guidelines of a node that what was `filed` and `counts` looked at.
-fn looked_at<'a>(
+/// The guidelines of a node's profile that nothing `filed` that `counts`
+/// looked at; `None` for a node with no profile.
+fn left_of(
     case: Case<'_>,
-    now: &NodeNow<'a>,
-    filed: &Filed<'a>,
+    now: &NodeNow<'_>,
+    filed: &Filed<'_>,
     counts: &impl Fn(Looked<'_>) -> bool,
-) -> HashSet<&'a str> {
-    let in_its_pass = |state: State| match state {
-        State::Current => true,
-        State::Stale(changes) => !changes
-            .iter()
-            .any(|change| matches!(change, crate::Change::Role | crate::Change::Pass)),
-        State::Orphaned => false,
-    };
+) -> Option<Vec<String>> {
+    let profile = now.profile?;
     let findings = filed.findings.iter().filter(|finding| {
-        !matches!(finding.status, crate::Status::Withdrawn { .. })
-            && (counts(Looked::Finding(finding))
-                || finding.doubt.is_some() && finding.is_open_in(case.view))
+        if matches!(finding.status, crate::Status::Withdrawn { .. }) {
+            return false;
+        }
+        let said = (finding.still_applies.as_ref().map(|said| said.at))
+            .or_else(|| finding.no_longer_applies.as_ref().map(|said| said.at));
+        (finding.is_open_in(case.view) || now.is_as(&finding.filed_against))
+            && (counts(Looked::Finding(finding)) && of_its_pass(now, finding)
+                || said.is_some_and(|at| counts(Looked::Said(finding, at))))
     });
     let assessments = filed.assessments.iter().filter(|each| {
-        counts(Looked::Assessment(each)) && in_its_pass(assessment_state_now(case, now, each))
+        counts(Looked::Assessment(each)) && assessment_state_now(case, now, each) == State::Current
     });
     let marks = filed.marks.iter().filter(|mark| {
         let (version, then) = (&mark.sccg_version, &mark.filed_against);
         counts(Looked::Mark(mark))
-            && in_its_pass(pass_state_now(
-                case,
-                now,
-                mark.pass.as_deref(),
-                version,
-                then,
-            ))
+            && pass_state_now(case, now, mark.pass.as_deref(), version, then) == State::Current
     });
-    findings
+    let looked: HashSet<&str> = findings
         .flat_map(|finding| finding.guidelines.iter())
         .chain(assessments.map(|each| &each.guideline))
         .chain(
             marks
-                .filter_map(|mark| guidelines_of(now.profile?, mark.pass.as_deref()))
+                .filter_map(|mark| guidelines_of(profile, mark.pass.as_deref()))
                 .flatten(),
         )
         .map(String::as_str)
-        .collect()
+        .collect();
+    Some(
+        (profile.guideline_ids.iter())
+            .filter(|each| !looked.contains(each.as_str()))
+            .cloned()
+            .collect(),
+    )
+}
+
+/// Whether `finding` was filed under the role the node has now, in a pass
+/// that still holds a guideline it cites.
+fn of_its_pass(now: &NodeNow<'_>, finding: &Finding) -> bool {
+    now.has_role(&finding.filed_against)
+        && now
+            .profile
+            .and_then(|profile| guidelines_of(profile, finding.pass.as_deref()))
+            .is_some_and(|ids| finding.guidelines.iter().any(|cited| ids.contains(cited)))
 }
 
 /// What a review holds of one node.

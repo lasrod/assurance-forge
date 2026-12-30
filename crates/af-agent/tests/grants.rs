@@ -541,11 +541,40 @@ fn a_nodes_findings_are_let_together_or_not_at_all() {
     assert_eq!(
         code(grants.may_file_findings("Codex", "s1", 4)),
         (
-            "AF-MCP-011".to_owned(),
-            vec!["findings".to_owned(), "4".to_owned()]
+            "AF-MCP-054".to_owned(),
+            vec!["4".to_owned(), "3".to_owned()]
         )
     );
     assert_eq!(grants.waiting().count(), 0);
+}
+
+#[test]
+fn a_raised_cap_answers_only_what_it_holds() {
+    // #1924: of findings asked for together, all of them.
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(4);
+    grants.filed_findings("Codex", 3);
+    assert_eq!(
+        code(grants.may_file_findings("Codex", "s1", 4)).0,
+        "AF-MCP-048"
+    );
+    // Asked for fewer meanwhile: the question is still of the four.
+    assert_eq!(
+        code(grants.may_file_findings("Codex", "s1", 2)).0,
+        "AF-MCP-048"
+    );
+    assert!(grants.set_findings_cap(6).is_empty(), "three and four");
+    assert_eq!(grants.waiting().count(), 1);
+    assert_eq!(
+        grants.outcome("A1", "Codex", "s1").ok(),
+        Some(Outcome::Waiting)
+    );
+    assert_eq!(grants.set_findings_cap(7).len(), 1);
+    assert_eq!(
+        grants.outcome("A1", "Codex", "s1").ok(),
+        Some(Outcome::Allowed)
+    );
+    assert!(grants.may_file_findings("Codex", "s1", 4).is_ok());
 }
 
 #[test]
