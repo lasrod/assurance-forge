@@ -31,8 +31,11 @@ fn read(bytes: &[u8]) -> Texts {
     Texts::new(&document, &view(&document, "en"), "en")
 }
 
-/// Every element of the case, by its id, with how many it is connected to.
-fn elements(texts: &Texts) -> Vec<(String, String, Vec<(Relation, usize)>)> {
+/// An element's id and identifier, and to how many it is connected in each way.
+type Counted = (String, String, Vec<(Relation, usize)>);
+
+/// Every element of the case.
+fn elements(texts: &Texts) -> Vec<Counted> {
     let filters = Filters {
         kinds: ELEMENTS.map(Kind::Element).to_vec(),
         ..Filters::default()
