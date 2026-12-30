@@ -9,6 +9,17 @@ pub(crate) fn problems(state: Shared<'_>) -> Result<Option<af_api::contract::Pro
     Ok(lock(&state)?.core.problems())
 }
 
+/// What a search of the case for `typed` finds, at most `limit` results a group
+/// (#1918), or `None` when nothing is open.
+#[tauri::command]
+pub(crate) fn find(
+    state: Shared<'_>,
+    typed: String,
+    limit: u32,
+) -> Result<Option<af_api::contract::Found>, String> {
+    Ok(lock(&state)?.core.find(&typed, limit))
+}
+
 /// The legend of GSN's symbols and those the diagram shown draws (#1320).
 #[tauri::command]
 pub(crate) fn legend(state: Shared<'_>) -> Result<Option<af_api::contract::Legend>, String> {
