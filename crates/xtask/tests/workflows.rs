@@ -178,17 +178,31 @@ fn writes(text: &str) -> (Vec<(String, String)>, Vec<String>) {
     let mut job: Option<String> = None;
     // The indent of the `permissions:` the lines are under.
     let mut under: Option<usize> = None;
-    // YAML ends a line at a carriage return too, which would hide a key
-    // behind a comment.
-    if text.replace("\r\n", "\n").contains('\r') {
-        problems.push("a carriage return alone".to_owned());
+    // Whether the last line was the name of a job, or `permissions:`: what is
+    // in it is on the next line, where it is read.
+    let mut opened = false;
+    // Some readers of YAML end a line at each of these too, which would hide a
+    // key behind a comment.
+    if text
+        .replace("\r\n", "\n")
+        .contains(['\r', '\u{85}', '\u{2028}', '\u{2029}'])
+    {
+        problems.push("a line ended by another character than a line feed".to_owned());
     }
-    for (at, line) in text.lines().enumerate() {
+    // A last line, so that a job or `permissions:` at the end is not left open.
+    for (at, line) in text.lines().chain(["end:"]).enumerate() {
         let indent = line.len() - line.trim_start().len();
         if line.trim().is_empty() || line.trim_start().starts_with('#') {
             continue;
         }
         let mut wrong = |what: &str| problems.push(format!("line {}: {what}: {line}", at + 1));
+        if std::mem::take(&mut opened) {
+            match under {
+                Some(level) if indent != level + 2 => wrong("empty permissions before this"),
+                None if indent != 4 => wrong("a job not read before this"),
+                _ => {}
+            }
+        }
         if let Some(level) = under {
             if indent > level {
                 let (code, why) = line.split_once(" #").unwrap_or((line, ""));
@@ -227,14 +241,20 @@ fn writes(text: &str) -> (Vec<(String, String)>, Vec<String>) {
                     wrong("jobs not read");
                 }
             }
-            2 if value.is_empty() => job = Some(key.to_owned()),
+            2 if value.is_empty() => {
+                job = Some(key.to_owned());
+                opened = true;
+            }
             4 if job.is_some() => {}
             _ => wrong("a job not read"),
         }
         if key == "permissions" && level != 2 {
             at_the_top |= level == 0;
             match value {
-                "" => under = Some(level),
+                "" => {
+                    under = Some(level);
+                    opened = true;
+                }
                 "{}" => {}
                 _ => wrong("permissions not read"),
             }
@@ -271,6 +291,16 @@ fn a_workflows_token_writes_only_what_a_job_is_listed_to_need() {
     listed.sort();
     found.sort();
     assert_eq!(found, listed, "the writes given, and those listed");
+    // One written as the others are, with a reason, is found, and is not
+    // listed.
+    let more = "permissions:\n  contents: read\njobs:\n  report:\n    permissions:\n      contents: write # to say so\n      issues: write # to say so\n    runs-on: x\n";
+    let (given, problems) = writes(more);
+    assert!(problems.is_empty(), "{problems:?}");
+    let unlisted: Vec<_> = given
+        .iter()
+        .filter(|(job, scope)| !WRITES.contains(&("nightly.yml", job, scope)))
+        .collect();
+    assert_eq!(unlisted, [&("report".to_owned(), "contents".to_owned())]);
 }
 
 #[test]
@@ -321,11 +351,35 @@ fn a_permission_in_another_spelling_or_place_is_refused() {
         (own, "    permissions:\n      issues: >-\n        write\n"),
         (own, "    permissions:\n        issues: write # to say so\n"),
         (own, "    # said\r    permissions: write-all\n"),
+        (own, "    # said\u{85}    permissions: write-all\n"),
+        (own, "    # said\u{2028}    permissions: write-all\n"),
+        (own, "    # said\u{2029}    permissions: write-all\n"),
+        // Nothing in it.
+        (own, "    permissions:\n"),
+        (top, "permissions:\n"),
         // A job itself in another spelling.
         (
             "  two:\n    runs-on: x\n",
             "  two: {permissions: write-all}\n",
         ),
+        // Its keys further in, or in braces on the next line, or none.
+        (
+            "  two:\n    runs-on: x\n",
+            "  two:\n      permissions: write-all\n",
+        ),
+        (
+            "  two:\n    runs-on: x\n",
+            "  two:\n    # said\n      permissions: write-all\n",
+        ),
+        (
+            "  two:\n    runs-on: x\n",
+            "  two:\n      {permissions: write-all}\n",
+        ),
+        (
+            "  two:\n    runs-on: x\n",
+            "  two:\n    {permissions: write-all}\n",
+        ),
+        ("  two:\n    runs-on: x\n", "  two:\n"),
         ("  two:\n", "  \"two\":\n"),
         ("  two:\n    runs-on: x\n", "  two: *one\n"),
         ("jobs:\n  one:\n", "jobs:\n    one:\n"),

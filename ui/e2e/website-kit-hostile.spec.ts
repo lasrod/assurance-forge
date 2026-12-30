@@ -73,14 +73,14 @@ function hostileCase(shift: number) {
   return { file: made, shown };
 }
 
-/** The review of the sample, each problem and repair hostile. */
+/** The review of the sample, each problem and repair hostile, and those a kit shows: of each open finding. */
 function hostileReview() {
-  const report = JSON.parse(readFileSync('e2e/fixtures/export-reading.review.json', 'utf8')) as { findings: { problem: string; repair: string | null }[] };
+  const report = JSON.parse(readFileSync('e2e/fixtures/export-reading.review.json', 'utf8')) as { findings: { problem: string; repair: string | null; status: { state: string } }[] };
   report.findings.forEach((finding, at) => {
     finding.problem = HOSTILE[at % HOSTILE.length](`problem${at}`);
     finding.repair = HOSTILE[(at + 1) % HOSTILE.length](`repair${at}`);
   });
-  return JSON.stringify(report);
+  return { file: JSON.stringify(report), said: report.findings.filter((finding) => finding.status.state === 'open').flatMap((finding) => [finding.problem, finding.repair!]) };
 }
 
 /** The files of a stored `.zip`, read by its central directory. */
@@ -162,11 +162,12 @@ for (const shift of [0, 2, 4]) {
     test('a kit of a case whose texts are markup shows them as text and runs none of them', async ({ page, context }, info) => {
       test.slow();
       const { file, shown } = hostileCase(shift);
+      const review = hostileReview();
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto('/');
       await page.getByTestId('open-file').setInputFiles({ name: `${NAME}.sacm.xmi`, mimeType: 'application/xml', buffer: Buffer.from(file) });
       await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(1);
-      await page.getByTestId('open-review-file').setInputFiles({ name: 'case.review.json', mimeType: 'application/json', buffer: Buffer.from(hostileReview()) });
+      await page.getByTestId('open-review-file').setInputFiles({ name: 'case.review.json', mimeType: 'application/json', buffer: Buffer.from(review.file) });
       await expect(page.getByRole('tab', { name: /^Review \(\d+\)$/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review \(\d+\)$/ })).filter({ visible: true }).first()).toBeVisible();
       await page.getByRole('menuitem', { name: 'File', exact: true }).click();
       await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Export', exact: true }).click();
@@ -233,7 +234,8 @@ for (const shift of [0, 2, 4]) {
             }
             for (const location of await reader.locator('.afv-details .afv-location').all()) {
               await location.hover();
-              // A web or mail address alone is a link; the others do nothing.
+              // A web or mail address alone is a link, which is pointed at and
+              // not opened; the others are clicked, and do nothing.
               const link = (await location.evaluate((each) => each.localName)) === 'a';
               links.add(link ? 'a location linked' : 'a location not linked');
               if (!link) await location.click();
@@ -255,7 +257,8 @@ for (const shift of [0, 2, 4]) {
           // The texts were there to run: each is shown, as it is written.
           const words = [...said].join('\n');
           expect(shown.filter((text) => !words.includes(text))).toEqual([]);
-          for (const text of [TERM, 'problem0', 'repair0']) expect(words).toContain(text);
+          expect(words).toContain(TERM);
+          expect(review.said.filter((text) => !words.includes(text))).toEqual([]);
           await reader.screenshot({ path: info.outputPath(`${name}.png`) });
 
           // And would have been seen to run: the same text read as markup does.

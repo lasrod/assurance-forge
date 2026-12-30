@@ -542,6 +542,7 @@ fn what_a_review_found_in_a_case_changed_since_is_refused_and_nothing_of_it_is_k
     for changed in ["G3", "G1"] {
         let mut core = setup();
         let read = packet(&mut core, "G3", pass);
+        let read_too = packet(&mut core, "G2", pass);
         let then = state(&mut core);
         applied(&core.set_text(changed, TextField::Statement, "The user says it otherwise."));
         let now = state(&mut core);
@@ -558,18 +559,24 @@ fn what_a_review_found_in_a_case_changed_since_is_refused_and_nothing_of_it_is_k
                 Ok(answer) => panic!("taken: {said}: {answer:?}"),
             }
         }
-        // Of many nodes at a time, the node is refused by itself.
-        let many =
-            serde_json::json!({ "reviews": [{ "packet": read, "others_no_finding": true }] });
+        // Of several nodes at a time, each is refused by itself, one whose own
+        // text is as it was too.
+        let many = serde_json::json!({ "reviews": [
+            { "packet": read, "others_no_finding": true },
+            { "packet": read_too, "others_no_finding": true },
+        ] });
         let answer = core.answer(call("record_reviews", &many), context());
         let Ok(Answer::Recorded(recorded)) = &answer else {
             panic!("{answer:?}");
         };
         let said = serde_json::to_value(recorded).unwrap_or_default();
-        assert_eq!(
-            said["reviews"][0]["refused"]["code"], "AF-MCP-006",
-            "{said}"
-        );
+        assert_eq!(said["reviews"].as_array().map(Vec::len), Some(2), "{said}");
+        for each in 0..2 {
+            assert_eq!(
+                said["reviews"][each]["refused"]["code"], "AF-MCP-006",
+                "{said}"
+            );
+        }
         assert_eq!(core.review(), before, "{changed}: the review is as it was");
     }
 
