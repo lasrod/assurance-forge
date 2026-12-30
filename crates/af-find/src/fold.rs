@@ -28,6 +28,7 @@ impl Folded {
     pub(crate) fn new(original: &str) -> Self {
         let mut folded = Self::default();
         let mut chars = original.char_indices().peekable();
+        let mut was_raised = false;
         while let Some((start, first)) = chars.next() {
             let mut end = start + first.len_utf8();
             if first.is_whitespace() {
@@ -37,7 +38,7 @@ impl Folded {
                     end = at + space.len_utf8();
                 }
                 // A line broken within a Japanese sentence breaks no word.
-                let after = chars.peek().map(|(_, c)| *c);
+                let after = chars.peek().and_then(|(_, c)| c.nfkc().next());
                 let before = folded.text.chars().next_back();
                 if !(breaks && before.is_some_and(is_japanese) && after.is_some_and(is_japanese)) {
                     folded.push(" ", start..end);
@@ -56,8 +57,14 @@ impl Folded {
                 );
             } else {
                 let before = folded.text.chars().next_back();
-                folded.push(&letters(part, before), start..end);
+                let mut text = letters(part);
+                // 10 to the fifth is not 105, and the s² of m/s² is not S2.
+                if is_raised(first) && !was_raised && before.is_some_and(char::is_alphanumeric) {
+                    text.insert(0, '^');
+                }
+                folded.push(&text, start..end);
             }
+            was_raised = is_raised(first);
         }
         folded
     }
@@ -99,17 +106,19 @@ fn is_break(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// One character with what belongs to it, folded, after `before`.
-fn letters(part: &str, before: Option<char>) -> String {
+/// A digit, a sign or a letter of an exponent.
+fn is_raised(c: char) -> bool {
+    matches!(c, '²' | '³' | '¹' | '\u{2070}'..='\u{207F}')
+}
+
+/// One character with what belongs to it, folded.
+fn letters(part: &str) -> String {
     let mut text = String::new();
-    // 10 to the fifth is not 105, though m/s² is typed m/s2.
-    let raised = |c: char| matches!(c, '²' | '³' | '¹' | '\u{2070}'..='\u{207F}');
-    if part.chars().all(raised) && before.is_some_and(|c| c.is_ascii_digit()) {
-        text.push('^');
-    }
     for c in part.nfkc() {
         if c.is_whitespace() {
             text.push(' ');
+        } else if matches!(c, '\u{300}'..='\u{36F}') && text.ends_with(is_latin) {
+            // An accent for which there is no letter of its own.
         } else if !is_unseen(c) {
             push_letter(&mut text, c);
         }
@@ -130,11 +139,12 @@ fn joins(c: char) -> bool {
 }
 
 /// What a text can hold and no reader sees: soft hyphens, joiners, marks of
-/// direction and variation selectors.
+/// direction and variation selectors. The invisible signs of mathematics are
+/// not among them: they stand between two numbers.
 fn is_unseen(c: char) -> bool {
     matches!(
         c,
-        '\u{00AD}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'
+        '\u{00AD}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'
     )
 }
 
@@ -157,6 +167,11 @@ fn push_letter(text: &mut String, c: char) {
         }
         _ => text.extend(c.to_lowercase()),
     }
+}
+
+/// Whether `c`, folded, is a Latin letter.
+fn is_latin(c: char) -> bool {
+    c.is_ascii_alphabetic() || matches!(c, '\u{00C0}'..='\u{024F}')
 }
 
 /// Whether `c`, folded, is written with no spaces between words.
@@ -186,6 +201,8 @@ mod tests {
             ("a\n  b", "a b"),
             ("soft\u{AD}ware", "software"),
             ("単一\n  故障", "単一故障"),
+            ("\u{FF7E}\u{FF9D}\n\u{FF7B}\u{FF70}", "センサー"),
+            ("q\u{301}uality", "quality"),
             ("\u{1100}\u{1161}", "\u{AC00}"),
         ] {
             assert_eq!(fold(a), fold(b), "{a} and {b}");

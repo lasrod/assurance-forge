@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use crate::Field;
 use crate::fold::is_japanese;
+use crate::query::Term;
 use crate::texts::Text;
 
 /// How wide what stands before the word shown is, and how wide the excerpt is
@@ -31,19 +32,23 @@ pub struct Piece {
 }
 
 impl Excerpt {
-    /// Of `text`, around `centre`, where `places` of its folded copy were
-    /// found.
-    pub(crate) fn new(text: &Text, places: &[Range<usize>], centre: usize) -> Self {
+    /// Of `text`, around `centre`, a place in its folded copy, with what is
+    /// found of `terms` in the part shown.
+    pub(crate) fn new(text: &Text, terms: &[Term], centre: usize) -> Self {
         let whole = text.original.as_str();
-        let mut places: Vec<_> = places
-            .iter()
-            .map(|place| text.folded.original(place))
-            .collect();
-        places.sort_by_key(|place| (place.start, place.end));
-
         let centre = text.folded.original(&(centre..centre + 1));
         let start = back(whole, centre.start.min(whole.len()), BEFORE);
         let end = on(whole, start, LENGTH);
+        let mut places: Vec<_> = terms
+            .iter()
+            .flat_map(|term| {
+                term.places(&text.folded.text)
+                    .map(|(place, _)| text.folded.original(&place))
+                    .skip_while(|place| place.end <= start)
+                    .take_while(|place| place.start < end)
+            })
+            .collect();
+        places.sort_by_key(|place: &Range<usize>| (place.start, place.end));
         let mut pieces = Vec::new();
         let mut at = start;
         for place in places {

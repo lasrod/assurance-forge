@@ -1,7 +1,6 @@
 //! The texts of a case that a search looks through, each folded once.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 use af_gsn::view::{self, Node, NodeKind, View};
 use af_terms::text;
@@ -16,6 +15,9 @@ use crate::query::{Query, is_same_identifier};
 #[derive(Clone, Debug, Default)]
 pub struct Texts {
     pub(crate) entries: Vec<Entry>,
+    /// The texts, those of one element together. Many elements may show one
+    /// set, and a search reads each set once.
+    pub(crate) sets: Vec<Vec<Text>>,
 }
 
 #[derive(Clone, Debug)]
@@ -31,8 +33,11 @@ pub(crate) struct Entry {
     /// Where in [`Texts::entries`] what it stands under is.
     pub(crate) parents: Vec<usize>,
     pub(crate) is_away: bool,
-    /// Shared with the away elements that show them too.
-    pub(crate) texts: Vec<Arc<Text>>,
+    /// What it alone shows, its identifier first; then the sets it shares with
+    /// the element they are of. Each is a place in [`Texts::sets`].
+    pub(crate) sets: Vec<usize>,
+    /// Its identifier folded.
+    identifier_folded: String,
 }
 
 #[derive(Clone, Debug)]
@@ -91,7 +96,7 @@ impl Texts {
                 Some((identifier, folded))
             });
         }
-        let mut held = HashMap::new();
+        let mut sets = Sets::default();
         let entries = view
             .nodes
             .iter()
@@ -110,11 +115,15 @@ impl Texts {
                         .unwrap_or_default(),
                     parents: parents.remove(node.id.as_str()).unwrap_or_default(),
                     is_away: node.away.is_some(),
-                    texts: texts(document, node, &mut held),
+                    sets: sets.of(document, node),
+                    identifier_folded: fold(&node.identifier).trim().to_owned(),
                 }
             })
             .collect();
-        Self { entries }
+        Self {
+            entries,
+            sets: sets.sets,
+        }
     }
 
     /// How many elements a search looks through.
@@ -127,55 +136,80 @@ impl Texts {
     }
 }
 
-/// The texts `node` shows, in every language they are held in. `held` has those
-/// of each element read before: many may cite one.
-fn texts<'d>(
-    document: &'d Document,
-    node: &'d Node,
-    held: &mut HashMap<&'d str, Vec<Arc<Text>>>,
-) -> Vec<Arc<Text>> {
-    let mut texts = vec![Arc::new(Text::new(
-        Field::Identifier,
-        &node.identifier,
-        None,
-    ))];
-    if let Some(name) = &node.name {
-        let language = node.name_language.as_deref();
-        texts.push(Arc::new(Text::new(Field::Name, name, language)));
-    }
-    // An away element shows the texts of the element it cites, and one of a
-    // linked file only as the view reads it.
-    let own = match &node.away {
-        Some(away) => away.file.is_none().then_some(away.cites.as_str()),
-        None => Some(node.id.as_str()),
-    };
-    if let Some(id) = own {
-        let own = held.entry(id).or_insert_with(|| descriptions(document, id));
-        texts.extend(own.iter().cloned());
-    }
-    // A context that shows a term's definition, in every language of it.
-    if let Some(term) = node.term.as_ref().filter(|term| term.statement) {
-        let id = term.term.as_str();
-        let own = held.entry(id).or_insert_with(|| descriptions(document, id));
-        let definition = own.iter().filter(|text| text.field == Field::Statement);
-        texts.extend(definition.cloned());
-    }
-    // What the view drew from anything else: whatever is read is found.
-    if let Some(statement) = &node.statement
-        && texts.iter().all(|text| text.original != *statement)
-    {
-        let language = node.statement_language.as_deref();
-        texts.push(Arc::new(Text::new(Field::Statement, statement, language)));
-    }
-    texts
+/// The sets of texts read so far.
+#[derive(Default)]
+struct Sets<'d> {
+    sets: Vec<Vec<Text>>,
+    /// The set with the descriptions of an element, or with its first alone.
+    held: HashMap<(&'d str, bool), usize>,
 }
 
-/// Every description of the element `id`, in every language of each.
-fn descriptions(document: &Document, id: &str) -> Vec<Arc<Text>> {
+impl<'d> Sets<'d> {
+    /// The sets with the texts `node` shows, in every language they are in.
+    fn of(&mut self, document: &'d Document, node: &'d Node) -> Vec<usize> {
+        let mut own = vec![Text::new(Field::Identifier, &node.identifier, None)];
+        if let Some(name) = &node.name {
+            own.push(Text::new(Field::Name, name, node.name_language.as_deref()));
+        }
+        // An away element shows the texts of the element it cites, and one of
+        // a linked file only as the view reads it.
+        let cited = match &node.away {
+            Some(away) => away.file.is_none().then_some(away.cites.as_str()),
+            None => Some(node.id.as_str()),
+        };
+        // A context that shows a term's definition, in every language of it.
+        let term = node.term.as_ref().filter(|term| term.statement);
+        let shared = [
+            cited.map(|id| (id, false)),
+            term.map(|term| (term.term.as_str(), true)),
+        ];
+        let mut sets: Vec<usize> = shared
+            .into_iter()
+            .flatten()
+            .map(|(id, first)| self.held(document, id, first))
+            .collect();
+        // What the view drew from anything else: whatever is read is found.
+        if let Some(statement) = &node.statement {
+            let is_held = sets
+                .iter()
+                .filter_map(|&set| self.sets.get(set))
+                .any(|set| {
+                    set.iter()
+                        .take_while(|text| text.field == Field::Statement)
+                        .any(|text| text.original == *statement)
+                });
+            if !is_held {
+                let language = node.statement_language.as_deref();
+                own.push(Text::new(Field::Statement, statement, language));
+            }
+        }
+        sets.insert(0, self.add(own));
+        sets
+    }
+
+    fn held(&mut self, document: &Document, id: &'d str, first: bool) -> usize {
+        if let Some(&set) = self.held.get(&(id, first)) {
+            return set;
+        }
+        let set = self.add(descriptions(document, id, first));
+        self.held.insert((id, first), set);
+        set
+    }
+
+    fn add(&mut self, texts: Vec<Text>) -> usize {
+        self.sets.push(texts);
+        self.sets.len() - 1
+    }
+}
+
+/// The descriptions of the element `id`, or its first alone, in every language
+/// of each.
+fn descriptions(document: &Document, id: &str, first: bool) -> Vec<Text> {
     let mut texts = Vec::new();
     let element = document.get(id);
     let descriptions = element.iter().flat_map(|element| element.descriptions());
-    for (index, description) in descriptions.enumerate() {
+    let most = if first { 1 } else { usize::MAX };
+    for (index, description) in descriptions.take(most).enumerate() {
         let field = if index == 0 {
             Field::Statement
         } else {
@@ -185,7 +219,7 @@ fn descriptions(document: &Document, id: &str) -> Vec<Arc<Text>> {
         for value in values.unwrap_or_default() {
             if let Some(read) = text::value_text(document, value) {
                 let language = text::marked_language(value);
-                texts.push(Arc::new(Text::new(field, read, language)));
+                texts.push(Text::new(field, read, language));
             }
         }
     }
@@ -196,9 +230,7 @@ impl Entry {
     /// Whether `typed` names it: `G23`, or with its module before it,
     /// `[Braking]G23` or `Braking G23`.
     pub(crate) fn is_named(&self, typed: &Query) -> bool {
-        let Some(identifier) = self.texts.first().map(|text| text.folded.text.trim()) else {
-            return false;
-        };
+        let identifier = self.identifier_folded.as_str();
         let module = self.module_folded.as_str();
         typed.wholes.iter().any(|whole| {
             let in_brackets = || {
@@ -218,14 +250,12 @@ impl Entry {
 
     /// What says what it is: its statement, else its name, in the language
     /// read where it is in that.
-    pub(crate) fn first_text(&self, reads: &str) -> Option<&Text> {
+    pub(crate) fn first_text<'t>(&self, all: &'t Texts, reads: &str) -> Option<&'t Text> {
         let of = |field| {
-            let mut texts = self.texts.iter().filter(move |text| text.field == field);
+            let sets = self.sets.iter().filter_map(|&set| all.sets.get(set));
+            let mut texts = sets.flatten().filter(move |text| text.field == field);
             let first = texts.clone().next();
-            texts
-                .find(|text| text.is_in(reads))
-                .or(first)
-                .map(Arc::as_ref)
+            texts.find(|text| text.is_in(reads)).or(first)
         };
         of(Field::Statement).or_else(|| of(Field::Name))
     }

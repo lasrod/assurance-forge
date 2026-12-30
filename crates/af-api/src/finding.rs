@@ -14,29 +14,32 @@ impl Core {
     /// its full count. `None` when nothing is open.
     pub fn find(&self, typed: &str, limit: u32) -> Option<Found> {
         let open = self.open.as_ref()?;
+        // Nothing is read for what is refused.
+        if af_find::is_too_long(typed) {
+            return Some(self.found(true, 0, af_find::Found::default()));
+        }
         let texts = kept(&open.kept.find, || {
             let texts = af_find::Texts::new(open.session.document(), &open.view);
             Some(Arc::new(texts))
         })?;
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        let found = af_find::find(&texts, typed, &open.reads, limit);
-        let too_long = found.is_err();
-        let (groups, nowhere) = found
-            .map(|found| (found.groups, found.nowhere))
-            .unwrap_or_default();
-        Some(Found {
+        let found = af_find::find(&texts, typed, &open.reads, limit).ok()?;
+        Some(self.found(false, texts.len(), found))
+    }
+
+    fn found(&self, too_long: bool, elements: usize, found: af_find::Found) -> Found {
+        let searched = af_find::SEARCHED.into_iter().map(field);
+        let not_searched = af_find::NOT_SEARCHED.into_iter().map(not_searched);
+        Found {
             revision: self.revision,
             too_long,
             longest: count(af_find::LONGEST),
-            groups: groups.into_iter().map(group).collect(),
-            nowhere,
-            elements: count(texts.len()),
-            searched: af_find::SEARCHED.into_iter().map(field).collect(),
-            not_searched: af_find::NOT_SEARCHED
-                .into_iter()
-                .map(not_searched)
-                .collect(),
-        })
+            groups: found.groups.into_iter().map(group).collect(),
+            nowhere: found.nowhere,
+            elements: count(elements),
+            searched: searched.filter(|_| !too_long).collect(),
+            not_searched: not_searched.filter(|_| !too_long).collect(),
+        }
     }
 }
 

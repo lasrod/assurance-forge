@@ -21,7 +21,8 @@ pub struct Found {
     pub groups: Vec<FindGroup>,
     /// The words typed that no element has.
     pub nowhere: Vec<String>,
-    /// How many elements were looked through, and which texts of each.
+    /// How many elements were looked through, and which texts of each: none when
+    /// too much was typed.
     pub elements: u32,
     pub searched: Vec<FindField>,
     pub not_searched: Vec<FindNotSearched>,
@@ -140,6 +141,6 @@ pub enum FindNotSearched {
     Review,
     Problems,
     PatternPackages,
-    /// What the file holds and the diagram does not draw.
+    /// The elements the file holds and the diagram does not draw.
     NotDrawn,
 }

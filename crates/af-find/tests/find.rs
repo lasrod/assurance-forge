@@ -85,8 +85,19 @@ fn a_word_that_only_joins_a_question_leads_nothing() {
             !(hit.lacks.contains(&"backup".to_owned()) && hit.lacks.contains(&"brake".to_owned()));
         assert!(has_subject, "{} lacks {:?}", hit.identifier, hit.lacks);
     }
-    // They are looked for all the same: what has one of them alone is last.
-    assert!(some.iter().any(|hit| hit.identifier == "FJ1"));
+    // They are looked for all the same: what has none but them is last.
+    let subjects = ["backup", "brake", "fast"];
+    let has_none = |hit: &Hit| {
+        subjects
+            .iter()
+            .all(|word| hit.lacks.contains(&(*word).to_owned()))
+    };
+    let first = some
+        .iter()
+        .position(has_none)
+        .unwrap_or_else(|| panic!("setup: some have none"));
+    assert!(some[first..].iter().all(has_none));
+    assert!(some[first..].iter().any(|hit| hit.identifier == "FJ1"));
     assert_eq!(found.nowhere, ["fast"]);
 }
 
@@ -99,6 +110,7 @@ fn an_identifier_is_no_likeness_and_no_mention() {
         "\u{FF27}\u{FF14}",
         "[Braking function]G4",
         "braking function g4",
+        "[Braking function]G4?",
     ] {
         let found = found(&texts, typed);
         assert_eq!(found.groups[0].kind, GroupKind::Identifier, "{typed}");
@@ -196,6 +208,54 @@ fn no_word_finds_nothing_and_too_many_are_refused() {
     );
 }
 
+/// Nodes that hold these statements and nothing else, in this order.
+fn stating(statements: &[&str]) -> Texts {
+    let (_, mut view) = case(BRAKING);
+    let node = view.nodes[0].clone();
+    view.edges.clear();
+    view.nodes = (0..)
+        .zip(statements)
+        .map(|(index, statement)| {
+            let mut node = node.clone();
+            node.id = format!("n{index}");
+            node.identifier = format!("X{index}");
+            node.name = None;
+            node.statement = Some((*statement).to_owned());
+            node
+        })
+        .collect();
+    Texts::new(&Document::default(), &view)
+}
+
+fn identifiers(hits: &[Hit]) -> Vec<&str> {
+    hits.iter().map(|hit| hit.identifier.as_str()).collect()
+}
+
+#[test]
+fn a_word_that_only_joins_does_not_break_a_tie() {
+    let found = found(&stating(&["sensor", "the sensor"]), "the sensor failure");
+    assert_eq!(
+        identifiers(group(&found, GroupKind::SomeWords)),
+        ["X0", "X1"]
+    );
+}
+
+#[test]
+fn words_in_a_row_are_those_with_a_space_or_nothing_between() {
+    let texts = stating(&["sensor/failure", "sensor failure"]);
+    let found = found(&texts, "sensor failure");
+    assert_eq!(
+        identifiers(group(&found, GroupKind::AllWords)),
+        ["X1", "X0"]
+    );
+}
+
+#[test]
+fn a_statement_that_repeats_the_identifier_is_still_shown() {
+    let found = found(&stating(&["X0"]), "X0");
+    assert_eq!(shown(&group(&found, GroupKind::Identifier)[0]), "*X0*");
+}
+
 /// The word that names the subject is what the excerpt is around, however early
 /// the words that only join are.
 #[test]
@@ -273,8 +333,61 @@ fn no_text_and_no_number_of_lines_makes_a_search_slow() {
     assert!(more >= Some(many - 3), "{more:?}");
 }
 
+/// Many away elements may show one long text: it is read once.
+#[test]
+fn a_text_that_many_show_is_read_once() {
+    let path = format!("{}/../../testdata/{BRAKING}", env!("CARGO_MANIFEST_DIR"));
+    let file = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let (_, view) = case(BRAKING);
+    let is_goal = |node: &&af_gsn::view::Node| node.away.is_some() && node.statement.is_some();
+    let away = view
+        .nodes
+        .iter()
+        .find(is_goal)
+        .unwrap_or_else(|| panic!("setup: an away node"));
+    let statement = away.statement.clone().unwrap_or_default();
+    let long = format!("{statement} {}", "a ".repeat(300_000));
+    assert!(file.contains(&statement), "setup: {statement}");
+    let file = file.replace(&statement, &long);
+    let read = xmi::read(
+        file.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    );
+    let document = read.map(|output| output.into_document());
+    let document = document.unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut view = view_of(&document);
+    let is_it = |node: &&af_gsn::view::Node| node.id == away.id;
+    let away = view
+        .nodes
+        .iter()
+        .find(is_it)
+        .unwrap_or_else(|| panic!("setup"))
+        .clone();
+    assert!(
+        away.statement
+            .as_ref()
+            .is_some_and(|text| text.len() > 600_000),
+        "setup"
+    );
+    for index in 0..2_000 {
+        let mut node = away.clone();
+        node.id = format!("n{index}");
+        node.statement = None;
+        view.nodes.push(node);
+    }
+    let started = std::time::Instant::now();
+    let found = found(&Texts::new(&document, &view), "a");
+    assert!(group(&found, GroupKind::AllWords).len() > 2_000);
+    assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+}
+
+fn view_of(document: &Document) -> View {
+    view(document, "en")
+}
+
 /// FN13: what has every word is all there is, read plainly: each word of
-/// three letters or more, and each pair of Japanese characters, of each case.
+/// three letters or more, each pair of Japanese characters and each reference,
+/// of each case.
 #[test]
 fn nothing_is_missed_and_nothing_added_against_a_plain_reading() {
     for name in [BRAKING, "sacm/oasc-ja.sacm.xmi", "sacm/languages.sacm.xmi"] {
@@ -293,11 +406,13 @@ fn nothing_is_missed_and_nothing_added_against_a_plain_reading() {
                     .map(str::to_owned),
             );
             let chars: Vec<char> = text.chars().collect();
-            let kanji = |pair: &&[char]| pair.iter().all(|c| ('\u{4E00}'..='\u{9FFF}').contains(c));
+            let is_japanese =
+                |c: &char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '\u{3041}'..='\u{3096}');
+            let japanese = |pair: &&[char]| pair.iter().all(is_japanese);
             words.extend(
                 chars
                     .windows(2)
-                    .filter(kanji)
+                    .filter(japanese)
                     .map(|pair| pair.iter().collect::<String>()),
             );
         }
@@ -317,10 +432,37 @@ fn nothing_is_missed_and_nothing_added_against_a_plain_reading() {
                 .collect();
             assert_eq!(hits, has, "{word} in {name}");
         }
+        for reference in plain.iter().flat_map(|(_, text)| references(text)) {
+            let bare = reference.replace('-', "");
+            let has: BTreeSet<&str> = plain
+                .iter()
+                .filter(|(_, text)| references(text).any(|one| one.replace('-', "") == bare))
+                .map(|(id, _)| id.as_str())
+                .collect();
+            for typed in [reference, bare.as_str()] {
+                let found = found(&texts, typed);
+                let hits = found.groups.iter().flat_map(|group| &group.hits);
+                let hits: BTreeSet<&str> = hits.map(|hit| hit.id.as_str()).collect();
+                assert_eq!(hits, has, "{typed} in {name}");
+            }
+        }
     }
 }
 
-/// Every text `node` shows, one a line, in lower case.
+/// The references in `text` as they are written: letters, then a number, with a
+/// dash or none between.
+fn references(text: &str) -> impl Iterator<Item = &str> {
+    let is_other = |c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.');
+    let words = text.split(is_other).map(|word| word.trim_matches('.'));
+    words.filter(|word| {
+        let number = word.trim_start_matches(|c: char| c.is_ascii_alphabetic() || c == '-');
+        !number.is_empty()
+            && number.chars().all(|c| c.is_ascii_digit() || c == '.')
+            && word.starts_with(|c: char| c.is_ascii_alphabetic())
+    })
+}
+
+/// Every text `node` shows, one a line, in lower case and in hiragana.
 fn plainly(document: &Document, node: &af_gsn::view::Node) -> String {
     let own = node
         .away
@@ -345,5 +487,14 @@ fn plainly(document: &Document, node: &af_gsn::view::Node) -> String {
             );
         }
     }
-    texts.join("\n").to_lowercase()
+    let hiragana = |c: char| match c {
+        '\u{30A1}'..='\u{30F6}' => char::from_u32(u32::from(c) - 0x60).unwrap_or(c),
+        _ => c,
+    };
+    texts
+        .join("\n")
+        .to_lowercase()
+        .chars()
+        .map(hiragana)
+        .collect()
 }

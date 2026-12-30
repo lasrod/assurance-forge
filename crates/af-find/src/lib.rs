@@ -15,7 +15,7 @@ mod query;
 mod texts;
 
 use std::cmp::Reverse;
-use std::ops::Range;
+use std::collections::HashMap;
 
 use af_gsn::view::NodeKind;
 
@@ -23,7 +23,7 @@ pub use excerpt::{Excerpt, Piece};
 pub use texts::Texts;
 
 use query::{Fit, Query, Term};
-use texts::Entry;
+use texts::{Entry, Text};
 
 /// The most characters a search may have: a paragraph pasted by mistake is
 /// refused rather than looked for word by word in every text.
@@ -66,7 +66,7 @@ pub enum NotSearched {
     Review,
     Problems,
     PatternPackages,
-    /// What the file holds and the diagram does not draw.
+    /// The elements the file holds and the diagram does not draw.
     NotDrawn,
 }
 
@@ -93,7 +93,7 @@ pub enum GroupKind {
     SomeWords,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     /// The groups that hold something, in their order.
     pub groups: Vec<Group>,
@@ -137,21 +137,31 @@ pub struct Hit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TooLong;
 
+/// Whether `typed` is more than [`LONGEST`] characters.
+pub fn is_too_long(typed: &str) -> bool {
+    typed.chars().nth(LONGEST).is_some()
+}
+
 /// Finds `typed` in `texts`, at most `limit` hits a group. Of two texts that
 /// show a match as well, the one in `reads`, the language on screen, is shown.
 pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Found, TooLong> {
-    if typed.chars().nth(LONGEST).is_some() {
+    if is_too_long(typed) {
         return Err(TooLong);
     }
     let query = Query::new(typed);
+    let read: Vec<Read> = texts
+        .sets
+        .iter()
+        .map(|set| Read::new(set, &query))
+        .collect();
     let matches: Vec<Match<'_>> = texts
         .entries
         .iter()
-        .map(|entry| Match::new(entry, &query))
+        .map(|entry| Match::new(entry, &read, &query))
         .collect();
     let mut held = vec![0_u64; query.terms.len()];
     for found in &matches {
-        for (count, place) in held.iter_mut().zip(&found.best) {
+        for (count, place) in held.iter_mut().zip(&found.read.best) {
             *count += u64::from(place.is_some());
         }
     }
@@ -160,9 +170,9 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
     for found in matches {
         if found.entry.is_named(&query) {
             exact.push(found);
-        } else if !found.best.is_empty() && found.best.iter().all(Option::is_some) {
+        } else if !found.read.best.is_empty() && found.read.best.iter().all(Option::is_some) {
             all.push(found);
-        } else if found.best.iter().any(Option::is_some) {
+        } else if found.read.best.iter().any(Option::is_some) {
             some.push(found);
         }
     }
@@ -171,8 +181,15 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
     exact.sort_by_key(|found| found.entry.is_away);
     all.sort_by_key(|found| Reverse(found.score()));
     let worths = worths(&query, &held);
-    some.sort_by_key(|found| Reverse((found.rarity(&worths), found.score())));
+    some.sort_by_key(|found| Reverse((found.rarity(&worths), found.score_of(&query))));
 
+    let mut excerpts = Excerpts {
+        texts,
+        query: &query,
+        worths: &worths,
+        reads,
+        made: HashMap::new(),
+    };
     // What was typed is an identifier, not words: `[Braking]G1`.
     let is_words = exact.is_empty();
     let nowhere = query
@@ -195,16 +212,16 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
         hits: found
             .iter()
             .take(limit)
-            .map(|found| found.hit(texts, &query, &worths, reads, kind))
+            .map(|found| found.hit(&mut excerpts, kind))
             .collect(),
     })
     .collect();
     Ok(Found { groups, nowhere })
 }
 
-/// What one element has of what was typed.
-struct Match<'t> {
-    entry: &'t Entry,
+/// What some texts have of what was typed.
+#[derive(Clone, Debug)]
+struct Read {
     /// For each word, how well its best text has it: the field's weight by
     /// the fit's.
     best: Vec<Option<u32>>,
@@ -214,101 +231,74 @@ struct Match<'t> {
     in_a_row: bool,
 }
 
-impl<'t> Match<'t> {
-    fn new(entry: &'t Entry, query: &Query) -> Self {
-        let mut found = Self {
-            entry,
+impl Read {
+    fn new(texts: &[Text], query: &Query) -> Self {
+        let mut read = Self {
             best: vec![None; query.terms.len()],
             together: false,
             in_a_row: false,
         };
-        for text in &entry.texts {
-            let mut places = Vec::with_capacity(query.terms.len());
-            for (term, best) in query.terms.iter().zip(&mut found.best) {
-                let mut fits = None;
-                let mut at = Vec::new();
-                for (place, fit) in term.places(&text.folded.text) {
-                    fits = fits.max(Some(fit));
-                    at.push(place);
+        for text in texts {
+            let mut has = 0;
+            for (term, best) in query.terms.iter().zip(&mut read.best) {
+                if let Some(fit) = term.best(&text.folded.text) {
+                    has += 1;
+                    *best = (*best).max(Some(weight(text.field) * quality(fit)));
                 }
-                let worth = fits.map(|fit| weight(text.field) * quality(fit));
-                *best = (*best).max(worth);
-                places.push(at);
             }
-            if places.len() > 1 && places.iter().all(|at| !at.is_empty()) {
-                found.together = true;
-                found.in_a_row |= is_in_a_row(&places);
+            if has > 1 && has == query.terms.len() {
+                read.together = true;
+                read.in_a_row = read.in_a_row || is_in_a_row(&query.terms, &text.folded.text);
             }
         }
-        found
+        read
+    }
+
+    fn add(&mut self, other: &Self) {
+        for (best, other) in self.best.iter_mut().zip(&other.best) {
+            *best = (*best).max(*other);
+        }
+        self.together |= other.together;
+        self.in_a_row |= other.in_a_row;
+    }
+}
+
+/// An element, and what it has of what was typed.
+struct Match<'t> {
+    entry: &'t Entry,
+    read: Read,
+}
+
+impl<'t> Match<'t> {
+    fn new(entry: &'t Entry, sets: &[Read], query: &Query) -> Self {
+        let mut read = Read::new(&[], query);
+        let of = entry.sets.iter().filter_map(|&set| sets.get(set));
+        of.for_each(|set| read.add(set));
+        Self { entry, read }
     }
 
     fn score(&self) -> u32 {
-        let words: u32 = self.best.iter().flatten().sum();
-        words + 20 * u32::from(self.together) + 40 * u32::from(self.in_a_row)
+        let words: u32 = self.read.best.iter().flatten().sum();
+        words + 20 * u32::from(self.read.together) + 40 * u32::from(self.read.in_a_row)
     }
 
-    /// The rarer the words it has, the greater (FN5).
+    /// The same without the words that only join others (FN5).
+    fn score_of(&self, query: &Query) -> u32 {
+        let best = self.read.best.iter().zip(&query.terms);
+        best.filter(|(_, term)| !term.is_joining())
+            .filter_map(|(best, _)| *best)
+            .sum()
+    }
+
+    /// The rarer the words it has, all of them together, the greater (FN5).
     fn rarity(&self, worths: &[u64]) -> u64 {
-        let has = self.best.iter().zip(worths);
+        let has = self.read.best.iter().zip(worths);
         has.filter(|(best, _)| best.is_some())
             .map(|(_, worth)| worth)
             .sum()
     }
 
-    /// The part of its texts to show: of the one with the rarest words, and
-    /// then the one on screen, around the rarest. An identifier is on the row
-    /// already, so with only that found, what says what the element is.
-    fn excerpt(&self, query: &Query, worths: &[u64], reads: &str) -> Option<Excerpt> {
-        let mut shown = None;
-        let mut shown_by = None;
-        for text in &self.entry.texts {
-            if text.field == Field::Identifier {
-                continue;
-            }
-            let (mut places, mut centre) = (Vec::new(), None);
-            let (mut rarity, mut has, mut score) = (0, 0, 0);
-            for (term, &worth) in query.terms.iter().zip(worths) {
-                let from = places.len();
-                let mut best = None;
-                for (place, fit) in term.places(&text.folded.text) {
-                    best = best.max(Some(fit));
-                    places.push(place);
-                }
-                if let Some(fit) = best {
-                    rarity += worth;
-                    has += 1;
-                    score += weight(text.field) * quality(fit);
-                    if centre.as_ref().is_none_or(|(most, _)| worth > *most) {
-                        centre = Some((worth, places[from].start));
-                    }
-                }
-            }
-            let by = Some((rarity, has, text.is_in(reads), score));
-            if let Some((_, centre)) = centre
-                && by > shown_by
-            {
-                shown_by = by;
-                shown = Some((text, places, centre));
-            }
-        }
-        match shown {
-            Some((text, places, centre)) => Some(Excerpt::new(text, &places, centre)),
-            None => {
-                let text = self.entry.first_text(reads)?;
-                Some(Excerpt::new(text, &[], 0))
-            }
-        }
-    }
-
-    fn hit(
-        &self,
-        texts: &Texts,
-        query: &Query,
-        worths: &[u64],
-        reads: &str,
-        group: GroupKind,
-    ) -> Hit {
+    fn hit(&self, excerpts: &mut Excerpts<'_>, group: GroupKind) -> Hit {
         let entry = self.entry;
         let lacks =
             |(term, best): (&Term, &Option<u32>)| best.is_none().then(|| term.typed.clone());
@@ -323,22 +313,91 @@ impl<'t> Match<'t> {
                 .parents
                 .iter()
                 .take(PARENTS)
-                .filter_map(|&place| texts.entries.get(place))
+                .filter_map(|&place| excerpts.texts.entries.get(place))
                 .map(|above| (above.id.clone(), above.identifier.clone()))
                 .collect(),
             more_parents: entry.parents.len().saturating_sub(PARENTS),
-            excerpt: self.excerpt(query, worths, reads),
+            excerpt: excerpts.of(entry),
             lacks: if group == GroupKind::SomeWords {
-                query
-                    .terms
-                    .iter()
-                    .zip(&self.best)
-                    .filter_map(lacks)
-                    .collect()
+                let terms = excerpts.query.terms.iter();
+                terms.zip(&self.read.best).filter_map(lacks).collect()
             } else {
                 Vec::new()
             },
         }
+    }
+}
+
+/// The parts of the texts to show, made as they are needed: elements that show
+/// one set of texts show one excerpt of it.
+struct Excerpts<'a> {
+    texts: &'a Texts,
+    query: &'a Query,
+    worths: &'a [u64],
+    reads: &'a str,
+    made: HashMap<usize, Option<(Shows, Excerpt)>>,
+}
+
+/// How well a text shows why it was found, the most important first: the rarity
+/// of the words it has, how many, whether it is in the language on screen, and
+/// how well it has them.
+type Shows = (u64, usize, bool, u32);
+
+impl Excerpts<'_> {
+    /// Of `entry`, the text that shows best why it was found. An identifier is
+    /// on the row already, so with only that found, what says what it is.
+    fn of(&mut self, entry: &Entry) -> Option<Excerpt> {
+        let mut best: Option<(Shows, usize)> = None;
+        for &set in &entry.sets {
+            if !self.made.contains_key(&set) {
+                let made = self.make(set);
+                self.made.insert(set, made);
+            }
+            if let Some(Some((shows, _))) = self.made.get(&set)
+                && best.is_none_or(|(most, _)| *shows > most)
+            {
+                best = Some((*shows, set));
+            }
+        }
+        if let Some((_, set)) = best {
+            let made = self.made.get(&set)?.as_ref()?;
+            return Some(made.1.clone());
+        }
+        let text = entry.first_text(self.texts, self.reads)?;
+        Some(Excerpt::new(text, &[], 0))
+    }
+
+    /// The text of a set that shows best what was found, around the rarest of
+    /// its words.
+    fn make(&self, set: usize) -> Option<(Shows, Excerpt)> {
+        let mut best: Option<(Shows, &Text, &Term)> = None;
+        for text in self.texts.sets.get(set)? {
+            if text.field == Field::Identifier {
+                continue;
+            }
+            let (mut rarity, mut has, mut score) = (0, 0, 0);
+            let mut rarest = None;
+            for (term, &worth) in self.query.terms.iter().zip(self.worths) {
+                let Some(fit) = term.best(&text.folded.text) else {
+                    continue;
+                };
+                rarity += worth;
+                has += 1;
+                score += weight(text.field) * quality(fit);
+                if rarest.is_none_or(|(most, _)| worth > most) {
+                    rarest = Some((worth, term));
+                }
+            }
+            let shows = (rarity, has, text.is_in(self.reads), score);
+            if let Some((_, term)) = rarest
+                && best.is_none_or(|(most, ..)| shows > most)
+            {
+                best = Some((shows, text, term));
+            }
+        }
+        let (shows, text, term) = best?;
+        let (centre, _) = term.places(&text.folded.text).next()?;
+        Some((shows, Excerpt::new(text, &self.query.terms, centre.start)))
     }
 }
 
@@ -369,23 +428,19 @@ fn quality(fit: Fit) -> u32 {
     }
 }
 
-/// Whether a place of each word follows one of the word before, with at most
-/// a space between.
-fn is_in_a_row(places: &[Vec<Range<usize>>]) -> bool {
-    let Some((first, rest)) = places.split_first() else {
+/// Whether the words follow one another somewhere in `text`, with at most a
+/// space between.
+fn is_in_a_row(terms: &[Term], text: &str) -> bool {
+    let Some((first, rest)) = terms.split_first() else {
         return false;
     };
-    first.iter().any(|place| {
+    first.places(text).any(|(place, _)| {
         let mut end = place.end;
-        rest.iter().all(|next| {
-            let at = next.partition_point(|place| place.start < end);
-            match next.get(at) {
-                Some(place) if place.start <= end + 1 => {
-                    end = place.end;
-                    true
-                }
-                _ => false,
-            }
+        rest.iter().all(|term| {
+            let spaced = || text[end..].starts_with(' ').then_some(end + 1);
+            let next = term.at(text, end).or_else(|| term.at(text, spaced()?));
+            end = next.unwrap_or(end);
+            next.is_some()
         })
     })
 }

@@ -1,6 +1,6 @@
 //! The searches with known answers (`testdata/find/searches.toml`, #1918).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use af_find::{Found, GroupKind, Texts, find};
@@ -80,17 +80,23 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
             .or_insert_with(|| texts(&search.case));
         let found = find(texts, &search.typed, "en", usize::MAX)
             .unwrap_or_else(|_| panic!("too long: {}", search.typed));
+        let mut ids = HashSet::new();
+        let hits = found.groups.iter().flat_map(|group| &group.hits);
+        assert!(
+            hits.into_iter().all(|hit| ids.insert(&hit.id)),
+            "{} twice",
+            search.typed
+        );
         let every: BTreeSet<_> = of(&found, GroupKind::AllWords)
             .into_iter()
             .map(str::to_owned)
             .collect();
         let is_right = match search.task {
             Task::Identifier => {
-                of(&found, GroupKind::Identifier)
-                    .iter()
-                    .map(|&one| one.to_owned())
-                    .collect::<BTreeSet<_>>()
-                    == search.right
+                let named = of(&found, GroupKind::Identifier);
+                found.groups.first().map(|group| group.kind) == Some(GroupKind::Identifier)
+                    && named.len() == search.right.len()
+                    && named.iter().all(|&one| search.right.contains(one))
             }
             Task::Every => every == search.right,
             Task::Subject => {
@@ -119,10 +125,10 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
             wrong.push(said)
         }
     }
-    assert!(
-        subjects > 0 && searches.search.len() > subjects,
-        "setup: every task is tried"
-    );
+    for task in [Task::Identifier, Task::Every, Task::Subject, Task::Absent] {
+        let tried = searches.search.iter().any(|search| search.task == task);
+        assert!(tried, "setup: {task:?} is tried");
+    }
     println!(
         "{} of {subjects} subjects missed: {missed:#?}",
         missed.len()

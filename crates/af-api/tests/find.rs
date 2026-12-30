@@ -40,6 +40,7 @@ fn a_search_says_what_it_found_and_what_it_did_not_look_through() {
     let long = find(&core, &"a".repeat(301));
     assert!(long.too_long && long.groups.is_empty());
     assert_eq!(long.longest, 300);
+    assert!(long.elements == 0 && long.searched.is_empty() && long.not_searched.is_empty());
 }
 
 #[test]

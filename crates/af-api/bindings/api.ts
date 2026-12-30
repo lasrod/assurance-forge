@@ -1019,7 +1019,8 @@ groups: Array<FindGroup>,
  */
 nowhere: Array<string>, 
 /**
- * How many elements were looked through, and which texts of each.
+ * How many elements were looked through, and which texts of each: none when
+ * too much was typed.
  */
 elements: number, searched: Array<FindField>, notSearched: Array<FindNotSearched>, };
 
