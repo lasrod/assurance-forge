@@ -166,7 +166,7 @@ four were answered by the maintainer on 10 December 2026:
 
 | Criterion | Level | Answer | Justification to paste |
 |---|---|---|---|
-| `static_analysis` | MUST | Met | CodeQL on the Rust and TypeScript sources and clippy run on every pull request before it is merged and on main, as required checks: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
+| `static_analysis` | MUST | Met | CodeQL on the Rust and TypeScript sources runs on every pull request before it is merged, clippy on each that touches what the Rust crates are built from, and both on main, as required checks: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `static_analysis_common_vulnerabilities` | SUGGESTED | Met | CodeQL runs its `security-extended` queries: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `static_analysis_fixed` | MUST | Met | Every open code scanning alert is triaged, with an issue or a reason: CodeQL's one finding in a script was fixed, and those on test vectors dismissed as used in tests; the latest of them, alert 36 of 9 December 2026, was dismissed so on 10 December 2026: https://github.com/lasrod/assurance-forge/blob/main/docs/security/owasp.md#what-is-checked-and-where |
 | `static_analysis_often` | SUGGESTED | Met | On every pull request before it is merged, every push to main, and weekly: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |

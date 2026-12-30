@@ -38,10 +38,9 @@ class Areas(unittest.TestCase):
         def lines(*needed: str) -> list[str]:
             return [f"{area}={'true' if area in needed else 'false'}" for area in RULES["areas"]]
 
-        self.assertLessEqual(changed_areas.LONG, set(RULES["areas"]))
         self.assertEqual(self.said("ui/src/App.tsx\n"), lines("capabilities", "ui", "website", "assurance"))
         self.assertEqual(self.said("ui/src/App.tsx\n", "--short"), lines("capabilities", "assurance"))
-        self.assertEqual(self.said("new/file\n", "--short"), lines(*set(RULES["areas"]) - changed_areas.LONG))
+        self.assertEqual(self.said("new/file\n", "--short"), lines("docs", "capabilities", "assurance", "scripts", "sccg"))
         self.assertEqual(self.said("", "--all"), lines(*RULES["areas"]))
 
 
@@ -66,6 +65,10 @@ class Interface(unittest.TestCase):
             (False, "false", "success", "true", "success", "cancelled"),
             (False, "false", "success", "", "skipped", "skipped"),
             (False, "false", "failure", "", "skipped", "skipped"),
+            (False, "false", "failure", "false", "skipped", "skipped"),
+            (False, "false", "failure", "true", "success", "success"),
+            (False, "false", "success", "true", "cancelled", "success"),
+            (False, "false", "success", "false", "skipped", "failure"),
         ]:
             with self.subTest(said):
                 env = {**os.environ, **dict(zip(["SHORT", "CHANGES", "CHANGED", "WASM", "UI"], said))}

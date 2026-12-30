@@ -392,7 +392,7 @@ jobs:
         with:
           name: contract-web
           path: contract-web.json
-          retention-days: 3
+          retention-days: 30 # as the core's: for a job run again
       # e2e/web-agents.spec.ts pairs the page with a real af-mcp (milestone 5,
       # step 3), which it finds in target/debug.
       - run: cargo build -p af-mcp
@@ -538,7 +538,7 @@ jobs:
         with:
           name: contract-desktop
           path: contract-desktop.json
-          retention-days: 3
+          retention-days: 30 # as the core's: for a job run again
       # A release build without custom-protocol would load the development
       # server's address (SD15, ASVS V13.4.2): src/main.rs refuses it where
       # debug assertions are off and Tauri was built without the feature.

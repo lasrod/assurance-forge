@@ -211,18 +211,22 @@ jobs:
     steps:
       - id: wait
         run: |
-          # Since the last 17:00 UTC: the night before's is not this night's.
-          oldest=$(date -u +%FT17:00:00Z)
-          if [[ "$(date -u +%FT%TZ)" < "$oldest" ]]; then oldest=$(date -u -d yesterday +%FT17:00:00Z); fi
+          # From the last 17:00 UTC before this run was made, for a day: another
+          # night's is not this night's, also when this is run again later.
+          made=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          oldest="${made%T*}T17:00:00Z"
+          if [[ "$made" < "$oldest" ]]; then oldest=$(date -u -d "${made%T*} -1 day" +%FT17:00:00Z); fi
+          newest=$(date -u -d "${oldest%T*} +1 day" +%FT17:00:00Z)
           until=$((SECONDS + 6300))
           while true; do
             run=$(gh api "repos/$GH_REPO/actions/workflows/release.yml/runs?branch=main&per_page=30" \
-              --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")][0] | if . == null then "none" else "\(.status)/\(.conclusion) \(.created_at) \(.head_sha) \(.html_url)" end') || run=unread
+              --jq '.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch") | "\(.status)/\(.conclusion) \(.created_at) \(.head_sha) \(.html_url)"' |
+              awk -v from="$oldest" -v to="$newest" '!found && $2 >= from && $2 < to { print; found = 1 } END { if (!found) print "none" }') || run=unread
             echo "$run"
             read -r result created commit url <<< "$run"
-            if [[ "$result" == completed/* && "$created" > "$oldest" ]]; then
-              # Its own commit: main may have moved on since.
-              echo "commit=${commit::8}" >> "$GITHUB_OUTPUT"
+            # Its own commit: main may have moved on since.
+            if [ -n "$commit" ]; then echo "commit=${commit::8}" >> "$GITHUB_OUTPUT"; fi
+            if [[ "$result" == completed/* ]]; then
               echo "The release's dry run of ${commit::8}: $result, $url" >> "$GITHUB_STEP_SUMMARY"
               test "$result" = completed/success
               exit
@@ -261,7 +265,7 @@ jobs:
             if [ -n "$open" ]; then
               last=$(gh issue view "$open" --json body,comments --jq '[.body, .comments[].body] | map(select(startswith("Nightly run "))) | last // ""')
               case "$last" in
-                "Nightly run failed"*) gh issue comment "$open" --body "Nightly run passed on ${GITHUB_SHA::8}: $RUN" ;;
+                "Nightly run failed"*) gh issue comment "$open" --body "Nightly run passed on ${GITHUB_SHA::8}, the release's dry run on $PACKAGED: $RUN" ;;
               esac
             fi
             exit 0
