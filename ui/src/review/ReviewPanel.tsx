@@ -593,6 +593,7 @@ export function ReviewPanel({
   // cancelled (#1043): of the item it was asked of, never another's (#1054),
   // as the bar's buttons are the same from item to item.
   const opener = useRef<{ key: string | null; element: HTMLElement } | null>(null);
+  // `from` is the button pressed: WebKit does not focus one clicked, so what has focus does not say.
   const ask = (what: Asking, from?: Element | null) => {
     if (what !== null && !acting) return;
     if (what !== null) {
@@ -1223,7 +1224,7 @@ export function ReviewPanel({
               </Button>
             )}
             {/* A challenge ends one of three ways, asked in place (CR7). */}
-            <Button data-testid="review-resolve-start" unavailable={held} reason={heldReason} onClick={() => !paused && resolve()}>
+            <Button data-testid="review-resolve-start" unavailable={held} reason={heldReason} onClick={(event) => !paused && resolve(event.currentTarget)}>
               {t('reviewResolveStart')}
             </Button>
           </>
