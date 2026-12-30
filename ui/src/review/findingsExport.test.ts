@@ -137,19 +137,51 @@ describe('Markdown text from a reviewer', () => {
       ['連絡先はme@example.orgまで', '連絡先は`me@example.org`まで'],
       ['山田@例え.jp、担当', '`山田@例え.jp`、担当'],
       ['jürgen@bücher.example', '`jürgen@bücher.example`'],
+      ['me@東京2.jp', '`me@東京2.jp`'],
+      ['me@例え-test.jpまで', '`me@例え-test.jp`まで'],
+      ['https://東京2駅3.jp/試験', '`https://東京2駅3.jp/試験`'],
+      ['https://www.a試験.jp/', '`https://www.a試験.jp/`'],
+      ['https://example.org/試験・その2—次。', '`https://example.org/試験・その2—次`。'],
+      ['https://[2001:db8::1]', '`https://[2001:db8::1]`'],
+      ['(see https://[2001:db8::1]).', '(see `https://[2001:db8::1]`).'],
+      ['[https://example.org]', '\\[`https://example.org`\\]'],
     ]) {
       expect(markdownText(text)).toBe(made);
-      expect(made.replace(/`/g, '')).toBe(text);
+      expect(made.replace(/[`\\]/g, '')).toBe(text);
     }
   });
 
   it('exports a very long text of a case or a review, and soon', () => {
-    const long = ['a`'.repeat(200_000), `${'!'.repeat(200_000)}a`, '!'.repeat(200_000), `${'試'.repeat(200_000)}a`, '例'.repeat(200_000)];
-    const texts = [...long.map((each) => `https://example.org/${each}`), ...long.map((each) => `https://${each}`), ...long.map((each) => `me@${each}`), ...long];
+    const n = 200_000;
+    const [ticks, marks, digits, script] = ['a`'.repeat(n), '!'.repeat(n), '1'.repeat(n), '試'.repeat(n)];
+    const said = '\\!'.repeat(n);
+    // Each with the whole of what the file says of it.
+    const texts = [
+      [`https://example.org/${ticks}`, `\`\` https://example.org/${ticks} \`\``],
+      [`https://example.org/${marks}a`, `\`https://example.org/${marks}a\``],
+      [`https://example.org/${marks}`, `\`https://example.org/\`${said}`],
+      [`https://example.org/${script}a`, `\`https://example.org/${script}a\``],
+      [`https://example.org/${digits}`, `\`https://example.org/${digits}\``],
+      [`https://${ticks}`, `\`\` https://${ticks} \`\``],
+      [`https://${marks}`, `\`https://\`${said}`],
+      [`https://${script}2a`, `\`https://${script}2a\``],
+      [`https://${'試1'.repeat(n)}`, `\`https://${'試1'.repeat(n)}\``],
+      [`https://[${digits}]`, `\`https://[${digits}]\``],
+      [`me@${marks}`, `me@${said}`],
+      [`me@${script}2a`, `me@${script}2a`],
+      [`me@${script}.jp`, `\`me@${script}.jp\``],
+      [ticks, 'a\\`'.repeat(n)],
+      [`${marks}a`, `${said}a`],
+      [script, script],
+      [digits, digits],
+      [`${digits}x`, `${digits}x`],
+      [`${digits}.`, `${digits}\\.`],
+    ];
     const from = performance.now();
-    for (const problem of texts) {
+    for (const [problem, made] of texts) {
       const md = findingsMarkdown(input([finding('F1', 'G1', { problem })]));
-      expect(md.length).toBeGreaterThan(200_000);
+      // Compared here, as a difference shown would be as long.
+      expect(md.split('\n').includes(`- **Problem**: ${made}`), problem.slice(0, 30)).toBe(true);
     }
     // Some milliseconds each; one read again from each of its characters takes many seconds.
     expect(performance.now() - from).toBeLessThan(10_000);
