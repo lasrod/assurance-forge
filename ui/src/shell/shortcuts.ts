@@ -155,11 +155,14 @@ export function findPreviousShortcut(mac = MAC): string {
   return mac ? '⇧⌘G' : 'Shift+F3';
 }
 
+/** What Find's keys, and Edit's items for them, ask for. */
+export type FindCommand = 'find' | 'next' | 'previous';
+
 /**
  * Whether `event` is Find, or the next or the previous result, or null. Not
  * while an IME composes. A held key's repeats step on; Find is opened once.
  */
-export function findShortcutOf(event: KeyboardEvent, mac = MAC): 'find' | 'next' | 'previous' | null {
+export function findShortcutOf(event: KeyboardEvent, mac = MAC): FindCommand | null {
   if (event.altKey || composing(event)) return null;
   const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (modifier && !event.shiftKey && isLetter(event, 'f')) return 'find';

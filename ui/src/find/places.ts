@@ -15,6 +15,7 @@ export function keepPlace<P>(places: readonly P[], here: P, led: P | null, isSam
 
 /** The last place still there, and those left behind it: null when there is none. */
 export function takePlace<P>(places: readonly P[], isThere: (place: P) => boolean): { place: P; left: P[] } | null {
-  const at = places.findLastIndex(isThere);
+  let at = places.length - 1;
+  while (at >= 0 && !isThere(places[at]!)) at -= 1;
   return at === -1 ? null : { place: places[at]!, left: places.slice(0, at) };
 }

@@ -2270,6 +2270,20 @@ tests = [
 docs = ["docs/architecture/crates.md"]
 
 [[capability]]
+id = "AF-METH-107"
+title = "Find in a case"
+description = "A panel searches the identifiers, names and texts of every element of the case, in all its modules and languages: an identifier first, then the elements with all the words, then those with some. A result says why it was found and where it stands, and opens in its module. With nothing found, it says what was searched and what was not."
+status = "available"
+milestone = "later"
+tests = [
+  "ui/e2e/find.spec.ts::Enter at once opens the first result of the text typed, in its module",
+  "ui/e2e/find.spec.ts::a result says why it is there: the word marked, those it lacks and where it stands",
+  "ui/e2e/find.spec.ts::with nothing found, it says what was searched and what was not",
+  "ui/e2e/find.spec.ts::Back returns to the places the user chose, not to the results between them",
+]
+docs = ["docs/roadmap/find.md"]
+
+[[capability]]
 id = "AF-METH-005"
 title = "Guided top-down development"
 description = "The tool guides the user through building an argument from its top goal down."

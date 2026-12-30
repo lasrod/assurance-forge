@@ -26,25 +26,43 @@ export const DEFAULT_LAYOUT: WorkspaceLayout = { open: { start: true, end: true,
 export const BOTTOM_HEIGHT = 18;
 
 /**
+ * Find's height over the panels under it, in rem, until the user drags it:
+ * tall enough for its field and several results. Not kept, as
+ * {@link BOTTOM_HEIGHT} is not.
+ */
+export const FIND_HEIGHT = 24;
+
+/**
  * The layout as the Workspace is given it: the bottom dock at
- * {@link BOTTOM_HEIGHT} where the user set no height. Not at the narrow tier,
- * where every view is in the bottom dock and DATUM sizes it.
+ * {@link BOTTOM_HEIGHT} and Find at {@link FIND_HEIGHT} where the user set no
+ * height. Not at the narrow tier, where every view is in the bottom dock and
+ * DATUM sizes it.
  */
 export function shownLayout(layout: WorkspaceLayout, tier: WorkspaceTier | null): WorkspaceLayout {
-  if (tier === 'narrow' || typeof layout.size.bottom === 'number') return layout;
-  return { ...layout, size: { ...layout.size, bottom: BOTTOM_HEIGHT } };
+  if (tier === 'narrow') return layout;
+  return {
+    ...layout,
+    size: typeof layout.size.bottom === 'number' ? layout.size : { ...layout.size, bottom: BOTTOM_HEIGHT },
+    viewSize: typeof layout.viewSize?.find === 'number' ? layout.viewSize : { ...layout.viewSize, find: FIND_HEIGHT },
+  };
 }
 
 /**
  * The layout to keep from a change the Workspace makes to the one it was
- * shown: the default height it was given is not the user's, so it is kept
- * as none until they drag the dock.
+ * shown: a default height it was given is not the user's, so it is kept
+ * as none until they drag it.
  */
 export function keptLayout(next: WorkspaceLayout, kept: WorkspaceLayout): WorkspaceLayout {
-  if (typeof kept.size.bottom === 'number' || next.size.bottom !== BOTTOM_HEIGHT) return next;
-  const size = { ...next.size };
-  delete size.bottom;
-  return { ...next, size };
+  const layout = { ...next };
+  if (typeof kept.size.bottom !== 'number' && next.size.bottom === BOTTOM_HEIGHT) {
+    layout.size = { ...next.size };
+    delete layout.size.bottom;
+  }
+  if (typeof kept.viewSize?.find !== 'number' && next.viewSize?.find === FIND_HEIGHT) {
+    layout.viewSize = { ...next.viewSize };
+    delete layout.viewSize.find;
+  }
+  return layout;
 }
 
 /**

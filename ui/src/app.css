@@ -720,6 +720,56 @@
     inline-size: 6rem;
   }
 
+  /* Find (#1918): its field and what the search came to stay in sight over
+     the results. */
+  .af-find-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    gap: var(--datum-space-4);
+    padding: var(--datum-space-8);
+    border-bottom: 1px solid var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
+  .af-find-status {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--datum-space-8);
+  }
+
+  .af-find-outcome {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-find-outcome p {
+    margin: 0;
+  }
+
+  .af-find-id {
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-find-language {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-find-scope {
+    margin: 0;
+    padding: var(--datum-space-8);
+  }
+
+  .af-find-scope dt {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-find-scope dd {
+    margin: 0 0 var(--datum-space-8);
+  }
+
   .af-dock-empty {
     margin: 0;
     padding: var(--datum-space-12);

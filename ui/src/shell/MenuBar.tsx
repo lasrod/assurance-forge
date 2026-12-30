@@ -12,7 +12,7 @@ import type { ThemeChoice, Language, MessageKey } from '../i18n/messages';
 import { BUILD, buildLabel, type BuildName } from './build';
 import { MESSAGES } from '../i18n/messages';
 import { AgentIcon, ExternalLink, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Popover, StatusBarButton, Submenu } from '../design';
-import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
+import { findNextShortcut, findPreviousShortcut, findShortcut, newCaseShortcut as newCaseKey, openShortcut, type FindCommand, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
   id: string;
@@ -65,6 +65,8 @@ interface MenuBarProps {
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
   onRedo: () => void;
+  /** Edit ▸ Find…, Next Result, Previous Result and Back (#1918); null while nothing is open. */
+  find: { hasResults: boolean; hasPlace: boolean; onCommand: (command: FindCommand) => void; onBack: () => void } | null;
   /** Review ▸ Your name for reviews… (RT10, MB3): the name what the user files and decides is recorded under. */
   onReviewerName: () => void;
   /** What the views of the centre add to the menus (docs/roadmap/interface-views.md, IV6), such as Review ▸ Open Change File… (#1489); `reason` says why one cannot be chosen now. */
@@ -261,6 +263,7 @@ function Menus({
   history,
   onUndo,
   onRedo,
+  find,
   onReviewerName,
   onExample,
   onShortcuts,
@@ -416,6 +419,19 @@ function Menus({
           onAction={onRedo}
         >
           {t('redo')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem mnemonic={mnemonic('findMenu')} id="find" shortcut={findShortcut()} textValue={t('findMenu')} unavailable={!find} reason={find ? undefined : t('findNoCase')} onAction={() => find?.onCommand('find')}>
+          {t('findMenu')}
+        </MenuItem>
+        <MenuItem mnemonic={mnemonic('findNext')} id="find-next" shortcut={findNextShortcut()} textValue={t('findNext')} unavailable={!find?.hasResults} onAction={() => find?.onCommand('next')}>
+          {t('findNext')}
+        </MenuItem>
+        <MenuItem mnemonic={mnemonic('findPrevious')} id="find-previous" shortcut={findPreviousShortcut()} textValue={t('findPrevious')} unavailable={!find?.hasResults} onAction={() => find?.onCommand('previous')}>
+          {t('findPrevious')}
+        </MenuItem>
+        <MenuItem mnemonic={mnemonic('findBack')} id="find-back" unavailable={!find?.hasPlace} onAction={() => find?.onBack()}>
+          {t('findBack')}
         </MenuItem>
       </MenuBarMenu>
       <MenuBarMenu id="element" label={t('menuElement')} mnemonic={mnemonic('menuElement')} onOpenChange={element?.onOpenChange} onAction={element ? (id) => element.onAction(String(id)) : undefined}>

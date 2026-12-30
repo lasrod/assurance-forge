@@ -152,7 +152,7 @@ import { ReviewRequestStrip } from './review/ReviewRequestStrip';
 import { useReviewRequest } from './review/useReviewRequest';
 import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
-import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
+import { editShortcut, findShortcutOf, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
 import { ancestors, lineByNodes, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
 import { UsePatternDialog } from './patterns/UsePatternDialog';
@@ -161,6 +161,8 @@ import { PatternsPanel } from './patterns/PatternsPanel';
 import { usePatternLibrary } from './patterns/patternLibrary';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
+import { FindPanel } from './find/FindPanel';
+import { useFind } from './find/useFind';
 import { useFreshness } from './shell/checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
 import { usePatternUse } from './patterns/usePatternUse';
@@ -217,6 +219,7 @@ const TERM_DELAY_MS = 300;
 const LINK_DELAY_MS = 600;
 /** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
 const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
+  find: ['findPanel', 'findInText'],
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
   argumentNavigator: ['argumentNavigator', 'argumentNavigatorInText'],
   elementProperties: ['elementProperties', 'elementPropertiesInText'],
@@ -1057,7 +1060,7 @@ export function App({
   // The element a view selects while it stays: until it is the one selected,
   // no change on the way there leaves the view. Another choice made
   // meanwhile, or another file, ends the wait for it.
-  const viewSelects = useRef<{ id: string; of: typeof opened } | null>(null);
+  const viewSelects = useRef<{ id: string | null; of: typeof opened } | null>(null);
   useEffect(() => {
     const asked = viewSelects.current;
     const coming = asked !== null && wanted.current?.view === true && wanted.current.id === asked.id;
@@ -2243,6 +2246,37 @@ export function App({
     }));
     return { ...dock, views: named, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
   };
+  // Find (#1918): its panel, its keys and the way back from a result.
+  const find = useFind({
+    core,
+    opened,
+    diagram,
+    reads: editLanguages?.reads ?? 'en',
+    language,
+    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, selected },
+    show: (hit) => {
+      showView(DIAGRAM);
+      setContractForm('diagram');
+      void showIn(hit.id, hit.module?.id ?? null);
+    },
+    showDiagram: (pkg, architecture) => {
+      wanted.current = null;
+      return architecture ? showArchitecture(pkg) : showPackage(pkg);
+    },
+    restore: (place) => {
+      if (place.centre !== null && place.selected !== selected) viewSelects.current = { id: place.selected, of: opened };
+      setSelected(place.selected);
+      if (place.viewport) moveView(place.viewport);
+      showView(place.centre ?? DIAGRAM);
+    },
+    isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
+    nameOf: (id) => outline.find((row) => row.id === id)?.identifier ?? null,
+    showPanel: () => showPanel('find'),
+    focusCanvas,
+    t,
+  });
+  const findNow = useRef(find);
+  findNow.current = find;
   // The dock's tab and rail carry the count (P7).
   // The tab counts what needs fixing, as the status bar does: errors and
   // warnings. Information, guideline candidates among it, is counted in the panel.
@@ -2733,6 +2767,21 @@ export function App({
         }
         return;
       }
+      // Ctrl+F (⌘F), and F3 and Shift+F3 (⌘G and ⇧⌘G), as Edit ▸ Find… and
+      // its results say. Left to the browser in Find's own field, with no
+      // case open, and where a menu or a dialog has the keys; from another
+      // field, once it has applied what it holds.
+      const finding = findShortcutOf(event);
+      if (finding) {
+        if (event.defaultPrevented || diagram === null || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+        const inFind = target?.closest('[data-testid="find"]') != null;
+        if (finding === 'find' && inFind && target?.matches('input')) return;
+        event.preventDefault();
+        if (finding === 'find' && event.repeat) return;
+        if (!inFind && target instanceof HTMLElement && target.closest('input, textarea')) target.blur();
+        findNow.current.command(finding, target instanceof HTMLElement ? target : null);
+        return;
+      }
       // Not when something else has the key: a component that handled it, an
       // open menu or dialog, or a field being typed in.
       // F10 takes the keyboard to the menu bar (#1453), from anywhere but a
@@ -3144,6 +3193,7 @@ export function App({
         history={hasFile && history ? { canUndo, canRedo: history.canRedo } : null}
         onUndo={undoAsAsked}
         onRedo={redo}
+        find={hasFile ? { hasResults: find.hasResults, hasPlace: find.hasPlace, onCommand: (command) => find.command(command, null), onBack: find.back } : null}
         onReviewerName={() => setNaming(true)}
         onExample={openExample}
         onShortcuts={() => setShortcutsShown(true)}
@@ -3426,6 +3476,13 @@ export function App({
               arrangement: 'stacked',
               icons: { hide: <PanelLeftClose />, show: <PanelLeftOpen /> },
               views: [
+                {
+                  id: 'find',
+                  label: t('findPanel'),
+                  nameInText: t('findInText'),
+                  min: 9,
+                  content: <FindPanel {...find.panel} t={t} language={language} reads={editLanguages?.reads ?? 'en'} open={hasFile} />,
+                },
                 {
                   id: 'caseExplorer',
                   label: t('caseExplorer'),
