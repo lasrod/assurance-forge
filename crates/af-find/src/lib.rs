@@ -23,11 +23,14 @@ pub use excerpt::{Excerpt, Piece};
 pub use texts::Texts;
 
 use query::{Fit, Query, Term};
-use texts::{Entry, Text};
+use texts::Entry;
 
 /// The most characters a search may have: a paragraph pasted by mistake is
 /// refused rather than looked for word by word in every text.
-pub const LONGEST: usize = 1_000;
+pub const LONGEST: usize = 300;
+
+/// The most elements a hit names that it stands under.
+const PARENTS: usize = 3;
 
 /// Which text of an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -119,9 +122,11 @@ pub struct Hit {
     /// The module that holds it: its SACM id and its identifier.
     pub module: Option<(String, String)>,
     /// What it stands under: each element it supports, is in the context of
-    /// or challenges, by SACM id and identifier, in the file's order.
+    /// or challenges, by SACM id and identifier, in the file's order. The
+    /// first few, and how many more there are.
     pub parents: Vec<(String, String)>,
-    /// The text that shows best why it was found: the one with the most of
+    pub more_parents: usize,
+    /// The text that shows best why it was found: the one with the rarest of
     /// the words. `None` when it has no text but its identifier.
     pub excerpt: Option<Excerpt>,
     /// The words typed that it does not have, as typed.
@@ -142,7 +147,7 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
     let matches: Vec<Match<'_>> = texts
         .entries
         .iter()
-        .map(|entry| Match::new(entry, &query, reads))
+        .map(|entry| Match::new(entry, &query))
         .collect();
     let mut held = vec![0_u64; query.terms.len()];
     for found in &matches {
@@ -165,7 +170,8 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
     // the identifier of the one it cites, which comes first.
     exact.sort_by_key(|found| found.entry.is_away);
     all.sort_by_key(|found| Reverse(found.score()));
-    some.sort_by_key(|found| Reverse((found.rarity(&query, &held), found.score())));
+    let worths = worths(&query, &held);
+    some.sort_by_key(|found| Reverse((found.rarity(&worths), found.score())));
 
     // What was typed is an identifier, not words: `[Braking]G1`.
     let is_words = exact.is_empty();
@@ -189,7 +195,7 @@ pub fn find(texts: &Texts, typed: &str, reads: &str, limit: usize) -> Result<Fou
         hits: found
             .iter()
             .take(limit)
-            .map(|found| found.hit(&query, kind))
+            .map(|found| found.hit(texts, &query, &worths, reads, kind))
             .collect(),
     })
     .collect();
@@ -202,8 +208,6 @@ struct Match<'t> {
     /// For each word, how well its best text has it: the field's weight by
     /// the fit's.
     best: Vec<Option<u32>>,
-    /// The text to show, and where it has each word.
-    shown: Option<(&'t Text, Vec<Vec<Range<usize>>>)>,
     /// One text has all the words.
     together: bool,
     /// One text has them next to one another, in the order typed.
@@ -211,18 +215,15 @@ struct Match<'t> {
 }
 
 impl<'t> Match<'t> {
-    fn new(entry: &'t Entry, query: &Query, reads: &str) -> Self {
+    fn new(entry: &'t Entry, query: &Query) -> Self {
         let mut found = Self {
             entry,
             best: vec![None; query.terms.len()],
-            shown: None,
             together: false,
             in_a_row: false,
         };
-        let mut shown_by = None;
         for text in &entry.texts {
             let mut places = Vec::with_capacity(query.terms.len());
-            let mut score = 0;
             for (term, best) in query.terms.iter().zip(&mut found.best) {
                 let mut fits = None;
                 let mut at = Vec::new();
@@ -232,23 +233,11 @@ impl<'t> Match<'t> {
                 }
                 let worth = fits.map(|fit| weight(text.field) * quality(fit));
                 *best = (*best).max(worth);
-                score += worth.unwrap_or_default();
                 places.push(at);
             }
-            let has = places.iter().filter(|at| !at.is_empty()).count();
-            if has == 0 {
-                continue;
-            }
-            if has == places.len() && has > 1 {
+            if places.len() > 1 && places.iter().all(|at| !at.is_empty()) {
                 found.together = true;
                 found.in_a_row |= is_in_a_row(&places);
-            }
-            let is_read = text.is_in(reads);
-            // An identifier is on the row already.
-            let by = Some((text.field != Field::Identifier, has, is_read, score));
-            if by > shown_by {
-                shown_by = by;
-                found.shown = Some((text, places));
             }
         }
         found
@@ -259,27 +248,70 @@ impl<'t> Match<'t> {
         words + 20 * u32::from(self.together) + 40 * u32::from(self.in_a_row)
     }
 
-    /// The rarer the words it has, the greater (FN5): each counts for one over
-    /// how many elements have it, and one that only joins others for nothing.
-    fn rarity(&self, query: &Query, held: &[u64]) -> u64 {
-        self.best
-            .iter()
-            .zip(&query.terms)
-            .zip(held)
-            .filter(|((best, term), _)| best.is_some() && !term.is_joining())
-            .map(|(_, count)| 1_000_000 / count.max(&1))
+    /// The rarer the words it has, the greater (FN5).
+    fn rarity(&self, worths: &[u64]) -> u64 {
+        let has = self.best.iter().zip(worths);
+        has.filter(|(best, _)| best.is_some())
+            .map(|(_, worth)| worth)
             .sum()
     }
 
-    fn hit(&self, query: &Query, group: GroupKind) -> Hit {
+    /// The part of its texts to show: of the one with the rarest words, and
+    /// then the one on screen, around the rarest. An identifier is on the row
+    /// already, so with only that found, what says what the element is.
+    fn excerpt(&self, query: &Query, worths: &[u64], reads: &str) -> Option<Excerpt> {
+        let mut shown = None;
+        let mut shown_by = None;
+        for text in &self.entry.texts {
+            if text.field == Field::Identifier {
+                continue;
+            }
+            let (mut places, mut centre) = (Vec::new(), None);
+            let (mut rarity, mut has, mut score) = (0, 0, 0);
+            for (term, &worth) in query.terms.iter().zip(worths) {
+                let from = places.len();
+                let mut best = None;
+                for (place, fit) in term.places(&text.folded.text) {
+                    best = best.max(Some(fit));
+                    places.push(place);
+                }
+                if let Some(fit) = best {
+                    rarity += worth;
+                    has += 1;
+                    score += weight(text.field) * quality(fit);
+                    if centre.as_ref().is_none_or(|(most, _)| worth > *most) {
+                        centre = Some((worth, places[from].start));
+                    }
+                }
+            }
+            let by = Some((rarity, has, text.is_in(reads), score));
+            if let Some((_, centre)) = centre
+                && by > shown_by
+            {
+                shown_by = by;
+                shown = Some((text, places, centre));
+            }
+        }
+        match shown {
+            Some((text, places, centre)) => Some(Excerpt::new(text, &places, centre)),
+            None => {
+                let text = self.entry.first_text(reads)?;
+                Some(Excerpt::new(text, &[], 0))
+            }
+        }
+    }
+
+    fn hit(
+        &self,
+        texts: &Texts,
+        query: &Query,
+        worths: &[u64],
+        reads: &str,
+        group: GroupKind,
+    ) -> Hit {
         let entry = self.entry;
         let lacks =
             |(term, best): (&Term, &Option<u32>)| best.is_none().then(|| term.typed.clone());
-        // With only its identifier found, the statement says what it is.
-        let shown = self
-            .shown
-            .as_ref()
-            .filter(|(text, _)| text.field != Field::Identifier);
         Hit {
             id: entry.id.clone(),
             kind: entry.kind,
@@ -287,13 +319,15 @@ impl<'t> Match<'t> {
             name: entry.name.clone(),
             name_language: entry.name_language.clone(),
             module: entry.module.clone(),
-            parents: entry.parents.clone(),
-            excerpt: match shown {
-                Some((text, places)) => Some(Excerpt::new(text, places.concat())),
-                None => entry
-                    .first_text()
-                    .map(|text| Excerpt::new(text, Vec::new())),
-            },
+            parents: entry
+                .parents
+                .iter()
+                .take(PARENTS)
+                .filter_map(|&place| texts.entries.get(place))
+                .map(|above| (above.id.clone(), above.identifier.clone()))
+                .collect(),
+            more_parents: entry.parents.len().saturating_sub(PARENTS),
+            excerpt: self.excerpt(query, worths, reads),
             lacks: if group == GroupKind::SomeWords {
                 query
                     .terms
@@ -306,6 +340,16 @@ impl<'t> Match<'t> {
             },
         }
     }
+}
+
+/// What each word counts for: the more, the fewer elements have it, and one that
+/// only joins others nothing.
+fn worths(query: &Query, held: &[u64]) -> Vec<u64> {
+    let worth = |(term, count): (&Term, &u64)| match term.is_joining() {
+        true => 0,
+        false => 1_000_000 / count.max(&1),
+    };
+    query.terms.iter().zip(held).map(worth).collect()
 }
 
 fn weight(field: Field) -> u32 {

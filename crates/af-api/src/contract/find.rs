@@ -15,6 +15,8 @@ pub struct Found {
     pub revision: u32,
     /// More was typed than a search may have, and nothing was looked for.
     pub too_long: bool,
+    /// How many characters it may have.
+    pub longest: u32,
     /// The groups that hold something, the most certain first (FN3).
     pub groups: Vec<FindGroup>,
     /// The words typed that no element has.
@@ -64,8 +66,9 @@ pub struct FindHit {
     /// The module that holds it.
     pub module: Option<FindNode>,
     /// What it stands under: what it supports, is in the context of or
-    /// challenges.
+    /// challenges. The first few, and how many more there are.
     pub parents: Vec<FindNode>,
+    pub more_parents: u32,
     /// The text that shows best why it was found; `None` when it has none.
     pub excerpt: Option<FindExcerpt>,
     /// Of `someWords`, the words it does not have, as typed.
@@ -88,7 +91,8 @@ pub struct FindNode {
 #[serde(rename_all = "camelCase")]
 pub struct FindExcerpt {
     pub field: FindField,
-    /// The text's `lang`, or `None` when it has none.
+    /// The text's `lang`, or `None` when it has none. A term's may be `""`,
+    /// one that says it has none.
     pub language: Option<String>,
     /// Text was left out before it, and after it.
     pub starts_late: bool,
@@ -122,7 +126,8 @@ pub enum FindField {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum FindNotSearched {
-    /// What the files the case links to hold.
+    /// What the files the case links to hold. Of an element of one that the
+    /// case shows, only the text shown is looked through.
     LinkedContents,
     /// What the evidence cites.
     Evidence,

@@ -27,6 +27,7 @@ impl Core {
         Some(Found {
             revision: self.revision,
             too_long,
+            longest: count(af_find::LONGEST),
             groups: groups.into_iter().map(group).collect(),
             nowhere,
             elements: count(texts.len()),
@@ -60,6 +61,7 @@ fn hit(hit: af_find::Hit) -> FindHit {
         name_language: hit.name_language,
         module: hit.module.map(node),
         parents: hit.parents.into_iter().map(node).collect(),
+        more_parents: count(hit.more_parents),
         excerpt: hit.excerpt.map(|excerpt| FindExcerpt {
             field: field(excerpt.field),
             language: excerpt.language,

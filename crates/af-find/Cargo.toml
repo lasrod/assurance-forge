@@ -11,6 +11,8 @@ publish = false
 [dependencies]
 af-gsn = { path = "../af-gsn" }
 af-terms = { path = "../af-terms" }
+# Finds a word in a text in one pass. Already in the tree.
+memchr = "2.8.3"
 sacm = "0.7.4"
 # Full and half width, and accents (FN6). Already in the tree through rmcp.
 unicode-normalization = "0.1.26"

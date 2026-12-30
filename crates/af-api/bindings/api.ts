@@ -1007,6 +1007,10 @@ revision: number,
  */
 tooLong: boolean, 
 /**
+ * How many characters it may have.
+ */
+longest: number, 
+/**
  * The groups that hold something, the most certain first (FN3).
  */
 groups: Array<FindGroup>, 
@@ -1046,9 +1050,9 @@ identifier: string, name: string | null, nameLanguage: string | null,
 module: FindNode | null, 
 /**
  * What it stands under: what it supports, is in the context of or
- * challenges.
+ * challenges. The first few, and how many more there are.
  */
-parents: Array<FindNode>, 
+parents: Array<FindNode>, moreParents: number, 
 /**
  * The text that shows best why it was found; `None` when it has none.
  */
@@ -1066,7 +1070,8 @@ id: string, identifier: string, };
 
 export type FindExcerpt = { field: FindField, 
 /**
- * The text's `lang`, or `None` when it has none.
+ * The text's `lang`, or `None` when it has none. A term's may be `""`,
+ * one that says it has none.
  */
 language: string | null, 
 /**

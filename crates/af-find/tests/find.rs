@@ -196,6 +196,83 @@ fn no_word_finds_nothing_and_too_many_are_refused() {
     );
 }
 
+/// The word that names the subject is what the excerpt is around, however early
+/// the words that only join are.
+#[test]
+fn an_excerpt_shows_the_word_that_matters() {
+    let (mut document, _) = case(BRAKING);
+    let view = view_with(&mut document, |statement| {
+        *statement = format!(
+            "{} the backup flywheel closes.",
+            "It is the case that ".repeat(20)
+        );
+    });
+    let found = found(&Texts::new(&document, &view), "how does the flywheel");
+    let hit = &group(&found, GroupKind::SomeWords)[0];
+    assert!(
+        shown(hit).contains("backup *flywheel* closes"),
+        "{}",
+        shown(hit)
+    );
+    assert!(
+        hit.excerpt
+            .as_ref()
+            .is_some_and(|excerpt| excerpt.starts_late)
+    );
+}
+
+/// The case with the statement its first node shows changed by `change`.
+fn view_with(document: &mut Document, change: impl Fn(&mut String)) -> View {
+    let mut view = view(document, "en");
+    let statement = view.nodes[0].statement.get_or_insert_default();
+    change(statement);
+    view
+}
+
+/// A file from anyone may be made to be slow to search. The times are far
+/// above what they take, and far below what reading it over and over does.
+#[test]
+fn no_text_and_no_number_of_lines_makes_a_search_slow() {
+    let (mut document, _) = case(BRAKING);
+    let mut view = view_with(&mut document, |statement| {
+        *statement = format!(
+            "{} {} {}",
+            "1".repeat(300_000),
+            "a1".repeat(150_000),
+            "a ".repeat(150_000)
+        );
+    });
+    let many = 30_000;
+    let edge = view.edges[0].clone();
+    for index in 0..many {
+        let mut node = view.nodes[1].clone();
+        node.id = format!("n{index}");
+        let mut line = edge.clone();
+        line.kind = af_gsn::view::EdgeKind::SupportedBy;
+        line.from.clone_from(&node.id);
+        line.to.clone_from(&view.nodes[0].id);
+        view.nodes.push(node);
+        view.edges.push(line);
+    }
+    let started = std::time::Instant::now();
+    let texts = Texts::new(&document, &view);
+    let reference = format!("{}b", "a1".repeat(31));
+    let digits = format!("\"{}2\"", "1".repeat(200));
+    let letters = "a b1 c2 d3 e4 f5 ".repeat(15);
+    for typed in [reference.as_str(), &digits, &letters, "1", "a1"] {
+        let found = found(&texts, typed);
+        let hits = found.groups.iter().flat_map(|group| &group.hits);
+        assert!(hits.into_iter().all(|hit| hit.parents.len() <= 3));
+    }
+    assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+
+    let first = view.nodes[0].statement.clone().unwrap_or_default();
+    let found = found(&texts, &first[first.len() - 20..]);
+    let hits = found.groups.iter().flat_map(|group| &group.hits);
+    let more = hits.map(|hit| hit.more_parents).max();
+    assert!(more >= Some(many - 3), "{more:?}");
+}
+
 /// FN13: what has every word is all there is, read plainly: each word of
 /// three letters or more, and each pair of Japanese characters, of each case.
 #[test]

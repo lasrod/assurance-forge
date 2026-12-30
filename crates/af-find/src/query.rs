@@ -2,15 +2,17 @@
 
 use std::ops::Range;
 
+use memchr::memmem::Finder;
+
 use crate::fold::{fold, is_japanese};
 
 /// Every word typed, and each `"phrase"`, in the order typed, once each.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Query {
     pub(crate) terms: Vec<Term>,
-    /// All of it, folded, and as one term, to compare with an identifier.
-    pub(crate) folded: String,
-    pub(crate) whole: Option<Term>,
+    /// All of it as one, to compare with an identifier: folded, and folded
+    /// without the punctuation around it.
+    pub(crate) wholes: Vec<String>,
 }
 
 /// One word or phrase.
@@ -19,12 +21,18 @@ pub(crate) struct Term {
     /// As typed, for what is said of it.
     pub(crate) typed: String,
     folded: String,
-    /// `folded` cut where a letter meets a digit. Between two parts a text may
-    /// have a separator or none: TR-114, TR114 (FN7).
-    parts: Vec<String>,
-    japanese: bool,
+    finder: Finder<'static>,
+    /// It has letters and digits, as a reference has, and is no longer than
+    /// [`LONGEST_REFERENCE`]: a text may separate its parts otherwise (FN7).
+    is_reference: bool,
 }
 
+/// The most bytes of a word whose separators may differ from the text's. Any
+/// longer is a passage, found as it is written: each place it could start at
+/// is read along, so its length bounds what a search costs.
+const LONGEST_REFERENCE: usize = 64;
+
+/// The words a question is put with.
 const JOINING: [&str; 40] = [
     "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "did", "do", "does", "for",
     "from", "has", "have", "how", "i", "in", "is", "it", "of", "on", "or", "our", "that", "the",
@@ -41,11 +49,16 @@ pub(crate) enum Fit {
 
 impl Query {
     pub(crate) fn new(typed: &str) -> Self {
-        let folded = trimmed(fold(typed).trim()).to_owned();
+        let folded = fold(typed);
+        let mut wholes = vec![folded.trim().trim_matches('"').trim().to_owned()];
+        let bare = trimmed(&wholes[0]).to_owned();
+        if bare != wholes[0] {
+            wholes.push(bare);
+        }
+        wholes.retain(|whole| !whole.is_empty());
         let mut query = Self {
             terms: Vec::new(),
-            whole: Term::phrase(&folded),
-            folded,
+            wholes,
         };
         // A quotation mark not closed yet is one still being typed.
         for (index, part) in typed.split(is_quote).enumerate() {
@@ -76,32 +89,20 @@ fn is_quote(c: char) -> bool {
 
 /// `word` without the punctuation of a sentence around it, unless that is all.
 fn trimmed(word: &str) -> &str {
-    let bare = word.trim_matches(|c| {
-        matches!(
-            c,
-            ',' | '.' | ';' | ':' | '!' | '?' | '(' | ')' | '。' | '、'
-        )
-    });
+    let bare = word.trim_matches(|c| ",.;:!?()[]'。、・「」『』".contains(c));
     if bare.is_empty() { word } else { bare }
 }
 
 impl Term {
-    /// All of `folded` as one phrase, or `None` when there is nothing of it.
-    pub(crate) fn phrase(folded: &str) -> Option<Self> {
-        (!folded.is_empty()).then(|| Self::new(folded, folded))
-    }
-
     fn new(typed: &str, folded: &str) -> Self {
-        let japanese = folded.chars().any(is_japanese);
+        let has = |is: fn(char) -> bool| folded.chars().any(is);
         Self {
             typed: typed.to_owned(),
-            parts: if japanese {
-                vec![folded.to_owned()]
-            } else {
-                parts(folded)
-            },
+            finder: Finder::new(folded).into_owned(),
+            is_reference: has(char::is_alphabetic)
+                && has(|c| c.is_ascii_digit())
+                && folded.len() <= LONGEST_REFERENCE,
             folded: folded.to_owned(),
-            japanese,
         }
     }
 
@@ -113,11 +114,6 @@ impl Term {
         JOINING.contains(&self.folded.as_str())
     }
 
-    /// Whether it is all of `text`, a folded identifier.
-    pub(crate) fn is_all_of(&self, text: &str) -> bool {
-        self.places(text).any(|(place, _)| place == (0..text.len()))
-    }
-
     /// The places of `text`, folded, that hold it, in order, none over another.
     pub(crate) fn places<'t>(
         &'t self,
@@ -126,47 +122,57 @@ impl Term {
         let mut from = 0;
         std::iter::from_fn(move || {
             loop {
-                let start = from + text.get(from..)?.find(self.parts[0].as_str())?;
-                let Some(end) = self.end(text, start) else {
-                    from = after(text, start);
-                    continue;
-                };
-                let Some(fit) = self.fit(text, &(start..end)) else {
-                    from = after(text, start);
-                    continue;
-                };
-                from = end;
-                return Some((start..end, fit));
+                let (start, end) = self.next(text, from)?;
+                match end.and_then(|end| Some((end, self.fit(text, &(start..end))?))) {
+                    Some((end, fit)) => {
+                        from = end;
+                        return Some((start..end, fit));
+                    }
+                    None => from = self.after(text, start),
+                }
             }
         })
     }
 
-    /// Where it ends in `text` when it starts at `start`, or `None` when the
-    /// parts after the first do not follow.
-    fn end(&self, text: &str, start: usize) -> Option<usize> {
-        let mut end = start + self.parts[0].len();
-        for pair in self.parts.windows(2) {
-            let rest = &text[end..];
-            let skipped =
-                usize::from(!rest.starts_with(&pair[1]) && separates(rest, &pair[0], &pair[1]));
-            if !rest[skipped..].starts_with(&pair[1]) {
-                return None;
-            }
-            end += skipped + pair[1].len();
+    /// Where it could start in `text` from `from` on, and where it then ends,
+    /// or `None` when the text goes on otherwise.
+    fn next(&self, text: &str, from: usize) -> Option<(usize, Option<usize>)> {
+        if self.is_reference {
+            let first = self.folded.chars().next()?;
+            let start = from + text.get(from..)?.find(first)?;
+            return Some((
+                start,
+                along(&self.folded, &text[start..], false).map(|end| start + end),
+            ));
         }
-        Some(end)
+        let start = from + self.finder.find(text.as_bytes().get(from..)?)?;
+        Some((start, Some(start + self.folded.len())))
     }
 
+    /// Where to look on after a place at `start` that was none: past the whole
+    /// of a number, in which no other place can start.
+    fn after(&self, text: &str, start: usize) -> usize {
+        let rest = &text[start..];
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        start + digits.max(rest.chars().next().map_or(1, char::len_utf8))
+    }
+
+    /// How well the word at `place` is it, by what stands at either edge, or
+    /// `None` where it is only like it.
     fn fit(&self, text: &str, place: &Range<usize>) -> Option<Fit> {
-        // No spaces say where a Japanese word starts.
-        if self.japanese {
-            return Some(Fit::Whole);
-        }
         let before = text[..place.start].chars().next_back();
         let after = text[place.end..].chars().next();
         let first = self.folded.chars().next()?;
         let last = self.folded.chars().next_back()?;
-        let goes_on = |a: Option<char>, b: char| in_word(b) && a.is_some_and(in_word);
+        let is_digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        // G23 is not G230, and 14 is not in 114.
+        if (last.is_ascii_digit() && is_digit(after))
+            || (first.is_ascii_digit() && is_digit(before))
+        {
+            return None;
+        }
+        // No spaces say where a Japanese word starts or ends.
+        let goes_on = |other: Option<char>, edge: char| in_word(edge) && other.is_some_and(in_word);
         if !goes_on(before, first) {
             return Some(if goes_on(after, last) {
                 Fit::Start
@@ -174,62 +180,88 @@ impl Term {
                 Fit::Whole
             });
         }
-        // 14 is not in 114, and one or two letters are inside most words.
-        let same_number = first.is_ascii_digit() && before.is_some_and(|c| c.is_ascii_digit());
-        let is_short = self.folded.chars().count() < 3 && !first.is_ascii_digit();
-        (!same_number && !is_short).then_some(Fit::Inside)
+        // G4 is not in SG4, and one or two letters are inside most words.
+        let is_letter = first.is_alphabetic();
+        let is_other = is_letter && self.is_reference && !is_digit(before);
+        let is_short = is_letter && self.folded.chars().count() < 3;
+        (!is_other && !is_short).then_some(Fit::Inside)
     }
 }
 
-/// Where the character at `at` ends.
-fn after(text: &str, at: usize) -> usize {
-    at + text[at..].chars().next().map_or(1, char::len_utf8)
+/// Whether `typed` and `identifier`, both folded, are one identifier.
+pub(crate) fn is_same_identifier(typed: &str, identifier: &str) -> bool {
+    typed == identifier || along(typed, identifier, true) == Some(identifier.len())
+}
+
+/// Where `term` ends in `text`, which it starts, when a separator may stand,
+/// be missing or be another where a letter meets a digit, and a dash between
+/// two letters: TR-114, TR114; HW-FMEA-012, HWFMEA012. Between two digits
+/// nothing may: TR-1-14 is not TR-114. `any_space`: a space may be missing or
+/// stand beside a single letter too, which in a sentence makes `a 5` A5.
+fn along(term: &str, text: &str, any_space: bool) -> Option<usize> {
+    let mut term = term.char_indices().peekable();
+    let whole = text;
+    let mut text = text.char_indices().peekable();
+    // The characters matched last: a run of letters, or one digit.
+    let mut before = None;
+    let mut letters = 0;
+    let mut end = 0;
+    while let Some(&(_, wanted)) = term.peek() {
+        let &(at, found) = text.peek()?;
+        if wanted == found {
+            letters = if wanted.is_alphabetic() {
+                letters + 1
+            } else {
+                0
+            };
+            before = Some(wanted);
+            end = at + found.len_utf8();
+            term.next();
+            text.next();
+            continue;
+        }
+        let before = before?;
+        let next = |at: usize, c: char| whole[at + c.len_utf8()..].chars().next();
+        // What is on the far side of the separator, in either.
+        let skips = |separator: char, next: char, letters: usize| match separator {
+            '-' | '_' => meet(before, next) || (before.is_alphabetic() && next.is_alphabetic()),
+            '.' => meet(before, next),
+            ' ' => {
+                let is_spaced = |c: char| any_space || is_japanese(c);
+                meet(before, next) && (letters > 1 || is_spaced(before) || is_spaced(next))
+            }
+            _ => false,
+        };
+        let mut ahead = term.clone();
+        ahead.next();
+        let wanted_next = ahead.peek().map(|&(_, c)| c);
+        let letters_from = |at: usize| {
+            let rest = whole[at..].chars().take(2);
+            rest.filter(|c| c.is_alphabetic()).count()
+        };
+        let in_text = next(at, found).is_some_and(|next| {
+            skips(
+                found,
+                next,
+                letters.max(letters_from(at + found.len_utf8())),
+            )
+        });
+        let in_term = wanted_next.is_some_and(|next| skips(wanted, next, 2));
+        if !in_text && !in_term {
+            return None;
+        }
+        if in_text {
+            text.next();
+        }
+        if in_term {
+            term.next();
+        }
+    }
+    Some(end)
 }
 
 fn in_word(c: char) -> bool {
     c.is_alphanumeric() && !is_japanese(c)
-}
-
-/// Whether `rest` starts with a separator that `before` and `next` may have
-/// between them. A space only by a word of two letters: `a 5` is not A5.
-fn separates(rest: &str, before: &str, next: &str) -> bool {
-    match rest.as_bytes().first() {
-        Some(b'-' | b'_' | b'.') => true,
-        Some(b' ') => {
-            let letters = |part: &str| part.chars().filter(|c| c.is_alphabetic()).count();
-            letters(before).max(letters(next)) >= 2
-        }
-        _ => false,
-    }
-}
-
-/// `folded` cut where a letter meets a digit, the separator there left out.
-fn parts(folded: &str) -> Vec<String> {
-    let chars: Vec<char> = folded.chars().collect();
-    let mut parts = vec![String::new()];
-    let mut index = 0;
-    while index < chars.len() {
-        let c = chars[index];
-        let before = index.checked_sub(1).map(|at| chars[at]);
-        let next = chars.get(index + 1).copied();
-        let is_separator = matches!(c, '-' | '_' | '.' | ' ');
-        if is_separator && before.zip(next).is_some_and(|(a, b)| meet(a, b)) {
-            parts.push(String::new());
-            index += 1;
-            if let (Some(part), Some(next)) = (parts.last_mut(), next) {
-                part.push(next);
-            }
-        } else {
-            if before.is_some_and(|before| meet(before, c)) {
-                parts.push(String::new());
-            }
-            if let Some(part) = parts.last_mut() {
-                part.push(c);
-            }
-        }
-        index += 1;
-    }
-    parts
 }
 
 /// Whether one is a letter and the other a digit.
@@ -285,11 +317,93 @@ mod tests {
             }
             assert!(fits(query, "TR-115").is_empty(), "{query}");
             assert!(fits(query, "TR-1-14").is_empty(), "{query}");
-            assert_eq!(fits(query, "TR-1140"), [Fit::Start], "{query}");
+            assert!(fits(query, "TR-1140").is_empty(), "{query}");
+            assert!(fits(query, "STR-114").is_empty(), "{query}");
         }
         assert!(fits("a5", "a 5 m drop").is_empty());
         assert!(fits("14", "1.4").is_empty());
         assert_eq!(fits("5ms", "in 5 ms"), [Fit::Whole]);
+    }
+
+    #[test]
+    fn what_is_copied_from_a_text_is_found_in_it() {
+        for phrase in [
+            "within 5 s",
+            "40 m",
+            "a 5",
+            "5.0 m/s²",
+            "10⁻⁵ per h",
+            "SG-3 (a)",
+            "第 3 版",
+        ] {
+            assert_eq!(
+                fits(&format!("\"{phrase}\""), phrase),
+                [Fit::Whole],
+                "{phrase}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_number_is_never_a_likeness() {
+        for (typed, text) in [
+            ("G23", "G230"),
+            ("G23", "SG23"),
+            ("G-4", "SG-4"),
+            ("1.4", "1.45"),
+            ("2024", "20245"),
+            ("試験1", "試験12"),
+            ("3章", "13章"),
+            ("105", "10⁵"),
+            ("TR-1.14", "TR-114"),
+        ] {
+            assert!(fits(typed, text).is_empty(), "{typed} in {text}");
+        }
+        assert_eq!(fits("10^5", "10⁵"), [Fit::Whole]);
+        assert_eq!(fits("m/s2", "5.0 m/s²"), [Fit::Whole]);
+    }
+
+    #[test]
+    fn the_parts_of_a_reference_are_separated_as_one_likes() {
+        for (typed, text) in [
+            ("HWFMEA012", "HW-FMEA-012"),
+            ("HW-FMEA-012", "HWFMEA012"),
+            ("HWFMEA-012", "HW_FMEA 012"),
+            ("hara-brk01", "HARA-BRK-01"),
+            ("TR-114の結果", "TR114の結果"),
+            ("第3版", "第 3 版"),
+            ("第 3 版", "第3版"),
+        ] {
+            let typed = if typed.contains(' ') {
+                format!("\"{typed}\"")
+            } else {
+                typed.to_owned()
+            };
+            assert_eq!(fits(&typed, text), [Fit::Whole], "{typed} in {text}");
+        }
+    }
+
+    #[test]
+    fn an_identifier_is_the_same_however_it_is_spaced() {
+        for (typed, identifier) in [("g1", "g 1"), ("g 1", "g1"), ("g-1", "g1"), ("g1.", "g1.")] {
+            assert!(
+                is_same_identifier(typed, identifier),
+                "{typed} and {identifier}"
+            );
+        }
+        for (typed, identifier) in [("g1", "g11"), ("g11", "g1"), ("g1", "sg1"), ("1-1", "11")] {
+            assert!(
+                !is_same_identifier(typed, identifier),
+                "{typed} and {identifier}"
+            );
+        }
+    }
+
+    #[test]
+    fn punctuation_around_a_word_is_not_part_of_it() {
+        for word in ["[sensor]", "'sensor'", "「sensor」", "(sensor),"] {
+            assert_eq!(typed(word), ["sensor"], "{word}");
+        }
     }
 
     #[test]
@@ -307,7 +421,7 @@ mod tests {
 
     #[test]
     fn a_place_after_one_that_fails_is_still_found() {
-        assert_eq!(fits("tr1", "trtr1"), [Fit::Inside]);
+        assert_eq!(fits("tr1", "tr-tr1"), [Fit::Whole]);
         assert_eq!(fits("aab", "aaab"), [Fit::Inside]);
         assert_eq!(fits("\"a b\"", "aa b, a b"), [Fit::Inside, Fit::Whole]);
     }

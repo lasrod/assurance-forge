@@ -56,7 +56,7 @@ external = ["sacm", "schemars", "serde"]
 [crate.af-find]
 layer = "pure"
 uses = ["af-gsn", "af-terms"]
-external = ["sacm", "unicode-normalization"]
+external = ["memchr", "sacm", "unicode-normalization"]
 
 [crate.af-changes]
 layer = "pure"

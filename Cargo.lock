@@ -148,6 +148,7 @@ version = "0.10.0"
 dependencies = [
  "af-gsn",
  "af-terms",
+ "memchr",
  "sacm",
  "serde",
  "toml 1.2.3+spec-1.1.0",

@@ -146,7 +146,7 @@ Find in a case (#1918; [the plan](../roadmap/find.md)): the elements that match 
 
 Built:
 
-- elements by their identifier, by all and by some of the words typed, and phrases; full and half width, kana, case and accents as equal (`fold`), a reference with or without its separators (`query`); the searches with known answers (`testdata/find/`, `tests/searches.rs`) (step 1, FN2 to FN7, FN15)
+- elements by their identifier, by all and by some of the words typed, and phrases; full and half width, kana, case and accents as equal (`fold`), a reference with or without its separators, and no number within another (`query`); the searches with known answers (`testdata/find/`, `tests/searches.rs`) (step 1, FN2 to FN7, FN15)
 
 ## af-changes
 

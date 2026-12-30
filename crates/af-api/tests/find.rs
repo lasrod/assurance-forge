@@ -37,8 +37,9 @@ fn a_search_says_what_it_found_and_what_it_did_not_look_through() {
             .contains(&FindNotSearched::LinkedContents)
     );
 
-    let long = find(&core, &"a".repeat(1_001));
+    let long = find(&core, &"a".repeat(301));
     assert!(long.too_long && long.groups.is_empty());
+    assert_eq!(long.longest, 300);
 }
 
 #[test]
@@ -55,6 +56,19 @@ fn a_search_follows_an_edit_and_its_undo() {
     assert_eq!(find(&core, "aquaplaning").groups[0].hits[0].id, id);
     core.undo();
     assert!(find(&core, "aquaplaning").groups.is_empty());
+}
+
+#[test]
+fn a_search_shows_the_language_read() {
+    let mut core = opened("demo/braking/braking.sacm");
+    let shown = |core: &Core| {
+        let found = find(core, "TT-12");
+        let excerpt = found.groups[0].hits[0].excerpt.clone();
+        excerpt.and_then(|excerpt| excerpt.language)
+    };
+    assert_eq!(shown(&core).as_deref(), Some("en"));
+    core.set_language("ja");
+    assert_eq!(shown(&core).as_deref(), Some("ja"));
 }
 
 #[test]

@@ -3,10 +3,11 @@
 use std::ops::Range;
 
 use crate::Field;
+use crate::fold::is_japanese;
 use crate::texts::Text;
 
-/// How many characters stand before the first word found, and how many the
-/// excerpt has at the most, give or take a word.
+/// How wide what stands before the word shown is, and how wide the excerpt is
+/// at the most, give or take a word: a Japanese character is two wide.
 const BEFORE: usize = 40;
 const LENGTH: usize = 160;
 
@@ -30,8 +31,9 @@ pub struct Piece {
 }
 
 impl Excerpt {
-    /// Of `text`, where `places` of its folded copy were found.
-    pub(crate) fn new(text: &Text, places: Vec<Range<usize>>) -> Self {
+    /// Of `text`, around `centre`, where `places` of its folded copy were
+    /// found.
+    pub(crate) fn new(text: &Text, places: &[Range<usize>], centre: usize) -> Self {
         let whole = text.original.as_str();
         let mut places: Vec<_> = places
             .iter()
@@ -39,9 +41,9 @@ impl Excerpt {
             .collect();
         places.sort_by_key(|place| (place.start, place.end));
 
-        let first = places.first().map_or(0, |place| place.start);
-        let start = back(whole, first, BEFORE);
-        let end = on(whole, start, LENGTH).max(places.first().map_or(0, |place| place.end));
+        let centre = text.folded.original(&(centre..centre + 1));
+        let start = back(whole, centre.start.min(whole.len()), BEFORE);
+        let end = on(whole, start, LENGTH);
         let mut pieces = Vec::new();
         let mut at = start;
         for place in places {
@@ -79,10 +81,25 @@ fn push(pieces: &mut Vec<Piece>, text: &str, found: bool) {
     }
 }
 
-/// Where an excerpt starts that shows `at`: about `count` characters before
-/// it, after a space where there is one.
-fn back(text: &str, at: usize, count: usize) -> usize {
-    let Some((start, _)) = text[..at].char_indices().rev().nth(count) else {
+fn width(c: char) -> usize {
+    if is_japanese(c) { 2 } else { 1 }
+}
+
+/// Where an excerpt starts that shows `at`: about `wide` before it, after a
+/// space where there is one.
+fn back(text: &str, at: usize, wide: usize) -> usize {
+    let mut left = wide;
+    let start = text[..at].char_indices().rev().find_map(|(index, c)| {
+        let after = index + c.len_utf8();
+        match left.checked_sub(width(c)) {
+            Some(rest) => {
+                left = rest;
+                None
+            }
+            None => Some(after),
+        }
+    });
+    let Some(start) = start else {
         return 0;
     };
     let space = text[start..at].find(char::is_whitespace);
@@ -92,13 +109,23 @@ fn back(text: &str, at: usize, count: usize) -> usize {
     })
 }
 
-/// Where one ends that starts at `start`: about `count` characters on, before
-/// a space where there is one near.
-fn on(text: &str, start: usize, count: usize) -> usize {
-    let Some((length, _)) = text[start..].char_indices().nth(count) else {
+/// Where one ends that starts at `start`: about `wide` on, before a space where
+/// there is one near.
+fn on(text: &str, start: usize, wide: usize) -> usize {
+    let mut left = wide;
+    let end =
+        text[start..]
+            .char_indices()
+            .find_map(|(index, c)| match left.checked_sub(width(c)) {
+                Some(rest) => {
+                    left = rest;
+                    None
+                }
+                None => Some(start + index),
+            });
+    let Some(end) = end else {
         return text.len();
     };
-    let end = start + length;
     let near = back(text, end, 20);
     let space = text[near..end].rfind(char::is_whitespace);
     space.map_or(end, |space| near + space)

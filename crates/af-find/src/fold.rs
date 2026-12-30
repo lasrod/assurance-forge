@@ -10,9 +10,18 @@ use unicode_normalization::char::canonical_combining_class;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Folded {
     pub(crate) text: String,
-    /// For each piece of the text that was folded as one: where it starts in
-    /// `text`, and its bytes in the original. In order.
-    pieces: Vec<(usize, Range<usize>)>,
+    /// In order, and none for what folds to nothing.
+    pieces: Vec<Piece>,
+}
+
+/// A part of the original, and where it starts in the folded text.
+#[derive(Clone, Debug)]
+struct Piece {
+    at: usize,
+    from: Range<usize>,
+    /// Each byte is one byte of the folded text: most of most texts, so a
+    /// text takes a few pieces and not one a character.
+    is_even: bool,
 }
 
 impl Folded {
@@ -21,52 +30,91 @@ impl Folded {
         let mut chars = original.char_indices().peekable();
         while let Some((start, first)) = chars.next() {
             let mut end = start + first.len_utf8();
-            while let Some(&(at, next)) = chars.peek() {
-                if !joins(next) {
-                    break;
+            if first.is_whitespace() {
+                let mut breaks = is_break(first);
+                while let Some((at, space)) = chars.next_if(|(_, c)| c.is_whitespace()) {
+                    breaks |= is_break(space);
+                    end = at + space.len_utf8();
                 }
-                end = at + next.len_utf8();
-                chars.next();
+                // A line broken within a Japanese sentence breaks no word.
+                let after = chars.peek().map(|(_, c)| *c);
+                let before = folded.text.chars().next_back();
+                if !(breaks && before.is_some_and(is_japanese) && after.is_some_and(is_japanese)) {
+                    folded.push(" ", start..end);
+                }
+                continue;
             }
-            folded.push(original, start..end);
+            while let Some((at, joined)) = chars.next_if(|(_, c)| joins(*c)) {
+                end = at + joined.len_utf8();
+            }
+            let part = &original[start..end];
+            if first.is_ascii() && part.len() == 1 {
+                let mut letter = [0; 4];
+                folded.push(
+                    first.to_ascii_lowercase().encode_utf8(&mut letter),
+                    start..end,
+                );
+            } else {
+                let before = folded.text.chars().next_back();
+                folded.push(&letters(part, before), start..end);
+            }
         }
         folded
     }
 
-    fn push(&mut self, original: &str, from: Range<usize>) {
-        let at = self.text.len();
-        // Most of most texts, and the same as below.
-        if let [byte] = original.as_bytes()[from.clone()]
-            && byte.is_ascii_graphic()
-        {
-            self.text.push(byte.to_ascii_lowercase().into());
-            self.pieces.push((at, from));
+    fn push(&mut self, folded: &str, from: Range<usize>) {
+        if folded.is_empty() {
             return;
         }
-        for c in original[from.clone()].nfkc() {
-            // Spaces of every kind are one space, and several are one.
-            if c.is_whitespace() {
-                if !self.text.ends_with(' ') {
-                    self.text.push(' ');
-                }
-            } else if !is_unseen(c) {
-                push_letter(&mut self.text, c);
+        let at = self.text.len();
+        self.text.push_str(folded);
+        let is_even = folded.len() == from.len() && folded.chars().nth(1).is_none();
+        match self.pieces.last_mut() {
+            Some(last) if is_even && last.is_even && last.from.end == from.start => {
+                last.from.end = from.end;
             }
-        }
-        if self.text.len() > at {
-            self.pieces.push((at, from));
+            _ => self.pieces.push(Piece { at, from, is_even }),
         }
     }
 
     /// The bytes of the original that `found`, bytes of the folded text, came
     /// from: whole characters, so half of `㎞` is all of it.
     pub(crate) fn original(&self, found: &Range<usize>) -> Range<usize> {
-        let first = self.pieces.partition_point(|(at, _)| *at <= found.start);
-        let last = self.pieces.partition_point(|(at, _)| *at < found.end);
-        let start = first.checked_sub(1).map_or(0, |i| self.pieces[i].1.start);
-        let end = last.checked_sub(1).map_or(start, |i| self.pieces[i].1.end);
+        let piece = |count: usize| count.checked_sub(1).map(|index| &self.pieces[index]);
+        let first = piece(self.pieces.partition_point(|piece| piece.at <= found.start));
+        let last = piece(self.pieces.partition_point(|piece| piece.at < found.end));
+        let start = first.map_or(0, |piece| match piece.is_even {
+            true => piece.from.start + (found.start - piece.at),
+            false => piece.from.start,
+        });
+        let end = last.map_or(start, |piece| match piece.is_even {
+            true => piece.from.start + (found.end - piece.at),
+            false => piece.from.end,
+        });
         start..end.max(start)
     }
+}
+
+fn is_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+}
+
+/// One character with what belongs to it, folded, after `before`.
+fn letters(part: &str, before: Option<char>) -> String {
+    let mut text = String::new();
+    // 10⁵ is not 105, though m/s² is typed m/s2.
+    let raised = |c: char| matches!(c, '²' | '³' | '¹' | '\u{2070}'..='\u{207F}');
+    if part.chars().all(raised) && before.is_some_and(|c| c.is_ascii_digit()) {
+        text.push('^');
+    }
+    for c in part.nfkc() {
+        if c.is_whitespace() {
+            text.push(' ');
+        } else if !is_unseen(c) {
+            push_letter(&mut text, c);
+        }
+    }
+    text
 }
 
 /// `text` folded, where the way back is not needed.
@@ -137,6 +185,7 @@ mod tests {
             ("driver’s", "driver's"),
             ("a\n  b", "a b"),
             ("soft\u{AD}ware", "software"),
+            ("単一\n  故障", "単一故障"),
             ("\u{1100}\u{1161}", "가"),
         ] {
             assert_eq!(fold(a), fold(b), "{a} and {b}");
@@ -151,6 +200,8 @@ mod tests {
             ("サーバ", "サーバー"),
             ("и", "й"),
             ("1.4", "14"),
+            ("10⁵", "105"),
+            ("単一 故障", "単一故障"),
         ] {
             assert_ne!(fold(a), fold(b), "{a} and {b}");
         }
