@@ -344,6 +344,7 @@ export function createWasmCalls(
     guidelines: async () => parse<Guidelines>(core.guidelines()),
     review: async () => checked(() => parse<Review>(core.review())),
     rebaseNext: async () => checked(() => parse<Rebasing>(core.rebaseNext())),
+    settleProposal: async (id) => parse<Rebasing>(core.settleProposal(id)),
     fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
       answered<ReviewResult>(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)),
     editFinding: async (id, shown, guidelines, problem, repair, at) =>

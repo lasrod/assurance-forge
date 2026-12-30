@@ -70,7 +70,7 @@ const actions: ReviewActions = {
   remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, accept: none, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, settle: async () => {}, accept: none, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -470,11 +470,16 @@ describe('Accept and open next (RT9)', () => {
   const heading = () => host.querySelector('[data-testid="review-proposal"] h3');
   let asked: string[];
   let previewed: Array<string | null>;
+  let settled: string[];
+  beforeEach(() => {
+    settled = [];
+  });
   const accepting = (outcome: 'made' | 'not'): ReviewActions => ({
     ...actions,
     proposals: {
       ...actions.proposals,
       preview: async (id) => void previewed.push(id),
+      settle: async (id) => void settled.push(id),
       acceptNow: async (id) => {
         asked.push(id);
         return outcome === 'made' ? { kind: 'proposalAccepted', ids: [id], made: 2 } : null;
@@ -498,7 +503,7 @@ describe('Accept and open next (RT9)', () => {
     return using;
   }
 
-  it('waits for the review read after it, with none still being made again, then chooses and previews the next', async () => {
+  it('waits for the review read after it, with the next made again, then chooses and previews it', async () => {
     const using = await accept('P1', holding(one('P1'), one('P2')));
     // Two clicks accept once, and nothing is chosen on the review as it was.
     expect(asked).toEqual(['P1']);
@@ -511,6 +516,45 @@ describe('Accept and open next (RT9)', () => {
     expect(previewed).toEqual(['P2']);
     expect(heading()?.textContent).toContain('P2');
     expect(document.activeElement).toBe(heading());
+  });
+
+  it('has the next made again first, and opens it while the others still wait to be (#1926)', async () => {
+    const using = await accept('P1', holding(one('P1'), one('P2'), one('P3'), one('P4')));
+    const others = [one('P3', { checking: true }), one('P4', { checking: true })];
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2', { checking: true }), ...others));
+    await act(async () => {});
+    // Asked for, and not shown until it is made again.
+    expect(settled).toEqual(['P2']);
+    expect(previewed).toEqual([]);
+    expect(heading()?.textContent).toContain('P1');
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2'), ...others));
+    await act(async () => {});
+    expect(previewed).toEqual(['P2']);
+    expect(heading()?.textContent).toContain('P2');
+    expect(settled).toEqual(['P2']);
+  });
+
+  it('shows the next stale, not previewed, when that is what making it again came to, the others still waiting (#1926)', async () => {
+    const using = await accept('P1', holding(one('P1'), one('P2'), one('P3')));
+    // As last judged it is current; it is not taken for that.
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2', { checking: true }), one('P3', { checking: true })));
+    await act(async () => {});
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2', { state: 'stale' }), one('P3', { checking: true })));
+    await act(async () => {});
+    expect(settled).toEqual(['P2']);
+    expect(previewed).toEqual([]);
+    expect(heading()?.textContent).toContain('P2');
+    expect(host.querySelector('[data-testid="review-proposal-remake"]')).not.toBeNull();
+  });
+
+  it('has one built on the accepted one made again first, and passes over one built on another (#1926)', async () => {
+    const waiting = { checking: true };
+    const using = await accept('P1', holding(one('P1', { builtOnIt: ['P3'] }), one('P3', { after: 'P1' }), one('P2', { after: 'P4' }), one('P4', { builtOnIt: ['P2'] })));
+    // The accept leaves P3 built on none; P2, P4's, is not next though listed before it.
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2', { ...waiting, after: 'P4' }), one('P3', waiting), one('P4', { ...waiting, builtOnIt: ['P2'] })));
+    await act(async () => {});
+    expect(settled).toEqual(['P3']);
+    expect(previewed).toEqual([]);
   });
 
   it('stays where it is when the accept is refused', async () => {
@@ -571,7 +615,14 @@ describe('Accept and open next (RT9)', () => {
     previewed = [];
     act(() => next()!.click());
     await act(async () => {});
-    show({ actions: using }, holding(one('P1', { builtOnIt: ['P3'] }), one('P2', { ...none, status: { status: 'rejected', by: null, at: 1, note: null } }), one('P3', { ...none, after: 'P1' })));
+    // Others may still wait after an accept before it: the next is made again first here too (#1926).
+    const after = (more: Partial<ReviewProposal>) =>
+      holding(one('P1', { builtOnIt: ['P3'], ...more }), one('P2', { ...none, status: { status: 'rejected', by: null, at: 1, note: null } }), one('P3', { ...none, after: 'P1', checking: true }));
+    show({ actions: using }, after({ checking: true }));
+    await act(async () => {});
+    expect(settled).toEqual(['P1']);
+    expect(previewed).toEqual([]);
+    show({ actions: using }, after({}));
     await act(async () => {});
     expect(rejected).toEqual(['P2']);
     expect(previewed).toEqual(['P1']);

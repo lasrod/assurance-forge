@@ -79,6 +79,7 @@ const FORWARDED: Record<Forwarded, true> = {
   guidelines: true,
   review: true,
   rebaseNext: true,
+  settleProposal: true,
   fileFinding: true,
   editFinding: true,
   resolveFinding: true,

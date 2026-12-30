@@ -21,6 +21,17 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Rebasing` as JSON: proposal `id` made again on the case as it is, if
+    /// it waits, before the others that do (RS6); `None` when nothing is
+    /// open.
+    #[wasm_bindgen(js_name = settleProposal)]
+    pub fn settle_proposal(&mut self, id: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .settle_proposal(id)
+            .map(|rebasing| json(&rebasing))
+            .transpose()
+    }
+
     /// Files a finding on `node`, citing `guidelines`; `at` is milliseconds
     /// since 1970. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = fileFinding)]

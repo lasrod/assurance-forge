@@ -86,6 +86,8 @@ export interface ProposalActions {
    * (RT9). Answered once what was asked last is shown.
    */
   preview: (id: string | null, node: string | null, decided?: ProposalDecided) => Promise<void>;
+  /** Makes the one `id` again on the case before the others that wait to be (RS6); the review is then read again. */
+  settle: (id: string) => Promise<void>;
   accept: (id: string) => void;
   /**
    * Accepts with no question, resolving the finding it answers (RT9).
@@ -807,9 +809,10 @@ export function ReviewPanel({
   }, [review, chooseNext]);
   /**
    * Accept, or Reject, and open next (RT9): the proposal decided on, and the proposals
-   * listed as it was. `said` is null until that is answered. The next
-   * is chosen from the review read after it, once those that wait are made
-   * again on the case as it now is: before, one may be shown as it no longer is.
+   * listed as it was. `said` is null until that is answered. The next is
+   * chosen from the review read after it, and, if it waits to be made again
+   * on the case as it now is, made so before the others and then chosen:
+   * before, it may be shown as it no longer is (#1926).
    */
   const [openNext, setOpenNext] = useState<{ from: string; listed: string[]; said: ProposalDecided | null } | null>(null);
   // The one opened so, until it is shown: not accepted before it is seen.
@@ -851,10 +854,16 @@ export function ReviewPanel({
       return;
     }
     const from = proposals.find((each) => each.id === openNext.from);
-    if ((from && proposalWaits(from)) || proposals.some((each) => proposalWaits(each) && each.checking)) return;
+    if (from && proposalWaits(from)) return;
+    // Which is next does not turn on whether any still applies.
     const next = nextProposal(openNext.listed, openNext.from, proposals);
     if (next === null) {
       setOpenNext(null);
+      return;
+    }
+    // The review read again with it asks here again.
+    if (proposals.some((each) => each.id === next && each.checking)) {
+      void actions.proposals.settle(next);
       return;
     }
     // Focus gone on elsewhere is not the tab's to take.

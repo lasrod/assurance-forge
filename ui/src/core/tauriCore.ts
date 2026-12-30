@@ -168,6 +168,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     guidelines: () => invoke<Guidelines | null>('guidelines'),
     review: () => invoke<Review | null>('review'),
     rebaseNext: () => invoke<Rebasing | null>('rebase_next'),
+    settleProposal: (id) => invoke<Rebasing | null>('settle_proposal', { id }),
     fileFinding: (node, guidelines, problem, repair, reviewer, at) =>
       invoke<ReviewResult>('file_finding', { node, guidelines, problem, repair, reviewer, at }),
     editFinding: (id, shown, guidelines, problem, repair, at) => invoke<ReviewResult>('edit_finding', { id, shown, guidelines, problem, repair, at }),

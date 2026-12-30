@@ -39,9 +39,13 @@ let reviewAt: number;
 let reviewSaved: boolean;
 /** The text sizes the core lays out with. */
 let size: number;
+/** The proposals waiting to be made again, in turn, and those the page had made first. */
+let toRemake: string[];
+/** The next slice's answer waits for this. */
+let slice: Promise<void> | null;
 
 const history = (): History =>
-  ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: !reviewSaved, reviewRevision: reviewAt, rebasing: 0, readOnly: null, pattern: null, proposal }) as unknown as History;
+  ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: !reviewSaved, reviewRevision: reviewAt, rebasing: toRemake.length, readOnly: null, pattern: null, proposal }) as unknown as History;
 const answer = async (_name: string, asked: number): Promise<SaveResult> => (asked === revision ? saving() : { result: 'refused', code: 'AF-SAVE-006' });
 /** The list of packages waits for this. */
 let listing: Promise<void> | null = null;
@@ -116,6 +120,15 @@ const core = {
     if (unread) throw new Error('core-serialize');
     return history();
   },
+  rebaseNext: async () => {
+    if (slice) await slice;
+    toRemake.shift();
+    return { waiting: toRemake.length, reviewRevision: reviewAt };
+  },
+  settleProposal: async (id: string) => {
+    toRemake = toRemake.filter((each) => each !== id);
+    return { waiting: toRemake.length, reviewRevision: reviewAt };
+  },
   setUndeveloped: undeveloped,
   moveTargets: async () => ({ revision, refusal: null }),
   setText,
@@ -175,6 +188,8 @@ beforeEach(async () => {
   reviewAt = 0;
   reviewSaved = true;
   size = 0;
+  toRemake = [];
+  slice = null;
   saving = () => {
     savedAt = revision;
     return { result: 'saved', revision, name: 'case.sacm' };
@@ -1209,6 +1224,43 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
       heard.push('answered');
     });
     expect(heard.slice(4)).toEqual(['made 4', 'answered']);
+  });
+});
+
+describe('one proposal made again before the others that wait (#1926)', () => {
+  it('has the review read again at once, and the others are still made again', async () => {
+    let give: () => void = () => undefined;
+    slice = new Promise((resolve) => (give = resolve));
+    toRemake = ['P1', 'P2', 'P3'];
+    await edit();
+    expect(doc.rebasing).toBe(true);
+    const read = doc.rebased;
+    await act(async () => doc.settleProposal('P3'));
+    expect(doc.rebased).toBe(read + 1);
+    expect(doc.rebasing).toBe(true);
+    expect(toRemake).toEqual(['P1', 'P2']);
+    // A proposal opened now moves the revision: the rest are asked for on that one.
+    await act(async () => void doc.proposal((on) => on.openProposal('P3'), undefined, () => undefined));
+    await settle();
+    expect(doc.rebasing).toBe(true);
+    await act(async () => give());
+    await settle();
+    expect(toRemake).toEqual([]);
+    expect(doc.rebasing).toBe(false);
+    expect(doc.rebased).toBeGreaterThan(read + 1);
+  });
+
+  it('that is the last leaves none being made again, and the review read', async () => {
+    let give: () => void = () => undefined;
+    slice = new Promise((resolve) => (give = resolve));
+    toRemake = ['P1'];
+    await edit();
+    await act(async () => doc.settleProposal('P1'));
+    const read = doc.rebased;
+    await act(async () => give());
+    await settle();
+    expect(doc.rebasing).toBe(false);
+    expect(doc.rebased).toBeGreaterThan(read);
   });
 });
 
