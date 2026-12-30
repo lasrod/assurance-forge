@@ -78,7 +78,7 @@ try {
   await page.getByText('Unintended braking is mitigated.').first().waitFor({ timeout: 20000 });
   await clean();
 
-  // The user turns the setting on, beside the challenge setting.
+  // The user turns the setting on.
   await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
   await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });

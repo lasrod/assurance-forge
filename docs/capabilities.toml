@@ -1362,26 +1362,25 @@ docs = ["docs/architecture/agents-on-a-file.md"]
 [[capability]]
 id = "AF-AI-114"
 title = "An agent challenges a case when asked"
-description = "Once the case is written, the user's agent looks for what could make each node fail, an assumption, a justification or a context among them, and files each doubt as a finding with its kind (rebutting, undercutting or undermining), or marks a node as challenged with nothing found, by the prompts challenge_node and challenge_request and the Claude Code plugin's challenge skill, each node in a fresh agent; the user ends each as fixed, refuted or recorded in the case, and may record a refutation in the case too: the counter goal, a counter goal stating why it does not hold, and the first one's challenge line marked defeated, in one step Undo takes back. When an agent may challenge is a setting held by the core: by default only on a challenge request the user asked, and an agent's counter goal or counter evidence in a proposal is refused; while the case is built, a round skips a node with a proposal still waiting under it. The user asks for a challenge as for a review, sets when an agent may challenge in the Agents (MCP) dialog, gives a kind of doubt to a finding of their own, and works through the challenges under the Review tab's Challenges filter, and exports what the list shows as Markdown or CSV. Tried with Claude Code on a case with ten defects planted in it: a fresh agent for each node found all ten."
+description = "Once the case is written, the user's agent looks for what could make each node fail, an assumption, a justification or a context among them, and files each doubt as a finding with its kind (rebutting, undercutting or undermining), or marks a node as challenged with nothing found, by the prompts challenge_node and challenge_request and the Claude Code plugin's challenge skill, each node in a fresh agent; the user ends each as fixed, refuted or recorded in the case, and may record a refutation in the case too: the counter goal, a counter goal stating why it does not hold, and the first one's challenge line marked defeated, in one step Undo takes back. An agent may challenge at any time, and a counter goal or counter evidence it proposes waits for the user to accept it; while the case is built, a round skips a node with a proposal still waiting under it. The user asks for a challenge as for a review, gives a kind of doubt to a finding of their own, and works through the challenges under the Review tab's Challenges filter, and exports what the list shows as Markdown or CSV. Tried with Claude Code on a case with ten defects planted in it: a fresh agent for each node found all ten."
 status = "available"
 milestone = 5
 tests = [
   "crates/af-review/tests/challenges.rs::cr4_an_agent_says_the_kind_of_doubt_under_a_challenge_request",
-  "crates/af-api/tests/agent_challenges.rs::cr11_when_i_ask_an_agents_challenge_is_taken_only_on_a_node_of_a_challenge_request",
-  "crates/af-api/tests/agent_challenges.rs::cr11_while_it_builds_takes_a_challenge_at_any_time_and_never_takes_none",
-  "crates/af-api/tests/agent_challenges.rs::cr11_an_agents_counter_goal_is_refused_unless_it_may_challenge_while_it_builds",
+  "crates/af-api/tests/agent_challenges.rs::cr17_an_agents_challenge_is_taken_with_no_request_and_on_any_node",
+  "crates/af-api/tests/agent_challenges.rs::cr17_a_node_is_marked_as_challenged_with_no_request",
+  "crates/af-api/tests/agent_challenges.rs::cr17_an_agents_counter_goal_is_a_proposal_that_waits_for_the_user",
   "crates/af-api/tests/agent_challenges.rs::cr6_a_node_challenged_with_nothing_found_is_marked_in_place_of_a_pass",
   "crates/af-api/tests/agent_challenges.rs::cr7_a_packet_gives_a_challenges_doubt_and_ending_and_one_open_again_is_cited",
-  "crates/af-mcp/tests/stdio.rs::in_the_application_an_agent_challenges_when_the_user_asks",
-  "crates/af-mcp/tests/stdio.rs::on_a_file_an_agent_challenges_only_as_the_command_line_lets_it",
+  "crates/af-mcp/tests/stdio.rs::in_the_application_an_agent_challenges_asked_or_not",
+  "crates/af-mcp/tests/stdio.rs::on_a_file_an_agent_challenges_with_no_option_given",
   "crates/af-mcp/tests/stdio.rs::an_agent_challenges_an_assumption_a_justification_and_a_context",
   "crates/af-mcp/tests/stdio.rs::in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet_is_refused",
   "crates/af-api/tests/challenges.rs::issue_1024_an_assumption_justification_and_context_challenge_is_recorded_in_the_case",
   "crates/af-mcp/tests/distribution.rs::the_challenger_may_call_only_what_the_pass_reviewer_may",
-  "ui/e2e/agent-challenges.spec.ts::with the setting kept at While it builds, an agent challenges at any time",
+  "ui/e2e/agent-challenges.spec.ts::an agent challenges with no request, and its counter goal waits for the user",
   "ui/e2e/challenge-round.spec.ts::a challenge request: asked as a review is, its strip counting what was challenged and what is open",
   "ui/e2e/challenge-round.spec.ts::the Challenges filter, the three endings, a counter goal that Undo takes back, and a person’s kind of doubt",
-  "ui/e2e/challenge-round.spec.ts::when an agent may challenge is set in Agents (MCP), kept, and taken by the core",
   "crates/af-api/tests/challenges.rs::cr8_a_refuted_challenge_recorded_in_the_case_is_one_undo_step",
   "ui/e2e/challenge-refuted.spec.ts::refuting offers Also record in the case: one edit, the line crossed, Undo leaves it refuted",
   "ui/e2e/findings-export.spec.ts::Export Findings… writes what the list shows, as Markdown and as CSV",
@@ -1479,7 +1478,7 @@ tests = [
   "crates/af-desktop/src/tests/agents.rs::saving_on_accept_of_a_copy_restored_over_a_newer_file_says_it_changed",
   "crates/af-desktop/src/tests/agents.rs::saving_on_accept_asks_nothing_where_the_report_goes",
   "ui/src/agents/agents.test.ts::keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)",
-  "ui/src/agents/AgentsDialog.test.tsx::is off by default, beside the challenge setting, with its (?), and hands a change over",
+  "ui/src/agents/AgentsDialog.test.tsx::is off by default, with its (?), and hands a change over",
   "ui/src/agents/AgentsDialog.test.tsx::is not offered in the browser (question 6)",
   "ui/src/shell/saveWords.test.ts::says the accept was made and the case not saved, with the reason, as an error",
   "ui/src/shell/saveWords.test.ts::is said when the case or the review was not saved",

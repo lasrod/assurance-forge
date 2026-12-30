@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AgentsDialog, failedText } from './AgentsDialog';
-import type { AgentChallenges, AgentFile, Agents, AgentServer } from '../core/Core';
+import type { AgentFile, Agents, AgentServer } from '../core/Core';
 import { translate, type Language, type MessageKey } from '../i18n/messages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,7 +15,6 @@ import { translate, type Language, type MessageKey } from '../i18n/messages';
 let host: HTMLDivElement;
 let root: Root;
 let stopped: string[];
-let chosen: AgentChallenges[];
 /** What each Copy hands over, and whether the clipboard takes it. */
 let copies: string[];
 let clipboardTakes: boolean;
@@ -31,7 +30,6 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   stopped = [];
-  chosen = [];
   copies = [];
   clipboardTakes = true;
 });
@@ -43,7 +41,7 @@ afterEach(() => {
 
 const client = (name: string, library: boolean) => ({ name, title: null, reads: true, files: false, saves: false, citedFiles: false, library, requests: [] });
 
-function shown(clients: Agents['clients'], language: Language = 'en', challenges?: AgentChallenges, pairing: Agents['pairing'] = null, failed: string | null = null) {
+function shown(clients: Agents['clients'], language: Language = 'en', pairing: Agents['pairing'] = null, failed: string | null = null) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   const agents: Agents = { on: true, listening: !failed, failed, asks: [], clients, always: [], activity: null, pairing };
   act(() =>
@@ -59,8 +57,6 @@ function shown(clients: Agents['clients'], language: Language = 'en', challenges
         onCopySetup={copySetup}
         onWithdrawLibrary={(name) => stopped.push(name)}
         onWithdrawAlways={async () => false}
-        challenges={challenges}
-        onChallenges={(setting) => chosen.push(setting)}
         onClose={() => undefined}
       />,
     ),
@@ -71,7 +67,7 @@ const of = (name: string) => document.querySelector(`[data-testid="agents-client
 
 describe('the (?) of the pairing (#1465)', () => {
   it('stays while it has focus, with the text it had last', () => {
-    const at = (state: 'dialing' | 'unanswered' | 'differs' | 'connected') => shown([], 'en', undefined, { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state, refused: null });
+    const at = (state: 'dialing' | 'unanswered' | 'differs' | 'connected') => shown([], 'en', { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state, refused: null });
     const tip = () => document.querySelector<HTMLElement>('[data-testid="agents-differs-tip"], [data-testid="agents-unanswered-tip"]');
     at('unanswered');
     act(() => tip()!.querySelector('button')!.focus());
@@ -86,7 +82,7 @@ describe('the (?) of the pairing (#1465)', () => {
 
 describe('the pairing code (WL5, #920)', () => {
   it('is shown in its seven groups, each kept whole with its dash, in halves of four groups and three', () => {
-    shown([], 'en', undefined, { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'dialing', refused: null });
+    shown([], 'en', { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'dialing', refused: null });
     const code = document.querySelector('[data-testid="agents-pairing-code"]')!;
     expect(code.textContent).toBe('K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA');
     const groups = [...code.querySelectorAll('.af-agents-code-group')].map((group) => group.textContent);
@@ -107,7 +103,7 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
   };
 
   it('says the pairing code was copied, or not, in a live region beside its Copy, with DATUM’s sign for each', async () => {
-    shown([], 'en', undefined, PAIRING);
+    shown([], 'en', PAIRING);
     const region = note('agents-pairing-copied');
     expect(region.getAttribute('role')).toBe('status');
     expect(region.textContent).toBe('');
@@ -129,7 +125,7 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
   });
 
   it('says it in Japanese', async () => {
-    shown([], 'ja', undefined, PAIRING);
+    shown([], 'ja', PAIRING);
     await pressed('agents-pairing-copy');
     expect(note('agents-pairing-copied').textContent).toBe('ペアリングコードをコピーしました。');
     clipboardTakes = false;
@@ -138,7 +134,7 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
   });
 
   it('says a setup was copied beside its own Copy, and not beside the pairing code’s', async () => {
-    shown([], 'en', undefined, PAIRING);
+    shown([], 'en', PAIRING);
     await pressed('agents-setup-copy');
     expect(copies).toEqual(['claude mcp add -s user assurance-forge -- af-mcp']);
     expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
@@ -184,7 +180,7 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
   });
 
   it('forgets a setup’s result once another client is chosen, so choosing back does not say it again', async () => {
-    shown([], 'en', undefined, PAIRING);
+    shown([], 'en', PAIRING);
     await pressed('agents-setup-copy');
     expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
     const radio = (value: string) => document.querySelector<HTMLInputElement>(`input[name="agents-setup-client"][value="${value}"]`)!;
@@ -383,37 +379,11 @@ describe('a link that did not start (#1204)', () => {
   });
 
   it('keeps the code on one line in the status line', () => {
-    shown([], 'en', undefined, null, 'link-socket-folder');
+    shown([], 'en', null, 'link-socket-folder');
     const state = document.querySelector('[data-testid="agents-state"]')!;
     expect(state.getAttribute('role')).toBe('status');
     expect(state.textContent).toBe(failedText('link-socket-folder', say('en')));
     expect(state.querySelector('.af-agents-state-code')?.textContent).toBe('link-socket-folder');
-  });
-});
-
-describe('when an agent may challenge (CR11)', () => {
-  const radios = () => [...document.querySelectorAll<HTMLInputElement>('[data-testid="agents-challenges"] input[type="radio"]')];
-
-  it('offers the three settings, When I ask by default, each with its (?), and hands a choice over', () => {
-    shown([]);
-    const group = document.querySelector('[data-testid="agents-challenges"]')!;
-    expect(group.querySelector('legend')?.textContent).toBe('When an agent may challenge');
-    expect(radios().map((radio) => [radio.value, radio.checked, radio.labels?.[0].textContent])).toEqual([
-      ['whenAsked', true, 'When I ask'],
-      ['whileBuilding', false, 'While it builds'],
-      ['never', false, 'Never'],
-    ]);
-    for (const value of ['whenAsked', 'whileBuilding', 'never']) expect(document.querySelector(`[data-testid="agents-challenges-tip-${value}"]`)).not.toBeNull();
-    // No sentence in the dialog explains them: each is behind its (?).
-    expect(group.textContent).not.toContain('An agent');
-    act(() => radios()[2].click());
-    expect(chosen).toEqual(['never']);
-  });
-
-  it('shows the setting kept, in Japanese too', () => {
-    shown([], 'ja', 'whileBuilding');
-    expect(radios().map((radio) => radio.checked)).toEqual([false, true, false]);
-    expect(radios()[1].labels?.[0].textContent).toBe('構築中も');
   });
 });
 
@@ -438,7 +408,6 @@ describe('how many findings an agent files before you are asked (#1151)', () => 
           onCopySetup={async () => true}
           onWithdrawLibrary={() => undefined}
           onWithdrawAlways={async () => false}
-          onChallenges={() => undefined}
           findingsCap={cap}
           onFindingsCap={(value) => caps.push(value)}
           onClose={() => undefined}
@@ -458,15 +427,13 @@ describe('how many findings an agent files before you are asked (#1151)', () => 
       input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
 
-  it('shows the number kept, after the challenge setting, named by its label, with its (?), even with Agents (MCP) off', () => {
+  it('shows the number kept, named by its label, with its (?), even with Agents (MCP) off', () => {
     offered(50);
     expect(input().value).toBe('50');
     // Named once, by DATUM's FieldLabel above it, which a click on focuses it by.
     expect(name()).toBe('Findings before I am asked');
     expect(document.querySelector(`label[for="${input().id}"]`)?.textContent).toBe('Findings before I am asked');
     expect(document.querySelector('[data-testid="agents-findings-cap-tip"]')).not.toBeNull();
-    const challenges = document.querySelector('[data-testid="agents-challenges"]')!;
-    expect(challenges.compareDocumentPosition(input()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // No sentence in the dialog explains it: it is behind its (?).
     expect(document.body.textContent).not.toContain('is stopped');
   });
@@ -510,7 +477,6 @@ describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
           onCopySetup={async () => true}
           onWithdrawLibrary={() => undefined}
           onWithdrawAlways={async () => false}
-          onChallenges={() => undefined}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={desktop ? (on) => set.push(on) : undefined}
           onClose={() => undefined}
@@ -520,7 +486,7 @@ describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
   }
   const box = () => document.querySelector<HTMLInputElement>('input[data-testid="agents-save-on-accept"]');
 
-  it('is off by default, beside the challenge setting, with its (?), and hands a change over', () => {
+  it('is off by default, with its (?), and hands a change over', () => {
     offered(true);
     const input = box()!;
     expect(input).not.toBeNull();
@@ -528,9 +494,6 @@ describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
     expect(input.closest('label')?.textContent).toContain('Save when I accept a proposal');
     expect(document.querySelector('[data-testid="agents-save-on-accept-tip"]')).not.toBeNull();
     // Shown with Agents (MCP) off too: it is about the user's own Accept.
-    // After the challenge setting, before the setup.
-    const challenges = document.querySelector('[data-testid="agents-challenges"]')!;
-    expect(challenges.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // No sentence in the dialog explains it: it is behind its (?).
     expect(host.ownerDocument.body.textContent).not.toContain('with no dialog');
     act(() => input.click());
@@ -670,7 +633,7 @@ describe('what a screen reader is given (#1139, #1140)', () => {
   const PAIRING = { code: 'K7QM4TXD9PWRH2FB', state: 'connected', refused: null } as const;
 
   it('describes the dialog by nothing: no control, code, status line or list read as it opens (#1139)', async () => {
-    shown([client('claude-code', true)], 'en', 'whenAsked', PAIRING);
+    shown([client('claude-code', true)], 'en', PAIRING);
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.getAttribute('aria-label') ?? document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent).toBe('Agents (MCP)');
     expect(dialog.hasAttribute('aria-describedby')).toBe(false);

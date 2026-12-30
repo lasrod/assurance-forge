@@ -1605,47 +1605,6 @@ impl Core {
         if challenge { "challenge" } else { "review" }
     }
 
-    /// Whether an agent's finding with a kind of doubt is taken on `node`
-    /// under the user's setting (CR11): with `whenAsked`, only on a node of
-    /// the active challenge request; with `never`, not at all.
-    /// Saying of a challenge that it still holds, or no longer does, checks
-    /// a challenge request's node as filing one does (CR6, #832): taken on
-    /// `node` as the setting says (CR11), as a challenge filed there is.
-    fn said_of_a_challenge(&self, finding: &str, node: &str) -> Result<(), Refusal> {
-        let a_challenge = self.open.as_ref().is_some_and(|open| {
-            open.review
-                .finding(finding)
-                .is_some_and(|finding| finding.doubt.is_some())
-        });
-        if a_challenge {
-            self.challenge_taken(node)
-        } else {
-            Ok(())
-        }
-    }
-
-    fn challenge_taken(&self, node: &str) -> Result<(), Refusal> {
-        let setting = self.challenges;
-        let taken = match setting {
-            af_agent::ChallengeSetting::WhileBuilding => true,
-            af_agent::ChallengeSetting::Never => false,
-            af_agent::ChallengeSetting::WhenAsked => self.open.as_ref().is_some_and(|open| {
-                open.review.active_request().is_some_and(|request| {
-                    request.kind == af_review::RequestKind::Challenge
-                        && request.nodes.iter().any(|each| each == node)
-                })
-            }),
-        };
-        if taken {
-            Ok(())
-        } else {
-            Err(refused(
-                codes::CHALLENGE_NOT_ASKED,
-                vec![setting.word().to_owned(), node.to_owned()],
-            ))
-        }
-    }
-
     /// A group of the editor's commands, previewed or filed as a proposal
     /// stamped with the client (DL9): run on a copy of the case, never on
     /// the case. The commands are read as a report's are (RR2); an id a
@@ -1686,18 +1645,6 @@ impl Core {
                 refused(codes::ARGUMENT, arguments)
             })?;
             steps.push(step);
-        }
-        // CR11: an agent challenges what it builds only when the user lets
-        // it, preview too, so it learns before it files.
-        if self.challenges != af_agent::ChallengeSetting::WhileBuilding
-            && let Some(place) = steps
-                .iter()
-                .position(|step| matches!(step.command, af_session::Command::Challenge { .. }))
-        {
-            return Err(refused(
-                codes::COUNTER_NOT_ASKED,
-                vec![self.challenges.word().to_owned(), (place + 1).to_string()],
-            ));
         }
         let language = self.language.clone();
         // What its texts are written in, and so what it is made with: the
@@ -3483,9 +3430,6 @@ impl Core {
             )
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
         }
-        if asked.doubt.is_some() {
-            self.challenge_taken(&node)?;
-        }
         let content = af_review::Content {
             guidelines: cited(&asked.guideline),
             problem: asked.problem,
@@ -3631,8 +3575,6 @@ impl Core {
             if pass.is_some() {
                 return Err(refused(codes::ARGUMENT, vec!["pass".to_owned()]));
             }
-            // Challenging, with nothing found, is challenging (CR11).
-            self.challenge_taken(&node)?;
             let result = self.reviewed(|review, case| {
                 review
                     .mark_challenged_by(
@@ -3758,7 +3700,6 @@ impl Core {
         if self.filings(context).findings.contains(&asked.finding) {
             return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
         }
-        self.said_of_a_challenge(&asked.finding, &node)?;
         let pass = asked.pass;
         let reviewer = asked.reviewer;
         // A challenge recorded whose counter goal is gone is open again,
@@ -3790,10 +3731,8 @@ impl Core {
     /// of `cite_finding`, refused as it is for a finding this session filed
     /// in the review it is doing (MF17), which it withdraws instead. The
     /// finding stays open for the person to resolve. Said of a challenge, it
-    /// checks a challenge request's node as a citation does, so it is taken
-    /// only as the user's setting for when an agent may challenge says
-    /// (CR11). Not counted among what the session filed: the finding is an
-    /// earlier review's.
+    /// checks a challenge request's node as a citation does. Not counted
+    /// among what the session filed: the finding is an earlier review's.
     fn agent_no_longer(
         &mut self,
         of: Of,
@@ -3804,7 +3743,6 @@ impl Core {
         if self.filings(context).findings.contains(&asked.finding) {
             return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
         }
-        self.said_of_a_challenge(&asked.finding, &node)?;
         let pass = asked.pass;
         let reviewer = asked.reviewer;
         // A challenge recorded whose counter goal is gone is open again,

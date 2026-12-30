@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept, sessionsAsking } from './agents';
+import { CONNECTED_FOR, connectedAgent, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgents, saveFindingsCap, saveSaveOnAccept, sessionsAsking } from './agents';
 import type { Agents } from '../core/Core';
 
 const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null });
@@ -49,25 +49,12 @@ describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
     expect(loadAgents()).toEqual({ on: false, always: [] });
   });
 
-  it('keeps when an agent may challenge, When I ask until set (CR11 of the challenge round)', () => {
-    expect(loadAgentChallenges()).toBe('whenAsked');
-    saveAgentChallenges('never');
-    expect(loadAgentChallenges()).toBe('never');
-    saveAgentChallenges('whileBuilding');
-    expect(loadAgentChallenges()).toBe('whileBuilding');
-    // Kept apart from the setting, which it leaves as it was.
-    expect(loadAgents()).toEqual({ on: false, always: [] });
-    localStorage.setItem('assurance-forge.agent-challenges.v1', 'always');
-    expect(loadAgentChallenges()).toBe('whenAsked');
-  });
-
   it('keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)', () => {
     expect(loadSaveOnAccept()).toBe(false);
     saveSaveOnAccept(true);
     expect(loadSaveOnAccept()).toBe(true);
     // Kept apart from the other settings, which it leaves as they were.
     expect(loadAgents()).toEqual({ on: false, always: [] });
-    expect(loadAgentChallenges()).toBe('whenAsked');
     saveSaveOnAccept(false);
     expect(loadSaveOnAccept()).toBe(false);
     localStorage.setItem('assurance-forge.save-on-accept.v1', 'true');
@@ -76,10 +63,13 @@ describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
 
   it('keeps how many findings an agent files before you are asked, 50 until set (#1151)', () => {
     expect(loadFindingsCap()).toBe(50);
+    saveAgents({ on: true, always: ['Codex'] });
+    saveSaveOnAccept(true);
     saveFindingsCap(120);
     expect(loadFindingsCap()).toBe(120);
     // Kept apart from the other settings, which it leaves as they were.
-    expect(loadAgentChallenges()).toBe('whenAsked');
+    expect(loadAgents()).toEqual({ on: true, always: ['Codex'] });
+    expect(loadSaveOnAccept()).toBe(true);
     // Anything but a whole number within 1 to 500 is read as the default.
     for (const kept of ['0', '501', '12.5', 'many', '']) {
       localStorage.setItem('assurance-forge.agent-findings-cap.v1', kept);

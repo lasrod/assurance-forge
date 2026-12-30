@@ -684,9 +684,10 @@ pub struct TreeRow {
     /// lines, by id (#1026): what is under it is not settled. A proposal
     /// changes the node it edits, or whose support or context it changes
     /// (the parent of what it adds, connects or cites, a line's parent
-    /// end), never a child it connects or a node it cites. A challenge made
-    /// While it builds skips such a node, for a later round. Absent when
-    /// none waits.
+    /// end), never a child it connects or a node it cites. A round of
+    /// challenges over a case still being built skips such a node, for a
+    /// later round; a node the user named by itself is challenged all the
+    /// same. Absent when none waits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposals_waiting: Vec<String>,
 }

@@ -110,7 +110,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-024",
-        "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first.",
+        "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first. The nodes of a cancelled request stay closed to you, a challenge asked for in the conversation too, until the user asks for a review or a challenge of them in Assurance Forge: tell them so.",
     ),
     (
         "AF-MCP-025",
@@ -127,14 +127,6 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-028",
         "The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite_finding it.",
-    ),
-    (
-        "AF-MCP-029",
-        "The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.",
-    ),
-    (
-        "AF-MCP-030",
-        "The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge.",
     ),
     (
         "AF-MCP-031",
@@ -399,7 +391,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The challenge round (docs/roadmap/challenge-round.md, CR3 to CR7).
     (
         "AF-REVIEW-045",
-        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with doubt set to its kind, as the challenge_node prompt says. If that is refused with AF-MCP-029, the user's setting lets no agent challenge there: file nothing more on the node, and tell the user.",
+        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with doubt set to its kind, as the challenge_node prompt says.",
     ),
     (
         "AF-REVIEW-046",

@@ -170,22 +170,6 @@ pub(crate) fn proposal_changes(
 }
 
 impl Core {
-    /// When an agent may challenge (CR11 of the challenge round), as the
-    /// user set it in the Agents (MCP) dialog and the page keeps it (DL14):
-    /// with `whenAsked`, the default, an agent's finding with a kind of
-    /// doubt is taken only on a node of the active challenge request, and
-    /// its proposal with a counter goal or counter evidence never; with
-    /// `whileBuilding`, both at any time; with `never`, neither
-    /// (AF-MCP-029, AF-MCP-030). A person's are never refused.
-    pub fn set_agent_challenges(&mut self, setting: af_agent::ChallengeSetting) {
-        self.challenges = setting;
-    }
-
-    /// The setting [`Core::set_agent_challenges`] last gave.
-    pub fn agent_challenges(&self) -> af_agent::ChallengeSetting {
-        self.challenges
-    }
-
     /// The review as a report (RR1), saved with the case's file `file` at
     /// `saved_at` (milliseconds since 1970, by the shell's clock). The open
     /// proposal is written as it stands. Nothing is marked saved.

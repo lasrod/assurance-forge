@@ -616,11 +616,10 @@ fn element_and_the_packet_say_they_leave_out_what_this_session_filed() {
 }
 
 /// The challenge round's arguments (G2): `file_finding`'s kind of doubt,
-/// one of three, `mark_nothing_found`'s `challenge`, and the setting's
-/// words; the method's prompts, each filled with its arguments only.
+/// one of three, `mark_nothing_found`'s `challenge`; the method's prompts, each filled with its arguments only.
 #[test]
-fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
-    use af_agent::{Call, ChallengeSetting, Doubt, Request, call};
+fn a_challenge_is_read_with_its_kind_of_doubt() {
+    use af_agent::{Call, Doubt, Request, call};
     use serde_json::json;
     let finding = |doubt: serde_json::Value| {
         call(
@@ -637,19 +636,6 @@ fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
         call("mark_nothing_found", Some(&json!({ "packet": "p", "challenge": true }))),
         Ok(Call::Ask(Request::MarkNothingFound(asked))) if asked.challenge == Some(true)
     ));
-    for setting in [
-        ChallengeSetting::WhenAsked,
-        ChallengeSetting::WhileBuilding,
-        ChallengeSetting::Never,
-    ] {
-        assert_eq!(ChallengeSetting::from_word(setting.word()), Some(setting));
-        assert_eq!(
-            serde_json::to_value(setting).ok(),
-            Some(json!(setting.word()))
-        );
-    }
-    assert_eq!(ChallengeSetting::default(), ChallengeSetting::WhenAsked);
-    assert_eq!(ChallengeSetting::from_word("always"), None);
     let node: std::collections::BTreeMap<String, String> =
         [("node".to_owned(), "G3".to_owned())].into();
     let text =
@@ -748,7 +734,7 @@ fn a_cited_files_text_is_said_to_be_data() {
 /// #1024 and #1026: the challenge method gives an Assumption, a
 /// Justification and a Context the kinds of doubt the challenge plan gives
 /// them; says to read a packet gone stale again and redo the challenge once
-/// (AF-MCP-006); and, While it builds, to leave a node with a proposal
+/// (AF-MCP-006); and, while the case is built, to leave a node with a proposal
 /// waiting under it, which `argument_tree` names, for a later round.
 /// AF-REVIEW-048's meaning names what is challenged now.
 #[test]
@@ -763,7 +749,8 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
         "Doubt a Justification by rebutting (its rationale may be false) or by undercutting",
         "file with no pass",
         "AF-MCP-006 means the case changed since the packet: call review_packet again and redo the challenge, once",
-        "proposals_waiting is not challenged yet",
+        "In a round over a case still being built, it is not challenged yet",
+        "A node the user named by itself is challenged all the same",
     ] {
         assert!(text.contains(said), "{said}: {text}");
     }
@@ -781,6 +768,39 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
         ),
         "{meaning}"
     );
+}
+
+/// CR17 (#1919): what an agent reads says a challenge asked for in the
+/// conversation needs no request in the application, and that a counter goal
+/// is proposed when the user asks for one: the instructions, both challenge
+/// prompts and the build prompt.
+#[test]
+fn cr17_what_an_agent_reads_takes_a_challenge_asked_for_in_the_conversation() {
+    let node: std::collections::BTreeMap<String, String> =
+        [("node".to_owned(), "G3".to_owned())].into();
+    let none = std::collections::BTreeMap::new();
+    let prompt = |name: &str, arguments| {
+        af_agent::prompt(name, arguments).unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
+    };
+    let instructions = af_agent::INSTRUCTIONS.to_owned();
+    for (text, said) in [
+        (&instructions, "no request is needed"),
+        (&instructions, "unless the user asks for one"),
+        (
+            &prompt("challenge_request", &none),
+            "comes first, whatever request is active",
+        ),
+        (
+            &prompt("challenge_node", &node),
+            "unless the user asks for one",
+        ),
+        (
+            &prompt("build_case", &none),
+            "Do not challenge what you build unless the user asks",
+        ),
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
 }
 
 /// SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a and L6c):
@@ -937,7 +957,11 @@ fn review_and_challenge_pickup_precedes_planning_and_external_reads_are_reported
     let instructions = af_agent::INSTRUCTIONS;
     assert!(instructions.contains("call review_request first, before planning or reading"));
     assert!(
+        // Within what Claude Code shows of the instructions.
         instructions
+            .chars()
+            .take(4096)
+            .collect::<String>()
             .contains("call review_request with its request id and reading set to the node id")
     );
     let request = tool("review_request").unwrap_or_else(|| panic!("review_request"));

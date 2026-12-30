@@ -24,7 +24,7 @@ reasoning as given: you look for what could make the node fail.
 - **The user decides.** AF-MCP-004 or AF-MCP-009 means Assurance Forge is
   asking its user whether you may read or file: call `outcome` with the
   request id until it says `allowed`, then go on, or `refused`, then stop.
-  AF-MCP-005, AF-MCP-024 or AF-MCP-029: stop, and report it.
+  AF-MCP-005 or AF-MCP-024: stop, and report it.
 - **A cited file the user does not allow stops nothing.** AF-MCP-036 means
   Assurance Forge is asking its user whether you may read the files the
   case cites: call `outcome` with the request id until it answers. Refused,

@@ -209,7 +209,7 @@ A case that has never been saved to a file has no recovery copy.
 |---|---|---|---|
 | Recent files (the latest 10 paths) and the pattern library's folders: `recent.json`, `pattern-folders.json` | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.config/<id>` |
 | The security event log: `security-events.jsonl` and `security-events.1.jsonl`, at most 512 KiB each | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.local/share/<id>` |
-| Settings: the layout and panels, **Draw shared elements once**, **Hide recent files**, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings (when an agent may challenge, the findings before you are asked, **Save when I accept a proposal**). Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-2` (the window's whole profile; releases up to 0.7.0 used `webview-1` beside it, and a development build, and releases before 0.4.0-alpha.2, `EBWebView`; an update copies the settings and leaves the earlier folder) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
+| Settings: the layout and panels, **Draw shared elements once**, **Hide recent files**, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings (the findings before you are asked, **Save when I accept a proposal**). Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-2` (the window's whole profile; releases up to 0.7.0 used `webview-1` beside it, and a development build, and releases before 0.4.0-alpha.2, `EBWebView`; an update copies the settings and leaves the earlier folder) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
 | While Agents (MCP) is on: the instance record, with the link's 256-bit token | `%LOCALAPPDATA%\AssuranceForge\instances`, readable by you and the system alone | `~/Library/Caches/AssuranceForge/instances`, mode 700; the link's socket there or, under a long home folder, in `/tmp/assurance-forge-<user id>`, mode 700 | `$XDG_RUNTIME_DIR/assurance-forge`, or `~/.local/state/assurance-forge`; the link's socket there or in `/tmp/assurance-forge-<user id>`, mode 700 |
 
 The instance record is removed when you turn Agents (MCP) off or close the
@@ -321,12 +321,10 @@ its **Copy**, and af-mcp's full path filled in:
 | VS Code | **Install in VS Code**, or the JSON shown, in your workspace's `.mcp.json` or `~/.copilot/mcp-config.json`, the files with `mcpServers` that [VS Code's reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) names | As Claude Desktop's |
 | Another MCP client | af-mcp's path, started over stdio | `--allow <folder>`, once for each folder |
 
-af-mcp's other options: `--challenges whenAsked|whileBuilding|never` says
-when an agent may challenge a case file (`whenAsked`, the default, takes no
-challenge on a file); `--web-origin <origin>` lets in a page from an address
-other than Assurance Forge's own sites; `--web-port <port>` listens on a
-port other than 47613. Leave the last two alone: Assurance Forge's sites
-reach af-mcp only on port 47613, and only from their own addresses.
+af-mcp's other options: `--web-origin <origin>` lets in a page from an
+address other than Assurance Forge's own sites; `--web-port <port>` listens
+on a port other than 47613. Leave both alone: Assurance Forge's sites reach
+af-mcp only on port 47613, and only from their own addresses.
 
 ### The grants
 

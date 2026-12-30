@@ -86,7 +86,6 @@ use af_gsn::view::{self, View};
 use af_layout::{Engine, Fonts, SharedLeaves, Style};
 use af_session::{ChangeRecord, Session};
 
-pub use af_agent::ChallengeSetting;
 use contract::EditResult;
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
@@ -125,9 +124,6 @@ pub struct Core {
     /// Counts the reviews agents were told of (AU7): a `since` of one is
     /// not read in another.
     told: u32,
-    /// When an agent may challenge (CR11 of the challenge round), as the
-    /// shell last set it from the page: kept from one file to the next.
-    challenges: af_agent::ChallengeSetting,
     /// How the shell saves, as an agent is told it (`af_agent::saves`,
     /// #1045): files, or the browser's downloads.
     saved_by: &'static str,
@@ -342,7 +338,6 @@ impl Core {
             rebase_in_slices: false,
             library: Vec::new(),
             told: 0,
-            challenges: af_agent::ChallengeSetting::default(),
             saved_by: af_agent::saves::FILE,
         }
     }

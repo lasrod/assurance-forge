@@ -4804,8 +4804,6 @@ export function App({
           t={t}
           time={(at) => new Date(at).toLocaleTimeString(language)}
           onSet={agentLink.setOn}
-          challenges={agentLink.challenges}
-          onChallenges={agentLink.setChallenges}
           findingsCap={agentLink.findingsCap}
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}

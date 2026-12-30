@@ -382,17 +382,6 @@ fn turned_off_the_link_stops_and_what_was_granted_goes() {
         desktop.agents().failed.as_deref(),
         Some("link-socket-too-long")
     );
-    // When an agent may challenge, as the page keeps it, is held by the
-    // core that answers the link (CR11 of the challenge round).
-    assert_eq!(
-        desktop.core_mut().agent_challenges(),
-        af_agent::ChallengeSetting::WhenAsked
-    );
-    desktop.set_agent_challenges(af_agent::ChallengeSetting::Never);
-    assert_eq!(
-        desktop.core_mut().agent_challenges(),
-        af_agent::ChallengeSetting::Never
-    );
 }
 
 /// The call of session `s1` to read, as its link hands it over.

@@ -45,13 +45,13 @@ pub use patterns::{
 };
 pub use prompts::{PROMPTS, Prompt, prompt};
 pub use requests::{
-    AmendFinding, AskedReview, AssessGuideline, AssessRequest, CITED_PAGE_BYTES, ChallengeSetting,
-    CiteRequest, CitedFileRequest, CitedLocation, DEFAULT_CITED_LINES, DEFAULT_LIMIT, Doubt,
-    ElementRequest, FileFinding, GuidelinesRequest, InApplication, MAX_CITED_LINES, MAX_DEPTH,
-    MAX_LIMIT, MAX_WAIT, MAX_WHOLE_GUIDELINES, MarkRequest, NoLongerAppliesRequest, Nothing,
-    OpenCase, OutcomeRequest, PACKET_GUIDELINE_FIELDS, PacketRequest, PairRequest, PatternRequest,
-    ProblemsRequest, ProposeRequest, ProposedCommand, Request, ReviewChangesRequest, ReviewRequest,
-    TreeRequest, WhichRequest, WithdrawFinding, is_web_address,
+    AmendFinding, AskedReview, AssessGuideline, AssessRequest, CITED_PAGE_BYTES, CiteRequest,
+    CitedFileRequest, CitedLocation, DEFAULT_CITED_LINES, DEFAULT_LIMIT, Doubt, ElementRequest,
+    FileFinding, GuidelinesRequest, InApplication, MAX_CITED_LINES, MAX_DEPTH, MAX_LIMIT, MAX_WAIT,
+    MAX_WHOLE_GUIDELINES, MarkRequest, NoLongerAppliesRequest, Nothing, OpenCase, OutcomeRequest,
+    PACKET_GUIDELINE_FIELDS, PacketRequest, PairRequest, PatternRequest, ProblemsRequest,
+    ProposeRequest, ProposedCommand, Request, ReviewChangesRequest, ReviewRequest, TreeRequest,
+    WhichRequest, WithdrawFinding, is_web_address,
 };
 pub use review::{
     Assessment, CannotJudge, DescriptionKept, Filed, Finding, Mark, Packet, Proposal, Proposed,
@@ -164,19 +164,8 @@ pub mod codes {
     /// one a person edited, confirmed or removed since. Only a slip in what
     /// this session filed is corrected by it.
     pub const NOT_THIS_REVIEW: &str = "AF-MCP-028";
-    /// `file_finding`, `mark_nothing_found`, `cite_finding`: a finding with
-    /// a kind of doubt (a challenge), a node marked as challenged with
-    /// nothing found (CR6), or an earlier challenge cited as still holding,
-    /// that the user's setting for when an agent may challenge does
-    /// not take (CR11 of the challenge round): with `whenAsked`, outside an
-    /// active challenge request or on a node not of it; with `never`, at
-    /// any time. The setting's word and the node's id are the arguments.
-    pub const CHALLENGE_NOT_ASKED: &str = "AF-MCP-029";
-    /// `propose`: a command that challenges (`challenge`, a counter goal or
-    /// counter evidence) while the user's setting for when an agent may
-    /// challenge is `whenAsked` or `never` (CR11). The setting's word and the
-    /// command's place, from 1, are the arguments.
-    pub const COUNTER_NOT_ASKED: &str = "AF-MCP-030";
+    // AF-MCP-029 and AF-MCP-030 refused a challenge by a setting that is gone
+    // (CR17 of the challenge round): neither number is used again.
     /// `open_case` with a `language` the case holds no text in (#806): the
     /// language asked is the first argument, the case's languages follow.
     /// The case open stays as it was.

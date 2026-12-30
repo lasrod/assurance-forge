@@ -31,8 +31,8 @@ test('the browser offers no Save when I accept a proposal in the Agents dialog',
   await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
   await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  // The challenge setting is there; the save setting beside it is not.
-  await expect(dialog.getByTestId('agents-challenges')).toBeVisible();
+  // The cap on findings is there; the save setting beside it is not.
+  await expect(dialog.getByTestId('agents-findings-cap')).toBeVisible();
   await expect(dialog.getByTestId('agents-save-on-accept')).toHaveCount(0);
   await expect(dialog.getByRole('checkbox', { name: /Save when I accept a proposal/ })).toHaveCount(0);
 });

@@ -49,6 +49,6 @@ export const NOT_ASKED = {
   onOpenPhase: 'heard as events, whose time differs: open_cancel.rs, open-phases.spec.ts',
   initialFile: 'the run’s own start on the desktop; none in a browser',
   dispose: 'ends the core',
-  ...Object.fromEntries(['answer', 'listen', 'server', 'set', 'setChallenges', 'setFindingsCap', 'state', 'tell', 'tellPatterns', 'withdrawAlways', 'withdrawLibrary'].map((name) => [`agents.${name}`, AGENTS])),
+  ...Object.fromEntries(['answer', 'listen', 'server', 'set', 'setFindingsCap', 'state', 'tell', 'tellPatterns', 'withdrawAlways', 'withdrawLibrary'].map((name) => [`agents.${name}`, AGENTS])),
   ...Object.fromEntries(['library.list', 'library.open', 'library.remove', 'library.text', 'recent.clear', 'recent.list', 'recent.open', 'recent.remember'].map((name) => [name, KEPT])),
 };

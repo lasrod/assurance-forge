@@ -9,7 +9,7 @@
 // the same grants, the same questions, the same news of what an agent filed.
 
 import type { AgentFiled, LibraryPattern, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentChallenges, Agents, AgentsLink, AgentsPairing, ShellAgents } from './Core';
+import type { AgentAnswer, Agents, AgentsLink, AgentsPairing, ShellAgents } from './Core';
 import { POISONED } from './workerLink';
 
 /** The port af-mcp listens on for the page (WL4): af-mcp's `web::DEFAULT_PORT`. */
@@ -138,8 +138,6 @@ export interface WorkerAgents {
   withdrawLibrary(client: string): Promise<void>;
   /** The user withdraws Always for this client from a client (#1280). */
   withdrawAlways(client: string): Promise<void>;
-  /** When an agent may challenge (CR11 of the challenge round). */
-  setChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files before the user is asked (#1151). */
   setFindingsCap(cap: number): Promise<void>;
   /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761), and what was allowed it alone ends (#1815). */
@@ -575,7 +573,6 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       await worker.withdrawAlways(client);
       return state();
     },
-    setChallenges: (setting) => worker.setChallenges(setting),
     setFindingsCap: async (cap) => {
       // A raised cap may answer a question waiting below it: read again.
       await worker.setFindingsCap(cap);

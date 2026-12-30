@@ -5,8 +5,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { clientName } from './agentNames';
 import { unsettledNews, withNews, type AgentNews } from './agentNotice';
-import { agentsKeptChanged, loadAgentChallenges, loadAgents, loadFindingsCap, saveAgentChallenges, saveAgents, saveFindingsCap } from './agents';
-import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, Core, OutlineRow, Review } from '../core/Core';
+import { agentsKeptChanged, loadAgents, loadFindingsCap, saveAgents, saveFindingsCap } from './agents';
+import type { AgentAnswer, AgentFiled, AgentSaved, Agents, AgentServer, Core, OutlineRow, Review } from '../core/Core';
 import type { Language, MessageKey } from '../i18n/messages';
 import type { CaseDocument } from '../document/useDocument';
 import type { DocumentState } from '../document/documentState';
@@ -159,15 +159,11 @@ export function useAgents(
     let stop: (() => void) | null = null;
     const kept = loadAgents();
     // Listening first: a question an agent asks as the link starts is heard.
-    // When an agent may challenge goes first: no call is answered before
-    // the link is on (CR11 of the challenge round).
+    // The cap on an agent's findings goes first (#1151): no finding is
+    // counted against another before the link is on.
     const handOver = () =>
       link
-        .setChallenges(loadAgentChallenges())
-        .catch(() => undefined)
-        // The cap on an agent's findings too (#1151): no finding is counted
-        // against another before the link is on.
-        .then(() => link.setFindingsCap(loadFindingsCap()))
+        .setFindingsCap(loadFindingsCap())
         .catch(() => undefined)
         .then(() => link.set(kept.on, kept.always))
         .then(
@@ -249,27 +245,10 @@ export function useAgents(
       () => then?.(null),
     );
   };
-  // When an agent may challenge (CR11 of the challenge round), the Agents
-  // dialog's choice: kept per user once the core has it, so what the dialog
-  // shows is what the core holds.
-  const [challenges, setChallengesShown] = useState<AgentChallenges>(loadAgentChallenges);
-  const setChallenges = (setting: AgentChallenges) => {
-    const link = core?.agents;
-    if (!link) return;
-    handedOver.current
-      .then(() => link.setChallenges(setting))
-      .then(
-        () => {
-          setChallengesShown(setting);
-          saveAgentChallenges(setting);
-        },
-        // Not taken: the choice stays as it was, and the status says so.
-        () => doc.say({ kind: 'agentChallengesNotSet' }),
-      );
-  };
   // How many findings an agent files before the user is asked
   // whether it may file more (ASVS V2.4.1, #1151), the Agents dialog's
-  // number: kept per user once the link has it, as the challenge setting is.
+  // number: kept per user once the link has it, so what the dialog shows is
+  // what the link holds.
   const [findingsCap, setFindingsCapShown] = useState<number>(loadFindingsCap);
   const setFindingsCap = (cap: number) => {
     const link = core?.agents;
@@ -404,8 +383,6 @@ export function useAgents(
     setOn,
     copy,
     turnOn,
-    challenges,
-    setChallenges,
     findingsCap,
     setFindingsCap,
     answer,

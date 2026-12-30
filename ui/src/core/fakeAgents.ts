@@ -305,9 +305,6 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     tellPatterns: async (patterns) => {
       await core?.tellPatterns(patterns);
     },
-    setChallenges: async (setting) => {
-      await core?.setChallenges(setting);
-    },
     setFindingsCap: async (cap) => {
       findingsCap = cap;
       // As the core's grants: a question whose client filed fewer than the

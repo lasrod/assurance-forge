@@ -366,9 +366,6 @@ export interface AgentTools {
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */
 export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
 
-/** When an agent may challenge the case (CR11 of the challenge round): only on a challenge request the user asked (the default), at any time, or never. */
-export type AgentChallenges = 'whenAsked' | 'whileBuilding' | 'never';
-
 /**
  * Agents over MCP (milestone 5, steps 2 and 3): the setting, the questions
  * the user answers, the clients that have called. The desktop's link
@@ -395,8 +392,6 @@ export interface AgentsLink {
   withdrawLibrary(client: string): Promise<Agents>;
   /** The user withdraws Always for this client from `client`, by its MCP name, on or off: it is asked at its next filing (#1280). */
   withdrawAlways(client: string): Promise<Agents>;
-  /** When an agent may challenge, as the page keeps it per user beside the setting (CR11 of the challenge round): held by the core, which refuses an agent's challenge it does not take. */
-  setChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files on the case before the user is asked whether it may file more (ASVS V2.4.1, #1151), as the page keeps it per user beside the setting: held by the shell's link, within 1 to 500. A question waiting below a raised cap is answered by it: the agents as they are then. */
   setFindingsCap(cap: number): Promise<Agents>;
   /** Calls `changed` when the agents change, `filed` when one files in the review (DL8, DL10), and `saved` when one's `save` wrote the case or its review (SG6 of the agent save plan; the desktop's only). */

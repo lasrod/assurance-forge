@@ -1,14 +1,14 @@
 //! An agent in the challenge round (G2 of `docs/roadmap/challenge-round.md`):
-//! the user's setting for when an agent may challenge and its two refusals
-//! (CR11, AF-MCP-029 and AF-MCP-030), a challenge filed with its kind of
-//! doubt under a challenge request (CR4), a node marked as challenged with
+//! an agent's challenge taken at any time, a counter goal it proposes waiting
+//! for the user (CR17), a challenge filed with its kind of doubt under a
+//! challenge request (CR4), a node marked as challenged with
 //! nothing found in place of a pass (CR6), the request's kind in
 //! `review_request` (CR3), and a challenge's doubt and outcome in `review`
 //! and `review_changes` (CR7).
 
 use af_agent::{
-    Answer, ChallengeSetting, Doubt, FileFinding, InApplication, MarkRequest, PacketRequest,
-    ProposeRequest, ProposedCommand, Refusal, Request, ReviewRequest, WhichRequest,
+    Answer, Doubt, FileFinding, InApplication, MarkRequest, PacketRequest, ProposeRequest,
+    ProposedCommand, Refusal, Request, ReviewRequest, WhichRequest,
 };
 use af_api::contract::{
     Doubt as PersonsDoubt, EditResult, OpenResult, OutlineRelation, RecordResult, ReviewScope,
@@ -119,13 +119,6 @@ fn challenge(
     }
 }
 
-fn not_asked(setting: &str, node: &str) -> Result<String, (String, Vec<String>)> {
-    Err((
-        "AF-MCP-029".to_owned(),
-        vec![setting.to_owned(), node.to_owned()],
-    ))
-}
-
 fn ask_challenge(core: &mut Core, nodes: &[&str]) {
     assert!(
         matches!(
@@ -149,26 +142,11 @@ fn review(core: &mut Core) -> af_agent::Review {
 }
 
 #[test]
-fn cr11_when_i_ask_an_agents_challenge_is_taken_only_on_a_node_of_a_challenge_request() {
+fn cr17_an_agents_challenge_is_taken_with_no_request_and_on_any_node() {
     let mut core = opened();
-    assert_eq!(core.agent_challenges(), ChallengeSetting::WhenAsked);
-    // No request: refused, nothing filed.
-    assert_eq!(
-        challenge(&mut core, "G3", Some(Doubt::Rebutting)),
-        not_asked("whenAsked", "G3")
-    );
-    assert!(review(&mut core).findings.is_empty());
-    // Under a challenge request of G3 and G4: taken on its nodes, with the
-    // kind of doubt, and refused on another.
-    ask_challenge(&mut core, &["G3", "G4"]);
+    // No request: taken, with its kind of doubt, and open for the user.
     let id = challenge(&mut core, "G3", Some(Doubt::Undercutting))
         .unwrap_or_else(|refused| panic!("{refused:?}"));
-    assert_eq!(
-        challenge(&mut core, "G2", Some(Doubt::Rebutting)),
-        not_asked("whenAsked", "G2")
-    );
-    // A finding with no doubt on another node is no challenge: taken.
-    assert!(challenge(&mut core, "G2", None).is_ok());
     let read = review(&mut core);
     let filed = read
         .findings
@@ -177,29 +155,26 @@ fn cr11_when_i_ask_an_agents_challenge_is_taken_only_on_a_node_of_a_challenge_re
         .unwrap_or_else(|| panic!("{id}"));
     assert_eq!(filed.doubt.as_deref(), Some("undercutting"));
     assert_eq!(filed.status, "open");
-    // A review request replaces it: the agent's challenge is refused again.
+    // Under a challenge request of other nodes, and under a review request.
+    ask_challenge(&mut core, &["G4"]);
+    let second = challenge(&mut core, "G2", Some(Doubt::Rebutting))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
     assert!(matches!(
         core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], None, AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
-    assert_eq!(
-        challenge(&mut core, "G3", Some(Doubt::Rebutting)),
-        not_asked("whenAsked", "G3")
-    );
-}
-
-#[test]
-fn cr11_while_it_builds_takes_a_challenge_at_any_time_and_never_takes_none() {
-    let mut core = opened();
-    core.set_agent_challenges(ChallengeSetting::WhileBuilding);
-    assert!(challenge(&mut core, "G3", Some(Doubt::Rebutting)).is_ok());
-    core.set_agent_challenges(ChallengeSetting::Never);
-    ask_challenge(&mut core, &["G2"]);
-    assert_eq!(
-        challenge(&mut core, "G2", Some(Doubt::Undermining)),
-        not_asked("never", "G2")
-    );
-    // A person's challenge is never refused by the setting.
+    let third = challenge(&mut core, "G5", Some(Doubt::Undermining))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let read = review(&mut core);
+    for (id, doubt) in [(second, "rebutting"), (third, "undermining")] {
+        let filed = read.findings.iter().find(|finding| finding.id == id);
+        assert_eq!(
+            filed.map(|finding| (finding.doubt.as_deref(), finding.status.as_str())),
+            Some((Some(doubt), "open")),
+            "{id}"
+        );
+    }
+    // A person's is taken as an agent's is.
     let persons = core.file_challenge(
         "G5",
         &["SU.1".to_owned()],
@@ -216,30 +191,22 @@ fn cr11_while_it_builds_takes_a_challenge_at_any_time_and_never_takes_none() {
 }
 
 #[test]
-fn cr11_an_agents_counter_goal_is_refused_unless_it_may_challenge_while_it_builds() {
+fn cr17_an_agents_counter_goal_is_a_proposal_that_waits_for_the_user() {
     let mut core = opened();
     let propose = |core: &mut Core, preview: bool| {
         let state = match asked(core, Request::CaseOverview) {
             Ok(Answer::Overview(overview)) => overview.of.state,
             other => panic!("{other:?}"),
         };
-        let commands = serde_json::json!([
-            { "command": "setText", "element": "G3", "field": "Statement",
-              "text": "Braking is commanded only by the driver.", "language": "en" },
+        let command = serde_json::json!(
             { "command": "challenge", "at": "G3", "line": null, "kind": "Goal" }
-        ]);
+        );
         asked(
             core,
             Request::Propose(ProposeRequest {
-                commands: commands
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|command| {
-                        ProposedCommand(command.as_object().cloned().unwrap_or_default())
-                    })
-                    .collect(),
+                commands: vec![ProposedCommand(
+                    command.as_object().cloned().unwrap_or_default(),
+                )],
                 answers: None,
                 state,
                 preview: Some(preview),
@@ -251,22 +218,31 @@ fn cr11_an_agents_counter_goal_is_refused_unless_it_may_challenge_while_it_build
         )
         .map(|_| ())
     };
-    let refused = |setting: &str| {
-        Err((
-            "AF-MCP-030".to_owned(),
-            vec![setting.to_owned(), "2".to_owned()],
-        ))
+    let challengers = |core: &Core| {
+        core.outline()
+            .unwrap_or_else(|| panic!("no outline"))
+            .rows
+            .iter()
+            .filter(|row| row.relation == Some(OutlineRelation::Challenges))
+            .count()
     };
-    // Under a challenge request too: a doubt is a finding (CR1).
-    ask_challenge(&mut core, &["G3"]);
-    assert_eq!(propose(&mut core, true), refused("whenAsked"));
-    assert_eq!(propose(&mut core, false), refused("whenAsked"));
-    core.set_agent_challenges(ChallengeSetting::Never);
-    assert_eq!(propose(&mut core, false), refused("never"));
+    let (revision, before) = (core.revision(), challengers(&core));
+    // A preview files nothing.
+    assert_eq!(propose(&mut core, true), Ok(()));
     assert!(review(&mut core).proposals.is_empty());
-    core.set_agent_challenges(ChallengeSetting::WhileBuilding);
+    // Proposed, it waits: the case is as it was.
     assert_eq!(propose(&mut core, false), Ok(()));
-    assert_eq!(review(&mut core).proposals.len(), 1);
+    let proposals = review(&mut core).proposals;
+    assert_eq!(proposals.len(), 1);
+    assert_eq!(proposals[0].status, "open");
+    assert_eq!((core.revision(), challengers(&core)), (revision, before));
+    // Only the user's Accept puts it in the case.
+    let accepted = core.accept_proposal("P1", None, None, AT + 1.0);
+    assert!(
+        matches!(accepted, af_api::contract::EditResult::Applied { .. }),
+        "{accepted:?}"
+    );
+    assert_eq!(challengers(&core), before + 1);
 }
 
 #[test]
@@ -421,43 +397,25 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
     }
 }
 
-/// CR6 under CR11: a node marked as challenged with nothing found is a
-/// challenge too, taken as the setting says, as a finding with a doubt is.
+/// CR6 under CR17: a node is marked as challenged with nothing found with no
+/// request asked, as a challenge is filed.
 #[test]
-fn cr11_a_node_marked_as_challenged_is_taken_as_the_setting_says() {
+fn cr17_a_node_is_marked_as_challenged_with_no_request() {
     let mut core = opened();
-    let mark = |core: &mut Core| {
-        let packet = packet(core, "G3");
-        asked(
-            core,
-            Request::MarkNothingFound(MarkRequest {
-                packet,
-                pass: None,
-                reviewer: None,
-                challenge: Some(true),
-            }),
-        )
-        .map(|_| ())
-    };
-    let refused = |setting: &str| {
-        Err((
-            "AF-MCP-029".to_owned(),
-            vec![setting.to_owned(), "G3".to_owned()],
-        ))
-    };
-    assert_eq!(mark(&mut core), refused("whenAsked"));
-    // A review request is not a challenge request.
-    assert!(matches!(
-        core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], None, AT),
-        af_api::contract::ReviewResult::Done { .. }
-    ));
-    assert_eq!(mark(&mut core), refused("whenAsked"));
-    ask_challenge(&mut core, &["G3"]);
-    core.set_agent_challenges(ChallengeSetting::Never);
-    assert_eq!(mark(&mut core), refused("never"));
-    assert!(review(&mut core).marks.is_empty());
-    core.set_agent_challenges(ChallengeSetting::WhenAsked);
-    assert_eq!(mark(&mut core), Ok(()));
+    let packet = packet(&mut core, "G3");
+    let marked = asked(
+        &mut core,
+        Request::MarkNothingFound(MarkRequest {
+            packet,
+            pass: None,
+            reviewer: None,
+            challenge: Some(true),
+        }),
+    );
+    assert!(matches!(marked, Ok(Answer::Filed(_))), "{marked:?}");
+    let marks = review(&mut core).marks;
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    assert!(marks[0].challenge);
 }
 
 /// `amend_finding` (#997) keeps a challenge's kind of doubt: it corrects
@@ -665,24 +623,13 @@ fn cr7_a_packet_gives_a_challenges_doubt_and_ending_and_one_open_again_is_cited(
     let (packet, gone) = read(&mut core, AT + 11.0);
     assert_eq!(gone["status"], "open", "{gone}");
     assert_eq!(gone["counter_goal_gone"], true, "{gone}");
-    // Citing a challenge checks the node: the setting says whether it is
-    // taken, as for a filing (CR11).
-    core.set_agent_challenges(ChallengeSetting::Never);
-    assert_eq!(
-        cite(&mut core, packet.clone(), AT + 11.0),
-        Err((
-            "AF-MCP-029".to_owned(),
-            vec!["never".to_owned(), "G3".to_owned()]
-        ))
-    );
-    assert_eq!(checked(&mut core), [Some(false)]);
-    core.set_agent_challenges(ChallengeSetting::WhenAsked);
+    // Citing a challenge checks the node.
     assert_eq!(cite(&mut core, packet, AT + 11.0), Ok(()));
     assert_eq!(checked(&mut core), [Some(true)]);
 }
 
 #[test]
-fn issue_832_saying_a_challenge_no_longer_holds_checks_the_node_as_the_setting_says() {
+fn issue_832_saying_a_challenge_no_longer_holds_checks_the_node() {
     let mut core = opened();
     ask_challenge(&mut core, &["G3"]);
     let id = challenge(&mut core, "G3", Some(Doubt::Rebutting))
@@ -729,18 +676,7 @@ fn issue_832_saying_a_challenge_no_longer_holds_checks_the_node_as_the_setting_s
         )
         .map(|_| ())
     };
-    // Saying a challenge no longer holds checks the node, as citing it does:
-    // the setting says whether it is taken (CR11).
-    core.set_agent_challenges(ChallengeSetting::Never);
-    assert_eq!(
-        say(&mut core),
-        Err((
-            "AF-MCP-029".to_owned(),
-            vec!["never".to_owned(), "G3".to_owned()]
-        ))
-    );
-    assert_eq!(checked(&mut core), [Some(false)]);
-    core.set_agent_challenges(ChallengeSetting::WhenAsked);
+    // Saying a challenge no longer holds checks the node, as citing it does.
     assert_eq!(say(&mut core), Ok(()));
     assert_eq!(checked(&mut core), [Some(true)]);
 }
@@ -869,12 +805,11 @@ fn issue_1024_an_agent_challenges_an_assumption_a_justification_and_a_context() 
 
 /// #1026: `argument_tree` names, on each row, the proposals waiting for the
 /// user on its node or under it, by its support and context lines; a
-/// proposal accepted or rejected waits no more. A While it builds round
-/// skips such a node.
+/// proposal accepted or rejected waits no more. A round made while the case
+/// is built skips such a node.
 #[test]
 fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
     let mut core = opened();
-    core.set_agent_challenges(ChallengeSetting::WhileBuilding);
     let tree = |core: &mut Core| -> Vec<(String, Vec<String>)> {
         match asked(
             core,
