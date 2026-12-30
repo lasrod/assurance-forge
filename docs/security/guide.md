@@ -62,7 +62,7 @@ release's tag: a file someone changed fails it.
 On **Windows**, in PowerShell, in the folder you downloaded to:
 
 ```powershell
-$file = 'assurance-forge-0.9.0-windows-x86_64-setup.exe'
+$file = 'assurance-forge-0.10.0-windows-x86_64-setup.exe'
 (Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
@@ -92,10 +92,10 @@ which runner. GitHub keeps it. You check it with the
 (`gh auth login`):
 
 ```bash
-gh attestation verify assurance-forge-0.9.0-windows-x86_64-setup.exe \
+gh attestation verify assurance-forge-0.10.0-windows-x86_64-setup.exe \
   --repo lasrod/assurance-forge \
   --signer-workflow lasrod/assurance-forge/.github/workflows/release.yml \
-  --source-ref refs/tags/0.9.0 \
+  --source-ref refs/tags/0.10.0 \
   --deny-self-hosted-runners
 ```
 
@@ -162,7 +162,7 @@ at `/Applications/Assurance Forge.app/Contents/MacOS/af-mcp`.
 ### Linux
 
 ```bash
-sudo apt install ./assurance-forge-0.9.0-linux-x86_64.deb
+sudo apt install ./assurance-forge-0.10.0-linux-x86_64.deb
 ```
 
 apt does not ask about a signature for a file on your disk: the two checks
