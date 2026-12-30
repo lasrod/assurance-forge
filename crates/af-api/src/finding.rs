@@ -1,6 +1,6 @@
 //! A search of the open case (#1918), by `af-find`.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::contract::{
     FindExcerpt, FindField, FindGroup, FindGroupKind, FindHit, FindNode, FindNotSearched,
@@ -16,7 +16,7 @@ impl Core {
         let open = self.open.as_ref()?;
         let texts = kept(&open.kept.find, || {
             let texts = af_find::Texts::new(open.session.document(), &open.view);
-            Some(Rc::new(texts))
+            Some(Arc::new(texts))
         })?;
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
         let found = af_find::find(&texts, typed, &open.reads, limit);

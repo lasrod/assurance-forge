@@ -244,7 +244,7 @@ struct Kept {
     term_uses: std::cell::OnceCell<contract::TermUses>,
     /// The texts a search looks through, folded (FN15 of
     /// `docs/roadmap/find.md`).
-    find: std::cell::OnceCell<std::rc::Rc<af_find::Texts>>,
+    find: std::cell::OnceCell<std::sync::Arc<af_find::Texts>>,
     /// The problem list's own problems, without the review's: kept while
     /// only the review changes. Dropped too when the CSE register's
     /// problems are turned on or off.

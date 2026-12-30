@@ -75,6 +75,21 @@ fn with_all_the_words_nowhere_together_some_of_them_are_found_the_rarest_first()
     assert!(some[1..].iter().all(|hit| hit.lacks == ["sensor"]));
 }
 
+/// "How" and "does" are each in few texts, and say nothing of the subject.
+#[test]
+fn a_word_that_only_joins_a_question_leads_nothing() {
+    let found = found(&texts(BRAKING), "how fast does the backup brake");
+    let some = group(&found, GroupKind::SomeWords);
+    for hit in &some[..5] {
+        let has_subject =
+            !(hit.lacks.contains(&"backup".to_owned()) && hit.lacks.contains(&"brake".to_owned()));
+        assert!(has_subject, "{} lacks {:?}", hit.identifier, hit.lacks);
+    }
+    // They are looked for all the same: what has one of them alone is last.
+    assert!(some.iter().any(|hit| hit.identifier == "FJ1"));
+    assert_eq!(found.nowhere, ["fast"]);
+}
+
 #[test]
 fn an_identifier_is_no_likeness_and_no_mention() {
     let texts = texts(BRAKING);
