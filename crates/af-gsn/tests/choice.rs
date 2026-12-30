@@ -849,7 +849,7 @@ fn a_ball_before_a_choice_is_set_labelled_and_removed_in_a_pattern() {
     assert_eq!(ball.kind, MultiplicityKind::Many);
     assert_eq!(codes(&current), []);
     assert!(
-        wellformed::check_pattern(&document, &current)
+        wellformed::check_pattern(&document, &current, &wellformed::Shared::of(&document))
             .iter()
             .all(|finding| finding.rule.code() != "AF-GSN-012")
     );
@@ -1006,7 +1006,7 @@ fn a_ball_before_a_choice_in_a_case_is_only_removed() {
         .concat(),
     );
     let shown = view(&unmarked, "en");
-    let finding = wellformed::check_pattern(&unmarked, &shown)
+    let finding = wellformed::check_pattern(&unmarked, &shown, &wellformed::Shared::of(&unmarked))
         .into_iter()
         .find(|finding| finding.rule.code() == "AF-GSN-012")
         .expect("AF-GSN-012");
@@ -1052,7 +1052,7 @@ fn the_ball_before_a_choice_fixture_reads_draws_and_round_trips() {
             .all(|edge| edge.multiplicity.is_none())
     );
     assert!(
-        wellformed::check_pattern(&document, &current)
+        wellformed::check_pattern(&document, &current, &wellformed::Shared::of(&document))
             .iter()
             .all(|finding| finding.rule.code() != "AF-GSN-012"),
     );

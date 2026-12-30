@@ -120,6 +120,9 @@ impl Core {
             .and_then(|proposal| proposal.pattern.as_deref())
             .and_then(|text| {
                 use sacm::xmi::{self, Mode, ReadOptions};
+                if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+                    return Some(commands::Refusal::PatternLines);
+                }
                 let read = xmi::read(
                     text.as_bytes(),
                     &ReadOptions::default().with_mode(Mode::Strict),

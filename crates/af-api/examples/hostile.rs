@@ -19,7 +19,7 @@ use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 28] = [
+const SHAPES: [(&str, &str); 34] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("defeated", "as lines, each of them defeated"),
@@ -51,6 +51,21 @@ const SHAPES: [(&str, &str); 28] = [
     (
         "promoted",
         "n goals, each citing the next in an interface of its own",
+    ),
+    (
+        "citing",
+        "n goals, each cited by one of another module joined to nothing",
+    ),
+    (
+        "counters",
+        "n goals, each challenging the challenge before it, the first of nothing",
+    ),
+    ("cited", "n solutions that cite one resource"),
+    ("balls", "a pattern of one goal, n lines with a ball"),
+    ("copies", "a case with n copies of a pattern of one goal"),
+    (
+        "scoped",
+        "a pattern in a case whose id is of n bytes, with 5,000 modules",
     ),
     ("texts", "100 goals, n bytes of words in each"),
     ("word", "one goal, one word of n bytes"),
@@ -94,7 +109,7 @@ const SHAPES: [(&str, &str); 28] = [
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 32] = [
+const ALL: [(&str, usize); 38] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -114,6 +129,12 @@ const ALL: [(&str, usize); 32] = [
     ("confidence", 2_000),
     ("claims", 100_000),
     ("promoted", 20_000),
+    ("citing", 60_000),
+    ("counters", 40_000),
+    ("cited", 60_000),
+    ("balls", 60_000),
+    ("copies", 6_000),
+    ("scoped", 10_000),
     ("texts", 300_000),
     ("word", 4_000_000),
     ("addresses", 1_000_000),
@@ -241,11 +262,39 @@ fn metamodel(goals: usize) -> String {
     xml
 }
 
+/// A case with `count` copies of a pattern in it, each with an id that starts
+/// `id` and `modules` modules of one goal.
+fn copies(count: usize, modules: usize, id: &str) -> String {
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"Case\"/>",
+    );
+    for copy in 0..count {
+        let _ = write!(
+            xml,
+            "<assuranceCasePackage xmi:id=\"{id}{copy}\" isAbstract=\"true\"><name content=\"Copy {copy}\"/>"
+        );
+        for module in 0..modules {
+            let at = copy * modules + module;
+            let _ = write!(
+                xml,
+                "<argumentPackage xmi:id=\"m{at}\" isAbstract=\"true\"><name content=\"M{at}\"/>"
+            );
+            goal(&mut xml, at, "The part is acceptably safe.");
+            xml.push_str("</argumentPackage>");
+        }
+        xml.push_str("</assuranceCasePackage>");
+    }
+    xml.push_str("</sacm:AssuranceCasePackage>");
+    xml
+}
+
 fn case(shape: &str, n: usize) -> Option<String> {
     match shape {
         "tokens" => return Some(pattern(n, 0)),
         "parameters" => return Some(pattern(n, n)),
         "public" => return Some(metamodel(n)),
+        "copies" => return Some(copies(n, 1, "copy")),
+        "scoped" => return Some(copies(1, 5_000, &"p".repeat(n))),
         "nested" => return Some(starting("a", n)),
         "cut" => return Some(starting("aa ", n)),
         "long" => {
@@ -271,7 +320,7 @@ fn case(shape: &str, n: usize) -> Option<String> {
         "leaf" | "away" => (1_001, short.to_owned()),
         "module" => (10_000, short.to_owned()),
         "confidence" => (2_001, short.to_owned()),
-        "promoted" => (1, short.to_owned()),
+        "promoted" | "cited" | "balls" => (1, short.to_owned()),
         "texts" => (100, "brake ".repeat(n / 6)),
         "word" => (1, "b".repeat(n)),
         "addresses" => (1, "http://a.b ".repeat(n)),
@@ -293,6 +342,54 @@ fn case(shape: &str, n: usize) -> Option<String> {
             (1..n).for_each(|at| line(&mut xml, at, at..at + 1, 0));
             let defeated = "target=\"c0\" assertionDeclaration=\"defeated\"";
             xml = xml.replace("target=\"c0\"", defeated);
+        }
+        "balls" => {
+            let mut tagged = String::new();
+            (1..n).for_each(|at| line(&mut xml, at, at..at + 1, 0));
+            for at in 1..n {
+                let _ = write!(
+                    tagged,
+                    "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"c{at}\"><name content=\"G{at}\"/><taggedValue xmi:id=\"b{at}\"><key><value content=\"assuranceForge.gsn.multiplicity\"/></key><content><value content=\"many\"/></content></taggedValue></argumentElement>"
+                );
+            }
+            xml.push_str(&tagged);
+        }
+        "citing" => {
+            xml.push_str(
+                "</argumentPackage><argumentPackage xmi:id=\"other\"><name content=\"Other\"/>",
+            );
+            for at in 0..n {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"a{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\" citedElement=\"c{at}\"><name content=\"A{at}\"/></argumentElement>"
+                );
+            }
+        }
+        "counters" => {
+            // Each targets the next, and the last a goal that is not there to
+            // be challenged: a relationship that is itself no line.
+            for at in 0..n {
+                let target = if at + 1 == n {
+                    "ppp".to_owned()
+                } else {
+                    format!("k{}", at + 1)
+                };
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"k{at}\" source=\"c{at}\" target=\"{target}\" isCounter=\"true\"/>"
+                );
+            }
+        }
+        "cited" => {
+            for at in 0..n {
+                let _ = write!(
+                    xml,
+                    "<argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"s{at}\" referencedArtifactElement=\"r\"><name content=\"Sn{at}\"/></argumentElement><argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"e{at}\" source=\"s{at}\" target=\"c0\"/>"
+                );
+            }
+            xml.push_str(
+                "</argumentPackage><artifactPackage xmi:id=\"artifacts\"><name content=\"Artifacts\"/><artifactElement xmi:type=\"sacm:Resource\" xmi:id=\"r\"><name content=\"R\"/><location><value content=\"r.pdf\"/></location></artifactElement></artifactPackage><argumentPackage xmi:id=\"last\"><name content=\"Last\"/>",
+            );
         }
         "chain" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, at - 1)),
         "dense" => (0..n - 1).for_each(|at| line(&mut xml, at, at + 1..n, at)),

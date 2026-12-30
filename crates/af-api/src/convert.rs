@@ -2388,19 +2388,28 @@ thread_local! {
         const { std::cell::Cell::new(0) };
 }
 
+/// The pattern file text `text` read strictly; `None` for one that does not
+/// read, or whose ids would take too much to keep (FL2).
+fn read_text(text: &str) -> Option<sacm::xmi::ReadOutput> {
+    use sacm::xmi::{self, Mode, ReadOptions};
+    if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+        return None;
+    }
+    xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .ok()
+}
+
 /// The name, identifier and version of the pattern whose file text is
 /// `text`, each empty where it has none or does not read; and the name's
 /// language, the value shown (#1190).
 fn pattern_names(text: &str, language: &str) -> Named {
     use af_gsn::pattern::{PatternTopic, pattern_text};
-    use sacm::xmi::{self, Mode, ReadOptions};
     #[cfg(test)]
     PATTERN_FILES_READ.with(|read| read.set(read.get() + 1));
-    let read = xmi::read(
-        text.as_bytes(),
-        &ReadOptions::default().with_mode(Mode::Strict),
-    )
-    .ok();
+    let read = read_text(text);
     let names = [
         PatternTopic::Name,
         PatternTopic::Identifier,
@@ -2422,14 +2431,9 @@ fn pattern_names(text: &str, language: &str) -> Named {
 /// What the new pattern whose file text is `text` says of itself (TP18 b;
 /// T8), its texts read in `language`.
 fn proposed_pattern(text: &str, language: &str) -> crate::contract::ProposedPattern {
-    use sacm::xmi::{self, Mode, ReadOptions};
     #[cfg(test)]
     PATTERN_FILES_READ.with(|read| read.set(read.get() + 1));
-    let read = xmi::read(
-        text.as_bytes(),
-        &ReadOptions::default().with_mode(Mode::Strict),
-    )
-    .ok();
+    let read = read_text(text);
     let file = read
         .as_ref()
         .and_then(|read| af_gsn::pattern::pattern(read.document(), language));

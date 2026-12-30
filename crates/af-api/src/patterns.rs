@@ -137,6 +137,9 @@ impl Core {
             code: code.to_owned(),
             line: None,
         };
+        if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+            return refused(commands::Refusal::PatternLines.code());
+        }
         let Ok(read) = xmi::read(
             text.as_bytes(),
             &ReadOptions::default().with_mode(Mode::Strict),
@@ -201,6 +204,12 @@ impl Core {
         let not_a_pattern = || contract::PatternSummaryResult::Refused {
             code: commands::Refusal::NotAPattern.code().to_owned(),
         };
+        let too_many = || contract::PatternSummaryResult::Refused {
+            code: commands::Refusal::PatternLines.code().to_owned(),
+        };
+        if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+            return too_many();
+        }
         let Ok(output) = xmi::read(
             text.as_bytes(),
             &ReadOptions::default().with_mode(Mode::Strict),
@@ -210,9 +219,7 @@ impl Core {
         let read = output.diagnostics().to_vec();
         let document = output.into_document();
         if af_gsn::lines::too_many(&document) {
-            return contract::PatternSummaryResult::Refused {
-                code: commands::Refusal::PatternLines.code().to_owned(),
-            };
+            return too_many();
         }
         let Some(file) = af_gsn::pattern::pattern(&document, &self.language) else {
             return not_a_pattern();

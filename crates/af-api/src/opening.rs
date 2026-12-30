@@ -5,7 +5,7 @@ use crate::refusals::{NEW_CASE_NOT_MADE, edit_code};
 use crate::registers::argument;
 use crate::saving::strict_xmi;
 use crate::{Core, Kept, Open, agent, convert, count, gsn_metamodel, linked, recovery};
-use af_gsn::lines::{LINES_MAX, REPEATED_MAX};
+use af_gsn::lines::{IDS_MAX, LINES_MAX, REPEATED_MAX};
 use af_gsn::{commands, view};
 use af_session::Session;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -51,26 +51,34 @@ fn counted(name: &str, count: u64) -> MessageArgument {
     }
 }
 
+/// The refusal `code` of a file with `count` of what `name` says, where a file
+/// may have `max`.
+fn over(code: &str, name: &str, count: usize, max: usize) -> Refusal {
+    let number = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+    Refusal {
+        code: code.to_owned(),
+        template: String::new(),
+        arguments: vec![counted(name, number(count)), counted("max", number(max))],
+        line: None,
+        column: None,
+    }
+}
+
 /// Why `document` is not drawn, for having more lines, or repeating more
 /// text, than a file is opened with ([`af_gsn::lines`]).
 fn too_much(document: &sacm::model::Document) -> Option<Refusal> {
-    let number = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
-    let refusal = |code: &str, name: &str, count: usize, max: usize| {
-        Some(Refusal {
-            code: code.to_owned(),
-            template: String::new(),
-            arguments: vec![counted(name, number(count)), counted("max", number(max))],
-            line: None,
-            column: None,
-        })
-    };
     let lines = af_gsn::lines::lines(document);
     if lines > LINES_MAX {
-        return refusal(contract::TOO_MANY_LINES, "lines", lines, LINES_MAX);
+        return Some(over(contract::TOO_MANY_LINES, "lines", lines, LINES_MAX));
     }
     let size = af_gsn::lines::repeated(document);
     if size > REPEATED_MAX {
-        return refusal(contract::TOO_MUCH_REPEATED, "size", size, REPEATED_MAX);
+        return Some(over(
+            contract::TOO_MUCH_REPEATED,
+            "size",
+            size,
+            REPEATED_MAX,
+        ));
     }
     None
 }
@@ -158,6 +166,11 @@ impl Core {
             engine.clear_cache();
         }
         watch.phase(contract::OpenPhase::Reading);
+        let ids = af_gsn::lines::ids(bytes);
+        if ids > IDS_MAX {
+            self.open = None;
+            return OpenResult::Refused(over(contract::TOO_MUCH_REPEATED, "size", ids, IDS_MAX));
+        }
         // A GSN Metamodel file is read tolerantly with the GSN classes
         // declared, and opened read-only (GF-1, GM2, GM4); any other file
         // strictly (D8). One with a line that cannot be turned round is

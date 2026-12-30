@@ -137,6 +137,9 @@ it found nine more, such as a package's id at each of its elements.
 - **Changed:** what a view holds is counted before it is made, lines and points
   by number and repeated text by size, on every way a file comes in but the
   three FL2 names. The text is counted by one rule for every kind of reference,
-  so a new use of one is counted already. The shapes known are in the list, near
-  the largest size that opens. Measuring them found two more that held a Cancel
+  so most new uses of one are counted already; a list made beside the view, as
+  the evidence register is, needs its own bound. The shapes known are in the
+  list, near the largest size that opens. The read itself was measured last:
+  libSACM keeps at each element the id of the one it is in, so a long id is
+  now counted from the text, before the read. Measuring them found two more that held a Cancel
   unheard: claim points on very long lines, and very many defeated lines.

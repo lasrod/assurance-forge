@@ -58,13 +58,24 @@ fn long(value: &LangString) -> usize {
     value.content().map_or(0, str::len) + value.lang().map_or(0, str::len)
 }
 
-/// The bytes of what `element` itself says: its id, name, content, key and
-/// value.
+/// The bytes of what `element` itself says: its id, name and every other text
+/// it holds.
 fn said(element: SacmElement<'_>) -> usize {
-    let texts = [element.content(), element.key()];
+    let texts = [element.content(), element.key(), element.location()];
+    let strings = [
+        element.gid(),
+        element.version(),
+        element.date(),
+        element.start_time(),
+        element.end_time(),
+        element.value(),
+        element.external_reference(),
+        element.uuid(),
+        element.label(),
+    ];
     element.id().as_str().len()
         + element.name().map_or(0, long)
-        + element.value().map_or(0, str::len)
+        + strings.into_iter().flatten().map(str::len).sum::<usize>()
         + texts
             .into_iter()
             .flatten()
@@ -144,6 +155,28 @@ impl<'d> Texts<'d> {
     }
 }
 
+/// What a reference is counted as beside the text it repeats: the entry that
+/// holds it.
+const A_REFERENCE: usize = 100;
+
+/// The bytes of the longest id in `document`, or name of a package or an
+/// interface: what an element has of another besides its text, such as the
+/// interface it is cited through or the pattern it is in, comes to no more
+/// than a few of these.
+fn longest(document: &Document) -> usize {
+    document
+        .elements()
+        .map(|element| {
+            let id = element.id().as_str().len();
+            // A package or an interface: what holds more than its own texts.
+            let holds = element.children().any(|child| !is_part(child));
+            let name = element.name().filter(|_| holds).map_or(0, long);
+            id.max(name)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 /// The bytes of `id`.
 fn length(id: Option<&ElementId>) -> usize {
     id.map_or(0, |id| id.as_str().len())
@@ -154,12 +187,15 @@ fn length(id: Option<&ElementId>) -> usize {
 /// to it after the first and for every element that cites it, read through;
 /// the ids of a relationship, its target and its reasoning at each of its
 /// lines and points; the name of each element's package at it; and the ids of
-/// each claim point at every line of the argument below it.
+/// each claim point at every line of the argument below it. And at every
+/// element, the longest name one may have of another ([`longest`]), whatever
+/// for.
 pub fn repeated(document: &Document) -> usize {
     let mut texts = Texts::of(document);
     let mut total = 0_usize;
     let mut named: HashMap<&str, usize> = HashMap::new();
     let nothing = Linked::default();
+    let longest = longest(document);
     for element in document.elements() {
         for end in ReferenceEnd::ALL {
             let ids = element.references(*end);
@@ -176,7 +212,9 @@ pub fn repeated(document: &Document) -> usize {
         if is_part(element) {
             continue;
         }
-        total = total.saturating_add(texts.package(element));
+        total = total
+            .saturating_add(texts.package(element))
+            .saturating_add(longest);
         let at_each = count(element.sources()) + count(element.meta_claims());
         if at_each > 0 {
             let ids = length(Some(element.id()))
@@ -202,11 +240,81 @@ pub fn repeated(document: &Document) -> usize {
             let again = texts
                 .own(element)
                 .saturating_add(texts.package(element))
+                .saturating_add(A_REFERENCE)
                 .saturating_mul(times - 1);
             total = total.saturating_add(again);
         }
     }
     total.saturating_add(confidence(document))
+}
+
+/// The most bytes the ids a read keeps may come to ([`ids`]).
+pub const IDS_MAX: usize = 512 * 1024 * 1024;
+
+/// The most bytes the ids libSACM keeps of the file `bytes` can come to, told
+/// from its text before it is read: each element keeps the id of the one it is
+/// in, so at most the longest id for each element. A file of three megabytes
+/// can come to many gigabytes, which [`repeated`] would refuse too late.
+pub fn ids(bytes: &[u8]) -> usize {
+    let utf16 = |read: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|pair| read([pair[0], pair[1]]))
+            .collect();
+        String::from_utf16_lossy(&units).into_bytes()
+    };
+    match bytes {
+        [0xFF, 0xFE, ..] => ids_of(&utf16(u16::from_le_bytes)),
+        [0xFE, 0xFF, ..] => ids_of(&utf16(u16::from_be_bytes)),
+        _ => ids_of(bytes),
+    }
+}
+
+fn ids_of(text: &[u8]) -> usize {
+    // Where `end` ends in `text` after `from`, or the end of it all.
+    let after = |from: usize, end: &[u8]| {
+        text.get(from..)
+            .and_then(|rest| rest.windows(end.len()).position(|each| each == end))
+            .map_or(text.len(), |at| from + at + end.len())
+    };
+    let (mut at, mut elements, mut longest) = (0_usize, 0_usize, 0_usize);
+    loop {
+        at = after(at, b"<");
+        let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) else {
+            return longest.saturating_mul(elements);
+        };
+        if rest.starts_with(b"!--") {
+            at = after(at + 3, b"-->");
+            continue;
+        } else if rest.starts_with(b"![CDATA[") {
+            at = after(at, b"]]>");
+            continue;
+        } else if rest.starts_with(b"?") {
+            at = after(at, b"?>");
+            continue;
+        } else if rest.starts_with(b"/") {
+            continue;
+        }
+        elements += 1;
+        // The attributes of the start tag: a name, and a value in quotes.
+        let mut name = at;
+        while let Some(&byte) = text.get(at) {
+            at += 1;
+            match byte {
+                b'>' => break,
+                b'"' | b'\'' => {
+                    let before = text[name..at - 1].trim_ascii_end();
+                    let before = before.strip_suffix(b"=").unwrap_or(before);
+                    let end = after(at, &[byte]);
+                    if before.trim_ascii_end().ends_with(b"id") {
+                        longest = longest.max(end - at);
+                    }
+                    (at, name) = (end, end);
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 /// The bytes of the ids of each claim point, at every line of the argument

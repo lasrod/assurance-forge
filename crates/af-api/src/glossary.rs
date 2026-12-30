@@ -6,6 +6,10 @@ use crate::refusals::{NOTHING_OPEN, OUT_OF_DATE, not_made, refused, term_refused
 use crate::{Core, convert, kept};
 use af_gsn::commands;
 
+/// The most bytes the uses of terms in a case's texts take, as the marks of
+/// a diagram's terms may (FL2 of `docs/security/threat-model.md`).
+const TERM_USES_MAX: usize = 32 * 1024 * 1024;
+
 impl Core {
     /// Adds the term `term` as context of the node `node` (W44), as asked
     /// at `revision`: asked at another, it is refused (AF-EDIT-009). The new
@@ -452,6 +456,9 @@ impl Core {
         let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &open.reads);
         let matcher = af_terms::Matcher::new(&found);
+        // The ids said at the uses are held to what the diagram's marks are:
+        // past it, the rest have no link.
+        let mut left = TERM_USES_MAX;
         // The ACPs' descriptions too, whose text is edited as a node's is.
         let nodes = open
             .view
@@ -472,6 +479,11 @@ impl Core {
                 let uses: Vec<contract::TermUse> = matcher
                     .find(text)
                     .into_iter()
+                    .take_while(|occurrence| {
+                        let said = occurrence.term.len() + size_of::<contract::TermUse>();
+                        left = left.saturating_sub(said);
+                        left > 0
+                    })
                     .map(|occurrence| contract::TermUse {
                         start: utf16(occurrence.start),
                         end: utf16(occurrence.end),

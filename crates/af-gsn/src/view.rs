@@ -11,6 +11,7 @@
 //! [`Unplaced`] item.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use sacm::model::{
@@ -666,13 +667,13 @@ const GSN_NAMESPACES: [&str; 3] = crate::metamodel::NAMESPACES;
 pub fn view(document: &Document, language: &str) -> View {
     let patterns = af_terms::scope::pattern_packages(document);
     if patterns.is_empty() {
-        return view_of(document, language, &Linked::default(), |_| true);
+        return whole(document, language, &Linked::default(), |_| true);
     }
     let patterns: HashSet<&str> = patterns
         .iter()
         .map(|package| package.id().as_str())
         .collect();
-    view_of(document, language, &Linked::default(), |element| {
+    whole(document, language, &Linked::default(), |element| {
         !element
             .ancestors()
             .any(|holder| patterns.contains(holder.id().as_str()))
@@ -764,7 +765,7 @@ pub fn view_linked(document: &Document, language: &str, linked: &Linked<'_>) -> 
         .iter()
         .map(|package| package.id().as_str())
         .collect();
-    view_of(document, language, linked, |element| {
+    whole(document, language, linked, |element| {
         patterns.is_empty()
             || !element
                 .ancestors()
@@ -781,20 +782,73 @@ pub fn pattern_view(document: &Document, package: &str, language: &str) -> Optio
     if outermost.id() != shown.id() {
         return None;
     }
-    Some(view_of(document, language, &Linked::default(), |element| {
-        element.ancestors().any(|holder| holder.id() == shown.id())
-    }))
+    let names = ModuleNames::new(document);
+    let published = crate::interfaces::published(document);
+    Some(pattern_view_of(
+        document, shown, language, &names, &published,
+    ))
+}
+
+/// The view of each pattern package of `document`, in order, as
+/// [`pattern_view`] gives it: what they share is read once, as a case may
+/// hold thousands.
+pub fn pattern_views(document: &Document, language: &str) -> Vec<View> {
+    let packages = af_terms::scope::pattern_packages(document);
+    if packages.is_empty() {
+        return Vec::new();
+    }
+    let names = ModuleNames::new(document);
+    let published = crate::interfaces::published(document);
+    packages
+        .into_iter()
+        .map(|package| pattern_view_of(document, package, language, &names, &published))
+        .collect()
+}
+
+fn pattern_view_of(
+    document: &Document,
+    package: SacmElement<'_>,
+    language: &str,
+    names: &ModuleNames,
+    published: &HashSet<String>,
+) -> View {
+    let held: Vec<SacmElement<'_>> = package.descendants().map(|(held, _)| held).collect();
+    let within = |element: SacmElement<'_>| {
+        let mut holders = element.ancestors();
+        holders.any(|holder| holder.id() == package.id())
+    };
+    let nothing = Linked::default();
+    view_of(document, language, &nothing, held, within, names, published)
 }
 
 /// The view of the argument elements of `document` that `kept` keeps.
-fn view_of<'d>(
+fn whole<'d>(
     document: &'d Document,
     language: &str,
     files: &Linked<'_>,
     kept: impl Fn(SacmElement<'d>) -> bool,
 ) -> View {
-    let elements: Vec<SacmElement<'_>> = document
-        .elements()
+    let names = ModuleNames::new(document);
+    let published = crate::interfaces::published(document);
+    let held = document.elements().collect();
+    view_of(document, language, files, held, kept, &names, &published)
+}
+
+/// The view of the argument elements among `held`, elements of `document` in
+/// its order, that `kept` keeps; with the names of its modules, and what its
+/// interfaces publish.
+#[allow(clippy::too_many_arguments)]
+fn view_of<'d>(
+    document: &'d Document,
+    language: &str,
+    files: &Linked<'_>,
+    held: Vec<SacmElement<'d>>,
+    kept: impl Fn(SacmElement<'d>) -> bool,
+    names: &ModuleNames,
+    published: &HashSet<String>,
+) -> View {
+    let elements: Vec<SacmElement<'_>> = held
+        .into_iter()
         .filter(|element| {
             is_argument_element(element.kind()) && !is_contract_module(*element) && kept(*element)
         })
@@ -950,7 +1004,6 @@ fn view_of<'d>(
             builder.unplaced(id, Code::AcpDescription);
         }
     }
-    let names = ModuleNames::new(document);
     // R12: the citations, read once every other node is (R19 to R23).
     let mut citations: Vec<usize> = Vec::new();
     for element in &elements {
@@ -960,13 +1013,13 @@ fn view_of<'d>(
             if element.is_citation() {
                 citations.push(builder.nodes.len());
             }
-            node(document, &names, *element, reached, language, &mut builder);
+            node(document, names, *element, reached, language, &mut builder);
         } else if descriptions.contains(id) {
             // R17: built as a Goal is, and kept apart, not drawn. What the
             // building finds is said: it is about the element.
             node(
                 document,
-                &names,
+                names,
                 *element,
                 Reach::default(),
                 language,
@@ -982,11 +1035,11 @@ fn view_of<'d>(
     if gsn_file {
         gsn_marks(document, &mut builder);
     }
+    let mut places = Places::default();
     for index in citations {
-        away(document, files, &names, index, &mut builder);
+        away(document, files, names, &mut places, index, &mut builder);
     }
     // R26: what an interface publishes is public (MX16).
-    let published = crate::interfaces::published(document);
     if !published.is_empty() {
         for node in &mut builder.nodes {
             node.public = published.contains(&node.id);
@@ -1029,7 +1082,7 @@ fn view_of<'d>(
     if gsn_file {
         gsn_attributes(document, &mut builder);
     }
-    acps(document, &names, &mut builder);
+    acps(document, names, &mut builder);
     // What the view places as something else, a placeholder (R16) or an
     // assurance claim point's description (R17), already has its code: no
     // line is drawn into it to decorate.
@@ -1044,7 +1097,7 @@ fn view_of<'d>(
     );
 
     let mut view = builder.finish(&order);
-    tell_apart(document, &names, &mut view.nodes);
+    tell_apart(document, names, &mut view.nodes);
     view
 }
 
@@ -1099,6 +1152,8 @@ fn multiplicities(
     language: &str,
     builder: &mut Builder,
 ) {
+    // The lines that may carry a ball, by the element each reaches.
+    let mut into: Option<HashMap<String, Vec<usize>>> = None;
     for element in elements {
         let id = element.id().as_str();
         if hidden.contains(id) || elsewhere.contains(id) {
@@ -1128,18 +1183,19 @@ fn multiplicities(
             _ => None,
         }
         .filter(|_| values.iter().all(|value| *value == values[0]));
-        let lines: Vec<usize> = builder
-            .edges
-            .iter()
-            .enumerate()
-            .filter(|(_, edge)| {
-                edge.to == id
-                    && !edge.to_relationship
+        let into = into.get_or_insert_with(|| {
+            let mut into: HashMap<String, Vec<usize>> = HashMap::new();
+            for (index, edge) in builder.edges.iter().enumerate() {
+                if !edge.to_relationship
                     && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
-            })
-            .map(|(index, _)| index)
-            .collect();
-        let (Some(kind), [line]) = (kind, lines.as_slice()) else {
+                {
+                    into.entry(edge.to.clone()).or_default().push(index);
+                }
+            }
+            into
+        });
+        let lines = into.get(id).map_or(&[][..], Vec::as_slice);
+        let (Some(kind), [line]) = (kind, lines) else {
             let code = if kind.is_some() && lines.len() > 1 {
                 Code::MultiplicityAmbiguous
             } else {
@@ -1384,8 +1440,17 @@ impl Builder {
     /// with nothing, so this runs until none is left.
     fn drop_challenges_of_nothing(&mut self) {
         self.drop_challenge_edges_of_nothing();
-        for (id, target) in std::mem::take(&mut self.edgeless_challenges) {
-            if !self.edges.iter().any(|edge| edge.relationship == target) {
+        let edgeless = std::mem::take(&mut self.edgeless_challenges);
+        if edgeless.is_empty() {
+            return;
+        }
+        let drawn: HashSet<&str> = self
+            .edges
+            .iter()
+            .map(|edge| edge.relationship.as_str())
+            .collect();
+        for (id, target) in edgeless {
+            if !drawn.contains(target.as_str()) {
                 self.findings.push(Finding {
                     code: Code::EndNotPlaced,
                     element: id,
@@ -1396,42 +1461,61 @@ impl Builder {
     }
 
     fn drop_challenge_edges_of_nothing(&mut self) {
-        loop {
-            let drawn: HashSet<&str> = self
-                .edges
-                .iter()
-                .map(|edge| edge.relationship.as_str())
-                .collect();
-            let dropped: Vec<Edge> = self
-                .edges
-                .iter()
-                .filter(|edge| edge.to_relationship && !drawn.contains(edge.to.as_str()))
-                .cloned()
-                .collect();
-            if dropped.is_empty() {
-                return;
+        // How many edges each relationship has left, and the challenges that
+        // point at each: a chain of them may be as long as the file, so each
+        // edge is looked at once.
+        let mut left: HashMap<&str, usize> = HashMap::new();
+        let mut challenging: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (at, edge) in self.edges.iter().enumerate() {
+            *left.entry(edge.relationship.as_str()).or_default() += 1;
+            if edge.to_relationship {
+                challenging.entry(edge.to.as_str()).or_default().push(at);
             }
-            self.edges
-                .retain(|edge| !(edge.to_relationship && dropped.contains(edge)));
+        }
+        let mut dropped = vec![false; self.edges.len()];
+        let mut next: Vec<usize> = challenging
+            .iter()
+            .filter(|(challenged, _)| !left.contains_key(*challenged))
+            .flat_map(|(_, edges)| edges.iter().copied())
+            .collect();
+        let mut nothing: Vec<Finding> = Vec::new();
+        let mut unplaced: Vec<Unplaced> = Vec::new();
+        while !next.is_empty() {
+            // Those that point at nothing now, in the order they were made.
+            next.sort_unstable();
+            let now = std::mem::take(&mut next);
+            for &at in &now {
+                dropped[at] = true;
+                if let Some(left) = left.get_mut(self.edges[at].relationship.as_str()) {
+                    *left -= 1;
+                }
+            }
             let mut reported: HashSet<&str> = HashSet::new();
-            for edge in &dropped {
+            for &at in &now {
+                let edge = &self.edges[at];
                 let id = edge.relationship.as_str();
                 if !reported.insert(id) {
                     continue;
                 }
-                self.findings.push(Finding {
+                nothing.push(Finding {
                     code: Code::EndNotPlaced,
                     element: id.to_owned(),
                     end: Some(edge.to.clone()),
                 });
-                if !self.edges.iter().any(|kept| kept.relationship == id) {
-                    self.unplaced.push(Unplaced {
+                if left.get(id) == Some(&0) {
+                    unplaced.push(Unplaced {
                         id: id.to_owned(),
                         code: Code::EndNotPlaced,
                     });
+                    let of_it = challenging.get(id).into_iter().flatten();
+                    next.extend(of_it.copied().filter(|&at| !dropped[at]));
                 }
             }
         }
+        let mut dropped = dropped.into_iter();
+        self.edges.retain(|_| !dropped.next().unwrap_or(false));
+        self.findings.extend(nothing);
+        self.unplaced.extend(unplaced);
     }
 
     fn finish(mut self, order: &HashMap<&str, usize>) -> View {
@@ -2120,9 +2204,10 @@ pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
 pub(crate) struct ModuleNames {
     /// The names of the case's modules (`None`), and of each pattern
     /// package's, by its id.
-    scopes: HashMap<Option<String>, Scope>,
-    /// Each module's and contract module's scope, by its id.
-    scope_of: HashMap<String, Option<String>>,
+    scopes: HashMap<Option<Rc<str>>, Scope>,
+    /// Each module's and contract module's scope, by its id. A pattern
+    /// package's id is held once, however many modules it has.
+    scope_of: HashMap<String, Option<Rc<str>>>,
     /// No names: the scope of a case with no module.
     none: Scope,
 }
@@ -2147,15 +2232,18 @@ struct Scope {
 
 impl ModuleNames {
     pub(crate) fn new(document: &Document) -> Self {
-        let mut scopes: HashMap<Option<String>, Scope> = HashMap::new();
+        let mut scopes: HashMap<Option<Rc<str>>, Scope> = HashMap::new();
         let mut scope_of = HashMap::new();
+        let mut packages: HashMap<&str, Rc<str>> = HashMap::new();
         for module in document.elements() {
             let contract = module.kind() == SacmKind::ArgumentPackageBinding;
             if !contract && !is_module(module.kind()) {
                 continue;
             }
-            let held = af_terms::scope::pattern_package_of(document, module)
-                .map(|package| package.id().as_str().to_owned());
+            let held = af_terms::scope::pattern_package_of(document, module).map(|package| {
+                let id = package.id().as_str();
+                Rc::clone(packages.entry(id).or_insert_with(|| Rc::from(id)))
+            });
             let scope = scopes.entry(held.clone()).or_default();
             scope_of.insert(module.id().as_str().to_owned(), held);
             let (counted, ids) = if contract {
@@ -2184,7 +2272,7 @@ impl ModuleNames {
             None => {
                 let held = std::iter::once(module)
                     .chain(module.ancestors())
-                    .map(|holder| Some(holder.id().as_str().to_owned()))
+                    .map(|holder| Some(Rc::from(holder.id().as_str())))
                     .find(|held| self.scopes.contains_key(held));
                 self.scopes.get(&held.flatten())
             }
@@ -2259,6 +2347,32 @@ fn module_name(module: SacmElement<'_>) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
+/// Where each node of the views cited into is, and which of them challenge:
+/// this file's (`None`) and each linked file's, by its part. A case may cite
+/// as many elements as it has.
+#[derive(Default)]
+struct Places(HashMap<Option<String>, Place>);
+
+#[derive(Default)]
+struct Place {
+    nodes: HashMap<String, usize>,
+    challenging: HashSet<String>,
+}
+
+impl Places {
+    fn of(&mut self, part: Option<&str>, nodes: &[Node], edges: &[Edge]) -> &Place {
+        self.0.entry(part.map(str::to_owned)).or_insert_with(|| {
+            let mut place = Place::default();
+            for (at, node) in nodes.iter().enumerate() {
+                place.nodes.entry(node.id.clone()).or_insert(at);
+            }
+            let challenges = edges.iter().filter(|edge| edge.kind == EdgeKind::Challenge);
+            place.challenging = challenges.map(|edge| edge.from.clone()).collect();
+            place
+        })
+    }
+}
+
 /// R19 to R23 and R25: reads the citation drawn as `builder.nodes[index]`,
 /// which `node` drew neutral, as an away goal, assumption or justification
 /// (a `Claim`), or an away solution or context (an `ArtifactReference`), or
@@ -2270,6 +2384,7 @@ fn away(
     document: &Document,
     linked: &Linked<'_>,
     names: &ModuleNames,
+    places: &mut Places,
     index: usize,
     builder: &mut Builder,
 ) {
@@ -2297,16 +2412,15 @@ fn away(
     };
     // The cited element as the view draws it; one it does not draw (a
     // placeholder, a description, a hidden element) is no away element's.
-    let Some(repeated) = nodes.iter().find(|node| node.id == cited_id).cloned() else {
+    let place = places.of(file.as_ref().map(|(part, _)| *part), nodes, edges);
+    let Some(repeated) = place.nodes.get(cited_id).map(|at| nodes[*at].clone()) else {
         builder.finding(Code::NotAway, &id, None);
         return;
     };
     // MX7: which kinds repeat which. A counter goal or counter evidence
     // challenges; repeated as support it would argue for what it argues
     // against.
-    let counter = edges
-        .iter()
-        .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == cited_id);
+    let counter = place.challenging.contains(cited_id);
     // An element of its own module, argument package or contract module, is
     // not away (R22). One of a linked file is always another module's.
     let Some(home) = package_of(cited) else {

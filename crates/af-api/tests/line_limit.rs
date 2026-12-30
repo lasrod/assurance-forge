@@ -9,7 +9,7 @@ use af_api::contract::{
     ArgumentValue, EditResult, LINKED_TOO_MUCH, LinkResult, OpenResult, PatternBall,
     PatternFormResult, PatternSummaryResult, PatternUseAsk, PatternValue,
 };
-use af_gsn::lines::{LINES_MAX, REPEATED_MAX};
+use af_gsn::lines::{IDS_MAX, LINES_MAX, REPEATED_MAX, ids};
 use af_layout::Style;
 use sacm::xmi::{self, ReadOptions};
 
@@ -535,4 +535,113 @@ fn a_citation_is_read_through_a_hundred_interfaces_and_no_more() {
     assert!(shown(1));
     assert!(shown(100));
     assert!(!shown(101));
+}
+
+/// 5,000 citations in interfaces, or modules in one pattern, whose container
+/// has an id of `long` bytes.
+fn held_by_a_long_id(pattern: bool, long: usize) -> String {
+    let id = "p".repeat(long);
+    let mut held = String::new();
+    for at in 0..5_000 {
+        let _ = if pattern {
+            write!(
+                held,
+                "<argumentPackage xmi:id=\"m{at}\" isAbstract=\"true\"><name content=\"M{at}\"/><argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"c{at}\" isAbstract=\"true\"/></argumentPackage>"
+            )
+        } else {
+            write!(
+                held,
+                "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"n{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\" citedElement=\"top\"/>"
+            )
+        };
+    }
+    let elements = if pattern {
+        format!(
+            "</argumentPackage><assuranceCasePackage xmi:id=\"{id}\" isAbstract=\"true\"><name content=\"P\"/>{held}</assuranceCasePackage><argumentPackage xmi:id=\"last\"><name content=\"L\"/>"
+        )
+    } else {
+        format!(
+            "{}</argumentPackage><argumentPackage xmi:type=\"sacm:ArgumentPackageInterface\" xmi:id=\"{id}\" implements=\"arg\"><name content=\"I\"/>{held}</argumentPackage><argumentPackage xmi:id=\"last\"><name content=\"L\"/>",
+            goal("top", "Safe.")
+        )
+    };
+    case(&elements)
+}
+
+#[test]
+fn a_long_id_of_an_interface_or_a_pattern_is_refused_at_many_elements() {
+    for pattern in [false, true] {
+        let mut core = core();
+        let opened = core.open(held_by_a_long_id(pattern, 1_000).as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        assert_eq!(
+            refused_with(&mut core, &held_by_a_long_id(pattern, 20_000)),
+            "AF-OPEN-009",
+            "pattern: {pattern}"
+        );
+    }
+}
+
+#[test]
+fn the_uses_of_a_term_with_a_long_id_are_bounded() {
+    // One term of a 10,000-byte id, used 20,000 times: 200 MB of ids.
+    let id = "t".repeat(10_000);
+    let elements = format!(
+        "{}</argumentPackage><terminologyPackage xmi:id=\"terms\"><name content=\"T\"/><terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"{id}\" value=\"brake\"><name content=\"brake\"/></terminologyElement></terminologyPackage><argumentPackage xmi:id=\"last\"><name content=\"L\"/>",
+        goal("top", &"brake ".repeat(20_000))
+    );
+    let mut core = core();
+    let opened = core.open(case(&elements).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    let said = serde_json::to_string(&core.term_uses().expect("a case is open"))
+        .expect("the uses as JSON")
+        .len();
+    assert!((1_000_000..40_000_000).contains(&said), "{said} bytes");
+}
+
+#[test]
+fn the_ids_a_read_would_keep_are_counted_from_the_text() {
+    let counted = |text: &str| ids(text.as_bytes());
+    // The longest id for each element, end tags and what is no tag left out.
+    assert_eq!(counted("<a xmi:id=\"12345\"><b x:id = '123'/><c/></a>"), 15);
+    assert_eq!(
+        counted("<!-- <x id=\"123456789\"> --><a id=\"12\"/><![CDATA[<b id=\"1234567\">]]>"),
+        2
+    );
+    // An id within another attribute's text is none, and a `>` in one ends
+    // no tag.
+    assert_eq!(counted("<a t=\"id='1234' > \" id='12'/>"), 2);
+    assert_eq!(counted("<a name=\"a long text, no id\"/>"), 0);
+    assert_eq!(counted("no tag"), 0);
+    // UTF-16 with its mark, either way round, as libSACM reads it.
+    let units = || "\u{feff}<a id=\"123\"/>".encode_utf16();
+    let little: Vec<u8> = units().flat_map(u16::to_le_bytes).collect();
+    let big: Vec<u8> = units().flat_map(u16::to_be_bytes).collect();
+    assert_eq!((ids(&little), ids(&big)), (3, 3));
+    // Cut off anywhere, it still ends.
+    let whole = "<!-- c --><?p?><a xmi:id=\"12\"><![CDATA[x]]></a>";
+    for end in 0..whole.len() {
+        let _ = counted(&whole[..end]);
+    }
+}
+
+#[test]
+fn a_file_whose_ids_a_read_would_keep_too_much_of_is_refused_before_it_is_read() {
+    // 5,000 modules in a pattern whose id is of 60,000 bytes, each with a goal.
+    let xml = held_by_a_long_id(true, 60_000);
+    let OpenResult::Refused(refusal) = core().open(xml.as_bytes()) else {
+        panic!("opened");
+    };
+    assert_eq!(refusal.code, "AF-OPEN-009");
+    // The limit it names is that of the ids, not of the view's text.
+    assert_eq!(
+        refusal.arguments[1].value,
+        ArgumentValue::Count(IDS_MAX as u64)
+    );
+    assert_eq!(
+        core().pattern_summary(&xml),
+        PatternSummaryResult::Refused {
+            code: "AF-EDIT-146".to_owned()
+        }
+    );
 }

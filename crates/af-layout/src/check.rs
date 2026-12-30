@@ -1054,6 +1054,25 @@ fn samples_near(a: Point, b: Point, rect: &Rect, steps: usize) -> std::ops::Rang
     (at(from).floor() as usize).saturating_sub(1)..=(at(to).ceil() as usize + 1).min(steps)
 }
 
+/// Whether any segment of one line properly crosses a segment of the other:
+/// each passes from one side of the other to the other side. Lines that only
+/// touch, or run along each other, do not cross.
+fn lines_cross(a: &[Point], b: &[Point]) -> bool {
+    a.windows(2)
+        .any(|s| b.windows(2).any(|t| segments_cross(s[0], s[1], t[0], t[1])))
+}
+
+fn segments_cross(p1: Point, p2: Point, q1: Point, q2: Point) -> bool {
+    // A cross product this small is taken as touching.
+    const EPSILON: f32 = 1e-3;
+    let orient =
+        |a: Point, b: Point, c: Point| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    let (d1, d2) = (orient(q1, q2, p1), orient(q1, q2, p2));
+    let (d3, d4) = (orient(p1, p2, q1), orient(p1, p2, q2));
+    ((d1 > EPSILON && d2 < -EPSILON) || (d1 < -EPSILON && d2 > EPSILON))
+        && ((d3 > EPSILON && d4 < -EPSILON) || (d3 < -EPSILON && d4 > EPSILON))
+}
+
 #[cfg(test)]
 mod crossing {
     use super::{Point, Rect, crosses};
@@ -1108,23 +1127,4 @@ mod crossing {
         }
         assert!(inside > 100 && outside > 100, "{inside} {outside}");
     }
-}
-
-/// Whether any segment of one line properly crosses a segment of the other:
-/// each passes from one side of the other to the other side. Lines that only
-/// touch, or run along each other, do not cross.
-fn lines_cross(a: &[Point], b: &[Point]) -> bool {
-    a.windows(2)
-        .any(|s| b.windows(2).any(|t| segments_cross(s[0], s[1], t[0], t[1])))
-}
-
-fn segments_cross(p1: Point, p2: Point, q1: Point, q2: Point) -> bool {
-    // A cross product this small is taken as touching.
-    const EPSILON: f32 = 1e-3;
-    let orient =
-        |a: Point, b: Point, c: Point| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-    let (d1, d2) = (orient(q1, q2, p1), orient(q1, q2, p2));
-    let (d3, d4) = (orient(p1, p2, q1), orient(p1, p2, q2));
-    ((d1 > EPSILON && d2 < -EPSILON) || (d1 < -EPSILON && d2 > EPSILON))
-        && ((d3 > EPSILON && d4 < -EPSILON) || (d3 < -EPSILON && d4 > EPSILON))
 }

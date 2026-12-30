@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use af_gsn::evidence::tag_text;
 pub use af_gsn::evidence::{OWNER_KEY, STATUS_KEY};
-use af_gsn::view::{Edge, EdgeKind, NodeKind, View, argument_package_of, module_identifier};
+use af_gsn::view::{Edge, EdgeKind, NodeKind, View, argument_package_of};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 /// A piece of evidence: a node the view draws as a Solution (V1).
@@ -129,6 +129,10 @@ pub struct Cited {
     pub name_language: Option<String>,
 }
 
+/// How many of the others that cite a `Resource` are named at each: tens of
+/// thousands may cite one, and each would name them all.
+const SHARED_WITH_MAX: usize = 20;
+
 /// The location of a `Resource` a piece of evidence cites (V4, EV6).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Location {
@@ -137,7 +141,7 @@ pub struct Location {
     /// The location, read as T3 reads a text, in the language asked.
     pub text: String,
     /// The GSN identifiers of the other pieces of evidence that cite the
-    /// same `Resource` (EV8), in document order.
+    /// same `Resource` (EV8), in document order: the first twenty.
     pub shared_with: Vec<String>,
 }
 
@@ -281,6 +285,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
     // V32: the away solutions citing each piece of evidence, in the view's
     // order, with the module each is in.
     let mut citing: HashMap<&str, Vec<(&str, String)>> = HashMap::new();
+    let lookup = af_gsn::wellformed::Lookup::new(document, view);
     for node in view
         .nodes
         .iter()
@@ -288,7 +293,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
     {
         if let Some(away) = &node.away {
             let module = argument_package_of(document, &node.id)
-                .and_then(|package| module_identifier(document, &package))
+                .and_then(|package| lookup.module_identifier(&package))
                 .unwrap_or_default();
             citing
                 .entry(away.cites.as_str())
@@ -403,6 +408,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                             shared_with: cited_by[id]
                                 .iter()
                                 .filter(|other| **other != node.id)
+                                .take(SHARED_WITH_MAX)
                                 .map(|other| {
                                     identifiers
                                         .get(other)

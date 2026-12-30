@@ -178,7 +178,17 @@ pub struct Repairs<'v> {
     view: &'v View,
     pattern: bool,
     numbering: std::cell::OnceCell<Numbering<'v>>,
+    /// The nodes and lines the repairs asked for have gone over.
+    read: std::cell::Cell<usize>,
 }
+
+/// The nodes and lines the repairs of one problem list may go over: most
+/// repairs read the whole diagram for each finding, so a case with a problem
+/// at each of many nodes would take minutes. A case of 1,000 nodes and lines
+/// is given its repairs for 200,000 problems, one of 100,000 for 2,000; the
+/// problems after those are listed with no repair, and get theirs once
+/// earlier ones are gone.
+const READ_MAX: usize = 200_000_000;
 
 impl<'v> Repairs<'v> {
     /// For the findings of `view`, the view of `document`.
@@ -188,12 +198,22 @@ impl<'v> Repairs<'v> {
             view,
             pattern: crate::pattern::is_pattern(document),
             numbering: std::cell::OnceCell::new(),
+            read: std::cell::Cell::new(0),
         }
     }
 
-    /// The repairs of `finding`, as [`repairs`] gives them.
+    /// The repairs of `finding`, as [`repairs`] gives them; none once the
+    /// list has gone over [`READ_MAX`]. Renumbering reads the case once for
+    /// the whole list, so it is always given.
     pub fn of(&self, finding: &Finding) -> Vec<Repair> {
         let (document, view) = (self.document, self.view);
+        if finding.rule != Rule::DuplicateIdentifier {
+            let read = self.read.get() + view.nodes.len() + view.edges.len();
+            if read > READ_MAX {
+                return Vec::new();
+            }
+            self.read.set(read);
+        }
         found(document, view, self.pattern, finding, || {
             self.numbering.get_or_init(|| Numbering::of(document, view))
         })

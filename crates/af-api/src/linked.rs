@@ -559,7 +559,9 @@ impl LinkedFiles {
             cause: None,
         };
         let others = self.others(part);
-        if others.bytes.saturating_add(bytes.len()) > LINKED_BYTES_MAX {
+        if others.bytes.saturating_add(bytes.len()) > LINKED_BYTES_MAX
+            || af_gsn::lines::ids(bytes) > af_gsn::lines::IDS_MAX
+        {
             self.fail(document, part, contract::LINKED_TOO_MUCH);
             return too_much();
         }

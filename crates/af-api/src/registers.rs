@@ -428,10 +428,7 @@ impl Core {
             .and_then(|package| shown_view(document, &open.view, package, &open.reads));
         // Every pattern's copy in the case, shown or not: Element Properties
         // reads a node of one from its own view (`element_details`).
-        let copies: Vec<view::View> = af_terms::scope::pattern_packages(document)
-            .iter()
-            .filter_map(|package| view::pattern_view(document, package.id().as_str(), &open.reads))
-            .collect();
+        let copies = view::pattern_views(document, &open.reads);
         let mut texts: Vec<String> = Vec::new();
         for view in std::iter::once(&open.view)
             .chain(shown.as_ref())
