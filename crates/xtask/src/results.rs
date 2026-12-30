@@ -406,8 +406,11 @@ pub fn shows(from: &From, job: &Job, log: &str) -> Result<(), String> {
     }
     for wanted in &from.says {
         // A browser test that failed, and passed when tried again, says so in
-        // its line: that is no pass.
-        let said = |line: &str| like(line, wanted) && !line.contains("(retry #");
+        // its line: that is no pass. Nor is a file of interface tests with
+        // one left out: its line says how many, not which.
+        let said = |line: &str| {
+            like(line, wanted) && !line.contains("(retry #") && !line.contains(" skipped")
+        };
         if !log.lines().map(printed).any(said) {
             return Err(format!("the job {} did not print: {wanted}", job.name));
         }
