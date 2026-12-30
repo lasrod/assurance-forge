@@ -59,7 +59,7 @@ in progress, or one of which a part waits.
 | AD1 to AD8 | [What an agent is told](../roadmap/review-and-agents.md) | each in its row | the page |
 | AU1 to AU13 | [A case built by an agent](../roadmap/agent-authoring.md) | each in its row | the page |
 | AC1 to AC6 | [Plugins for each AI tool](../roadmap/agent-clients.md) | 15 December 2026 | the page |
-| CR1 to CR16 | [The challenge round](../roadmap/challenge-round.md) | each in its row | the page |
+| CR1 to CR17 | [The challenge round](../roadmap/challenge-round.md) | each in its row | the page |
 | RP1 to RP14 | [A review in progress](../roadmap/review-progress.md) | 7 December 2026 | the page |
 | RW1 to RW8 | [What needs a fresh look](../roadmap/recommended-review.md) | the page | after 1.0 |
 | WC1 to WC11 | [What a change affects](../roadmap/change-impact.md) | 22 December 2026 | the page |

@@ -749,7 +749,8 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
         "Doubt a Justification by rebutting (its rationale may be false) or by undercutting",
         "file with no pass",
         "AF-MCP-006 means the case changed since the packet: call review_packet again and redo the challenge, once",
-        "proposals_waiting is not challenged yet",
+        "In a round over a case still being built, it is not challenged yet",
+        "A node the user named or asked for is challenged all the same",
     ] {
         assert!(text.contains(said), "{said}: {text}");
     }
@@ -767,6 +768,36 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
         ),
         "{meaning}"
     );
+}
+
+/// CR17 (#1919): what an agent reads says a challenge asked for in the
+/// conversation needs no request in the application, and that a counter goal
+/// is proposed when the user asks for one: the instructions, both challenge
+/// prompts and the build prompt.
+#[test]
+fn cr17_what_an_agent_reads_takes_a_challenge_asked_for_in_the_conversation() {
+    let node: std::collections::BTreeMap<String, String> =
+        [("node".to_owned(), "G3".to_owned())].into();
+    let none = std::collections::BTreeMap::new();
+    let prompt = |name: &str, arguments| {
+        af_agent::prompt(name, arguments).unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
+    };
+    let instructions = af_agent::INSTRUCTIONS.to_owned();
+    for (text, said) in [
+        (&instructions, "no request is needed"),
+        (&instructions, "unless the user asks for one"),
+        (&prompt("challenge_request", &none), "no request is needed"),
+        (
+            &prompt("challenge_node", &node),
+            "unless the user asks for one",
+        ),
+        (
+            &prompt("build_case", &none),
+            "Do not challenge what you build unless the user asks",
+        ),
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
 }
 
 /// SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a and L6c):

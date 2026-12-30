@@ -54,11 +54,12 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   every node's row with `argument_tree`, the selection's too. Ask
   again with `cursor` set to `next` until there is no `next`, and from a
   lower node where the tree goes deeper than the answer.
-- **While the case is being built** (no request): skip
-  each node whose `argument_tree` row gives `proposals_waiting`. A proposal
+- **A round over a case still being built** (another agent proposes while
+  you challenge): skip each node whose `argument_tree` row gives `proposals_waiting`. A proposal
   on it or under it waits for the user to accept or reject it, so what
   supports it is not settled; it is challenged in a later round. Tell the
-  user which nodes you skipped and why.
+  user which nodes you skipped and why. A node the user named or asked for
+  is challenged all the same: say that a proposal waits under it.
 - For a requested node, before an allowed read with your own tools, call
   `review_request` with `request` set to the active request id and `reading`
   to the requested node's SACM id. This tells the user what you are doing.
