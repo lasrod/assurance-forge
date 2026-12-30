@@ -4,8 +4,7 @@
 // open (CR10); the Review tab's Challenges filter, done challenges grouped by
 // how each ended; a challenge ended as fixed, refuted with a reason, or
 // recorded in the case as a counter goal, which Undo takes back and which
-// shows the challenge open again (CR7); a person's kind of doubt (CR4); and
-// the setting for when an agent may challenge, in Agents (MCP) (CR11). The
+// shows the challenge open again (CR7); and a person's kind of doubt (CR4). The
 // agent is the scripted one of `?agents=fake`, whose calls go to the core.
 
 import { expect, test, type Page } from '@playwright/test';
@@ -342,33 +341,6 @@ test('a challenge ended, or its ending cancelled, by keyboard leaves focus on wh
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
 });
 
-test('when an agent may challenge is set in Agents (MCP), kept, and taken by the core', async ({ page }) => {
-  await opened(page);
-  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
-  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
-  const setting = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-challenges');
-  await expect(setting.getByRole('radio', { name: 'When I ask' })).toBeChecked();
-  // Without a request, an agent's challenge is refused.
-  expect((await challenge(page, 'G3', 'rebutting', 'May not hold.')).arguments).toEqual(['whenAsked', 'G3']);
-  // Shown once the core has it.
-  await setting.getByRole('radio', { name: 'While it builds' }).click({ force: true });
-  await expect(setting.getByRole('radio', { name: 'While it builds' })).toBeChecked();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('assurance-forge.agent-challenges.v1'))).toBe('whileBuilding');
-  filed(await challenge(page, 'G3', 'rebutting', 'May not hold.'));
-  await setting.getByRole('radio', { name: 'Never' }).click({ force: true });
-  await expect(setting.getByRole('radio', { name: 'Never' })).toBeChecked();
-  expect((await challenge(page, 'G3', 'rebutting', 'Again.')).arguments).toEqual(['never', 'G3']);
-  // Each choice says what it means behind its (?).
-  await setting.getByTestId('agents-challenges-tip-never').click();
-  await expect(page.getByText('An agent files no challenge and proposes no counter goal or counter evidence.', { exact: false })).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  await page.reload();
-  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.setting().on)).toBe(true);
-  expect((await challenge(page, 'G3', 'rebutting', 'Again.')).arguments).toEqual(['never', 'G3']);
-});
-
 for (const language of ['en', 'ja'] as const) {
   for (const theme of ['light', 'dark'] as const) {
     test(`screenshots for the pull request (${language}, ${theme})`, async ({ page }) => {
@@ -413,11 +385,6 @@ for (const language of ['en', 'ja'] as const) {
       if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
       await expect(panel(page).getByTestId('review-challenge-group')).toHaveCount(4);
       await panel(page).screenshot({ path: shot('groups') });
-
-      await page.getByRole('menuitem', { name: language === 'en' ? 'Review' : 'レビュー', exact: true }).click();
-      await page.getByRole('menu').getByRole('menuitem', { name: /^(Agents…|エージェント…)$/ }).click();
-      await expect(page.getByTestId('agents-challenges')).toBeVisible();
-      await page.getByRole('dialog').screenshot({ path: shot('setting') });
     });
   }
 }

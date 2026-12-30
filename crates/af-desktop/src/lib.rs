@@ -460,7 +460,6 @@ pub fn run(args: Args) -> i32 {
             commands::agents::answer_agent,
             commands::agents::withdraw_agent_library,
             commands::agents::withdraw_agent_always,
-            commands::agents::set_agent_challenges,
             commands::agents::set_agent_findings_cap,
             commands::reviewing::review,
             commands::reviewing::rebase_next,

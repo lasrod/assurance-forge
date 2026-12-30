@@ -33,10 +33,9 @@ MCP server, af-mcp: `status`, `review_request`, `argument_tree`, `element`,
    refused, or AF-MCP-045, stops nothing: go on without the file and say
    in the finding that it could not be read. AF-MCP-024: the user stopped the challenge; stop, start no
    more challengers, and tell the user what was filed.
-4. **Change nothing.** Propose no counter goal or counter evidence, and no
-   other change: a doubt is a finding, and the user judges it. AF-MCP-029
-   means the user's setting does not let an agent challenge there: tell the
-   user; only they change it.
+4. **Change nothing.** A doubt is a finding, and the user judges it. Propose
+   no other change, and a counter goal or counter evidence only when the
+   user asks for it in the case: it waits for them as any proposal.
 5. **Send nothing of the case elsewhere**: no web searches with its text, no
    other servers, no files written with it.
 
@@ -47,18 +46,15 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 - **The user's request in Assurance Forge**: before planning or reading, call `review_request` without
   `request`. When its request's `kind` is `challenge`, challenge its nodes.
   A request of kind `review` is a review: use the review skill. With no
-  request, ask the user to choose **Ask an agent to challenge** in
-  Assurance Forge.
-- **The selection, a node the user names, or the whole case**, only where the user's
-  setting is While it builds (on a file, af-mcp started with
-  --challenges whileBuilding): the selection is `selected` in
+  request, and nothing named here, ask the user which nodes they mean, or to
+  choose **Ask an agent to challenge** in Assurance Forge.
+- **The selection, a node the user names, or the whole case**, when the user
+  asks you for it: the selection is `selected` in
   `review_request`'s answer, and with none, ask which node they mean. Find
   every node's row with `argument_tree`, the selection's too. Ask
   again with `cursor` set to `next` until there is no `next`, and from a
   lower node where the tree goes deeper than the answer.
-  Otherwise AF-MCP-029 says the setting does not take it: ask the user to
-  ask for a challenge in Assurance Forge.
-- **While the case is being built** (While it builds, no request): skip
+- **While the case is being built** (no request): skip
   each node whose `argument_tree` row gives `proposals_waiting`. A proposal
   on it or under it waits for the user to accept or reject it, so what
   supports it is not settled; it is challenged in a later round. Tell the

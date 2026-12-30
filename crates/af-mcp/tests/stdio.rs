@@ -1508,13 +1508,13 @@ fn in_the_application_a_new_request_or_a_persons_resolve_makes_findings_prior() 
 }
 
 /// The challenge round over af-mcp on a pipe (G2 of the challenge round):
-/// with the setting at When I ask, a scripted client's challenge is refused
-/// until the user asks for a challenge, with the meaning; `review_request`
-/// gives the request's kind; a challenge is filed with its kind of doubt
-/// and a node marked as challenged with nothing found, `review` giving
-/// both; a counter goal proposed is refused; the prompts are offered.
+/// a scripted client's challenge is taken with no request (CR17);
+/// `review_request` gives the request's kind; a challenge is filed with its
+/// kind of doubt and a node marked as challenged with nothing found, `review`
+/// giving both; a counter goal proposed waits for the user; the prompts are
+/// offered.
 #[test]
-fn in_the_application_an_agent_challenges_when_the_user_asks() {
+fn in_the_application_an_agent_challenges_asked_or_not() {
     let dir = instances("challenge");
     let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
     let folder = scratch("challenge-application", &[]);
@@ -1545,16 +1545,8 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
         })
     };
     let filing = challenge(&mut client, "G3");
-    let (refused, said) = client.tool("file_finding", filing);
-    assert!(refused, "{said}");
-    assert_eq!(said["code"], "AF-MCP-029", "{said}");
-    assert_eq!(said["arguments"], json!(["whenAsked", "G3"]), "{said}");
-    assert!(
-        said["meaning"]
-            .as_str()
-            .is_some_and(|meaning| meaning.contains("challenge")),
-        "{said}"
-    );
+    let filed = client.answered("file_finding", filing);
+    assert_eq!(filed["finding"], "F1", "{filed}");
     // The user asks for a challenge of G3 and G5.
     let request = match core().ask_challenge(
         af_api::contract::ReviewScope::Branch,
@@ -1572,7 +1564,7 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
     assert_eq!(asked["request"]["kind"], "challenge", "{asked}");
     let filing = challenge(&mut client, "G3");
     let filed = client.answered("file_finding", filing);
-    assert_eq!(filed["finding"], "F1", "{filed}");
+    assert_eq!(filed["finding"], "F2", "{filed}");
     let packet = client.answered("review_packet", json!({ "node": "G5" }));
     client.answered(
         "mark_nothing_found",
@@ -1582,21 +1574,20 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
     assert_eq!(review["findings"][0]["doubt"], "rebutting", "{review}");
     assert_eq!(review["marks"][0]["challenge"], true, "{review}");
     assert_eq!(review["marks"][0]["node"]["id"], "G5", "{review}");
-    // A counter goal while it builds is refused, preview too.
+    // A counter goal is a proposal that waits: the case is as it was.
     let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
-    assert_eq!(
-        client.refused(
-            "propose",
-            json!({
-                "commands": [{ "command": "challenge", "at": "G3", "line": null, "kind": "Goal" }],
-                "state": state, "preview": true
-            }),
-        ),
-        (
-            "AF-MCP-030".to_owned(),
-            vec!["whenAsked".to_owned(), "1".to_owned()]
-        )
+    let revision = core().revision();
+    let proposed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "challenge", "at": "G3", "line": null, "kind": "Goal" }],
+            "state": state
+        }),
     );
+    assert_eq!(proposed["proposal"], "P1", "{proposed}");
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["proposals"][0]["status"], "open", "{review}");
+    assert_eq!(core().revision(), revision);
     // The method, as prompts.
     let prompts = client.send("prompts/list", json!({}));
     let names: Vec<&str> = prompts["result"]["prompts"]
@@ -1621,13 +1612,11 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
     drop((client, app));
 }
 
-/// On a file no challenge is asked (CR11): with af-mcp's `--challenges` at
-/// its default, whenAsked, a challenge and a node marked as challenged are
-/// refused there, a finding with no doubt taken; with whileBuilding, both
-/// are taken, the setting kept over a case opened again; and a word that is
-/// no setting is refused at the start.
+/// On a file too, a challenge and a node marked as challenged are taken with
+/// no option given (CR17); `--challenges`, the option gone, is refused at the
+/// start rather than passed over.
 #[test]
-fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
+fn on_a_file_an_agent_challenges_with_no_option_given() {
     let folder = scratch("challenge-file", &["prechecks.sacm.xmi"]);
     let challenge = |client: &mut Client, node: &str, doubt: Value| {
         let packet = client.answered("review_packet", json!({ "node": node }));
@@ -1658,34 +1647,6 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
     };
     let mut client = Client::start(&[&folder], STATELESS);
     open(&mut client);
-    let (finding, mark) = challenge(&mut client, "G3", json!("rebutting"));
-    assert_eq!(
-        client.refused("file_finding", finding),
-        (
-            "AF-MCP-029".to_owned(),
-            vec!["whenAsked".to_owned(), "G3".to_owned()]
-        )
-    );
-    assert_eq!(
-        client.refused("mark_nothing_found", mark),
-        (
-            "AF-MCP-029".to_owned(),
-            vec!["whenAsked".to_owned(), "G3".to_owned()]
-        )
-    );
-    let (plain, _) = challenge(&mut client, "G3", Value::Null);
-    assert_eq!(client.answered("file_finding", plain)["finding"], "F1");
-    drop(client);
-
-    let mut client = Client::start_with(
-        &[&folder],
-        STATELESS,
-        None,
-        &["--challenges", "whileBuilding"],
-    );
-    open(&mut client);
-    // Opened again: the core is new, the setting is not.
-    open(&mut client);
     let (finding, _) = challenge(&mut client, "G3", json!("undermining"));
     assert_eq!(client.answered("file_finding", finding)["finding"], "F1");
     let (_, mark) = challenge(&mut client, "G5", Value::Null);
@@ -1696,7 +1657,7 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
     drop(client);
 
     let status = Command::new(env!("CARGO_BIN_EXE_af-mcp"))
-        .args(["--challenges", "always"])
+        .args(["--challenges", "never"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1713,12 +1674,7 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
 #[test]
 fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
     let folder = scratch("challenge-assumption", &["review-packets.sacm.xmi"]);
-    let mut client = Client::start_with(
-        &[&folder],
-        STATELESS,
-        None,
-        &["--challenges", "whileBuilding"],
-    );
+    let mut client = Client::start_with(&[&folder], STATELESS, None, &[]);
     client.answered(
         "open_case",
         json!({ "path": text(&folder.join("review-packets.sacm.xmi")) }),
@@ -1781,7 +1737,7 @@ fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
     drop(client);
 }
 
-/// #1026 over af-mcp in the application, While it builds: `argument_tree`
+/// #1026 over af-mcp in the application, while the case is built: `argument_tree`
 /// names the proposals waiting under a node, for the round to skip it; and
 /// a packet the case moved past in the middle of a round is still refused
 /// with AF-MCP-006, then taken once read again.
@@ -1796,7 +1752,6 @@ fn in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     };
-    core().set_agent_challenges(af_agent::ChallengeSetting::WhileBuilding);
     let waiting = |client: &mut Client| -> Vec<(String, Value)> {
         let tree = client.answered("argument_tree", json!({ "depth": 6 }));
         tree["rows"]

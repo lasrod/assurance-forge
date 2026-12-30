@@ -51,7 +51,6 @@ beforeEach(() => {
         filed = onFiled;
         return () => undefined;
       },
-      setChallenges: () => answers('setChallenges'),
       setFindingsCap: () => answers('setFindingsCap'),
       set: (on: boolean, always: string[]) => answers('set', () => (shell = { on, always: [...always] })),
       state: () => answers('state'),
@@ -66,7 +65,7 @@ describe("the agents' link", () => {
   it('listens, then hands over the limits, and turns the link on last', async () => {
     saveAgents({ on: true, always: ['helper'] });
     await show();
-    expect(calls).toEqual(['listen', 'setChallenges', 'setFindingsCap', 'set']);
+    expect(calls).toEqual(['listen', 'setFindingsCap', 'set']);
     expect(hook.agents?.on).toBe(true);
     expect(shell.always).toEqual(['helper']);
   });

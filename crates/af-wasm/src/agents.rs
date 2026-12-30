@@ -140,21 +140,6 @@ impl WasmCore {
             .map_err(|refusal| JsError::new(&refusal.code))
     }
 
-    /// When an agent may challenge (CR11 of the challenge round):
-    /// `whenAsked`, `whileBuilding` or `never`, as the page keeps it per user
-    /// beside the Agents (MCP) setting (DL14), held by the core.
-    ///
-    /// # Errors
-    ///
-    /// `core-serialize` for another word; nothing changes.
-    #[wasm_bindgen(js_name = setAgentChallenges)]
-    pub fn set_agent_challenges(&mut self, setting: &str) -> Result<(), JsError> {
-        let setting = af_api::ChallengeSetting::from_word(setting)
-            .ok_or_else(|| JsError::new("core-serialize"))?;
-        self.core.set_agent_challenges(setting);
-        Ok(())
-    }
-
     /// How many findings an agent files on the case before the
     /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
     /// page keeps it beside the Agents (MCP) setting: kept within 1 to 500.

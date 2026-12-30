@@ -8,16 +8,12 @@ use crate::log::{self, Line, codes};
 use crate::{Build, Mcp, Server};
 use rmcp::ServiceExt as _;
 
-const USAGE: &str = "[--allow <folder>]... [--web-port <port>] [--web-origin <origin>]... \
-[--challenges whenAsked|whileBuilding|never]\n\
+const USAGE: &str = "[--allow <folder>]... [--web-port <port>] [--web-origin <origin>]...\n\
 Serves Assurance Forge to your MCP client over stdio. It opens case files \
 only inside the folders allowed, read-only, and writes a review report only \
 beside the case. Paired with Assurance Forge in a browser (the tool pair), \
 it listens for that page on 127.0.0.1, on port 47613 unless --web-port says \
-another; --web-origin lets in a page of another origin than the built-in ones. \
---challenges says when an agent may challenge a case file: whenAsked, the \
-default, takes no challenge on a file, where nothing is asked; in Assurance \
-Forge its own setting says.";
+another; --web-origin lets in a page of another origin than the built-in ones.";
 
 /// Serves `build` over stdio as the program's arguments say, until its client
 /// leaves.
@@ -25,7 +21,6 @@ pub fn run(build: Build) -> ExitCode {
     let mut folders = Vec::new();
     let mut web_port = crate::web::DEFAULT_PORT;
     let mut web_origins = Vec::new();
-    let mut challenges = af_agent::ChallengeSetting::default();
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -45,13 +40,6 @@ pub fn run(build: Build) -> ExitCode {
                 .and_then(|origin| origin.into_string().ok())
             {
                 Some(origin) => web_origins.push(origin),
-                None => return usage(&build),
-            },
-            Some("--challenges") => match arguments
-                .next()
-                .and_then(|word| af_agent::ChallengeSetting::from_word(word.to_str()?))
-            {
-                Some(setting) => challenges = setting,
                 None => return usage(&build),
             },
             Some("--version") => {
@@ -80,8 +68,7 @@ pub fn run(build: Build) -> ExitCode {
     });
     let server = Server::new(&folders, &instance)
         .with_instances(af_link::instances())
-        .with_web(web_port, &web_origins)
-        .with_challenges(challenges);
+        .with_web(web_port, &web_origins);
     if server.allowed_folders() < folders.len() {
         Line {
             allowed: Some(folders.len()),

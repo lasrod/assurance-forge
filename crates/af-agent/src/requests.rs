@@ -8,43 +8,6 @@ use schemars::{JsonSchema, Schema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// When an agent may challenge the case (CR11 of the challenge round): the
-/// user's setting, kept by the page as the Agents (MCP) dialog's setting is
-/// (DL14), handed to the shell, and held by the core, which refuses what it
-/// does not take. A person's findings and proposals are never refused by it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum ChallengeSetting {
-    /// Only when the user asks: an agent's challenge is taken on a node of
-    /// the active challenge request, and its counter goal or counter
-    /// evidence in a proposal never.
-    #[default]
-    WhenAsked,
-    /// At any time, a challenge as a finding and a counter goal or counter
-    /// evidence in a proposal, as before the challenge round.
-    WhileBuilding,
-    /// Never.
-    Never,
-}
-
-impl ChallengeSetting {
-    /// Its word, as a refusal's argument gives it.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::WhenAsked => "whenAsked",
-            Self::WhileBuilding => "whileBuilding",
-            Self::Never => "never",
-        }
-    }
-
-    /// The setting a word names, as [`ChallengeSetting::word`] gives it.
-    pub fn from_word(word: &str) -> Option<Self> {
-        [Self::WhenAsked, Self::WhileBuilding, Self::Never]
-            .into_iter()
-            .find(|setting| setting.word() == word)
-    }
-}
-
 /// A kind of doubt (CR4 of the challenge round): what a challenge says may
 /// fail, after eliminative argumentation's three kinds of defeater.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -361,8 +324,7 @@ pub struct FileFinding {
     /// be false), `undercutting` (the reasoning may not follow, or a part
     /// of the sources is not argued) or `undermining` (the evidence may not
     /// show what is claimed). Required on a node of an active challenge
-    /// request (AF-REVIEW-045); taken as the user's setting allows
-    /// (AF-MCP-029).
+    /// request (AF-REVIEW-045); taken on any other node too.
     #[serde(default)]
     pub doubt: Option<Doubt>,
 }
@@ -410,9 +372,8 @@ pub struct MarkRequest {
     pub reviewer: Option<String>,
     /// True: the node was challenged and no doubt was found (CR6), in place
     /// of a pass, which is then not given. Refused on a node whose profile
-    /// has no SU.1 (AF-REVIEW-048), while a challenge on it is open
-    /// (AF-REVIEW-049), and as the user's setting for when an agent may
-    /// challenge does not take it (AF-MCP-029).
+    /// has no SU.1 (AF-REVIEW-048), and while a challenge on it is open
+    /// (AF-REVIEW-049).
     #[serde(default)]
     pub challenge: Option<bool>,
 }

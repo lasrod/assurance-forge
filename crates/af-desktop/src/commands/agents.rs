@@ -161,18 +161,6 @@ pub(crate) fn answer_agent(
     Ok(agents)
 }
 
-/// When an agent may challenge (CR11 of the challenge round): `whenAsked`,
-/// `whileBuilding` or `never`, as the page keeps it per user beside the
-/// Agents (MCP) setting (DL14). Refused with `core-serialize` for another
-/// word, and nothing changes.
-#[tauri::command]
-pub(crate) fn set_agent_challenges(state: Shared<'_>, setting: String) -> Result<(), String> {
-    let setting = af_agent::ChallengeSetting::from_word(&setting)
-        .ok_or_else(|| "core-serialize".to_owned())?;
-    lock(&state)?.set_agent_challenges(setting);
-    Ok(())
-}
-
 /// How many findings an agent files on the case before the user
 /// is asked whether it may file more (ASVS V2.4.1, #1151), as the page keeps
 /// it beside the Agents (MCP) setting: kept within 1 to 500.

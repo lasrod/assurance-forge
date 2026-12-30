@@ -208,13 +208,6 @@ impl Desktop {
         Ok(())
     }
 
-    /// When an agent may challenge (CR11 of the challenge round), as the
-    /// page keeps it per user with the Agents (MCP) dialog's setting (DL14):
-    /// held by the core that answers af-mcp.
-    pub fn set_agent_challenges(&mut self, setting: af_agent::ChallengeSetting) {
-        self.core.set_agent_challenges(setting);
-    }
-
     /// How many findings an agent files on the case before the
     /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
     /// page keeps it with the Agents (MCP) dialog's setting.

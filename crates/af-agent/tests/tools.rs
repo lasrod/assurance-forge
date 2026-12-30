@@ -616,11 +616,10 @@ fn element_and_the_packet_say_they_leave_out_what_this_session_filed() {
 }
 
 /// The challenge round's arguments (G2): `file_finding`'s kind of doubt,
-/// one of three, `mark_nothing_found`'s `challenge`, and the setting's
-/// words; the method's prompts, each filled with its arguments only.
+/// one of three, `mark_nothing_found`'s `challenge`; the method's prompts, each filled with its arguments only.
 #[test]
-fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
-    use af_agent::{Call, ChallengeSetting, Doubt, Request, call};
+fn a_challenge_is_read_with_its_kind_of_doubt() {
+    use af_agent::{Call, Doubt, Request, call};
     use serde_json::json;
     let finding = |doubt: serde_json::Value| {
         call(
@@ -637,19 +636,6 @@ fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
         call("mark_nothing_found", Some(&json!({ "packet": "p", "challenge": true }))),
         Ok(Call::Ask(Request::MarkNothingFound(asked))) if asked.challenge == Some(true)
     ));
-    for setting in [
-        ChallengeSetting::WhenAsked,
-        ChallengeSetting::WhileBuilding,
-        ChallengeSetting::Never,
-    ] {
-        assert_eq!(ChallengeSetting::from_word(setting.word()), Some(setting));
-        assert_eq!(
-            serde_json::to_value(setting).ok(),
-            Some(json!(setting.word()))
-        );
-    }
-    assert_eq!(ChallengeSetting::default(), ChallengeSetting::WhenAsked);
-    assert_eq!(ChallengeSetting::from_word("always"), None);
     let node: std::collections::BTreeMap<String, String> =
         [("node".to_owned(), "G3".to_owned())].into();
     let text =
@@ -748,7 +734,7 @@ fn a_cited_files_text_is_said_to_be_data() {
 /// #1024 and #1026: the challenge method gives an Assumption, a
 /// Justification and a Context the kinds of doubt the challenge plan gives
 /// them; says to read a packet gone stale again and redo the challenge once
-/// (AF-MCP-006); and, While it builds, to leave a node with a proposal
+/// (AF-MCP-006); and, while the case is built, to leave a node with a proposal
 /// waiting under it, which `argument_tree` names, for a later round.
 /// AF-REVIEW-048's meaning names what is challenged now.
 #[test]

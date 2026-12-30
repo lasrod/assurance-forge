@@ -590,8 +590,6 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('unappliedNotShown'), tone: 'error' };
     case 'agentsTurnedOn':
       return { text: t('agentsTurnedOn') };
-    case 'agentChallengesNotSet':
-      return { text: t('agentsChallengesNotSet'), tone: 'error' };
     case 'agentFindingsCapNotSet':
       return { text: t('agentsFindingsCapNotSet'), tone: 'error' };
     case 'agentAlwaysStopped':

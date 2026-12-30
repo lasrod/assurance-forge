@@ -8,7 +8,6 @@ import type {
   KeptReview,
   LibraryPattern,
   AgentAnswer,
-  AgentChallenges,
   ReviewAsk,
   ShellAgents,
   AcpChoices,
@@ -203,8 +202,6 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   withdrawAgentAlways(client: string): Promise<void>;
   /** af-mcp's session ended: what it asked and the user has not answered is withdrawn (#1761), and what was allowed it alone ends (#1815). */
   agentSessionEnded(session: string): Promise<void>;
-  /** When an agent may challenge (CR11 of the challenge round). */
-  setAgentChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files before the user is asked (#1151). */
   setAgentFindingsCap(cap: number): Promise<void>;
   /** The review request, the node selected and the case's name, for `review_request` and the answers (DL16). */
@@ -658,7 +655,6 @@ export function createWasmCalls(
     withdrawAgentLibrary: async (client) => core.withdrawAgentLibrary(client),
     withdrawAgentAlways: async (client) => core.withdrawAgentAlways(client),
     agentSessionEnded: async (session) => core.agentSessionEnded(session),
-    setAgentChallenges: async (setting) => core.setAgentChallenges(setting),
     setAgentFindingsCap: async (cap) => core.setAgentFindingsCap(cap),
     tellAgents: async (asked, selected, caseName) =>
       core.tellAgents(asked ? JSON.stringify(asked) : undefined, selected ?? undefined, caseName ?? undefined),

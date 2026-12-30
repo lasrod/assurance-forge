@@ -344,7 +344,6 @@ export type Said =
   | { kind: 'unappliedNotShown' }
   /** Agents (MCP) turned on from the review request (R10). */
   | { kind: 'agentsTurnedOn' }
-  | { kind: 'agentChallengesNotSet' }
   /** The cap on an agent's findings not taken by the shell's link (#1151). */
   | { kind: 'agentFindingsCapNotSet' }
   /** Always for this client withdrawn from a client in the Agents dialog, or not (#1280): by the name it is shown by. */

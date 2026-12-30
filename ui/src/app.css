@@ -4074,7 +4074,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* The challenge round (CR7, CR10, CR11 of docs/roadmap/challenge-round.md). */
+  /* The challenge round (CR7, CR10 of docs/roadmap/challenge-round.md). */
   /* How a challenge ends: the three choices on a row of their own, the note and the buttons under them. */
   .af-challenge-resolve > .af-challenge-ending {
     flex-basis: 100%;
@@ -4107,12 +4107,7 @@
     flex: 1;
   }
 
-  /* When an agent may challenge, in the Agents dialog. */
-  .af-agents-challenges {
-    margin-block: var(--datum-space-12);
-  }
-
-  /* How many findings before the user is asked (#1151): under the challenge setting, a short field for a number up to 500. */
+  /* How many findings before the user is asked (#1151): a short field for a number up to 500. */
   .af-agents-findings-cap {
     margin-block-end: var(--datum-space-12);
   }

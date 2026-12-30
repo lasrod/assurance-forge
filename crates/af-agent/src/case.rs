@@ -685,7 +685,7 @@ pub struct TreeRow {
     /// changes the node it edits, or whose support or context it changes
     /// (the parent of what it adds, connects or cites, a line's parent
     /// end), never a child it connects or a node it cites. A challenge made
-    /// While it builds skips such a node, for a later round. Absent when
+    /// while the case is built skips such a node, for a later round. Absent when
     /// none waits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposals_waiting: Vec<String>,
