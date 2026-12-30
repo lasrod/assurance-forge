@@ -207,7 +207,12 @@ fn reviewed(review: &Review) -> Vec<(Item, FindStanding)> {
             FindingStatus::Withdrawn { .. } => FindStanding::Withdrawn,
             FindingStatus::Resolved { note, .. } => {
                 item = item.with(Field::Description, note.as_deref(), NO_LANGUAGE);
-                FindStanding::Resolved
+                // A challenge recorded whose counter goal is gone is open
+                // again (CR7), as the review shows it.
+                match finding.recorded_gone {
+                    Some(true) => FindStanding::Open,
+                    _ => FindStanding::Resolved,
+                }
             }
         };
         (item, standing)
@@ -401,8 +406,11 @@ fn hit(hit: af_find::Hit, standings: &[FindStanding]) -> FindHit {
         }),
         standing: match hit.item {
             Some(place) => standings.get(place).copied(),
-            None => hit.is_defeated.then_some(FindStanding::Defeated),
+            None => {
+                (hit.states.contains(&af_find::State::Defeated)).then_some(FindStanding::Defeated)
+            }
         },
+        states: hit.states.iter().copied().map(found_state).collect(),
         parents: hit.parents.into_iter().map(node).collect(),
         more_parents: count(hit.more_parents),
         excerpt: hit.excerpt.map(|excerpt| FindExcerpt {

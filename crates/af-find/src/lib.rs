@@ -153,8 +153,8 @@ pub struct Hit {
     pub within: Option<String>,
     /// Of an assurance claim point, where it is.
     pub point: Option<Point>,
-    /// The case has it as defeated.
-    pub is_defeated: bool,
+    /// Of an element or a line, what the case has it as.
+    pub states: Vec<State>,
     /// As it is shown, `[Module]G1` where two modules have one.
     pub identifier: String,
     pub name: Option<String>,
@@ -191,6 +191,11 @@ pub struct TooLong;
 /// Whether `typed` is more than [`LONGEST`] characters.
 pub fn is_too_long(typed: &str) -> bool {
     typed.chars().nth(LONGEST).is_some()
+}
+
+/// Whether `typed` has a word to look for: quotation marks alone have none.
+pub fn has_words(typed: &str) -> bool {
+    !Query::new(typed).terms.is_empty()
 }
 
 /// Finds `typed` in `texts`. With no word typed, it finds all that the filters
@@ -630,7 +635,7 @@ impl<'t> Match<'t> {
             }),
             within: entry.within.clone(),
             point: entry.point.clone(),
-            is_defeated: entry.states.contains(&State::Defeated),
+            states: entry.states.clone(),
             identifier: entry.identifier.clone(),
             name: entry.name.clone(),
             name_language: entry.name_language.clone(),

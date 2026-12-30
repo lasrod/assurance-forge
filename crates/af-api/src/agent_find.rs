@@ -13,6 +13,7 @@ use af_agent::{
     FindAnswer, FindRequest, FindRow, FoundCount, FoundInstead, FoundNode, FoundText, Of, Refusal,
     codes,
 };
+use af_terms::text::is_same_language;
 
 /// The kinds an agent asks for, but a problem, which its `problems` lists,
 /// and the symbols of a view of modules, which are no elements.
@@ -52,9 +53,27 @@ const STATES: [FindState; 4] = [
 impl Core {
     pub(crate) fn agent_find(&self, of: Of, asked: &FindRequest) -> Result<FindAnswer, Refusal> {
         let limit = af_agent::limit(asked.limit)?;
+        // A list with nothing in it allows nothing, as it is put. Taken for
+        // no filter, it would answer with what was meant to be left out.
+        let lists = [
+            ("kind", &asked.kind),
+            ("state", &asked.state),
+            ("module", &asked.module),
+            ("language", &asked.language),
+            ("under", &asked.under),
+        ];
+        let is_empty = |list: &Option<Vec<String>>| list.as_ref().is_some_and(Vec::is_empty);
+        if let Some((name, _)) = lists.into_iter().find(|(_, list)| is_empty(list)) {
+            return Err(refused(codes::ARGUMENT, vec![name.to_owned()]));
+        }
         let filters = filters(asked)?;
         let typed = asked.text.as_deref().unwrap_or_default();
-        if typed.trim().is_empty() && filters == FindFilters::default() {
+        // Text that holds no word finds nothing, or with a filter all that it
+        // allows, and says neither.
+        let is_blank = typed.trim().is_empty();
+        if (is_blank && filters == FindFilters::default())
+            || (!is_blank && !af_find::is_too_long(typed) && !af_find::has_words(typed))
+        {
             return Err(refused(codes::ARGUMENT, vec!["text".to_owned()]));
         }
         let state = self.find_state(&of, asked);
@@ -71,9 +90,10 @@ impl Core {
         // What the case does not have allows nothing, which would read as
         // nothing there.
         if let Some(gone) = found.gone.first() {
-            let argument = match filters.under.contains(gone) {
-                true => "under",
-                false => "module",
+            let is_module = found.lists.modules.iter().any(|it| it.module.id == *gone);
+            let argument = match filters.modules.contains(gone) && !is_module {
+                true => "module",
+                false => "under",
             };
             return Err(unknown(argument, gone));
         }
@@ -81,7 +101,7 @@ impl Core {
             let languages = found.lists.languages.iter();
             languages
                 .into_iter()
-                .any(|offered| primary(&offered.language) == primary(tag))
+                .any(|offered| is_same_language(&offered.language, tag))
         };
         if let Some(tag) = filters.languages.iter().find(|tag| !has(tag)) {
             return Err(unknown("language", tag));
@@ -162,11 +182,6 @@ fn unknown(argument: &str, given: &str) -> Refusal {
     refused(codes::ARGUMENT, vec![argument.to_owned(), given.to_owned()])
 }
 
-fn primary(tag: &str) -> String {
-    let first = tag.split(['-', '_']).next().unwrap_or_default();
-    first.to_ascii_lowercase()
-}
-
 fn counted(group: &FindGroupCount) -> FoundCount {
     FoundCount {
         name: word(&group.kind),
@@ -196,6 +211,7 @@ fn row(group: FindGroupKind, hit: FindHit) -> FindRow {
         line,
         description,
         standing: hit.standing.as_ref().map(word),
+        states: hit.states.iter().map(word).collect(),
         text: hit.excerpt.map(text),
         lacks: hit.lacks,
         instead: hit

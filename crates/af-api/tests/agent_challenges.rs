@@ -350,6 +350,23 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
             false
         )
     );
+    // `find` says of it what `review` says.
+    let standing = |core: &mut Core| {
+        let request = af_agent::FindRequest {
+            text: Some(recorded.problem.clone()),
+            kind: Some(vec!["finding".to_owned()]),
+            ..af_agent::FindRequest::default()
+        };
+        match asked(core, Request::Find(request)) {
+            Ok(Answer::Find(found)) => found
+                .rows
+                .into_iter()
+                .find(|row| row.id == id)
+                .and_then(|row| row.standing),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(standing(&mut core).as_deref(), Some("resolved"));
     // review_changes says how it ended.
     let changes = match asked(
         &mut core,
@@ -384,6 +401,7 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
         ),
         ("open", Some("recorded"), true)
     );
+    assert_eq!(standing(&mut core).as_deref(), Some("open"));
     // review_changes no longer says it was resolved: it is open again.
     match asked(
         &mut core,

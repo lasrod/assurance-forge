@@ -6,14 +6,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// `find`: words looked for in the open case, or with no words, all that
-/// the filters allow. Of each list given, a result is one of what is in it.
+/// the filters allow. Of each list given, a result is one of what is in it;
+/// a list with nothing in it is refused (AF-MCP-011): leave it out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FindRequest {
     /// An identifier, a document's name or number, or words, at most 300
-    /// characters: longer is refused (AF-MCP-011), not cut. Words in
-    /// quotation marks are looked for together. May be left out when a
-    /// filter is given.
+    /// characters: longer is refused (AF-MCP-011), not cut, and so is text
+    /// with no word in it. Words in quotation marks are looked for together.
+    /// May be left out when a filter is given.
     pub text: Option<String>,
     /// Kinds of result: an element's `goal`, `strategy`, `solution`,
     /// `context`, `assumption`, `justification`, `moduleReference`,
@@ -122,7 +123,8 @@ pub struct FindRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_under: Option<u32>,
     /// The elements that what is no element is about: a line's two ends, or
-    /// what a finding or a proposal names.
+    /// what a finding or a proposal names. Absent for a finding on an ACP's
+    /// description or on what is gone, which no `module` or `under` holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<FoundNode>,
     /// The glossary a term is in, by its name.
@@ -134,11 +136,16 @@ pub struct FindRow {
     /// An ACP's description, as an element's node says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub description: bool,
-    /// How a finding or a proposal stands (`open`, `resolved`, `withdrawn`,
-    /// `stale`, `accepted` or `rejected`), or `defeated`: what is defeated
-    /// no longer holds.
+    /// How a finding (`open`, `resolved` or `withdrawn`) or a proposal
+    /// (`open`, `stale`, `accepted` or `rejected`) stands, or `defeated`:
+    /// what is defeated no longer holds. Whether a finding is stale, `review`
+    /// says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing: Option<String>,
+    /// What the case has an element or a line as, by the words `state`
+    /// takes: `undeveloped`, say, is a claim nothing supports yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<String>,
     /// The text that shows best why it was found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<FoundText>,
@@ -170,8 +177,11 @@ pub struct FoundText {
     pub language: Option<String>,
     /// The text, or that part of it, as the case or the review has it.
     pub text: String,
-    /// Only a part is given: read the whole, as with `element`, before you
-    /// judge or quote it.
+    /// Only a part is given. Read the whole before you judge or quote it:
+    /// `element` has an element's and an ACP description's, `review` a
+    /// finding's. Of a term, an element in a pattern or a proposal's
+    /// changes, no tool gives it by id: ask the user, or say that you saw
+    /// only a part.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut: bool,
 }

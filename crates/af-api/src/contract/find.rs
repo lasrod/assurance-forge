@@ -270,6 +270,11 @@ pub struct FindHit {
     /// How a finding, a proposal or a problem stands, or that the case has it
     /// as defeated.
     pub standing: Option<FindStanding>,
+    /// All the case has it as, which an agent is told: it does not see the
+    /// marks on the diagram.
+    #[serde(skip)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub states: Vec<FindState>,
     /// What it stands under: what it supports, is in the context of or
     /// challenges. The first few, and how many more there are.
     pub parents: Vec<FindNode>,

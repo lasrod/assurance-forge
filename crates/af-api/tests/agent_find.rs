@@ -116,7 +116,13 @@ fn nothing_found_says_what_was_not_looked_through() {
     assert_eq!(found.nowhere, ["cybersecurity"]);
     let elements = found.looked.iter().find(|count| count.name == "elements");
     assert_eq!(elements.map(|count| count.count), Some(55));
-    for what in ["linkedContents", "uncited", "problems", "notDrawn"] {
+    for what in [
+        "linkedContents",
+        "uncited",
+        "assessments",
+        "problems",
+        "notDrawn",
+    ] {
         assert!(found.not_searched.iter().any(|it| it == what), "{what}");
     }
 }
@@ -151,10 +157,16 @@ fn the_interfaces_problem_list_is_not_an_agents() {
 #[test]
 fn pages_give_every_row_once_across_the_groups() {
     let mut core = braking();
-    let mut request = asked("sensor failure");
+    let mut request = asked("failure analysis");
     request.limit = Some(200);
     let whole = find(&mut core, request.clone());
     assert!(whole.rows.len() > 7, "setup: {}", whole.rows.len());
+    // A page has the end of one group and the start of the next.
+    let first = whole.groups[0].count;
+    assert!(
+        whole.groups.len() > 1 && !first.is_multiple_of(3),
+        "setup: {whole:?}"
+    );
 
     request.limit = Some(3);
     let mut rows = Vec::new();
@@ -225,6 +237,82 @@ fn filters_alone_list_what_they_allow_and_with_words_say_what_they_leave_out() {
     );
 }
 
+type List = fn(&mut FindRequest) -> &mut Option<Vec<String>>;
+
+const LISTS: [(&str, List); 5] = [
+    ("kind", |asked| &mut asked.kind),
+    ("state", |asked| &mut asked.state),
+    ("module", |asked| &mut asked.module),
+    ("language", |asked| &mut asked.language),
+    ("under", |asked| &mut asked.under),
+];
+
+/// An agent does not see the marks on the diagram.
+#[test]
+fn a_row_says_what_the_case_has_its_element_as() {
+    let mut core = braking();
+    let open = find(&mut core, asked("G9"));
+    assert_eq!(open.rows[0].states, ["undeveloped"], "{:?}", open.rows[0]);
+    assert_eq!(open.rows[0].standing, None);
+    let held = find(&mut core, asked("G2"));
+    assert!(held.rows[0].states.is_empty(), "{:?}", held.rows[0]);
+    let mut request = asked("");
+    request.state = Some(vec!["undeveloped".to_owned(), "defeated".to_owned()]);
+    let either = find(&mut core, request);
+    assert!(either.rows.iter().all(|row| !row.states.is_empty()));
+    let defeated = |row: &&af_agent::FindRow| row.standing.as_deref() == Some("defeated");
+    let gone = either.rows.iter().find(defeated);
+    assert_eq!(
+        gone.map(|row| row.states.clone()),
+        Some(vec!["defeated".to_owned()])
+    );
+}
+
+#[test]
+fn a_module_and_what_stands_under_an_element_hold_their_own_alone() {
+    let mut core = braking();
+    let all = find(&mut core, asked("failure"));
+    let mut request = asked("failure");
+    request.module = one("pkg_fmea");
+    let held = find(&mut core, request);
+    assert!(held.total > 0 && held.total < all.total);
+    let is_held =
+        |row: &af_agent::FindRow| row.module.as_ref().is_some_and(|it| it.id == "pkg_fmea");
+    assert!(held.rows.iter().all(is_held), "{:?}", held.rows);
+    let mut request = asked("failure");
+    request.under = one("G5");
+    let under = find(&mut core, request);
+    let ids: Vec<&str> = under.rows.iter().map(|row| row.id.as_str()).collect();
+    assert!(ids.contains(&"Sn3") && !ids.contains(&"G2"), "{ids:?}");
+}
+
+#[test]
+fn a_text_cut_says_so() {
+    let mut core = braking();
+    let found = find(&mut core, asked("failure"));
+    let cut = |id: &str| {
+        let row = found.rows.iter().find(|row| row.id == id);
+        row.and_then(|row| row.text.as_ref()).map(|text| text.cut)
+    };
+    assert_eq!((cut("G2"), cut("A1")), (Some(true), Some(false)));
+}
+
+/// The words are looked for in the texts of the languages given alone.
+#[test]
+fn a_language_leaves_out_what_only_another_has() {
+    let mut core = braking();
+    for (word, has, lacks) in [("センサ", "ja-JP", "en"), ("sensor", "en", "ja")] {
+        let mut request = asked(word);
+        request.language = one(has);
+        assert!(find(&mut core, request).total > 0, "{word} in {has}");
+        let mut request = asked(word);
+        request.language = one(lacks);
+        let found = find(&mut core, request);
+        assert_eq!(found.total, 0, "{word} in {lacks}: {found:?}");
+        assert!(!found.without_filters.is_empty(), "{word}");
+    }
+}
+
 /// A value the case does not have would allow nothing, which reads as
 /// nothing there (#592).
 #[test]
@@ -256,9 +344,30 @@ fn what_would_read_as_nothing_there_is_refused() {
     let mut request = asked("sensor");
     request.language = one("de");
     assert_eq!(refused(&mut core, request), argument("language", &["de"]));
+    // Not a tag of the case's: with it, nothing would be looked in.
     let mut request = asked("センサ");
-    request.language = one("ja-JP");
-    assert!(find(&mut core, request).total > 0);
+    request.language = one("ja_JP");
+    assert_eq!(
+        refused(&mut core, request),
+        argument("language", &["ja_JP"])
+    );
+    // An element is no module, and is there to look under.
+    let mut request = asked("sensor");
+    (request.module, request.under) = (one("G2"), one("G2"));
+    assert_eq!(refused(&mut core, request), argument("module", &["G2"]));
+    // No word in it, with a filter too.
+    for text in ["\"\"", "\u{200b}"] {
+        assert_eq!(refused(&mut core, asked(text)), argument("text", &[]));
+        let mut request = asked(text);
+        request.kind = one("goal");
+        assert_eq!(refused(&mut core, request), argument("text", &[]));
+    }
+    // With nothing in it, a filter is not one left out.
+    for (name, set) in LISTS {
+        let mut request = asked("sensor");
+        *set(&mut request) = Some(Vec::new());
+        assert_eq!(refused(&mut core, request), argument(name, &[]));
+    }
     let mut request = asked("sensor");
     request.limit = Some(201);
     assert_eq!(refused(&mut core, request), argument("limit", &["201"]));
