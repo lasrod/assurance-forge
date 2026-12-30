@@ -15,7 +15,7 @@ const found = (change: Partial<Found>): Found => ({
   nowhere: [],
   elements: 55,
   searched: ['identifier', 'name'],
-  notSearched: ['evidence', 'glossary'],
+  notSearched: ['uncited', 'glossary'],
   ...change,
 });
 
@@ -35,7 +35,7 @@ describe('what a search came to, in words', () => {
   it('never says the case does not have it: what was searched and what was not, as the core answers', () => {
     const none = found({});
     expect(outcomeWords(none, say('en'), 'en')).toEqual(['No match']);
-    expect(scopeWords(none, say('en'), 'en')).toEqual({ searched: '55 elements: identifiers, names', notSearched: ['Evidence details', 'Glossary'] });
+    expect(scopeWords(none, say('en'), 'en')).toEqual({ searched: '55 elements: identifiers, names', notSearched: ['Evidence nothing cites', 'Glossary'] });
     expect(scopeWords(found({ notSearched: ['glossary'] }), say('en'), 'en').notSearched).toEqual(['Glossary']);
   });
 

@@ -15,18 +15,20 @@ import { CheckingSlot } from '../shell/CheckingNote';
 import type { Freshness } from '../shell/checking';
 import { hitCount, MORE, shownOf, type FindState } from './finder';
 
-const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', allWords: 'findAllWords', someWords: 'findSomeWords' };
+const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords' };
 
 const FIELDS: Record<FindField, MessageKey> = {
   identifier: 'findFieldIdentifier',
   name: 'findFieldName',
   statement: 'findFieldStatement',
   description: 'findFieldDescription',
+  cited: 'findFieldCited',
+  location: 'findFieldLocation',
 };
 
 const NOT_SEARCHED: Record<FindNotSearched, MessageKey> = {
   linkedContents: 'findLinkedContents',
-  evidence: 'findEvidence',
+  uncited: 'findUncited',
   glossary: 'findGlossary',
   modules: 'findModules',
   relationships: 'findRelationships',
@@ -86,6 +88,7 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
     parents.length === 0 ? null : hit.moreParents > 0 ? t('findUnderMore', { ids: list(parents, language), more: hit.moreParents }) : t('findUnder', { ids: list(parents, language) }),
     module,
     excerpt?.field === 'description' ? t('findFurther') : null,
+    excerpt?.field === 'cited' ? t('findCited') : excerpt?.field === 'location' ? t('findLocation') : null,
   ].filter((part) => part !== null);
   return {
     value: hit.id,

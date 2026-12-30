@@ -67,6 +67,16 @@ test('with nothing found, it says what was searched and what was not', async ({ 
   await expect(said(page)).toHaveText(/^No match\. Not searched: Contents of linked files/);
 });
 
+test('what cites a document is apart from what only mentions it', async ({ page }) => {
+  await opened(page);
+  await found(page, 'FR-118');
+  const cites = panel(page).getByRole('group', { name: /^Cites this document/ });
+  await expect(cites.getByRole('option')).toHaveCount(1);
+  await expect(cites.getByRole('option')).toContainText(/^Sn5/);
+  await expect(cites.locator('mark')).toHaveText('FR-118');
+  await expect(panel(page).getByRole('group', { name: /^All the words/ }).getByRole('option')).toContainText([/^CG2/]);
+});
+
 test('the arrows only move along the results; Enter opens one and the focus stays', async ({ page }) => {
   await opened(page);
   await found(page, 'failure');
