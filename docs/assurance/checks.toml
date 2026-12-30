@@ -391,7 +391,7 @@ says = ["test a_report_over_its_cap_is_refused_and_one_at_it_read ... ok"]
 [[check]]
 evidence = "crates/af-review/tests/reports.rs#a_report_numbered_near_the_largest_or_not_as_ids_are_is_refused"
 title = "A review report whose numbers would run out is refused"
-checked = "The findings, proposals and requests in a report are numbered. Reports were read with numbers close to the largest a computer can count to, and with numbers the application never writes."
+checked = "The findings, proposals and requests in a report are numbered. Reports were read with numbers above the highest the application accepts, 999,999,999, and with numbers written in ways the application never writes."
 expected = "Each of them is refused."
 limits = "It covers the numbering alone. Before release 0.8.0, that fault could make later review work impossible to save. Other ways to lose work are not looked for."
 
@@ -756,7 +756,7 @@ evidence = "crates/af-desktop/tests/link.rs#after_a_page_command_panicked_an_age
 title = "After a fault in the middle of a command, the desktop application saves nothing for an agent"
 checked = "In the desktop application, a command was made to fail in the middle, when the case had unsaved work. An agent that was allowed to read and save then asked to do both."
 expected = "Every request is refused. The case file is unchanged, and no review file is written."
-limits = "It shows an agent's requests. That the user's own Save is refused too is not tried here."
+limits = "It shows an agent's requests. That the user's own Save is refused too is not tried here. The test made the fault itself, and no window was open."
 
 [[check.from]]
 workflow = "CI"
@@ -773,9 +773,9 @@ says = ["test after_a_page_command_panicked_an_agents_save_and_read_are_refused_
 [[check]]
 evidence = "crates/af-desktop/src/tests/reviews.rs#a_crash_leaves_the_copy_kept_before_it_to_be_offered_again"
 title = "After a fault in the desktop application, the recovery copy from before it is kept"
-checked = "In the desktop application, a recovery copy was kept, and a command then failed in the middle. The application was asked to keep a new copy, to remove the old one and to close the case. The window was then closed and the case opened again."
+checked = "In the desktop application, a recovery copy was kept, and a command then failed in the middle. The application was asked to keep a new copy, to remove the old one and to close the case. The application was then started anew and the case opened again."
 expected = "The three requests are refused, and the copy is as it was. It is offered when the case is opened again, and it can be restored."
-limits = "It does not try to save the case after the fault. Work done after the copy was kept is lost."
+limits = "It does not try to save the case after the fault. Work done after the copy was kept is lost. The test made the fault itself, and no window was open."
 
 [[check.from]]
 workflow = "CI"
@@ -791,9 +791,9 @@ says = ["test tests::reviews::a_crash_leaves_the_copy_kept_before_it_to_be_offer
 
 [[check]]
 evidence = "ui/src/core/wasmWorker.test.ts#once-poisoned-neither-writes-over-nor-removes-the-recovery-copy-kept-before-whatever-the-page-asks-1154"
-title = "After a fault in the web application, nothing more is done with the case, and the recovery copy is kept"
+title = "After a fault in the web application, requests that could change or remove the recovery copy are refused"
 checked = "The part of the web application that holds the case was made to fail. It was then asked to keep or remove a recovery copy, to mark the case or its review as saved, to close, and to open or make another case."
-expected = "Every request is refused, and the recovery copy from before the fault is not touched."
+expected = "Every request tried is refused, and nothing is written to or removed from the place where recovery copies are kept."
 limits = "It uses a stand-in for the part that failed and for the browser's storage. The request that writes a file to save is not among those tried."
 
 [[check.from]]
@@ -860,7 +860,7 @@ evidence = "ui/e2e/unsaved-fonts.spec.ts#close-asks-about-an-edit-its-own-click-
 title = "Closing a case asks about work that is not saved, even the last text typed"
 checked = "In the web application, a text was typed in a case, and Close was chosen at once. Save was then pressed in the question."
 expected = "The user is asked before the case closes, and the saved file has the text."
-limits = "It covers one edit in the web application. The desktop application was not used here."
+limits = "It covers one edit in the web application. The desktop application was not used here. The text was Japanese, and the fonts to draw it had not yet arrived."
 
 [[check.from]]
 workflow = "CI"
@@ -1225,10 +1225,10 @@ says = [
 
 [[check]]
 evidence = "ui/e2e/reader-options.spec.ts#each-thing-readers-can-see-is-in-the-file-only-when-its-checkbox-is-on-and-is-kept-for-the-next-export"
-title = "An exported interactive page has descriptions, the glossary and SACM details only when they are chosen"
+title = "An exported interactive page leaves out descriptions, the glossary and SACM details when they are turned off"
 checked = "In the web application, a case was exported as an interactive page four times: with all three parts, with none, with the descriptions alone and with the glossary alone. Each file was read."
 expected = "A part that was not chosen is not among the data of the file."
-limits = "The drawing itself still shows each statement, whatever is chosen. It covers one case and the interactive page: the website kit and exported pictures are not looked at."
+limits = "The drawing itself still shows each statement, whatever is chosen. It covers one case and the interactive page: the website kit and exported pictures are not looked at. Descriptions and the glossary are on until the user turns them off. The choice of other modules is not tried here."
 
 [[check.from]]
 workflow = "CI"
@@ -1252,8 +1252,8 @@ says = ["  ok * [webkit] › *reader-options.spec.ts:* › each thing readers ca
 evidence = "ui/e2e/reader-evidence.spec.ts#each-is-offered-off-carried-only-when-its-checkbox-is-on-and-kept-for-the-next-export"
 title = "An exported interactive page has evidence locations, problems and findings only when they are chosen"
 checked = "In the web application, a case was exported as an interactive page with none of the three, and with each of them alone. Each file was read."
-expected = "All three are off until the user chooses them. A part that was not chosen is not among the data of the file."
-limits = "It covers one case and the interactive page. The website kit offers the same choices, but its files are not read here."
+expected = "All three are off until the user chooses them. A part that was not chosen is not among the data of the file. The choice is kept for the next export."
+limits = "It covers one case and the interactive page. The website kit offers the same choices, but its files are not read here. The page with the findings alone was not checked for evidence locations."
 
 [[check.from]]
 workflow = "CI"
@@ -1610,7 +1610,7 @@ says = ["test a_call_is_read_strictly_naming_the_argument_wrong ... ok"]
 evidence = "crates/af-mcp/tests/stdio.rs#arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error"
 title = "The agent program refuses a request with a wrong or unknown input"
 checked = "The agent program was started and sent requests with an unknown input, with a word where a number belongs, without an input that is needed, and for a tool that does not exist."
-expected = "Each request is refused, and the answer names what is wrong."
+expected = "Each request is refused. For a wrong, unknown or missing input, the answer names it."
 limits = "It covers one or two examples of each mistake."
 
 [[check.from]]
@@ -1661,7 +1661,7 @@ evidence = "crates/af-api/tests/agent.rs#a_packet_too_large_is_refused_whole_and
 title = "What an agent is sent to review a claim is refused when it is too large, and can be read in parts"
 checked = "An agent asked for everything needed to review one claim, with a very long request text that made the answer larger than the limit of 64,000 bytes. It then asked for one part of the review at a time."
 expected = "The whole answer is refused, and the refusal says its size and names the parts. Each part can be read by itself."
-limits = "It covers this one kind of answer. The limit is not held for a part of a case whose review has no smaller parts, such as evidence: the same test shows that such an answer is sent even when it is over the limit."
+limits = "It covers this one kind of answer, and only the whole answer is held to the limit. One part is sent whatever its size, and in this test each part is over the limit too, because each repeats the long request text. An answer that has no parts, such as one for evidence, is also sent when it is over the limit."
 
 [[check.from]]
 workflow = "CI"
@@ -1685,7 +1685,7 @@ says = ["test a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time ... 
 evidence = "crates/af-api/tests/agent.rs#the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused"
 title = "An agent reads the argument of a case in pages of a limited length"
 checked = "An agent asked for the argument of a case with a small number of levels and of rows, and then for more of each than the limit allows."
-expected = "No more levels or rows are sent than were asked for, and the rest comes on the next page. A request over the limit is refused."
+expected = "No more levels or rows are sent than were asked for, and the next page starts with another row. A request over the limit is refused."
 limits = "It limits the number of rows, not the length of the texts in them."
 
 [[check.from]]
@@ -1924,7 +1924,7 @@ says = ["test the_library_is_read_only_when_the_user_included_it_with_reading ..
 evidence = "crates/af-desktop/tests/link.rs#an_agent_reads_the_library_the_page_told_over_the_link"
 title = "In the desktop application, an agent reads the pattern library only once the user allows it"
 checked = "In the desktop application, a user let an agent read the case without the pattern library in one session, and with it in another. The agent asked for the library in both. The user then stopped sharing it."
-expected = "The library is read only in the session where the user allowed it, and by no session after the user stopped it."
+expected = "The library is read only in the session where the user allowed it, and no longer in that session once the user stopped it."
 limits = "The library had one pattern. The test gave the user's answers: no window was open."
 
 [[check.from]]
@@ -2510,7 +2510,7 @@ says = ["test an_agent_saves_what_the_user_accepted_once_they_allow_it ... ok"]
 evidence = "crates/af-desktop/tests/link.rs#an_agents_save_refuses_what_would_need_a_dialog"
 title = "An agent's save does not overwrite a file that another program changed"
 checked = "In the desktop application, an agent was allowed to save. Another program then changed the case file, and the agent asked to save. The same was tried with another file in the place of the review report, and with a new case that has no file yet."
-expected = "The save over the changed case file is refused, and that file is untouched. So is the other file in the place of the report. The new case is not saved either: the user must do it."
+expected = "The save over the changed case file is refused, and that file is untouched. With another file in the place of the report, the case is saved, the review is not, and that other file is untouched. The new case is not saved: the user must do it."
 limits = "The change was made before the save started. One made in the instant of the save is not noticed."
 
 [[check.from]]
@@ -2696,10 +2696,10 @@ says = ["  ok * [webkit] › *proposal-boundary.spec.ts:* › a proposal an agen
 
 [[check]]
 evidence = "crates/af-desktop/src/tests/agents.rs#saving_on_accept_writes_the_case_and_its_review"
-title = "In the desktop application, an accepted proposal is applied, and saved when the user has chosen that"
-checked = "In the desktop application, a proposal was made and then accepted, with the setting that saves at once after an accept."
-expected = "The accept changes the case. The case file is written with the change, and the review file says that the proposal was accepted."
-limits = "The test accepted the proposal itself: no window was open and no button was pressed. That the case is unchanged before the accept is shown by another check."
+title = "In the desktop application, an accepted proposal is applied and can be saved at once with its review"
+checked = "In the desktop application, a proposal was made and accepted, and the save that can follow an accept was then made."
+expected = "The accept changes the case. The case file is written anew, nothing is left unsaved, and the review file says that the proposal was accepted."
+limits = "The test accepted the proposal itself: no window was open and no button was pressed. That the case is unchanged before the accept is shown by another check. The user's setting for saving at once was not used."
 
 [[check.from]]
 workflow = "CI"
@@ -2718,7 +2718,7 @@ evidence = ".github/workflows/ci.yml#contract"
 title = "The desktop application and the web application give the same answers, also when a proposal is accepted"
 checked = "The same steps were run in the real desktop application on Windows and in the web application in a browser: opening, editing and saving cases, and making, closing, accepting, undoing and rejecting proposals. Every answer and every saved file was then compared."
 expected = "All answers and saved files are the same, apart from differences the project has written down."
-limits = "It shows that the two are alike, not that they are right: the checks of the web application look at that. The steps call the application directly, so no button was pressed. The desktop application was a test build, not a release."
+limits = "It shows that the two are alike, not that they are right: the checks of the web application look at that. The steps call the application directly, so no button was pressed. The desktop application was a test build, not a release. The browser was Chromium. The connection to AI tools, exports, the pattern library and the list of recent files are not compared."
 
 [[check.from]]
 workflow = "CI"
@@ -2910,10 +2910,10 @@ says = ["test grants_and_filings_are_logged_without_the_cases_text ... ok"]
 
 [[check]]
 evidence = "crates/af-desktop/tests/link.rs#each_connection_to_the_link_is_logged"
-title = "Each connection of an agent to the desktop application is written to the security log"
+title = "Programs that connect to the desktop application as an agent, or are refused, are written to the security log"
 checked = "Programs connected to the desktop application's connection for agents: two that were let in, one with a wrong key, one that said nothing, and one that was too many."
 expected = "The security log has one line for each, with the time and what happened."
-limits = "It covers the desktop application. The web application keeps no log."
+limits = "It covers the desktop application. The web application keeps no log. The test started the connection itself, with a shorter wait and a lower limit than the application has. A program that connects and leaves without a word is not logged."
 
 [[check.from]]
 workflow = "CI"
@@ -2973,9 +2973,9 @@ says = ["test af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token 
 
 [[check]]
 evidence = ".github/workflows/security.yml#cargo-deny"
-title = "No Rust library has a vulnerability on RustSec's list, apart from the exceptions named"
+title = "No Rust library has a vulnerability on RustSec's list; its warnings are not counted"
 checked = "The exact versions of all the Rust libraries the program is built from were compared with the public list of known vulnerabilities, RustSec. It was also checked that one library that nobody maintains any more, chrono, is in no part of the program."
-expected = "No library matches a vulnerability in RustSec's list, apart from the exceptions named below. None has been withdrawn, but for field-offset 0.3.6, let through under issue #1859. chrono is not used."
+expected = "No library matches an entry that RustSec lists as a vulnerability, and no exception is made for one. None has been withdrawn, but for field-offset 0.3.6, let through under issue #1859. chrono is not used."
 limits = "It covers what was known that day. A warning that a library is unsafe in some uses, or no longer maintained, is reported here only for libraries the program uses directly. Two are known among the others, both on Linux: glib, which has a memory safety fault, and proc-macro-error, which nobody maintains. The check against OSV lists both as exceptions, with the reasons. One withdrawn version is let through, on Linux: field-offset 0.3.6, which has a memory safety fault that RustSec did not list on 27 December 2026. A search of the sources that day found no use of the faulty function; this check does not look for one. It is to be replaced by hand once the repaired version is a week old, on 3 January 2027 (issue #1859): this check does not fail when that is late."
 
 [[check.from]]
@@ -3032,8 +3032,8 @@ says = ["* npm packages, each with the hash the registry signed; * of DATUM's, e
 
 [[check]]
 evidence = "ui/scripts/new-versions.mjs#lockedCrates"
-title = "Every Rust library is fixed to one exact version, and none is in its first week"
-checked = "The project's list of Rust libraries was read. For each library, the exact version and its checksum were compared with the official site, crates.io, and so was the day it was published. The libraries from npm had their days checked too."
+title = "Every Rust library is fixed to one exact version, and none is in its first week apart from named exceptions"
+checked = "The project's list of Rust libraries was read. For each library, the exact version and its checksum were compared with the official site, crates.io, and so was the day it was published. The libraries from npm had their days checked too, apart from the maintainer's own."
 expected = "Every Rust library has one exact version with the checksum crates.io has. Every version was published at least seven days before, apart from the maintainer's own libraries and versions that repair a known vulnerability."
 limits = "It does not show that a library is safe: harmful code may be found later than the first week. That the check runs on every change is not shown here."
 
@@ -3745,10 +3745,10 @@ says = ["test a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_doe
 
 [[check]]
 evidence = "crates/af-desktop/tests/address.rs#only_the_links_of_the_changelog_the_application_ships_open"
-title = "Only the links in the application's own list of changes open"
-checked = "The desktop application was given a list of changes with three links. It was then asked to open those three, and four others of the right form that are not in the list."
+title = "A link said to be from the application's list of changes is refused when it is not in that list"
+checked = "The desktop application was given a list of changes with three links. It was then asked whether it may open those three, and four others of the right form that are not in the list."
 expected = "The three are let through, and each of the others is refused. Without a list, or with one that cannot be read, no link from it is known."
-limits = "The list was made for the test: it is not the one a release has. That the browser opens the page is not shown here."
+limits = "The list was made for the test: it is not the one a release has. That the browser opens the page is not shown here. Two other addresses of the product, and the web addresses in a case, may also be opened."
 
 [[check.from]]
 workflow = "CI"
