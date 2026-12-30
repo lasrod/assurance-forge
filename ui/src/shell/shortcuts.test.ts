@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   editShortcut,
+  findShortcutOf,
   isApplyShortcut,
   languageShortcutOf,
   isNewCaseShortcut,
@@ -66,6 +67,24 @@ describe('the new case shortcut', () => {
     expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'n', code: 'KeyN', isComposing: true }), false)).toBe(false);
     expect(isNewCaseShortcut(key({ ctrlKey: true, key: '\u0442', code: 'KeyN' }), false)).toBe(true);
     expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'b', code: 'KeyN' }), false)).toBe(false);
+  });
+});
+
+describe('the Find shortcuts', () => {
+  it('are Ctrl+F, F3 and Shift+F3, and on macOS ⌘F, ⌘G and ⇧⌘G', () => {
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'f', code: 'KeyF' }), false)).toBe('find');
+    expect(findShortcutOf(key({ key: 'F3', code: 'F3' }), false)).toBe('next');
+    expect(findShortcutOf(key({ shiftKey: true, key: 'F3', code: 'F3' }), false)).toBe('previous');
+    expect(findShortcutOf(key({ metaKey: true, key: 'f', code: 'KeyF' }), true)).toBe('find');
+    expect(findShortcutOf(key({ metaKey: true, key: 'g', code: 'KeyG' }), true)).toBe('next');
+    expect(findShortcutOf(key({ metaKey: true, shiftKey: true, key: 'G', code: 'KeyG' }), true)).toBe('previous');
+  });
+
+  it('are no other key, nor one an input method is composing with', () => {
+    expect(findShortcutOf(key({ ctrlKey: true, shiftKey: true, key: 'F', code: 'KeyF' }), false)).toBeNull();
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'f', code: 'KeyF' }), true)).toBeNull();
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'g', code: 'KeyG' }), false)).toBeNull();
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'f', code: 'KeyF', isComposing: true }), false)).toBeNull();
   });
 });
 

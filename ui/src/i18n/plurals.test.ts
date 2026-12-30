@@ -36,6 +36,7 @@ const NO_SINGULAR: Readonly<Record<string, string>> = {
   recoverySetAsideMany: 'Only of two copies or more: one is recoverySetAside.',
   recoveryNotReadMany: 'Only of two copies or more: one is recoveryNotRead.',
   findingNoLongerStatus: '"1 left to confirm": nothing agrees with the count.',
+  findMore: 'No noun follows the count: "Show {count} more" is right for any count.',
   agentsAllowMore: 'No noun follows the count: "Allow {count} more" is right for any count.',
   agentsAskSessions: 'Only of two sessions or more: one has nothing said of it.',
 };
