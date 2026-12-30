@@ -62,7 +62,7 @@ These are stricter than, or outside, what the standards ask, and stay as they ar
 
 | Part | Measure | From Common Criteria | Decision | Not met or not shown |
 |---|---|---|---|---|
-| The claim, G1, G1.9 | Each threat is answered or accepted | ASE_INT.1, ASE_SPD.1, ASE_OBJ.2: scope, threats, objectives | Used in part: [the trace](threat-trace.md). There is no formal Security Target | 34 threats have a gap. No person has judged the trace |
+| The claim, G1, G1.9 | Each threat is answered or accepted | ASE_INT.1, ASE_SPD.1, ASE_OBJ.2: scope, threats, objectives | Used in part: [the trace](threat-trace.md). There is no formal Security Target | 28 threats have a gap. No person has judged the trace |
 | G1.10 | [ASVS 5.0 Level 2](asvs-5-l2.md) | None | ASVS fits better | 12 requirements accepted in writing |
 | Architecture, G1.1 | The project's four rules | ADV_ARC.1: separate parts, self-protection, no way around | Used in part, to choose and explain the rules | That no control can be gone around is not shown as a whole (Ch19). G1.1.3.7 is one known place |
 | User data, G1.2 | The threats at each boundary, and ASVS | None needed | The threats are more exact | G1.2.15 to G1.2.21 |

@@ -29,9 +29,9 @@ product was found.
   the case, the file and the proposal are as they were. Then the user accepts the
   proposal and the case changes.
 
-The new test cannot be cited yet: a result is cited once it has been recorded and
-signed from a run on `main`. Until then the case holds what is missing as two
-challenges: Ch20 to G1.4.1 and Ch21 to G1.4.2.
+The new test's result was recorded and signed on 31 December 2026, and the case cites
+it under G1.4.1. That answered the challenge Ch20, which is gone. One is left, Ch21
+to G1.4.2: nobody has pressed Accept in the desktop application.
 
 ## Each use of evidence
 
@@ -70,13 +70,11 @@ window is not covered.
 
 ## What remains
 
-1. **Record the result** of the new test from a run on `main`, and cite it under
-   G1.4.1. That answers Ch20.
-2. **The button on the desktop.** Press Accept once in the running desktop
+1. **The button on the desktop.** Press Accept once in the running desktop
    application and record it. That answers Ch21. The goal stays as it is: which
    application a result is of belongs in the result.
-3. **A person's judgement** of the table above, with name and date.
-4. **The other goals.** G1.8.6 stays open until every Solution has been looked at.
+2. **A person's judgement** of the table above, with name and date.
+3. **The other goals.** G1.8.6 stays open until every Solution has been looked at.
 
 To repeat it for another goal: read what the result says was checked, then the test;
 write what it shows and what it does not; then ask for a better result, a narrower
