@@ -282,6 +282,10 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.fileFinding('G4', ['CL.5'], 'Unbounded.', null, null, AT + 1);
   await core.editFinding('F1', await shownOf(core, 'F1'), ['CL.2'], 'Two claims in one.', null, AT + 2);
   const shown = await shownOf(core, 'F1');
+  // Found with the case, and a problem in the words handed in for it.
+  const { revision } = await core.history();
+  await core.findInProblems({ revision, problems: [{ place: 0, code: 'UNSUPPORTED', severity: 'warning', text: 'G3 has no support.', elements: ['G3'] }] });
+  for (const typed of ['two claims', 'no support', 'F1']) await core.find(typed, 5, { kinds: [], states: [], modules: [], languages: [], under: [] }, null);
   // Of what it does not say: refused (#1800).
   await core.resolveFinding('F1', { ...shown, problem: 'Two claims.' }, 'Bo', 'Split.', AT + 3);
   await core.resolveFinding('F1', shown, 'Bo', 'Split.', AT + 3);

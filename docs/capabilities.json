@@ -2519,7 +2519,7 @@
     {
       "id": "AF-METH-107",
       "title": "Find in a case",
-      "description": "A panel searches the identifiers, names and texts of every element of the case, in all its modules and languages: an identifier first, then the elements with all the words, then those with some. A result says why it was found and where it stands, and opens in its module. Filters narrow the results by type, state, module, language and what stands under an element, each value with its count. With nothing found, it says what was searched and what was not.",
+      "description": "A panel searches the identifiers, names and texts of every element of the case, in all its modules and languages, and its glossary, modules, lines, findings, proposals, problems and pattern packages: an identifier first, then the elements with all the words, then those with some. A result says why it was found and where it stands, and opens where it is read. Filters narrow the results by type, state, module, language and what stands under an element, each value with its count. With nothing found, it says what was searched and what was not.",
       "status": "available",
       "milestone": "later",
       "tests": [
@@ -2527,7 +2527,9 @@
         "ui/e2e/find.spec.ts::a result says why it is there: the word marked, those it lacks and where it stands",
         "ui/e2e/find.spec.ts::with nothing found, it says what was searched and what was not",
         "ui/e2e/find.spec.ts::Back returns to the places the user chose, not to the results between them",
-        "ui/e2e/find.spec.ts::filters with no words list what they allow, and stay as results are opened"
+        "ui/e2e/find.spec.ts::filters with no words list what they allow, and stay as results are opened",
+        "ui/e2e/find.spec.ts::a term typed whole is first, opens in the Glossary, and Back closes what it opened",
+        "ui/e2e/find.spec.ts::findings and proposals are found as they are filed, and open in the Review tab with nothing previewed"
       ],
       "docs": [
         "docs/roadmap/find.md"

@@ -102,8 +102,13 @@ Each is a pull request that stands alone.
       it repeats, through a module reference into the module, and to what
       challenges a line. A filter whose module or element is gone stays and
       allows nothing: dropped, it would silently widen the search.
-- [ ] **6. The rest of the case:** glossary, modules, relationships, findings,
-      problems, proposals, pattern packages.
+- [x] **6. The rest of the case:** glossary, modules, relationships, findings,
+      problems, proposals, pattern packages. Each opens where it is read: a term
+      in the Glossary, a finding or a proposal in the Review tab with nothing
+      previewed, a problem in Problems though its filters hide it. A problem is
+      searched in the words the interface gives it, which hands them to the core
+      in the language shown. What is drawn in a pattern package is a group of
+      its own, after the case's.
 - [ ] **7. Word forms, the glossary's names, similar spelling.**
 - [ ] **8. The MCP tool `find`.**
 - [ ] **9. Connections from a result.**
