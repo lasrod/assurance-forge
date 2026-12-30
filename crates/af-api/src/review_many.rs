@@ -349,7 +349,11 @@ impl Core {
             match since {
                 Some(since) => looked.since(case.view, since),
                 None => match looked {
-                    af_review::Looked::Finding(finding) => current.findings.contains(&finding.id),
+                    // An open challenge is of every review, as `since` has it.
+                    af_review::Looked::Finding(finding) => {
+                        current.findings.contains(&finding.id)
+                            || finding.doubt.is_some() && finding.is_open_in(case.view)
+                    }
                     af_review::Looked::Said(finding, at) => current.has_said(finding, at),
                     af_review::Looked::Mark(mark) => current.has_mark(mark),
                     af_review::Looked::Assessment(each) => current.has_assessment(each),

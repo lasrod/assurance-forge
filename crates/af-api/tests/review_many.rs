@@ -1646,6 +1646,40 @@ fn a_prior_finding_of_what_was_is_judged_and_the_node_is_done() {
     }
 }
 
+/// With no request, an open challenge of an earlier session stands for its
+/// guideline, as it does on a request: the node can be done.
+#[test]
+fn an_earlier_sessions_challenge_stands_for_its_guideline() {
+    for (role, left) in [("claim", false), ("evidence", true)] {
+        let mut side = Side::granted(PRECHECKS);
+        let answer = side.answered("s1", "review_packets", &json!({ "nodes": ["G3"] }));
+        let packet = &answer["nodes"][0]["packet_ref"];
+        let doubt = json!({ "packet": packet, "findings": [{
+        "pass": "sufficiency", "guideline": "SU.1", "problem": "Not on ice.", "doubt": "rebutting"
+    }] });
+        let filed = side.record("s1", &doubt);
+        assert_eq!(filed["findings"], json!(["F1"]), "{filed}");
+        with_report(&mut side, |report| {
+            report["findings"][0]["filedAgainst"]["role"] = role.into();
+            if role == "evidence" {
+                report["findings"][0]["pass"] = Value::Null;
+            }
+        });
+        let answer = side.answered("s2", "review_packets", &json!({ "nodes": ["G3"] }));
+        let packet = &answer["nodes"][0]["packet_ref"];
+        let given = json!({ "packet": packet, "assessments": [
+            { "guidelines": ["LF.5"], "code": "no_finding" }
+        ] });
+        let recorded = side.record("s2", &given);
+        assert!(recorded.get("prior_findings").is_none(), "{recorded}");
+        let has = list(&recorded["unassessed"]).contains(&json!("SU.1"));
+        assert_eq!(has, left, "{role}: {recorded}");
+        let others = json!({ "packet": packet, "others_no_finding": true });
+        let recorded = side.record("s2", &others);
+        assert!(recorded.get("unassessed").is_none(), "{role}: {recorded}");
+    }
+}
+
 /// The agent is told what it still has to do, within an answer's size.
 #[test]
 fn many_prior_findings_stay_within_an_answers_size() {

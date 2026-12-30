@@ -109,13 +109,16 @@ time instead.
    SACM ids where there is no request, all of them, and the reviewer's name if
    the user gave one. Do not give it your own reasoning, your view of the
    case, the case author's reasoning or what others found.
-3. While its report says nodes are `left`, or still to review pass by pass,
-   start a fresh one the same way, with the same request id, or with the ids
-   the report names as left: one at a time, never several in one message and
-   never in the background.
-   Two in a row that record nothing: stop, and tell the user why. On
-   AF-MCP-018 the user asked for something else: ask them which to review.
-4. Nodes it could not review are not done: tell the user which and why.
+3. Where it stopped because the user refused more filing (AF-MCP-005,
+   AF-MCP-049), stopped the review (AF-MCP-024) or asked for something else
+   (AF-MCP-018), start no other: tell the user what was filed, and on
+   AF-MCP-018 ask which to review. Otherwise, while its report says nodes are
+   `left`, or still to review pass by pass, start a fresh one the same way,
+   with the same request id, or with the ids the report names as left:
+   one at a time, never several in one message and never in the background.
+   Two in a row that record nothing: stop, and tell the user why.
+4. Nodes it could not review are not done: tell the user which and why, and
+   how many of the request have no review profile.
 5. Then go to "After each node" for the proposals, for all the nodes at once.
 
 If this client cannot start the named agent, review them yourself, and tell
@@ -128,12 +131,14 @@ the user that no separate reviewer did:
 - Judge every node on its own data, pass by pass; a profile with no passes is
   one pass with no id. Cite each open prior finding with `cite_finding`, or
   say why with `no_longer_applies`, before you record its node.
-- Record each batch with `record_reviews` before you ask for the next, at most
-  50 nodes and 500 findings a call. Set `others_no_finding` only where you
+- Record each batch with `record_reviews` before you ask for the next, with
+  the same `request` if there is one, at most 50 nodes and 500 findings a
+  call. AF-MCP-018: stop, as in 3 above. Set `others_no_finding` only where you
   judged every other guideline of the node and found nothing.
-- See to each node `refused`, by its meaning, and to what `unassessed` and
-  `prior_findings` list: the node is not done before.
-- Go on until `left` is 0, or your list is at its end. Of a request, call
+- A node is done only when it was not `refused` and has no `unassessed`, no
+  `prior_findings` and no `prior_findings_left_out`: see to what it has.
+- Go on until `left` is 0, or each node of your list is recorded or cannot be
+  reviewed, which 4 above is about. Of a request, call
   `review_packets` once more to have every node in `skipped`, with
   `next_skipped` as `skipped_from` while it gives one. A node in `skipped`
   with AF-MCP-052 is still to review, pass by pass, as below.
@@ -178,7 +183,8 @@ problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
 two findings. In `repair`, say what would fix it and name any missing fact,
 evidence or decision. Never invent one. An open finding is its guideline's assessment, a prior one
-said no longer to apply too; record every other guideline of the pass:
+said no longer to apply too, but not one filed when the node had another
+role; record every other guideline of the pass:
 with `mark_nothing_found` when the node has no open finding in the pass
 and each guideline is `no_finding`, otherwise with one `assess` call
 naming each with its code. Where `element` lists earlier assessments of the

@@ -1192,7 +1192,8 @@ const MANY_NODES: &[&str] = &[
     // Where the client cannot start it, the skill does the same itself.
     "cite each open prior finding with `cite_finding`",
     "record each batch with `record_reviews` before you ask for the next",
-    "see to each node `refused`, by its meaning, and to what `unassessed` and `prior_findings` list",
+    "done only when it was not `refused` and has no `unassessed`, no `prior_findings` and no `prior_findings_left_out`",
+    "where it stopped because the user refused more filing (af-mcp-005, af-mcp-049), stopped the review (af-mcp-024) or asked for something else (af-mcp-018), start no other",
     "with `next_skipped` as `skipped_from`",
 ];
 /// How the batch reviewer works through a request or a list (#1924), as read
@@ -1206,6 +1207,8 @@ const BATCH_SAYS: &[&str] = &[
     "it is not done while `prior_findings` names one",
     "with `next_skipped` as `skipped_from`",
     "apply `review_pass_merge` to each node's passes yourself",
+    "done only when it was not `refused` and has no `unassessed`, no `prior_findings` and no `prior_findings_left_out`",
+    "the code that made you stop",
     "nothing found, but guidelines not judged",
     "with its pass, package and reason",
     "those not yet judged",

@@ -465,8 +465,9 @@ pub struct RecordedNode {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub assessed: u32,
     /// The guidelines nothing in this review has judged yet: assess them,
-    /// or cite a prior finding that states a problem under one. Absent for
-    /// none.
+    /// or cite a prior finding that states a problem under one. One still
+    /// here once its prior findings are judged is to be assessed itself.
+    /// Absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unassessed: Vec<String>,
     /// The ids of the node's open prior findings that nobody has cited or

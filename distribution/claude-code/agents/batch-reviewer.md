@@ -81,7 +81,9 @@ rests on either being absent.
    finding that states a problem you found is cited with `cite_finding`, not
    filed again; one whose problem is no longer there is said so with
    `no_longer_applies` and why. Do this for each of them, before you record
-   the node: it is not done while `prior_findings` names one.
+   the node: it is not done while `prior_findings` names one. The guideline of
+   one filed when the node had another role is still to assess: `unassessed`
+   says so.
 4. **Record each batch before you ask for the next.** Call `record_reviews`, with
    the same `request` if you have one: per node its `packet`, its `findings`,
    and in `assessments`, much as `assess` takes them, each guideline that is
@@ -89,17 +91,19 @@ rests on either being absent.
    and `reason`. Guidelines with one code, package and reason go together in
    one `guidelines` list. A call takes at most 50 nodes and 500 findings. Set
    `others_no_finding` only where you judged every other guideline of the node
-   and found nothing. A node is done when each pass is, and the pass is
-   complete when each of its guidelines is assessed: see to what `unassessed`
-   and `prior_findings` list. A node `refused` says why, and the others are
-   recorded: act on the meaning and send that node again. A node with more
+   and found nothing. A node is done only when it was not `refused` and has no
+   `unassessed`, no `prior_findings` and no `prior_findings_left_out`, whose
+   findings its packet has; the pass is complete when each of its guidelines
+   is assessed. A node `refused` says why, and the others are recorded: act on
+   the meaning and send that node again. A node with more
    findings than one call takes (AF-MCP-054) has them filed one by one with
    `file_finding`, the rest recorded after.
 5. Apply `review_pass_merge` to each node's passes yourself, and keep what it
    comes to for your report: a finding counts only in the pass that carries
    its guideline, and a node with a pass not complete is incomplete, never one
    with nothing found.
-6. Go on until `left` is 0, or your list is at its end. Then, for a request, call
+6. Go on until `left` is 0, or each node of your list is recorded or was
+   passed over. Then, for a request, call
    `review_packets` once more to have every node in `skipped`, and again with
    `next_skipped` as `skipped_from` while it gives one. A node in `skipped`
    with AF-MCP-052 is still to review: call `review_packet` with it and each
@@ -124,6 +128,6 @@ apply (the id, and why) and those not yet judged, and each guideline that is
 `cannot_judge` with its pass, package and reason. Guidelines and nodes with
 the same reason may share a line, as may nodes with nothing found and nothing
 to add. Then how many nodes are `left`, or, of a list you were given, the SACM
-id of each one not yet recorded; each node still to review pass by pass
-(AF-MCP-052); each other node passed over or refused, with the code and why;
-and whether you had to stop. Propose nothing: that is the coordinator's.
+id of each one not yet recorded and not passed over; each node still to review
+pass by pass (AF-MCP-052); each other node passed over or refused, with the
+code and why; and the code that made you stop, if one did. Propose nothing: that is the coordinator's.

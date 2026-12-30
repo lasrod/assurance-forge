@@ -636,6 +636,16 @@ fn a_finding_is_a_look_at_each_guideline_it_cites_in_the_pass_that_has_it_now() 
             Some(Some(Assessed::Finding))
         );
         assert!(review.found_of(held.case(), "G1").contains(id));
+        let asked = [af_review::Assess {
+            guideline: id.clone(),
+            code: "no_finding".to_owned(),
+            ..af_review::Assess::default()
+        }];
+        let refusal = review.may_assess_by(held.case(), "G1", &asked).err();
+        assert_eq!(
+            refusal.map(|refusal| (refusal.code, refusal.arguments)),
+            Some(("AF-REVIEW-071", vec![id.clone(), "F1".to_owned()]))
+        );
     }
 }
 

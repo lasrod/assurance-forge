@@ -120,8 +120,10 @@ rests on either being absent.
    `packet_ref` as `packet` and, in `assessments`, each guideline with its
    `guideline` and `code`, but those with an open finding: one you filed,
    one you cited with `cite_finding`, or a prior one you said no longer
-   applies, which stays open and is its guideline's assessment; for `cannot_judge`, also `package`, the id of
-   the supporting package that stopped it, and a non-blank `reason`.
+   applies, which stays open and is its guideline's assessment. One filed
+   when the node had another role is not: assess its guideline too. For
+   `cannot_judge`, also give `package`, the id of the supporting package that
+   stopped it, and a non-blank `reason`.
    Never supply `state`. The pass is complete when
    each of its guidelines is assessed; a `cannot_judge` stays one, so it
    never reads as clean.
