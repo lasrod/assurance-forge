@@ -1184,8 +1184,10 @@ const MANY_NODES: &[&str] = &[
     "start one **batch-reviewer** and wait for its report",
     "tell the user before you start",
     "do not give it your own reasoning, your view of the case",
-    "start a fresh one the same way, with the same request id, or with the ids the report names as left",
+    "while its report says nodes are `left`, or still to review pass by pass, start a fresh one the same way, with the same request id, or with the ids the report names as left",
     "call `review_request` with the request's id as `request` and `all_nodes` true",
+    "without one, keep the list from `argument_tree`",
+    "assessed and each open prior finding is cited or said no longer to apply",
     "a batch-reviewer has done so",
     // Where the client cannot start it, the skill does the same itself.
     "cite each open prior finding with `cite_finding`",
@@ -1204,7 +1206,11 @@ const BATCH_SAYS: &[&str] = &[
     "it is not done while `prior_findings` names one",
     "with `next_skipped` as `skipped_from`",
     "apply `review_pass_merge` to each node's passes yourself",
+    "nothing found, but guidelines not judged",
+    "with its pass, package and reason",
+    "those not yet judged",
     "the sacm id of each one not yet recorded",
+    "each node still to review pass by pass (af-mcp-052)",
 ];
 /// How the pass reviewer asks for its own pass's packet (#807).
 const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's id as `pass`";

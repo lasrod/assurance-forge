@@ -322,7 +322,8 @@ pub struct PacketsRequest {
     /// from the answer's `next` on.
     pub nodes: Option<Vec<String>>,
     /// The id of the review request you review (R1, R2, ...): refused when
-    /// it is not the user's active one (AF-MCP-018).
+    /// it is not the user's active one (AF-MCP-018). It checks only that,
+    /// not that the nodes you name are the request's.
     pub request: Option<String>,
     /// The `next_skipped` of the last answer, without `nodes` and once
     /// `left` is 0: go on from there with the request's nodes passed over.
@@ -364,7 +365,8 @@ pub struct RecordReviews {
     #[schemars(with = "Vec<NodeReview>")]
     pub reviews: Vec<GivenReview>,
     /// The id of the review request you review, as `review_packets` takes
-    /// it: when it is not the active one, nothing is recorded.
+    /// it: when it is not the active one, nothing is recorded. It checks
+    /// only that, not that the nodes are the request's.
     pub request: Option<String>,
     /// The reviewer's name, if the agent's user gave one.
     pub reviewer: Option<String>,

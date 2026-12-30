@@ -100,17 +100,19 @@ time instead.
    node, where the pass-by-pass way has a reviewer of its own for each pass.
    Both judge every node on its own data. The pass-by-pass way takes much
    longer and costs more. Ask which they want, unless they said so already.
-   For pass by pass, call `review_request` with the request's id as `request`
-   and `all_nodes` true, as a long list of nodes is left out otherwise, and
-   go to "Each node".
+   For pass by pass of a request, call `review_request` with the request's id
+   as `request` and `all_nodes` true, as a long list of nodes is left out
+   otherwise; without one, keep the list from `argument_tree`. Then go to
+   "Each node".
 2. Start one **batch-reviewer** and wait for its report. Give it only the
    request's id (it asks for that request's next nodes itself), or the nodes'
    SACM ids where there is no request, all of them, and the reviewer's name if
    the user gave one. Do not give it your own reasoning, your view of the
    case, the case author's reasoning or what others found.
-3. While its report says nodes are `left`, start a fresh one the same way,
-   with the same request id, or with the ids the report names as left:
-   one at a time, never several in one message and never in the background.
+3. While its report says nodes are `left`, or still to review pass by pass,
+   start a fresh one the same way, with the same request id, or with the ids
+   the report names as left: one at a time, never several in one message and
+   never in the background.
    Two in a row that record nothing: stop, and tell the user why. On
    AF-MCP-018 the user asked for something else: ask them which to review.
 4. Nodes it could not review are not done: tell the user which and why.
@@ -194,10 +196,11 @@ resolve.
 
 Wait for all its passes. Apply `review_pass_merge` to their reports before
 you propose anything; a batch-reviewer has done so, and its report is per
-node. A pass that was refused or left a guideline
-unassessed is not done: say which, and propose nothing for the node.
-The node counts as checked when its guidelines are
-assessed. Tell the user when you are still preparing proposals.
+node. A pass that was refused, or left a guideline unassessed or an open
+prior finding not judged, is not done: say which, and propose nothing for the
+node. The node counts as checked when its guidelines are assessed and each
+open prior finding is cited or said no longer to apply. Tell the user when you
+are still preparing proposals.
 
 - On a file, explain that proposals need the application. Continue the
   review without them. Also skip this step for findings only.

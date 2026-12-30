@@ -195,7 +195,7 @@ impl Core {
             return Err(refused(codes::ONLY_IN_APPLICATION, Vec::new()));
         }
         let open = self.open.as_ref();
-        let active = open.and_then(|open| open.review.active_request());
+        let active = active_review(open, context);
         if active.is_some_and(|request| request.id == named) {
             return Ok(());
         }
@@ -315,11 +315,12 @@ impl Core {
     }
 
     /// What of `node` is still to do in the review under way, its guidelines
-    /// to assess and its prior findings to judge: since the active review request, of one of its nodes; otherwise by
-    /// what this session filed and said (MF17), so that an earlier review's
-    /// open finding is still to be cited, or said no longer to apply. A mark
-    /// of a pass that holds one of `citing`, which findings about to be
-    /// filed cite, says nothing: they take it away (PK7).
+    /// to assess and its prior findings to judge: since the active review
+    /// request, of one of its nodes; otherwise by what this session filed
+    /// and said (MF17), so that an earlier review's open finding is still to
+    /// be cited, or said no longer to apply. A mark of a pass that holds one
+    /// of `citing`, which findings about to be filed cite, says nothing:
+    /// they take it away (PK7).
     fn unassessed(
         &self,
         node: &str,
@@ -452,7 +453,7 @@ impl Core {
             .iter()
             .flat_map(|content| content.guidelines.iter().cloned())
             .collect();
-        let mut items = each_assessed(review.assessments)?;
+        let mut items = self.each_assessed(&node, review.assessments)?;
         if let Some(twice) = items.iter().find(|each| cited.contains(&each.guideline)) {
             return Err(refused(
                 af_review::GUIDELINE_TWICE,
@@ -474,7 +475,7 @@ impl Core {
             if others {
                 // An open finding, an earlier review's too, is no
                 // no_finding: its guideline stays in `unassessed`.
-                let finding = open_findings(&open.review, case, &node);
+                let finding = open.review.found_of(case, &node);
                 let given: HashSet<String> =
                     items.iter().map(|each| each.guideline.clone()).collect();
                 items.extend(
@@ -522,6 +523,68 @@ impl Core {
         recorded.prior_findings = left.findings;
         Ok(recorded)
     }
+
+    /// Each guideline of `assessments` on its own, as `assess` takes them.
+    /// One the node does not have or given twice is refused first: a group's
+    /// reason is then said again for no more guidelines than the node has.
+    fn each_assessed(
+        &self,
+        node: &str,
+        assessments: Vec<AssessGuidelines>,
+    ) -> Result<Vec<af_review::Assess>, Refusal> {
+        let Some(open) = self.open.as_ref() else {
+            return Err(refused(codes::NO_CASE, Vec::new()));
+        };
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue: built_in()?,
+        };
+        let held = af_review::reviewed(case.view, node)
+            .and_then(|node| af_sccg::role(case.view, node))
+            .and_then(|role| af_sccg::profile_of(case.catalogue, role))
+            .map_or(&[][..], |profile| &profile.guideline_ids);
+        let mut seen: HashSet<&str> = HashSet::new();
+        for each in &assessments {
+            if each.guidelines.is_empty() {
+                return Err(refused(codes::ARGUMENT, vec!["guidelines".to_owned()]));
+            }
+            for guideline in &each.guidelines {
+                if !held.contains(guideline) {
+                    // Refused as `assess` refuses it.
+                    let alone = af_review::Assess {
+                        guideline: guideline.clone(),
+                        code: each.code.clone(),
+                        ..af_review::Assess::default()
+                    };
+                    (open.review.may_assess_by(case, node, &[alone]))
+                        .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+                }
+                if !seen.insert(guideline) {
+                    return Err(refused(af_review::GUIDELINE_TWICE, vec![guideline.clone()]));
+                }
+            }
+        }
+        Ok(assessments
+            .into_iter()
+            .flat_map(|each| {
+                let AssessGuidelines {
+                    guidelines,
+                    code,
+                    package,
+                    reason,
+                } = each;
+                guidelines
+                    .into_iter()
+                    .map(move |guideline| af_review::Assess {
+                        guideline,
+                        code: code.clone(),
+                        package: package.clone(),
+                        reason: reason.clone(),
+                    })
+            })
+            .collect())
+    }
 }
 
 /// The active review request in the application; none on a file, and none
@@ -536,48 +599,8 @@ fn active_review<'a>(
         .filter(|request| request.kind.is_review())
 }
 
-/// Each guideline of `assessments` on its own, as `assess` takes them.
-fn each_assessed(assessments: Vec<AssessGuidelines>) -> Result<Vec<af_review::Assess>, Refusal> {
-    if assessments.iter().any(|each| each.guidelines.is_empty()) {
-        return Err(refused(codes::ARGUMENT, vec!["guidelines".to_owned()]));
-    }
-    Ok(assessments
-        .into_iter()
-        .flat_map(|each| {
-            let AssessGuidelines {
-                guidelines,
-                code,
-                package,
-                reason,
-            } = each;
-            guidelines
-                .into_iter()
-                .map(move |guideline| af_review::Assess {
-                    guideline,
-                    code: code.clone(),
-                    package: package.clone(),
-                    reason: reason.clone(),
-                })
-        })
-        .collect())
-}
-
 fn count_of(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
-}
-
-/// The guidelines of `node` an open finding is the assessment of.
-fn open_findings(
-    review: &af_review::Review,
-    case: af_review::Case<'_>,
-    node: &str,
-) -> HashSet<String> {
-    review
-        .findings()
-        .iter()
-        .filter(|finding| finding.node == node && finding.is_open_in(case.view))
-        .flat_map(|finding| finding.guidelines.iter().cloned())
-        .collect()
 }
 
 /// The catalogue, or the refusal there is without it.
@@ -632,21 +655,27 @@ fn size_sent(answer: &Answer) -> usize {
 }
 
 /// `recorded` within [`af_agent::PACKET_BYTES_MAX`]: without the warnings of
-/// the last nodes, which it counts. The rest is small: at most
-/// [`af_agent::MAX_REVIEWS`] nodes, each with ids and texts of
-/// [`ARGUMENT_SAID`].
+/// the last nodes, then without their prior findings, which it counts. The
+/// rest is small: at most [`af_agent::MAX_REVIEWS`] nodes, each with ids and
+/// texts of [`ARGUMENT_SAID`].
 fn within_size(recorded: Recorded) -> Recorded {
     let mut answer = Answer::Recorded(recorded);
     while size_sent(&answer) > af_agent::PACKET_BYTES_MAX {
         let Answer::Recorded(recorded) = &mut answer else {
             break;
         };
-        let Some(last) = (recorded.reviews.iter_mut().rev()).find(|each| !each.warnings.is_empty())
-        else {
+        let mut last = recorded.reviews.iter_mut().rev();
+        if let Some(last) = last.find(|each| !each.warnings.is_empty()) {
+            recorded.warnings_left_out += count_of(last.warnings.len());
+            last.warnings.clear();
+            continue;
+        }
+        let mut last = recorded.reviews.iter_mut().rev();
+        let Some(last) = last.find(|each| !each.prior_findings.is_empty()) else {
             break;
         };
-        recorded.warnings_left_out += count_of(last.warnings.len());
-        last.warnings.clear();
+        last.prior_findings_left_out = count_of(last.prior_findings.len());
+        last.prior_findings.clear();
     }
     match answer {
         Answer::Recorded(recorded) => recorded,

@@ -85,9 +85,9 @@ rests on either being absent.
 4. **Record each batch before you ask for the next.** Call `record_reviews`, with
    the same `request` if you have one: per node its `packet`, its `findings`,
    and in `assessments`, much as `assess` takes them, each guideline that is
-   `not_applicable` or `cannot_judge`, the last with its `package` and
-   `reason`. Guidelines with one code, package and reason go together in one
-   `guidelines` list. A call takes at most 50 nodes and 500 findings. Set
+   `not_applicable` or `cannot_judge`, each `cannot_judge` with its `package`
+   and `reason`. Guidelines with one code, package and reason go together in
+   one `guidelines` list. A call takes at most 50 nodes and 500 findings. Set
    `others_no_finding` only where you judged every other guideline of the node
    and found nothing. A node is done when each pass is, and the pass is
    complete when each of its guidelines is assessed: see to what `unassessed`
@@ -117,11 +117,13 @@ reviewer takes the nodes that are left. Do not hurry the last nodes.
 ## Your report
 
 Keep it short. Give each node you reviewed one line, merged: its identifier
-(G1, Sn2), its result (nothing found, incomplete, or per problem the finding's
-id, its pass, guideline and the problem in a few words), its prior findings
-cited or said no longer to apply (the id, and why), and each guideline that is
-`cannot_judge` with its pass and package. Say a reason that many share once.
-Nodes with nothing found and nothing to add may share a line. Then how many
-nodes are `left`, or, of a list you were given, the SACM id of each one not
-yet recorded; each node passed over or refused, with the code and why; and
-whether you had to stop. Propose nothing: that is the coordinator's.
+(G1, Sn2), its result (nothing found; nothing found, but guidelines not
+judged; incomplete; or per problem the finding's id, its pass, guideline and
+the problem in a few words), its prior findings cited or said no longer to
+apply (the id, and why) and those not yet judged, and each guideline that is
+`cannot_judge` with its pass, package and reason. Guidelines and nodes with
+the same reason may share a line, as may nodes with nothing found and nothing
+to add. Then how many nodes are `left`, or, of a list you were given, the SACM
+id of each one not yet recorded; each node still to review pass by pass
+(AF-MCP-052); each other node passed over or refused, with the code and why;
+and whether you had to stop. Propose nothing: that is the coordinator's.

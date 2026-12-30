@@ -5,7 +5,7 @@
 
 use af_gsn::commands::TextField;
 use af_gsn::view::{View, view};
-use af_review::{Case, Change, Content, Finding, Looked, Refusal, Review, State, Status};
+use af_review::{Assessed, Case, Change, Content, Finding, Looked, Refusal, Review, State, Status};
 use af_sccg::{Catalogue, built_in};
 use af_session::Session;
 use sacm::model::Document;
@@ -507,6 +507,15 @@ fn a_finding_filed_under_another_role_is_no_look_at_its_guideline() {
         "setup"
     );
     assert!(left(&context, &review));
+    // It is open all the same, and itself still to be judged, until it is.
+    let before = |looked: Looked<'_>| !matches!(looked, Looked::Finding(_) | Looked::Said(..));
+    for held in [&held, &changed, &context] {
+        let left = review.unassessed(held.case(), &["Sn1".to_owned()], before);
+        assert_eq!(left[0].1.findings, ["F1"]);
+    }
+    let said = |looked: Looked<'_>| !matches!(looked, Looked::Finding(_));
+    let after = review.unassessed(changed.case(), &["Sn1".to_owned()], said);
+    assert_eq!(after[0].1.findings, Vec::<String>::new());
     // What it no longer judges can be assessed, or the node was never done.
     let asked = [af_review::Assess {
         guideline: shared.clone(),
@@ -516,12 +525,69 @@ fn a_finding_filed_under_another_role_is_no_look_at_its_guideline() {
     let held_back = review.may_assess_by(held.case(), "Sn1", &asked).err();
     assert_eq!(held_back.map(|refusal| refusal.code), Some("AF-REVIEW-071"));
     assert_eq!(review.may_assess_by(changed.case(), "Sn1", &asked), Ok(()));
+    // And stands as assessed, not as the old finding.
+    let stands = |held: &Held, review: &Review| {
+        let passes = (review.coverage(held.case(), "Sn1")).unwrap_or_else(|| panic!("coverage"));
+        (passes.iter().flat_map(|pass| &pass.guidelines))
+            .find(|each| each.guideline == shared)
+            .map(|each| each.assessed)
+    };
+    assert_eq!(stands(&held, &review), Some(Some(Assessed::Finding)));
+    assert_eq!(stands(&changed, &review), Some(None));
+    assert!(review.found_of(held.case(), "Sn1").contains(&shared));
+    assert!(review.found_of(changed.case(), "Sn1").is_empty());
+    let blocked = [af_review::Assess {
+        guideline: shared.clone(),
+        code: "cannot_judge".to_owned(),
+        package: Some("EVIDENCE_BASIS".to_owned()),
+        reason: Some("Not read.".to_owned()),
+    }];
+    review
+        .assess_by(changed.case(), "Sn1", &blocked, None, None, 10.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(stands(&changed, &review), Some(Some(Assessed::CannotJudge)));
+}
+
+/// #1924: an old mark is dropped once its pass is judged again, and not
+/// because of a finding of what the node was.
+#[test]
+fn a_finding_of_another_role_completes_no_pass() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let ids = guidelines_of("claim_review", Some(0));
+    file(&mut review, &held, "G1", &ids[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let role = r#""role":"claim""#;
+    assert!(json.contains(role), "setup: {json}");
+    let json = json.replace(role, r#""role":"strategy""#);
+    let mut review: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let assess = |review: &mut Review, held: &Held, ids: &[String], at: f64| {
+        let asked: Vec<_> = (ids.iter())
+            .map(|id| af_review::Assess {
+                guideline: id.clone(),
+                code: "no_finding".to_owned(),
+                ..af_review::Assess::default()
+            })
+            .collect();
+        review
+            .assess_by(held.case(), "G1", &asked, None, None, at)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    };
+    assess(&mut review, &held, &ids, 2.0);
+    let changed = Held::new(parse(
+        &CASE.replace("The brake is safe.", "The brake stops the train."),
+    ));
+    // All but the one the old finding cites: that one's is still needed.
+    assess(&mut review, &changed, &ids[1..], 3.0);
+    assert_eq!(review.assessments().len(), ids.len());
+    assess(&mut review, &changed, &ids[..1], 4.0);
+    assert!(review.assessments().iter().all(|each| each.at >= 3.0));
 }
 
 #[test]
-fn a_finding_is_a_look_only_at_the_guidelines_its_pass_holds() {
-    // #1924: a finding of several guidelines, one of them of another pass
-    // by now, as a review another build kept may hold.
+fn a_finding_is_a_look_at_each_guideline_it_cites_in_the_pass_that_has_it_now() {
+    // PK7: a finding of several guidelines, one of them of another pass by
+    // now, as a review another build kept may hold.
     let held = Held::new(parse(CASE));
     let mut review = Review::new();
     let (pass, other) = (
@@ -545,19 +611,32 @@ fn a_finding_is_a_look_only_at_the_guidelines_its_pass_holds() {
         left[0].1.clone()
     };
     let judged = left(&review, true);
-    assert!(!judged.guidelines.contains(&cited[0]) && judged.guidelines.contains(&other[0]));
+    let has = |left: &af_review::Unassessed| {
+        [&cited[0], &other[0]].map(|id| left.guidelines.contains(id))
+    };
+    assert_eq!(has(&judged), [false, false]);
     assert_eq!(judged.findings, Vec::<String>::new());
     // Of an earlier review, it is itself to be judged, until it is.
     let before = left(&review, false);
-    assert!(before.guidelines.contains(&cited[0]));
+    assert_eq!(has(&before), [true, true]);
     assert_eq!(before.findings, ["F1"]);
     let id = pass_of_first(&review);
     review
         .still_applies_by("F1", "G1", id.as_deref(), None, None, 9.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let after = left(&review, false);
-    assert!(!after.guidelines.contains(&cited[0]) && after.guidelines.contains(&other[0]));
+    assert_eq!(has(&after), [false, false]);
     assert_eq!(after.findings, Vec::<String>::new());
+    // As the coverage has it, and what an assessment is refused for.
+    let passes = (review.coverage(held.case(), "G1")).unwrap_or_else(|| panic!("coverage"));
+    for (pass, id) in passes.iter().zip([&cited[0], &other[0]]) {
+        let covered = pass.guidelines.iter().find(|each| each.guideline == *id);
+        assert_eq!(
+            covered.map(|each| each.assessed),
+            Some(Some(Assessed::Finding))
+        );
+        assert!(review.found_of(held.case(), "G1").contains(id));
+    }
 }
 
 /// The pass of the review's first finding.

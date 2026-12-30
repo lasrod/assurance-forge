@@ -315,6 +315,19 @@ impl Review {
         });
     }
 
+    /// The guidelines of `node` that an open finding is the assessment of
+    /// ([`Review::coverage`]): [`Review::assess_by`] refuses each.
+    pub fn found_of(&self, case: Case<'_>, node: &str) -> HashSet<String> {
+        let Some(at_node) = case.node(node) else {
+            return HashSet::new();
+        };
+        let now = NodeNow::of(case, at_node, role(case.view, at_node));
+        (self.findings.iter())
+            .filter(|finding| finding.node == node && finding.is_open_in(case.view))
+            .flat_map(|finding| judged_by(&now, finding).cloned())
+            .collect()
+    }
+
     /// The passes assessed one guideline at a time that no mark is on, each
     /// with its assessments: with the marks, the checks the review holds.
     pub fn assessed_passes(&self) -> Vec<Vec<&Assessment>> {
@@ -543,11 +556,11 @@ impl Review {
     /// - a prior finding the reviewer said still applies or no longer does,
     ///   while it is open or the node is as it was filed on.
     ///
-    /// A finding looks at those of its guidelines that its pass holds under
-    /// the role the node has now, whichever way it counts. A finding
-    /// withdrawn is none. An open one that does not count, but a challenge,
-    /// is itself still to judge: another finding of its guideline says
-    /// nothing of it.
+    /// A finding looks at those of its guidelines that the node's profile
+    /// has, under the role it was filed under, whichever way it counts. A
+    /// finding withdrawn is none. An open one that does not count, but a
+    /// challenge, is itself still to judge, whatever it cites: another
+    /// finding of its guideline says nothing of it.
     pub fn unassessed(
         &self,
         case: Case<'_>,
@@ -692,12 +705,11 @@ fn left_of(
         }
         let said = (finding.still_applies.as_ref().map(|said| said.at))
             .or_else(|| finding.no_longer_applies.as_ref().map(|said| said.at));
-        let mut judged = judged_by(now, finding).peekable();
         if counts(Looked::Finding(finding))
             || said.is_some_and(|at| counts(Looked::Said(finding, at)))
         {
-            looked.extend(judged.map(String::as_str));
-        } else if open && finding.doubt.is_none() && judged.peek().is_some() {
+            looked.extend(judged_by(now, finding).map(String::as_str));
+        } else if open && finding.doubt.is_none() {
             left.findings.push(finding.id.clone());
         }
     }
@@ -723,13 +735,13 @@ fn left_of(
     Some(left)
 }
 
-/// The guidelines `finding` cites that it judges its node by now: those its
-/// pass still holds, for a node with the role it was filed under.
+/// The guidelines `finding` cites that it judges its node by now: those of
+/// the profile, each in the pass that carries it now (PK7), for a node with
+/// the role it was filed under.
 fn judged_by<'a>(now: &NodeNow<'_>, finding: &'a Finding) -> impl Iterator<Item = &'a String> {
     let ids = (now.profile)
         .filter(|_| now.has_role(&finding.filed_against))
-        .and_then(|profile| guidelines_of(profile, finding.pass.as_deref()))
-        .unwrap_or_default();
+        .map_or(&[][..], |profile| &profile.guideline_ids);
     (finding.guidelines.iter()).filter(|cited| ids.contains(cited))
 }
 
@@ -771,11 +783,12 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
             .map(|pass| (Some(pass.id.as_str()), pass.guideline_ids.as_slice()))
             .collect()
     };
-    let open: Vec<&Finding> = filed
+    let open: HashSet<&str> = filed
         .findings
         .iter()
-        .copied()
         .filter(|finding| finding.is_open_in(case.view))
+        .flat_map(|finding| judged_by(now, finding))
+        .map(String::as_str)
         .collect();
     let current: Vec<&Assessment> = filed
         .assessments
@@ -811,13 +824,15 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
     )
 }
 
-/// How guideline `id` stands among the node's `open` findings and its
-/// `current` assessments, its pass `marked` or not.
-fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) -> Option<Assessed> {
-    if open
-        .iter()
-        .any(|finding| finding.guidelines.iter().any(|cited| cited == id))
-    {
+/// How guideline `id` stands among the guidelines the node's `open` findings
+/// judge it by and its `current` assessments, its pass `marked` or not.
+fn stands(
+    open: &HashSet<&str>,
+    current: &[&Assessment],
+    id: &str,
+    marked: bool,
+) -> Option<Assessed> {
+    if open.contains(id) {
         return Some(Assessed::Finding);
     }
     if let Some(own) = current.iter().find(|each| each.guideline == id) {
@@ -829,12 +844,12 @@ fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) ->
 /// The packet guideline `id` was judged from, if one is recorded, by the
 /// same filing [`stands`] takes its assessment from.
 fn judged_from(
-    open: &[&Finding],
+    open: &HashSet<&str>,
     current: &[&Assessment],
     id: &str,
     mark: Option<&Mark>,
 ) -> Option<u32> {
-    if (open.iter()).any(|finding| finding.guidelines.iter().any(|cited| cited == id)) {
+    if open.contains(id) {
         return None;
     }
     match current.iter().find(|each| each.guideline == id) {

@@ -464,17 +464,22 @@ pub struct RecordedNode {
     /// How many of its guidelines were assessed here beside the findings.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub assessed: u32,
-    /// The guidelines not yet assessed in this review: assess them. One
-    /// with an open prior finding is here until you call cite_finding or
-    /// no_longer_applies on that finding. Absent for none.
+    /// The guidelines nothing in this review has judged yet: assess them,
+    /// or cite a prior finding that states a problem under one. Absent for
+    /// none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unassessed: Vec<String>,
     /// The ids of the node's open prior findings that nobody has cited or
-    /// said no longer to apply in this review: call cite_finding or
-    /// no_longer_applies on each. The node is not done before. Absent for
-    /// none.
+    /// said no longer to apply in this review, whether or not their
+    /// guidelines are judged: call cite_finding or no_longer_applies on
+    /// each, with the pass its packet gives it. The node is not done
+    /// before. Absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prior_findings: Vec<String>,
+    /// How many of them are left out, as the answer has no room for them:
+    /// read them in the node's packet. Absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub prior_findings_left_out: u32,
     /// The marks its findings took away, as `file_finding` gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unmarked: Vec<String>,
