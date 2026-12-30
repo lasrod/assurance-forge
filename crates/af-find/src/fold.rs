@@ -78,7 +78,7 @@ impl Folded {
     }
 
     /// The bytes of the original that `found`, bytes of the folded text, came
-    /// from: whole characters, so half of `㎞` is all of it.
+    /// from: whole characters, so half of a kilometre sign is all of it.
     pub(crate) fn original(&self, found: &Range<usize>) -> Range<usize> {
         let piece = |count: usize| count.checked_sub(1).map(|index| &self.pieces[index]);
         let first = piece(self.pieces.partition_point(|piece| piece.at <= found.start));
@@ -102,7 +102,7 @@ fn is_break(c: char) -> bool {
 /// One character with what belongs to it, folded, after `before`.
 fn letters(part: &str, before: Option<char>) -> String {
     let mut text = String::new();
-    // 10⁵ is not 105, though m/s² is typed m/s2.
+    // 10 to the fifth is not 105, though m/s² is typed m/s2.
     let raised = |c: char| matches!(c, '²' | '³' | '¹' | '\u{2070}'..='\u{207F}');
     if part.chars().all(raised) && before.is_some_and(|c| c.is_ascii_digit()) {
         text.push('^');
@@ -148,9 +148,9 @@ fn push_letter(text: &mut String, c: char) {
         '\u{30A1}'..='\u{30F6}' | '\u{30FD}' | '\u{30FE}' => {
             text.extend(char::from_u32(c as u32 - 0x60));
         }
-        'ς' => text.push('σ'),
+        '\u{3C2}' => text.push('\u{3C3}'),
         // A Latin letter without its accents; never a voiced mark, nor the
-        // breve that makes й another letter than и.
+        // breve that makes the Cyrillic short i another letter than i.
         '\u{00C0}'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}' => {
             let bare = c.nfd().next().unwrap_or(c);
             text.extend(bare.to_lowercase());
@@ -174,11 +174,11 @@ mod tests {
     #[test]
     fn what_reads_the_same_folds_the_same() {
         for (a, b) in [
-            ("ｾﾝｻｰ", "センサー"),
+            ("\u{FF7E}\u{FF9D}\u{FF7B}\u{FF70}", "センサー"),
             ("センサー", "せんさー"),
-            ("ｶﾞｽ", "ガス"),
+            ("\u{FF76}\u{FF9E}\u{FF7D}", "ガス"),
             ("か\u{3099}す", "ガス"),
-            ("ＴＲ－１１４", "tr-114"),
+            ("\u{FF34}\u{FF32}\u{FF0D}\u{FF11}\u{FF11}\u{FF14}", "tr-114"),
             ("TR\u{2011}114", "TR-114"),
             ("Çédille", "cedille"),
             ("e\u{301}tat", "état"),
@@ -186,7 +186,7 @@ mod tests {
             ("a\n  b", "a b"),
             ("soft\u{AD}ware", "software"),
             ("単一\n  故障", "単一故障"),
-            ("\u{1100}\u{1161}", "가"),
+            ("\u{1100}\u{1161}", "\u{AC00}"),
         ] {
             assert_eq!(fold(a), fold(b), "{a} and {b}");
         }
@@ -198,9 +198,9 @@ mod tests {
             ("ハ", "バ"),
             ("ハ", "パ"),
             ("サーバ", "サーバー"),
-            ("и", "й"),
+            ("\u{438}", "\u{439}"),
             ("1.4", "14"),
-            ("10⁵", "105"),
+            ("10\u{2075}", "105"),
             ("単一 故障", "単一故障"),
         ] {
             assert_ne!(fold(a), fold(b), "{a} and {b}");
@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn a_place_leads_back_to_whole_characters() {
-        let text = "約 ５㎞ の ｶﾞｽ 管";
+        let text = "約 \u{FF15}\u{339E} の \u{FF76}\u{FF9E}\u{FF7D} 管";
         let folded = Folded::new(text);
         let place = |part: &str| {
             let at = folded
@@ -218,9 +218,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("{part} in {}", folded.text));
             &text[folded.original(&(at..at + part.len()))]
         };
-        assert_eq!(place("5"), "５");
-        assert_eq!(place("k"), "㎞");
-        assert_eq!(place("5km"), "５㎞");
-        assert_eq!(place("がす"), "ｶﾞｽ");
+        assert_eq!(place("5"), "\u{FF15}");
+        assert_eq!(place("k"), "\u{339E}");
+        assert_eq!(place("5km"), "\u{FF15}\u{339E}");
+        assert_eq!(place("がす"), "\u{FF76}\u{FF9E}\u{FF7D}");
     }
 }

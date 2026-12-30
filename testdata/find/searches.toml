@@ -27,7 +27,7 @@ right = ["HG2"]
 [[search]]
 case = "demo/braking/braking.sacm"
 task = "identifier"
-typed = "ＦＧ７"
+typed = "\uFF26\uFF27\uFF17"
 right = ["FG7"]
 
 [[search]]
@@ -123,7 +123,7 @@ right = ["Sn5", "Sn6"]
 [[search]]
 case = "demo/braking/braking.sacm"
 task = "every"
-typed = "ﾘｽｸｱｾｽﾒﾝﾄ"
+typed = "\uFF98\uFF7D\uFF78\uFF71\uFF7E\uFF7D\uFF92\uFF9D\uFF84"
 right = ["HC1"]
 
 [[search]]
@@ -304,7 +304,7 @@ right = ["C3"]
 [[search]]
 case = "demo/braking/braking.sacm"
 task = "subject"
-typed = "ﾍﾟﾀﾞﾙ ｾﾝｻｰ"
+typed = "\uFF8D\uFF9F\uFF80\uFF9E\uFF99 \uFF7E\uFF9D\uFF7B\uFF70"
 right = ["C3"]
 
 [[search]]

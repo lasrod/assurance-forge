@@ -302,7 +302,7 @@ mod tests {
             ["sensor failure"],
             "still being typed"
         );
-        assert_eq!(typed("センサー　故障"), ["せんさー", "故障"]);
+        assert_eq!(typed("センサー\u{3000}故障"), ["せんさー", "故障"]);
         assert_eq!(typed("not not no"), ["not", "no"], "no word is left out");
         assert_eq!(typed("G23?"), ["g23"]);
         assert_eq!(typed("a - b"), ["a", "-", "b"]);
@@ -311,7 +311,13 @@ mod tests {
 
     #[test]
     fn a_reference_is_found_with_or_without_its_separators() {
-        for query in ["TR-114", "TR114", "tr_114", "ＴＲ－１１４", "\"TR 114\""] {
+        for query in [
+            "TR-114",
+            "TR114",
+            "tr_114",
+            "\u{FF34}\u{FF32}\u{FF0D}\u{FF11}\u{FF11}\u{FF14}",
+            "\"TR 114\"",
+        ] {
             for text in ["TR-114", "TR114", "see TR 114, issue 3", "TR\u{2011}114"] {
                 assert_eq!(fits(query, text), [Fit::Whole], "{query} in {text}");
             }
@@ -332,7 +338,7 @@ mod tests {
             "40 m",
             "a 5",
             "5.0 m/s²",
-            "10⁻⁵ per h",
+            "10\u{207B}\u{2075} per h",
             "SG-3 (a)",
             "第 3 版",
         ] {
@@ -354,12 +360,12 @@ mod tests {
             ("2024", "20245"),
             ("試験1", "試験12"),
             ("3章", "13章"),
-            ("105", "10⁵"),
+            ("105", "10\u{2075}"),
             ("TR-1.14", "TR-114"),
         ] {
             assert!(fits(typed, text).is_empty(), "{typed} in {text}");
         }
-        assert_eq!(fits("10^5", "10⁵"), [Fit::Whole]);
+        assert_eq!(fits("10^5", "10\u{2075}"), [Fit::Whole]);
         assert_eq!(fits("m/s2", "5.0 m/s²"), [Fit::Whole]);
     }
 

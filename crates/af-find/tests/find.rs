@@ -96,7 +96,7 @@ fn an_identifier_is_no_likeness_and_no_mention() {
     for typed in [
         "G4",
         "g4?",
-        "Ｇ４",
+        "\u{FF27}\u{FF14}",
         "[Braking function]G4",
         "braking function g4",
     ] {
@@ -186,7 +186,7 @@ fn a_group_says_how_many_there_are_when_fewer_are_asked_for() {
 #[test]
 fn no_word_finds_nothing_and_too_many_are_refused() {
     let texts = texts(BRAKING);
-    for typed in ["", "  ", "\"\"", "　"] {
+    for typed in ["", "  ", "\"\"", "\u{3000}"] {
         assert!(found(&texts, typed).groups.is_empty(), "{typed:?}");
     }
     assert!(find(&texts, &"あ".repeat(LONGEST), "en", 1).is_ok());
