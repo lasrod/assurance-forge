@@ -62,8 +62,9 @@ async function renameFirst(page: Page) {
  * checks of revision 2 are being made, the first of them sent, so the
  * details of a node picked now wait behind it.
  */
-async function checking(page: Page, sample = SAMPLE, id = 'cl_sub_2') {
+async function checking(page: Page, sample = SAMPLE, id = 'cl_sub_2', before: () => Promise<void> = async () => undefined) {
   await secondSelected(page, sample, id);
+  await before();
   await renameFirst(page);
   await expect.poll(() => revision(page)).toBe(2);
   await expect.poll(() => sent(page), { intervals: [10] }).toContain('second:problems');
@@ -197,23 +198,29 @@ for (const { sample, left, picked, choice, says } of [
   { sample: 'languages.sacm.xmi', left: 'G1', picked: 'G3', choice: true, says: ', in a case in two languages (#1196)' },
 ]) {
   test(`a name typed and not yet applied when another node is selected, before the field is left, is applied once to its own node${says}`, async ({ page }) => {
-    await checking(page, sample, left);
-    // Both names are written in the language shown.
-    if (choice) await showLanguage(page, 'EN');
     const name = page.getByTestId('element-name');
+    // All that can be is done before the core is held: it is held only SLOW,
+    // and in WebKit on CI what was between took nearly that long (#913). A
+    // press just before the hold ends shows the node's details before WebKit
+    // says that the field lost the focus; the name is applied once then too.
+    await checking(page, sample, left, async () => {
+      // Both names are written in the language shown.
+      if (choice) await showLanguage(page, 'EN');
+      // A press on the diagram that keeps the focus where it is: the node is
+      // selected while the field still has it, and the panel waits.
+      await page.locator('canvas.af-canvas').evaluate((canvas) => canvas.addEventListener('mousedown', (event) => event.preventDefault()));
+      // Whether the panel was waiting when the field last lost the focus.
+      await page.evaluate(() =>
+        document.addEventListener('focusout', (event) => {
+          if (!(event.target as Element).matches('[data-testid="element-name"]')) return;
+          (window as unknown as { blurredWaiting: boolean }).blurredWaiting = document.querySelector('[data-testid="element-properties"]')!.hasAttribute('aria-busy');
+        }),
+      );
+    });
     await name.fill('Draft');
     await page.evaluate(() => {
       window.__assuranceForgeSent = [];
     });
-    // A press on the diagram that keeps the focus where it is: the node is
-    // selected while the field still has it, and the panel waits.
-    await page.locator('canvas.af-canvas').evaluate((canvas) => canvas.addEventListener('mousedown', (event) => event.preventDefault()));
-    // Whether the panel was waiting when the field lost the focus.
-    await name.evaluate((field) =>
-      field.addEventListener('blur', () => {
-        (window as unknown as { blurredWaiting: boolean }).blurredWaiting = document.querySelector('[data-testid="element-properties"]')!.hasAttribute('aria-busy');
-      }),
-    );
     const point = await nodeCentre(page, picked);
     await page.mouse.click(point.x, point.y);
     await expect.poll(async () => (await hook(page)).selected).toBe(picked);
