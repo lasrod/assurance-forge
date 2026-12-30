@@ -46,6 +46,8 @@ most of them repeated others.
 
 - **A draft pull request** runs the quick checks alone: the records, the
   security case, the documentation, and the checks of dependencies and secrets.
+  The website's kit and the web deploy's dry run are the exceptions: a draft that
+  changes what they build still runs them.
   Its **Interface** check fails, as the long ones did not run. They run once it
   is ready for review. A pull request into another branch than `main` is treated
   the same: its own changes are not all that `main` would get. After setting its
@@ -54,6 +56,8 @@ most of them repeated others.
   last to arrive is run next; the others' runs are cancelled. So a failure on `main`
   may come from any merge since the last run that passed. To run one of those
   commits by itself, run its cancelled run again: `gh run rerun <run>`.
+  The daily web deploy waits 105 minutes for its commit's run; on a busy night
+  that may not be enough, and `daily.` then keeps what it has until the next.
 - **A new version of an npm package of the interface** no longer builds the whole release on its
   pull request. The Release workflow's dry run on `main` does each night, and
   [the nightly run](../testing/nightly.md) reports it.

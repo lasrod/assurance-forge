@@ -242,9 +242,11 @@ jobs:
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
+      # The Rust job's: this one never runs on main, so it has none of its own.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: rust
+          save-if: false
       # The security case, and xtask's own tests: the OpenSSF answers, the
       # changelog, and the web hosting's decisions (#906).
       # The commits whose files the security case cites, so that its test
@@ -512,10 +514,10 @@ jobs:
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
-      # The Desktop package job reads this cache too: it builds the same release.
+      # The Desktop package job reads this cache too: much of what it builds is the same.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-windows
+          shared-key: desktop
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # clippy, and the tests, tests/smoke.rs among them, which starts the
       # debug build with the sample.
@@ -629,7 +631,7 @@ jobs:
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-windows
+          shared-key: desktop
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:

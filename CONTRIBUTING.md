@@ -163,7 +163,8 @@ The maintainer releases; a release is built by the **Release** workflow
    attests and drafts nothing until the commit's CI and Security runs on
    `main` have passed, which it waits for. When other merges came soon after,
    the commit's CI run may be cancelled ([why](docs/architecture/checks.md#when-ci-runs-what)):
-   run it again (`gh run rerun <run>`) before pushing the tag.
+   run it again (`gh run rerun <run>`) before pushing the tag. Cancelled after
+   that, run it again, and then the Release workflow's failed jobs.
 3. The workflow makes a **draft** release with the packages, the web
    application's site, their SBOMs,
    the licence report, the manifest and `SHA256SUMS`, every file attested.
