@@ -144,7 +144,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | WB3 | Case | Another program or user on the computer | O.CHANNEL | G1.3.18 | argued |  |
 | WB4 | Pairing code | Another program or user on the computer | O.CHANNEL, OE.AGENT | G1.3.8 | argued | That the code is in the agent's conversation was accepted on 14 December 2026 |
 | WB5 | Consent | The application itself | O.CHANNEL | G1.3.8 | argued |  |
-| WB6 | Case, review | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.19, G1.4.1, G1.4.2 | gap | G1.4.2 has an open challenge: nobody has pressed Accept in the desktop application (Ch21) |
+| WB6 | Case, review | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.19, G1.4.1, G1.4.2 | gap | G1.4.2 has an open challenge: nobody has pressed Accept in the desktop application (Ch21). That no tool changes the case with every permission given is shown on the desktop, not over the web link |
 | WB7 | Review | A broken connection | O.BOUND | G1.3.21 | argued |  |
 | WB8 | Computer | Another program or user on the computer | O.BOUND | G1.3.20, G1.3.24 | argued |  |
 | WB9 | Case | Another program or user on the computer | OE.ACCOUNT | Ch6 | accepted | 14 December 2026 (GP13) |

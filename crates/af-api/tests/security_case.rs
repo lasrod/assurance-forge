@@ -13,6 +13,8 @@ use af_api::Core;
 use af_api::contract::{OpenResult, ProblemSource, ReviewOpened, ReviewWrite, WriteResult};
 use af_layout::Style;
 
+use sha2::{Digest, Sha256};
+
 use cited::{anchor, baseline, file_at, given, links, moved, part};
 
 fn root() -> PathBuf {
@@ -50,7 +52,8 @@ fn the_security_case_is_written_again_as_it_is() {
 fn the_review_of_the_security_case_is_written_again_as_it_is() {
     let path = root().join(cited::CASE.replace(".sacm", ".review.json"));
     let report = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    let mut core = opened(&committed());
+    let case = committed();
+    let mut core = opened(&case);
     match core.open_review(&report, 1.0) {
         ReviewOpened::Opened { .. } => {}
         refused => panic!("the review is refused: {refused:?}"),
@@ -64,7 +67,13 @@ fn the_review_of_the_security_case_is_written_again_as_it_is() {
     expected["savedAt"] = written["savedAt"].clone();
     // The case it was saved with: `evidence_links` moves the addresses of the
     // evidence after that, so the case committed is another file.
-    expected["case"]["digest"] = written["case"]["digest"].clone();
+    // Its digest is of its bytes (RR4), worked out here and not taken from
+    // what is tested.
+    let digest: String = Sha256::digest(case.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    expected["case"]["digest"] = format!("sha256:{digest}").into();
     // RR4: the case a proposal was made against is kept only while it is the
     // case open.
     let open = expected["case"]["digest"].clone();
@@ -284,6 +293,15 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
     // What the baseline names is of its release: the release's page of
     // results, or a file as the release has it.
     let page = format!("docs/assurance/results/{}.md#", baseline.release);
+    let record = format!("docs/assurance/results/{}.json", baseline.release);
+    let record =
+        std::fs::read(root().join(&record)).unwrap_or_else(|error| panic!("{record}: {error}"));
+    let record: serde_json::Value = serde_json::from_slice(&record).expect("JSON");
+    assert_eq!(
+        record["commit"], *baseline.commit,
+        "the results of {} are of another commit",
+        baseline.release
+    );
     for evidence in &baseline.evidence {
         let location = &evidence.location;
         let of_release = match links.results.at.get(location) {
@@ -413,21 +431,19 @@ fn the_anchor_is_mkdocs() {
 }
 
 /// What keeps `rows`, as each Solution's artifact version and date and its
-/// address, from being tied to `release`, whole: nothing when it is tied to
-/// none but for the evidence the baseline follows (SR15). What is not a test
+/// address, from being tied to `release`, whole: that of the evidence the
+/// baseline follows always, and of the rest once any of it is tied (SR15). What is not a test
 /// result is opened at the release's own commit; its page of results is made
 /// after it.
 fn not_tied(rows: &[Tied], baseline: &cited::Baseline) -> Vec<String> {
     let release = Some(baseline.commit.as_str());
-    if !rows
+    let all = rows
         .iter()
-        .any(|row| (row.version.is_some() || row.date.is_some()) && !row.followed)
-    {
-        return Vec::new();
-    }
+        .any(|row| (row.version.is_some() || row.date.is_some()) && !row.followed);
     let source = format!("/blob/{}/", baseline.commit);
     let page = format!("/docs/assurance/results/{}.md#", baseline.release);
     rows.iter()
+        .filter(|row| all || row.followed)
         .filter(|row| {
             row.version.as_deref() != release
                 || row.date.as_ref() != Some(&baseline.date)
@@ -503,6 +519,13 @@ fn a_case_tied_to_a_release_is_tied_to_it_whole() {
         let wrong = not_tied(&rows, &baseline);
         assert_eq!(wrong, [rows[0].identifier.clone()]);
     }
+    // And in the case as it is, tied for what the baseline follows alone.
+    let at = (rows.iter().position(|row| row.followed)).expect("one followed");
+    for change in changes {
+        let mut rows = rows.clone();
+        change(&mut rows[at]);
+        assert_eq!(not_tied(&rows, &baseline), [rows[at].identifier.clone()]);
+    }
 }
 
 #[test]
@@ -556,7 +579,7 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
     fn rows(page: &str, of: impl Fn(&str) -> bool) -> Vec<Vec<&str>> {
         page.lines()
             .filter_map(|line| line.strip_prefix('|').map(str::trim_start))
-            .map(|line| line.split(" | ").map(str::trim).collect::<Vec<_>>())
+            .map(|line| line.split('|').map(str::trim).collect::<Vec<_>>())
             .filter(|cells| of(cells[0]))
             .collect()
     }
@@ -592,7 +615,7 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
         if !known.contains(&id) {
             wrong.push(format!("{id}: not in the threat model"));
         }
-        let [_, _, _, of, by, state, ..] = row.as_slice() else {
+        let [_, _, _, of, by, state, note, ..] = row.as_slice() else {
             wrong.push(format!("{id}: too few cells"));
             continue;
         };
@@ -628,7 +651,14 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
             goals.peek().is_some() && goals.all(|goal| undeveloped.get(goal) == Some(&false));
         let holds = match *state {
             "argued" => developed,
-            "accepted" => !by.is_empty(),
+            // By whom is a person's to check; that the row names the decision
+            // or its day, or the row that does, is not.
+            "accepted" => {
+                !by.is_empty()
+                    && [" 2026", "(SD", "As MC"]
+                        .iter()
+                        .any(|said| note.contains(said))
+            }
             state => state == "gap",
         };
         if !holds {
@@ -707,4 +737,13 @@ fn each_threat_is_traced_once_to_what_is_in_the_case() {
         let broken = trace.replace(row, &row.replace(is, not));
         assert!(wrong(&broken).contains(&says.to_owned()), "{says}");
     }
+    // A second row written without spaces, and a gap called accepted.
+    let compact = row.replace("| ", "|").replace(" |", "|");
+    assert_eq!(
+        wrong(&trace.replace(&line, &format!("{line}{compact}\n"))),
+        ["MC1: 2 rows"]
+    );
+    let gap = (trace.lines().find(|line| line.starts_with("| RL8 |"))).expect("RL8's row");
+    let taken = trace.replace(gap, &gap.replace("| gap |", "| accepted |"));
+    assert_eq!(wrong(&taken), ["RL8: the state accepted"]);
 }
