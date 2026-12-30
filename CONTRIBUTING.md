@@ -81,7 +81,18 @@ contract (`skills/datum-contract/` in a DATUM checkout on the version
 
 ## Pull requests
 
-- One purpose per pull request.
+- One purpose per pull request, but changes that are ready at the same time go
+  into one, so that CI runs once for them: a `batch/` branch that merges the
+  reviewed branches, and a description that names each part, its class and its
+  pull request if it has one. Merged with a merge commit, the parts show as
+  merged too. Each part keeps the reviews and the approval its class asks for.
+  What a rule wants alone stays alone: a new version of DATUM, a release.
+- Open a pull request as a **draft**, and mark it ready for review once its
+  reviews are done and nothing more is to be pushed. A draft runs the quick
+  checks alone. Its **Interface** check fails and says so, as nothing untested
+  may look tested. Of a stack of branches only the top one is made ready: it
+  holds the others. Set its base to `main` first, as a pull request into another
+  branch runs the quick checks alone too.
 - Say what changed for a user, and how you checked it.
 - A change a user would notice adds a changelog fragment: a file of its
   own in [`changes/`](changes/README.md), `<issue>.<group>.md`, its group
@@ -150,7 +161,10 @@ The maintainer releases; a release is built by the **Release** workflow
    `git push origin 0.4.0-alpha.1`). The workflow refuses a tag that is not
    the workspace version, is not on `main`, or has no dated section, and
    attests and drafts nothing until the commit's CI and Security runs on
-   `main` have passed, which it waits for.
+   `main` have passed, which it waits for. When other merges came soon after,
+   the commit's CI run may be cancelled ([why](docs/architecture/checks.md#when-ci-runs-what)):
+   run it again (`gh run rerun <run>`) before pushing the tag. Cancelled after
+   that, run it again, and then the Release workflow's failed jobs.
 3. The workflow makes a **draft** release with the packages, the web
    application's site, their SBOMs,
    the licence report, the manifest and `SHA256SUMS`, every file attested.

@@ -94,7 +94,7 @@ A test is cited as `<path>::<name>`:
   is read as an interface test is.
 
 The check reads the files; it does not run the tests. CI runs them, each on a
-pull request that touches what it tests and on every push to `main`:
+pull request that touches what it tests and on `main` after its merges:
 
 - the Rust tests: the workspace's but `af-desktop`'s on Linux, in the
   **Rust** job; `af-desktop`'s, and on Windows `af-mcp`'s, `af-files`' and

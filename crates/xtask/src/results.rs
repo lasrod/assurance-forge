@@ -963,6 +963,12 @@ impl Started {
         !self.event.starts_with("pull_request") && self.path.split('@').next() != Some(SIGNER)
     }
 
+    /// Whether it is the release's build of `main` each night, which releases
+    /// nothing: on a release's own commit it stands beside the tag's.
+    fn is_a_dry_run(&self) -> bool {
+        self.event == "schedule" && self.path.starts_with(".github/workflows/release.yml")
+    }
+
     /// Whether a result for the page `page` may be read from it: a run of
     /// `main` or of the release's tag, whose workflow is then main's too. On
     /// another branch, whoever pushed it says what it does.
@@ -1024,7 +1030,9 @@ fn of_run(run: &Started, page: &str, before: &[Job], jobs: Vec<Job>) -> Vec<Foun
     };
     let found = |job: Job, failed_before| Found {
         workflow: run.name.clone(),
-        cited: run.is_of(page) && matches!(run.event.as_str(), "push" | "release" | "schedule"),
+        cited: run.is_of(page)
+            && matches!(run.event.as_str(), "push" | "release" | "schedule")
+            && !run.is_a_dry_run(),
         by_hand: run.is_of(page) && run.event == "workflow_dispatch",
         job,
         failed_before,
@@ -1166,6 +1174,32 @@ mod tests {
         assert!(!by_hand[0].cited);
         assert_eq!(ended(&by_hand).expect("all ended").failed, ["CI: a"]);
         assert!(of_run(&run("push", "failure"), "main", &[], jobs())[0].cited);
+    }
+
+    #[test]
+    fn a_releases_result_is_read_from_its_tag_and_not_from_the_nights_dry_run() {
+        let release = |event: &str, of: &str, id| {
+            let run = Started {
+                name: "Release".to_owned(),
+                head_branch: Some(of.to_owned()),
+                path: ".github/workflows/release.yml".to_owned(),
+                ..run(event, "success")
+            };
+            let jobs = vec![job("Package (windows)", "success", "1", id)];
+            of_run(&run, "1.0.0", &[], jobs)
+        };
+        let from = From {
+            workflow: "Release".to_owned(),
+            job: "Package (windows)".to_owned(),
+            on: "Windows".to_owned(),
+            says: vec!["it holds".to_owned()],
+            by_hand: false,
+        };
+        let mut all = release("schedule", "main", 1);
+        all.extend(release("push", "1.0.0", 2));
+        let found = named(&all, &from).expect("the tag's run");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].job.id, 2);
     }
 
     #[test]
