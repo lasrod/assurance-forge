@@ -469,6 +469,8 @@ pub fn run(args: Args) -> i32 {
             commands::reviewing::resolve_finding,
             commands::reviewing::reopen_finding,
             commands::reviewing::confirm_finding,
+            commands::reviewing::confirm_no_longer,
+            commands::reviewing::take_back_finding,
             commands::reviewing::remove_finding,
             commands::reviewing::packet,
             commands::reviewing::mark_nothing_found,

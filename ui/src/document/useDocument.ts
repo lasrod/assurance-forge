@@ -1316,9 +1316,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * question before replacing the case must know it. The last answer shown
    * can be older: a field left by the click that asked sends its text just
    * before. Null when nothing is open, the core did not answer, or another
-   * file is opening, which the core would answer of once it has.
+   * file is opening, which the core would answer of once it has. `answered`:
+   * null too where the page knows of an edit the core did not answer of, for
+   * what Undo takes back next, which only the core knows (#1929).
    */
-  const settledHistory = useCallback(async (): Promise<History | null> => {
+  const settledHistory = useCallback(async (answered = false): Promise<History | null> => {
     if (coreAhead.current.size > 0) return null;
     await Promise.allSettled([...applying.current]);
     const on = coreRef.current;
@@ -1326,6 +1328,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     try {
       return await on.history();
     } catch {
+      if (answered) return null;
       // An edit the page does not know to be saved, and may not have drawn yet.
       const now = historyDrawn.current;
       return now !== null && applied.current !== null && applied.current > now.revision ? { ...now, revision: applied.current, modified: true, reviewModified: now.reviewModified || now.proposal !== null } : null;
@@ -1960,9 +1963,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * While the core may hold another file, once it is known that it does not.
    */
   const reviewMoved = useCallback(
-    async (on: Laned, request: number): Promise<void> => {
-      setReviewStale(true);
-      readProblems(on, request);
+    async (on: Laned, request: number, refused = false): Promise<void> => {
+      if (!refused) {
+        setReviewStale(true);
+        readProblems(on, request);
+      }
       if (shown.current === null) return;
       reviewing.current += 1;
       try {
@@ -1972,7 +1977,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
             if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
           },
           () => {
-            if (request === latest.current) setHistory((now) => now && { ...now, reviewModified: true });
+            if (request === latest.current && !refused) setHistory((now) => now && { ...now, reviewModified: true });
           },
         );
       } finally {
@@ -1993,7 +1998,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const changeReview = useCallback(
     // `forgetsRedo`: the change may leave nothing to redo, so what can be is read again (#1655).
-    async (run: (on: Core) => Promise<ReviewResult>, forgetsRedo = false): Promise<ReviewResult> => {
+    // `forgetsUndo`: refused, it may leave another to undo next, so the history is read again (#1929).
+    async (run: (on: Core) => Promise<ReviewResult>, { forgetsRedo = false, forgetsUndo = false } = {}): Promise<ReviewResult> => {
       const on = coreRef.current;
       if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
       if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
@@ -2027,7 +2033,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (result.result === 'done' && file === gone.current) {
         const read = reviewMoved(on, latest.current);
         if (forgetsRedo) await read;
-      }
+      } else if (forgetsUndo && file === gone.current) await reviewMoved(on, latest.current, true);
       return result;
     },
     [reviewMoved],

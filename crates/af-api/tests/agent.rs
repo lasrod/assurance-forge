@@ -4,6 +4,8 @@
 //! own review not read back by its pass reviewers until it ends, and every
 //! refusal made to fire.
 
+mod shown;
+
 use af_agent::{
     Answer, FileFinding, GuidelinesRequest, MarkRequest, PacketRequest, ProblemsRequest, Refusal,
     Request, ReviewRequest, TreeRequest,
@@ -1030,7 +1032,7 @@ fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
     );
     // A resolved finding is not cited: its problem, back, is filed again.
     assert!(matches!(
-        core.resolve_finding("F2", None, Some("Ada"), None, AT),
+        core.resolve_finding("F2", None, Some("Ada"), Some("Reworded."), AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(
@@ -1327,7 +1329,10 @@ fn a_description_keeps_the_finding_filed_when_it_was_drawn_as_a_node() {
         af_api::contract::ReviewResult::Refused { code, arguments } => (code, arguments),
         other => panic!("{other:?}"),
     };
-    let (code, arguments) = refused(core.confirm_finding(&id));
+    let (code, arguments) = {
+        let shown = shown::shown(&core, &id).unwrap_or_else(|| panic!("no {id}"));
+        refused(core.confirm_finding(&id, &shown))
+    };
     assert_eq!(code, "AF-REVIEW-005");
     assert_eq!(
         arguments.last().map(String::as_str),

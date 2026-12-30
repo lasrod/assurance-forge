@@ -123,7 +123,7 @@ async function fileChallenge(page: Page, doubt: RegExp, problem: string) {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
-/** Ends the challenge `id` as the Review tab asks: fixed, refuted with `note`, or recorded. */
+/** Ends the challenge `id` as the Review tab asks: fixed or refuted with `note`, or recorded. */
 async function end(page: Page, id: string, ending: RegExp, note = '') {
   await reviewRow(panel(page), id).click();
   await page.getByTestId('review-resolve-start').click();
@@ -250,12 +250,14 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await expect(rows.first()).toContainText('rebutting');
 
   // Fixed, then refuted: a reason is needed before it is taken.
-  await end(page, rain, /^Fixed$/);
+  await end(page, rain, /^Fixed$/, 'Test T7 shows it.');
   await reviewRow(panel(page), dry).click();
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
   await form.getByRole('radio', { name: /^Refuted$/ }).check({ force: true });
-  await expect(form.getByTestId('review-challenge-end')).toHaveAttribute('aria-disabled', 'true');
+  await form.getByTestId('review-challenge-end').click();
+  await expect(form.getByTestId('review-resolve-note')).toHaveAttribute('aria-invalid', 'true');
+  await expect(form.getByTestId('review-resolve-note')).toBeFocused();
   await form.getByTestId('review-resolve-note').fill('Rain is covered by test T7.');
   await form.getByTestId('review-challenge-end').click();
   await expect(form).toHaveCount(0);
@@ -332,7 +334,7 @@ test('a challenge ended, or its ending cancelled, by keyboard leaves focus on wh
   await expect(start).toBeFocused();
   // Ended with Enter: on the finding's heading, which says how it ended.
   await page.keyboard.press('Enter');
-  await form.getByTestId('review-resolve-note').focus();
+  await form.getByTestId('review-resolve-note').fill('Test T7 shows it.');
   await page.keyboard.press('Enter');
   await expect(form).toHaveCount(0);
   const heading = page.getByTestId('review-finding').locator('h3');
@@ -373,6 +375,7 @@ for (const language of ['en', 'ja'] as const) {
       await form.getByTestId('review-challenge-end').click();
       await rows.filter({ hasText: `${rain} ·` }).click();
       await page.getByTestId('review-resolve-start').click();
+      await form.getByTestId('review-resolve-note').fill(language === 'en' ? 'Test T7 shows it.' : '試験 T7 で確認。');
       await form.getByTestId('review-challenge-end').click();
       await rows.filter({ hasText: `${wet} ·` }).click();
       await page.getByTestId('review-resolve-start').click();

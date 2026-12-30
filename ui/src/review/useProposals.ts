@@ -432,7 +432,12 @@ export function useProposals({
         openedAfter.current = null;
         return !(await here());
       }
-      const now = await doc.settledHistory();
+      const now = await doc.settledHistory(true);
+      if (now === null && (await after.here())) {
+        // What is next is not known, and stays to be undone.
+        doc.say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
+        return true;
+      }
       openedAfter.current = null;
       if (!(await after.here())) return true;
       if (now?.proposal !== after.id || now.revision !== after.revision) return false;
@@ -553,7 +558,7 @@ export function useProposals({
     if (!(await here())) return null;
     const status = review?.proposals.find((each) => each.id === id)?.status;
     const step = status?.status === 'accepted' ? status.revision : null;
-    const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)), true);
+    const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)), { forgetsRedo: true });
     if (!(await here())) return null;
     if (result.result !== 'done') return result;
     const together = step === null ? [] : (review?.proposals ?? []).filter((each) => each.status.status === 'accepted' && each.status.revision === step).map((each) => each.id);

@@ -1712,6 +1712,18 @@
     }
   }
 
+  /* At 320 CSS px the bar's wrapped lines leave the list and the detail
+     almost no height: they keep enough to read in, and the tab scrolls. */
+  @media (max-width: 30rem) {
+    .af-review.af-glossary {
+      overflow: auto;
+    }
+
+    .af-review > .af-glossary-body {
+      min-block-size: 10rem;
+    }
+  }
+
   /* How far the review got, under the bar. */
   .af-review-coverage {
     margin: 0;
@@ -4083,6 +4095,11 @@
   /* A refutation also recorded in the case (CR8): on its own row, after the note it takes as a statement; the note across the row, as it may become a goal statement. */
   .af-challenge-resolve > .af-challenge-also-record,
   .af-challenge-resolve > .af-challenge-note {
+    flex-basis: 100%;
+  }
+
+  /* How a finding was resolved is a sentence: the row's width, its buttons under it. */
+  .af-review-asks .af-finding-resolve > .datum-field {
     flex-basis: 100%;
   }
 

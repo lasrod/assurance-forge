@@ -666,6 +666,7 @@ test('a finding the user resolved is not asked about again when reopened', async
   await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('option').first().click();
   await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Reworded.');
   await page.getByTestId('review-resolve').click();
   await expect(notice).toHaveCount(0);
   await page.getByTestId('review-view').click();

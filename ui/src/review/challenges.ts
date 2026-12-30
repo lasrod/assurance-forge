@@ -2,7 +2,10 @@
 // docs/roadmap/challenge-round.md): a finding that says its kind of doubt,
 // and how it ended. A derived view of the review: nothing here is kept.
 
-import type { Doubt, ReviewFinding } from '../core/Core';
+import type { ChallengeOutcome, Doubt, ReviewFinding } from '../core/Core';
+
+/** How a challenge ends (CR7): never as confirmed no longer to apply, which is recorded as fixed (#1929). */
+export type ChallengeEnd = Exclude<ChallengeOutcome, 'noLongerApplies'>;
 
 /** The three kinds of doubt, in the order they are offered and the View menu orders by (CR4). */
 export const DOUBTS: readonly Doubt[] = ['rebutting', 'undercutting', 'undermining'];
@@ -30,7 +33,9 @@ export const CHALLENGE_STATES: readonly ChallengeState[] = ['open', 'fixed', 're
 export function challengeState(finding: ReviewFinding): ChallengeState {
   if (findingOpen(finding)) return 'open';
   if (finding.status.status === 'withdrawn') return 'withdrawn';
-  return finding.status.status === 'resolved' ? (finding.status.outcome ?? 'fixed') : 'open';
+  if (finding.status.status !== 'resolved') return 'open';
+  const outcome = finding.status.outcome ?? 'fixed';
+  return outcome === 'noLongerApplies' ? 'fixed' : outcome;
 }
 
 /** A node as the core reads its role: its kind, and whether it is an away element. */

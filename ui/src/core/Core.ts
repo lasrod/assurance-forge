@@ -581,15 +581,23 @@ export interface Core {
   /** Changes what the finding `id` says (FI3), which said `shown` as the edit began: AF-REVIEW-076 when it says something else now (#1800). */
   editFinding(id: string, shown: FindingShown, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
   /**
-   * Resolves the finding `id`, by `by`, with an optional note. `shown` is what
+   * Resolves the finding `id`, by `by`, `note` saying how: AF-REVIEW-080 without one. `shown` is what
    * it said to them, and how it was resolved: AF-REVIEW-076 when that is
    * another now (#1800), for a challenge ended too.
    */
   resolveFinding(id: string, shown: FindingShown, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Opens the finding `id` again. */
   reopenFinding(id: string): Promise<ReviewResult>;
-  /** The finding `id` still applies to its node as it is now (FI4). */
-  confirmFinding(id: string): Promise<ReviewResult>;
+  /** The finding `id`, which said `shown`, still applies to its node as it is now (FI4): AF-REVIEW-076 when it, or an agent's word on it, is another now. */
+  confirmFinding(id: string, shown: FindingShown): Promise<ReviewResult>;
+  /**
+   * The finding `id`, which said `shown`, no longer applies, as the agent's
+   * word shown says (#1929): AF-REVIEW-079 for one that needs
+   * work, AF-REVIEW-076 when it or the word is another now.
+   */
+  confirmNoLonger(id: string, shown: FindingShown, by: string | null, at: number): Promise<ReviewResult>;
+  /** Takes back the last decision on the finding `id` (#1929), the history's `takesBack`: it is as it was before, an agent's word on it too. */
+  takeBackFinding(id: string): Promise<ReviewResult>;
   /** Removes the finding `id`, one filed by mistake. */
   removeFinding(id: string): Promise<ReviewResult>;
   /**
