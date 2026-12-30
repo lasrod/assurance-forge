@@ -176,6 +176,7 @@ test('your name for reviews says where it is used, and each place it is recorded
   await expect(detail(page)).toContainText('Filed by Ana');
   await page.getByTestId('review-resolve-start').click();
   await expect(detail(page).getByTestId('recorded-as')).toHaveText('Recorded as Ana. Change');
+  await page.getByTestId('review-resolve-note').fill('Reworded.');
   await page.getByTestId('review-resolve').click();
   await viewOption(page, /^Show done/);
   await rows(page).first().click();

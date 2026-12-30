@@ -175,6 +175,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     resolveFinding: (id, shown, by, note, at) => invoke<ReviewResult>('resolve_finding', { id, shown, by, note, at }),
     reopenFinding: (id) => invoke<ReviewResult>('reopen_finding', { id }),
     confirmFinding: (id) => invoke<ReviewResult>('confirm_finding', { id }),
+    confirmNoLonger: (id, shown, said, by, at) => invoke<ReviewResult>('confirm_no_longer', { id, shown, said, by, at }),
+    takeBackFinding: (id) => invoke<ReviewResult>('take_back_finding', { id }),
     removeFinding: (id) => invoke<ReviewResult>('remove_finding', { id }),
     packet: (node, intent) => invoke<PacketResult>('packet', { node, intent }),
     markNothingFound: (node, pass, by, at) => invoke<ReviewResult>('mark_nothing_found', { node, pass, by, at }),

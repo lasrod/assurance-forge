@@ -3643,7 +3643,13 @@ decisions?: Array<KeptDecision>,
  * What agents suggested be decided on such reports, not decided on yet,
  * for whichever change; absent for none.
  */
-suggestions?: Array<KeptSuggestion>, };
+suggestions?: Array<KeptSuggestion>, 
+/**
+ * The finding whose last decision can be taken back in one step: the
+ * last one resolved, confirmed or said to still apply since the review
+ * was opened (#1929); absent for none.
+ */
+takesBack?: string, };
 
 export type ReviewFinding = { 
 /**
@@ -3724,7 +3730,8 @@ export type FiledText = { lang: string | null, text: string, };
 
 export type FindingStatus = { "status": "open" } | { "status": "withdrawn", at: number, } | { "status": "resolved", at: number, by: string | null, note: string | null, 
 /**
- * How a challenge ended (CR7); absent for a finding with no doubt.
+ * How a challenge ended (CR7), and `noLongerApplies` for a finding
+ * with no doubt confirmed so (#1929); absent for any other.
  */
 outcome?: ChallengeOutcome, 
 /**
@@ -3783,7 +3790,13 @@ client: string | null,
 /**
  * Why it no longer applies, as the agent wrote it.
  */
-reason: string, };
+reason: string, 
+/**
+ * Whether it is of the element as it is now (#1929).
+ */
+standing: WordStanding, };
+
+export type WordStanding = "current" | "outOfDate" | "unknown";
 
 export type Amendment = { 
 /**
@@ -4542,7 +4555,7 @@ export type RequestKind = "review" | "challenge";
 
 export type Doubt = "rebutting" | "undercutting" | "undermining";
 
-export type ChallengeOutcome = "fixed" | "refuted" | "recorded";
+export type ChallengeOutcome = "fixed" | "refuted" | "recorded" | "noLongerApplies";
 
 export type ChallengeEnding = "fixed" | "refuted";
 

@@ -288,6 +288,11 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split again.', AT + 3);
   await core.reopenFinding('F1');
   await core.confirmFinding('F1');
+  // No agent's word is on it, and what was said last of it is taken back or not (#1929).
+  await core.confirmNoLonger('F1', await shownOf(core, 'F1'), AT, 'Bo', AT + 3);
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split.', AT + 3);
+  await core.takeBackFinding('F1');
+  await core.takeBackFinding('F1');
   await core.removeFinding('F2');
   await core.markNothingFound('G5', 'wording', 'Ana', AT + 4);
   await core.removeMark('G5', 'wording');

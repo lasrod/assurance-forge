@@ -175,7 +175,7 @@ import { PacketDialog } from './review/PacketDialog';
 import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
-import { acceptedWith } from './review/reviewQueue';
+import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
 import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
 import { touching, type TermName } from './review/proposalWords';
@@ -441,7 +441,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, reviews, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -518,7 +518,9 @@ export function App({
     showPanel('review');
   };
   // As the tab's list shows them at first: open, their node there.
-  const openFindings = review?.findings.filter((finding) => findingOpen(finding) && finding.state.state !== 'orphaned').length ?? 0;
+  const openFindings = review?.findings.filter((finding) => findingWaits(finding)).length ?? 0;
+  // Those an agent said no longer apply, for the user to confirm (#1929), named apart in the tab.
+  const confirming = review?.findings.filter(toConfirm).length ?? 0;
   // What waits on the user in the review: open findings and undecided proposals.
   const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
   // The notice's View: what it names, chosen and shown in the Review tab. A
@@ -910,11 +912,15 @@ export function App({
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
   undoDecisionLatest.current = undoDecision;
+  // Or the decision on a finding, while that is the last thing done (#1929).
+  const takeBackLatest = useRef(findings.takeBack);
+  takeBackLatest.current = findings.takeBack;
   const undoAsAsked = useCallback(() => {
-    void undoDecisionLatest.current().then((done) => {
-      if (!done) undo();
+    void takeBackLatest.current().then(async (done) => {
+      if (!done && !(await undoDecisionLatest.current())) undo();
     });
   }, [undo]);
+  const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
   // edits on their way are answered (a field left by the click, an Undo
@@ -2744,7 +2750,7 @@ export function App({
       if (command) {
         event.preventDefault();
         if (event.repeat && editsPending()) return;
-        if (command === 'undo' && history?.canUndo) undoAsAsked();
+        if (command === 'undo' && canUndo) undoAsAsked();
         if (command === 'redo' && history?.canRedo) redo();
         return;
       }
@@ -2761,7 +2767,7 @@ export function App({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, newCase, core, history, undoAsAsked, redo, editsPending, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, history, canUndo, undoAsAsked, redo, editsPending, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
@@ -2811,6 +2817,8 @@ export function App({
   };
 
   const statusUndo = undoable(state, history);
+  // Of a decision on a finding, which is no edit of the case (#1929).
+  const statusTakesBack = (state.kind === 'findingResolved' || state.kind === 'findingConfirmed') && state.id === findings.takesBack;
   // With each mark an edit took, a challenge open again (PK7, #1854).
   const saidWords = (said: DocumentState) => {
     const words = statusWords(said, t, language);
@@ -3121,7 +3129,7 @@ export function App({
         onExportPage={() => setExportingPage('page')}
         onExportKit={() => setExportingPage('kit')}
         exportReason={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
-        history={hasFile ? history : null}
+        history={hasFile && history ? { canUndo, canRedo: history.canRedo } : null}
         onUndo={undoAsAsked}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
@@ -3825,7 +3833,7 @@ export function App({
                 },
                 {
                   id: 'review',
-                  label: waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
+                  label: confirming > 0 ? t('reviewCountConfirm', { count: waiting - confirming, confirm: confirming }) : waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
                   nameInText: t('reviewInText'),
                   content: (
                     <ReviewPanel
@@ -4640,11 +4648,11 @@ export function App({
           // Each message is news, even in the same words ("Name changed." twice, a save refused twice).
           messageKey={messageKey(state)}
           action={
-            !(openingShown.progress && doc.opening) && statusUndo !== null
+            !(openingShown.progress && doc.opening) && (statusUndo !== null || statusTakesBack)
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
                 {
                     label: t('undo'),
-                    onClick: () => void undoOf(statusUndo),
+                    onClick: () => void (statusUndo !== null ? undoOf(statusUndo) : findings.takeBack()),
                     'aria-describedby': statusQuiet ? statusTextId : besideNews ? statusEditId : undefined,
                     ...{ 'data-testid': 'status-undo' },
                   }

@@ -553,6 +553,7 @@ impl Core {
                 proposals
             },
             open: open.review.open_proposal().map(str::to_owned),
+            takes_back: open.review.takes_back().map(str::to_owned),
             marks: open
                 .review
                 .marks()
@@ -668,6 +669,7 @@ impl Core {
                     convert::finding(
                         finding,
                         open.review.state(case, finding),
+                        open.review.standing(case, finding),
                         &open.view,
                         catalogue,
                     )
@@ -992,6 +994,35 @@ impl Core {
                 .confirm(case, id)
                 .map(|finding| Some(finding.id.clone()))
         })
+    }
+
+    /// A person confirms that the finding `id` no longer applies, as the
+    /// agent's word given at `said` says, by `by` (#1929): refused with
+    /// `AF-REVIEW-079` for one no agent's word stands on, which needs work,
+    /// and with `AF-REVIEW-076` where the finding or the word is not as
+    /// `shown`. No agent's tool reaches this.
+    pub fn confirm_no_longer(
+        &mut self,
+        id: &str,
+        shown: Option<&contract::FindingShown>,
+        said: f64,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, case| {
+            as_shown(review, id, shown)?;
+            review
+                .confirm_no_longer(case, id, said, by, at)
+                .map(|finding| Some(finding.id.clone()))
+        })
+    }
+
+    /// Takes back the last decision on the finding `id` (#1929): it is as it
+    /// was before it was resolved, confirmed or said to still apply, an
+    /// agent's word on it too. Refused with `AF-REVIEW-076` where that was
+    /// not the last, or the finding has changed since.
+    pub fn take_back_finding(&mut self, id: &str) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.take_back(id).map(|finding| Some(finding.id.clone())))
     }
 
     /// Removes the finding `id`, one filed by mistake: not a challenge whose

@@ -344,9 +344,9 @@ describe('reviewMarkdown', () => {
         review: {
           ...review,
           findings: [
-            finding('F1', 'g1', { noLongerApplies: { at: 5, by: 'Dee', client: 'codex', reason: 'G1 names the *hazard* now.' } }),
+            finding('F1', 'g1', { noLongerApplies: { at: 5, by: 'Dee', client: 'codex', reason: 'G1 names the *hazard* now.', standing: 'current' } }),
             // Not said once resolved: the person decided.
-            finding('F2', 'g1', { noLongerApplies: { at: 6, by: null, client: 'cursor', reason: 'Gone.' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
+            finding('F2', 'g1', { noLongerApplies: { at: 6, by: null, client: 'cursor', reason: 'Gone.', standing: 'current' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
           ],
         },
         order: ['g1'],
@@ -367,6 +367,30 @@ describe('reviewMarkdown', () => {
     expect(en).toContain('  - No longer applies, said by Dee through the agent codex, 10 Dec 2026: G1 names the \\*hazard\\* now.\n');
     const ja = input({ t: ((key: never, values?: Record<string, string | number>) => translate('ja', key, values)) as never, time: () => '2026/12/10' });
     expect(ja).toContain('  - Dee がエージェント codex を通じて 2026/12/10 に、もう該当しないと報告: G1 names the \\*hazard\\* now.\n');
+  });
+
+  it('says a confirmed finding no longer applies, with the agent’s reason, and an open one’s word out of date (#1929)', () => {
+    const word = (reason: string, standing: 'current' | 'outOfDate') => ({ at: 6, by: null, client: 'cursor', reason, standing });
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [
+          finding('F1', 'g1', { noLongerApplies: word('Gone.', 'current'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'noLongerApplies' } }),
+          finding('F2', 'g1', { noLongerApplies: word('Old.', 'outOfDate') }),
+        ],
+      },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      termName: () => null,
+      time: (at) => `t${at}`,
+      t: t as never,
+    });
+    expect(text).toContain('- **F1** (reviewConfirmedTag, wording): CL.1');
+    expect(text).toContain('client=cursor,time=t6): Gone.\n');
+    expect(text).toContain('- **F2** (mdOpen, reviewNoteOutOfDateTag, wording): CL.1');
   });
 
   it('says who cited an open finding as filed again, and when, and names the citers at the top (MF18)', () => {

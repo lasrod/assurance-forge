@@ -61,6 +61,8 @@ enum Action {
     Resolve(String),
     Reopen(String),
     Confirm(String),
+    ConfirmGone(String),
+    TakeBack(String),
     RemoveFinding(String),
     MarkNothing(String),
     RemoveMark(String),
@@ -210,6 +212,17 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
         }
         Action::Reopen(id) => reviewed(&core.reopen_finding(id)),
         Action::Confirm(id) => reviewed(&core.confirm_finding(id)),
+        Action::ConfirmGone(id) => {
+            let said = core.review().and_then(|review| {
+                let finding = review
+                    .findings
+                    .into_iter()
+                    .find(|finding| finding.id == *id)?;
+                Some(finding.no_longer_applies?.at)
+            });
+            reviewed(&core.confirm_no_longer(id, None, said.unwrap_or(AT), Some("Bo"), AT))
+        }
+        Action::TakeBack(id) => reviewed(&core.take_back_finding(id)),
         Action::RemoveFinding(id) => reviewed(&core.remove_finding(id)),
         Action::MarkNothing(node) => {
             reviewed(&core.mark_nothing_found(node, Some("wording"), Some("Ana"), AT))
@@ -270,7 +283,7 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
         ElementKind::Context,
     ][choices.below(4)];
     let text = ["The brake holds.", "", "The brake fades."][choices.below(3)];
-    match choices.below(42) {
+    match choices.below(44) {
         0..=2 => Action::Add(node, kind),
         3..=5 => Action::SetStatement(node, text),
         6 => Action::Remove(node),
@@ -288,6 +301,11 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
                 .map_or(finding, |resolved| resolved.id.clone()),
         ),
         18 => Action::Confirm(finding),
+        42 => Action::ConfirmGone(finding),
+        43 => Action::TakeBack(
+            held.and_then(|review| review.takes_back.clone())
+                .unwrap_or(finding),
+        ),
         19 => Action::RemoveFinding(finding),
         20 | 39 => Action::MarkNothing(node),
         21 => Action::RemoveMark(

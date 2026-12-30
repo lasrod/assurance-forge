@@ -3750,8 +3750,8 @@ impl Core {
         let result = self.reviewed(|review, case| {
             let pass = review.pass_as_filed(case, &asked.finding, pass.as_deref())?;
             review
-                .no_longer_applies_in(
-                    case.view,
+                .no_longer_applies_by(
+                    case,
                     &asked.finding,
                     &node,
                     pass.as_deref(),
@@ -4287,7 +4287,8 @@ fn doubt_word(doubt: af_review::Doubt) -> &'static str {
 }
 
 /// How a challenge ended, as an agent reads it (CR7): `fixed`, `refuted` or
-/// `recorded`, and for one recorded, or refuted and recorded in the case
+/// `recorded`; `no_longer_applies` for a finding a person confirmed so
+/// (#1929); and for one recorded, or refuted and recorded in the case
 /// (CR8), its counter goal's SACM id.
 /// How a challenge ended, and the counter goal it names in `view`
 /// ([`af_review::Finding::counter_goal_in`]).
@@ -4299,17 +4300,10 @@ fn outcome_words(
         af_review::Status::Resolved {
             outcome: Some(outcome),
             ..
-        } => {
-            let how = match outcome {
-                af_review::Outcome::Fixed => "fixed",
-                af_review::Outcome::Refuted { .. } => "refuted",
-                af_review::Outcome::Recorded { .. } => "recorded",
-            };
-            (
-                Some(how.to_owned()),
-                finding.counter_goal_in(view).map(str::to_owned),
-            )
-        }
+        } => (
+            Some(outcome.word().to_owned()),
+            finding.counter_goal_in(view).map(str::to_owned),
+        ),
         _ => (None, None),
     }
 }

@@ -161,6 +161,7 @@ fn a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open
             by: Some("Ada".to_owned()),
             client: Some("Claude Code".to_owned()),
             reason: "G3 now names the stopping distance.".to_owned(),
+            standing: af_api::contract::WordStanding::Current,
         })
     );
     // Still open, nothing else of it changed, nor the case: the person
@@ -256,6 +257,165 @@ fn a_recovery_copy_keeps_the_word() {
             .map(|said| said.reason),
         Some("Fixed in G3.".to_owned())
     );
+}
+
+/// A finding on G3 an agent said no longer applies, as a later review does.
+fn to_confirm() -> (Core, String) {
+    let mut core = opened();
+    let id = file(&mut core, "s1", "Vague.");
+    core.review_saved_by_agent();
+    no_longer(&mut core, "s1", &id, "Fixed in G3.").unwrap_or_else(|refused| panic!("{refused:?}"));
+    (core, id)
+}
+
+fn done(result: ReviewResult) {
+    assert!(matches!(result, ReviewResult::Done { .. }), "{result:?}");
+}
+
+/// Only a person confirms the word (#1929): whatever an agent asks of the
+/// finding by any tool that takes one, it stays open. A new tool that takes
+/// a finding is one more to be shown so here.
+#[test]
+fn no_tool_of_an_agent_confirms_that_a_finding_no_longer_applies() {
+    let taking: Vec<&str> = af_agent::TOOLS
+        .iter()
+        .filter(|tool| {
+            let schema = serde_json::to_value((tool.input)()).unwrap_or_default();
+            ["finding", "answers"]
+                .iter()
+                .any(|field| schema["properties"].get(field).is_some())
+        })
+        .map(|tool| tool.name)
+        .collect();
+    let mut asked = Vec::new();
+    for session in ["s1", "s2"] {
+        let (mut core, id) = to_confirm();
+        let packet = packet(&mut core, session, "G3");
+        let state = serde_json::from_str::<serde_json::Value>(&packet)
+            .map(|read| read["state"].clone())
+            .unwrap_or_default();
+        let (pass, _) = first_pass();
+        for (tool, arguments) in [
+            (
+                "amend_finding",
+                serde_json::json!({ "finding": id, "problem": "Fixed." }),
+            ),
+            ("withdraw_finding", serde_json::json!({ "finding": id })),
+            (
+                "no_longer_applies",
+                serde_json::json!({ "packet": packet, "pass": pass, "finding": id, "reason": "Fixed." }),
+            ),
+            (
+                "propose",
+                serde_json::json!({
+                    "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                                   "text": "It stops within 40 m.", "language": "en" }],
+                    "answers": id, "state": state,
+                }),
+            ),
+            (
+                "cite_finding",
+                serde_json::json!({ "packet": packet, "pass": pass, "finding": id }),
+            ),
+        ] {
+            let request = match af_agent::call(tool, Some(&arguments)) {
+                Ok(af_agent::Call::Ask(request)) => request,
+                Ok(af_agent::Call::Propose(request)) => Request::Propose(request),
+                other => panic!("{tool}: {other:?}"),
+            };
+            let _ = core.answer(request, context(session));
+            let now = finding(&core, &id);
+            assert!(
+                matches!(now.status, FindingStatus::Open),
+                "{tool} by {session}: {now:?}"
+            );
+            asked.push(tool);
+        }
+    }
+    asked.sort_unstable();
+    asked.dedup();
+    let mut taking = taking;
+    taking.sort_unstable();
+    assert_eq!(taking, asked);
+}
+
+/// A person confirms it, takes that back with the word, and the recovery
+/// copy keeps the outcome and what the word was given of.
+#[test]
+fn a_person_confirms_the_word_and_takes_it_back() {
+    use af_api::contract::{ChallengeOutcome, WordStanding};
+    let (mut core, id) = to_confirm();
+    let before = finding(&core, &id);
+    let takes_back = |core: &Core| core.review().and_then(|review| review.takes_back);
+    assert_eq!(takes_back(&core), None);
+    done(core.confirm_no_longer(&id, None, AT, Some("Bo"), AT + 1.0));
+    assert_eq!(takes_back(&core), Some(id.clone()));
+    let confirmed = finding(&core, &id);
+    assert!(
+        matches!(
+            confirmed.status,
+            FindingStatus::Resolved {
+                outcome: Some(ChallengeOutcome::NoLongerApplies),
+                ..
+            }
+        ),
+        "{confirmed:?}"
+    );
+    // An agent reads that a person confirmed it.
+    let Ok(Answer::Review(read)) =
+        core.answer(Request::Review(ReviewRequest::default()), context("s2"))
+    else {
+        panic!("review");
+    };
+    assert_eq!(
+        read.findings
+            .iter()
+            .find(|each| each.id == id)
+            .and_then(|each| each.outcome.clone())
+            .as_deref(),
+        Some("no_longer_applies")
+    );
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 2.0) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        af_api::contract::EditResult::Refused { .. }
+    ));
+    assert_eq!(finding(&again, &id), confirmed);
+    assert_eq!(
+        confirmed.no_longer_applies.map(|said| said.standing),
+        Some(WordStanding::Current)
+    );
+    assert_eq!(takes_back(&again), None);
+
+    done(core.take_back_finding(&id));
+    assert_eq!(finding(&core, &id), before);
+    assert_eq!(takes_back(&core), None);
+}
+
+/// The word is out of date once G3 is reworded, and the finding is not
+/// confirmed: AF-REVIEW-079.
+#[test]
+fn a_word_out_of_date_is_told_and_not_confirmed() {
+    use af_api::contract::{TextField, WordStanding};
+    let (mut core, id) = to_confirm();
+    core.set_text("G3", TextField::Statement, "The brake holds.");
+    assert_eq!(
+        finding(&core, &id)
+            .no_longer_applies
+            .map(|said| said.standing),
+        Some(WordStanding::OutOfDate)
+    );
+    let refused = core.confirm_no_longer(&id, None, AT, Some("Bo"), AT + 1.0);
+    let ReviewResult::Refused { code, arguments } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!((code.as_str(), arguments), ("AF-REVIEW-079", vec![id]));
+    // An agent can meet it, so its meaning is told.
+    assert!(af_agent::meaning("AF-REVIEW-079").is_some());
 }
 
 /// The page is told of the word as of a filing, by the code both shells

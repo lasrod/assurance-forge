@@ -21,7 +21,7 @@ let host: HTMLElement;
 let root: Root;
 let cancelled: number;
 
-function show(refusal: string | null, asking: Asking = 'remove', checking = false) {
+function show(refusal: string | null, asking: Asking = 'remove', checking = false, note = '') {
   act(() =>
     root.render(
       <ItemAsks
@@ -29,7 +29,7 @@ function show(refusal: string | null, asking: Asking = 'remove', checking = fals
         refusal={refusal}
         id="F1"
         kind="finding"
-        note=""
+        note={note}
         onNote={none}
         t={t}
         reviewer={null}
@@ -107,7 +107,7 @@ describe('Escape in what is asked (#1054)', () => {
 
 describe('what is asked, while the review is checked (#1241)', () => {
   it.each(['resolve', 'challenge', 'why', 'remove'] as const)('says why %s cannot be done yet', (asking) => {
-    show(null, asking, true);
+    show(null, asking, true, 'Reworded.');
     const action = host.querySelector('button[aria-disabled="true"]')!;
     const why = (action.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
     expect(why.join(' ').trim()).toBe('Checking…');

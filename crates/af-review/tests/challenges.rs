@@ -743,6 +743,7 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
         ));
         if said < 2.0 {
             ok(review.no_longer_applies_by(
+                case(session.document(), &before),
                 "F1",
                 "G2",
                 Some("sufficiency"),
@@ -766,8 +767,8 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
         assert!(session.undo().is_some());
         let undone = view(session.document(), "en");
         if said > 2.0 {
-            ok(review.no_longer_applies_in(
-                &undone,
+            ok(review.no_longer_applies_by(
+                case(session.document(), &undone),
                 "F1",
                 "G2",
                 Some("sufficiency"),

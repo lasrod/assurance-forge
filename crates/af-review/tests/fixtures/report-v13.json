@@ -44,7 +44,17 @@
         "at": 25.0,
         "by": "Cy",
         "client": "Codex",
-        "reason": "G2 names the hazard now."
+        "reason": "G2 names the hazard now.",
+        "saidAgainst": {
+          "role": "claim",
+          "identifier": "G2",
+          "statement": [
+            {
+              "lang": "en",
+              "text": "Loss of braking is mitigated."
+            }
+          ]
+        }
       }
     },
     {

@@ -72,6 +72,12 @@ pub struct Review {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub suggestions: Option<Vec<KeptSuggestion>>,
+    /// The finding whose last decision can be taken back in one step: the
+    /// last one resolved, confirmed or said to still apply since the review
+    /// was opened (#1929); absent for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub takes_back: Option<String>,
 }
 
 /// A decision on a report as the review keeps it: with what it was about,
@@ -232,7 +238,8 @@ pub struct ResolvedShown {
     pub outcome: Option<ChallengeOutcome>,
 }
 
-/// How a challenge ended (CR7 of the challenge round).
+/// How a challenge ended (CR7 of the challenge round), or that a finding with
+/// no doubt was confirmed as no longer applying (#1929).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -243,6 +250,9 @@ pub enum ChallengeOutcome {
     Refuted,
     /// It stays, as a counter goal in the case.
     Recorded,
+    /// A person confirmed an agent's word that the finding no longer
+    /// applies; a challenge confirmed so is `fixed`.
+    NoLongerApplies,
 }
 
 /// How a person ends a challenge without a change to the case here (CR7):
@@ -642,6 +652,23 @@ pub struct NoLongerApplies {
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it.
     pub reason: String,
+    /// Whether it is of the element as it is now (#1929).
+    pub standing: WordStanding,
+}
+
+/// Whether an agent's word that a finding no longer applies is of the
+/// element as it is now (#1929).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum WordStanding {
+    /// The element is as it was when the word was given.
+    Current,
+    /// The element has changed since, or is not in the case.
+    OutOfDate,
+    /// The word was recorded before it was kept what the element was: it
+    /// cannot be told.
+    Unknown,
 }
 
 /// The node as it was when the finding was filed.
@@ -684,7 +711,8 @@ pub enum FindingStatus {
         at: f64,
         by: Option<String>,
         note: Option<String>,
-        /// How a challenge ended (CR7); absent for a finding with no doubt.
+        /// How a challenge ended (CR7), and `noLongerApplies` for a finding
+        /// with no doubt confirmed so (#1929); absent for any other.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         outcome: Option<ChallengeOutcome>,

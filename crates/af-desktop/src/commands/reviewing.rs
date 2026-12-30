@@ -98,6 +98,28 @@ pub(crate) fn confirm_finding(
 }
 
 #[tauri::command]
+pub(crate) fn confirm_no_longer(
+    id: String,
+    shown: af_api::contract::FindingShown,
+    said: f64,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .confirm_no_longer(&id, Some(&shown), said, by.as_deref(), at))
+}
+
+#[tauri::command]
+pub(crate) fn take_back_finding(
+    id: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.take_back_finding(&id))
+}
+
+#[tauri::command]
 pub(crate) fn remove_finding(
     id: String,
     state: Shared<'_>,

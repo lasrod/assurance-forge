@@ -590,6 +590,14 @@ export interface Core {
   reopenFinding(id: string): Promise<ReviewResult>;
   /** The finding `id` still applies to its node as it is now (FI4). */
   confirmFinding(id: string): Promise<ReviewResult>;
+  /**
+   * The finding `id`, which said `shown`, no longer applies, as the agent's
+   * word given at `said` says (#1929): AF-REVIEW-079 for one that needs
+   * work, AF-REVIEW-076 when it or the word is another now.
+   */
+  confirmNoLonger(id: string, shown: FindingShown, said: number, by: string | null, at: number): Promise<ReviewResult>;
+  /** Takes back the last decision on the finding `id` (#1929), the review's `takesBack`: it is as it was before, an agent's word on it too. */
+  takeBackFinding(id: string): Promise<ReviewResult>;
   /** Removes the finding `id`, one filed by mistake. */
   removeFinding(id: string): Promise<ReviewResult>;
   /**

@@ -38,7 +38,7 @@ const input = (findings: ReviewFinding[], language: 'en' | 'ja' = 'en'): Finding
   t: (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values),
 });
 
-const resolved = (outcome: 'fixed' | 'refuted' | 'recorded', more = {}) =>
+const resolved = (outcome: 'fixed' | 'refuted' | 'recorded' | 'noLongerApplies', more = {}) =>
   ({ status: { status: 'resolved', at: 2, by: 'Ada', note: null, outcome, ...more } }) as Partial<ReviewFinding>;
 
 /** The CSV's rows, each its cells, as a spreadsheet reads RFC 4180. */
@@ -211,4 +211,21 @@ it('keeps the finding and its neighbours when one filing time is outside the cal
     expect(rows[2].at(-1)).toBe('2026-12-10T09:30:00.000Z');
     expect(findingsMarkdown(data)).toContain(unknown);
   }
+});
+
+describe('a finding confirmed as no longer applying (#1929)', () => {
+  const noLongerApplies = { at: 1, by: null, client: 'Claude Code', reason: 'G1 names the test.', standing: 'current' as const };
+  it('is an outcome of its own, with the agent’s reason said as the agent’s, in both formats and languages', () => {
+    const confirmed = finding('F1', 'G1', { ...resolved('noLongerApplies'), noLongerApplies });
+    const row = parsed(findingsCsv(input([confirmed])))[1]!;
+    expect(row).toContain('confirmed as no longer applying');
+    expect(row.find((cell) => cell.endsWith(': G1 names the test.'))).toMatch(/^No longer applies, said by the agent Claude Code, /);
+    expect(findingsMarkdown(input([confirmed]))).toContain('**Outcome**: confirmed as no longer applying');
+    expect(findingsMarkdown(input([confirmed], 'ja'))).toContain('該当しないことを確認済み');
+  });
+  it('is tagged by whether the word is out of date while it is open', () => {
+    const row = (standing: 'current' | 'outOfDate' | 'unknown') => parsed(findingsCsv(input([finding('F1', 'G1', { noLongerApplies: { ...noLongerApplies, standing } })])))[1]!;
+    expect(row('outOfDate')).toContain('open, note out of date');
+    expect(row('unknown')).toContain('open, said no longer to apply');
+  });
 });

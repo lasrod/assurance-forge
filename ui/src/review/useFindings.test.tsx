@@ -7,7 +7,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import type { Core, FindingShown, Guidelines, Review, ReviewFinding, ReviewResult } from '../core/Core';
+import type { Core, FindingShown, Guidelines, History, Review, ReviewFinding, ReviewResult } from '../core/Core';
 import type { CaseDocument } from '../document/useDocument';
 import { useFindings } from './useFindings';
 
@@ -20,12 +20,17 @@ let reviews = 1;
 /** The review the core has open: another than the page's while it is not shown yet. */
 let inCore = 1;
 const sent: string[] = [];
-const core = { editFinding: async (_: string, shown: FindingShown) => (sent.push(shown.problem), result) } as unknown as Core;
+const core = {
+  takeBackFinding: async (id: string) => (sent.push(`back ${id}`), result), editFinding: async (_: string, shown: FindingShown) => (sent.push(shown.problem), result) } as unknown as Core;
+let decidedOn: CaseDocument['decidedOn'] = null;
 const doc = {
+  settledHistory: async () => history,
   say: said,
   changeReview: async (run: (on: Core) => Promise<ReviewResult>) => (review ? run(core) : result),
   sameReview: (of: number) => async () => of === inCore,
 } as unknown as CaseDocument;
+const takenBack = vi.fn();
+let history: History | null = null;
 let hook: ReturnType<typeof useFindings>;
 
 function Page() {
@@ -35,6 +40,8 @@ function Page() {
     diagram: null,
     review,
     reviews,
+    history,
+    onTakenBack: takenBack,
     selectedElement: null,
     detailsBehind: false,
     named: null,
@@ -45,7 +52,7 @@ function Page() {
     followEdit: (() => undefined) as never,
     language: 'en',
     t: (key) => key,
-    doc,
+    doc: { ...doc, decidedOn } as CaseDocument,
   });
   return null;
 }
@@ -101,5 +108,40 @@ it('holds an edit to what its finding said as it began, and once refused to what
   reviews = 2;
   act(() => root.render(<Page />));
   expect(hook.filing).toBeNull();
+  act(() => root.unmount());
+});
+
+it('takes back the last decision on a finding only while it is the last thing done (#1929)', async () => {
+  const root = createRoot(document.createElement('div'));
+  sent.length = 0;
+  reviews = 1;
+  inCore = 1;
+  review = { ...reviewOf('Vague.'), open: null, takesBack: 'F1' };
+  history = { revision: 4 } as History;
+  decidedOn = { finding: 'F1', revision: 4 };
+  const page = () => act(() => root.render(<Page />));
+  page();
+  expect(hook.takesBack).toBe('F1');
+  // The case edited since, another decision last, a proposal shown: Undo is of those.
+  history = { revision: 5 } as History;
+  page();
+  expect(hook.takesBack).toBeNull();
+  expect(await hook.takeBack()).toBe(false);
+  history = { revision: 4 } as History;
+  review = { ...review, takesBack: 'F2' };
+  page();
+  expect(hook.takesBack).toBeNull();
+  review = { ...review, takesBack: 'F1', open: 'P1' };
+  page();
+  expect(hook.takesBack).toBeNull();
+  expect(sent).toEqual([]);
+
+  review = { ...review, open: null };
+  page();
+  result = { result: 'done', revision: 6, finding: 'F1', unmarked: [] };
+  await act(async () => expect(await hook.takeBack()).toBe(true));
+  expect(sent).toEqual(['back F1']);
+  expect(said).toHaveBeenLastCalledWith({ kind: 'findingTakenBack', id: 'F1' });
+  expect(takenBack).toHaveBeenCalledWith('F1');
   act(() => root.unmount());
 });

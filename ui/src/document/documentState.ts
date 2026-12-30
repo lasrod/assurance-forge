@@ -350,6 +350,10 @@ export type Said =
   | { kind: 'agentAlwaysStopped'; client: string; stopped: boolean }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
+  /** A finding resolved, `noLonger` when an agent's word that it no longer applies was confirmed (#1929). */
+  | { kind: 'findingResolved'; id: string; noLonger: boolean }
+  /** The last decision on a finding taken back (#1929). */
+  | { kind: 'findingTakenBack'; id: string }
   /** A finding removed in the Review tab: said, as focus goes on to another row (#1054). */
   | { kind: 'findingRemoved'; id: string }
   /** Why a proposal is proposed, saved (AU8): said, as the heading focus goes to says nothing new (#1054). */

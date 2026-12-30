@@ -293,6 +293,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The finding was filed on its element as another kind of element, reviewed by another profile, so it is not said to still apply: it is given another guideline, or resolved. Its id follows.",
     ),
     (
+        "AF-REVIEW-079",
+        "No agent's word that the finding no longer applies stands: none was given, or its element has changed since. The finding needs work, and only the user resolves it. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

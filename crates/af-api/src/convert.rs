@@ -351,6 +351,7 @@ fn drawn_kind(
 pub(crate) fn finding(
     finding: &af_review::Finding,
     state: af_review::State,
+    standing: Option<af_review::Standing>,
     view: &af_gsn::view::View,
     catalogue: &af_sccg::Catalogue,
 ) -> crate::contract::ReviewFinding {
@@ -437,6 +438,15 @@ pub(crate) fn finding(
                 by: said.by.clone(),
                 client: said.client.clone(),
                 reason: said.reason.clone(),
+                standing: match standing {
+                    Some(af_review::Standing::Current) => crate::contract::WordStanding::Current,
+                    Some(af_review::Standing::OutOfDate) => {
+                        crate::contract::WordStanding::OutOfDate
+                    }
+                    Some(af_review::Standing::Unknown) | None => {
+                        crate::contract::WordStanding::Unknown
+                    }
+                },
             }
         }),
         amended: finding
@@ -2533,6 +2543,7 @@ pub(crate) fn challenge_outcome(outcome: &af_review::Outcome) -> crate::contract
         af_review::Outcome::Fixed => ChallengeOutcome::Fixed,
         af_review::Outcome::Refuted { .. } => ChallengeOutcome::Refuted,
         af_review::Outcome::Recorded { .. } => ChallengeOutcome::Recorded,
+        af_review::Outcome::NoLongerApplies => ChallengeOutcome::NoLongerApplies,
     }
 }
 

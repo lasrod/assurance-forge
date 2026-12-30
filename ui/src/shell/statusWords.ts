@@ -598,6 +598,10 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
         : { text: t('agentsAlwaysNotStopped', { client: state.client }), tone: 'error' };
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
+    case 'findingResolved':
+      return { text: t(state.noLonger ? 'findingNoLongerStatus' : 'findingResolvedStatus', { id: state.id }) };
+    case 'findingTakenBack':
+      return { text: t('findingTakenBackStatus', { id: state.id }) };
     case 'findingRemoved':
       return { text: t('findingRemovedStatus', { id: state.id }) };
     case 'proposalWhySaved':

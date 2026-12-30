@@ -10,7 +10,7 @@ mod cited;
 use std::path::{Path, PathBuf};
 
 use af_api::Core;
-use af_api::contract::{OpenResult, ProblemSource, WriteResult};
+use af_api::contract::{OpenResult, ProblemSource, ReviewOpened, ReviewWrite, WriteResult};
 use af_layout::Style;
 
 use cited::{anchor, baseline, file_at, given, links, moved, part};
@@ -41,6 +41,40 @@ fn the_security_case_is_written_again_as_it_is() {
         WriteResult::Written { xmi, .. } => assert!(xmi == case, "written again, it changed"),
         WriteResult::Refused { code } => panic!("not written again: {code}"),
     }
+}
+
+/// Its review, whose agent's words no build before #1929 kept the element
+/// of, opens, and is written again with nothing of it changed.
+#[test]
+fn the_review_of_the_security_case_is_written_again_as_it_is() {
+    let path = root().join(cited::CASE.replace(".sacm", ".review.json"));
+    let report = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let mut core = opened(&committed());
+    match core.open_review(&report, 1.0) {
+        ReviewOpened::Opened { .. } => {}
+        refused => panic!("the review is refused: {refused:?}"),
+    }
+    let ReviewWrite::Written { json, .. } = core.write_review("security-1-0.sacm", 1.0) else {
+        panic!("not written again");
+    };
+    let read = |bytes: &[u8]| -> serde_json::Value {
+        let mut value: serde_json::Value = serde_json::from_slice(bytes).expect("JSON");
+        // When it was saved, not what; and the case a proposal was made
+        // against, which RR4 keeps only while it is the case open.
+        if let Some(report) = value.as_object_mut() {
+            report.remove("savedAt");
+        }
+        for proposal in value["proposals"].as_array_mut().into_iter().flatten() {
+            if let Some(proposal) = proposal.as_object_mut() {
+                proposal.remove("against");
+            }
+        }
+        value
+    };
+    assert!(
+        read(json.as_bytes()) == read(&report),
+        "written again, it changed"
+    );
 }
 
 /// Each problem as its source, its code and the node it is about.
