@@ -1133,7 +1133,11 @@ hits: Array<FindHit>, };
 
 export type FindGroupCount = { kind: FindGroupKind, count: number, };
 
-export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords" | "patterns" | "filtered";
+export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords" | "similar" | "patterns" | "filtered";
+
+export type FindThrough = { how: FindHow, typed: string, found: string, };
+
+export type FindHow = "form" | "glossary" | "similar";
 
 export type FindHit = { 
 /**
@@ -1181,9 +1185,14 @@ parents: Array<FindNode>, moreParents: number,
  */
 excerpt: FindExcerpt | null, 
 /**
- * Of `someWords`, the words it does not have, as typed.
+ * Of `someWords`, the words it does not have, as typed; of `similar`,
+ * those it has nothing like either.
  */
-lacks: Array<string>, };
+lacks: Array<string>, 
+/**
+ * What it has in place of words typed.
+ */
+through: Array<FindThrough>, };
 
 export type FindNode = { 
 /**

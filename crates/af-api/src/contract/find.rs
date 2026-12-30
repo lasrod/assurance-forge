@@ -235,6 +235,8 @@ pub enum FindGroupKind {
     AllWords,
     /// At least one of the words, and not all (FN5).
     SomeWords,
+    /// None of the words, but one spelled nearly as a word nothing has (FN8).
+    Similar,
     /// What a pattern the case holds has: no part of its argument.
     Patterns,
     /// All the filters allow, with no word typed.
@@ -274,8 +276,33 @@ pub struct FindHit {
     pub more_parents: u32,
     /// The text that shows best why it was found; `None` when it has none.
     pub excerpt: Option<FindExcerpt>,
-    /// Of `someWords`, the words it does not have, as typed.
+    /// Of `someWords`, the words it does not have, as typed; of `similar`,
+    /// those it has nothing like either.
     pub lacks: Vec<String>,
+    /// What it has in place of words typed.
+    pub through: Vec<FindThrough>,
+}
+
+/// What stands for a word typed, or for several where the glossary joins them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindThrough {
+    pub how: FindHow,
+    pub typed: String,
+    pub found: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FindHow {
+    /// Another form of the word: "sensor" for "sensors".
+    Form,
+    /// A term's name for its text, or its text for its name (FN9).
+    Glossary,
+    /// Spelled nearly the same (FN8).
+    Similar,
 }
 
 /// Where an assurance claim point is.

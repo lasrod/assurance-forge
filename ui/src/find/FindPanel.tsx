@@ -6,7 +6,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 
-import type { FindExcerpt, FindFilters, FindGroupKind, FindHit, FindKind, FindNotSearched, Found } from '../core/Core';
+import type { FindExcerpt, FindFilters, FindGroupKind, FindHit, FindKind, FindNotSearched, FindThrough, Found } from '../core/Core';
 import { Button, ChevronLeft, HelpTip, languageCode, ListBox, MarkedText, SearchField, type ListBoxHandle, type ListGroup } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText, langOf } from '../shared/caseText';
@@ -17,7 +17,7 @@ import { FilterBar, type FilterBarProps } from './FilterBar';
 import { filterCount, hitCount, MORE, NO_FILTERS, shownOf, type FindState } from './finder';
 import { findKindName, isElement, keyOf, STANDINGS, THINGS } from './results';
 
-const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords', patterns: 'findPatternPackages', filtered: 'findFiltered' };
+const GROUPS: Record<FindGroupKind, MessageKey> = { identifier: 'findIdentifier', cites: 'findCites', allWords: 'findAllWords', someWords: 'findSomeWords', similar: 'findSimilar', patterns: 'findPatternPackages', filtered: 'findFiltered' };
 
 const NOT_SEARCHED: Record<FindNotSearched, MessageKey> = {
   linkedContents: 'findLinkedContents',
@@ -74,6 +74,17 @@ function isRead(language: string | null, reads: string): boolean {
   return primary(language || 'en') === primary(reads);
 }
 
+/** Why a result without a word typed is there: what it has in its place. */
+function throughWords(through: readonly FindThrough[], t: Say, language: string): string[] {
+  const of = (how: FindThrough['how']) => through.filter((each) => each.how === how);
+  const [alike, forms] = (['similar', 'form'] as const).map((how) => of(how).map((each) => each.found));
+  return [
+    ...(alike!.length > 0 ? [t('findAlike', { words: list(alike!, language) })] : []),
+    ...(forms!.length > 0 ? [t('findForm', { words: list(forms!, language) })] : []),
+    ...of('glossary').map(({ typed, found }) => t('findGlossary', { typed, found })),
+  ];
+}
+
 /** What is called by a name, and not by an identifier. */
 const NAMED: ReadonlySet<FindKind> = new Set<FindKind>(['term', 'caseModule', 'patternPackage']);
 
@@ -94,6 +105,7 @@ function row(hit: FindHit, t: Say, language: string, reads: string, moduleLangua
   const module = hit.module && !hit.identifier.startsWith('[') ? caseText(hit.module.identifier, moduleLanguage(hit.module.id)) : null;
   const detail: ReactNode[] = [
     hit.lacks.length > 0 ? t('findLacks', { words: list(hit.lacks, language) }) : null,
+    ...throughWords(hit.through, t, language),
     parents.length === 0 ? null : hit.moreParents > 0 ? t('findUnderMore', { ids: list(parents, language), more: hit.moreParents }) : t('findUnder', { ids: list(parents, language) }),
     isProblem && hit.standing ? t(STANDINGS[hit.standing]) : null,
     isProblem ? hit.identifier : null,
@@ -363,6 +375,7 @@ export function useSpoken(state: FindState, t: Say, language: string, choosing: 
   const outcome = found ? outcomeWords(found, t, language, state.answer?.filters, state.names) : [];
   if (before !== null) outcome.unshift(before);
   if (found && isNothing(found, state.answer?.filters ?? NO_FILTERS)) outcome.push(t('findAboutNotSearched', { list: list(scopeWords(found, t).notSearched, language) }));
+  if (found?.groups.length === 1 && found.groups[0]?.kind === 'similar') outcome.push(t('findSimilarOnly'));
   const words = state.failed ? t('findFailed') : asSentences(outcome, t);
   // With no filter left and no text, what was done alone is said.
   const isIdle = state.answer === null && state.typed.trim() === '' && before !== null;

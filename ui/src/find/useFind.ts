@@ -45,6 +45,8 @@ function openedWords(hit: FindHit, place: number, total: number, t: Say): string
   const panel = panelOf(hit.kind);
   // Many problems have one code: its words tell which.
   const id = hit.kind === 'problem' && hit.excerpt ? hit.excerpt.pieces.map((piece) => piece.text).join('') : hit.identifier;
+  // Not what was typed: said, as its row says it (FN8).
+  if (hit.through.some((each) => each.how === 'similar')) return t(panel ? 'findOpenedSimilarIn' : 'findOpenedSimilar', { id, panel: panel ? t(panel.name) : '', place, total });
   if (panel) return t('findOpenedIn', { id, panel: t(panel.name), place, total });
   return t('findOpened', { id: hit.identifier, place, total });
 }

@@ -212,6 +212,8 @@ pub fn typescript() -> String {
         FindGroup::decl(&cfg),
         FindGroupCount::decl(&cfg),
         FindGroupKind::decl(&cfg),
+        FindThrough::decl(&cfg),
+        FindHow::decl(&cfg),
         FindHit::decl(&cfg),
         FindNode::decl(&cfg),
         FindExcerpt::decl(&cfg),

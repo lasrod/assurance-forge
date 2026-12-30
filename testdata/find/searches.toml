@@ -495,3 +495,29 @@ case = "demo/braking/braking.sacm"
 task = "cites"
 typed = "Change log CL-4.2"
 right = ["FSn5"]
+
+# Typed otherwise than the case has it (FN8, FN9).
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "hydralic backup"
+right = ["G4", "C3", "G5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "hydrualics"
+right = ["G4", "C3", "G5", "FG2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "failure mode and effects analysis"
+right = ["FC1", "FG1", "FG2", "FG3", "FG6"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "detecting failures"
+right = ["G3", "G4"]

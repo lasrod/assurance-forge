@@ -4,7 +4,7 @@ import type { FindFilters, FindLists, FindGroupKind, FindHit, Found } from '../c
 import { FIRST, Finder, hitsShown, MORE, NO_FILTERS, placeOf, REST, SLOW } from './finder';
 import { keepPlace, takePlace } from './places';
 
-const hit = (id: string): FindHit => ({ id, kind: 'goal', identifier: id, name: null, nameLanguage: null, module: null, pattern: null, on: [], within: null, point: null, standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [] });
+const hit = (id: string): FindHit => ({ id, kind: 'goal', identifier: id, name: null, nameLanguage: null, module: null, pattern: null, on: [], within: null, point: null, standing: null, parents: [], moreParents: 0, excerpt: null, lacks: [], through: [] });
 
 /** An answer whose groups hold `count` results each, of which at most `limit` are given. */
 const lists: FindLists = { kinds: [], states: [], modules: [], languages: [], under: [] };

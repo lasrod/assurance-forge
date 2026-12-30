@@ -311,6 +311,7 @@ fn group_kind(kind: af_find::GroupKind) -> FindGroupKind {
         af_find::GroupKind::Cites => FindGroupKind::Cites,
         af_find::GroupKind::AllWords => FindGroupKind::AllWords,
         af_find::GroupKind::SomeWords => FindGroupKind::SomeWords,
+        af_find::GroupKind::Similar => FindGroupKind::Similar,
         af_find::GroupKind::Patterns => FindGroupKind::Patterns,
         af_find::GroupKind::Filtered => FindGroupKind::Filtered,
     }
@@ -403,6 +404,19 @@ fn hit(hit: af_find::Hit, standings: &[FindStanding]) -> FindHit {
                 .collect(),
         }),
         lacks: hit.lacks,
+        through: hit
+            .through
+            .into_iter()
+            .map(|through| FindThrough {
+                how: match through.how {
+                    af_find::How::Form => FindHow::Form,
+                    af_find::How::Glossary => FindHow::Glossary,
+                    af_find::How::Similar => FindHow::Similar,
+                },
+                typed: through.typed,
+                found: through.found,
+            })
+            .collect(),
     }
 }
 
