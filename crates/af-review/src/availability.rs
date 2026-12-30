@@ -16,10 +16,11 @@ const SUPPORTED_CLAIMS: &str = "SUPPORTED_CLAIMS";
 
 /// The fields of [`crate::packet::Beside`] that are the case's: not the
 /// findings', which are the review's, as the history is.
-const OF_THE_CASE: [&str; 5] = [
+const OF_THE_CASE: [&str; 6] = [
     "name",
     "context_names",
     "challenges",
+    "challenges_unplaced",
     "undeveloped_below",
     "undeveloped_below_omitted",
 ];

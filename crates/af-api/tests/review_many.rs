@@ -1621,8 +1621,10 @@ fn a_prior_finding_of_what_was_is_judged_and_the_node_is_done() {
             // Said where its guideline is still to assess, by both tools.
             let alone = side.answered("s2", "review_packet", &json!({ "node": "G3" }));
             for element in [&node["element"], &alone["packet"]["element"]] {
-                let other = element["findings_of_another_role"][0]["finding_id"] == "F1";
-                assert_eq!(other, name != "moved", "{name}: {element}");
+                let other = (name != "moved")
+                    .then(|| json!([{ "finding_id": "F1", "element_role": "evidence" }]));
+                let said = element.get("findings_of_another_role").cloned();
+                assert_eq!(said, other, "{name}: {element}");
             }
             let packet = &node["packet_ref"];
             let others = json!({ "reviews": [{ "packet": packet, "others_no_finding": true }] });

@@ -167,13 +167,7 @@ fn argued(
         .map(|(at, node)| (node.id.as_str(), at))
         .collect();
     let roles = af_sccg::roles(view);
-    let supported: HashSet<&str> = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
-        .map(|edge| edge.from.as_str())
-        .chain(af_gsn::wellformed::supported_by_contracts(document, view))
-        .collect();
+    let supported = af_gsn::wellformed::supported(document, view);
     let coded = |code: &str| -> HashSet<&str> {
         problems
             .iter()
@@ -220,9 +214,8 @@ fn argued(
                     incomplete.push(OverviewIncomplete::NoLocation);
                 }
             }
-            // A mark left on a supported goal is a warning (AF-GSN-010,
-            // AF-GSN-020), not a gap.
-            let gap = (role.is_some() && !described && !node.defeated && !supported.contains(id))
+            let left = af_gsn::wellformed::left_undeveloped(node, &supported);
+            let gap = (role.is_some() && !described && left)
                 .then_some(match (node.undeveloped, node.supported_by_contract) {
                     (true, _) => Some(OverviewGap::Undeveloped),
                     (_, true) => Some(OverviewGap::ByContract),
@@ -292,11 +285,11 @@ fn unanswered(view: &View) -> HashSet<&str> {
                 .map(|edge| edge.relationship.as_str()),
         )
         .collect();
-    let answers = |edge: &Edge| {
-        challenges
-            .iter()
-            .any(|(other, _)| other.from == edge.to || other.relationship == edge.to)
-    };
+    let of_challenges: HashSet<&str> = challenges
+        .iter()
+        .flat_map(|(edge, _)| [edge.from.as_str(), edge.relationship.as_str()])
+        .collect();
+    let answers = |edge: &Edge| of_challenges.contains(edge.to.as_str());
     challenges
         .iter()
         .filter(|(edge, standing)| {

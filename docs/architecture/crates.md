@@ -196,7 +196,7 @@ Built:
 - a finding a review holds on one from when the claim was a node is orphaned and keeps AF-REVIEW-001 when edited or confirmed
 - a new pattern an agent proposes (`propose_pattern`), its file text and no commands, never stale, accepted apart (`accept_pattern`), and refused where a proposal of commands is taken (AF-REVIEW-041), kept in the report (pattern templates plan, T8; TP18 b)
 - a defeated node reviewed, its packet's `element` saying `defeated` and, for the line to its one parent, `line_defeated`, and its lists marking a defeated element (`defeated`) and a defeated line (`line_defeated`), the evidence path going through no defeated line (V34; challenges plan G8, DF10)
-- what SCCG names no field for, in the packet's `element`: names, challenges with their standing, what is undeveloped below, and open findings of another role (PK11, `Beside`)
+- what SCCG names no field for, in the packet's `element`: names, challenges with their standing and what could not be placed of them, what is undeveloped below, and open findings of another role (PK11, `Beside`)
 - the relationships a proposal gives other premises that keep their description (`kept_descriptions`, AF-REVIEW-042; #936)
 - why a proposal is proposed, given by an agent with it or by a person on their own (`set_why`, AF-REVIEW-043), kept in the report and the recovery copy (authoring plan, AU8)
 - the linked files read beside the case, with the SHA-256 digest of each one's bytes as the shell gives them (`set_linked`, `LinkedDigest`), a proposal recording those read when it is made, edited or made again (`Proposal.linked`) and current only while each is read with the same digest, else stale with AF-REVIEW-044 naming the file

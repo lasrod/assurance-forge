@@ -497,6 +497,51 @@ fn may_call_only(agent: &str, reviewing: &[&str]) {
     assert_eq!(tools.len(), 2 * reviewing.len());
 }
 
+/// What af-mcp answers to `review_packet` of a goal with an open finding
+/// filed when it was a Solution: its report says so.
+fn packet_with_a_finding_of_another_role() -> Value {
+    use af_api::contract::{OpenResult, ReviewResult, ReviewWrite};
+    let case = "prechecks.sacm.xmi";
+    let bytes = std::fs::read(Path::new(&samples()).join(case)).unwrap_or_else(|e| panic!("{e}"));
+    let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let filed = core.file_finding("G3", &["LF.5".to_owned()], "Dry roads.", None, None, 1.0);
+    assert!(matches!(filed, ReviewResult::Done { .. }), "{filed:?}");
+    let ReviewWrite::Written { json, .. } = core.write_review(case, 2.0) else {
+        panic!("setup: not written");
+    };
+    let mut report: Value = serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}"));
+    report["findings"][0]["filedAgainst"]["role"] = "evidence".into();
+    report["findings"][0]["pass"] = Value::Null;
+    let beside = af_review::report::name_beside(case, "json");
+    let file = |path: &str, bytes: Vec<u8>| distribution::File {
+        path: path.to_owned(),
+        bytes,
+        executable: false,
+    };
+    let folder = lay_out(
+        "another-role",
+        &[
+            file(case, bytes),
+            file(&beside, report.to_string().into_bytes()),
+        ],
+    );
+    let mut client = Client::launch(
+        env!("CARGO_BIN_EXE_af-mcp"),
+        &["--allow".to_owned(), slashed(&folder)],
+    );
+    client.initialize();
+    let path = slashed(&folder.join(case));
+    client.call("open_case", json!({ "path": path }));
+    let one = client.call("review_packet", json!({ "node": "G3" }));
+    let many = client.call("review_packets", json!({ "nodes": ["G3"] }));
+    let said = json!([{ "finding_id": "F1", "element_role": "evidence" }]);
+    for element in [&one["packet"]["element"], &many["nodes"][0]["element"]] {
+        assert_eq!(element["findings_of_another_role"], said, "{element}");
+    }
+    one
+}
+
 /// Each name the skill and the agent put in code (`like_this`) is a tool of
 /// af-mcp, a field of what it answers on the sample, a value they say it
 /// gives, or the agent's own name: a renamed field fails here rather than
@@ -536,12 +581,8 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         })
         .collect();
     answers.extend(schemas);
-    // A packet's element has these only where there is something to say.
-    let beside = af_review::packet::Beside {
-        findings_of_another_role: vec![json!({})],
-        ..Default::default()
-    };
-    answers.push(serde_json::to_value(beside).unwrap_or_default());
+    // A packet's element has this only where there is one to say.
+    answers.push(packet_with_a_finding_of_another_role());
 
     let mut fields = BTreeSet::new();
     fn walk(value: &Value, fields: &mut BTreeSet<String>) {

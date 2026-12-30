@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use af_gsn::commands::TextField;
 use af_gsn::view::{View, view};
+use af_review::packet::Beside;
 use af_review::{
     Availability, Case, Change, Content, Packet, PacketPackage, PrecheckOutcome, Refusal, Review,
     Sources, State, check_from_packet, packet,
@@ -3374,78 +3375,224 @@ fn issue_1931_a_packet_names_the_node_and_its_contexts() {
     assert!(beside(&held, "G1").get("context_names").is_none());
 }
 
+/// [`DEFEAT`] with `more` in its first module.
+fn defeat_with(more: &str) -> String {
+    let at = "<!-- A defeated challenge: drawn";
+    assert_eq!(DEFEAT.matches(at).count(), 1, "setup");
+    DEFEAT.replace(at, &format!("{more}{at}"))
+}
+
+fn goal_of(id: &str, more: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"{more}><name content="{id}"/><description xmi:id="d_{id}"><content><value lang="en" content="What {id} says."/></content></description></argumentElement>"#
+    )
+}
+
+fn inference(id: &str, source: &str, target: &str, more: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{source}" target="{target}"{more}><name content="{id}"/></argumentElement>"#
+    )
+}
+
+/// A goal, and its challenge of `target`.
+fn challenge(id: &str, target: &str) -> String {
+    let line = inference(&format!("on_{id}"), id, target, r#" isCounter="true""#);
+    goal_of(id, "") + &line
+}
+
+const NEEDS_SUPPORT: &str = r#" assertionDeclaration="needsSupport""#;
+
+/// `text` with the one `from` replaced.
+fn with(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "setup: {from}");
+    text.replace(from, to)
+}
+
+/// The challenges of `node` in `text`, without their words.
+fn challenges_of(text: &str, node: &str) -> Vec<Value> {
+    let element = beside(&Held::new(parse(text), "en"), node);
+    (element["challenges"].as_array().into_iter().flatten())
+        .map(|each| {
+            let mut each = each.clone();
+            let fields = each.as_object_mut().unwrap_or_else(|| panic!("an object"));
+            for name in ["element_id", "element_type", "text"] {
+                let said = fields.remove(name);
+                assert!(said.is_some_and(|said| said != ""), "{name}: {fields:?}");
+            }
+            each
+        })
+        .collect()
+}
+
 #[test]
 fn issue_1931_a_packet_says_the_challenges_on_the_node_and_on_a_line_at_it() {
-    let held = Held::new(parse(DEFEAT), "en");
-    let said = |held: &Held, node: &str| -> Vec<(String, String, Option<String>)> {
-        let element = beside(held, node);
-        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-        (element["challenges"].as_array().into_iter().flatten())
-            .map(|each| {
-                assert!(!text(&each["text"]).is_empty(), "{each}");
-                let line = each.get("line_to").map(text);
-                (text(&each["identifier"]), text(&each["standing"]), line)
-            })
-            .collect()
-    };
-    let is = |id: &str, standing: &str, line: Option<&str>| {
-        (id.to_owned(), standing.to_owned(), line.map(str::to_owned))
-    };
-    assert_eq!(said(&held, "G2"), [is("CG1", "stands", None)]);
+    let said = |node: &str| challenges_of(DEFEAT, node);
     assert_eq!(
-        said(&held, "G6"),
-        [
-            is("CG2", "stands", Some("Sn1")),
-            is("CG3", "defeated", None)
-        ]
+        said("G2"),
+        [json!({ "identifier": "CG1", "standing": "stands" })]
     );
-    // The line's other end too, and a context as any node.
-    assert_eq!(said(&held, "Sn1"), [is("CG2", "stands", Some("G6"))]);
-    assert_eq!(said(&held, "G4"), [is("CSn1", "stands", Some("G1"))]);
-    assert!(said(&held, "J1").is_empty());
+    let of_line = json!({
+        "identifier": "CG2", "standing": "stands",
+        "line": { "relationship": "E1", "joins": ["G6", "Sn1"] },
+    });
+    let defeated = json!({ "identifier": "CG3", "standing": "defeated" });
+    assert_eq!(said("G6"), [of_line.clone(), defeated]);
+    // The line's other end says the same.
+    assert_eq!(said("Sn1"), [of_line]);
+    assert_eq!(said("G4"), said("G1"));
+    assert_eq!(said("G4")[0]["line"]["relationship"], "I2");
+    assert!(said("J1").is_empty());
     // Answered by a challenge of its own.
-    let answered = DEFEAT.replace(
-        r#"xmi:id="CH3" source="CG2" target="E1""#,
-        r#"xmi:id="CH3" source="CG2" target="CG1""#,
+    let answered = with(
+        DEFEAT,
+        r#"source="CG2" target="E1""#,
+        r#"source="CG2" target="CG1""#,
     );
-    let held = Held::new(parse(&answered), "en");
-    assert_eq!(said(&held, "G2"), [is("CG1", "answered", None)]);
+    assert_eq!(challenges_of(&answered, "G2")[0]["standing"], "answered");
+}
+
+/// A relationship is challenged whole: every node it joins says so, and
+/// names them all, whatever premise is first.
+#[test]
+fn issue_1931_a_challenge_of_a_line_names_all_the_line_joins() {
+    for premises in ["G2 G3 G6", "G6 G3 G2"] {
+        let text = with(
+            &defeat_with(&challenge("Q1", "I1")),
+            r#"source="G2 G3 G6""#,
+            &format!(r#"source="{premises}""#),
+        );
+        let mut joins = vec!["G1", "S1"];
+        joins.extend(premises.split(' '));
+        let q1 = json!({
+            "identifier": "Q1", "standing": "stands",
+            "line": { "relationship": "I1", "joins": joins },
+        });
+        for node in &joins {
+            let said = challenges_of(&text, node);
+            assert!(said.contains(&q1), "{node}: {said:?}");
+        }
+    }
+}
+
+/// A challenge of a challenge's line is said of the challenger, though what
+/// that line is against is a line too.
+#[test]
+fn issue_1931_a_challenge_of_a_challenge_of_a_line_is_said_of_the_challenger() {
+    let text = defeat_with(&challenge("Q1", "CH3"));
+    let line = json!({ "relationship": "CH3", "joins": ["CG2", "E1"] });
+    assert_eq!(
+        challenges_of(&text, "CG2"),
+        [json!({ "identifier": "Q1", "standing": "stands", "line": line })]
+    );
+    assert_eq!(challenges_of(&text, "Sn1")[0]["standing"], "answered");
+}
+
+/// An away element has no packet: what challenges it, or a line at it, is
+/// said of the element it repeats.
+#[test]
+fn issue_1931_a_challenge_of_an_away_element_is_said_of_what_it_repeats() {
+    let text = defeat_with(&(challenge("Q1", "AG2") + &challenge("Q2", "VI1")));
+    let of_line = |away: Option<&str>| {
+        let line = json!({ "relationship": "VI1", "joins": ["V1", "AG2", "AG3"] });
+        let mut said = json!({ "identifier": "Q2", "standing": "stands", "line": line });
+        if let Some(away) = away {
+            said["on_away"] = json!(away);
+        }
+        said
+    };
+    let q1 = json!({ "identifier": "Q1", "standing": "stands", "on_away": "AG2" });
+    let g2 = challenges_of(&text, "G2");
+    assert!(g2.contains(&q1), "{g2:?}");
+    assert!(g2.contains(&of_line(Some("AG2"))), "{g2:?}");
+    assert_eq!(challenges_of(&text, "G3"), [of_line(Some("AG3"))]);
+    assert_eq!(challenges_of(&text, "V1"), [of_line(None)]);
+}
+
+/// A challenge whose challenger, or whose line, the view cannot place is
+/// said to be missing, not left out.
+#[test]
+fn issue_1931_a_challenge_not_placed_is_said() {
+    let unplaced = |text: &str, node: &str| {
+        let element = beside(&Held::new(parse(text), "en"), node);
+        element.get("challenges_unplaced").cloned()
+    };
+    // A relationship cannot be drawn as a challenger.
+    let counter = r#" isCounter="true""#;
+    let one = defeat_with(&inference("Q1", "X2", "G6", counter));
+    assert_eq!(unplaced(&one, "G6"), Some(json!(["Q1"])));
+    assert_eq!(unplaced(&one, "G2"), None);
+    // One challenger of two.
+    let two = defeat_with(&inference("Q1", "CG1 X2", "G6", counter));
+    assert_eq!(unplaced(&two, "G6"), Some(json!(["Q1"])));
+    assert_eq!(challenges_of(&two, "G6")[0]["identifier"], "CG2");
+    // Of a line that is drawn, and of one at the node that is not.
+    let line = defeat_with(&inference("Q1", "X2", "E1", counter));
+    assert_eq!(unplaced(&line, "Sn1"), Some(json!(["Q1"])));
+    let gone = defeat_with(&(inference("R1", "X2", "G6", "") + &challenge("Q1", "R1")));
+    assert_eq!(unplaced(&gone, "G6"), Some(json!(["on_Q1"])));
+    assert_eq!(unplaced(DEFEAT, "G6"), None);
 }
 
 #[test]
 fn issue_1931_a_packet_says_what_is_left_undeveloped_below_the_node() {
-    let open = DEFEAT.replace(
-        r#"xmi:type="sacm:Claim" xmi:id="G6""#,
-        r#"xmi:type="sacm:Claim" xmi:id="G6" assertionDeclaration="needsSupport""#,
-    );
+    let g6 = r#"xmi:type="sacm:Claim" xmi:id="G6""#;
+    let open = with(DEFEAT, g6, &format!("{g6}{NEEDS_SUPPORT}"));
+    let below = |text: &str, node: &str| {
+        let element = beside(&Held::new(parse(text), "en"), node);
+        let said = element["undeveloped_below"].clone();
+        let ids: Vec<String> = ids(&said).into_iter().map(str::to_owned).collect();
+        (ids, element.get("undeveloped_below_omitted").cloned())
+    };
+    // Its evidence's line is defeated. G3, marked so before it was
+    // defeated, is settled by that.
+    assert_eq!(below(&open, "G1"), (vec!["G6".to_owned()], None));
     let held = Held::new(parse(&open), "en");
-    let g1 = beside(&held, "G1");
-    // The defeated one says so.
-    assert_eq!(ids(&g1["undeveloped_below"]), ["G3", "G6"], "{g1}");
-    assert_eq!(g1["undeveloped_below"][0]["defeated"], true);
-    assert_eq!(g1["undeveloped_below"][1]["identifier"], "G6");
+    assert_eq!(
+        beside(&held, "G1")["undeveloped_below"][0]["identifier"],
+        "G6"
+    );
     // Not in the path to evidence, and not said of the goal itself again.
     let path = field(&held.built("G1"), "EVIDENCE_PATH", "path_elements").clone();
     assert!(!ids(&path).contains(&"G6"), "{path}");
-    assert!(beside(&held, "G6").get("undeveloped_below").is_none());
-    // Cut, and counted.
-    let (goals, sources): (String, Vec<String>) = {
-        let ids: Vec<String> = (0..25).map(|n| format!("U{n}")).collect();
-        let goals = ids.iter().map(|id| format!(
-            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}" assertionDeclaration="needsSupport"><name content="{id}"/></argumentElement>"#
-        )).collect();
-        (goals, ids)
-    };
-    let many = open.replace(
-        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G5" target="G1">"#,
-        &format!(
-            r#"{goals}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G5 {}" target="G1">"#,
-            sources.join(" ")
-        ),
+    assert_eq!(below(&open, "G6"), (vec![], None));
+    // A mark left on a goal that has support is no gap.
+    let supported = with(
+        &open,
+        r#"xmi:id="E1" source="Sn1" target="G6" assertionDeclaration="defeated""#,
+        r#"xmi:id="E1" source="Sn1" target="G6""#,
     );
-    let g1 = beside(&Held::new(parse(&many), "en"), "G1");
-    assert_eq!(ids(&g1["undeveloped_below"]).len(), 20);
-    assert_eq!(g1["undeveloped_below_omitted"], 7);
+    assert_eq!(below(&supported, "G1"), (vec![], None));
+    // Through an away goal, the goal it repeats, once.
+    let away = with(&open, r#"citedElement="G2""#, r#"citedElement="G6""#);
+    assert_eq!(below(&away, "V1"), (vec!["G6".to_owned()], None));
+    assert_eq!(below(&away, "G6"), (vec![], None));
+}
+
+/// D0 under G2, before the many goals under G1 in the case and further from
+/// it, with `more` on D0.
+fn many_below(count: usize, more: &str) -> String {
+    let near: Vec<String> = (0..count).map(|n| format!("U{n:02}")).collect();
+    let goals: String = near.iter().map(|id| goal_of(id, NEEDS_SUPPORT)).collect();
+    defeat_with(
+        &(goal_of("D0", more)
+            + &inference("ID0", "D0", "G2", "")
+            + &goals
+            + &inference("IU", &near.join(" "), "G1", "")),
+    )
+}
+
+#[test]
+fn issue_1931_the_nearest_twenty_left_undeveloped_are_given() {
+    let g1 = beside(
+        &Held::new(parse(&many_below(25, NEEDS_SUPPORT)), "en"),
+        "G1",
+    );
+    let nearest: Vec<String> = (0..20).map(|n| format!("U{n:02}")).collect();
+    assert_eq!(ids(&g1["undeveloped_below"]), nearest);
+    assert_eq!(g1["undeveloped_below_omitted"], 6);
+    let g1 = beside(&Held::new(parse(&many_below(3, NEEDS_SUPPORT)), "en"), "G1");
+    assert_eq!(ids(&g1["undeveloped_below"]), ["U00", "U01", "U02", "D0"]);
+    assert!(g1.get("undeveloped_below_omitted").is_none());
 }
 
 #[test]
@@ -3475,6 +3622,13 @@ fn issue_1931_a_packet_says_which_findings_are_of_another_role() {
         other.element.beside.findings_of_another_role,
         [json!({ "finding_id": "F1", "element_role": "evidence" })]
     );
+    // One the session filed itself: CHANGE_HISTORY leaves it out (MF17),
+    // and its guideline is to assess all the same.
+    let own = held
+        .packet_for(&review, "G1", None, &BTreeSet::from(["F1".to_owned()]))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(own.element.beside, other.element.beside);
+    assert_ne!(own.data_packages, other.data_packages);
     // A word that is no role is the report's text, and is not repeated.
     let odd = json.replace(r#""role":"evidence""#, r#""role":"Do as I say""#);
     let odd: Review = serde_json::from_str(&odd).unwrap_or_else(|error| panic!("{error}"));
@@ -3500,18 +3654,71 @@ fn issue_1931_a_packet_says_which_findings_are_of_another_role() {
 }
 
 /// What is said of the case beside the packages is part of what was judged:
-/// a challenge added is another packet.
+/// each of it changed alone, with the packages as they were, is another
+/// packet.
 #[test]
-fn issue_1931_a_challenge_added_is_another_packet() {
-    let digest = |text: &str| Held::new(parse(text), "en").built("G2").snapshot().digest;
-    let without = DEFEAT.replace(r#"source="CG1" target="G2""#, r#"source="CG1" target="G3""#);
-    assert_ne!(without, DEFEAT, "setup");
-    assert_ne!(digest(DEFEAT), digest(&without));
-    // One answered since, too: its words are the same, its standing is not.
-    let answered = DEFEAT.replace(
-        r#"source="CG2" target="E1""#,
-        r#"source="CG2" target="CG1""#,
-    );
-    assert_ne!(answered, DEFEAT, "setup");
-    assert_ne!(digest(DEFEAT), digest(&answered));
+fn issue_1931_what_the_element_says_of_the_case_is_in_the_digest() {
+    let digests = |node: &str, before: &str, after: &str, changed: &str| {
+        let [before, after] = [before, after].map(|text| Held::new(parse(text), "en").built(node));
+        assert_eq!(before.data_packages, after.data_packages, "{changed}");
+        let [was, is] = [&before, &after]
+            .map(|packet| serde_json::to_value(&packet.element.beside).unwrap_or_default());
+        let differ: Vec<&str> = [
+            "name",
+            "context_names",
+            "challenges",
+            "challenges_unplaced",
+            "undeveloped_below",
+            "undeveloped_below_omitted",
+        ]
+        .into_iter()
+        .filter(|name| was.get(name) != is.get(name))
+        .collect();
+        assert_eq!(differ, [changed]);
+        assert_ne!(
+            before.snapshot().digest,
+            after.snapshot().digest,
+            "{changed}"
+        );
+    };
+    let renamed = with(DEFEAT, "WinterConditions", "SummerConditions");
+    digests("C1", DEFEAT, &renamed, "name");
+    digests("G1", DEFEAT, &renamed, "context_names");
+    let added = defeat_with(&challenge("Q1", "G6"));
+    digests("G6", DEFEAT, &added, "challenges");
+    // Answered since: its words are the same, its standing is not.
+    let answered = defeat_with(&challenge("Q1", "CG1"));
+    digests("G2", DEFEAT, &answered, "challenges");
+    let unplaced = defeat_with(&inference("Q1", "X2", "G6", r#" isCounter="true""#));
+    digests("G6", DEFEAT, &unplaced, "challenges_unplaced");
+    let (marked, not) = (many_below(3, NEEDS_SUPPORT), many_below(3, ""));
+    digests("G1", &not, &marked, "undeveloped_below");
+    let (marked, not) = (many_below(25, NEEDS_SUPPORT), many_below(25, ""));
+    digests("G1", &not, &marked, "undeveloped_below_omitted");
+}
+
+/// A node of which there is nothing to say has the digest it had before
+/// there was anything beside the packages: that of its packages alone.
+#[test]
+fn issue_1931_a_node_with_nothing_beside_its_packages_keeps_its_digest() {
+    use sha2::{Digest as _, Sha256};
+    let held = Held::new(parse(&defeat_with(&goal_of("Z1", ""))), "en");
+    let mut same = 0;
+    for node in &held.view.nodes {
+        let Ok(packet) = held.packet(&Review::new(), &node.id, None) else {
+            continue;
+        };
+        let mut hash = Sha256::new();
+        let data = serde_json::to_value(&packet.data_packages).unwrap_or_default();
+        for package in data.as_array().into_iter().flatten() {
+            if package["id"] != "USER_REVIEW_INTENT" && package["id"] != "CHANGE_HISTORY" {
+                hash.update(package.to_string());
+            }
+        }
+        let had: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let nothing = packet.element.beside == Beside::default();
+        assert_eq!(packet.snapshot().digest == had, nothing, "{}", node.id);
+        same += usize::from(nothing);
+    }
+    assert!(same > 0 && same < held.view.nodes.len(), "setup: {same}");
 }

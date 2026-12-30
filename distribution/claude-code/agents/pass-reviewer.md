@@ -51,9 +51,9 @@ otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
 where it bears on a finding. The packet's `element` says, beside the data
-packages, the node's name, the names of its contexts, the challenges on it and
-what is left undeveloped below it: a challenge it does not list, the case does
-not have.
+packages, the node's name, the names of its contexts, the challenges of this
+node and of a line at it, and what is left undeveloped below it. A challenge of
+another node is in that node's packet, not here.
 
 ## The pass
 
@@ -116,16 +116,16 @@ not have.
 5. Record every other guideline of the pass. When the node has no open
    finding in the pass and every guideline is `no_finding`, call
    `mark_nothing_found` with the `packet_ref` as `packet`, and the pass
-   id; not where `element` lists earlier assessments of the pass, which a
-   mark leaves as they are. Otherwise call `assess` once with the
+   id; not where the `element` tool lists earlier assessments of the pass,
+   which a mark leaves as they are. Otherwise call `assess` once with the
    `packet_ref` as `packet` and, in `assessments`, each guideline with its
    `guideline` and `code`, but those with an open finding: one you filed,
    one you cited with `cite_finding`, or a prior one you said no longer
-   applies, which stays open and is its guideline's assessment. One in the
-   element's `findings_of_another_role` is not: assess its guideline too. For
-   `cannot_judge`, also give `package`, the id of the supporting package that
-   stopped it, and a non-blank `reason`.
-   Never supply `state`. The pass is complete when
+   applies, which stays open and is its guideline's assessment. Only one
+   filed under the node's present role counts: those in the packet's
+   `findings_of_another_role` stand for no guideline. For `cannot_judge`,
+   also give `package`, the id of the supporting package that stopped it,
+   and a non-blank `reason`. Never supply `state`. The pass is complete when
    each of its guidelines is assessed; a `cannot_judge` stays one, so it
    never reads as clean.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`

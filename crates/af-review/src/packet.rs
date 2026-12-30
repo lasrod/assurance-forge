@@ -11,10 +11,12 @@
 //! never `empty`. `PARENT` and `STRATEGY` list every parent and strategy,
 //! and `INHERITED_CONTEXT` walks every path up (contract 4.0.0, PK5).
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use af_gsn::challenges::challenges;
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, StatedType, View, stated_type};
+use af_gsn::wellformed::{left_undeveloped, supported};
 use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
 use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UNKNOWN};
 use af_sccg::prechecks::{Candidate, cited, prechecks};
@@ -129,12 +131,22 @@ pub struct Beside {
     pub context_names: Vec<Value>,
     /// Each challenge of the node, and of a line at it: an element as in a
     /// package's list, with its `identifier`, its `standing` (`stands`,
-    /// `answered` by a challenge that stands, or `defeated`), and, for one
-    /// of a line, `line_to`, the id of the node at the line's other end.
+    /// `answered` by a challenge that stands, or `defeated`). One of a line
+    /// has `line`: the `relationship` challenged, which is challenged whole,
+    /// and in `joins` the id of each node it joins, or, where it is itself a
+    /// challenge of a relationship, of that. One of an away element that
+    /// repeats the node, or of a line at it, has `on_away`, the away
+    /// element's id: that has no packet of its own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub challenges: Vec<Value>,
+    /// The ids of the challenge relationships of the node, or of a line at
+    /// it, that name a challenger, or are of a line, the view cannot place
+    /// (AF-VIEW-009): what they say is not known.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub challenges_unplaced: Vec<String>,
     /// Each node below it, by support at any depth, left without support on
-    /// purpose, as SCCG's `undeveloped` says of the node itself: nearest
+    /// purpose, as the Overview's gaps are: marked so, with no support and
+    /// not defeated; an away goal by the goal it repeats. Nearest
     /// first, at most [`UNDEVELOPED_MAX`], as an element with its
     /// `identifier`. `EVIDENCE_PATH` holds only what leads to evidence.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -142,7 +154,8 @@ pub struct Beside {
     /// How many more of them there are.
     #[serde(skip_serializing_if = "is_zero")]
     pub undeveloped_below_omitted: usize,
-    /// Each open prior finding of the node filed while it had another role:
+    /// Each open finding of the node filed while it had another role, in an
+    /// earlier review or in this one:
     /// its `finding_id`, and `element_role` as it was. It does not judge its
     /// guideline of the node as it is now.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -331,6 +344,7 @@ pub fn packet(
         node: at,
         role: node_role,
         intent,
+        support: OnceCell::new(),
     };
     let acp_of = builder.acp_of();
     let built = builder.packages(profile, &acp_of);
@@ -572,7 +586,12 @@ struct Builder<'a> {
     node: &'a Node,
     role: Role,
     intent: Option<&'a str>,
+    /// [`Builder::support`], which two parts of a packet read.
+    support: OnceCell<Support<'a>>,
 }
+
+/// The support of the case, and what each node cites that is not here.
+type Support<'a> = (Routes<'a>, Vec<Option<String>>);
 
 impl<'a> Builder<'a> {
     fn packages(&self, profile: &Profile, acp_of: &[AcpOf]) -> Vec<PacketPackage> {
@@ -768,15 +787,15 @@ impl<'a> Builder<'a> {
             .filter(|node| node.kind == NodeKind::Context)
             .filter_map(|node| Some(json!({ "element_id": node.id, "name": own_name(node)? })))
             .collect();
-        let mut undeveloped_below = self.undeveloped_below();
-        let omitted = undeveloped_below.len().saturating_sub(UNDEVELOPED_MAX);
-        undeveloped_below.truncate(UNDEVELOPED_MAX);
+        let (undeveloped_below, undeveloped_below_omitted) = self.undeveloped_below();
+        let (challenges, challenges_unplaced) = self.challenges();
         Beside {
             name: own_name(self.node).map(str::to_owned),
             context_names,
-            challenges: self.challenges(),
+            challenges,
+            challenges_unplaced,
             undeveloped_below,
-            undeveloped_below_omitted: omitted,
+            undeveloped_below_omitted,
             findings_of_another_role: self.findings_of_another_role(),
         }
     }
@@ -789,67 +808,170 @@ impl<'a> Builder<'a> {
         element
     }
 
-    /// The challenges of the node and of the lines at it, in the case's
-    /// order, each with how it stands.
-    fn challenges(&self) -> Vec<Value> {
-        let view = self.case.view;
+    /// The node, with nothing beside it, and each away element that repeats
+    /// it, with its own id.
+    fn repeats(&self) -> HashMap<&'a str, Option<&'a str>> {
         let id = self.node.id.as_str();
-        // The other end of the challenged line, where the node is at one.
-        let line_to = |challenge: &Edge| {
-            view.edges
-                .iter()
-                .filter(|line| line.relationship == challenge.to && !line.to_relationship)
-                .find_map(|line| match (line.from == id, line.to == id) {
-                    (true, _) => Some(line.to.as_str()),
-                    (_, true) => Some(line.from.as_str()),
-                    _ => None,
-                })
-        };
-        challenges(view)
-            .into_iter()
-            .filter_map(|(challenge, standing)| {
-                let line = if challenge.to_relationship {
-                    Some(line_to(challenge)?)
-                } else if challenge.to == id {
-                    None
-                } else {
-                    return None;
-                };
-                let mut said = self.identified(self.node(&challenge.from)?);
-                said["standing"] = json!(standing.as_str());
-                if let Some(line) = line {
-                    said["line_to"] = json!(line);
-                }
-                Some(said)
-            })
+        let away = self.case.view.nodes.iter().filter(|node| {
+            let away = node.away.as_ref();
+            away.is_some_and(|away| away.cites == id)
+        });
+        away.map(|node| (node.id.as_str(), Some(node.id.as_str())))
+            .chain([(id, None)])
             .collect()
+    }
+
+    /// The challenges of the node and of the lines at it, or at an away
+    /// element that repeats it, in the case's order, each with how it
+    /// stands; and the ids of those the view could not place.
+    fn challenges(&self) -> (Vec<Value>, Vec<String>) {
+        let view = self.case.view;
+        let at = self.repeats();
+        // Each relationship with a line at one of them; at the node itself
+        // rather than at an away element, where it is at both.
+        let mut lines: HashMap<&str, Option<&str>> = HashMap::new();
+        for edge in &view.edges {
+            let to = (!edge.to_relationship).then_some(edge.to.as_str());
+            for end in std::iter::once(edge.from.as_str()).chain(to) {
+                if let Some(&away) = at.get(end) {
+                    let had = lines.entry(edge.relationship.as_str()).or_insert(away);
+                    *had = had.and(away);
+                }
+            }
+        }
+        let standing = challenges(view);
+        let challenged: HashSet<&str> = standing
+            .iter()
+            .filter(|(edge, _)| edge.to_relationship && lines.contains_key(edge.to.as_str()))
+            .map(|(edge, _)| edge.to.as_str())
+            .collect();
+        // What each challenged one joins, each once.
+        let mut joins: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut seen: HashSet<(&str, &str)> = HashSet::new();
+        for edge in &view.edges {
+            let relationship = edge.relationship.as_str();
+            if challenged.contains(relationship) {
+                for end in [edge.from.as_str(), edge.to.as_str()] {
+                    if seen.insert((relationship, end)) {
+                        joins.entry(relationship).or_default().push(end);
+                    }
+                }
+            }
+        }
+        let mut said = Vec::new();
+        let mut unplaced: BTreeSet<&str> = BTreeSet::new();
+        for (challenge, standing) in standing {
+            let of = challenge.to.as_str();
+            let of_line = challenge.to_relationship;
+            let Some(&away) = (if of_line { lines.get(of) } else { at.get(of) }) else {
+                continue;
+            };
+            // The view draws no line from what it does not draw.
+            let Some(challenger) = self.node(&challenge.from) else {
+                unplaced.insert(&challenge.relationship);
+                continue;
+            };
+            let mut each = self.identified(challenger);
+            each["standing"] = json!(standing.as_str());
+            if of_line {
+                each["line"] = json!({ "relationship": of, "joins": joins.get(of) });
+            }
+            if let Some(away) = away {
+                each["on_away"] = json!(away);
+            }
+            said.push(each);
+        }
+        unplaced.extend(self.challenges_unplaced(&at, &lines));
+        let unplaced = unplaced.into_iter().map(str::to_owned).collect();
+        (said, unplaced)
+    }
+
+    /// The challenges of `at` or of a line at them, drawn (`lines`) or not,
+    /// that the view did not draw from every challenger they name.
+    fn challenges_unplaced<'b>(
+        &'b self,
+        at: &HashMap<&str, Option<&str>>,
+        lines: &HashMap<&str, Option<&str>>,
+    ) -> Vec<&'b str> {
+        let view = self.case.view;
+        let document = self.case.document;
+        let is_at = |id: &str| at.contains_key(id);
+        let mut missing: BTreeSet<&str> = (view.findings.iter())
+            .filter(|finding| finding.code == af_gsn::view::Code::EndNotPlaced)
+            .map(|finding| finding.element.as_str())
+            .chain(view.unplaced.iter().map(|each| each.id.as_str()))
+            .filter(|id| {
+                let Some(challenge) = document.get(id).filter(|each| each.is_counter()) else {
+                    return false;
+                };
+                challenge.target().is_some_and(|target| {
+                    let target = target.as_str();
+                    is_at(target)
+                        || lines.contains_key(target)
+                        || document.get(target).is_some_and(|line| {
+                            line.target().is_some_and(|end| is_at(end.as_str()))
+                                || line.sources().iter().any(|end| is_at(end.as_str()))
+                        })
+                })
+            })
+            .collect();
+        // Not one whose challengers are all drawn: what was not placed of it
+        // is another end.
+        if !missing.is_empty() {
+            let drawn: HashSet<(&str, &str)> = (view.edges.iter())
+                .filter(|edge| missing.contains(edge.relationship.as_str()))
+                .map(|edge| (edge.relationship.as_str(), edge.from.as_str()))
+                .collect();
+            missing.retain(|id| {
+                document.get(id).is_none_or(|challenge| {
+                    let sources = challenge.sources();
+                    sources.is_empty()
+                        || sources
+                            .iter()
+                            .any(|end| !drawn.contains(&(*id, end.as_str())))
+                })
+            });
+        }
+        missing.into_iter().collect()
     }
 
     /// The nodes the node's support reaches that are left without support
-    /// on purpose, nearest first and then in argument order.
-    fn undeveloped_below(&self) -> Vec<Value> {
+    /// on purpose, nearest first and then in argument order, and how many
+    /// more there are than [`UNDEVELOPED_MAX`].
+    fn undeveloped_below(&self) -> (Vec<Value>, usize) {
         let view = self.case.view;
         let (down, _) = self.support();
         let Some(&start) = down.index.get(self.node.id.as_str()) else {
-            return Vec::new();
+            return (Vec::new(), 0);
         };
-        let open = |i: usize| i != start && view.nodes[i].needs_support();
-        down.walk(start, open, |_| false, |_| true)
-            .ordered()
+        let supported = supported(self.case.document, view);
+        // An away goal repeats the goal its support leads to, which is said.
+        let repeats = |i: usize| {
+            let away = view.nodes[i].away.as_ref();
+            away.is_some_and(|away| down.index.contains_key(away.cites.as_str()))
+        };
+        let open =
+            |i: usize| i != start && left_undeveloped(&view.nodes[i], &supported) && !repeats(i);
+        let mut found = down.walk(start, open, |_| false, |_| true).ordered();
+        found.retain(|&i| open(i));
+        let omitted = found.len().saturating_sub(UNDEVELOPED_MAX);
+        found.truncate(UNDEVELOPED_MAX);
+        let said = found
             .into_iter()
-            .filter(|&i| open(i))
             .map(|i| self.identified(&view.nodes[i]))
-            .collect()
+            .collect();
+        (said, omitted)
     }
 
-    /// The node's open prior findings filed while it had another role.
+    /// The node's open findings filed while it had another role, the
+    /// session's own among them (MF17): no other field says that they do not
+    /// stand for their guidelines.
     fn findings_of_another_role(&self) -> Vec<Value> {
         (self.sources.review.findings().iter())
             .filter(|finding| {
                 finding.node == self.node.id
                     && finding.filed_against.role != self.role.as_str()
                     && finding.is_open_in(self.case.view)
-                    && !self.sources.current.contains(&finding.id)
             })
             .map(|finding| {
                 let mut said = json!({ "finding_id": finding.id });
@@ -1617,7 +1739,11 @@ impl<'a> Builder<'a> {
     /// The support of the case, from what is supported to what supports it,
     /// across modules, and what each node cites that is not here. A defeated
     /// line supports nothing (DF10).
-    fn support(&self) -> (Routes<'a>, Vec<Option<String>>) {
+    fn support(&self) -> &Support<'a> {
+        self.support.get_or_init(|| self.read_support())
+    }
+
+    fn read_support(&self) -> Support<'a> {
         let view = self.case.view;
         let mut down = Routes::new(view);
         for edge in &view.edges {

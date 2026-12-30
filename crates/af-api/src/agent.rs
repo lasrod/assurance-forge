@@ -313,6 +313,22 @@ impl Sessions {
 /// The data package of a packet that holds the review's own history.
 const HISTORY: &str = "CHANGE_HISTORY";
 
+/// A packet written, read back: one that cannot be is refused, and no
+/// reference is made of nothing.
+fn packet_read(json: &str) -> Result<Value, Refusal> {
+    serde_json::from_str(json).map_err(|_| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))
+}
+
+#[cfg(test)]
+#[test]
+fn a_packet_that_was_not_written_is_refused() {
+    for json in ["", r#"{"element":"#] {
+        let read = packet_read(json).map_err(|refusal| refusal.code);
+        assert_eq!(read, Err(crate::REVIEW_UNAVAILABLE.to_owned()));
+    }
+    assert!(packet_read("{}").is_ok());
+}
+
 /// The state the packet `packet` gives its history, if it has one.
 fn history_sent(packet: &Value) -> Option<af_review::availability::Supplied> {
     let history = packet["data_packages"]
@@ -3410,7 +3426,7 @@ impl Core {
         }
         match self.packet_for(node, intent, pass, &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
-                let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
+                let mut whole = packet_read(&packet.json)?;
                 let reference = PacketRef {
                     digest: af_review::availability::packet_digest(
                         &whole["data_packages"],

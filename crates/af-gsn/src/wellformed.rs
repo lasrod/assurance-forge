@@ -1108,6 +1108,25 @@ pub fn supported_by_contracts<'v>(document: &Document, view: &'v View) -> HashSe
         .collect()
 }
 
+/// The nodes something not defeated supports: a `SupportedBy` line, or a
+/// contract. What [`left_undeveloped`] and the Overview tell a gap by.
+pub fn supported<'v>(document: &Document, view: &'v View) -> HashSet<&'v str> {
+    view.edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
+        .map(|edge| edge.from.as_str())
+        .chain(supported_by_contracts(document, view))
+        .collect()
+}
+
+/// Whether `node` is left without support on purpose: marked so, not in
+/// `supported` ([`supported`]), as a mark left on a supported goal is a
+/// warning (AF-GSN-010, AF-GSN-020) and not a gap, and not defeated, which
+/// settles it (DF8).
+pub fn left_undeveloped(node: &Node, supported: &HashSet<&str>) -> bool {
+    node.needs_support() && !node.defeated && !supported.contains(node.id.as_str())
+}
+
 /// AF-GSN-026: a goal cited by a top away goal of a contract module (`tops`,
 /// [`contract_tops`]) that a `SupportedBy` line leaves for anything but a
 /// contract reference naming that contract module: such a reference stands
@@ -1670,7 +1689,7 @@ fn cycles(view: &View) -> Vec<Vec<String>> {
 
 /// Tarjan's strongly connected components, without recursion: a large case
 /// must not overflow the stack.
-fn strongly_connected(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
+pub(crate) fn strongly_connected(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
     const UNSEEN: usize = usize::MAX;
     let count = next.len();
     let mut order = vec![UNSEEN; count];

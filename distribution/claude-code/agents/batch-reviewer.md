@@ -48,9 +48,9 @@ otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
 where it bears on a finding. The packet's `element` says, beside the data
-packages, the node's name, the names of its contexts, the challenges on it and
-what is left undeveloped below it: a challenge it does not list, the case does
-not have.
+packages, the node's name, the names of its contexts, the challenges of this
+node and of a line at it, and what is left undeveloped below it. A challenge of
+another node is in that node's packet, not here.
 
 ## Each batch
 
@@ -82,8 +82,10 @@ not have.
    finding that states a problem you found is cited with `cite_finding`, not
    filed again; one whose problem is no longer there is said so with
    `no_longer_applies` and why. Do this for each of them, before you record
-   the node: it is not done while `prior_findings` names one. The guideline of
-   one in the element's `findings_of_another_role` is still to assess.
+   the node: it is not done while `prior_findings` names one. Only an open
+   finding filed under the node's present role stands for its guideline: judge
+   each guideline that has none, whatever the packet's
+   `findings_of_another_role` lists.
 4. **Record each batch before you ask for the next.** Call `record_reviews`, with
    the same `request` if you have one: per node its `packet`, its `findings`,
    and in `assessments`, much as `assess` takes them, each guideline that is

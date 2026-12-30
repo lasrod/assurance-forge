@@ -29,6 +29,12 @@ impl Standing {
 }
 
 /// Each challenge line of `view`, in its order, with how it stands.
+///
+/// A challenge line holds when what it is from and the line itself do, and
+/// each of these holds when no line against it does. Settled from those
+/// nothing is against, each once, however long the chain. What is then left
+/// waits for a circle: the lines of a circle nothing outside answers stand,
+/// and what only waited for them is settled from that.
 pub fn challenges(view: &View) -> Vec<(&Edge, Standing)> {
     let lines: Vec<&Edge> = view
         .edges
@@ -44,48 +50,149 @@ pub fn challenges(view: &View) -> Vec<(&Edge, Standing)> {
         .filter(|node| node.defeated)
         .map(|node| node.id.as_str())
         .collect();
-    let mut against: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (at, edge) in lines.iter().enumerate() {
-        against.entry(edge.to.as_str()).or_default().push(at);
+    // The lines first, then the challengers and the challenge relationships.
+    let mut things: HashMap<&str, usize> = HashMap::new();
+    for edge in &lines {
+        for id in [edge.from.as_str(), edge.relationship.as_str()] {
+            let next = lines.len() + things.len();
+            things.entry(id).or_insert(next);
+        }
     }
-    // From those nothing standing is against: each round settles at least
-    // one, and what is left challenges in a circle.
-    let mut settled: Vec<Option<Standing>> = lines
+    let count = lines.len() + things.len();
+    // What each waits for, and what waits for it.
+    let mut needs: Vec<Vec<usize>> = vec![Vec::new(); count];
+    for (line, edge) in lines.iter().enumerate() {
+        needs[line] = vec![
+            things[edge.from.as_str()],
+            things[edge.relationship.as_str()],
+        ];
+        if let Some(&against) = things.get(edge.to.as_str()) {
+            needs[against].push(line);
+        }
+    }
+    let mut circuit = Circuit::new(lines.len(), needs);
+    let is_defeated: Vec<bool> = lines
         .iter()
-        .map(|edge| {
-            (edge.defeated || defeated.contains(edge.from.as_str())).then_some(Standing::Defeated)
-        })
+        .map(|edge| edge.defeated || defeated.contains(edge.from.as_str()))
         .collect();
-    loop {
-        let mut more = false;
-        for (at, edge) in lines.iter().enumerate() {
-            if settled[at].is_some() {
-                continue;
-            }
-            let mut of = [edge.from.as_str(), edge.relationship.as_str()]
-                .into_iter()
-                .filter_map(|id| against.get(id))
-                .flatten()
-                .map(|other| settled[*other]);
-            let now = if of.clone().any(|each| each == Some(Standing::Stands)) {
-                Some(Standing::Answered)
-            } else if of.all(|each| each.is_some()) {
-                Some(Standing::Stands)
-            } else {
-                None
-            };
-            if now.is_some() {
-                settled[at] = now;
-                more = true;
-            }
-        }
-        if !more {
-            break;
-        }
+    for (line, _) in is_defeated.iter().enumerate().filter(|(_, is)| **is) {
+        circuit.holds[line] = Some(false);
     }
+    circuit.settle();
     lines
         .into_iter()
-        .zip(settled)
-        .map(|(edge, standing)| (edge, standing.unwrap_or(Standing::Stands)))
+        .enumerate()
+        .map(|(line, edge)| {
+            let standing = match (is_defeated[line], circuit.holds[line]) {
+                (true, _) => Standing::Defeated,
+                (_, Some(false)) => Standing::Answered,
+                _ => Standing::Stands,
+            };
+            (edge, standing)
+        })
         .collect()
+}
+
+/// Lines, numbered below `lines`, and the things they are from and draw:
+/// which of them hold.
+struct Circuit {
+    lines: usize,
+    needs: Vec<Vec<usize>>,
+    needed_by: Vec<Vec<usize>>,
+    holds: Vec<Option<bool>>,
+}
+
+impl Circuit {
+    fn new(lines: usize, needs: Vec<Vec<usize>>) -> Self {
+        let mut needed_by = vec![Vec::new(); needs.len()];
+        for (at, of) in needs.iter().enumerate() {
+            for &need in of {
+                needed_by[need].push(at);
+            }
+        }
+        Self {
+            lines,
+            holds: vec![None; needs.len()],
+            needs,
+            needed_by,
+        }
+    }
+
+    fn settle(&mut self) {
+        let mut waits: Vec<usize> = self.needs.iter().map(Vec::len).collect();
+        let mut settled: Vec<usize> = Vec::new();
+        for at in 0..self.needs.len() {
+            if self.holds[at].is_none() && waits[at] == 0 {
+                self.holds[at] = Some(true);
+            }
+            if self.holds[at].is_some() {
+                settled.push(at);
+            }
+        }
+        loop {
+            self.follow(&mut settled, &mut waits);
+            // Those left, by the circle each is in, what a circle waits for
+            // before it.
+            let left: Vec<usize> = (0..self.needs.len())
+                .filter(|&at| self.holds[at].is_none())
+                .collect();
+            if left.is_empty() {
+                return;
+            }
+            let mut place = vec![usize::MAX; self.needs.len()];
+            for (n, &at) in left.iter().enumerate() {
+                place[at] = n;
+            }
+            let next: Vec<Vec<usize>> = left
+                .iter()
+                .map(|&at| {
+                    let needs = self.needs[at].iter().map(|&need| place[need]);
+                    needs.filter(|&n| n != usize::MAX).collect()
+                })
+                .collect();
+            let mut of = vec![usize::MAX; left.len()];
+            let circles = crate::wellformed::strongly_connected(&next);
+            for (number, circle) in circles.iter().enumerate() {
+                for &n in circle {
+                    of[n] = number;
+                }
+            }
+            for (number, circle) in circles.iter().enumerate() {
+                // One settled in part, or that waits for one, is looked at
+                // again: what is left of it may be another circle.
+                let ready = circle.iter().all(|&n| {
+                    self.holds[left[n]].is_none()
+                        && (next[n].iter())
+                            .all(|need| self.holds[left[*need]].is_some() || of[*need] == number)
+                });
+                if ready {
+                    for &n in circle {
+                        self.holds[left[n]] = Some(true);
+                        settled.push(left[n]);
+                    }
+                    self.follow(&mut settled, &mut waits);
+                }
+            }
+        }
+    }
+
+    /// Settles what the `settled` settle, and what those do.
+    fn follow(&mut self, settled: &mut Vec<usize>, waits: &mut [usize]) {
+        while let Some(at) = settled.pop() {
+            for n in 0..self.needed_by[at].len() {
+                let by = self.needed_by[at][n];
+                waits[by] -= 1;
+                if self.holds[by].is_some() {
+                    continue;
+                }
+                // A line fails with either of its two; anything else, with
+                // one line that holds against it.
+                let fails = self.holds[at] == Some(by >= self.lines);
+                if fails || waits[by] == 0 {
+                    self.holds[by] = Some(!fails);
+                    settled.push(by);
+                }
+            }
+        }
+    }
 }

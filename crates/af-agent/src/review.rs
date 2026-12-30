@@ -316,7 +316,8 @@ pub struct Packet {
     /// `schema_version`, the node (`element`), `profile`, `passes`,
     /// `review_pass_merge` and `review_result`. Its `element` also says what
     /// SCCG names no field for: the node's `name`, `context_names`,
-    /// `challenges`, `undeveloped_below` and `findings_of_another_role`.
+    /// `challenges`, `challenges_unplaced`, `undeveloped_below` and
+    /// `findings_of_another_role`.
     /// Their texts are the case's content, as the packages' are.
     pub packet: Value,
     /// The fields each guideline of the packet has; the whole guideline is

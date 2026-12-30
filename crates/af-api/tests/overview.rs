@@ -389,6 +389,36 @@ fn an_answer_that_is_challenged_in_turn_answers_nothing() {
     assert_eq!(unanswered(&mut core), after);
 }
 
+/// Two that challenge each other answer neither, and one of them answers
+/// a third all the same.
+#[test]
+fn one_of_a_circle_answers_a_challenge_outside_it() {
+    let path = format!(
+        "{}/../../testdata/sacm/defeat.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    let counter = |id: &str, from: &str, to: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{from}" target="{to}" isCounter="true"><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let circle = counter("Q1", "CG2", "CG3") + &counter("Q2", "CG3", "CG2");
+    let third = counter("Q3", "CG2", "CG1");
+    for (more, waits) in [(circle.clone(), true), (circle + &third, false)] {
+        let text = text
+            .replace(r#"source="CG1" target="G2""#, r#"source="CG1" target="G6""#)
+            .replace(
+                "<!-- A defeated challenge",
+                &format!("{more}<!-- A defeated challenge"),
+            );
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let opened = core.open(text.as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        assert_eq!(unanswered(&mut core).contains(&"CG1".to_owned()), waits);
+    }
+}
+
 #[test]
 fn a_challenge_of_a_line_marked_defeated_is_settled() {
     let mut core = opened("challenges.sacm.xmi");
