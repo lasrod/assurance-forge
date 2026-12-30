@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import tomllib
 import unittest
@@ -26,6 +27,15 @@ class Areas(unittest.TestCase):
     def test_several_files_need_the_areas_of_each(self) -> None:
         self.assertEqual(changed_areas.areas_of(["README.md", "scripts/x.mjs"], RULES), {"assurance", "scripts"})
         self.assertEqual(changed_areas.areas_of([], RULES), set())
+
+    def test_a_draft_leaves_out_what_takes_long(self) -> None:
+        self.assertLessEqual(changed_areas.LONG, set(RULES["areas"]))
+        said = subprocess.run(
+            [sys.executable, changed_areas.__file__, "--draft"],
+            input="crates/af-mcp/src/main.rs\ndocs/index.md\n", capture_output=True, text=True, check=True,
+        ).stdout.split()
+        self.assertEqual({line for line in said if line.endswith("=true")}, {"docs=true", "capabilities=true", "assurance=true"})
+        self.assertEqual(len(said), len(RULES["areas"]))
 
 
 if __name__ == "__main__":

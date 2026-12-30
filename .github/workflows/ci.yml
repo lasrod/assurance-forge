@@ -4,19 +4,23 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Ready for review too: what a draft leaves out runs then.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A pull request's run gives way to the next push to it. A run on main, or
-# one dispatched by hand, is never cancelled: Firefox and WebKit run only
-# there and take about 30 minutes, and cancelled whenever the next merge came
-# sooner, they hid a red main for a day (#913). Each such run has a group of
-# its own: in one shared group, a third run would still cancel the one
-# waiting.
+# A pull request's run gives way to the next push to it. On main one run goes
+# at a time and is never stopped once it has started: Firefox and WebKit run
+# only there, and cancelled whenever the next merge came sooner, they hid a
+# red main for a day (#913). Of the merges made meanwhile the newest waits,
+# and GitHub cancels the run of the one that waited before it: the newest
+# holds what that one held (31 December 2026). A run that has to be of its own
+# commit, as a release's, is run again (`gh run rerun`): that one has a group
+# of its own, as has one dispatched by hand.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.run_attempt == 1 && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -44,9 +48,13 @@ jobs:
         with:
           fetch-depth: 0
       # .github/areas.toml says which files each area is; a file it does not
-      # name needs them all. Every area runs on main.
+      # name needs them all. Every area runs on main. A draft leaves out the
+      # areas that take long, and its Interface check fails, so that it is not
+      # taken for one that was tested.
       - id: filter
         shell: bash
+        env:
+          DRAFT: ${{ github.event.pull_request.draft && '--draft' || '' }}
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             python3 .github/scripts/changed_areas.py --all | tee -a "$GITHUB_OUTPUT"
@@ -54,7 +62,7 @@ jobs:
           fi
           git diff --name-only --no-renames "origin/${{ github.base_ref }}...HEAD" > "$RUNNER_TEMP/changed"
           cat "$RUNNER_TEMP/changed"
-          python3 .github/scripts/changed_areas.py < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
+          python3 .github/scripts/changed_areas.py $DRAFT < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
 
   rust:
     name: Rust (fmt, clippy, test, wasm)
@@ -67,6 +75,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # fmt, clippy, the documentation's links and the tests of every crate but those built with Tauri, which need
       # WebKitGTK on Linux and which the desktop job checks on Windows; then
       # what the browser runs, and with it every pure crate, for WebAssembly.
@@ -133,6 +143,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: rust-version-${{ matrix.crates }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # The check runs on the declared version, not on stable.
       - shell: bash
         run: cargo --version | grep -F "cargo ${{ steps.declared.outputs.version }}."
@@ -162,6 +173,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo xtask sccg-verify
         env:
           GH_TOKEN: ${{ github.token }}
@@ -186,6 +199,8 @@ jobs:
           fetch-depth: 2   # the merge and what it merges into
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Three commands: capabilities --check; architecture, what each crate
       # uses and that the pure ones name nothing outside themselves (#1493);
       # and mcp-reference --check, that docs/reference/mcp.md is what the code
@@ -226,6 +241,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # The security case, and xtask's own tests: the OpenSSF answers, the
       # changelog, and the web hosting's decisions (#906).
       # The commits whose files the security case cites, so that its test
@@ -244,6 +261,46 @@ jobs:
           git fetch --no-tags --depth 1 origin 'refs/tags/*:refs/tags/*'
           cargo xtask results verify
 
+  # The core as WebAssembly, built once for every browser job below: each
+  # built it for itself, five minutes of each (31 December 2026).
+  wasm:
+    name: Interface core (WebAssembly)
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup toolchain install   # what rust-toolchain.toml names
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm --dir ui install --frozen-lockfile
+      - run: pnpm --dir ui wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interface-core
+          path: |
+            ui/src/wasm
+            ui/src/wasm-export
+          if-no-files-found: error
+          overwrite: true
+          # As long as a failed browser job may be run again.
+          retention-days: 7
+
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull
   # request, and Firefox and WebKit too on main (a failure there is a failure
@@ -254,12 +311,12 @@ jobs:
   # out in Firefox and WebKit. In CI a failed test is tried twice more, and
   # one that then passes is reported as flaky (playwright.config.ts). Each
   # browser's tests are split across four runners (Playwright's --shard), so
-  # a pull request waits for a quarter of them; the setup, mostly the wasm
-  # build, is repeated on each. The `interface` job below is the one check
+  # a pull request waits for a quarter of them; the core comes from the job
+  # above. The `interface` job below is the one check
   # the ruleset requires for all of them.
   ui:
     name: Interface (${{ matrix.browser }} ${{ matrix.shard }}/4)
-    needs: changes
+    needs: [changes, wasm]
     if: needs.changes.outputs.ui == 'true'
     strategy:
       fail-fast: false
@@ -286,9 +343,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
-          tool: wasm-pack@0.15.0
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/package.json
@@ -298,7 +354,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
       - run: pnpm --dir ui install --frozen-lockfile
-      - run: pnpm --dir ui wasm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: interface-core
+          path: ui/src
       - if: matrix.browser == 'chromium' && matrix.shard == 1
         run: pnpm --dir ui check
       # A licence neither deny.toml allows nor ui/scripts/release.mjs names is
@@ -340,21 +399,33 @@ jobs:
 
   # The one check the ruleset requires for the interface: passes when every
   # shard of every browser passed, or when nothing of the interface changed
-  # (the shards skipped); fails when a shard failed or was cancelled, or when
-  # the changed areas could not be read.
+  # (the shards skipped); fails when a shard failed, was cancelled or did not
+  # run though the interface changed, when the changed areas could not be
+  # read, and on a draft, whose long checks did not run.
   interface:
     name: Interface
-    needs: [changes, ui]
+    needs: [changes, wasm, ui]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
+          CHANGED: ${{ needs.changes.outputs.ui }}
+          WASM: ${{ needs.wasm.result }}
           UI: ${{ needs.ui.result }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          echo "changed areas: $CHANGES, interface: $UI"
+          echo "changed areas: $CHANGES, interface changed: $CHANGED, core: $WASM, interface: $UI"
+          if [ "$DRAFT" = true ]; then
+            echo "::error::A draft: the long checks did not run. They run once it is ready for review."
+            exit 1
+          fi
           test "$CHANGES" = success
-          test "$UI" = success || test "$UI" = skipped
+          case "$CHANGED" in
+            true) test "$WASM" = success && test "$UI" = success ;;
+            false) test "$UI" = skipped ;;
+            *) exit 1 ;;
+          esac
 
   # The website's files (X6 of docs/roadmap/diagram-export.md, DX19): the
   # example cases' website kits, made by the core from IBM's own Plex, each
@@ -375,6 +446,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/website/package.json
@@ -427,7 +500,11 @@ jobs:
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
+      # The Desktop package job reads this cache too: it builds the same release.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: desktop-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # clippy, and the tests, tests/smoke.rs among them, which starts the
       # debug build with the sample.
       - run: cargo xtask check desktop
@@ -539,6 +616,9 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: desktop-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/package.json
@@ -615,7 +695,7 @@ jobs:
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
             xvfb xauth libglib2.0-bin desktop-file-utils shared-mime-info libfuse2t64
       - run: rustup toolchain install   # what rust-toolchain.toml names
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # No cache: this runs on pull requests alone, and only main saves one.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/package.json
@@ -676,6 +756,8 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --workspace
 
   docs:

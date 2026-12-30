@@ -36,8 +36,10 @@ A check that is gone keeps its entry with `only = "retired"`, for the signed pag
 that have its result; no page recorded later has it.
 
 The record behind each page, `<page>.json` beside it, is made and signed on
-GitHub, not on a person's computer (#1666). When every run of the commit has
-ended:
+GitHub, not on a person's computer (#1666). The commit needs a CI run that was not
+cancelled: when merges come close together, only the newest has one
+([when CI runs what](../architecture/checks.md#when-ci-runs-what)). When every run of
+the commit has ended:
 
 1. Start the workflow **Test results** on `main`:
    `gh workflow run results.yml -f page=main -f commit=<commit>`. For a page

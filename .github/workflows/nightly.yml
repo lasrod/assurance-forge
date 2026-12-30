@@ -2,7 +2,8 @@ name: Nightly
 
 # What CI does not check on every push to main (docs/testing/nightly.md):
 # ZAP's baseline scan of the web build, `verify`'s captures, timings and
-# layout gallery, and the samples made by hand, of which CI makes one. The
+# layout gallery, and the samples made by hand, of which CI makes one. It
+# also reports the release's dry run, which release.yml makes an hour before. The
 # other browser tests are not repeated: CI runs them in three browsers on
 # every push to main. A real agent's review runs on the
 # maintainer's machine alone (scripts/nightly/run.ps1), as no API key is in
@@ -182,12 +183,47 @@ jobs:
           path: ui/test-results
           retention-days: 14
 
+  # The release's dry run on main, which release.yml starts by itself an hour
+  # before this: waited for, and read. GitHub may start either late.
+  packages:
+    name: The release's dry run
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read # the Release workflow's runs
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # The last night's is too old for this night; by day it is the newest.
+      HOURS: ${{ github.event_name == 'schedule' && 20 || 28 }}
+    steps:
+      - run: |
+          oldest=$(date -u -d "$HOURS hours ago" +%FT%TZ)
+          until=$((SECONDS + 6300))
+          while true; do
+            run=$(gh api "repos/$GH_REPO/actions/workflows/release.yml/runs?event=schedule&branch=main&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion) \(.created_at) \(.html_url)" end') || run=unread
+            echo "$run"
+            read -r result created url <<< "$run"
+            if [[ "$result" == completed/* && "$created" > "$oldest" ]]; then
+              echo "The release's dry run: $result, $url" >> "$GITHUB_STEP_SUMMARY"
+              test "$result" = completed/success
+              exit
+            fi
+            if [ "$SECONDS" -ge "$until" ]; then
+              echo "::error::no dry run of the release since $oldest has ended"
+              exit 1
+            fi
+            sleep 60
+          done
+
   # Opens an issue labelled `nightly`, or comments on the one open; the first
   # green run after a failure says so there. It never closes one. It runs no
   # code of the repository, as its token may write issues.
   report:
     name: Report
-    needs: [zap, captures, gestures]
+    needs: [zap, captures, gestures, packages]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -200,10 +236,11 @@ jobs:
           ZAP: ${{ needs.zap.result }}
           CAPTURES: ${{ needs.captures.result }}
           GESTURES: ${{ needs.gestures.result }}
+          PACKAGES: ${{ needs.packages.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           open=$(gh issue list --label nightly --state open --limit 1 --json number --jq '.[0].number // empty')
-          if [ "$ZAP" = success ] && [ "$CAPTURES" = success ] && [ "$GESTURES" = success ]; then
+          if [ "$ZAP" = success ] && [ "$CAPTURES" = success ] && [ "$GESTURES" = success ] && [ "$PACKAGES" = success ]; then
             if [ -n "$open" ]; then
               last=$(gh issue view "$open" --json body,comments --jq '[.body, .comments[].body] | map(select(startswith("Nightly run "))) | last // ""')
               case "$last" in
@@ -212,8 +249,8 @@ jobs:
             fi
             exit 0
           fi
-          printf 'Nightly run failed on %s: %s\n\n| Job | Result |\n|---|---|\n| ZAP baseline of the web build | %s |\n| Captures, timings and layout gallery | %s |\n| The samples made by hand | %s |\n' \
-            "${GITHUB_SHA::8}" "$RUN" "$ZAP" "$CAPTURES" "$GESTURES" > body.md
+          printf 'Nightly run failed on %s: %s\n\n| Job | Result |\n|---|---|\n| ZAP baseline of the web build | %s |\n| Captures, timings and layout gallery | %s |\n| The samples made by hand | %s |\n| The release'\''s dry run | %s |\n' \
+            "${GITHUB_SHA::8}" "$RUN" "$ZAP" "$CAPTURES" "$GESTURES" "$PACKAGES" > body.md
           if [ -n "$open" ]; then
             gh issue comment "$open" --body-file body.md
           else
