@@ -62,10 +62,10 @@ window is not covered.
 
 | | |
 |---|---|
-| Before it starts | A copy of a sample is open in the desktop's core. The agent has leave to read, to file always, to save and to read cited files. Proposal P1 waits |
-| Steps | Each tool of the list, then each again in reverse. `propose` is also given Accept, Reject, Undo, Redo and Restore as commands. Five names that no tool has are tried |
-| Expected | After every call: the same case, the same file, P1 open. At the end the user accepts P1 and the case changes |
-| Seen to fail | With the desktop changed so that one tool accepted P1, it stopped at that tool: "outcome … changed the case" |
+| Before it starts | A copy of a sample is open in the desktop's core. The agent has leave to read, to file always, to save, and to read cited files and the pattern library. A change file is open, another session has filed a finding, and a proposal waits |
+| Steps | Each tool of the list, then each again in reverse. `propose` is also given Accept, Reject, Undo, Redo and Restore as commands, with all they take. Five names that no tool has are tried |
+| Expected | After every call: the same case, the same file, the same proposal, whole. Every tool is answered at least once, but three that are refused while an application is open: `cases`, `open_case` and `pair`. At the end the user accepts the proposal, and its one text changes and nothing else |
+| Seen to fail | With the desktop changed so that `suggest_decision`, when it is answered, accepted the proposal, it stopped there: "suggest_decision … changed the case" |
 | Limits | One or a few calls of each tool, on one sample. No window is open: the agent's side is scripted and the user's answers come from the test. A tool added later fails the test until somebody writes how to call it |
 
 ## What remains

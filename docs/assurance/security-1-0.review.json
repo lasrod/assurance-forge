@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0 (6).sacm",
-    "digest": "sha256:27c5b38a35fc71a5b49ecbe0c2def2273181171b85e903b2b99eef731903d1ad"
+    "digest": "sha256:1a2cd1d0b456ffd559b4fd2f6864bceed056e516c75277ba759c4f8b1875b46a"
   },
-  "savedAt": 1798637982664.0,
+  "savedAt": 1798639509242.0,
   "reviewers": [],
   "findings": [],
   "marks": [],
@@ -2707,12 +2707,37 @@
       ],
       "client": "Claude Code",
       "why": "Ch19, Ch20 and Ch21 have nothing under them, and the application reports that (AF-GSN-037). The older challenges each cite where the doubt is written down. For these three the pages that say it are not on main yet, so they are marked undeveloped until those pages can be cited. The doubts themselves stay open."
+    },
+    {
+      "id": "P26",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798638645052.21,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798638862391.0,
+        "by": null
+      },
+      "against": "sha256:27c5b38a35fc71a5b49ecbe0c2def2273181171b85e903b2b99eef731903d1ad",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Changes one number, 16 to 19. Two reviews of the pull request found three threats counted as argued although no evidence shows it: WB3 (the page refusing a false af-mcp), WB7 (a broken web link making a change twice), and WB6, which rests on G1.4.1, whose evidence Ch20 doubts. The trace now lists them as gaps. No fault in the product was found."
     }
   ],
   "requests": [],
   "next": {
     "finding": 1,
-    "proposal": 26,
+    "proposal": 27,
     "request": 1
   }
 }

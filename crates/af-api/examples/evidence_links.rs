@@ -13,8 +13,10 @@
 //! The commit must stay in the repository: one on `main`, or on a branch
 //! that is merged with a merge commit. The pages of results are cited at that
 //! commit too, or at the one `--results` names, for a release, whose pages are
-//! written after it. `--add` looks up evidence the case does not cite yet and
-//! prints its address, for a proposal that adds its Solution.
+//! written after it. `--add` prints the address of evidence the case does not
+//! cite yet, and writes nothing: propose it in Assurance Forge, and run the same
+//! again once the saved case has it. Evidence renamed is added so too; the old
+//! name goes when the case no longer cites it.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -32,74 +34,112 @@ fn link(name: &str, results: Option<&str>, more: &[String]) -> Result<String, St
     let results_commit = commit_of(&root, results.unwrap_or(name))?;
     let baseline = cited::baseline()?;
     let accepted = |location: &str| baseline.evidence.iter().any(|it| it.location == location);
-    let path = root.join(cited::CASE);
-    let case =
-        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", cited::CASE))?;
-    let before = cited::links()?.addresses();
-    let unknown: Vec<&str> = cited::given(&case)
-        .filter(|address| !before.contains_key(*address))
-        .collect();
-    if !unknown.is_empty() {
-        return Err(format!(
-            "{} does not say what these are of, so they cannot be moved: {unknown:#?}",
-            cited::LINKS
-        ));
-    }
-    let mut locations: Vec<&str> = cited::given(&case)
-        .map(|address| before[address].as_str())
-        .chain(more.iter().map(String::as_str))
-        .collect();
-    locations.sort_unstable();
-    locations.dedup();
-    let mut at = cited::results_at(
+    let of_results = cited::results_at(
         &root,
         &results_commit,
         (&baseline.release, &baseline.commit),
         accepted,
     )?;
-    at.retain(|location, _| locations.contains(&location.as_str()));
-    let mut links = cited::Links {
-        commit: commit.clone(),
-        results: cited::Results {
-            commit: results_commit,
-            at,
-        },
-        ..Default::default()
-    };
-    for location in locations {
-        if links.results.at.contains_key(location) {
-            continue;
-        }
-        let at = if accepted(location) {
-            &baseline.commit
-        } else {
-            &commit
+    let look_up = |locations: &[&str]| -> Result<cited::Links, String> {
+        let mut links = cited::Links {
+            commit: commit.clone(),
+            results: cited::Results {
+                commit: results_commit.clone(),
+                ..Default::default()
+            },
+            ..Default::default()
         };
-        let part = cited::part(location, |path| cited::file_at(&root, at, path))
-            .map_err(|error| format!("{location} at {at}: {error}"))?;
-        links
-            .commits
-            .entry(at.clone())
-            .or_default()
-            .insert(location.to_owned(), part);
+        for location in locations {
+            if let Some(at) = of_results.get(*location) {
+                (links.results.at).insert((*location).to_owned(), at.clone());
+                continue;
+            }
+            let at = if accepted(location) {
+                &baseline.commit
+            } else {
+                &commit
+            };
+            let part = cited::part(location, |path| cited::file_at(&root, at, path))
+                .map_err(|error| format!("{location} at {at}: {error}"))?;
+            (links.commits.entry(at.clone()).or_default()).insert((*location).to_owned(), part);
+        }
+        Ok(links)
+    };
+    // New evidence is known by the address this gave it, so that the case can
+    // be moved once it cites it.
+    let more: Vec<&str> = more.iter().map(String::as_str).collect();
+    let added = look_up(&more)?.addresses()?;
+    let old = cited::links()?;
+    let mut before = old.addresses()?;
+    before.extend(added.clone());
+    let case = std::fs::read_to_string(root.join(cited::CASE))
+        .map_err(|error| format!("{}: {error}", cited::CASE))?;
+    let unknown: Vec<&str> = cited::given(&case)
+        .filter(|address| !before.contains_key(*address))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "{} does not say what these are of, so they cannot be moved: {unknown:#?}. Name \
+             each with --add, at the commit it is cited at",
+            cited::LINKS
+        ));
     }
+    let mut locations: Vec<&str> = cited::given(&case)
+        .map(|address| before[address].as_str())
+        .collect();
+    locations.sort_unstable();
+    locations.dedup();
+    let waiting: String = (added.iter())
+        .filter(|(_, location)| !locations.contains(&location.as_str()))
+        .map(|(address, location)| format!("\n{location}: {address}"))
+        .collect();
+    if !waiting.is_empty() {
+        return Ok(format!(
+            "nothing is written: the case does not cite these yet. Propose them in Assurance \
+             Forge by these addresses, and run this again once the case has them:{waiting}"
+        ));
+    }
+    // A Solution that says a result is not to open the code instead.
+    if let Some(lost) = (locations.iter())
+        .find(|it| old.results.at.contains_key(**it) && !of_results.contains_key(**it))
+    {
+        return Err(format!(
+            "{lost} is cited by its result, and no page of results at {results_commit} has it"
+        ));
+    }
+    let links = look_up(&locations)?;
     let after: BTreeMap<String, String> = links
-        .addresses()
+        .addresses()?
         .into_iter()
         .map(|(address, location)| (location, address))
         .collect();
     let moved = cited::moved(&case, |address| Some(after[before.get(address)?].as_str()));
-    let text = serde_json::to_string_pretty(&links).map_err(|error| error.to_string())?;
-    let write = |to: &str, text: String| {
-        std::fs::write(root.join(to), text).map_err(|error| format!("{to}: {error}"))
+    let text = serde_json::to_string_pretty(&links).map_err(|error| error.to_string())? + "\n";
+    write_both(&root, [(cited::LINKS, &text), (cited::CASE, &moved)])?;
+    Ok(format!("wrote {} and {}", cited::LINKS, cited::CASE))
+}
+
+/// Writes each text beside its file, and only when both are written puts them
+/// in place; the first is put back when the second cannot be.
+fn write_both(root: &Path, files: [(&str, &str); 2]) -> Result<(), String> {
+    let new = |path: &str| root.join(format!("{path}.new"));
+    let said = |path: &str| {
+        let path = path.to_owned();
+        move |error: std::io::Error| format!("{path}: {error}")
     };
-    write(cited::LINKS, text + "\n")?;
-    write(cited::CASE, moved)?;
-    let mut said = format!("wrote {} and {}", cited::LINKS, cited::CASE);
-    for location in more {
-        said.push_str(&format!("\n{location}: {}", after[location]));
+    for (path, text) in files {
+        std::fs::write(new(path), text).map_err(said(path))?;
     }
-    Ok(said)
+    let [(first, _), (second, _)] = files;
+    let was = std::fs::read(root.join(first)).map_err(said(first))?;
+    std::fs::rename(new(first), root.join(first)).map_err(said(first))?;
+    std::fs::rename(new(second), root.join(second)).map_err(|error| {
+        let _ = std::fs::remove_file(new(second));
+        match std::fs::write(root.join(first), was) {
+            Ok(()) => format!("{second}: {error}. Neither is changed"),
+            Err(back) => format!("{second}: {error}, and {first} is not put back: {back}"),
+        }
+    })
 }
 
 /// The full id of the commit `name` says.

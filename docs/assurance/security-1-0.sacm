@@ -242,7 +242,7 @@
       </taggedValue>
       <description xmi:id="description_591">
         <content>
-          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 16. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
+          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
         </content>
       </description>
     </argumentElement>

@@ -19,9 +19,9 @@ the threat's own row of the threat model.
 
 ## The result
 
-Of the 81 threats, 59 are argued by the case, 6 are accepted in writing and
-16 have a gap. *Argued* means that the case has goals with evidence for it, not
-that a person has found them enough.
+Of the 81 threats, 56 are argued by the case, 6 are accepted in writing and
+19 have a gap. *Argued* means that the case has goals with evidence for it, not
+that a person has found them enough; the last column says what a goal leaves out.
 
 **Five threats had no goal in the case**: PG3, HO4, EX3, EX4 and RL2. Each has one
 since 30 December 2026, marked undeveloped because no evidence is cited for it yet.
@@ -134,11 +134,11 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | LK12 | Files | An AI agent the user connected | O.GRANT | G1.3.10 | argued |  |
 | WB1 | Case, consent | Another website | O.CHANNEL | G1.3.8 | argued |  |
 | WB2 | Case, consent | Another program or user on the computer | O.CHANNEL | G1.3.8 | argued | A right address is not enough: the pairing code must be proved |
-| WB3 | Case | Another program or user on the computer | O.CHANNEL | G1.3.8 | argued | No Solution of the goal shows the page refusing a false af-mcp |
+| WB3 | Case | Another program or user on the computer | O.CHANNEL | G1.3.8 | gap | No evidence shows the page refusing a false af-mcp |
 | WB4 | Pairing code | Another program or user on the computer | O.CHANNEL, OE.AGENT | G1.3.8 | argued | That the code is in the agent's conversation was accepted on 14 December 2026 |
 | WB5 | Consent | The application itself | O.CHANNEL | G1.3.8 | argued |  |
-| WB6 | Case, review | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.8, G1.4.1, G1.4.2 | argued |  |
-| WB7 | Review | A broken connection | O.BOUND | G1.3.8 | argued | No Solution of the goal shows this for the web link |
+| WB6 | Case, review | An AI agent the user connected | O.GRANT, O.ACCEPT | G1.3.8, G1.4.1, G1.4.2 | gap | What the evidence of G1.4.1 shows is narrower than the goal (Ch20), over the web link too |
+| WB7 | Review | A broken connection | O.BOUND | G1.3.8 | gap | No evidence shows this for the web link |
 | WB8 | Computer | Another program or user on the computer | O.BOUND | G1.3.8 | argued | The Solution covers connections, not large messages |
 | WB9 | Case | Another program or user on the computer | OE.ACCOUNT | Ch6 | accepted | 14 December 2026 (GP13) |
 | BS1 | Case | Another website | O.STORE, OE.PLATFORM | G1.2.7 | argued |  |

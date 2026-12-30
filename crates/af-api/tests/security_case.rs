@@ -87,6 +87,7 @@ fn every_evidence_location_in_the_security_case_names_what_is_in_the_repository(
     let wrong: Vec<String> = links()
         .unwrap_or_else(|error| panic!("{error}"))
         .addresses()
+        .unwrap_or_else(|error| panic!("{error}"))
         .into_values()
         .filter_map(|location| {
             let read = |path: &str| {
@@ -140,7 +141,11 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
     // Every address looked up is one the case gives, and no other.
     cited.sort();
     cited.dedup();
-    let looked_up: Vec<String> = links.addresses().into_keys().collect();
+    let looked_up: Vec<String> = links
+        .addresses()
+        .unwrap_or_else(|error| panic!("{error}"))
+        .into_keys()
+        .collect();
     assert_eq!(cited, looked_up);
     // What the baseline names is of its release: the release's page of
     // results, or a file as the release has it.
@@ -273,12 +278,82 @@ fn the_anchor_is_mkdocs() {
     assert_eq!(anchor("After 1.0"), "after-10");
 }
 
+/// What keeps `rows`, as each Solution's artifact version and date and its
+/// address, from being tied to `release`, whole: nothing when it is tied to
+/// none but for the evidence the baseline follows (SR15).
+fn not_tied(rows: &[Tied], baseline: &cited::Baseline, followed: usize) -> Vec<String> {
+    let release = Some(baseline.commit.as_str());
+    let tied = rows.iter().filter(|row| row.version.is_some()).count();
+    if tied <= followed {
+        return Vec::new();
+    }
+    let page = format!("/docs/assurance/results/{}.md#", baseline.release);
+    rows.iter()
+        .filter(|row| {
+            row.version.as_deref() != release
+                || row.date.as_ref() != Some(&baseline.date)
+                || row.address.contains("/docs/assurance/results/") && !row.address.contains(&page)
+        })
+        .map(|row| row.identifier.clone())
+        .collect()
+}
+
+#[derive(Clone)]
+struct Tied {
+    identifier: String,
+    version: Option<String>,
+    date: Option<String>,
+    address: String,
+}
+
+#[test]
+fn a_case_tied_to_a_release_is_tied_to_it_whole() {
+    let baseline = baseline().unwrap_or_else(|error| panic!("{error}"));
+    let followed = baseline.evidence.len();
+    let rows: Vec<Tied> = (opened(&committed()).evidence().expect("open").rows.iter())
+        .map(|row| {
+            let artifact = row.artifacts.first();
+            Tied {
+                identifier: row.identifier.clone(),
+                version: artifact.and_then(|artifact| artifact.version.clone()),
+                date: artifact.and_then(|artifact| artifact.date.clone()),
+                address: row.locations[0].text.clone(),
+            }
+        })
+        .collect();
+    assert_eq!(not_tied(&rows, &baseline, followed), Vec::<String>::new());
+
+    // It sees one left out, one of another day, and a result of main.
+    let page = format!("/docs/assurance/results/{}.md#a", baseline.release);
+    let whole: Vec<Tied> = (rows.iter())
+        .map(|row| Tied {
+            version: Some(baseline.commit.clone()),
+            date: Some(baseline.date.clone()),
+            address: page.clone(),
+            ..row.clone()
+        })
+        .collect();
+    assert_eq!(not_tied(&whole, &baseline, followed), Vec::<String>::new());
+    let changes: [fn(&mut Tied); 3] = [
+        |row| row.version = None,
+        |row| row.date = Some("2000-01-01".to_owned()),
+        |row| row.address = "/docs/assurance/results/main.md#a".to_owned(),
+    ];
+    for change in changes {
+        let mut rows = whole.clone();
+        change(&mut rows[0]);
+        let wrong = not_tied(&rows, &baseline, followed);
+        assert_eq!(wrong, [rows[0].identifier.clone()]);
+    }
+}
+
 #[test]
 fn moving_the_evidence_changes_its_addresses_alone() {
     let case = committed();
     let addresses = links()
         .unwrap_or_else(|error| panic!("{error}"))
-        .addresses();
+        .addresses()
+        .unwrap_or_else(|error| panic!("{error}"));
     let (first, _) = addresses.first_key_value().expect("an address");
     let elsewhere = "https://example.org/moved";
     let after = moved(&case, |address| (address == first).then_some(elsewhere));
@@ -322,19 +397,17 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
     /// The cells of each table row whose first is a code of `of`.
     fn rows(page: &str, of: impl Fn(&str) -> bool) -> Vec<Vec<&str>> {
         page.lines()
-            .filter_map(|line| line.strip_prefix("| "))
+            .filter_map(|line| line.strip_prefix('|').map(str::trim_start))
             .map(|line| line.split(" | ").map(str::trim).collect::<Vec<_>>())
             .filter(|cells| of(cells[0]))
             .collect()
     }
+    // Every code of two letters and a number is a threat's, but a gap's (GP)
+    // and a trust boundary's own (TM): a new boundary's threats are seen.
     let threat = |code: &str| {
         let number = code.trim_start_matches(|c: char| c.is_ascii_uppercase());
         let boundary = &code[..code.len() - number.len()];
-        [
-            "FL", "PG", "NB", "MC", "LK", "WB", "BS", "HO", "EX", "DE", "RL",
-        ]
-        .contains(&boundary)
-            && number.parse::<u32>().is_ok()
+        boundary.len() == 2 && !["GP", "TM"].contains(&boundary) && number.parse::<u32>().is_ok()
     };
     let mut wrong = Vec::new();
     let known: Vec<&str> = rows(model, threat).iter().map(|row| row[0]).collect();
@@ -351,6 +424,11 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
             count => wrong.push(format!("{id}: {count} rows")),
         }
     }
+    let words: Vec<&str> = case.split_whitespace().collect();
+    let identifiers: std::collections::BTreeSet<&str> = (words.windows(7))
+        .filter(|it| it[6] == "content=\"assuranceForge.gsn.identifier\"")
+        .filter_map(|it| it[1].strip_prefix("content=\"")?.strip_suffix('"'))
+        .collect();
     let mut used = Vec::new();
     for row in &traced {
         let id = row[0];
@@ -368,7 +446,10 @@ fn wrong_in_trace(trace: &str, model: &str, case: &str) -> Vec<String> {
             }
         }
         for node in by.split(", ").filter(|node| *node != "—") {
-            let there = case.contains(&format!("<value content=\"{node}\" />"));
+            // A goal's or a challenge's identifier, and no other text.
+            let there = node.starts_with(['G', 'C'])
+                && identifiers.contains(node)
+                && (node.starts_with("Ch") || !node.starts_with('C'));
             if !there {
                 wrong.push(format!("{id}: no {node} in the case"));
             }
@@ -398,6 +479,16 @@ fn each_threat_is_traced_once_to_what_is_in_the_case() {
     let case = committed();
     let wrong = |trace: &str| wrong_in_trace(trace, &model, &case);
     assert_eq!(wrong(&trace), Vec::<String>::new());
+
+    let threats = trace.matches(" | argued | ").count()
+        + trace.matches(" | gap | ").count()
+        + trace.matches(" | accepted | ").count();
+    for (of, said) in [
+        (&trace, format!("Of the {threats} threats")),
+        (&case, format!("each of the {threats} threats")),
+    ] {
+        assert!(of.contains(&said), "should say \"{said}\"");
+    }
 
     // The states the page and G1.9's context count are those of its rows.
     for (state, said) in [

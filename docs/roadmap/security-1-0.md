@@ -613,7 +613,8 @@ step ends with `owasp.md` brought up to date.
       Solution given an artifact whose version is the release commit and whose
       date the release's (SD17), by a proposal in Assurance Forge, as the
       generator's `--pin` did; no result cited of another commit than the
-      release's; and a person's review and acceptance (G1.8.5).
+      release's (`a_case_tied_to_a_release_is_tied_to_it_whole` fails on a
+      Solution left out); and a person's review and acceptance (G1.8.5).
       Before that, the search for threats the threat model leaves out
       (G1.1.5): for each trust boundary, a reviewer who has not read the
       case tries to break its security goals in the code, and what was
@@ -809,8 +810,9 @@ who has not read the argument.
 
 On 29 December 2026 the maintainer added saving and exporting to G1.2.16, kept the
 words a review had changed in the contexts of G1.1.3.7 and G1.1.5, and had the top module's
-context on what is not yet established name all sixteen undeveloped claims. It had
-left out G1.1.3.5, G1.5.6, G1.6.14, G1.8.6 and G1.9.
+context on what is not yet established name all sixteen undeveloped claims. On
+30 December 2026 the maintainer removed that context, which repeated what the
+undeveloped marks say, and with it the test that held the two together.
 
 ### SD22. Remediation time frames
 

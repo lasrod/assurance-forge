@@ -57,7 +57,11 @@ pub struct Results {
 
 impl Links {
     /// Each address looked up, with the `path#name` it is of.
-    pub fn addresses(&self) -> BTreeMap<String, String> {
+    ///
+    /// # Errors
+    ///
+    /// When two are at one address: which a Solution cites could not be told.
+    pub fn addresses(&self) -> Result<BTreeMap<String, String>, String> {
         let files = self.commits.iter().flat_map(|(commit, parts)| {
             parts.iter().map(move |(location, part)| {
                 let path = location.split('#').next().unwrap_or_default();
@@ -68,7 +72,13 @@ impl Links {
             let commit = &self.results.commit;
             (format!("{BLOB}/{commit}/{at}"), location.clone())
         });
-        files.chain(results).collect()
+        let mut all = BTreeMap::new();
+        for (address, location) in files.chain(results) {
+            if let Some(other) = all.insert(address, location.clone()) {
+                return Err(format!("{other} and {location} are at one address"));
+            }
+        }
+        Ok(all)
     }
 }
 
@@ -94,6 +104,8 @@ pub fn moved<'a>(case: &'a str, to: impl Fn(&str) -> Option<&'a str>) -> String 
 pub struct Baseline {
     pub release: String,
     pub commit: String,
+    #[allow(dead_code)] // The test alone reads it.
+    pub date: String,
     pub evidence: Vec<BaselineEvidence>,
 }
 

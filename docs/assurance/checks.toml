@@ -1844,9 +1844,9 @@ says = ["test the_tool_list_is_held ... ok"]
 [[check]]
 evidence = "crates/af-desktop/tests/link.rs#no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed"
 title = "With every permission given, nothing an agent calls changes the case or decides a proposal"
-checked = "In the desktop application, an agent was given every permission there is, and one of its proposals waited for the user. The agent then used every tool it has, twice. It also asked for the user's own actions, such as accepting and undoing."
-expected = "After each call the open case, its file and the waiting proposal are as before. When the user accepts the proposal, the case changes."
-limits = "It covers one case and a few ways to call each tool. No window was open: the test gave the user's answers and accepted the proposal itself."
+checked = "In the desktop application, an agent was given every permission there is, and one of its proposals waited for the user. The agent then used every tool it has, twice, each in a way that works at least once. It also asked for the user's own actions: accept, reject, undo, redo and restore."
+expected = "After each call the open case, its file and the whole waiting proposal are as before. When the user accepts the proposal, its one text changes in the case and nothing else."
+limits = "It covers one case and a few ways to call each tool. Three tools answer only outside an open desktop application: to list files, open a file and pair with a browser. No window was open: the test gave the user's answers and accepted the proposal itself."
 
 [[check.from]]
 workflow = "CI"
