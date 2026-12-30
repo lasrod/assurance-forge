@@ -137,7 +137,7 @@ fn a_finding_is_filed_and_changed_through_the_core() {
         (2, Some("F1".to_owned()))
     );
     assert_eq!(
-        done(core.resolve_finding("F1", None, Some("Bo"), None, AT + 2.0)).0,
+        done(core.resolve_finding("F1", None, Some("Bo"), Some("Reworded."), AT + 2.0)).0,
         3
     );
     assert!(matches!(
@@ -146,7 +146,11 @@ fn a_finding_is_filed_and_changed_through_the_core() {
         Some(FindingStatus::Resolved { .. })
     ));
     assert_eq!(done(core.reopen_finding("F1")).0, 4);
-    assert_eq!(done(core.confirm_finding("F1")).0, 4, "current: no change");
+    assert_eq!(
+        done(core.confirm_finding("F1", None)).0,
+        4,
+        "current: no change"
+    );
     assert_eq!(done(core.remove_finding("F1")), (5, None));
     assert!(
         core.review()
@@ -220,7 +224,7 @@ fn fi10_open_findings_are_warnings_in_the_review_source() {
     assert_eq!(reviewed(&mut core)[0].code, "AF-REVIEW-101");
 
     // Resolved: no problem.
-    done(core.resolve_finding("F1", None, None, None, AT));
+    done(core.resolve_finding("F1", None, None, Some("Reworded."), AT));
     assert!(reviewed(&mut core).is_empty());
 }
 

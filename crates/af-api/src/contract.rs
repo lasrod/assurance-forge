@@ -121,7 +121,7 @@ pub use review::{
     PassCoverage, RecordResult, RequestKind, ResolvedShown, Review, ReviewAssessment,
     ReviewFinding, ReviewMark, ReviewPacket, ReviewRequestKept, ReviewRequestNode,
     ReviewRequestStatus, ReviewResult, ReviewSnapshot, StillApplies, SuppliedPackage, Unmarked,
-    WordStanding,
+    WordShown, WordStanding,
 };
 
 #[cfg(feature = "typescript")]
@@ -358,6 +358,7 @@ pub fn typescript() -> String {
         FindingStatus::decl(&cfg),
         FindingShown::decl(&cfg),
         ResolvedShown::decl(&cfg),
+        WordShown::decl(&cfg),
         StillApplies::decl(&cfg),
         NoLongerApplies::decl(&cfg),
         WordStanding::decl(&cfg),

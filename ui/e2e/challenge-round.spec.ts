@@ -255,7 +255,9 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
   await form.getByRole('radio', { name: /^Refuted$/ }).check({ force: true });
-  await expect(form.getByTestId('review-challenge-end')).toHaveAttribute('aria-disabled', 'true');
+  await form.getByTestId('review-challenge-end').click();
+  await expect(form.getByTestId('review-resolve-note')).toHaveAttribute('aria-invalid', 'true');
+  await expect(form.getByTestId('review-resolve-note')).toBeFocused();
   await form.getByTestId('review-resolve-note').fill('Rain is covered by test T7.');
   await form.getByTestId('review-challenge-end').click();
   await expect(form).toHaveCount(0);

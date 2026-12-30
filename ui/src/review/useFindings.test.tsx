@@ -21,16 +21,24 @@ let reviews = 1;
 let inCore = 1;
 const sent: string[] = [];
 const core = {
+  resolveFinding: async () => result,
+  confirmFinding: async (id: string, shown: FindingShown) => {
+    sent.push(`still ${id} ${shown.noLongerApplies?.reason ?? ''}`);
+    settled = { revision: 4, takesBack: id } as History;
+    return result;
+  },
+  confirmNoLonger: async (id: string, shown: FindingShown) => (sent.push(`gone ${id} ${shown.noLongerApplies?.reason ?? ''}`), result),
   takeBackFinding: async (id: string) => (sent.push(`back ${id}`), result), editFinding: async (_: string, shown: FindingShown) => (sent.push(shown.problem), result) } as unknown as Core;
-let decidedOn: CaseDocument['decidedOn'] = null;
 const doc = {
-  settledHistory: async () => history,
+  settledHistory: async () => settled,
   say: said,
   changeReview: async (run: (on: Core) => Promise<ReviewResult>) => (review ? run(core) : result),
   sameReview: (of: number) => async () => of === inCore,
 } as unknown as CaseDocument;
 const takenBack = vi.fn();
 let history: History | null = null;
+/** What the core answers of the history once all is settled: later than the page's while it is not read again. */
+let settled: History | null = null;
 let hook: ReturnType<typeof useFindings>;
 
 function Page() {
@@ -52,7 +60,7 @@ function Page() {
     followEdit: (() => undefined) as never,
     language: 'en',
     t: (key) => key,
-    doc: { ...doc, decidedOn } as CaseDocument,
+    doc,
   });
   return null;
 }
@@ -111,37 +119,94 @@ it('holds an edit to what its finding said as it began, and once refused to what
   act(() => root.unmount());
 });
 
-it('takes back the last decision on a finding only while it is the last thing done (#1929)', async () => {
+it('takes back the decision Undo takes back next, and never goes on to another change by mistake (#1929)', async () => {
   const root = createRoot(document.createElement('div'));
   sent.length = 0;
   reviews = 1;
   inCore = 1;
-  review = { ...reviewOf('Vague.'), open: null, takesBack: 'F1' };
-  history = { revision: 4 } as History;
-  decidedOn = { finding: 'F1', revision: 4 };
+  review = { ...reviewOf('Vague.'), open: null };
   const page = () => act(() => root.render(<Page />));
-  page();
-  expect(hook.takesBack).toBe('F1');
-  // The case edited since, another decision last, a proposal shown: Undo is of those.
-  history = { revision: 5 } as History;
-  page();
-  expect(hook.takesBack).toBeNull();
-  expect(await hook.takeBack()).toBe(false);
+  const back = async (only?: string) => {
+    let answer: boolean | undefined;
+    await act(async () => void (answer = await hook.takeBack(only)));
+    return answer;
+  };
   history = { revision: 4 } as History;
-  review = { ...review, takesBack: 'F2' };
+  settled = history;
   page();
   expect(hook.takesBack).toBeNull();
-  review = { ...review, takesBack: 'F1', open: 'P1' };
-  page();
-  expect(hook.takesBack).toBeNull();
-  expect(sent).toEqual([]);
+  expect(await back()).toBe(false);
+  result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] };
+  await act(async () => void (await hook.findingActions.resolve(finding('Vague.'), 'So.')));
 
-  review = { ...review, open: null };
-  page();
+  // The core's answer decides, not the page's: read before the decision was drawn.
+  settled = { revision: 4, takesBack: 'F1' } as History;
   result = { result: 'done', revision: 6, finding: 'F1', unmarked: [] };
-  await act(async () => expect(await hook.takeBack()).toBe(true));
+  expect(await back()).toBe(true);
   expect(sent).toEqual(['back F1']);
   expect(said).toHaveBeenLastCalledWith({ kind: 'findingTakenBack', id: 'F1' });
-  expect(takenBack).toHaveBeenCalledWith('F1');
+  expect(takenBack).toHaveBeenLastCalledWith('F1');
+
+  // The case edited since: nothing of this, so Undo goes on to it.
+  history = settled;
+  page();
+  expect(hook.takesBack).toBe('F1');
+  settled = { revision: 5 } as History;
+  expect(await back()).toBe(false);
+  expect(sent).toEqual(['back F1']);
+
+  // Refused, not answered, or of a review not shown yet: said, and no other change undone.
+  settled = history;
+  result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] };
+  expect(await back()).toBe(true);
+  expect(said).toHaveBeenLastCalledWith({ kind: 'editRefused', code: 'AF-REVIEW-076', about: null });
+  settled = null;
+  expect(await back()).toBe(true);
+  settled = history;
+  inCore = 2;
+  sent.length = 0;
+  expect(await back()).toBe(true);
+  expect(said).toHaveBeenLastCalledWith({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
+  expect(sent).toEqual([]);
+  inCore = 1;
+
+  // The status line's Undo is of its own finding only.
+  expect(await back('F2')).toBe(true);
+  expect(sent).toEqual([]);
+
+  // A mark it took away is said, as when a finding is opened again.
+  result = { result: 'done', revision: 7, finding: 'F1', unmarked: [{ node: 'G3', pass: 'wording' }] };
+  expect(await back()).toBe(true);
+  expect(said).toHaveBeenLastCalledWith({ kind: 'markTaken', node: 'G3', pass: 'wording' });
+  act(() => root.unmount());
+});
+
+it('waits for a decision on its way before it asks what to take back', async () => {
+  const root = createRoot(document.createElement('div'));
+  sent.length = 0;
+  review = { ...reviewOf('Vague.'), open: null };
+  history = { revision: 4 } as History;
+  settled = history;
+  act(() => root.render(<Page />));
+  result = { result: 'done', revision: 8, finding: 'F1', unmarked: [] };
+  await act(async () => {
+    const confirming = hook.findingActions.confirm(finding('Vague.'));
+    expect(await hook.takeBack()).toBe(true);
+    await confirming;
+  });
+  act(() => root.unmount());
+});
+
+it('confirms, or says still applies, of the word shown, and says how many are left to confirm', async () => {
+  const root = createRoot(document.createElement('div'));
+  sent.length = 0;
+  const worded = (id: string) => ({ ...finding('Vague.'), id, state: { state: 'current' }, noLongerApplies: { at: 1, by: null, client: 'codex', reason: `Fixed ${id}.`, standing: 'unknown' } }) as unknown as ReviewFinding;
+  review = { ...reviewOf('Vague.'), open: null, findings: [worded('F1'), worded('F2'), worded('F3')] };
+  act(() => root.render(<Page />));
+  result = { result: 'done', revision: 9, finding: 'F1', unmarked: [] };
+  await act(async () => void (await hook.findingActions.confirmNoLonger(worded('F1'))));
+  expect(said).toHaveBeenLastCalledWith({ kind: 'findingResolved', id: 'F1', left: 2 });
+  await act(async () => void (await hook.findingActions.confirm(worded('F2'))));
+  expect(sent).toEqual(['gone F1 Fixed F1.', 'still F2 Fixed F2.']);
   act(() => root.unmount());
 });

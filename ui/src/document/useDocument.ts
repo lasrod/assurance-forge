@@ -80,12 +80,6 @@ const DIALOG = -1;
 type Asking = (then: () => void) => void;
 const goesOn: Asking = (then) => then();
 
-/** The finding the user decided on last, and the revision of the case on screen then (#1929). */
-interface DecidedOn {
-  finding: string;
-  revision: number | null;
-}
-
 export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language, sharedOnce = false) {
   // The core behind the two lanes (core/lanes.ts, RS5): the user's commands
   // and their answers first, the answers derived from a revision after.
@@ -1997,11 +1991,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * asked before it that the core has not been given yet, as no edit does,
    * and a save or a question waits for one held so.
    */
-  const [decidedOn, setDecidedOn] = useState<DecidedOn | null>(null);
   const changeReview = useCallback(
     // `forgetsRedo`: the change may leave nothing to redo, so what can be is read again (#1655).
-    // `decides`: the finding decided on, which Undo takes back while that is the last thing done (#1929).
-    async (run: (on: Core) => Promise<ReviewResult>, forgetsRedo = false, decides: string | null = null): Promise<ReviewResult> => {
+    async (run: (on: Core) => Promise<ReviewResult>, forgetsRedo = false): Promise<ReviewResult> => {
       const on = coreRef.current;
       if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
       if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
@@ -2033,7 +2025,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       // Of the file still open, an open begun and cancelled meanwhile or not, as an edit is.
       if (result.result === 'done' && file === gone.current) {
-        setDecidedOn(decides === null ? null : { finding: decides, revision: shown.current });
         const read = reviewMoved(on, latest.current);
         if (forgetsRedo) await read;
       }
@@ -2044,7 +2035,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   return {
     core,
-    decidedOn,
     state: said,
     showPackage,
     showArchitecture,

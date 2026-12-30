@@ -93,7 +93,12 @@ pub enum Doubt {
 #[serde(tag = "how", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Outcome {
     /// The case was changed to answer it.
-    Fixed,
+    Fixed {
+        /// Said so by confirming an agent's word that it no longer applies
+        /// (#1929), which is then why.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
+    },
     /// It does not hold; the resolution's note says why. Also recorded in
     /// the case (CR8), it names the counter goals that show it there.
     Refuted {
@@ -113,7 +118,7 @@ impl Outcome {
     /// Its word, as an agent reads it.
     pub fn word(&self) -> &'static str {
         match self {
-            Outcome::Fixed => "fixed",
+            Outcome::Fixed { .. } => "fixed",
             Outcome::Refuted { .. } => "refuted",
             Outcome::Recorded { .. } => "recorded",
             Outcome::NoLongerApplies => "no_longer_applies",
@@ -137,6 +142,8 @@ pub struct Refutation {
 impl Outcome {
     /// Refuted, and not recorded in the case.
     pub const REFUTED: Outcome = Outcome::Refuted { recorded: None };
+    /// Fixed, as the person said.
+    pub const FIXED: Outcome = Outcome::Fixed { confirmed: false };
 
     /// The counter goal it names in the case, recorded (CR7) or refuted and
     /// recorded (CR8).
@@ -444,7 +451,7 @@ impl Review {
         self.recordable(view, id)?;
         let index = self.challenge_index(id)?;
         let outcome = match ending {
-            Ending::Fixed => Outcome::Fixed,
+            Ending::Fixed => Outcome::FIXED,
             Ending::Refuted => {
                 if text(note).is_none() {
                     return Err(Refusal::new(REFUTED_WITHOUT_NOTE, vec![id.to_owned()]));
@@ -452,7 +459,7 @@ impl Review {
                 Outcome::REFUTED
             }
         };
-        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+        Ok(self.decide_at(index, by, note, Some(outcome), at))
     }
 
     /// Whether the challenge `id` may be refuted with `note` and recorded in
@@ -496,9 +503,8 @@ impl Review {
         let outcome = Outcome::Refuted {
             recorded: Some(refutation),
         };
+        // Undo of the case's change takes it back.
         self.resolve_at(index, by, note, Some(outcome), at);
-        // What it made is in the case, which taking it back would leave.
-        self.decided = None;
         Ok(&self.findings[index])
     }
 
@@ -576,7 +582,6 @@ impl Review {
             counter_goal: counter_goal.to_owned(),
         };
         self.resolve_at(index, by, note, Some(outcome), at);
-        self.decided = None;
         Ok(&self.findings[index])
     }
 
@@ -917,10 +922,9 @@ impl Review {
     ) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
-        let outcome = self.findings[index].doubt.map(|_| Outcome::Fixed);
+        let outcome = self.findings[index].doubt.map(|_| Outcome::FIXED);
         self.resolve_at(index, by, note, outcome, at);
         // It is taken back with the accept, which changed the case.
-        self.decided = None;
         self.resolved_with
             .insert(id.to_owned(), proposal.to_owned());
         Ok(())

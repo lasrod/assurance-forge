@@ -640,6 +640,7 @@ fn cr8_a_refuted_challenge_recorded_in_the_case_is_one_undo_step() {
             outcome: Some(ChallengeOutcome::Refuted),
             counter_goal: Some(counter_goal.clone()),
             countered_by: Some(countered_by.clone()),
+            confirmed: None,
         };
         assert_eq!(finding(&core, &id).status, refuted);
         // Recorded again while its counter goal is there: refused.
@@ -1732,7 +1733,8 @@ fn issue_1854_a_finding_recorded_in_an_earlier_opening_comes_back_too() {
         match ending {
             None => assert!(done(core.reopen_finding(&id)).is_ok()),
             Some(ending) => {
-                let resolved = core.resolve_challenge(&id, None, ending, None, None, AT + 6.0);
+                let resolved =
+                    core.resolve_challenge(&id, None, ending, None, Some("By hand."), AT + 6.0);
                 assert!(done(resolved).is_ok());
             }
         }

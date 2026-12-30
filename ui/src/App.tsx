@@ -912,14 +912,29 @@ export function App({
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
   undoDecisionLatest.current = undoDecision;
-  // Or the decision on a finding, while that is the last thing done (#1929).
+  // Or the last decision on a finding (#1929), where the case was not edited
+  // since. Each press waits for the one before: which change is the last is
+  // known once that is answered, and a redo pressed after goes after.
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
-  const undoAsAsked = useCallback(() => {
-    void takeBackLatest.current().then(async (done) => {
-      if (!done && !(await undoDecisionLatest.current())) undo();
-    });
-  }, [undo]);
+  const undoing = useRef<{ last: Promise<void>; count: number }>({ last: Promise.resolve(), count: 0 });
+  const inTurn = useCallback((step: () => Promise<void> | void) => {
+    const turns = undoing.current;
+    turns.count += 1;
+    turns.last = turns.last
+      .then(step)
+      .catch(() => undefined)
+      .finally(() => {
+        turns.count -= 1;
+      });
+  }, []);
+  const undoAsAsked = useCallback(
+    () =>
+      inTurn(async () => {
+        if (!(await takeBackLatest.current()) && !(await undoDecisionLatest.current())) undo();
+      }),
+    [inTurn, undo],
+  );
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
@@ -940,7 +955,10 @@ export function App({
     },
     [settledForUndo, undo],
   );
-  const redo = useCallback(() => redoWith(followEdit), [redoWith, followEdit]);
+  const redo = useCallback(() => {
+    if (undoing.current.count > 0) inTurn(() => redoWith(followEdit));
+    else redoWith(followEdit);
+  }, [inTurn, redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file
@@ -2749,7 +2767,7 @@ export function App({
       const command = editShortcut(event);
       if (command) {
         event.preventDefault();
-        if (event.repeat && editsPending()) return;
+        if (event.repeat && (editsPending() || undoing.current.count > 0)) return;
         if (command === 'undo' && canUndo) undoAsAsked();
         if (command === 'redo' && history?.canRedo) redo();
         return;
@@ -4652,7 +4670,7 @@ export function App({
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
                 {
                     label: t('undo'),
-                    onClick: () => void (statusUndo !== null ? undoOf(statusUndo) : findings.takeBack()),
+                    onClick: () => void (statusUndo !== null ? undoOf(statusUndo) : findings.takeBack(state.kind === 'findingResolved' || state.kind === 'findingConfirmed' ? state.id : undefined)),
                     'aria-describedby': statusQuiet ? statusTextId : besideNews ? statusEditId : undefined,
                     ...{ 'data-testid': 'status-undo' },
                   }

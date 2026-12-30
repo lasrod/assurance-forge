@@ -1,13 +1,14 @@
 //! A person's confirmation of an agent's word that a finding no longer
 //! applies (#1929): whether the word is of the element as it is, what
-//! confirming it records and refuses, and the last decision on a finding
-//! taken back in one step.
+//! confirming it records and refuses, and the decisions on findings taken
+//! back, each in one step.
 
 use af_gsn::commands::{Challenged, TextField};
 use af_gsn::view::{View, view};
+use af_review::challenge::Ending;
 use af_review::{
-    Case, Content, Doubt, Finding, NOT_TO_CONFIRM, Outcome, Refusal, Review, Standing, Status,
-    report,
+    Case, Content, Doubt, Finding, NOT_TO_CONFIRM, Outcome, Refusal, Review, Said, Standing,
+    Status, report,
 };
 use af_sccg::{Catalogue, built_in};
 use af_session::Session;
@@ -126,6 +127,16 @@ fn say(review: &mut Review, held: &Held, at: f64) {
     ));
 }
 
+/// The word [`say`] gives at `at`, as shown to who decides on it.
+fn word(at: f64) -> Said<'static> {
+    Said {
+        at,
+        by: None,
+        client: Some("Claude Code"),
+        reason: "G2 now names the test.",
+    }
+}
+
 fn the(review: &Review) -> &Finding {
     review.finding("F1").unwrap_or_else(|| panic!("F1"))
 }
@@ -173,9 +184,9 @@ fn a_confirmation_is_an_outcome_of_its_own_and_keeps_the_word() {
     let held = held();
     let mut review = filed(&held, None);
     say(&mut review, &held, 2000.0);
-    let word = the(&review).no_longer_applies.clone();
+    let kept = the(&review).no_longer_applies.clone();
     let revision = review.revision();
-    ok(review.confirm_no_longer(held.case(), "F1", 2000.0, Some("Bo"), 3000.0));
+    ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), Some("Bo"), 3000.0));
     assert_eq!(review.revision(), revision + 1);
     assert_eq!(
         the(&review).status,
@@ -186,10 +197,10 @@ fn a_confirmation_is_an_outcome_of_its_own_and_keeps_the_word() {
             outcome: Some(Outcome::NoLongerApplies),
         }
     );
-    assert_eq!(the(&review).no_longer_applies, word);
+    assert_eq!(the(&review).no_longer_applies, kept);
     // Resolved now: nothing waits to be confirmed.
     assert_eq!(
-        code(review.confirm_no_longer(held.case(), "F1", 2000.0, None, 4000.0)),
+        code(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 4000.0)),
         (NOT_TO_CONFIRM, vec!["F1".to_owned()])
     );
 }
@@ -199,14 +210,32 @@ fn a_doubt_confirmed_is_fixed() {
     let held = held();
     let mut review = filed(&held, Some(Doubt::Rebutting));
     say(&mut review, &held, 2000.0);
-    ok(review.confirm_no_longer(held.case(), "F1", 2000.0, None, 3000.0));
+    ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 3000.0));
     assert!(matches!(
         the(&review).status,
         Status::Resolved {
-            outcome: Some(Outcome::Fixed),
+            outcome: Some(Outcome::Fixed { confirmed: true }),
             ..
         }
     ));
+    // Said so in a report too, and one a person said is fixed is not.
+    let mut own = filed(&held, Some(Doubt::Rebutting));
+    ok(own.resolve_challenge(
+        &held.view,
+        "F1",
+        Ending::Fixed,
+        None,
+        Some("Reworded."),
+        3000.0,
+    ));
+    for (review, confirmed) in [(&review, true), (&own, false)] {
+        let back = read_back(review, &held, |finding| {
+            assert_eq!(finding["status"]["outcome"], "fixed");
+            assert_eq!(finding["status"].get("confirmed").is_some(), confirmed);
+        });
+        assert_eq!(back.findings(), review.findings());
+        assert_eq!(the(&back).confirmed(), confirmed);
+    }
 }
 
 #[test]
@@ -214,7 +243,7 @@ fn a_finding_that_needs_work_is_not_confirmed() {
     let held = held();
     let refused = |review: &mut Review, held: &Held, said: f64| {
         let before = the(review).clone();
-        let code = code(review.confirm_no_longer(held.case(), "F1", said, None, 9000.0));
+        let code = code(review.confirm_no_longer(held.case(), "F1", word(said), None, 9000.0));
         assert_eq!(the(review), &before);
         assert_eq!(code.1, ["F1"]);
         code.0
@@ -229,6 +258,15 @@ fn a_finding_that_needs_work_is_not_confirmed() {
     // Another word has taken the place of the one read.
     say(&mut review, &held, 2500.0);
     assert_eq!(refused(&mut review, &held, 2000.0), "AF-REVIEW-076");
+    // Another given at the same time: what it says tells them apart.
+    let other = Said {
+        reason: "The requirement was removed.",
+        ..word(2500.0)
+    };
+    let before = the(&review).clone();
+    let told = code(review.confirm_no_longer(held.case(), "F1", other, None, 9000.0));
+    assert_eq!(told.0, "AF-REVIEW-076");
+    assert_eq!(the(&review), &before);
     // Said by the person to still apply.
     ok(review.confirm(held.case(), "F1"));
     assert_eq!(refused(&mut review, &held, 2500.0), NOT_TO_CONFIRM);
@@ -270,7 +308,7 @@ fn a_word_of_an_older_report_is_of_unknown_age_and_can_be_confirmed() {
         assert!(finding["noLongerApplies"].get("saidAgainst").is_none());
     });
     assert_eq!(again.findings(), older.findings());
-    ok(older.confirm_no_longer(changed.case(), "F1", 2000.0, None, 3000.0));
+    ok(older.confirm_no_longer(changed.case(), "F1", word(2000.0), None, 3000.0));
     assert_eq!(
         read_back(&older, &held, |finding| {
             let status = &finding["status"];
@@ -282,6 +320,92 @@ fn a_word_of_an_older_report_is_of_unknown_age_and_can_be_confirmed() {
     );
 }
 
+/// A report that says a finding was confirmed with no word it was confirmed
+/// on is refused: there is no such decision.
+#[test]
+fn a_report_that_says_confirmed_without_a_word_is_refused() {
+    let held = held();
+    for doubt in [None, Some(Doubt::Rebutting)] {
+        let mut review = filed(&held, doubt);
+        say(&mut review, &held, 2000.0);
+        ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 3000.0));
+        let version = &held.case().catalogue.sccg_version;
+        let bytes = report::write(&review, &held.document, "a.sacm", version, 1.0);
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+        if let Some(finding) = value["findings"][0].as_object_mut() {
+            finding.remove("noLongerApplies");
+        }
+        let bytes = serde_json::to_vec(&value).unwrap_or_default();
+        assert_eq!(
+            code(report::read(&bytes, held.case())),
+            ("AF-REPORT-003", vec!["F1 outcome".to_owned()]),
+            "{doubt:?}"
+        );
+    }
+}
+
+/// What the element was when the word was given is not what it was when the
+/// finding was filed: a report keeps both, in each language.
+#[test]
+fn a_report_keeps_what_the_element_was_when_the_word_was_given() {
+    let filed_on = held();
+    for (language, text) in [
+        ("en", "Loss of braking is mitigated (T1)."),
+        ("ja", "ブレーキの喪失は軽減される。"),
+    ] {
+        let mut session = Session::unbounded(filed_on.document.clone(), 0);
+        if let Err(error) =
+            session.set_text(&filed_on.view, "G2", TextField::Statement, text, language)
+        {
+            panic!("{error}");
+        }
+        let said_on = Held::new(session.document().clone());
+        let mut review = filed(&filed_on, None);
+        say(&mut review, &said_on, 2000.0);
+        let back = read_back(&review, &said_on, |finding| {
+            assert_ne!(
+                finding["noLongerApplies"]["saidAgainst"], finding["filedAgainst"],
+                "{language}"
+            );
+        });
+        assert_eq!(back.findings(), review.findings(), "{language}");
+        let standing = |held: &Held| back.standing(held.case(), the(&back));
+        assert_eq!(standing(&said_on), Some(Standing::Current), "{language}");
+        assert_eq!(standing(&filed_on), Some(Standing::OutOfDate), "{language}");
+    }
+}
+
+/// The word a finding was confirmed on is why it is resolved: editing the
+/// finding's words after keeps it; of an open one, it goes.
+#[test]
+fn a_confirmed_finding_edited_keeps_the_word_it_was_confirmed_on() {
+    let held = held();
+    let mut review = filed(&held, None);
+    let content = |problem: &str| Content {
+        guidelines: vec!["SU.1".to_owned()],
+        problem: problem.to_owned(),
+        repair: None,
+        doubt: None,
+    };
+    say(&mut review, &held, 2000.0);
+    ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 3000.0));
+    ok(review.edit(held.case(), "F1", content("It might not hold."), 4000.0));
+    assert!(the(&review).no_longer_applies.is_some());
+    // Nor is it lost where the person says the finding is of the element now.
+    let changed = reworded(&held, "G2", "Loss of braking is unlikely.");
+    for case in [&held, &changed] {
+        ok(review.confirm(case.case(), "F1"));
+        assert!(the(&review).no_longer_applies.is_some());
+        assert_eq!(review.confirmed_on_nothing(), None);
+    }
+    ok(review.reopen_in(held.case(), "F1"));
+    ok(review.confirm(held.case(), "F1"));
+    say(&mut review, &held, 5000.0);
+    ok(review.edit(held.case(), "F1", content("It may fail."), 6000.0));
+    assert_eq!(the(&review).no_longer_applies, None);
+}
+
 #[test]
 fn a_decision_is_taken_back_in_one_step_with_the_word() {
     let held = held();
@@ -289,11 +413,11 @@ fn a_decision_is_taken_back_in_one_step_with_the_word() {
     let changed = reworded(&held, "G2", "Loss of braking is unlikely.");
     say(&mut review, &held, 2000.0);
     let before = the(&review).clone();
-    assert_eq!(review.takes_back(), None);
+    assert_eq!(review.takes_back(None), None);
     type Decide = fn(&mut Review, &Held);
     let decisions: [(&str, &Held, Decide); 4] = [
         ("confirmed", &held, |review, held| {
-            ok(review.confirm_no_longer(held.case(), "F1", 2000.0, Some("Bo"), 3000.0));
+            ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), Some("Bo"), 3000.0));
         }),
         ("resolved", &held, |review, _| {
             ok(review.resolve("F1", Some("Bo"), Some("Reworded."), 3000.0));
@@ -309,26 +433,127 @@ fn a_decision_is_taken_back_in_one_step_with_the_word() {
     for (what, case, decide) in decisions {
         decide(&mut review, case);
         assert_ne!(the(&review), &before, "{what}");
-        assert_eq!(review.takes_back(), Some("F1"), "{what}");
+        assert_eq!(review.takes_back(None), Some("F1"), "{what}");
         let revision = review.revision();
-        ok(review.take_back("F1"));
+        ok(review.take_back(case.case(), "F1", None));
         assert_eq!(the(&review), &before, "{what}");
         assert_eq!(review.revision(), revision + 1, "{what}");
         // One step: there is nothing before it.
-        assert_eq!(review.takes_back(), None, "{what}");
+        assert_eq!(review.takes_back(None), None, "{what}");
         assert_eq!(
-            code(review.take_back("F1")),
+            code(review.take_back(case.case(), "F1", None)),
             ("AF-REVIEW-076", vec!["F1".to_owned()]),
             "{what}"
         );
     }
-    // Opening again is not taking back: the word goes (#832).
-    ok(review.resolve("F1", None, None, 3000.0));
+    // Opening again is not taking back: the word goes (#832), and comes back
+    // when that is taken back.
+    ok(review.resolve("F1", None, Some("Reworded."), 3000.0));
+    let resolved = the(&review).clone();
     ok(review.reopen_in(held.case(), "F1"));
     assert_eq!(the(&review).no_longer_applies, None);
-    // It changed since the decision, which is not taken back.
-    assert_eq!(review.takes_back(), None);
-    assert_eq!(code(review.take_back("F1")).0, "AF-REVIEW-076");
+    ok(review.take_back(held.case(), "F1", None));
+    assert_eq!(the(&review), &resolved);
+    ok(review.take_back(held.case(), "F1", None));
+    assert_eq!(the(&review), &before);
+}
+
+/// Undo takes back what was done last, a decision or a change of the case:
+/// each decision has its place among the case's steps, named by revision.
+#[test]
+fn decisions_are_taken_back_the_last_first_among_the_cases_steps() {
+    let held = held();
+    let mut review = filed(&held, None);
+    ok(review.file(
+        held.case(),
+        "G1",
+        Content {
+            guidelines: vec!["SU.1".to_owned()],
+            problem: "Vague.".to_owned(),
+            repair: None,
+            doubt: None,
+        },
+        None,
+        1000.0,
+    ));
+    let note = Some("Reworded.");
+    // The case's step 3, F1, F2, then the case's step 5.
+    review.at_step(Some(3));
+    ok(review.resolve("F1", None, note, 2000.0));
+    ok(review.resolve("F2", None, note, 2100.0));
+    assert_eq!(review.takes_back(Some(5)), None);
+    // That step undone, or one undone and another made.
+    assert_eq!(review.takes_back(Some(3)), Some("F2"));
+    // Not one before the last.
+    assert_eq!(
+        code(review.take_back(held.case(), "F1", Some(3))).0,
+        "AF-REVIEW-076"
+    );
+    ok(review.take_back(held.case(), "F2", Some(3)));
+    assert_eq!(review.takes_back(Some(3)), Some("F1"));
+    ok(review.take_back(held.case(), "F1", Some(3)));
+    assert!(
+        review
+            .findings()
+            .iter()
+            .all(|each| each.status == Status::Open)
+    );
+    assert_eq!(review.takes_back(Some(3)), None);
+}
+
+/// One changed since is not taken back, and says so rather than give way to
+/// what was done before it; asked again, that is next.
+#[test]
+fn a_decision_on_a_finding_changed_since_is_refused_then_forgotten() {
+    let held = held();
+    let mut review = filed(&held, None);
+    ok(review.resolve("F1", None, Some("Reworded."), 2000.0));
+    let content = Content {
+        guidelines: vec!["SU.1".to_owned()],
+        problem: "It might not hold.".to_owned(),
+        repair: None,
+        doubt: None,
+    };
+    ok(review.edit(held.case(), "F1", content, 3000.0));
+    assert_eq!(review.takes_back(None), Some("F1"));
+    let edited = the(&review).clone();
+    assert_eq!(
+        code(review.take_back(held.case(), "F1", None)),
+        ("AF-REVIEW-076", vec!["F1".to_owned()])
+    );
+    assert_eq!(the(&review), &edited);
+    assert_eq!(review.takes_back(None), None);
+}
+
+/// Open again, a finding takes away the mark filed since that its pass
+/// found nothing, as when it is reopened (AF-REVIEW-022, PK7).
+#[test]
+fn a_finding_taken_back_takes_the_mark_made_since() {
+    let held = held();
+    let mut review = filed(&held, None);
+    let pass = the(&review).pass.clone();
+    ok(review.resolve("F1", None, Some("Reworded."), 2000.0));
+    ok(review.mark_nothing_found(held.case(), "G2", pass.as_deref(), None, 3000.0));
+    assert_eq!(review.marks().len(), 1);
+    ok(review.take_back(held.case(), "F1", None));
+    assert_eq!(the(&review).status, Status::Open);
+    assert!(review.marks().is_empty());
+}
+
+/// Opened again by mistake, a finding took its pass's mark: taking that back
+/// brings the mark back.
+#[test]
+fn what_a_decision_took_away_comes_back_with_it() {
+    let held = held();
+    let mut review = filed(&held, None);
+    let pass = the(&review).pass.clone();
+    ok(review.resolve("F1", None, Some("Reworded."), 2000.0));
+    ok(review.mark_nothing_found(held.case(), "G2", pass.as_deref(), None, 3000.0));
+    let marks = review.marks().to_vec();
+    ok(review.reopen_in(held.case(), "F1"));
+    assert!(review.marks().is_empty());
+    ok(review.take_back(held.case(), "F1", None));
+    assert_eq!(review.marks(), marks);
 }
 
 /// A challenge recorded in the case left its counter goal there: taking the
@@ -342,5 +567,5 @@ fn what_changed_the_case_is_not_taken_back() {
         .challenge_stated(&held.view, Challenged::Node("G2"), "It may not hold.", "en")
         .unwrap_or_else(|error| panic!("{error}"));
     ok(review.recorded(&held.view, "F1", &added.element, None, None, 2000.0));
-    assert_eq!(review.takes_back(), None);
+    assert_eq!(review.takes_back(None), None);
 }

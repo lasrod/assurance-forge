@@ -599,7 +599,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
     case 'findingResolved':
-      return { text: t(state.noLonger ? 'findingNoLongerStatus' : 'findingResolvedStatus', { id: state.id }) };
+      return { text: state.left === undefined ? t('findingResolvedStatus', { id: state.id }) : t('findingNoLongerStatus', { id: state.id, count: state.left }) };
     case 'findingTakenBack':
       return { text: t('findingTakenBackStatus', { id: state.id }) };
     case 'findingRemoved':

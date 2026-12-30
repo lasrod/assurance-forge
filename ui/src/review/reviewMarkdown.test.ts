@@ -378,6 +378,7 @@ describe('reviewMarkdown', () => {
         findings: [
           finding('F1', 'g1', { noLongerApplies: word('Gone.', 'current'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'noLongerApplies' } }),
           finding('F2', 'g1', { noLongerApplies: word('Old.', 'outOfDate') }),
+          finding('F3', 'g1', { doubt: 'undermining', noLongerApplies: word('Was so.', 'outOfDate'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'fixed', confirmed: true } }),
         ],
       },
       order: ['g1'],
@@ -390,6 +391,8 @@ describe('reviewMarkdown', () => {
     });
     expect(text).toContain('- **F1** (reviewConfirmedTag, wording): CL.1');
     expect(text).toContain('client=cursor,time=t6): Gone.\n');
+    expect(text).toContain('- **F3** (challengeFixedTag, reviewConfirmedTag, doubtUnderminingTag, wording)');
+    expect(text).toContain('): Was so. (reviewNoteOutOfDate)');
     expect(text).toContain('- **F2** (mdOpen, reviewNoteOutOfDateTag, wording): CL.1');
   });
 
@@ -423,7 +426,7 @@ describe('reviewMarkdown', () => {
     expect(text).toContain('- **F2** (mdOpen, mdCitedAgain, wording): CL.1');
     expect(text).toContain('  - mdStillAppliesByAgentFor(reviewer=Dee,client=codex,time=t6)');
     expect(text).toContain('- **F3** (mdResolved, wording)');
-    expect(text).toContain('- **F4** (mdOpen mdStale, wording)');
+    expect(text).toContain('- **F4** (mdOpen, mdStaleFiled, wording)');
     expect(text).not.toContain('time=t7');
     expect(text).not.toContain('time=t9');
     expect(text).toContain('mdReviewers(names=Ana, Bo, Dee, Eve)  \nmdAgents(names=claude-code, codex, cursor, gemini)\n');

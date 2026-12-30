@@ -77,6 +77,17 @@ export function noteOutOfDate(finding: ReviewFinding): boolean {
  */
 export const toConfirm = (finding: ReviewFinding) => findingWaits(finding) && noLongerAppliesShown(finding) && !noteOutOfDate(finding);
 
+/** Whether a finding was resolved by confirming an agent's word that it no longer applies (#1929): a challenge too, which ends as fixed. */
+export const confirmedNoLonger = (finding: ReviewFinding) =>
+  finding.recordedGone !== true && finding.status.status === 'resolved' && (finding.status.confirmed === true || finding.status.outcome === 'noLongerApplies');
+
+/**
+ * Whether a finding is tagged as filed against its element as it was: not
+ * while it is to be confirmed, where the change is what the agent's word is
+ * likely of, and reads as one made since that word (#1929).
+ */
+export const staleTagged = (finding: ReviewFinding) => finding.state.state === 'stale' && !toConfirm(finding);
+
 /** The next of the findings to confirm after `from`: down those listed as shown (`listed`, ids), wrapping, as {@link nextProposal}; null for none. */
 export function nextToConfirm(listed: readonly string[], from: string, findings: readonly ReviewFinding[]): string | null {
   const at = listed.indexOf(from);
@@ -282,27 +293,27 @@ export function waitingCounts(review: Review | null, only: string | null = null)
 
 /** A group of the Challenges filter with Show done (CR10): where its challenges stand, and its rows. */
 export interface ChallengeGroup {
-  /** Where they stand; `gone` for those open whose element is no longer in the case (FI4). */
-  state: ChallengeState | 'gone';
+  /** Where they stand; `confirm` for those open that wait to be confirmed as no longer applying (#1929), `gone` for those open whose element is no longer in the case (FI4). */
+  state: ChallengeState | 'confirm' | 'gone';
   rows: QueueItem[];
 }
 
 /**
  * The Challenges filter's rows with Show done, grouped by where each stands
  * (CR10): open, fixed, refuted and recorded, each listed with its count even
- * when none; those open whose element is gone, and withdrawn, only when
- * one is. In the list's order within each.
+ * when none; those to confirm, those open whose element is gone, and
+ * withdrawn, only when one is. In the list's order within each.
  */
 export function challengeGroups(rows: readonly QueueItem[]): ChallengeGroup[] {
-  const groups: ChallengeGroup[] = [...CHALLENGE_STATES, 'gone' as const].map((state) => ({ state, rows: [] }));
+  const groups: ChallengeGroup[] = CHALLENGE_STATES.flatMap((state): ChallengeGroup['state'][] => (state === 'open' ? [state, 'confirm'] : state === 'withdrawn' ? [state, 'gone'] : [state])).map((state) => ({ state, rows: [] }));
   for (const row of rows) {
     if (row.kind !== 'finding') continue;
     // Open with its element gone, it waits on no one (FI4): a group of its own.
     const ended = challengeState(row.finding);
-    const state = ended === 'open' && row.finding.state.state === 'orphaned' ? 'gone' : ended;
+    const state = ended !== 'open' ? ended : row.finding.state.state === 'orphaned' ? 'gone' : toConfirm(row.finding) ? 'confirm' : 'open';
     groups.find((group) => group.state === state)?.rows.push(row);
   }
-  return groups.filter((group) => (group.state !== 'withdrawn' && group.state !== 'gone') || group.rows.length > 0);
+  return groups.filter((group) => (group.state !== 'confirm' && group.state !== 'withdrawn' && group.state !== 'gone') || group.rows.length > 0);
 }
 
 /** How many items Show done would add. */

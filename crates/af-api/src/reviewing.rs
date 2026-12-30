@@ -553,7 +553,6 @@ impl Core {
                 proposals
             },
             open: open.review.open_proposal().map(str::to_owned),
-            takes_back: open.review.takes_back().map(str::to_owned),
             marks: open
                 .review
                 .marks()
@@ -785,6 +784,13 @@ impl Core {
     ) -> contract::ReviewResult {
         self.reviewed(|review, _| {
             as_shown(review, id, shown)?;
+            // A challenge is refused as one first: it ends another way.
+            if review
+                .finding(id)
+                .is_some_and(|finding| finding.doubt.is_none())
+            {
+                review.says_how(id, note)?;
+            }
             review
                 .resolve(id, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -811,6 +817,14 @@ impl Core {
         };
         self.reviewed(|review, case| {
             as_shown(review, id, shown)?;
+            // A refutation's is asked for by its own code.
+            if ending == af_review::challenge::Ending::Fixed
+                && review
+                    .finding(id)
+                    .is_some_and(|finding| finding.doubt.is_some())
+            {
+                review.says_how(id, note)?;
+            }
             review
                 .resolve_challenge(case.view, id, ending, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -987,9 +1001,18 @@ impl Core {
     }
 
     /// The reviewer says the finding `id` still applies to its node as it is
-    /// (FI4).
-    pub fn confirm_finding(&mut self, id: &str) -> contract::ReviewResult {
+    /// (FI4). Refused with `AF-REVIEW-076` where the finding, or an agent's
+    /// word on it that this takes away, is not as `shown`.
+    pub fn confirm_finding(
+        &mut self,
+        id: &str,
+        shown: Option<&contract::FindingShown>,
+    ) -> contract::ReviewResult {
         self.reviewed(|review, case| {
+            if let Some(shown) = shown {
+                as_shown(review, id, Some(shown))?;
+                review.as_said(id, said(shown))?;
+            }
             review
                 .confirm(case, id)
                 .map(|finding| Some(finding.id.clone()))
@@ -997,32 +1020,43 @@ impl Core {
     }
 
     /// A person confirms that the finding `id` no longer applies, as the
-    /// agent's word given at `said` says, by `by` (#1929): refused with
+    /// agent's word `shown` says, by `by` (#1929): refused with
     /// `AF-REVIEW-079` for one no agent's word stands on, which needs work,
     /// and with `AF-REVIEW-076` where the finding or the word is not as
     /// `shown`. No agent's tool reaches this.
     pub fn confirm_no_longer(
         &mut self,
         id: &str,
-        shown: Option<&contract::FindingShown>,
-        said: f64,
+        shown: &contract::FindingShown,
         by: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
         self.reviewed(|review, case| {
-            as_shown(review, id, shown)?;
+            as_shown(review, id, Some(shown))?;
+            // Shown with none, no word was read: none is confirmed.
+            let said = said(shown).ok_or_else(|| af_review::Refusal {
+                code: af_review::NOT_TO_CONFIRM,
+                arguments: vec![id.to_owned()],
+            })?;
             review
                 .confirm_no_longer(case, id, said, by, at)
                 .map(|finding| Some(finding.id.clone()))
         })
     }
 
-    /// Takes back the last decision on the finding `id` (#1929): it is as it
-    /// was before it was resolved, confirmed or said to still apply, an
-    /// agent's word on it too. Refused with `AF-REVIEW-076` where that was
-    /// not the last, or the finding has changed since.
+    /// Takes back the last decision on the finding `id` (#1929), the one
+    /// `History::takes_back` names: it is as it was before it was resolved,
+    /// confirmed, opened again or said to still apply, an agent's word on it
+    /// too. Refused with `AF-REVIEW-076` where that is not what Undo would
+    /// take back next, or the finding has changed since; the decision is
+    /// then forgotten.
     pub fn take_back_finding(&mut self, id: &str) -> contract::ReviewResult {
-        self.reviewed(|review, _| review.take_back(id).map(|finding| Some(finding.id.clone())))
+        let step = self.open.as_ref().and_then(|open| open.session.can_undo());
+        self.reviewed(|review, case| {
+            review
+                .take_back(case, id, step)
+                .map(|finding| Some(finding.id.clone()))
+        })
     }
 
     /// Removes the finding `id`, one filed by mistake: not a challenge whose
@@ -1257,6 +1291,7 @@ impl Core {
             view: &open.view,
             catalogue,
         };
+        open.review.at_step(open.session.can_undo());
         let before = open.review.revision();
         let marked: Vec<(String, Option<String>)> = open
             .review
@@ -1329,6 +1364,19 @@ impl Core {
 
 /// Whether the finding `id` is as `shown`, where the caller says what was
 /// shown (#1800).
+/// The agent's word that a finding no longer applies, as it was `shown`.
+fn said(shown: &contract::FindingShown) -> Option<af_review::Said<'_>> {
+    shown
+        .no_longer_applies
+        .as_ref()
+        .map(|word| af_review::Said {
+            at: word.at,
+            by: word.by.as_deref(),
+            client: word.client.as_deref(),
+            reason: &word.reason,
+        })
+}
+
 fn as_shown(
     review: &af_review::Review,
     id: &str,
@@ -1359,6 +1407,8 @@ fn as_shown(
         repair: finding.repair.clone(),
         doubt: finding.doubt.map(Into::into),
         resolved,
+        // Checked only by what takes it away or confirms it.
+        no_longer_applies: shown.no_longer_applies.clone(),
     };
     if now == *shown {
         return Ok(());

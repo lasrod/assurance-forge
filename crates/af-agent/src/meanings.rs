@@ -297,6 +297,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "No agent's word that the finding no longer applies stands: none was given, or its element has changed since. The finding needs work, and only the user resolves it. Its id follows.",
     ),
     (
+        "AF-REVIEW-080",
+        "A finding is resolved only with how it was resolved. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

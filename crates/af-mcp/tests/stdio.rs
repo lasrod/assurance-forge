@@ -1499,7 +1499,7 @@ fn in_the_application_a_new_request_or_a_persons_resolve_makes_findings_prior() 
     assert_eq!(prior_findings(&sibling), ["F1"], "{sibling}");
     // The user resolves R2's F2 while the review is under way.
     assert!(matches!(
-        core().resolve_finding("F2", None, Some("Ada"), None, 2.0),
+        core().resolve_finding("F2", None, Some("Ada"), Some("Reworded."), 2.0),
         af_api::contract::ReviewResult::Done { .. }
     ));
     let resolved = client.answered("review_packet", json!({ "node": "G3" }));

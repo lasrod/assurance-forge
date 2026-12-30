@@ -405,6 +405,7 @@ fn as_shown(finding: &af_api::contract::ReviewFinding) -> af_api::contract::Find
             }),
             _ => None,
         },
+        no_longer_applies: None,
     }
 }
 
@@ -430,7 +431,7 @@ fn issue_1800_a_finding_amended_while_its_form_was_open_is_not_resolved() {
     assert!(matches!(now.status, FindingStatus::Open));
     // As it is now, it is resolved.
     assert!(matches!(
-        core.resolve_finding(&id, Some(&as_shown(&now)), Some("Bo"), None, AT),
+        core.resolve_finding(&id, Some(&as_shown(&now)), Some("Bo"), Some("So."), AT),
         ReviewResult::Done { .. }
     ));
 }

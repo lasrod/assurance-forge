@@ -237,7 +237,7 @@ enum FindingStatusOut {
         )]
         countered_by: Option<String>,
         /// Whether a person confirmed an agent's word that it no longer
-        /// applies (#1929), of a finding with no doubt; absent for any
+        /// applies (#1929), a challenge then being `fixed`; absent for any
         /// other. A field of its own and not a word of `outcome`, so that an
         /// earlier build names it as what it does not know.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -729,7 +729,11 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             if (recorded || refuted_recorded) != counter_goal.is_some()
                 || (countered_by.is_some() && !refuted_recorded)
                 || (outcome.is_some() && finding.doubt.is_none())
-                || (*confirmed && finding.doubt.is_some())
+                // Confirmed on a word, which is kept with it.
+                || (*confirmed
+                    && (finding.no_longer_applies.is_none()
+                        || (*outcome == Some(OutcomeOut::Fixed)) != finding.doubt.is_some()
+                        || (outcome.is_some() && finding.doubt.is_none())))
                 || blank(counter_goal)
                 || blank(countered_by)
             {
@@ -1264,12 +1268,12 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 by: by.clone(),
                 note: note.clone(),
                 outcome: outcome.as_ref().and_then(|outcome| match outcome {
-                    Outcome::Fixed => Some(OutcomeOut::Fixed),
+                    Outcome::Fixed { .. } => Some(OutcomeOut::Fixed),
                     Outcome::Refuted { .. } => Some(OutcomeOut::Refuted),
                     Outcome::Recorded { .. } => Some(OutcomeOut::Recorded),
                     Outcome::NoLongerApplies => None,
                 }),
-                confirmed: *outcome == Some(Outcome::NoLongerApplies),
+                confirmed: finding.confirmed(),
                 counter_goal: outcome
                     .as_ref()
                     .and_then(Outcome::counter_goal)
@@ -1343,7 +1347,7 @@ fn finding_in(finding: FindingOut) -> Finding {
                 // refuted one recorded in the case both its counter goals.
                 outcome: outcome.map_or(confirmed.then_some(Outcome::NoLongerApplies), |outcome| {
                     Some(match outcome {
-                        OutcomeOut::Fixed => Outcome::Fixed,
+                        OutcomeOut::Fixed => Outcome::Fixed { confirmed },
                         OutcomeOut::Refuted => Outcome::Refuted {
                             recorded: counter_goal.clone().zip(countered_by).map(
                                 |(counter_goal, countered_by)| crate::Refutation {

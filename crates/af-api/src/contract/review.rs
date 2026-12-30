@@ -72,12 +72,6 @@ pub struct Review {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub suggestions: Option<Vec<KeptSuggestion>>,
-    /// The finding whose last decision can be taken back in one step: the
-    /// last one resolved, confirmed or said to still apply since the review
-    /// was opened (#1929); absent for none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "typescript", ts(optional))]
-    pub takes_back: Option<String>,
 }
 
 /// A decision on a report as the review keeps it: with what it was about,
@@ -213,7 +207,7 @@ impl From<af_review::Doubt> for Doubt {
 /// resolves it or records it in the case: refused with `AF-REVIEW-076` when it says
 /// something else since, as its agent amended it, or is another review's
 /// (#1800).
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FindingShown {
@@ -226,6 +220,20 @@ pub struct FindingShown {
     /// How it was resolved, null while it was open: resolved by another
     /// since, it is another's decision that would be written over.
     pub resolved: Option<ResolvedShown>,
+    /// An agent's word that it no longer applies, null for none: checked by
+    /// what confirms that word or takes it away (#1929).
+    pub no_longer_applies: Option<WordShown>,
+}
+
+/// An agent's word that a finding no longer applies, as it was shown.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WordShown {
+    pub at: f64,
+    pub by: Option<String>,
+    pub client: Option<String>,
+    pub reason: String,
 }
 
 /// How a finding was resolved, as it was shown.
@@ -728,6 +736,12 @@ pub enum FindingStatus {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         countered_by: Option<String>,
+        /// True where the person confirmed an agent's word that it no longer
+        /// applies (#1929), kept as `noLongerApplies`: also a challenge's
+        /// that is `fixed`. Absent for any other.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        confirmed: Option<bool>,
     },
 }
 

@@ -409,6 +409,7 @@ pub(crate) fn finding(
                 by: by.clone(),
                 note: note.clone(),
                 outcome: outcome.as_ref().map(challenge_outcome),
+                confirmed: finding.confirmed().then_some(true),
                 counter_goal: outcome
                     .as_ref()
                     .and_then(af_review::Outcome::counter_goal)
@@ -2540,7 +2541,7 @@ fn held_input(document: &sacm::model::Document, key: &str) -> Option<af_register
 pub(crate) fn challenge_outcome(outcome: &af_review::Outcome) -> crate::contract::ChallengeOutcome {
     use crate::contract::ChallengeOutcome;
     match outcome {
-        af_review::Outcome::Fixed => ChallengeOutcome::Fixed,
+        af_review::Outcome::Fixed { .. } => ChallengeOutcome::Fixed,
         af_review::Outcome::Refuted { .. } => ChallengeOutcome::Refuted,
         af_review::Outcome::Recorded { .. } => ChallengeOutcome::Recorded,
         af_review::Outcome::NoLongerApplies => ChallengeOutcome::NoLongerApplies,

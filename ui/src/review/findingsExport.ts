@@ -14,7 +14,7 @@ import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
 import { findingSummary } from '../shared/findingSummary';
 import { findingOpen } from './challenges';
-import { noLongerAppliesShown, noteOutOfDate, stillAppliesShown } from './reviewQueue';
+import { confirmedNoLonger, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -65,7 +65,7 @@ function confirmedNote(said: NonNullable<ReviewFinding['noLongerApplies']>, { t,
   const who = said.client
     ? t(said.by ? 'mdNoLongerAppliesByAgentFor' : 'mdNoLongerAppliesByAgent', values)
     : t(said.by ? 'mdNoLongerAppliesBy' : 'mdNoLongerAppliesAnonymous', values);
-  return `${who}: ${said.reason}`;
+  return `${who}: ${said.reason}${said.standing === 'current' ? '' : ` (${t(said.standing === 'outOfDate' ? 'reviewNoteOutOfDate' : 'reviewNoteAgeUnknown')})`}`;
 }
 
 function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv'): Row {
@@ -94,9 +94,11 @@ function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv')
   else outcome = t('mdResolved');
   // Tagged as the Review tab's list tags it (findingTag).
   const tags = [
+    // A challenge confirmed so is fixed, on the agent's word (#1929).
+    confirmedNoLonger(finding) && finding.doubt ? t('reviewConfirmedTag') : null,
     gone ? t('reviewOrphanedTag') : null,
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
-    finding.state.state === 'stale' ? t('reviewStaleTag') : null,
+    staleTagged(finding) ? t('reviewStaleFiledTag') : null,
     stillAppliesShown(finding) ? t('reviewStillAppliesTag') : null,
     noLongerAppliesShown(finding) ? t(noteOutOfDate(finding) ? 'reviewNoteOutOfDateTag' : 'reviewNoLongerAppliesTag') : null,
   ].filter((tag): tag is string => tag !== null);
@@ -114,7 +116,7 @@ function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv')
     repair: finding.repair ?? '',
     outcome,
     // Confirmed as no longer applying (#1929): the agent's reason, said as the agent's.
-    note: status.status !== 'resolved' ? '' : status.outcome === 'noLongerApplies' && finding.noLongerApplies ? confirmedNote(finding.noLongerApplies, input) : (status.note ?? ''),
+    note: status.status !== 'resolved' ? '' : confirmedNoLonger(finding) && finding.noLongerApplies ? confirmedNote(finding.noLongerApplies, input) : (status.note ?? ''),
     filedBy,
     filedAt: !date ? t('dateUnavailable') : format === 'csv' ? date.toISOString() : input.time(finding.filedAt),
     earlier: finding.amended.map((was) => ({

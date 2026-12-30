@@ -7,7 +7,9 @@
 use af_agent::{
     Answer, FileFinding, Filed, NoLongerAppliesRequest, PacketRequest, Request, ReviewRequest,
 };
-use af_api::contract::{FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewWrite};
+use af_api::contract::{
+    FindingShown, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewWrite, WordShown,
+};
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
 
@@ -268,6 +270,25 @@ fn to_confirm() -> (Core, String) {
     (core, id)
 }
 
+/// The finding `id` as the page shows it, for what decides on it.
+fn shown(core: &Core, id: &str) -> FindingShown {
+    let now = finding(core, id);
+    FindingShown {
+        node: now.node.id,
+        guidelines: now.guidelines,
+        problem: now.problem,
+        repair: now.repair,
+        doubt: now.doubt,
+        resolved: None,
+        no_longer_applies: now.no_longer_applies.map(|said| WordShown {
+            at: said.at,
+            by: said.by,
+            client: said.client,
+            reason: said.reason,
+        }),
+    }
+}
+
 fn done(result: ReviewResult) {
     assert!(matches!(result, ReviewResult::Done { .. }), "{result:?}");
 }
@@ -323,7 +344,18 @@ fn no_tool_of_an_agent_confirms_that_a_finding_no_longer_applies() {
                 Ok(af_agent::Call::Propose(request)) => Request::Propose(request),
                 other => panic!("{tool}: {other:?}"),
             };
-            let _ = core.answer(request, context(session));
+            let answered = core.answer(request, context(session)).map(|_| ());
+            // Each reached the core: only a finding's own reviewer changes
+            // or withdraws it, and none here is (MF20).
+            let expected = match tool {
+                "amend_finding" | "withdraw_finding" => Some("AF-MCP-028"),
+                _ => None,
+            };
+            assert_eq!(
+                answered.as_ref().err().map(|refused| refused.code.as_str()),
+                expected,
+                "{tool} by {session}"
+            );
             let now = finding(&core, &id);
             assert!(
                 matches!(now.status, FindingStatus::Open),
@@ -346,9 +378,9 @@ fn a_person_confirms_the_word_and_takes_it_back() {
     use af_api::contract::{ChallengeOutcome, WordStanding};
     let (mut core, id) = to_confirm();
     let before = finding(&core, &id);
-    let takes_back = |core: &Core| core.review().and_then(|review| review.takes_back);
+    let takes_back = |core: &Core| core.history().takes_back;
     assert_eq!(takes_back(&core), None);
-    done(core.confirm_no_longer(&id, None, AT, Some("Bo"), AT + 1.0));
+    done(core.confirm_no_longer(&id, &shown(&core, &id), Some("Bo"), AT + 1.0));
     assert_eq!(takes_back(&core), Some(id.clone()));
     let confirmed = finding(&core, &id);
     assert!(
@@ -409,7 +441,7 @@ fn a_word_out_of_date_is_told_and_not_confirmed() {
             .map(|said| said.standing),
         Some(WordStanding::OutOfDate)
     );
-    let refused = core.confirm_no_longer(&id, None, AT, Some("Bo"), AT + 1.0);
+    let refused = core.confirm_no_longer(&id, &shown(&core, &id), Some("Bo"), AT + 1.0);
     let ReviewResult::Refused { code, arguments } = refused else {
         panic!("{refused:?}");
     };
@@ -753,4 +785,96 @@ fn issue_1849_a_reference_with_a_field_left_out_is_refused_naming_it() {
         assert!(!said(&arguments).contains("The reference has no"));
     }
     assess(&mut core, &reference, &ids[0]).unwrap_or_else(|refused| panic!("{refused:?}"));
+}
+
+/// Still applies is of the word shown: one said since stays, to be read
+/// (AF-REVIEW-076).
+#[test]
+fn still_applies_takes_away_only_the_word_shown() {
+    let (mut core, id) = to_confirm();
+    let read = shown(&core, &id);
+    no_longer(&mut core, "s2", &id, "The requirement is gone.")
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let now = finding(&core, &id);
+    let ReviewResult::Refused { code, .. } = core.confirm_finding(&id, Some(&read)) else {
+        panic!("taken away unread");
+    };
+    assert_eq!(code, "AF-REVIEW-076");
+    assert_eq!(finding(&core, &id), now);
+    done(core.confirm_finding(&id, Some(&shown(&core, &id))));
+    assert_eq!(finding(&core, &id).no_longer_applies, None);
+}
+
+/// A person says how they resolved it, whatever the page asks for:
+/// AF-REVIEW-080. Confirming the agent's word says it.
+#[test]
+fn a_person_says_how_a_finding_was_resolved() {
+    for note in [None, Some(" ")] {
+        let (mut core, id) = to_confirm();
+        let before = finding(&core, &id);
+        let ReviewResult::Refused { code, arguments } =
+            core.resolve_finding(&id, None, None, note, AT)
+        else {
+            panic!("resolved with {note:?}");
+        };
+        assert_eq!(
+            (code.as_str(), arguments),
+            ("AF-REVIEW-080", vec![id.clone()])
+        );
+        assert_eq!(finding(&core, &id), before);
+        done(core.resolve_finding(&id, None, None, Some("Reworded."), AT));
+    }
+}
+
+/// Undo of the case and of the decisions on findings go back in the order
+/// they were made, a proposal looked at meanwhile or not.
+#[test]
+fn decisions_and_changes_of_the_case_are_undone_the_last_first() {
+    use af_api::contract::TextField;
+    let (mut core, first) = to_confirm();
+    let second = file(&mut core, "s3", "Two claims.");
+    core.set_text("G1", TextField::Statement, "The brake holds.");
+    done(core.confirm_no_longer(&first, &shown(&core, &first), None, AT));
+    done(core.resolve_finding(&second, None, None, Some("Split."), AT));
+    core.set_text("G1", TextField::Statement, "The brake stops the car.");
+    assert_eq!(core.history().takes_back, None);
+    core.undo();
+    assert_eq!(core.history().takes_back, Some(second.clone()));
+    // A proposal shown: Undo is of its own changes. Closed, as it was.
+    assert!(!matches!(
+        core.start_proposal(None, None, AT),
+        af_api::contract::EditResult::Refused { .. }
+    ));
+    assert_eq!(core.history().takes_back, None);
+    core.close_proposal(AT);
+    assert_eq!(core.history().takes_back, Some(second.clone()));
+    done(core.take_back_finding(&second));
+    assert_eq!(core.history().takes_back, Some(first.clone()));
+    done(core.take_back_finding(&first));
+    assert_eq!(core.history().takes_back, None);
+    assert!(core.history().can_undo);
+    let open = |id: &str| matches!(finding(&core, id).status, FindingStatus::Open);
+    assert!(open(&first) && open(&second));
+}
+
+/// A recovery copy that says confirmed with no word is none of this build's.
+#[test]
+fn a_recovery_copy_that_says_confirmed_without_a_word_is_refused() {
+    let (mut core, id) = to_confirm();
+    done(core.confirm_no_longer(&id, &shown(&core, &id), None, AT));
+    let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("prechecks.sacm.xmi", AT) else {
+        panic!("no copy");
+    };
+    let mut value: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    let finding = value["review"]["findings"][0].as_object_mut();
+    assert!(
+        finding
+            .and_then(|finding| finding.remove("noLongerApplies"))
+            .is_some()
+    );
+    assert!(matches!(
+        opened().restore(value.to_string().as_bytes()),
+        af_api::contract::EditResult::Refused { .. }
+    ));
 }

@@ -76,7 +76,7 @@ describe('a finding a later review said still applies (MF18)', () => {
     const resolved = { status: 'resolved', at: 2, by: null, note: null } as const;
     expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, status: resolved }), t as never)).toBe('reviewResolvedTag');
     const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
-    expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }), t as never)).toBe('reviewStaleTag');
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }), t as never)).toBe('reviewStaleFiledTag');
   });
   it('is said in the detail under the same rule', () => {
     expect(stillAppliesShown(finding('F1', 'G3', 'CL.1'))).toBe(false);
@@ -102,7 +102,8 @@ describe('a finding an agent said no longer applies (#832)', () => {
   it('is tagged and said while open, stale or not, and not once resolved', () => {
     expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: said }), t as never)).toBe('reviewNoLongerAppliesTag');
     // Its node changed since: the usual reason a finding no longer applies.
-    expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, state: stale }), t as never)).toBe('reviewStaleTag · reviewNoLongerAppliesTag');
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, state: stale }), t as never)).toBe('reviewNoLongerAppliesTag');
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: { ...said, standing: 'outOfDate' }, state: stale }), t as never)).toBe('reviewStaleFiledTag · reviewNoteOutOfDateTag');
     expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, status: resolved }), t as never)).toBe('reviewResolvedTag');
     expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1'))).toBe(false);
     expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, state: stale }))).toBe(true);

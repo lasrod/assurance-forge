@@ -169,7 +169,7 @@ describe('a finding’s row (#1031)', () => {
     // The description describes the row; the summary names it.
     expect(row.getAttribute('aria-labelledby')).not.toContain(row.getAttribute('aria-describedby'));
     expect(label(findingRow('F2'))).toBe('No evidence for G1');
-    expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since · note out of date');
+    expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since filed · note out of date');
     // In another order, it is.
     expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · before SCCG 0.12 · undermining · new');
   });
@@ -194,7 +194,7 @@ describe('a finding’s row’s name (#1104)', () => {
     show();
     expect(description(findingRow('F1'))).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · undermining');
     expect(heard(findingRow('F1'))).toBe('EV.4, CL.3 · before SCCG 0.12 · undermining');
-    expect(heard(findingRow('F3'))).toBe('CL.1 · amended · element changed since · note out of date');
+    expect(heard(findingRow('F3'))).toBe('CL.1 · amended · element changed since filed · note out of date');
   });
 });
 
@@ -607,6 +607,32 @@ describe('Accept and open next (RT9)', () => {
     expect(heading()?.textContent).toContain('P9');
   });
 
+  it('is asked by Ctrl+Enter once the proposal is on the screen, and not from another action’s button', async () => {
+    asked = [];
+    previewed = [];
+    show({ actions: accepting('made') }, holding(one('P1'), one('P2')));
+    act(() => row('P1').click());
+    await act(async () => {});
+    const press = (target: Element) => act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })));
+    await press(host.querySelector('[data-testid="review-proposal-accept"]')!);
+    expect(asked).toEqual([]);
+    // Nor while it is asked whether to remove it.
+    act(() => host.querySelector<HTMLElement>('[data-testid="review-proposal-more"]')!.click());
+    await act(async () => {});
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1)!.click());
+    expect(host.querySelector('[data-testid="review-proposal-remove-confirm"]')).not.toBeNull();
+    await press(row('P1'));
+    expect(asked).toEqual([]);
+    act(() => host.querySelector<HTMLElement>('.af-review-asks button')!.click());
+    const pane = () => host.querySelector<HTMLElement>('[data-pane]')!.dataset.pane;
+    for (const each of ['list', 'detail']) (host.querySelector(`.af-glossary-${each}`) as HTMLElement).checkVisibility = () => pane() === each;
+    await press(row('P1'));
+    expect(asked).toEqual([]);
+    expect(pane()).toBe('detail');
+    await press(heading()!);
+    expect(asked).toEqual(['P1']);
+  });
+
   it('Reject and open next does the same, and asks first where others are built on it', async () => {
     const rejected: string[] = [];
     previewed = [];
@@ -793,7 +819,7 @@ describe('findings an agent said no longer apply (#1929)', () => {
       return at('review-finding-note-age')?.textContent ?? null;
     };
     expect(age('F1')).toBeNull();
-    expect(age('F3')).toBe('Assurance Forge cannot tell whether this is out of date.');
+    expect(age('F3')).toBe('Assurance Forge cannot tell whether the element has changed since this was said.');
     expect(age('F4')).toBe('The element has changed since this was said.');
   });
 
@@ -870,14 +896,21 @@ describe('findings an agent said no longer apply (#1929)', () => {
     show({ actions: { ...actions, resolve: async (each, note) => (resolved.push(`${each.id} ${note}`), null) } }, holding(four));
     act(() => findingRow('F2').click());
     act(() => at('review-resolve-start')!.click());
-    const button = at('review-resolve')!;
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Say how it was resolved first.');
+    const field = at('review-resolve-note') as HTMLInputElement;
+    expect(field.getAttribute('aria-required')).toBe('true');
+    expect(field.labels?.[0]?.textContent).toBe('How it was resolved (required)');
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
+    // Tried without it, from the button: said at the field, which has focus.
+    act(() => at('review-resolve')!.focus());
     await submit();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(host.textContent).toContain('Say how it was resolved first.');
+    expect(document.activeElement).toBe(field);
     type('  ');
     await submit();
     expect(resolved).toEqual([]);
     type('G2 names the test.');
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
     await submit();
     expect(resolved).toEqual(['F2 G2 names the test.']);
   });
@@ -886,8 +919,141 @@ describe('findings an agent said no longer apply (#1929)', () => {
     show({}, holding([finding('F2', 'G2', { doubt: 'undermining' })]));
     act(() => findingRow('F2').click());
     act(() => at('review-resolve-start')!.click());
-    expect(at('review-challenge-end')!.getAttribute('aria-disabled')).toBe('true');
+    await submit();
+    expect(at('review-resolve-note')!.getAttribute('aria-invalid')).toBe('true');
+    expect(host.textContent).toContain('Say how it was resolved first.');
     act(() => host.querySelector<HTMLElement>('input[value="recorded"]')!.click());
-    expect(at('review-challenge-end')!.getAttribute('aria-disabled')).not.toBe('true');
+    expect(at('review-resolve-note')!.getAttribute('aria-required')).toBeNull();
+    expect(at('review-resolve-note')!.getAttribute('aria-invalid')).not.toBe('true');
+    act(() => host.querySelector<HTMLElement>('input[value="refuted"]')!.click());
+    await submit();
+    expect(host.textContent).toContain('Say why it does not hold first.');
+  });
+
+  it('are confirmed by Ctrl+Enter neither while something is asked nor from another action’s button', async () => {
+    const asked: string[] = [];
+    show({ actions: { ...actions, confirmNoLonger: async (each) => (asked.push(`gone ${each.id}`), null), confirm: async (each) => (asked.push(`still ${each.id}`), null) } }, holding(four));
+    act(() => findingRow('F1').click());
+    act(() => at('review-confirm')!.focus());
+    act(() => void press(at('review-confirm')!));
+    expect(asked).toEqual([]);
+    act(() => at('review-more')!.click());
+    await act(async () => {});
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][3]!.click());
+    const remove = at('review-remove-confirm')!;
+    act(() => remove.focus());
+    act(() => void press(remove));
+    act(() => void press(findingRow('F1')));
+    act(() => at('review-confirm-next')!.click());
+    expect(asked).toEqual([]);
+    for (const id of ['review-confirm-next', 'review-confirm-gone']) {
+      expect(at(id)!.getAttribute('aria-disabled')).toBe('true');
+      expect(at(id)!.className).not.toContain('primary');
+      expect(document.getElementById(at(id)!.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Finish or cancel what is asked first.');
+    }
+  });
+
+  it('are read before they are confirmed: where only the list is shown, the keys open the detail first', async () => {
+    const asked: string[] = [];
+    show({ actions: { ...actions, confirmNoLonger: async (each) => (asked.push(each.id), null) } }, holding(four));
+    act(() => findingRow('F1').click());
+    const pane = () => host.querySelector<HTMLElement>('[data-pane]')!.dataset.pane;
+    for (const each of ['list', 'detail']) (host.querySelector(`.af-glossary-${each}`) as HTMLElement).checkVisibility = () => pane() === each;
+    act(() => void press(findingRow('F1')));
+    expect(asked).toEqual([]);
+    expect(pane()).toBe('detail');
+    await act(async () => void press(host.querySelector('[data-testid="review-finding"] h3')!));
+    expect(asked).toEqual(['F1']);
+  });
+
+  it('leave focus on the heading once the last is confirmed, and a double click opens none again', async () => {
+    const asked: string[] = [];
+    const one: ReviewActions = { ...actions, confirmNoLonger: async (each) => (asked.push(`gone ${each.id}`), null), reopen: async (id) => (asked.push(`reopen ${id}`), null) };
+    show({ actions: one }, holding([four[0]!, four[1]!]));
+    act(() => findingRow('F1').click());
+    act(() => at('review-confirm-gone')!.focus());
+    await act(async () => at('review-confirm-gone')!.click());
+    show({ actions: one }, holding([done(four[0]!), four[1]!]));
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="review-finding"] h3'));
+    await act(async () => void at('review-reopen')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })));
+    expect(asked).toEqual(['gone F1']);
+    await act(async () => void at('review-reopen')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    expect(asked).toEqual(['gone F1', 'reopen F1']);
+  });
+
+  it('can be confirmed again at once where Undo came before the review was read', async () => {
+    show({}, holding(four));
+    act(() => findingRow('F1').click());
+    await act(async () => at('review-confirm-next')!.click());
+    // Read once more, as changed twice: confirmed, and taken back.
+    show({}, { ...holding(four), revision: 3 });
+    await act(async () => {});
+    expect(chosenId()).toBe('F1');
+    expect(at('review-confirm-next')!.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('open the next when one is said to still apply, and not where it needs work', async () => {
+    show({}, holding(four));
+    act(() => findingRow('F1').click());
+    await act(async () => at('review-confirm')!.click());
+    show({}, holding([{ ...four[0]!, noLongerApplies: null }, ...four.slice(1)]));
+    await act(async () => {});
+    expect(chosenId()).toBe('F3');
+    act(() => findingRow('F4').click());
+    await act(async () => at('review-confirm')!.click());
+    show({}, holding([four[0]!, four[1]!, four[2]!, { ...four[3]!, noLongerApplies: null }]));
+    await act(async () => {});
+    expect(chosenId()).toBe('F4');
+  });
+
+  it('are heard with the problem and the reason at their heading, and only while they are to be confirmed', () => {
+    show({}, holding(four));
+    const heard = (id: string) => {
+      act(() => findingRow(id).click());
+      const of = host.querySelector('[data-testid="review-finding"] h3')!.getAttribute('aria-describedby');
+      return of === null ? null : of.split(' ').map((each) => document.getElementById(each)?.textContent);
+    };
+    expect(heard('F1')).toEqual(['Vague.', four[0]!.noLongerApplies!.reason]);
+    expect(heard('F2')).toBeNull();
+    expect(heard('F4')).toBeNull();
+  });
+
+  it('are not said to have changed since they were filed until they are done, nor their statement the agent’s', () => {
+    const changed = { ...four[0]!, state: { state: 'stale', changes: [{ change: 'statement' }] } } as ReviewFinding;
+    show({}, holding([changed]));
+    expect(description(findingRow('F1'))).toContain('said no longer to apply');
+    expect(description(findingRow('F1'))).not.toContain('changed');
+    act(() => findingRow('F1').click());
+    expect(at('review-finding-statement')!.parentElement!.textContent).toBe('Statement now: The brake is safe.');
+  });
+
+  it('keep the reason once confirmed, of a challenge too, told from one fixed, with that it is out of date', () => {
+    const word = { ...four[0]!.noLongerApplies!, standing: 'outOfDate' as const };
+    const ended = (id: string, confirmed?: true) =>
+      finding(id, 'G1', { doubt: 'undermining', noLongerApplies: word, status: { status: 'resolved', at: 9, by: 'Ada', note: null, outcome: 'fixed', ...(confirmed && { confirmed }) } as ReviewFinding['status'] });
+    show({ reveal: { kind: 'finding', id: 'F1' } }, holding([ended('F1', true), ended('F2')]));
+    expect(description(findingRow('F1'))).toContain('fixed · confirmed as no longer applying');
+    expect(at('review-finding-resolved')!.textContent).toContain('Confirmed as no longer applying by Ada');
+    expect(at('review-finding-no-longer-reason')!.textContent).toBe(word.reason);
+    expect(at('review-finding-note-age')!.textContent).toBe('The element has changed since this was said.');
+    act(() => findingRow('F2').click());
+    expect(description(findingRow('F2'))).not.toContain('confirmed');
+    expect(at('review-finding-no-longer-reason')).toBeNull();
+  });
+
+  it('are a group of their own under Challenges with what is done', async () => {
+    const doubts = four.map((each) => ({ ...each, doubt: 'undermining' as const }));
+    show({ reveal: { kind: 'finding', id: 'F9', filter: 'challenges' } }, holding([...doubts, finding('F9', 'G1', { doubt: 'undermining', status: { status: 'resolved', at: 9, by: null, note: 'So.', outcome: 'fixed' } })]));
+    await act(async () => {});
+    expect([...host.querySelectorAll('.af-review-group-heading')].map((each) => each.textContent)).toEqual(['Needs work (2)', 'To confirm (2)', 'Fixed 1', 'Refuted 0', 'Recorded 0']);
+  });
+
+  it('are exported in the order the groups show', () => {
+    let written: string[] = [];
+    show({ actions: { ...actions, exportFindings: (each) => (written = each.map((one) => one.id)) } }, holding(four));
+    const order = [...host.querySelectorAll<HTMLElement>('[data-row-key]')].map((each) => each.dataset.rowKey!.replace('finding:', ''));
+    act(() => at('review-export')!.click());
+    act(() => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+    expect(written).toEqual(order);
   });
 });

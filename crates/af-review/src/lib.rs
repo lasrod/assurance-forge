@@ -54,7 +54,7 @@ pub use challenge::{
     NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
     REFUTED_WITHOUT_NOTE, Refutation, challenged,
 };
-pub use confirm::{NOT_TO_CONFIRM, Standing};
+pub use confirm::{NOT_TO_CONFIRM, RESOLVED_WITHOUT_NOTE, Said, Standing};
 pub use decision::{
     ChangedInput, DECIDED_ALREADY, DECIDED_ON_OTHER, DECISION_UNKNOWN, Decision, NOTHING_TO_DECIDE,
     SUGGESTED_WITHOUT_REASON, SUGGESTION_UNKNOWN, Suggestion, VALID_WITHOUT_REASON, Verdict,
@@ -626,10 +626,14 @@ pub struct Review {
     /// otherwise, names it no longer (#1854). Not kept.
     #[serde(skip)]
     named: BTreeSet<(String, u64, String)>,
-    /// The last decision a person made on a finding, for
-    /// [`Review::take_back`] (#1929). Not kept.
+    /// The decisions a person made on findings in this opening, the last at
+    /// the end, for [`Review::take_back`] (#1929). Not kept.
     #[serde(skip)]
-    decided: Option<confirm::Decided>,
+    decided: Vec<confirm::Decided>,
+    /// The case's last change Undo can take back, by its revision, when the
+    /// next decision is made ([`Review::at_step`]). Not kept.
+    #[serde(skip)]
+    step: u32,
 }
 
 /// Which recorded challenges are open again, as last found: a new review has
@@ -910,7 +914,7 @@ impl Review {
         self.named.clear();
         self.gone = Gone::Unread;
         self.resolved_with.clear();
-        self.decided = None;
+        self.decided.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
         self.snapshots = kept.snapshots;
@@ -1099,10 +1103,12 @@ impl Review {
         finding.problem = problem;
         finding.repair = repair;
         finding.edited_at = Some(at);
-        // What was said to still apply, or no longer to, is what it said
-        // before.
+        // What was said to still apply, or no longer to, is of what it said
+        // before; but not of one resolved, whose word it was resolved on.
         finding.still_applies = None;
-        finding.no_longer_applies = None;
+        if finding.status == Status::Open {
+            finding.no_longer_applies = None;
+        }
         self.revision += 1;
         self.unmark(case, index);
         Ok(&self.findings[index])
@@ -1133,12 +1139,12 @@ impl Review {
             return Err(Refusal::new(OUTCOME_NOT_OF_FINDING, vec![id.to_owned()]));
         }
         self.not_withdrawn(index)?;
-        Ok(self.resolve_at(index, by, note, None, at))
+        Ok(self.decide_at(index, by, note, None, at))
     }
 
     /// Resolves the finding at `index` with `outcome`, as
     /// [`Review::resolve`] says.
-    fn resolve_at(
+    pub(crate) fn resolve_at(
         &mut self,
         index: usize,
         by: Option<&str>,
@@ -1147,11 +1153,9 @@ impl Review {
         at: f64,
     ) -> &Finding {
         let (by, note) = (text(by), text(note));
-        let before = self.findings[index].clone();
         let finding = &mut self.findings[index];
         // An accept's is the person's own from now, given now (#1800).
-        let with = self.resolved_with.remove(&finding.id);
-        let accepted = with.is_some();
+        let accepted = self.resolved_with.remove(&finding.id).is_some();
         // Resolved already, by the same, with the same note and outcome: no
         // change.
         if accepted
@@ -1165,7 +1169,6 @@ impl Review {
             };
             finding.still_applies = None;
             self.revision += 1;
-            self.decided_on(index, before, with);
         }
         &self.findings[index]
     }
@@ -1197,7 +1200,11 @@ impl Review {
         if self.findings[self.index(id)?].doubt.is_some() {
             self.recordable(case.view, id)?;
         }
-        self.reopen(case, id)
+        let index = self.index(id)?;
+        let deciding = self.deciding(index);
+        self.reopen(case, id)?;
+        self.decided_on(index, deciding);
+        Ok(&self.findings[index])
     }
 
     /// Opens finding `id` again, whatever `case` holds of it: outside this
@@ -1224,7 +1231,8 @@ impl Review {
     /// profiles have its guideline (#1853): it is given another guideline,
     /// or resolved. An agent's word that it still applies (MF18), of
     /// the node as it was, goes; an agent's word that it no longer applies
-    /// (#832) goes whatever the node is: the person says it still does.
+    /// (#832) goes whatever the node is: the person says it still does. Not
+    /// from one resolved on that word (#1929), which it is the reason of.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
@@ -1242,8 +1250,9 @@ impl Review {
         {
             return Err(Refusal::new(FILED_AS_ANOTHER, vec![id.to_owned()]));
         }
-        let before = self.findings[index].clone();
+        let deciding = self.deciding(index);
         let finding = &mut self.findings[index];
+        let kept = finding.confirmed();
         let version = &case.catalogue.sccg_version;
         if finding.filed_against != filed_against
             || finding.guidelines != guidelines
@@ -1255,21 +1264,15 @@ impl Review {
             finding.pass = pass;
             finding.sccg_version = version.clone();
             finding.still_applies = None;
-            finding.no_longer_applies = None;
-            self.revision += 1;
-            let filed = |review: &Self| review.marks.len() + review.assessments.len();
-            let marks = filed(self);
-            self.unmark(case, index);
-            // One that took a mark away is not taken back: the mark, of a
-            // pass the guideline has moved to since, would not come with it.
-            self.decided = None;
-            if filed(self) == marks {
-                self.decided_on(index, before, None);
+            if !kept {
+                finding.no_longer_applies = None;
             }
-        } else if finding.no_longer_applies.take().is_some() {
             self.revision += 1;
-            self.decided_on(index, before, None);
+            self.unmark(case, index);
+        } else if !kept && finding.no_longer_applies.take().is_some() {
+            self.revision += 1;
         }
+        self.decided_on(index, deciding);
         Ok(&self.findings[index])
     }
 

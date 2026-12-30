@@ -24,12 +24,12 @@ interface Reply {
 const call = (page: Page, session: string, tool: string, args: Record<string, unknown> = {}) =>
   page.evaluate(([session, tool, args]) => window.__assuranceForgeAgents!.call('Claude Code', session, tool, args) as Promise<Reply>, [session, tool, args] as const);
 
-async function opened(page: Page, language: 'en' | 'ja', theme: 'light' | 'dark' = 'light') {
+async function opened(page: Page, language: 'en' | 'ja', theme: 'light' | 'dark' = 'light', size = { width: 1280, height: 1000 }) {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await page.addInitScript(() =>
     localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 30 } })),
   );
-  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.setViewportSize(size);
   await page.goto(`/?sample=${SAMPLE}&lang=${language}&theme=${theme}&agents=fake`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
 }
@@ -70,7 +70,7 @@ async function reviewTab(page: Page) {
 for (const [language, theme, tag, line, statusLine] of [
   ['en', 'light', 'said no longer to apply', 'No longer applies, said by the agent Claude Code, ', 'Claude Code said F1 on Goal G3 no longer applies'],
   ['en', 'dark', 'said no longer to apply', 'No longer applies, said by the agent Claude Code, ', 'Claude Code said F1 on Goal G3 no longer applies'],
-  ['ja', 'light', '該当しないとの報告', 'エージェント Claude Code が ', 'もう該当しないと報告しました'],
+  ['ja', 'light', 'もう該当しないとの報告', 'エージェント Claude Code が ', 'もう該当しないと報告しました'],
 ] as const) {
   test(`an agent's word that a finding no longer applies is shown on it, for the person to resolve (${language}, ${theme})`, async ({ page }, info) => {
     await opened(page, language, theme);
@@ -121,7 +121,7 @@ test('the person who disagrees says the finding still applies, and the word goes
   await reviewRow(panel(page), id).click();
   await expect(page.getByTestId('review-finding-no-longer-applies')).toBeVisible();
   // Its node unchanged, Still applies is offered for the agent's word.
-  // From the keyboard: the button takes itself away, and focus stays in the bar.
+  // From the keyboard: the button takes itself away, and focus goes to the finding's heading.
   await page.getByTestId('review-confirm').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('status')).toHaveText(`${id} still applies.`);
@@ -129,7 +129,7 @@ test('the person who disagrees says the finding still applies, and the word goes
   await expect(reviewRow(panel(page), id)).not.toContainText('said no longer to apply');
   await expect(page.getByTestId('review-confirm')).toHaveCount(0);
   await expect(page.getByTestId('review-resolve-start')).toBeVisible();
-  await expect(page.getByTestId('review-propose')).toBeFocused();
+  await expect(page.getByTestId('review-finding').getByRole('heading', { level: 3 })).toBeFocused();
 });
 
 test('what is said no longer to apply is confirmed one after another from the keyboard, and Undo takes a decision back with the word (#1929)', async ({ page }) => {
@@ -154,7 +154,7 @@ test('what is said no longer to apply is confirmed one after another from the ke
   await page.keyboard.press('Control+Enter');
   await expect(heading).toContainText(ids[1]!);
   await expect(heading).toBeFocused();
-  await expect(page.getByTestId('status')).toHaveText(`${ids[0]} resolved: confirmed as no longer applying.`);
+  await expect(page.getByTestId('status')).toHaveText(`${ids[0]} confirmed as no longer applying. 1 left to confirm.`);
   await expect(tab('Review (1 + 1 to confirm)')).toBeVisible();
   // The last: nothing is left to open, so nothing more than itself is confirmed.
   await expect(page.getByTestId('review-confirm-next')).toHaveCount(0);
@@ -163,6 +163,7 @@ test('what is said no longer to apply is confirmed one after another from the ke
   await expect(page.getByTestId('review-finding-resolved')).toContainText('Confirmed as no longer applying');
 
   // Undo, one step: it is back with the agent's word, where the user was.
+  await expect(heading).toBeFocused();
   await page.getByTestId('status-undo').click();
   await expect(page.getByTestId('status')).toHaveText(`Undone: ${ids[1]} is as it was.`);
   await expect(tab('Review (1 + 1 to confirm)')).toBeVisible();
@@ -189,3 +190,54 @@ test('what is said no longer to apply is confirmed one after another from the ke
   await page.keyboard.press('Control+z');
   await expect(tab('Review (1 + 1 to confirm)')).toBeVisible();
 });
+
+test('two are confirmed and both taken back, the last first, before the case’s own edit (#1929)', async ({ page }) => {
+  await opened(page, 'en');
+  const ids = [await saidNoLonger(page, 'Vague.'), await saidNoLonger(page, 'Two claims in one.')];
+  await reviewTab(page);
+  // An edit of the case before them, of another element.
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
+  await page.getByTestId('element-statement').fill('The top claim, reworded.');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+
+  await reviewRow(panel(page), ids[0]!).click();
+  await page.keyboard.press('Control+Enter');
+  const heading = page.getByTestId('review-finding').getByRole('heading', { level: 3 });
+  await expect(heading).toContainText(ids[1]!);
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByTestId('status')).toHaveText(`${ids[1]} confirmed as no longer applying. 0 left to confirm.`);
+  await expect(heading).toBeFocused();
+
+  // Pressed twice with no wait between: each takes back one decision.
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect(panel(page).getByRole('group', { name: 'To confirm (2)', exact: true }).getByRole('option')).toHaveCount(2);
+  await expect(page.getByTestId('status')).toHaveText(`Undone: ${ids[0]} is as it was.`);
+  expect((await hook(page)).revision).toBe(2);
+  // Only then the case.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect(panel(page).getByRole('group', { name: 'To confirm (2)', exact: true })).toBeVisible();
+});
+
+for (const size of [{ width: 760, height: 900 }, { width: 320, height: 640 }]) {
+  test(`in a narrow dock, Ctrl+Enter on the list shows the reason first, and confirms at the second press (${size.width} px, #1929)`, async ({ page }) => {
+    await opened(page, 'en', 'light', size);
+    const id = await saidNoLonger(page);
+    await reviewTab(page);
+    const row = reviewRow(panel(page), id);
+    await row.click();
+    await row.focus();
+    await expect(page.getByTestId('review-finding')).toBeHidden();
+    await page.keyboard.press('Control+Enter');
+    const heading = page.getByTestId('review-finding').getByRole('heading', { level: 3 });
+    await expect(heading).toBeFocused();
+    await expect(page.getByTestId('review-finding-no-longer-reason')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('review-confirm-gone')).toBeVisible();
+    await page.keyboard.press('Control+Enter');
+    await expect(page.getByTestId('review-finding-resolved')).toContainText('Confirmed as no longer applying');
+  });
+}

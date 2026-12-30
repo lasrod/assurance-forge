@@ -171,7 +171,7 @@ describe('Export Findings… (CR9)', () => {
     const cited = finding('F2', 'G1', { stillApplies: { at: 5, by: 'Ada', client: null } });
     const recorded = finding('F3', 'G1', { doubt: 'rebutting', ...resolved('recorded') });
     const rows = parsed(findingsCsv(input([stale, cited, recorded])));
-    expect(rows.slice(1).map((row) => row[8])).toEqual(['open, element changed since', 'open, cited again', 'recorded']);
+    expect(rows.slice(1).map((row) => row[8])).toEqual(['open, element changed since filed', 'open, cited again', 'recorded']);
   });
 
   it('names the counter goals of a refutation also recorded in the case (CR8)', () => {
@@ -222,6 +222,15 @@ describe('a finding confirmed as no longer applying (#1929)', () => {
     expect(row.find((cell) => cell.endsWith(': G1 names the test.'))).toMatch(/^No longer applies, said by the agent Claude Code, /);
     expect(findingsMarkdown(input([confirmed]))).toContain('**Outcome**: confirmed as no longer applying');
     expect(findingsMarkdown(input([confirmed], 'ja'))).toContain('該当しないことを確認済み');
+  });
+  it('keeps the reason of a challenge confirmed so, told from one fixed, and says when the element has changed since', () => {
+    const word = { ...noLongerApplies, standing: 'outOfDate' as const };
+    const confirmed = finding('F1', 'G1', { doubt: 'undermining', ...resolved('fixed', { confirmed: true }), noLongerApplies: word });
+    const fixed = finding('F2', 'G1', { doubt: 'undermining', ...resolved('fixed', { note: 'Reworded.' }), noLongerApplies: word });
+    const [, one, other] = parsed(findingsCsv(input([confirmed, fixed])));
+    expect(one[8]).toBe('fixed, confirmed as no longer applying');
+    expect(one[9]).toMatch(/: G1 names the test\. \(The element has changed since this was said\.\)$/);
+    expect(other.slice(8, 10)).toEqual(['fixed', 'Reworded.']);
   });
   it('is tagged by whether the word is out of date while it is open', () => {
     const row = (standing: 'current' | 'outOfDate' | 'unknown') => parsed(findingsCsv(input([finding('F1', 'G1', { noLongerApplies: { ...noLongerApplies, standing } })])))[1]!;

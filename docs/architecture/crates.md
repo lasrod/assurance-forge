@@ -209,7 +209,7 @@ Built:
 - a word of a finding naming a node identifier that no node has (`unknown_identifiers`, the warning AF-REVIEW-058)
 - the report's version 11, written only for a review that holds a finding amended or withdrawn (#997, MF20)
 - an agent's word that an open finding of an earlier review no longer applies, with why, kept on it with who said it and when for the person to resolve, and kept once they resolve it, the later of it and the word that it still applies holding, taken away when the person opens it again, edits or confirms it, and refused for another node's, another pass's, a resolved or withdrawn one, or with no reason (`no_longer_applies_by`, `Finding::no_longer_applies`, AF-REVIEW-059), and in the report (version 12, written only for a review that holds one) (#832, MF23)
-- how that word stands, current, out of date or unknown, worked out from the element it was said of (`Review::standing`), the person's confirmation of it as an outcome of its own (`confirm_no_longer`, AF-REVIEW-079), and the last decision on a finding taken back (`take_back`) (#1929, RT11)
+- how that word stands, current, out of date or unknown, worked out from the element it was said of (`Review::standing`), the person's confirmation of it as an outcome of its own (`confirm_no_longer`, AF-REVIEW-079), that a person says how they resolved one (`says_how`, AF-REVIEW-080), and the decisions on findings taken back, the last first (`take_back`, `takes_back`) (#1929, RT11)
 
 ## af-layout
 

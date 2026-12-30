@@ -245,7 +245,8 @@ fn pk7_the_result_names_the_marks_a_finding_took_away() {
         }]
     );
     // A change that takes none away names none.
-    let ReviewResult::Done { unmarked, .. } = core.resolve_finding("F1", None, None, None, AT)
+    let ReviewResult::Done { unmarked, .. } =
+        core.resolve_finding("F1", None, None, Some("Reworded."), AT)
     else {
         panic!("refused");
     };

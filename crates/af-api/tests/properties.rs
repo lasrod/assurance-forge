@@ -21,8 +21,8 @@
 
 use af_agent::{Answer, Request};
 use af_api::contract::{
-    EditResult, ElementKind, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewScope,
-    ReviewWrite, TextField, WriteResult,
+    EditResult, ElementKind, FindingShown, FindingStatus, OpenResult, ReviewOpened, ReviewResult,
+    ReviewScope, ReviewWrite, TextField, WordShown, WriteResult,
 };
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
@@ -211,16 +211,33 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
             reviewed(&core.resolve_finding(id, None, Some("Bo"), Some("Fixed."), AT))
         }
         Action::Reopen(id) => reviewed(&core.reopen_finding(id)),
-        Action::Confirm(id) => reviewed(&core.confirm_finding(id)),
+        Action::Confirm(id) => reviewed(&core.confirm_finding(id, None)),
         Action::ConfirmGone(id) => {
-            let said = core.review().and_then(|review| {
+            let shown = core.review().and_then(|review| {
                 let finding = review
                     .findings
                     .into_iter()
                     .find(|finding| finding.id == *id)?;
-                Some(finding.no_longer_applies?.at)
+                Some(FindingShown {
+                    node: finding.node.id,
+                    guidelines: finding.guidelines,
+                    problem: finding.problem,
+                    repair: finding.repair,
+                    doubt: finding.doubt,
+                    resolved: None,
+                    no_longer_applies: finding.no_longer_applies.map(|said| WordShown {
+                        at: said.at,
+                        by: said.by,
+                        client: said.client,
+                        reason: said.reason,
+                    }),
+                })
             });
-            reviewed(&core.confirm_no_longer(id, None, said.unwrap_or(AT), Some("Bo"), AT))
+            shown
+                .is_some_and(|shown| {
+                    reviewed(&core.confirm_no_longer(id, &shown, Some("Bo"), AT)).is_some()
+                })
+                .then_some(true)
         }
         Action::TakeBack(id) => reviewed(&core.take_back_finding(id)),
         Action::RemoveFinding(id) => reviewed(&core.remove_finding(id)),
@@ -302,10 +319,7 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
         ),
         18 => Action::Confirm(finding),
         42 => Action::ConfirmGone(finding),
-        43 => Action::TakeBack(
-            held.and_then(|review| review.takes_back.clone())
-                .unwrap_or(finding),
-        ),
+        43 => Action::TakeBack(core.history().takes_back.unwrap_or(finding)),
         19 => Action::RemoveFinding(finding),
         20 | 39 => Action::MarkNothing(node),
         21 => Action::RemoveMark(

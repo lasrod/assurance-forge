@@ -43,6 +43,8 @@ by their numbers.
 | AF-REVIEW-056 | Withdrawn by the agent that filed it (#997): not resolved, recorded or opened again (#1753); the finding is the argument |
 | AF-REVIEW-076 | The finding is not as it was shown to the person who edits, resolves or records it (`FindingShown`, #1800): its node, guidelines, problem, repair or kind of doubt is another, as when its agent amended it while the form was open, or it was resolved by somebody else since. Nothing is changed, the form keeps what was typed, and pressing again is of the finding as it is shown then, a resolution of another's written over on purpose; after any other refusal it is still of the finding as the form showed it. A form is of the review it was opened in: another opened closes it, and nothing goes to that one; the finding is the argument |
 | AF-REVIEW-078 | Still applies, of a finding filed when its node had another profile (FI4, #1853); the finding is the argument |
+| AF-REVIEW-079 | Confirmed as no longer applying, of a finding that is not to confirm: done, its element gone, with no agent's word, or with one out of date (#1929); the finding is the argument |
+| AF-REVIEW-080 | Resolved by a person, or a challenge ended as fixed, with nothing said of how (#1929); the finding is the argument. A refutation without a reason is AF-REVIEW-046 |
 | AF-REVIEW-010 | Nothing is open to review, or the catalogue built in is not there |
 | AF-REVIEW-011 | The frontend's own: a review call the shell or the core did not answer |
 | AF-REVIEW-060 | More than one guideline, given to a filing, an edit or an amendment, or kept by an edit or amendment of a finding saved citing several (FI16); the guidelines given, each once, are the arguments |

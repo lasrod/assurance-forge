@@ -8,7 +8,7 @@ import type { ChallengeOutcome, ChangeVerdict, GuidelinePackage, KeptDecision, P
 import { codeList } from '../shared/codeList';
 import type { MessageKey } from '../i18n/messages';
 import { newPatternName, newPatternVersion, proposalWords, type TermName } from './proposalWords';
-import { noLongerAppliesShown, noteOutOfDate, stillAppliesShown } from './reviewQueue';
+import { confirmedNoLonger, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
 import { notJudgedNow } from './reviewRequest';
@@ -146,7 +146,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     const said = stillAppliesShown(each) ? each.stillApplies : null;
     const notNow = noLongerAppliesShown(each) ? each.noLongerApplies : null;
     // The word the user confirmed (#1929), as why it is resolved.
-    const confirmed = each.status.status === 'resolved' && each.status.outcome === 'noLongerApplies' ? each.noLongerApplies : null;
+    const confirmed = confirmedNoLonger(each) ? each.noLongerApplies : null;
     // A challenge says its kind of doubt and how it ended, open again once its counter goal is gone (CR7).
     const ended = each.status.status === 'resolved' ? each.status.outcome : undefined;
     const status = [
@@ -157,11 +157,11 @@ export function reviewMarkdown(input: MarkdownInput): string {
           : each.status.status === 'withdrawn'
             ? t('mdWithdrawn')
             : ended
-              ? t(ENDED_TAGS[ended])
+              ? t(ENDED_TAGS[ended]) + (confirmed && ended === 'fixed' ? t('listSeparator') + t('reviewConfirmedTag') : '')
               : t('mdResolved'),
       ...(each.doubt ? [t(DOUBT_TAGS[each.doubt])] : []),
     ].join(t('listSeparator'));
-    const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
+    const state = staleTagged(each) ? t('listSeparator') + t('mdStaleFiled') : '';
     // Tagged as the Review tab's list tags it.
     const again =
       (said ? t('listSeparator') + t('mdCitedAgain') : '') +
@@ -177,7 +177,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (each.client) out.push(`  - ${byAgent('mdFiledByAgent', 'mdFiledByAgentFor', each.reviewer, each.client)}`);
     if (said) out.push(`  - ${stillApplies(said)}`);
     const word = notNow ?? confirmed;
-    if (word) out.push(`  - ${noLonger(word)}`);
+    // One confirmed has no tag that says how old it is.
+    const age = confirmed === null || confirmed.standing === 'current' ? '' : ` (${t(confirmed.standing === 'outOfDate' ? 'reviewNoteOutOfDate' : 'reviewNoteAgeUnknown')})`;
+    if (word) out.push(`  - ${noLonger(word)}${age}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
     // What it said before each amendment by its agent (#997).

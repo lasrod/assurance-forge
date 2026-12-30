@@ -49,32 +49,33 @@ fn the_security_case_is_written_again_as_it_is() {
 fn the_review_of_the_security_case_is_written_again_as_it_is() {
     let path = root().join(cited::CASE.replace(".sacm", ".review.json"));
     let report = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let mut report: serde_json::Value = serde_json::from_slice(&report).expect("JSON");
+    // RR4 keeps the case a proposal was made against only while it is the
+    // case open: one is given it, to be kept, and the rest are of cases
+    // before this one.
+    let open = report["case"]["digest"].clone();
+    let made = report["proposals"].as_array_mut().expect("proposals");
+    let (first, rest) = made.split_first_mut().expect("a proposal");
+    first["against"] = open.clone();
+    assert!(rest.iter().all(|proposal| proposal["against"] != open));
     let mut core = opened(&committed());
-    match core.open_review(&report, 1.0) {
+    match core.open_review(report.to_string().as_bytes(), 1.0) {
         ReviewOpened::Opened { .. } => {}
         refused => panic!("the review is refused: {refused:?}"),
     }
     let ReviewWrite::Written { json, .. } = core.write_review("security-1-0.sacm", 1.0) else {
         panic!("not written again");
     };
-    let read = |bytes: &[u8]| -> serde_json::Value {
-        let mut value: serde_json::Value = serde_json::from_slice(bytes).expect("JSON");
-        // When it was saved, not what; and the case a proposal was made
-        // against, which RR4 keeps only while it is the case open.
-        if let Some(report) = value.as_object_mut() {
-            report.remove("savedAt");
+    let written: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+    let mut expected = report;
+    // When it was saved, not what.
+    expected["savedAt"] = written["savedAt"].clone();
+    for proposal in expected["proposals"].as_array_mut().expect("proposals") {
+        if proposal["against"] != open {
+            proposal["against"] = serde_json::Value::Null;
         }
-        for proposal in value["proposals"].as_array_mut().into_iter().flatten() {
-            if let Some(proposal) = proposal.as_object_mut() {
-                proposal.remove("against");
-            }
-        }
-        value
-    };
-    assert!(
-        read(json.as_bytes()) == read(&report),
-        "written again, it changed"
-    );
+    }
+    assert!(written == expected, "written again, it changed");
 }
 
 /// Each problem as its source, its code and the node it is about.
