@@ -2247,6 +2247,7 @@ fn a_change_whose_answer_is_over_the_limit_is_said_to_be_done() {
         assert_eq!(said["arguments"][1], "1048576", "{mode}: {said}");
         let meaning = said["meaning"].as_str().unwrap_or_default();
         assert!(meaning.starts_with("The call was carried out"), "{meaning}");
+        assert!(meaning.contains("Do not make the call again"), "{meaning}");
         let review = client.answered("review", json!({}));
         assert_eq!(
             review["findings"].as_array().map(Vec::len),
@@ -2265,6 +2266,103 @@ fn a_change_whose_answer_is_over_the_limit_is_said_to_be_done() {
         assert_eq!(filed[0]["refusal"], "AF-MCP-056", "{log}");
         drop(app);
     }
+}
+
+/// MC7, of a preview: it files nothing, so one whose answer is over the limit
+/// is refused as a read is, not said to be done.
+#[test]
+fn a_preview_whose_answer_is_over_the_limit_is_refused_and_files_nothing() {
+    let dir = instances("preview-limit");
+    // Its answer names what it changes by the id the case gives it.
+    let id = "n".repeat(600_000);
+    let sample = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let case = std::fs::read_to_string(sample).unwrap_or_else(|error| panic!("setup: {error}"));
+    let held = Held {
+        case: "long.sacm".to_owned(),
+        bytes: case.replace("\"G3\"", &format!("\"{id}\"")).into_bytes(),
+        review: None,
+        nodes: Vec::new(),
+    };
+    let app = application_with(&dir, held, Fail::Never);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let propose = |preview: bool| {
+        json!({
+            "commands": [{ "command": "setText", "element": id, "field": "Statement",
+                           "text": "Brakes hold.", "language": "en" }],
+            "state": state, "preview": preview,
+        })
+    };
+    let proposals = || {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .review()
+            .map_or(0, |review| review.proposals.len())
+    };
+    let (code, sizes) = client.refused("propose", propose(true));
+    assert_eq!(code, "AF-MCP-055", "{sizes:?}");
+    assert_eq!(sizes[1], "1048576");
+    assert_eq!(proposals(), 0);
+    // The same, filed, is said to be done.
+    assert_eq!(client.refused("propose", propose(false)).0, "AF-MCP-056");
+    assert_eq!(proposals(), 1);
+    drop(app);
+}
+
+/// MC7, of `review_changes`, which takes no limit: what AF-MCP-055 tells the
+/// agent to do goes on past what is too large.
+#[test]
+fn past_a_change_too_large_to_tell_an_agent_goes_on_from_a_new_place() {
+    let dir = instances("changes-limit");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    client.answered(
+        "file_finding",
+        json!({ "packet": packet["packet_ref"], "pass": pass["id"],
+                "guideline": pass["guideline_ids"][0], "problem": "Vague." }),
+    );
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let mut propose = |text: &str| {
+        client.answered(
+            "propose",
+            json!({
+                "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                               "text": text, "language": "en" }],
+                "state": state,
+            }),
+        )["proposal"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let (first, second) = (propose("Brakes stop the car."), propose("Brakes hold."));
+    let reject = |id: &str, note: &str| {
+        let result = app
+            .core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reject_proposal(id, Some("Bo"), Some(note), 1.0);
+        assert!(matches!(
+            result,
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+    };
+    let since = client.answered("review", json!({ "limit": 1 }))["since"].clone();
+    reject(&first, &"a".repeat(600_000));
+    let changes = json!({ "since": since });
+    assert_eq!(client.refused("review_changes", changes).0, "AF-MCP-055");
+    let place = client.answered("review", json!({ "limit": 1 }))["since"].clone();
+    reject(&second, "Say how far.");
+    let told = client.answered("review_changes", json!({ "since": place }));
+    assert_eq!(told["rejected"].as_array().map(Vec::len), Some(1), "{told}");
+    assert_eq!(told["rejected"][0]["id"], *second, "{told}");
+    drop(app);
 }
 
 /// MC7, of what is refused, of a resource and of a prompt: what the agent gave
@@ -2295,6 +2393,10 @@ fn a_refusal_a_resource_and_a_prompt_are_within_the_limit() {
             json!({ "name": "review_node", "arguments": { "node": long } }),
         );
         assert_eq!(prompt["error"]["data"]["code"], "AF-MCP-055", "{prompt}");
+        // A method there is not, with a name as long.
+        let none = client.send(&long, json!({}));
+        assert_eq!(none["error"]["code"], -32601, "{none}");
+        assert_eq!(none["error"]["message"], "af-mcp has no such method");
         // The largest resource is within it too, as `send` holds each.
         let read = client.send("resources/read", json!({ "uri": "sccg://catalogue" }));
         assert!(read["result"].is_object(), "{read}");

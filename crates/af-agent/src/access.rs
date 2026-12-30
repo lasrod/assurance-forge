@@ -104,6 +104,10 @@ impl Access {
         } else {
             codes::DONE_NOT_SENT
         });
+        // Its preview reads.
+        if matches!(self.grant, Grant::FileUnlessPreview) {
+            said.push(codes::ANSWER_TOO_LARGE);
+        }
         if self.case {
             said.push(codes::NO_CASE);
         }

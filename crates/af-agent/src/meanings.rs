@@ -226,7 +226,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-055",
-        "The answer is larger than af-mcp sends in one, so nothing of it was sent; the arguments are its size and the limit, in bytes. Ask for less where the tool lets you: fewer rows with limit, less depth, one pass of a packet with pass, or one element by its id. Where nothing makes it smaller, do not call again: tell the user what could not be read, as a very long text in the case is the usual cause.",
+        "The answer is larger than af-mcp sends in one, so nothing of it was sent; the arguments are its size and the limit, in bytes. Ask for less where the tool lets you: fewer rows with limit, less depth, one pass of a packet with pass, or one element by its id. For review_changes, take a new since from review with limit 1 and go on from it: it does not tell what was decided before, so read that with review, a few rows at a time. Where nothing makes it smaller, do not call again: tell the user what could not be read, as a very long text in the case is the usual cause.",
     ),
     (
         "AF-MCP-056",

@@ -277,7 +277,8 @@ pub mod codes {
     /// together: how many were given and how many are let are the arguments.
     pub const OVER_A_BATCH: &str = "AF-MCP-054";
 
-    /// The answer of a tool that only reads, or of a resource or a prompt,
+    /// The answer of a call that only reads, a preview among them, or of a
+    /// resource or a prompt,
     /// is larger than [`super::ANSWER_BYTES_MAX`]: nothing of it was sent,
     /// never a part. Its size and the limit, in bytes, are the arguments.
     pub const ANSWER_TOO_LARGE: &str = "AF-MCP-055";

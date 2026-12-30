@@ -25,12 +25,13 @@ use af_files::paths;
 use af_layout::Style;
 use rmcp::ServerHandler;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
-    GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult,
-    ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
-    Prompt, PromptArgument, PromptMessage, ReadResourceRequestParams, ReadResourceResponse,
-    ReadResourceResult, RequestId, Resource, ResourceContents, ResourceTemplate, Role,
-    ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
+    CustomResult, ErrorCode, GetPromptRequestParams, GetPromptResponse, GetPromptResult,
+    Implementation, ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult,
+    ListToolsResult, PaginatedRequestParams, Prompt, PromptArgument, PromptMessage,
+    ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, RequestId, Resource,
+    ResourceContents, ResourceTemplate, Role, ServerCapabilities, ServerConfig, Tool,
+    ToolAnnotations,
 };
 use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
 use serde_json::Value;
@@ -1456,6 +1457,16 @@ fn fits<T: serde::Serialize>(result: T, id: &RequestId) -> Result<T, Refusal> {
     }
 }
 
+/// Whether the call of `name` with `arguments` changes nothing: a tool that
+/// only reads, or a preview of `propose`, which files nothing.
+fn only_reads(name: &str, arguments: Option<&Value>) -> bool {
+    af_agent::tool(name).is_some_and(|tool| tool.read_only)
+        || matches!(
+            af_agent::call(name, arguments),
+            Ok(Call::Propose(asked)) if asked.preview == Some(true)
+        )
+}
+
 /// The result of a call that `answer` answers, and what is logged of it: of
 /// an answer too large to send (MC7), that alone. `reads` says that the call
 /// changed nothing: one that may have is said to be done (AF-MCP-056), never
@@ -1812,7 +1823,7 @@ impl ServerHandler for Mcp {
             };
             // A build's tool is never taken to only read, whatever its hint
             // says: only the application knows what it does (`Server::pass`).
-            let reads = af_agent::tool(&name).is_some_and(|tool| tool.read_only);
+            let reads = of_build.is_none() && only_reads(&name, arguments.as_ref());
             let (result, answer) = sent(answer, reads, &context.id, |refusal| {
                 let mut said = refusal_value(refusal);
                 let mut own = self.build.meanings.iter();
@@ -1925,6 +1936,20 @@ impl ServerHandler for Mcp {
             })
             .collect();
         std::future::ready(Ok(ListPromptsResult::with_all_items(prompts)))
+    }
+
+    /// A method there is not: said in words of af-mcp's own, not with the
+    /// method's name, which may be of any length (MC7).
+    fn on_custom_request(
+        &self,
+        _request: CustomRequest,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<CustomResult, rmcp::ErrorData>> + MaybeSendFuture + '_ {
+        std::future::ready(Err(rmcp::ErrorData::new(
+            ErrorCode::METHOD_NOT_FOUND,
+            "af-mcp has no such method",
+            None,
+        )))
     }
 
     fn get_prompt(
