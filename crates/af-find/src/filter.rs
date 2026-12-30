@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use af_gsn::view::{Node, NodeKind};
 use af_terms::text;
 
+use crate::items::Kind;
 use crate::texts::{Entry, Texts};
 
 /// A state of an element that GSN draws a mark for.
@@ -40,14 +41,14 @@ impl State {
 /// chosen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Filters {
-    pub kinds: Vec<NodeKind>,
+    pub kinds: Vec<Kind>,
     pub states: Vec<State>,
     /// Modules, by SACM id: held in one, or in one within it.
     pub modules: Vec<String>,
     /// Languages, by a tag: it has a text in one, and the words are in texts of
     /// one, or in one that is in no language, such as an identifier.
     pub languages: Vec<String>,
-    /// Elements, by SACM id: it stands below one, to the end of the argument,
+    /// Elements, by SACM id: it, or an element it is about, stands below one, to the end of the argument,
     /// whichever modules that leads through.
     pub under: Vec<String>,
 }
@@ -67,7 +68,7 @@ impl Filters {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Lists {
     /// Those the case has.
-    pub kinds: Vec<(NodeKind, usize)>,
+    pub kinds: Vec<(Kind, usize)>,
     pub states: Vec<(State, usize)>,
     /// Every module of the case, each after the one that holds it.
     pub modules: Vec<ModuleOffered>,
@@ -109,13 +110,13 @@ pub(crate) struct Sieve<'t, 'f> {
     /// The languages chosen, by their place.
     languages: Vec<bool>,
     under: Vec<Under>,
-    kinds: HashMap<NodeKind, usize>,
+    kinds: HashMap<Kind, usize>,
     states: HashMap<State, usize>,
     modules: HashMap<&'t str, usize>,
     holders: HashMap<&'t str, Option<&'t str>>,
     speaks: Vec<usize>,
     /// The kinds and the states of all the elements, results or not.
-    has_kinds: Vec<NodeKind>,
+    has_kinds: Vec<Kind>,
     has_states: HashSet<State>,
 }
 
@@ -124,6 +125,14 @@ struct Under {
     is_chosen: bool,
     below: Vec<bool>,
     count: usize,
+}
+
+impl Under {
+    /// Whether the entry at `place` stands below it, or is about what does.
+    fn holds(&self, place: usize, entry: &Entry) -> bool {
+        let is_below = |place: &usize| self.below.get(*place) == Some(&true);
+        is_below(&place) || entry.on.iter().any(is_below)
+    }
 }
 
 impl<'t, 'f> Sieve<'t, 'f> {
@@ -147,7 +156,10 @@ impl<'t, 'f> Sieve<'t, 'f> {
                 wanted.push(id);
             }
         }
-        let place_of = |id: &str| texts.entries.iter().position(|entry| entry.id == id);
+        let place_of = |id: &str| {
+            let elements = texts.entries.iter().take(texts.elements);
+            elements.into_iter().position(|entry| entry.id == id)
+        };
         let inside = |module: &str| {
             let is_inside = |id: &str| holds(&holders, id).any(|holder| holder == module);
             let ids = texts.modules.iter().map(|module| module.id.as_str());
@@ -231,7 +243,7 @@ impl<'t, 'f> Sieve<'t, 'f> {
                     || self
                         .under
                         .iter()
-                        .any(|under| under.is_chosen && under.below.get(place) == Some(&true)),
+                        .any(|under| under.is_chosen && under.holds(place, entry)),
             ),
         ];
         let mut failed = passes.into_iter().filter(|(_, passes)| !passes);
@@ -262,7 +274,7 @@ impl<'t, 'f> Sieve<'t, 'f> {
         }
         if counts(List::Under) {
             for under in &mut self.under {
-                under.count += usize::from(under.below.get(place) == Some(&true));
+                under.count += usize::from(under.holds(place, entry));
             }
         }
     }
@@ -299,8 +311,10 @@ impl<'t, 'f> Sieve<'t, 'f> {
     pub(crate) fn lists(self) -> Lists {
         let of = |id: &str| self.modules.get(id).copied().unwrap_or_default();
         Lists {
-            kinds: KINDS
+            kinds: ELEMENTS
                 .into_iter()
+                .map(Kind::Element)
+                .chain(OTHERS)
                 .filter(|kind| self.has_kinds.contains(kind))
                 .map(|kind| (kind, self.kinds.get(&kind).copied().unwrap_or_default()))
                 .collect(),
@@ -353,7 +367,7 @@ pub(crate) enum Fails {
 
 /// The kinds in the order they are offered. The architecture view alone makes
 /// the last two.
-const KINDS: [NodeKind; 12] = [
+const ELEMENTS: [NodeKind; 12] = [
     NodeKind::Goal,
     NodeKind::Strategy,
     NodeKind::Solution,
@@ -366,6 +380,18 @@ const KINDS: [NodeKind; 12] = [
     NodeKind::Neutral,
     NodeKind::Module,
     NodeKind::Contract,
+];
+
+/// What is no element, in the order offered.
+const OTHERS: [Kind; 8] = [
+    Kind::Term,
+    Kind::Module,
+    Kind::Line,
+    Kind::ClaimPoint,
+    Kind::Pattern,
+    Kind::Finding,
+    Kind::Proposal,
+    Kind::Problem,
 ];
 
 /// The module `id` and those that hold it, nearest first.

@@ -6,24 +6,24 @@
 //! ([`Texts`]), made again when the case changes.
 //!
 //! What a search looks through and what it leaves out are both part of its
-//! answer ([`SEARCHED`], [`NOT_SEARCHED`]), so that nothing found is never
+//! answer ([`Texts::looked`], [`NOT_SEARCHED`]), so that nothing found is never
 //! taken for nothing there (FN13).
 
 mod below;
 mod excerpt;
 mod filter;
 mod fold;
+mod items;
 mod query;
 mod texts;
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
-use af_gsn::view::NodeKind;
-
 pub use excerpt::{Excerpt, Piece};
 pub use filter::{Filters, Lists, ModuleOffered, State, UnderOffered};
-pub use texts::Texts;
+pub use items::{Item, Kind};
+pub use texts::{Looked, Texts};
 
 use filter::{Fails, Sieve};
 use query::{Fit, Query, Term};
@@ -51,45 +51,22 @@ pub enum Field {
     Location,
 }
 
-/// What a search looks through, of each element drawn.
-pub const SEARCHED: [Field; 6] = [
-    Field::Identifier,
-    Field::Name,
-    Field::Statement,
-    Field::Description,
-    Field::Cited,
-    Field::Location,
-];
-
-/// What a case has, or leads to, that no search looks through.
+/// What a case has, or leads to, that no search looks through. Problems are
+/// looked through once they are handed in, in words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NotSearched {
     /// What the files the case links to hold.
     LinkedContents,
     /// The documents and locations the file holds and no element cites.
     Uncited,
-    Glossary,
-    /// The names and descriptions of modules.
-    Modules,
-    /// The descriptions of lines, and assurance claim points.
-    Relationships,
-    /// Findings and proposals.
-    Review,
     Problems,
-    PatternPackages,
     /// The elements the file holds and the diagram does not draw.
     NotDrawn,
 }
 
-pub const NOT_SEARCHED: [NotSearched; 9] = [
+pub const NOT_SEARCHED: [NotSearched; 3] = [
     NotSearched::LinkedContents,
     NotSearched::Uncited,
-    NotSearched::Glossary,
-    NotSearched::Modules,
-    NotSearched::Relationships,
-    NotSearched::Review,
-    NotSearched::Problems,
-    NotSearched::PatternPackages,
     NotSearched::NotDrawn,
 ];
 
@@ -106,6 +83,9 @@ pub enum GroupKind {
     AllWords,
     /// At least one of the words typed, and not all (FN5).
     SomeWords,
+    /// What a pattern the case holds has, however it matches: it is no part of
+    /// the case's argument.
+    Patterns,
     /// What the filters allow, with no word typed.
     Filtered,
 }
@@ -148,12 +128,19 @@ pub struct Group {
     pub hits: Vec<Hit>,
 }
 
-/// An element found.
+/// Something found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
-    /// The SACM id.
+    /// What it is opened by: a SACM id, or the id of a finding or a proposal.
     pub id: String,
-    pub kind: NodeKind,
+    pub kind: Kind,
+    /// Of an [`Item`] handed in, its place among those.
+    pub item: Option<usize>,
+    /// The elements it is about, by SACM id and identifier: of a line, its
+    /// ends.
+    pub on: Vec<(String, String)>,
+    /// The pattern package that holds it, or that it is, by SACM id.
+    pub pattern: Option<String>,
     /// As it is shown, `[Module]G1` where two modules have one.
     pub identifier: String,
     pub name: Option<String>,
@@ -199,6 +186,7 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
     let mut unfiltered = [0_usize; WITH_WORDS.len()];
     let mut groups = [const { Vec::new() }; WITH_WORDS.len()];
     let mut filtered = Vec::new();
+    let mut is_exact = false;
     for (place, entry) in texts.entries.iter().enumerate() {
         let is_named = !is_blank && entry.is_named(&query);
         let whole = Match::new(entry, &sets, &query, false);
@@ -207,6 +195,7 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
         }
         if let Some(group) = whole.group(is_named) {
             count_in(&mut unfiltered, group);
+            is_exact |= is_named;
         }
         let fails = sieve.fails(place, entry);
         if fails == Fails::Several {
@@ -245,21 +234,26 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
     }
     // Each sort keeps the file's order among equals. An away element repeats
     // the identifier of the one it cites, which comes first.
-    let [exact, cites, all, some] = &mut groups;
+    let [exact, cites, all, some, patterns] = &mut groups;
     exact.sort_by_key(|found| found.entry.is_away);
     cites.sort_by_key(|found| found.entry.is_away);
     all.sort_by_cached_key(|found| Reverse(found.score()));
     let worths = worths(&query, &held);
     some.sort_by_cached_key(|found| Reverse((found.rarity(&worths), found.score_of(&query))));
+    patterns.sort_by_cached_key(|found| {
+        let is_named = found.entry.is_named(&query);
+        Reverse((is_named, found.rarity(&worths), found.score()))
+    });
     let order = match filtered.is_empty() {
         true => Vec::new(),
         false => texts.below.order(),
     };
-    filtered.sort_by_key(|(place, _)| order.get(*place).copied());
+    // What is no element comes after them.
+    filtered.sort_by_key(|(place, _)| order.get(*place).copied().unwrap_or(usize::MAX));
     let filtered: Vec<Match<'_>> = filtered.into_iter().map(|(_, found)| found).collect();
 
     // What was typed is an identifier, not words: `[Braking]G1`.
-    let is_words = unfiltered[0] == 0;
+    let is_words = !is_exact;
     let nowhere = query
         .terms
         .iter()
@@ -301,11 +295,12 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
 }
 
 /// The groups of a search with words, in their order.
-const WITH_WORDS: [GroupKind; 4] = [
+const WITH_WORDS: [GroupKind; 5] = [
     GroupKind::Identifier,
     GroupKind::Cites,
     GroupKind::AllWords,
     GroupKind::SomeWords,
+    GroupKind::Patterns,
 ];
 
 fn count_in(counts: &mut [usize; WITH_WORDS.len()], group: GroupKind) {
@@ -452,7 +447,10 @@ impl<'t> Match<'t> {
     /// The group it is in, or `None` when it has no word typed.
     fn group(&self, is_named: bool) -> Option<GroupKind> {
         let best = &self.read.best;
-        if is_named {
+        if self.entry.pattern.is_some() {
+            let has_any = is_named || best.iter().any(Option::is_some);
+            has_any.then_some(GroupKind::Patterns)
+        } else if is_named {
             Some(GroupKind::Identifier)
         } else if self.cites {
             Some(GroupKind::Cites)
@@ -488,11 +486,21 @@ impl<'t> Match<'t> {
 
     fn hit(&self, excerpts: &mut Excerpts<'_>, group: GroupKind) -> Hit {
         let entry = self.entry;
+        let entries = &excerpts.texts.entries;
+        let named = |places: &[usize]| -> Vec<(String, String)> {
+            let found = places.iter().filter_map(|&place| entries.get(place));
+            found
+                .map(|one| (one.id.clone(), one.identifier.clone()))
+                .collect()
+        };
         let lacks =
             |(term, best): (&Term, &Option<u32>)| best.is_none().then(|| term.typed.clone());
         Hit {
             id: entry.id.clone(),
             kind: entry.kind,
+            item: entry.item,
+            on: named(&entry.on),
+            pattern: entry.pattern.clone(),
             identifier: entry.identifier.clone(),
             name: entry.name.clone(),
             name_language: entry.name_language.clone(),
@@ -509,7 +517,7 @@ impl<'t> Match<'t> {
                 .collect(),
             more_parents: entry.parents.len().saturating_sub(PARENTS),
             excerpt: excerpts.of(entry, group == GroupKind::Cites),
-            lacks: if group == GroupKind::SomeWords {
+            lacks: if matches!(group, GroupKind::SomeWords | GroupKind::Patterns) {
                 let terms = excerpts.query.terms.iter();
                 terms.zip(&self.read.best).filter_map(lacks).collect()
             } else {

@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
-use af_find::{Filters, Found, GroupKind, Search as Looked, Texts, find};
+use af_find::{Filters, Found, GroupKind, Hit, Kind, Search as Looked, Texts, find};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 #[derive(serde::Deserialize)]
@@ -55,13 +55,22 @@ fn texts(case: &str) -> (Texts, Vec<String>) {
     };
     let view = af_gsn::view::view(&document, "en");
     let identifiers = view.nodes.iter().map(af_gsn::view::Node::shown_identifier);
-    (Texts::new(&document, &view), identifiers.collect())
+    (
+        Texts::new(&document, &view, "en", &[]),
+        identifiers.collect(),
+    )
+}
+
+/// The elements of the case's own argument, which the answers are of.
+fn is_element(hit: &&Hit) -> bool {
+    matches!(hit.kind, Kind::Element(_)) && hit.pattern.is_none()
 }
 
 fn of(found: &Found, kind: GroupKind) -> Vec<&str> {
     let groups = found.groups.iter().filter(|group| group.kind == kind);
     groups
         .flat_map(|group| &group.hits)
+        .filter(is_element)
         .map(|hit| hit.identifier.as_str())
         .collect()
 }
@@ -96,7 +105,8 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
         let mut ids = HashSet::new();
         let hits = found.groups.iter().flat_map(|group| &group.hits);
         assert!(
-            hits.into_iter().all(|hit| ids.insert(&hit.id)),
+            hits.into_iter()
+                .all(|hit| ids.insert((hit.kind, &hit.id, &hit.identifier))),
             "{} twice",
             search.typed
         );
@@ -109,7 +119,7 @@ fn each_search_finds_what_a_reader_of_the_case_would() {
         let is_right = match search.task {
             Task::Identifier => {
                 let named = of(&found, GroupKind::Identifier);
-                found.groups.first().map(|group| group.kind) == Some(GroupKind::Identifier)
+                first(&found, 1) == named[..1.min(named.len())]
                     && named.len() == search.right.len()
                     && named.iter().all(|&one| search.right.contains(one))
             }

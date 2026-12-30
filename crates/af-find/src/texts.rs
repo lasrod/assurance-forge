@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use af_gsn::architecture;
-use af_gsn::view::{self, Node, NodeKind, View};
+use af_gsn::view::{self, Node, View};
 use af_terms::text;
 use sacm::model::{Document, ElementKind, ReferenceEnd, SacmElement};
 
@@ -12,10 +12,12 @@ use crate::Field;
 use crate::below::Below;
 use crate::filter::State;
 use crate::fold::{Folded, fold};
+use crate::items::{self, Item, Kind};
 use crate::query::{Query, is_same_identifier};
 
-/// The texts of every element drawn, in the file's order. Made from one state
-/// of the case and of no use after it changes.
+/// The texts of every element drawn, in the file's order, then those of all else
+/// there is to find. Made from one state of the case and of no use after it
+/// changes.
 #[derive(Clone, Debug, Default)]
 pub struct Texts {
     pub(crate) entries: Vec<Entry>,
@@ -28,6 +30,26 @@ pub struct Texts {
     /// first: each text says which by its place here.
     pub(crate) languages: Vec<String>,
     pub(crate) below: Below,
+    /// How many of the entries are elements the case's diagram draws: the first.
+    pub(crate) elements: usize,
+    /// How many there are of each kind of thing, an element of whichever kind.
+    pub(crate) looked: Vec<(Looked, usize)>,
+}
+
+/// The kinds of things a search looks through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Looked {
+    Elements,
+    Terms,
+    Modules,
+    /// The lines that have a description or are defeated.
+    Lines,
+    ClaimPoints,
+    /// The patterns, and what they hold.
+    Patterns,
+    Findings,
+    Proposals,
+    Problems,
 }
 
 /// The module that holds an element: one for all of its elements.
@@ -55,7 +77,7 @@ impl Module {
 #[derive(Clone, Debug)]
 pub(crate) struct Entry {
     pub(crate) id: String,
-    pub(crate) kind: NodeKind,
+    pub(crate) kind: Kind,
     pub(crate) identifier: String,
     pub(crate) name: Option<String>,
     pub(crate) name_language: Option<String>,
@@ -69,8 +91,14 @@ pub(crate) struct Entry {
     pub(crate) sets: Vec<usize>,
     /// The sets of what it cites, one for each document or location.
     pub(crate) cited: Vec<usize>,
-    /// Its identifier folded.
-    identifier_folded: String,
+    /// Its identifier folded, and what else is typed for it alone.
+    named: Vec<String>,
+    /// Of what is no element, the elements it is about, by their place.
+    pub(crate) on: Vec<usize>,
+    /// Of an item handed in, its place among those.
+    pub(crate) item: Option<usize>,
+    /// The pattern package that holds it, or that it is.
+    pub(crate) pattern: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -115,8 +143,10 @@ impl Text {
 }
 
 impl Texts {
-    /// The texts of what `view`, the case's whole view, draws of `document`.
-    pub fn new(document: &Document, view: &View) -> Self {
+    /// The texts of what `view`, the case's whole view, draws of `document`, of
+    /// what else the case holds, and of `more`, what is not in its file. The
+    /// patterns are read in `language`.
+    pub fn new(document: &Document, view: &View, language: &str, more: &[Item]) -> Self {
         let places: HashMap<&str, usize> = (0..)
             .zip(&view.nodes)
             .map(|(place, node)| (node.id.as_str(), place))
@@ -151,14 +181,14 @@ impl Texts {
             });
         }
         let mut sets = Sets::default();
-        let entries = view
+        let mut entries: Vec<Entry> = view
             .nodes
             .iter()
             .map(|node| {
                 let module = node.module.as_deref();
                 Entry {
                     id: node.id.clone(),
-                    kind: node.kind,
+                    kind: Kind::Element(node.kind),
                     identifier: node.shown_identifier(),
                     name: node.name.clone(),
                     name_language: node.name_language.clone(),
@@ -168,29 +198,110 @@ impl Texts {
                     states: State::of(node),
                     sets: sets.of(document, node),
                     cited: sets.cited(document, node),
-                    identifier_folded: fold(&node.identifier).trim().to_owned(),
+                    named: vec![fold(&node.identifier).trim().to_owned()],
+                    on: Vec::new(),
+                    item: None,
+                    pattern: None,
                 }
             })
             .collect();
+        let elements = entries.len();
+        let mut add = |item: &Item, place: Option<usize>| {
+            let on = item.on.iter();
+            let module = item.module.as_deref();
+            let mut own = vec![Text::new(Field::Identifier, &item.identifier, None)];
+            own.extend(
+                item.texts
+                    .iter()
+                    .map(|(field, text, language)| Text::new(*field, text, language.as_deref())),
+            );
+            entries.push(Entry {
+                id: item.id.clone(),
+                kind: item.kind,
+                identifier: item.identifier.clone(),
+                name: None,
+                name_language: None,
+                module: module.and_then(|id| held_in.get(id)?.clone()),
+                parents: Vec::new(),
+                is_away: false,
+                states: item.states.clone(),
+                sets: vec![sets.add(own)],
+                cited: Vec::new(),
+                named: [&item.identifier]
+                    .into_iter()
+                    .chain(&item.aliases)
+                    .map(|name| fold(name).trim().to_owned())
+                    .collect(),
+                on: on
+                    .filter_map(|id| places.get(id.as_str()).copied())
+                    .collect(),
+                item: place,
+                pattern: item.pattern.clone(),
+            });
+        };
+        for item in items::of_case(document, view) {
+            add(&item, None);
+        }
+        for (place, item) in more.iter().enumerate() {
+            add(item, Some(place));
+        }
+        let patterns = items::patterns(document, language);
+        for (item, view) in &patterns {
+            add(item, None);
+            for node in &view.nodes {
+                let mut held = Item::new(Kind::Element(node.kind), &node.id, &node.identifier);
+                held.states = State::of(node);
+                held.pattern.clone_from(&item.pattern);
+                let name = node.name.as_deref();
+                held = held.with(Field::Name, name, node.name_language.as_deref());
+                held.texts.extend(
+                    descriptions(document, &node.id, false)
+                        .into_iter()
+                        .map(|text| (text.field, text.original, text.language)),
+                );
+                add(&held, None);
+            }
+        }
         let mut sets = sets.sets;
         let languages = spoken(&mut sets);
         Self {
-            entries,
             sets,
             languages,
             below: Below::new(view),
+            looked: looked(&entries, elements),
+            elements,
+            entries,
             modules,
         }
     }
 
-    /// How many elements a search looks through.
-    pub fn len(&self) -> usize {
-        self.entries.len()
+    /// How many of each kind of thing a search looks through, none left out.
+    pub fn looked(&self) -> &[(Looked, usize)] {
+        &self.looked
     }
+}
 
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+fn looked(entries: &[Entry], elements: usize) -> Vec<(Looked, usize)> {
+    let mut counts = vec![(Looked::Elements, elements)];
+    for entry in entries.iter().skip(elements) {
+        let of = match entry.kind {
+            _ if entry.pattern.is_some() => Looked::Patterns,
+            Kind::Element(_) => Looked::Elements,
+            Kind::Term => Looked::Terms,
+            Kind::Module => Looked::Modules,
+            Kind::Line => Looked::Lines,
+            Kind::ClaimPoint => Looked::ClaimPoints,
+            Kind::Pattern => Looked::Patterns,
+            Kind::Finding => Looked::Findings,
+            Kind::Proposal => Looked::Proposals,
+            Kind::Problem => Looked::Problems,
+        };
+        match counts.iter_mut().find(|(what, _)| *what == of) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((of, 1)),
+        }
     }
+    counts
 }
 
 /// Says of each text which language it is in, and gives the languages.
@@ -375,7 +486,7 @@ fn evidence(document: &Document, cited: SacmElement<'_>) -> Vec<Text> {
 
 /// The descriptions of the element `id`, or its first alone, in every language
 /// of each.
-fn descriptions(document: &Document, id: &str, first: bool) -> Vec<Text> {
+pub(crate) fn descriptions(document: &Document, id: &str, first: bool) -> Vec<Text> {
     let mut texts = Vec::new();
     let element = document.get(id);
     let descriptions = element.iter().flat_map(|element| element.descriptions());
@@ -401,9 +512,8 @@ impl Entry {
     /// Whether `typed` names it: `G23`, or with its module before it,
     /// `[Braking]G23` or `Braking G23`.
     pub(crate) fn is_named(&self, typed: &Query) -> bool {
-        let identifier = self.identifier_folded.as_str();
         let module = self.module.as_ref().map_or("", |module| &module.folded);
-        typed.wholes.iter().any(|whole| {
+        let is_it = |whole: &str, identifier: &str| {
             let in_brackets = || {
                 whole
                     .strip_prefix('[')?
@@ -416,7 +526,9 @@ impl Entry {
                     && in_brackets()
                         .or_else(before)
                         .is_some_and(|rest| is_same_identifier(rest.trim_start(), identifier)))
-        })
+        };
+        let mut wholes = typed.wholes.iter();
+        wholes.any(|whole| self.named.iter().any(|name| is_it(whole, name)))
     }
 
     /// What says what it is: its statement, else its name, in the language
