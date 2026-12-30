@@ -44,22 +44,14 @@ fn the_security_case_is_written_again_as_it_is() {
 }
 
 /// Its review, whose agent's words no build before #1929 kept the element
-/// of, opens, and is written again with nothing of it changed.
+/// of, opens as it is committed, and is written again with nothing of it
+/// changed but what RR4 says.
 #[test]
 fn the_review_of_the_security_case_is_written_again_as_it_is() {
     let path = root().join(cited::CASE.replace(".sacm", ".review.json"));
     let report = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    let mut report: serde_json::Value = serde_json::from_slice(&report).expect("JSON");
-    // RR4 keeps the case a proposal was made against only while it is the
-    // case open: one is given it, to be kept, and the rest are of cases
-    // before this one.
-    let open = report["case"]["digest"].clone();
-    let made = report["proposals"].as_array_mut().expect("proposals");
-    let (first, rest) = made.split_first_mut().expect("a proposal");
-    first["against"] = open.clone();
-    assert!(rest.iter().all(|proposal| proposal["against"] != open));
     let mut core = opened(&committed());
-    match core.open_review(report.to_string().as_bytes(), 1.0) {
+    match core.open_review(&report, 1.0) {
         ReviewOpened::Opened { .. } => {}
         refused => panic!("the review is refused: {refused:?}"),
     }
@@ -67,9 +59,12 @@ fn the_review_of_the_security_case_is_written_again_as_it_is() {
         panic!("not written again");
     };
     let written: serde_json::Value = serde_json::from_str(&json).expect("JSON");
-    let mut expected = report;
+    let mut expected: serde_json::Value = serde_json::from_slice(&report).expect("JSON");
     // When it was saved, not what.
     expected["savedAt"] = written["savedAt"].clone();
+    // RR4: the case a proposal was made against is kept only while it is the
+    // case open.
+    let open = expected["case"]["digest"].clone();
     for proposal in expected["proposals"].as_array_mut().expect("proposals") {
         if proposal["against"] != open {
             proposal["against"] = serde_json::Value::Null;

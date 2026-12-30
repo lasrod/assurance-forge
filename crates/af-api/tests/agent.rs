@@ -4,6 +4,8 @@
 //! own review not read back by its pass reviewers until it ends, and every
 //! refusal made to fire.
 
+mod shown;
+
 use af_agent::{
     Answer, FileFinding, GuidelinesRequest, MarkRequest, PacketRequest, ProblemsRequest, Refusal,
     Request, ReviewRequest, TreeRequest,
@@ -1327,7 +1329,10 @@ fn a_description_keeps_the_finding_filed_when_it_was_drawn_as_a_node() {
         af_api::contract::ReviewResult::Refused { code, arguments } => (code, arguments),
         other => panic!("{other:?}"),
     };
-    let (code, arguments) = refused(core.confirm_finding(&id, None));
+    let (code, arguments) = {
+        let shown = shown::shown(&core, &id).unwrap_or_else(|| panic!("no {id}"));
+        refused(core.confirm_finding(&id, &shown))
+    };
     assert_eq!(code, "AF-REVIEW-005");
     assert_eq!(
         arguments.last().map(String::as_str),

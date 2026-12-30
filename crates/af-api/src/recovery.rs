@@ -80,7 +80,7 @@ impl Envelope {
             review.after_in_order()
                 && review.one_request_active()
                 && review.decision_not_written().is_none()
-                && review.confirmed_on_nothing().is_none()
+                && review.confirmed_wrongly().is_none()
         });
         (envelope.format == FORMAT && (1..=VERSION).contains(&envelope.version) && in_order)
             .then_some(envelope)

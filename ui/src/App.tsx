@@ -68,6 +68,7 @@ import { EvidencePanel } from './panels/EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog';
 import { useLinkedFiles } from './modules/useLinkedFiles';
 import { useCaseExplorer, FILE_ROW } from './modules/useCaseExplorer';
+import { useTurns } from './shell/useTurns';
 import { useSaveGuard } from './shell/useSaveGuard';
 import { NewVersion, RELOAD_CLOSE_MS, ReloadDialog } from './shell/NewVersion';
 import { useSiteUpdate } from './shell/useSiteUpdate';
@@ -917,17 +918,8 @@ export function App({
   // known once that is answered, and a redo pressed after goes after.
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
-  const undoing = useRef<{ last: Promise<void>; count: number }>({ last: Promise.resolve(), count: 0 });
-  const inTurn = useCallback((step: () => Promise<void> | void) => {
-    const turns = undoing.current;
-    turns.count += 1;
-    turns.last = turns.last
-      .then(step)
-      .catch(() => undefined)
-      .finally(() => {
-        turns.count -= 1;
-      });
-  }, []);
+  const { say, underWay } = doc;
+  const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
   const undoAsAsked = useCallback(
     () =>
       inTurn(async () => {
@@ -956,9 +948,9 @@ export function App({
     [settledForUndo, undo],
   );
   const redo = useCallback(() => {
-    if (undoing.current.count > 0) inTurn(() => redoWith(followEdit));
+    if (undoesInTurn()) inTurn(() => redoWith(followEdit));
     else redoWith(followEdit);
-  }, [inTurn, redoWith, followEdit]);
+  }, [inTurn, undoesInTurn, redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file
@@ -2767,9 +2759,11 @@ export function App({
       const command = editShortcut(event);
       if (command) {
         event.preventDefault();
-        if (event.repeat && (editsPending() || undoing.current.count > 0)) return;
-        if (command === 'undo' && canUndo) undoAsAsked();
-        if (command === 'redo' && history?.canRedo) redo();
+        if (event.repeat && (editsPending() || undoesInTurn())) return;
+        // What is on its way may be what is asked to be undone, or give what to redo: taken in turn.
+        const settling = undoesInTurn() || editsPending() || underWay();
+        if (command === 'undo' && (canUndo || settling)) undoAsAsked();
+        if (command === 'redo' && (history?.canRedo || settling)) redo();
         return;
       }
       // Ctrl+N (⌘N), as File ▸ New Case says, where the window hands it to the page.
@@ -2785,7 +2779,7 @@ export function App({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, newCase, core, history, canUndo, undoAsAsked, redo, editsPending, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, history, canUndo, undoAsAsked, redo, editsPending, undoesInTurn, underWay, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {

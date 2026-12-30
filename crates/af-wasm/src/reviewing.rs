@@ -107,7 +107,7 @@ impl WasmCore {
     #[wasm_bindgen(js_name = confirmFinding)]
     pub fn confirm_finding(&mut self, id: &str, shown: &str) -> Result<String, JsError> {
         let shown = shown_of(shown)?;
-        json(&self.core.confirm_finding(id, Some(&shown)))
+        json(&self.core.confirm_finding(id, &shown))
     }
 
     /// The finding `id`, which said `shown`, a `FindingShown` as JSON, no

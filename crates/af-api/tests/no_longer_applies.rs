@@ -4,11 +4,13 @@
 //! with a reason; kept by the recovery copy, read by an agent in `review`,
 //! and told to the page as a filing.
 
+mod shown;
+
 use af_agent::{
     Answer, FileFinding, Filed, NoLongerAppliesRequest, PacketRequest, Request, ReviewRequest,
 };
 use af_api::contract::{
-    FindingShown, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewWrite, WordShown,
+    FindingShown, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewWrite,
 };
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
@@ -272,21 +274,7 @@ fn to_confirm() -> (Core, String) {
 
 /// The finding `id` as the page shows it, for what decides on it.
 fn shown(core: &Core, id: &str) -> FindingShown {
-    let now = finding(core, id);
-    FindingShown {
-        node: now.node.id,
-        guidelines: now.guidelines,
-        problem: now.problem,
-        repair: now.repair,
-        doubt: now.doubt,
-        resolved: None,
-        no_longer_applies: now.no_longer_applies.map(|said| WordShown {
-            at: said.at,
-            by: said.by,
-            client: said.client,
-            reason: said.reason,
-        }),
-    }
+    shown::shown(core, id).unwrap_or_else(|| panic!("no {id}"))
 }
 
 fn done(result: ReviewResult) {
@@ -796,12 +784,12 @@ fn still_applies_takes_away_only_the_word_shown() {
     no_longer(&mut core, "s2", &id, "The requirement is gone.")
         .unwrap_or_else(|refused| panic!("{refused:?}"));
     let now = finding(&core, &id);
-    let ReviewResult::Refused { code, .. } = core.confirm_finding(&id, Some(&read)) else {
+    let ReviewResult::Refused { code, .. } = core.confirm_finding(&id, &read) else {
         panic!("taken away unread");
     };
     assert_eq!(code, "AF-REVIEW-076");
     assert_eq!(finding(&core, &id), now);
-    done(core.confirm_finding(&id, Some(&shown(&core, &id))));
+    done(core.confirm_finding(&id, &shown(&core, &id)));
     assert_eq!(finding(&core, &id).no_longer_applies, None);
 }
 
@@ -857,24 +845,79 @@ fn decisions_and_changes_of_the_case_are_undone_the_last_first() {
     assert!(open(&first) && open(&second));
 }
 
-/// A recovery copy that says confirmed with no word is none of this build's.
+/// An edit of an open finding takes an agent's word on it away: not one
+/// said since the edit began, which is read first (AF-REVIEW-076). One of a
+/// finding confirmed on its word is refused until it is opened again.
 #[test]
-fn a_recovery_copy_that_says_confirmed_without_a_word_is_refused() {
+fn an_edit_takes_away_no_word_unread_and_changes_nothing_confirmed() {
+    let (mut core, id) = to_confirm();
+    let read = shown(&core, &id);
+    let edit = |core: &mut Core, read: &FindingShown| {
+        core.edit_finding(&id, Some(read), &read.guidelines, "Reworded.", None, AT)
+    };
+    let refused = |result: ReviewResult| match result {
+        ReviewResult::Refused { code, arguments } => (code, arguments),
+        done => panic!("not refused: {done:?}"),
+    };
+    no_longer(&mut core, "s2", &id, "The requirement is gone.")
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let now = finding(&core, &id);
+    assert_eq!(
+        refused(edit(&mut core, &read)),
+        ("AF-REVIEW-076".to_owned(), vec![id.clone()])
+    );
+    assert_eq!(finding(&core, &id), now);
+
+    let read = shown(&core, &id);
+    done(core.confirm_no_longer(&id, &read, None, AT));
+    let (now, read) = (finding(&core, &id), shown(&core, &id));
+    assert_eq!(
+        refused(edit(&mut core, &read)),
+        ("AF-REVIEW-081".to_owned(), vec![id.clone()])
+    );
+    assert_eq!(finding(&core, &id), now);
+    done(core.take_back_finding(&id));
+    let read = shown(&core, &id);
+    done(edit(&mut core, &read));
+    assert_eq!(finding(&core, &id).no_longer_applies, None);
+}
+
+/// A recovery copy that says confirmed in a way none is, is none of this
+/// build's: with no word, a blank one, or as a challenge's that is not one.
+#[test]
+fn a_recovery_copy_that_says_confirmed_as_none_is_is_refused() {
     let (mut core, id) = to_confirm();
     done(core.confirm_no_longer(&id, &shown(&core, &id), None, AT));
     let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("prechecks.sacm.xmi", AT) else {
         panic!("no copy");
     };
-    let mut value: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    let finding = value["review"]["findings"][0].as_object_mut();
-    assert!(
-        finding
-            .and_then(|finding| finding.remove("noLongerApplies"))
-            .is_some()
-    );
-    assert!(matches!(
-        opened().restore(value.to_string().as_bytes()),
-        af_api::contract::EditResult::Refused { .. }
-    ));
+    let restored = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+        change(&mut value["review"]["findings"][0]);
+        let result = opened().restore(value.to_string().as_bytes());
+        !matches!(result, af_api::contract::EditResult::Refused { .. })
+    };
+    let fixed = serde_json::json!({"how": "fixed", "confirmed": true});
+    assert!(restored(&|_| ()), "setup");
+    assert!(!restored(&|finding| {
+        let word = finding.as_object_mut();
+        assert!(
+            word.and_then(|finding| finding.remove("noLongerApplies"))
+                .is_some()
+        );
+    }));
+    assert!(!restored(&|finding| {
+        finding["noLongerApplies"]["reason"] = " ".into();
+    }));
+    let outcome = |finding: &mut serde_json::Value| {
+        assert_eq!(finding["outcome"]["how"], "noLongerApplies");
+        finding["outcome"] = fixed.clone();
+    };
+    assert!(!restored(&outcome));
+    assert!(!restored(&|finding| finding["doubt"] = "rebutting".into()));
+    assert!(restored(&|finding| {
+        outcome(finding);
+        finding["doubt"] = "rebutting".into();
+    }));
 }

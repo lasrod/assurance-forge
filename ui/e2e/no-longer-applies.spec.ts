@@ -223,6 +223,31 @@ test('two are confirmed and both taken back, the last first, before the case’s
   await expect(panel(page).getByRole('group', { name: 'To confirm (2)', exact: true })).toBeVisible();
 });
 
+test('Undo and Redo pressed before the page has read the change are taken in turn, not dropped (#1929)', async ({ page }) => {
+  await opened(page, 'en');
+  const id = await saidNoLonger(page);
+  await reviewTab(page);
+  await reviewRow(panel(page), id).click();
+  // Nothing to undo until this is made: both in one turn of the page.
+  const at = (id: string, keys: string[]) =>
+    page.evaluate(([id, keys]) => {
+      if (id) document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
+      for (const key of keys) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
+    }, [id, keys] as const);
+  await at('review-confirm-gone', ['z']);
+  await expect(page.getByTestId('status')).toHaveText(`Undone: ${id} is as it was.`);
+  await expect(page.getByTestId('review-confirm-gone')).toBeVisible();
+
+  // An edit, undone and made again: nothing to redo until the first is drawn.
+  await page.getByTestId('review-finding-node').click();
+  await page.getByTestId('element-statement').fill('The brake stops the car.');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await at('', ['z', 'y']);
+  await expect.poll(async () => (await hook(page)).revision).toBe(4);
+  await expect(page.getByTestId('element-statement')).toHaveValue('The brake stops the car.');
+});
+
 for (const size of [{ width: 760, height: 900 }, { width: 320, height: 640 }]) {
   test(`in a narrow dock, Ctrl+Enter on the list shows the reason first, and confirms at the second press (${size.width} px, #1929)`, async ({ page }) => {
     await opened(page, 'en', 'light', size);

@@ -72,9 +72,9 @@ function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv')
   const date = storedDate(finding.filedAt);
   const { t } = input;
   const gone = finding.state.state === 'orphaned';
-  const statement = gone
-    ? (finding.filedAgainst.statement[0]?.text ?? '')
-    : (input.nodeText(finding.node.id) ?? finding.filedAgainst.statement[0]?.text ?? '');
+  // Of an element gone, or with no statement now, what it said when filed, said to be so.
+  const filed = finding.filedAgainst.statement[0]?.text;
+  const statement = (gone ? null : input.nodeText(finding.node.id)) ?? (filed ? t('findingsStatementFiled', { statement: filed }) : '');
   const status = finding.status;
   let outcome: string;
   if (finding.recordedGone) outcome = t('challengeOpenAgainTag');

@@ -95,7 +95,7 @@ pub(crate) fn confirm_finding(
     shown: af_api::contract::FindingShown,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?.core.confirm_finding(&id, Some(&shown)))
+    Ok(lock(&state)?.core.confirm_finding(&id, &shown))
 }
 
 #[tauri::command]

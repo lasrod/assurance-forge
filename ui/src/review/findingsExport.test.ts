@@ -188,8 +188,23 @@ describe('Export Findings… (CR9)', () => {
   it('names the element filed against once it is gone', () => {
     const gone = finding('F1', 'G9', { state: { state: 'orphaned' }, filedAgainst: { role: 'claim', identifier: 'G9', statement: [{ lang: null, text: 'Gone.' }] } });
     const rows = parsed(findingsCsv(input([gone])));
-    expect(rows[1].slice(1, 3)).toEqual(['G9', 'Gone.']);
+    expect(rows[1].slice(1, 3)).toEqual(['G9', 'When filed: Gone.']);
     expect(rows[1][8]).toBe('open, element removed');
+  });
+
+  it('says a statement is the one filed where the element has none now (#1929)', () => {
+    // Said no longer to apply since, so not tagged as changed: the statement alone says it.
+    const emptied = finding('F1', 'G2', {
+      state: { state: 'stale', changes: [{ change: 'statement' }] },
+      noLongerApplies: { at: 2, by: null, client: 'codex', reason: 'It says nothing now.', standing: 'current' },
+    } as Partial<ReviewFinding>);
+    const none = finding('F2', 'G2', { filedAgainst: { role: 'claim', identifier: 'G2', statement: [] } });
+    const rows = parsed(findingsCsv(input([emptied, none])));
+    expect(rows[1]![2]).toBe('When filed: Was the statement.');
+    expect(rows[2]![2]).toBe('');
+    const markdown = findingsMarkdown(input([emptied]));
+    expect(markdown).toContain('| When filed: Was the statement. |');
+    expect(markdown).toContain('- **Statement**: When filed: Was the statement.');
   });
 
   it('in Japanese, and named for the case', () => {

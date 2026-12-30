@@ -765,6 +765,13 @@ impl Core {
         };
         self.reviewed(|review, case| {
             as_shown(review, id, shown)?;
+            // Editing one open takes an agent's word on it away: not unread.
+            if let Some(shown) = shown
+                && let Some(finding) = review.finding(id)
+                && finding.status == af_review::Status::Open
+            {
+                review.as_said(id, said(shown))?;
+            }
             review
                 .edit(case, id, content, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -1006,13 +1013,11 @@ impl Core {
     pub fn confirm_finding(
         &mut self,
         id: &str,
-        shown: Option<&contract::FindingShown>,
+        shown: &contract::FindingShown,
     ) -> contract::ReviewResult {
         self.reviewed(|review, case| {
-            if let Some(shown) = shown {
-                as_shown(review, id, Some(shown))?;
-                review.as_said(id, said(shown))?;
-            }
+            as_shown(review, id, Some(shown))?;
+            review.as_said(id, said(shown))?;
             review
                 .confirm(case, id)
                 .map(|finding| Some(finding.id.clone()))
@@ -1362,8 +1367,6 @@ impl Core {
     }
 }
 
-/// Whether the finding `id` is as `shown`, where the caller says what was
-/// shown (#1800).
 /// The agent's word that a finding no longer applies, as it was `shown`.
 fn said(shown: &contract::FindingShown) -> Option<af_review::Said<'_>> {
     shown
@@ -1377,6 +1380,8 @@ fn said(shown: &contract::FindingShown) -> Option<af_review::Said<'_>> {
         })
 }
 
+/// Whether the finding `id` is as `shown`, where the caller says what was
+/// shown (#1800).
 fn as_shown(
     review: &af_review::Review,
     id: &str,

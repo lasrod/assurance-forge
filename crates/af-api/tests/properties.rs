@@ -19,10 +19,12 @@
 //! - **C6** The recovery copy, restored on the file as it was opened, gives
 //!   the same case and the same review.
 
+mod shown;
+
 use af_agent::{Answer, Request};
 use af_api::contract::{
-    EditResult, ElementKind, FindingShown, FindingStatus, OpenResult, ReviewOpened, ReviewResult,
-    ReviewScope, ReviewWrite, TextField, WordShown, WriteResult,
+    EditResult, ElementKind, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewScope,
+    ReviewWrite, TextField, WriteResult,
 };
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
@@ -211,34 +213,14 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
             reviewed(&core.resolve_finding(id, None, Some("Bo"), Some("Fixed."), AT))
         }
         Action::Reopen(id) => reviewed(&core.reopen_finding(id)),
-        Action::Confirm(id) => reviewed(&core.confirm_finding(id, None)),
-        Action::ConfirmGone(id) => {
-            let shown = core.review().and_then(|review| {
-                let finding = review
-                    .findings
-                    .into_iter()
-                    .find(|finding| finding.id == *id)?;
-                Some(FindingShown {
-                    node: finding.node.id,
-                    guidelines: finding.guidelines,
-                    problem: finding.problem,
-                    repair: finding.repair,
-                    doubt: finding.doubt,
-                    resolved: None,
-                    no_longer_applies: finding.no_longer_applies.map(|said| WordShown {
-                        at: said.at,
-                        by: said.by,
-                        client: said.client,
-                        reason: said.reason,
-                    }),
-                })
-            });
-            shown
-                .is_some_and(|shown| {
-                    reviewed(&core.confirm_no_longer(id, &shown, Some("Bo"), AT)).is_some()
-                })
-                .then_some(true)
-        }
+        Action::Confirm(id) => shown::shown(core, id)
+            .is_some_and(|shown| reviewed(&core.confirm_finding(id, &shown)).is_some())
+            .then_some(true),
+        Action::ConfirmGone(id) => shown::shown(core, id)
+            .is_some_and(|shown| {
+                reviewed(&core.confirm_no_longer(id, &shown, Some("Bo"), AT)).is_some()
+            })
+            .then_some(true),
         Action::TakeBack(id) => reviewed(&core.take_back_finding(id)),
         Action::RemoveFinding(id) => reviewed(&core.remove_finding(id)),
         Action::MarkNothing(node) => {

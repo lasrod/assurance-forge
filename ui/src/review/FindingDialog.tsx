@@ -102,6 +102,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedFiledAsAnother', { id: args[0] ?? '' });
     case 'AF-REVIEW-079':
       return t('reviewRefusedNotToConfirm', { id: args[0] ?? '' });
+    case 'AF-REVIEW-081':
+      return t('reviewRefusedConfirmed', { id: args[0] ?? '' });
     case 'AF-REVIEW-080':
       return t('reviewResolveNoteNeeded');
     case 'AF-REVIEW-015':

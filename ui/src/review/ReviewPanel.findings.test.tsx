@@ -945,12 +945,26 @@ describe('findings an agent said no longer apply (#1929)', () => {
     act(() => void press(remove));
     act(() => void press(findingRow('F1')));
     act(() => at('review-confirm-next')!.click());
+    await act(async () => at('review-confirm')!.click());
     expect(asked).toEqual([]);
-    for (const id of ['review-confirm-next', 'review-confirm-gone']) {
+    for (const id of ['review-confirm-next', 'review-confirm-gone', 'review-confirm']) {
       expect(at(id)!.getAttribute('aria-disabled')).toBe('true');
       expect(at(id)!.className).not.toContain('primary');
       expect(document.getElementById(at(id)!.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Finish or cancel what is asked first.');
     }
+  });
+
+  it('are not confirmed by Ctrl+Enter on a link or button of the detail', async () => {
+    const asked: string[] = [];
+    show({ actions: { ...actions, confirmNoLonger: async (each) => (asked.push(each.id), null) } }, holding(four));
+    act(() => findingRow('F1').click());
+    const detail = host.querySelector('[data-testid="review-finding"]')!;
+    const others = [...detail.querySelectorAll<HTMLElement>('button, a')].filter((each) => !each.dataset.testid?.startsWith('review-confirm'));
+    expect(others.map((each) => each.dataset.testid)).toContain('review-finding-node');
+    for (const each of others) await act(async () => void press(each));
+    expect(asked).toEqual([]);
+    await act(async () => void press(detail.querySelector('h3')!));
+    expect(asked).toEqual(['F1']);
   });
 
   it('are read before they are confirmed: where only the list is shown, the keys open the detail first', async () => {

@@ -729,11 +729,14 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             if (recorded || refuted_recorded) != counter_goal.is_some()
                 || (countered_by.is_some() && !refuted_recorded)
                 || (outcome.is_some() && finding.doubt.is_none())
-                // Confirmed on a word, which is kept with it.
+                // No outcome but `fixed` is given beside it.
                 || (*confirmed
-                    && (finding.no_longer_applies.is_none()
-                        || (*outcome == Some(OutcomeOut::Fixed)) != finding.doubt.is_some()
-                        || (outcome.is_some() && finding.doubt.is_none())))
+                    && (!matches!(outcome, None | Some(OutcomeOut::Fixed))
+                        || !crate::confirm::confirmation_holds(
+                            outcome.is_some(),
+                            finding.doubt.is_some(),
+                            (finding.no_longer_applies.as_ref()).map(|word| word.reason.as_str()),
+                        )))
                 || blank(counter_goal)
                 || blank(countered_by)
             {

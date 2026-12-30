@@ -596,6 +596,24 @@ it('a node wanted of a proposal never drawn is not shown in the next case', asyn
   expect(showNode).not.toHaveBeenCalled();
 });
 
+it('an undo of a decision whose history is not answered goes on to no other change, and is there to be asked again (#1929)', async () => {
+  await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+  await settle();
+  told = [];
+  const undone = async () => {
+    let answer: boolean | null = null;
+    await act(async () => void hook.undoDecision().then((said) => (answer = said)));
+    await settle();
+    return answer;
+  };
+  waits = { call: 'history', until: Promise.reject(new Error('gone')) };
+  expect(await undone()).toBe(true);
+  expect(told).toEqual([]);
+  waits = null;
+  expect(await undone()).toBe(true);
+  expect(told[0]).toBe('first.sacm: close');
+});
+
 it('an undo of a decision never answered in one case leaves the next case its own', async () => {
   const decided = () => act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
   /** Undoes the decision, its closing not drawn until answered. */

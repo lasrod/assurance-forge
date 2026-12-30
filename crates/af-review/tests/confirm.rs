@@ -7,8 +7,8 @@ use af_gsn::commands::{Challenged, TextField};
 use af_gsn::view::{View, view};
 use af_review::challenge::Ending;
 use af_review::{
-    Case, Content, Doubt, Finding, NOT_TO_CONFIRM, Outcome, Refusal, Review, Said, Standing,
-    Status, report,
+    CONFIRMED_NOT_EDITED, Case, Content, Doubt, Finding, NOT_TO_CONFIRM, Outcome, Refusal, Review,
+    Said, Standing, Status, report,
 };
 use af_sccg::{Catalogue, built_in};
 use af_session::Session;
@@ -321,9 +321,10 @@ fn a_word_of_an_older_report_is_of_unknown_age_and_can_be_confirmed() {
 }
 
 /// A report that says a finding was confirmed with no word it was confirmed
-/// on is refused: there is no such decision.
+/// on, or as a challenge is when it is not one, is refused: there
+/// is no such decision.
 #[test]
-fn a_report_that_says_confirmed_without_a_word_is_refused() {
+fn a_report_that_says_confirmed_as_none_is_is_refused() {
     let held = held();
     for doubt in [None, Some(Doubt::Rebutting)] {
         let mut review = filed(&held, doubt);
@@ -331,17 +332,36 @@ fn a_report_that_says_confirmed_without_a_word_is_refused() {
         ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 3000.0));
         let version = &held.case().catalogue.sccg_version;
         let bytes = report::write(&review, &held.document, "a.sacm", version, 1.0);
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-        if let Some(finding) = value["findings"][0].as_object_mut() {
-            finding.remove("noLongerApplies");
+        type Change = fn(&mut serde_json::Value);
+        let changes: [(&str, Change); 3] = [
+            ("no word", |finding| {
+                finding
+                    .as_object_mut()
+                    .and_then(|finding| finding.remove("noLongerApplies"));
+            }),
+            ("the other kind", |finding| {
+                finding["doubt"] = if finding["doubt"].is_null() {
+                    "rebutting".into()
+                } else {
+                    serde_json::Value::Null
+                };
+            }),
+            ("refuted", |finding| {
+                finding["doubt"] = "rebutting".into();
+                finding["status"]["outcome"] = "refuted".into();
+            }),
+        ];
+        for (said, change) in changes {
+            let mut value: serde_json::Value =
+                serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+            change(&mut value["findings"][0]);
+            let bytes = serde_json::to_vec(&value).unwrap_or_default();
+            assert_eq!(
+                code(report::read(&bytes, held.case())),
+                ("AF-REPORT-003", vec!["F1 outcome".to_owned()]),
+                "{doubt:?}, {said}"
+            );
         }
-        let bytes = serde_json::to_vec(&value).unwrap_or_default();
-        assert_eq!(
-            code(report::read(&bytes, held.case())),
-            ("AF-REPORT-003", vec!["F1 outcome".to_owned()]),
-            "{doubt:?}"
-        );
     }
 }
 
@@ -376,10 +396,11 @@ fn a_report_keeps_what_the_element_was_when_the_word_was_given() {
     }
 }
 
-/// The word a finding was confirmed on is why it is resolved: editing the
-/// finding's words after keeps it; of an open one, it goes.
+/// The word a finding was confirmed on is why it is resolved, and is of what
+/// the finding said: that is not changed until it is opened again. Of an open
+/// one, the word goes.
 #[test]
-fn a_confirmed_finding_edited_keeps_the_word_it_was_confirmed_on() {
+fn a_confirmed_finding_is_not_edited_and_keeps_its_word() {
     let held = held();
     let mut review = filed(&held, None);
     let content = |problem: &str| Content {
@@ -390,14 +411,26 @@ fn a_confirmed_finding_edited_keeps_the_word_it_was_confirmed_on() {
     };
     say(&mut review, &held, 2000.0);
     ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 3000.0));
-    ok(review.edit(held.case(), "F1", content("It might not hold."), 4000.0));
-    assert!(the(&review).no_longer_applies.is_some());
+    let confirmed = the(&review).clone();
+    let repaired = Content {
+        repair: Some("Say when.".to_owned()),
+        ..content("It may not hold.")
+    };
+    for other in [content("It might not hold."), repaired] {
+        assert_eq!(
+            code(review.edit(held.case(), "F1", other, 4000.0)),
+            (CONFIRMED_NOT_EDITED, vec!["F1".to_owned()])
+        );
+    }
+    // Saved as it is, nothing is changed.
+    ok(review.edit(held.case(), "F1", content("It may not hold."), 4000.0));
+    assert_eq!(the(&review), &confirmed);
     // Nor is it lost where the person says the finding is of the element now.
     let changed = reworded(&held, "G2", "Loss of braking is unlikely.");
     for case in [&held, &changed] {
         ok(review.confirm(case.case(), "F1"));
         assert!(the(&review).no_longer_applies.is_some());
-        assert_eq!(review.confirmed_on_nothing(), None);
+        assert_eq!(review.confirmed_wrongly(), None);
     }
     ok(review.reopen_in(held.case(), "F1"));
     ok(review.confirm(held.case(), "F1"));

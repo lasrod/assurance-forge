@@ -106,6 +106,10 @@ pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
 /// shown to who decided on it: nothing is decided until they have read it as
 /// it is (#1800). The finding is the argument.
 pub const FINDING_CHANGED: &str = "AF-REVIEW-076";
+/// Edited while resolved as confirmed no longer to apply (#1929): the word it
+/// was confirmed on is of what it said, so it is opened again first. The
+/// finding is the argument.
+pub const CONFIRMED_NOT_EDITED: &str = "AF-REVIEW-081";
 /// The finding was filed on its node as an element of another profile: it is
 /// not said to still apply (FI4, #1853).
 pub const FILED_AS_ANOTHER: &str = "AF-REVIEW-078";
@@ -1094,6 +1098,9 @@ impl Review {
             && finding.doubt == content.doubt
         {
             return Ok(&self.findings[index]);
+        }
+        if finding.confirmed() {
+            return Err(Refusal::new(CONFIRMED_NOT_EDITED, vec![id.to_owned()]));
         }
         finding.doubt = content.doubt;
         finding.sccg_version = version;

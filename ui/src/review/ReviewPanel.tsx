@@ -1237,10 +1237,10 @@ export function ReviewPanel({
           // said it no longer applies, for the person who disagrees (#832).
           <Button
             data-testid="review-confirm"
-            unavailable={waits}
-            reason={heldReason ?? t('checking')}
+            unavailable={waits || asked}
+            reason={confirmReason}
             // One to confirm is then done with: the next of them is opened, as after confirming.
-            onClick={(event) => !waits && event.detail <= 1 && (confirming ? decideOnWord(chosenFinding, actions.confirm, toNext) : run(() => actions.confirm(chosenFinding)))}
+            onClick={(event) => !waits && !asked && event.detail <= 1 && (confirming ? decideOnWord(chosenFinding, actions.confirm, toNext) : run(() => actions.confirm(chosenFinding)))}
           >
             {t('reviewStillApplies')}
           </Button>
@@ -1477,8 +1477,9 @@ export function ReviewPanel({
         if (event.repeat || asking !== null) return;
         const button = (id: string) => event.currentTarget.querySelector<HTMLElement>(`[data-testid="${id}"]`);
         const lead = leads === 'review-confirm' ? (button('review-confirm-next') ?? button('review-confirm-gone')) : button(leads);
-        // On another action's button, it is not the one meant.
-        if (barFocus.bar.current?.contains(event.target) && !lead?.contains(event.target)) return;
+        // On another action's button, or a link or button of the detail, it is not the one meant.
+        const other = event.target.closest('button, a, summary');
+        if (other && other !== lead && (barFocus.bar.current?.contains(other) || detailPane.current?.contains(other))) return;
         // Only the list is shown: what is decided on is read first, and a second press decides.
         if (listPane.current && detailPane.current && drawn(listPane.current) && !drawn(detailPane.current)) {
           showPane('detail');

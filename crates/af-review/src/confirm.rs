@@ -87,6 +87,14 @@ pub(crate) struct Deciding {
     challenged: Vec<Mark>,
 }
 
+/// Whether a finding a file says was confirmed as no longer applying is as
+/// one is confirmed: `fixed` for a `challenge` and for no other, on a word
+/// that gives its `reason`. A file that says otherwise claims a decision
+/// nobody made. Asked of a report and of a recovery copy alike.
+pub(crate) fn confirmation_holds(fixed: bool, challenge: bool, reason: Option<&str>) -> bool {
+    fixed == challenge && text(reason).is_some()
+}
+
 impl Review {
     /// Whether the word of `finding` stands for its element as it is; `None`
     /// for a finding with no word.
@@ -184,14 +192,27 @@ impl Review {
         Ok(())
     }
 
-    /// Whether each finding confirmed as no longer applying has the word it
-    /// was confirmed on, which this build always keeps: a file that says
-    /// otherwise claims a decision with nothing it was made on. The first
-    /// that has not, by its id.
-    pub fn confirmed_on_nothing(&self) -> Option<&str> {
+    /// The first finding, by its id, that says it was confirmed as no longer
+    /// applying in a way no build of this wrote ([`confirmation_holds`]).
+    pub fn confirmed_wrongly(&self) -> Option<&str> {
         self.findings
             .iter()
-            .find(|finding| finding.confirmed() && finding.no_longer_applies.is_none())
+            .find(|finding| {
+                let Status::Resolved {
+                    outcome: Some(outcome),
+                    ..
+                } = &finding.status
+                else {
+                    return false;
+                };
+                let word = finding.no_longer_applies.as_ref();
+                finding.confirmed()
+                    && !confirmation_holds(
+                        *outcome != Outcome::NoLongerApplies,
+                        finding.doubt.is_some(),
+                        word.map(|word| word.reason.as_str()),
+                    )
+            })
             .map(|finding| finding.id.as_str())
     }
 

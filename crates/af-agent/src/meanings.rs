@@ -301,6 +301,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "A finding is resolved only with how it was resolved. Its id follows.",
     ),
     (
+        "AF-REVIEW-081",
+        "The finding was confirmed as no longer applying, on what it said: it is changed only once the user has opened it again. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

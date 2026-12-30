@@ -4,6 +4,8 @@
 //! document's revision and history (FI6); and the recovery copy carrying the
 //! findings, version 1 copies still read (FI12).
 
+mod shown;
+
 use af_api::contract::{
     ArgumentValue, EditResult, FindingChange, FindingState, FindingStatus, OpenResult, Problem,
     ProblemSeverity, ProblemSource, ReviewResult, TextField,
@@ -146,8 +148,9 @@ fn a_finding_is_filed_and_changed_through_the_core() {
         Some(FindingStatus::Resolved { .. })
     ));
     assert_eq!(done(core.reopen_finding("F1")).0, 4);
+    let shown = shown::shown(&core, "F1").unwrap_or_else(|| panic!("no F1"));
     assert_eq!(
-        done(core.confirm_finding("F1", None)).0,
+        done(core.confirm_finding("F1", &shown)).0,
         4,
         "current: no change"
     );
