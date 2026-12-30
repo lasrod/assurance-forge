@@ -336,7 +336,11 @@ pub const ACCESS: &[Access] = &[
         own: false,
         own_form: Some(OwnForm {
             argument: "path",
-            refusals: &[codes::NOT_ALLOWED, codes::NOT_A_CASE],
+            refusals: &[
+                codes::NOT_ALLOWED,
+                codes::NOT_A_CASE,
+                codes::ANSWER_TOO_LARGE,
+            ],
         }),
         particular: &[codes::LIBRARY_UNKNOWN, codes::LIBRARY_NOT_SHARED],
     },

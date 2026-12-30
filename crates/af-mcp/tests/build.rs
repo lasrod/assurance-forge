@@ -40,7 +40,13 @@ fn build() -> Build {
                 ..tool("notes", false)
             },
         ],
-        meanings: vec![("NOTES-001".to_owned(), "There is no such note.".to_owned())],
+        meanings: vec![
+            ("NOTES-001".to_owned(), "There is no such note.".to_owned()),
+            (
+                "NOTES-002".to_owned(),
+                "a".repeat(2 * af_agent::ANSWER_BYTES_MAX),
+            ),
+        ],
         instructions: "It has notes.".to_owned(),
     }
 }
@@ -107,6 +113,8 @@ impl Client {
             let mut line = String::new();
             let read = self.stdout.read_line(&mut line);
             assert!(read.is_ok_and(|read| read > 0), "it closed its output");
+            // MC7, of every answer to this build.
+            assert!(line.len() <= af_agent::ANSWER_BYTES_MAX, "{method}");
             let message: Value =
                 serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
             if message["id"] == id {
@@ -187,6 +195,12 @@ fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
                         Reply::Refused {
                             code: "NOTES-001".to_owned(),
                             arguments: Vec::new(),
+                        }
+                    }
+                    Ok(()) if call.arguments == Some(json!({ "about": "long" })) => {
+                        Reply::Refused {
+                            code: "NOTES-002".to_owned(),
+                            arguments: vec!["G1".to_owned()],
                         }
                     }
                     Ok(()) if call.arguments == Some(json!({ "about": "all" })) => Reply::Answer {
@@ -286,6 +300,13 @@ fn a_build_lists_its_own_tools_and_the_page_answers_them_under_the_grants() {
     assert_eq!(
         none.err().unwrap_or_default()["meaning"],
         "There is no such note."
+    );
+    // A meaning too long to send is left out, and the refusal is still its own,
+    // not one of the link's (MC7).
+    let long = client.tool("notes", &json!({ "about": "long" }));
+    assert_eq!(
+        long,
+        Err(json!({ "code": "NOTES-002", "arguments": ["G1"], "meaning_left_out": true }))
     );
     // An answer that is no object is text, not structured content.
     let params = json!({ "name": "notes", "arguments": { "about": "all" } });

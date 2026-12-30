@@ -536,7 +536,7 @@ None.
 
 Reads only. Grant over a link: read, the pattern library apart. Case needed: yes. Modes: on a file: yes; over a link: yes.
 
-With `path`, af-mcp answers it itself, in every mode, with no grant and no case open (MF3), and refuses it only with AF-MCP-011, AF-MCP-002, AF-MCP-003. The grant and the case above, and the codes below other than these, are those of its other forms.
+With `path`, af-mcp answers it itself, in every mode, with no grant and no case open (MF3), and refuses it only with AF-MCP-011, AF-MCP-002, AF-MCP-003, AF-MCP-055. The grant and the case above, and the codes below other than these, are those of its other forms.
 
 > One pattern, by copy, library or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file or a pattern of the library, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead. A pattern of more than about 500 KB may be refused, as too large for one answer (AF-MCP-055).
 

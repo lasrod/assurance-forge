@@ -1485,7 +1485,7 @@ fn sent(
         // A refusal is not the tool's answer, so it is not structured
         // content, which the tool's output schema describes: its code and
         // arguments are the text.
-        Err(refusal) => refused_result(&say(refusal)),
+        Err(refusal) => refused_result(&held(say(refusal))),
     };
     let Some(sizes) = too_large(&result, id) else {
         return (result, answer);
@@ -1493,12 +1493,30 @@ fn sent(
     let instead = match &answer {
         Ok(_) if reads => Refusal::new(codes::ANSWER_TOO_LARGE, sizes),
         Ok(_) => Refusal::new(codes::DONE_NOT_SENT, sizes),
-        // A refusal's arguments are left out before this ([`refusal_value`]):
-        // this one's code itself is too long, which no Assurance Forge sends,
-        // so what became of the call is not known.
-        Err(_) => Refusal::new(codes::LINK_CLOSED, Vec::new()),
+        // Held to its size above: it is the request's own id that is long.
+        Err(_) => return (result, answer),
     };
     (refused_result(&say(&instead)), Err(instead))
+}
+
+/// What a refusal says, with what a build adds to it: a meaning that makes it
+/// very long is left out, and it says so, its code kept. A code as long, which
+/// no build has a use for, is cut and said to be.
+fn held(mut said: Value) -> Value {
+    const MOST: usize = af_agent::ANSWER_BYTES_MAX / 4;
+    if json_bytes(&said) > MOST
+        && let Some(object) = said.as_object_mut()
+        && object.remove("meaning").is_some()
+    {
+        said["meaning_left_out"] = Value::Bool(true);
+    }
+    if json_bytes(&said) > MOST
+        && let Some(code) = said["code"].as_str().map(|code| log::cut(code, 64))
+    {
+        said["code"] = Value::String(code);
+        said["code_cut"] = Value::Bool(true);
+    }
+    said
 }
 
 fn refused_result(said: &Value) -> CallToolResult {
@@ -2035,8 +2053,8 @@ mod tried;
 #[cfg(test)]
 mod tests {
     use super::{
-        Read, RequestId, Server, ask_once, codes, json_bytes, log, outcome_line, read_report,
-        read_resolved, refusal_value, sent,
+        Read, Refusal, RequestId, Server, ask_once, codes, json_bytes, log, outcome_line,
+        read_report, read_resolved, refusal_value, sent,
     };
     use crate::tried::tried;
     use af_api::contract::LinkedState;
@@ -2177,6 +2195,38 @@ mod tests {
             assert!(json_bytes(&result) < 4_096, "{}", tool.name);
         }
         assert!(changing > 5, "{changing}");
+    }
+
+    #[test]
+    fn a_refusal_keeps_its_code_whatever_the_length_of_the_requests_id_or_its_meaning() {
+        let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+        let id = RequestId::String(long.as_str().into());
+        let refused = || Err(Refusal::new(codes::NO_CASE, Vec::new()));
+        let told = |result: &rmcp::model::CallToolResult| {
+            let content = serde_json::to_value(result).unwrap_or_default();
+            let text = content["content"][0]["text"].as_str().unwrap_or_default();
+            serde_json::from_str::<serde_json::Value>(text).unwrap_or_default()
+        };
+        // What the client gave as the id is the client's, and beside this.
+        let (result, logged) = sent(refused(), true, &id, refusal_value);
+        assert_eq!(told(&result)["code"], codes::NO_CASE);
+        assert_eq!(
+            logged.err().map(|r| r.code),
+            Some(codes::NO_CASE.to_owned())
+        );
+        assert!(json_bytes(&result) < 4_096);
+        let (result, _) = sent(Ok(serde_json::json!({})), false, &id, refusal_value);
+        assert_eq!(told(&result)["code"], codes::DONE_NOT_SENT);
+        assert!(json_bytes(&result) < 4_096);
+        // A code no build has a use for is cut, and nothing else made of it.
+        let (result, _) = sent(
+            Err(Refusal::new(&long, Vec::new())),
+            true,
+            &RequestId::Number(1),
+            refusal_value,
+        );
+        assert_eq!(told(&result)["code_cut"], true);
+        assert!(json_bytes(&result) < 4_096);
     }
 
     #[test]
