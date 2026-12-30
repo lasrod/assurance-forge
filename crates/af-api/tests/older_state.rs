@@ -1,12 +1,14 @@
 //! A `state` a few revisions old (AU6 of `docs/roadmap/agent-authoring.md`):
 //! an agent's `propose` from an earlier state of the same opening is made
 //! against the case now by AU2's rule, or refused with AF-MCP-006 and why.
+//! What a review found is never moved like that: from a packet read before
+//! the case changed it is refused, and nothing of it is kept (MF13).
 
 use af_agent::{Answer, Request};
 use af_api::AgentContext;
 use af_api::Core;
 use af_api::contract::{
-    EditResult, ElementKind, OpenResult, ProposalState, ReviewProposal, TextField,
+    EditResult, ElementKind, OpenResult, ProposalState, ReviewProposal, ReviewResult, TextField,
 };
 use af_layout::Style;
 
@@ -454,4 +456,132 @@ fn au6_built_on_one_whose_own_was_accepted_since_is_refused_naming_it() {
     );
     // From the state now, it is taken.
     filed(propose(&mut core, &now, &reword, Some(&p2), false));
+}
+
+/// The packet of a pass of `node`, as an agent reads it: its reference.
+fn packet(core: &mut Core, node: &str, pass: &str) -> String {
+    match core.answer(
+        Request::ReviewPacket(af_agent::PacketRequest {
+            node: node.to_owned(),
+            intent: None,
+            pass: Some(pass.to_owned()),
+            passes_only: None,
+        }),
+        context(),
+    ) {
+        Ok(Answer::Packet(packet)) => packet.packet_ref,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The call of `tool` with `arguments`, read as af-mcp reads it.
+fn call(tool: &str, arguments: &serde_json::Value) -> Request {
+    match af_agent::call(tool, Some(arguments)) {
+        Ok(af_agent::Call::Ask(request)) => request,
+        other => panic!("{tool}: {other:?}"),
+    }
+}
+
+/// Every call that records what a review found on a node from `packet`: its
+/// tool and its arguments, `finding` an earlier review's on the node, of
+/// the pass `other`.
+fn results(packet: &str, finding: &str, other: &str, pass: &str, ids: &[String]) -> Vec<Request> {
+    let assessed = serde_json::json!([{ "guideline": ids[1], "code": "no_finding" }]);
+    [
+        ("mark_nothing_found", serde_json::json!({ "packet": packet, "pass": pass })),
+        ("mark_nothing_found", serde_json::json!({ "packet": packet, "challenge": true })),
+        ("assess", serde_json::json!({ "packet": packet, "assessments": assessed })),
+        (
+            "file_finding",
+            serde_json::json!({ "packet": packet, "pass": pass, "guideline": ids[0], "problem": "Vague." }),
+        ),
+        ("cite_finding", serde_json::json!({ "packet": packet, "pass": other, "finding": finding })),
+        (
+            "no_longer_applies",
+            serde_json::json!({ "packet": packet, "pass": other, "finding": finding, "reason": "It is said now." }),
+        ),
+    ]
+    .into_iter()
+    .map(|(tool, arguments)| call(tool, &arguments))
+    .collect()
+}
+
+#[test]
+fn what_a_review_found_in_a_case_changed_since_is_refused_and_nothing_of_it_is_kept() {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let passes = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .map(|profile| profile.review_passes.clone())
+        .unwrap_or_else(|| panic!("claim_review"));
+    let (pass, ids) = (&passes[0].id, &passes[0].guideline_ids);
+    let other = &passes[1].id;
+    // An open finding of an earlier review on G3, in another pass, to cite.
+    let setup = || {
+        let mut core = opened();
+        assert!(
+            matches!(
+                core.file_finding(
+                    "G3",
+                    &[passes[1].guideline_ids[0].clone()],
+                    "Earlier.",
+                    None,
+                    None,
+                    AT
+                ),
+                ReviewResult::Done { .. }
+            ),
+            "setup"
+        );
+        core
+    };
+
+    // The user changes the node's text, or another node, after the agent
+    // read the packet.
+    for changed in ["G3", "G1"] {
+        let mut core = setup();
+        let read = packet(&mut core, "G3", pass);
+        let then = state(&mut core);
+        applied(&core.set_text(changed, TextField::Statement, "The user says it otherwise."));
+        let now = state(&mut core);
+        let before = core.review();
+        assert!(before.is_some(), "setup");
+        for request in results(&read, "F1", other, pass, ids) {
+            let said = format!("{request:?}");
+            match core.answer(request, context()) {
+                Err(refusal) => assert_eq!(
+                    (refusal.code.as_str(), &refusal.arguments),
+                    ("AF-MCP-006", &vec![then.clone(), now.clone()]),
+                    "{said}"
+                ),
+                Ok(answer) => panic!("taken: {said}: {answer:?}"),
+            }
+        }
+        // Of many nodes at a time, the node is refused by itself.
+        let many =
+            serde_json::json!({ "reviews": [{ "packet": read, "others_no_finding": true }] });
+        let answer = core.answer(call("record_reviews", &many), context());
+        let Ok(Answer::Recorded(recorded)) = &answer else {
+            panic!("{answer:?}");
+        };
+        let said = serde_json::to_value(recorded).unwrap_or_default();
+        assert_eq!(
+            said["reviews"][0]["refused"]["code"], "AF-MCP-006",
+            "{said}"
+        );
+        assert_eq!(core.review(), before, "{changed}: the review is as it was");
+    }
+
+    // Each is taken from the packet read again: it was refused for the
+    // change alone.
+    for each in 0..results("", "F1", other, pass, ids).len() {
+        let mut core = setup();
+        applied(&core.set_text("G3", TextField::Statement, "The user says it otherwise."));
+        let read = packet(&mut core, "G3", pass);
+        let request = results(&read, "F1", other, pass, ids).swap_remove(each);
+        let said = format!("{request:?}");
+        let answer = core.answer(request, context());
+        assert!(matches!(answer, Ok(Answer::Filed(_))), "{said}: {answer:?}");
+    }
 }

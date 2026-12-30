@@ -439,6 +439,23 @@ describe('the core in its worker', () => {
     expect(store.writes.slice(writes)).toEqual([]);
   });
 
+  it('once poisoned, writes neither the case nor its review for a Save, nor a file made from the case', async () => {
+    const asked: [string, unknown[]][] = [
+      ['write', ['case.sacm', 1]],
+      ['writeReview', ['case.sacm', 1, 1, 1]],
+      ['importMade', []],
+      ['exportSvgFile', [{}]],
+      ['exportPageFile', [{}]],
+    ];
+    const before = posted.length;
+    let id = 60;
+    for (const [method, args] of asked) {
+      expect(await send(id++, method, args), method).toMatchObject({ ok: false, thrown: { message: 'core-poisoned' } });
+    }
+    // Nothing else is told, so the page has no text to download.
+    expect(posted.slice(before)).toHaveLength(asked.length);
+  });
+
   it('says a call it could not read is lost, so the page fails the calls waiting', () => {
     scope.self.onmessageerror?.();
     expect(posted.at(-1)).toEqual({ lost: true });

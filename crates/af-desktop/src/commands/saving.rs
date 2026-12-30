@@ -19,9 +19,9 @@ pub(crate) fn save_refused(code: &str) -> SaveResult {
 
 /// The save dialog, for a file of the kind `filter` names, starting at
 /// `start` or with the name `name`.
-fn choose_path(
-    app: &tauri::AppHandle,
-    window: &tauri::WebviewWindow,
+fn choose_path<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
     start: Option<PathBuf>,
     name: &str,
     filter: (&str, &[&str]),
@@ -47,9 +47,9 @@ fn choose_path(
 /// `name` when there is none; `None` when it is cancelled. The window is its
 /// parent, so nothing else can be done in the window while it is open. It
 /// blocks: not on the main thread.
-pub(crate) fn choose_save_path(
-    app: &tauri::AppHandle,
-    window: &tauri::WebviewWindow,
+pub(crate) fn choose_save_path<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
     start: Option<PathBuf>,
     name: &str,
 ) -> Option<PathBuf> {
@@ -86,11 +86,12 @@ pub fn claims_evidence_name(case: &str) -> String {
 /// or last saved to; Save As… when there is none (S6). `name` is the file
 /// name the page shows, which the save dialog then starts with. Then the
 /// review at `review_revision`, the one on screen, when it has something
-/// to save (SG5 of the agent save plan); `None` saves the case alone.
+/// to save (SG5 of the agent save plan); `None` saves the case alone. Of any
+/// runtime, as [`save_as`] is, for the tests to call it as the page does.
 #[tauri::command]
-pub(crate) async fn save(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+pub(crate) async fn save<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
     name: String,
     revision: u32,
     review_revision: Option<u32>,
@@ -118,9 +119,9 @@ pub(crate) async fn save(
 /// plan): where the review goes asked, when [`Desktop::save_with_review`](crate::Desktop::save_with_review)
 /// left it to ask, as Save Review asks (RR7). Cancelled, the case stays
 /// saved and the review not.
-fn review_then(
-    app: &tauri::AppHandle,
-    window: &tauri::WebviewWindow,
+fn review_then<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
     state: &Shared<'_>,
     then: SavedThenReview,
 ) -> Result<SaveResult, String> {
@@ -412,9 +413,9 @@ fn export_with(
 /// when it holds something (SG5 of the agent save plan), at
 /// `review_revision`; `None` saves the case alone.
 #[tauri::command]
-pub(crate) async fn save_as(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+pub(crate) async fn save_as<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
     name: String,
     revision: u32,
     review_revision: Option<u32>,
@@ -433,4 +434,12 @@ pub(crate) async fn save_as(
     };
     let then = lock(&state)?.save_with_review(&path, revision, true, review_revision);
     review_then(&app, &window, &state, then)
+}
+
+/// File ▸ Save and Save As… as the window's page calls them, for the test that
+/// they write nothing after a fault (`tests/save_after_fault.rs`): the
+/// application has them among all its commands.
+#[doc(hidden)]
+pub fn save_commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool {
+    tauri::generate_handler![save, save_as]
 }

@@ -266,26 +266,28 @@ describe('hostile text in the review exported as Markdown', () => {
     );
   });
 
-  it.each(['en', 'ja'] as const)('is text to the renderer and its reader, whatever it is and wherever it stands (%s)', (language) => {
-    const plain = rendered(markdown(language, (word) => word));
-    // The renderer reads the file's own marks.
-    expect(new Set(plain.kinds.map((kind) => kind.split(' ')[0]))).toEqual(new Set(['heading', 'paragraph', 'list', 'list_item', 'strong', 'br', 'text']));
-    for (const hostile of HOSTILE) {
-      for (const make of [(word: string) => `${hostile}${word}`, (word: string) => `${word}${hostile}`, (word: string) => `${hostile}${word}${hostile}`]) {
-        const file = markdown(language, make);
-        const { kinds, words } = rendered(file);
-        expect(kinds, `${JSON.stringify(hostile)}\n${file}`).toEqual(plain.kinds);
-        // As it is written, to its reader.
-        for (const word of ['caseName', 'nodeText', 'problem', 'assessedReason', 'suppliedState', 'time', 'findingPass', 'requestNode']) {
-          expect(seen(words), `${word}: ${JSON.stringify(hostile)}`).toContain(seen(make(word)));
+  it('is text to the renderer and its reader, whatever it is and wherever it stands', () => {
+    for (const language of ['en', 'ja'] as const) {
+      const plain = rendered(markdown(language, (word) => word));
+      // The renderer reads the file's own marks.
+      expect(new Set(plain.kinds.map((kind) => kind.split(' ')[0]))).toEqual(new Set(['heading', 'paragraph', 'list', 'list_item', 'strong', 'br', 'text']));
+      for (const hostile of HOSTILE) {
+        for (const make of [(word: string) => `${hostile}${word}`, (word: string) => `${word}${hostile}`, (word: string) => `${hostile}${word}${hostile}`]) {
+          const file = markdown(language, make);
+          const { kinds, words } = rendered(file);
+          expect(kinds, `${JSON.stringify(hostile)}\n${file}`).toEqual(plain.kinds);
+          // As it is written, to its reader.
+          for (const word of ['caseName', 'nodeText', 'problem', 'assessedReason', 'suppliedState', 'time', 'findingPass', 'requestNode']) {
+            expect(seen(words), `${word}: ${JSON.stringify(hostile)}`).toContain(seen(make(word)));
+          }
+          // GitHub makes links of what is an address in the words themselves,
+          // once the backslashes are read (GFM 6.9), and mathematics,
+          // pictures and mentions of these, which this renderer does not.
+          expect(/.{0,9}(?:(?:https?|ftp):\/\/|www\.|[\w.-]@|@[\w-]|:[a-z_]+:|\$[^\u2060]|[^\u2060]\$).{0,9}/i.exec(words)?.[0], JSON.stringify(hostile)).toBeUndefined();
         }
-        // GitHub makes links of what is an address in the words themselves,
-        // once the backslashes are read (GFM 6.9), and mathematics,
-        // pictures and mentions of these, which this renderer does not.
-        expect(/.{0,9}(?:(?:https?|ftp):\/\/|www\.|[\w.-]@|@[\w-]|:[a-z_]+:|\$[^\u2060]|[^\u2060]\$).{0,9}/i.exec(words)?.[0], JSON.stringify(hostile)).toBeUndefined();
       }
     }
-  }, 60_000);
+  }, 120_000);
 
   // Export Findings makes another file of the same review.
   it('is text in the findings exported as Markdown too', () => {
