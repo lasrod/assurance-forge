@@ -181,7 +181,7 @@ What is left of it:
 1. **Statement form** (ST1, decided): the SCCG issue (SS-1) costs little
    and can go at any time; the pre-check (SS-2) when SCCG publishes it.
 2. **Pattern G6**: the security case's 99-command argument (issue #670)
-   drawn as a pattern and used in it, for the case's generator.
+   drawn as a pattern and used in it.
 
 Choice with a Strategy (G5-Q2) stays refused, as decided; adding a contract
 reference from the editor has no plan; template arguments with

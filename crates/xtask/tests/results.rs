@@ -274,7 +274,7 @@ fn a_check_that_does_not_say_what_shows_that_it_ran_is_refused() {
 }
 
 #[test]
-fn what_ci_does_for_a_release_or_each_week_is_on_that_page_alone() {
+fn a_check_is_recorded_on_the_pages_it_says_alone() {
     let with = |only: &str| {
         checks(&format!(
             "[[check]]\nevidence = \"a#b\"\ntitle = \"T\"\nchecked = \"C\"\nexpected = \"E\"\nlimits = \"L\"\n{only}\
@@ -285,6 +285,7 @@ fn what_ci_does_for_a_release_or_each_week_is_on_that_page_alone() {
         ("", [true, true, false]),
         ("only = \"release\"\n", [false, true, false]),
         ("only = \"weekly\"\n", [false, false, true]),
+        ("only = \"retired\"\n", [false, false, false]),
     ] {
         let check = &with(only).unwrap_or_else(|error| panic!("{error}"))[0];
         assert_eq!(

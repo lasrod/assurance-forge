@@ -46,9 +46,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = "https://github.com/lasrod/assurance-forge.git"
 SUBSCRIPTION = "Logged in using ChatGPT"
-# Made from other files, recorded, or another repository's.
+# Made from other files, recorded, another repository's, or the security case:
+# a person accepts each change to it in Assurance Forge, and reviews it there.
 NOT_SENT = (
     ":!docs/assurance/security-1-0.sacm",
+    ":!docs/assurance/security-1-0.review.json",
     ":!docs/assurance/links.json",
     ":!docs/assurance/results",
     ":!external",

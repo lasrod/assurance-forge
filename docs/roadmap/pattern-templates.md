@@ -662,9 +662,9 @@ checked in the running application, and adds its mapping rows and codes.
       and on where one is taken), its version `1`, the Goal offered, the
       Goal's own context left with it unless it is notation, and the moved
       elements keeping their ids are the builder's choice, proposed with
-      T10. The security case itself (`docs/assurance/security-1-0.sacm`) is
-      generated (SR14): drawing its 99 commands as a pattern and
-      instantiating it is G6 of the pattern plan, for its generator.
+      T10. The security case itself (`docs/assurance/security-1-0.sacm`) was
+      generated until 30 December 2026 (SR14); drawing its 99 commands as a
+      pattern and instantiating it is G6 of the pattern plan.
       Tested in `af-gsn`, `af-session`, `af-api` and
       `ui/e2e/instantiate.spec.ts` (Chromium).
 

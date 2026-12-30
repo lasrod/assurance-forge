@@ -1,0 +1,2743 @@
+{
+  "format": "assurance-forge-review",
+  "version": 13,
+  "sccgVersion": "0.17.0",
+  "case": {
+    "file": "security-1-0 (6).sacm",
+    "digest": "sha256:1a2cd1d0b456ffd559b4fd2f6864bceed056e516c75277ba759c4f8b1875b46a"
+  },
+  "savedAt": 1798639509242.0,
+  "reviewers": [],
+  "findings": [],
+  "marks": [],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798624199739.6345,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798624503801.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_4",
+          "field": "Statement",
+          "language": "en",
+          "text": "The architecture keeps to the security rules set for it, and its boundaries and threats are documented."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_9",
+          "field": "Statement",
+          "language": "en",
+          "text": "The rules, which are the project's own: a core that does no input or output; no unsafe code; and no connection beyond the user's computer by the desktop application or af-mcp, and by the web application only to its own origin and the web link."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_5",
+          "field": "Statement",
+          "language": "en",
+          "text": "The first two rules help to keep the parts of the product separate and to protect it from tampering, which Common Criteria asks of an architecture (Part 3, ADV_ARC.1). No conformance is claimed. Rules that act at one boundary are argued there: least privilege and the user's consent in Agents (G1.3), and what the page may do in User data (G1.2)."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_2",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the rules of the architecture, each held by a check, and over the threat model that reads the architecture boundary by boundary."
+        },
+        {
+          "command": "setPackageDescription",
+          "created": [],
+          "element": "argument_package_2",
+          "language": "en",
+          "text": "The security rules the architecture keeps to, and the threat model that reads it."
+        },
+        {
+          "categories": [
+            "category_2"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_149",
+            "description_595"
+          ],
+          "definition": "A requirement of Common Criteria, an international standard for judging the security of a product: how the product keeps its parts separate, protects itself and leaves no way around its controls.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": "terminology_package_1",
+          "text": "ADV_ARC.1"
+        },
+        {
+          "command": "setTermText",
+          "created": [],
+          "element": "term_149",
+          "field": "Source",
+          "language": "en",
+          "text": "docs/security/common-criteria.md#one-example"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "G1.1 said \"appropriate security principles\" without saying what makes them appropriate (#1913). It now claims what the evidence shows: the architecture keeps to named rules, and its boundaries and threats are documented. C9 names the rules as the project's own, J2 says why the first two were chosen, and S1.1 and the module's description use the same words. The new glossary term explains ADV_ARC.1. No evidence or line changes."
+    },
+    {
+      "id": "P2",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798624591090.5552,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798624693302.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_156",
+            "tagged_value_34"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_156",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.19"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_599"
+          ],
+          "element": "claim_156",
+          "field": "Statement",
+          "language": "en",
+          "text": "When a fault stops the core in the middle of a change, the half-changed case is not saved."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_156",
+          "undeveloped": true
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_342",
+            "tagged_value_69",
+            "asserted_context_177"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_156"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_600"
+          ],
+          "element": "artifact_reference_342",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat PG3. The threat also names a command that runs long and a fault that leaves no trace. This goal is not about those."
+        },
+        {
+          "categories": [
+            "category_4"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_151",
+            "description_601"
+          ],
+          "definition": "Threat: a command that panics or runs long freezes the window, a core that trapped answers wrongly, or a panic leaves no trace.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": "terminology_package_1",
+          "text": "PG3"
+        },
+        {
+          "command": "setTermText",
+          "created": [],
+          "element": "term_151",
+          "field": "Source",
+          "language": "en",
+          "text": "docs/security/threat-model.md#b2-the-page-and-the-core"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threat PG3 has no goal in the case (#1915). This adds one under User data, marked undeveloped so the gap shows. Tests exist, but no recorded result is cited yet. The goal covers a half-changed case; its context says which parts of PG3 it does not cover."
+    },
+    {
+      "id": "P3",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798624591192.4983,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798624720847.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_157",
+            "tagged_value_76"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_157",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.20"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_602"
+          ],
+          "element": "claim_157",
+          "field": "Statement",
+          "language": "en",
+          "text": "An export of the diagram holds none of the optional parts that the user did not choose."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_157",
+          "undeveloped": true
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_343",
+            "tagged_value_99",
+            "asserted_context_178"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_157"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_603"
+          ],
+          "element": "artifact_reference_343",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat EX3. The optional parts: descriptions, the glossary, evidence locations, problems and review findings."
+        },
+        {
+          "categories": [
+            "category_4"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_152",
+            "description_604"
+          ],
+          "definition": "Threat: an export carries more than the user meant.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": "terminology_package_1",
+          "text": "EX3"
+        },
+        {
+          "command": "setTermText",
+          "created": [],
+          "element": "term_152",
+          "field": "Source",
+          "language": "en",
+          "text": "docs/security/threat-model.md#b9-exports-and-copies-the-user-gives-away"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threat EX3 has no goal in the case (#1915). This adds one under User data, whose strategy already covers exports, marked undeveloped so the gap shows. Tests exist, but no recorded result is cited yet."
+    },
+    {
+      "id": "P4",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798624591271.901,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798624742285.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_158",
+            "tagged_value_196"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_158",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.21"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_605"
+          ],
+          "element": "claim_158",
+          "field": "Statement",
+          "language": "en",
+          "text": "In a review exported as Markdown, text from the case or a review report does not act as markup."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_158",
+          "undeveloped": true
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_344",
+            "tagged_value_294",
+            "asserted_context_179"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_158"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_606"
+          ],
+          "element": "artifact_reference_344",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat EX4. Markup: characters that the program showing the Markdown reads as formatting, a link or HTML rather than as text."
+        },
+        {
+          "categories": [
+            "category_4"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_153",
+            "description_607"
+          ],
+          "definition": "Threat: a review's Markdown carries markup from a case or a report into the program that shows it.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": "terminology_package_1",
+          "text": "EX4"
+        },
+        {
+          "command": "setTermText",
+          "created": [],
+          "element": "term_153",
+          "field": "Source",
+          "language": "en",
+          "text": "docs/security/threat-model.md#b9-exports-and-copies-the-user-gives-away"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threat EX4 has no goal in the case (#1915): G1.2.8 is about script in an export, not about markup in a review saved as Markdown. This adds one under User data, marked undeveloped so the gap shows. Tests exist, but no recorded result is cited yet."
+    },
+    {
+      "id": "P5",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798624591365.0571,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798624759416.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_159",
+            "tagged_value_299"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_14"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_159",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.6.22"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_608"
+          ],
+          "element": "claim_159",
+          "field": "Statement",
+          "language": "en",
+          "text": "The web application is served only over an encrypted connection, with TLS 1.2 or later."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_159",
+          "undeveloped": true
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_345",
+            "tagged_value_325",
+            "asserted_context_180"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_159"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_609"
+          ],
+          "element": "artifact_reference_345",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat HO4. A request over plain HTTP is sent on to the encrypted address. This is set in the hosting account, not in the repository. The threat also names other answers the host should not give, such as a list of a folder's files. This goal is not about those."
+        },
+        {
+          "categories": [
+            "category_4"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_154",
+            "description_610"
+          ],
+          "definition": "Threat: the host is reached over an old version of TLS or by plain HTTP, or answers in a way it should not.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": "terminology_package_1",
+          "text": "HO4"
+        },
+        {
+          "command": "setTermText",
+          "created": [],
+          "element": "term_154",
+          "field": "Source",
+          "language": "en",
+          "text": "docs/security/threat-model.md#b8-the-hosting-and-its-deploy"
+        },
+        {
+          "categories": [
+            "category_2"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_155",
+            "description_611"
+          ],
+          "definition": "The protocol that encrypts a connection between a browser and a web server.",
+          "language": "en",
+          "name": "Transport Layer Security",
+          "newPackageName": "Glossary",
+          "package": "terminology_package_1",
+          "text": "TLS"
+        },
+        {
+          "command": "setTermText",
+          "created": [],
+          "element": "term_155",
+          "field": "Source",
+          "language": "en",
+          "text": "docs/security/web-hosting.md#the-host"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threat HO4 has no goal in the case (#1915). This adds one under Release artifacts, whose strategy covers how the web application is deployed, marked undeveloped so the gap shows. Each deploy asks the host about this, but a wrong TLS or HTTP answer only gives a warning, and no recorded result is cited yet."
+    },
+    {
+      "id": "P6",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798624591438.6067,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798624648647.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_155",
+            "tagged_value_11"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_11"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_155",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.5.9"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_596"
+          ],
+          "element": "claim_155",
+          "field": "Statement",
+          "language": "en",
+          "text": "No change reaches main without passing the required checks."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_155",
+          "undeveloped": true
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_341",
+            "tagged_value_18",
+            "asserted_context_176"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_155"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_597"
+          ],
+          "element": "artifact_reference_341",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat RL2. The required checks are set on GitHub, not in the repository. Approval by a second person is not required, because the project has one maintainer."
+        },
+        {
+          "categories": [
+            "category_4"
+          ],
+          "command": "addTerm",
+          "created": [
+            "term_150",
+            "description_598"
+          ],
+          "definition": "Threat: a change reaches the main branch unchecked.",
+          "language": "en",
+          "name": "",
+          "newPackageName": "Glossary",
+          "package": "terminology_package_1",
+          "text": "RL2"
+        },
+        {
+          "command": "setTermText",
+          "created": [],
+          "element": "term_150",
+          "field": "Source",
+          "language": "en",
+          "text": "docs/security/threat-model.md#b11-the-build-and-release-path"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Threat RL2 has no goal in the case (#1915). This adds one under Development, whose strategy covers the checks on each change to main, marked undeveloped so the gap shows. G1.5.2 is about the security analysis alone. The rule is a setting on GitHub, and no result that shows the setting is cited yet."
+    },
+    {
+      "id": "P7",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798624915973.8594,
+      "editedAt": null,
+      "status": {
+        "state": "rejected",
+        "at": 1798625398787.0,
+        "by": null,
+        "note": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_8",
+          "field": "Statement",
+          "language": "en",
+          "text": "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), connections by a dependency (G1.1.3.5), another computer contacted by looking up a file (G1.1.3.7), a search for threats the threat model leaves out (G1.1.5), a case file that freezes the application (G1.2.15) or holds a value that stops it (G1.2.16), a review report that causes later review work to be lost (G1.2.17), harm by a pattern or GSN Metamodel file (G1.2.18), a half-changed case saved after a fault (G1.2.19), an export that holds more than the user chose (G1.2.20), markup in an exported review (G1.2.21), acceptance of the gaps in NIST SSDF (G1.5.6), a change that reaches main unchecked (G1.5.9), what opens .sacm files after a removal on macOS and Linux (G1.6.14), an unencrypted connection to the web application (G1.6.22), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), a check that each Solution shows what its goal claims (G1.8.6), and an answer to every threat in the threat model (G1.9). The fault in glib on Linux (Ch17) is accepted."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C8 lists every goal that is still undeveloped. This adds the five accepted in P2 to P6: G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22. The rest of the text is unchanged."
+    },
+    {
+      "id": "P8",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798625333851.6553,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798625454907.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_160",
+            "tagged_value_341"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_160",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.22"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_612"
+          ],
+          "element": "claim_160",
+          "field": "Statement",
+          "language": "en",
+          "text": "A malformed or hostile file does not harm the user's computer, files or later work."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_36"
+          ],
+          "element": "claim_23",
+          "to": "claim_160"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_37"
+          ],
+          "element": "claim_48",
+          "to": "claim_160"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_38"
+          ],
+          "element": "claim_49",
+          "to": "claim_160"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_161",
+            "tagged_value_384"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_161",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.23"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_613"
+          ],
+          "element": "claim_161",
+          "field": "Statement",
+          "language": "en",
+          "text": "Assurance Forge does not silently change or lose the user's work."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_39"
+          ],
+          "element": "claim_39",
+          "to": "claim_161"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_40"
+          ],
+          "element": "claim_40",
+          "to": "claim_161"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_41"
+          ],
+          "element": "claim_41",
+          "to": "claim_161"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_42"
+          ],
+          "element": "claim_156",
+          "to": "claim_161"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_162",
+            "tagged_value_388"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_162",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.24"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_614"
+          ],
+          "element": "claim_162",
+          "field": "Statement",
+          "language": "en",
+          "text": "The page cannot make the desktop application read or change a file of the page's own choosing."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_43"
+          ],
+          "element": "claim_42",
+          "to": "claim_162"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_44"
+          ],
+          "element": "claim_46",
+          "to": "claim_162"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_163",
+            "tagged_value_419"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_163",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.25"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_615"
+          ],
+          "element": "claim_163",
+          "field": "Statement",
+          "language": "en",
+          "text": "The copies of a case that a browser keeps are limited, and are open only to the project's own builds."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_45"
+          ],
+          "element": "claim_43",
+          "to": "claim_163"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_46"
+          ],
+          "element": "claim_47",
+          "to": "claim_163"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_164",
+            "tagged_value_459"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_4"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_164",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.2.26"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_616"
+          ],
+          "element": "claim_164",
+          "field": "Statement",
+          "language": "en",
+          "text": "An export is safe to give away."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_346",
+            "tagged_value_499",
+            "asserted_context_181"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_164"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_617"
+          ],
+          "element": "artifact_reference_346",
+          "field": "Statement",
+          "language": "en",
+          "text": "Safe: where it is opened, no text in it runs as script or acts as markup, and it holds none of the optional parts that the user did not choose."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_47"
+          ],
+          "element": "claim_45",
+          "to": "claim_164"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_48"
+          ],
+          "element": "claim_157",
+          "to": "claim_164"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_49"
+          ],
+          "element": "claim_158",
+          "to": "claim_164"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_4",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the ways the user's data could come to harm: by a file from someone else, by Assurance Forge itself, through the page, in the browser's storage, and in an export."
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_40",
+          "field": "Statement",
+          "language": "en",
+          "text": "By boundary of the threat model: the user's files (B1) are in G1.2.22, G1.2.23 and G1.2.24; the page and the core (B2) in the same three; the system's webview (B3) in G1.2.22 and G1.2.24; browser storage (B7) in G1.2.22 and G1.2.25; and exports (B9) in G1.2.26."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "S1.2 has 14 goals side by side, which is hard to follow. This groups them under five new goals by how the user's data could come to harm. Every existing goal keeps its number, text and evidence and moves down one level. S1.2 states the new division, and C30 says which boundaries of the threat model each group covers. Nothing is removed."
+    },
+    {
+      "id": "P9",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798625334241.6685,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798625459089.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_165",
+            "tagged_value_518"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_7"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_165",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.3.14"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_618"
+          ],
+          "element": "claim_165",
+          "field": "Statement",
+          "language": "en",
+          "text": "A connection between an agent and the application joins only programs that the user runs."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_50"
+          ],
+          "element": "claim_61",
+          "to": "claim_165"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_51"
+          ],
+          "element": "claim_65",
+          "to": "claim_165"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_52"
+          ],
+          "element": "claim_71",
+          "to": "claim_165"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_166",
+            "tagged_value_539"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_7"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_166",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.3.15"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_619"
+          ],
+          "element": "claim_166",
+          "field": "Statement",
+          "language": "en",
+          "text": "On a file, an agent reaches only the folders the user allowed, and does not write the case."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_53"
+          ],
+          "element": "claim_56",
+          "to": "claim_166"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_54"
+          ],
+          "element": "claim_57",
+          "to": "claim_166"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_55"
+          ],
+          "element": "claim_67",
+          "to": "claim_166"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_167",
+            "tagged_value_540"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_7"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_167",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.3.16"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_620"
+          ],
+          "element": "claim_167",
+          "field": "Statement",
+          "language": "en",
+          "text": "In the application, an agent reads, files and saves only as the user allows."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_56"
+          ],
+          "element": "claim_63",
+          "to": "claim_167"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_57"
+          ],
+          "element": "claim_68",
+          "to": "claim_167"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_58"
+          ],
+          "element": "claim_70",
+          "to": "claim_167"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_168",
+            "tagged_value_541"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_7"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_168",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.3.17"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_621"
+          ],
+          "element": "claim_168",
+          "field": "Statement",
+          "language": "en",
+          "text": "What passes between an agent and Assurance Forge is checked and limited."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_59"
+          ],
+          "element": "claim_58",
+          "to": "claim_168"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_60"
+          ],
+          "element": "claim_59",
+          "to": "claim_168"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_61"
+          ],
+          "element": "claim_64",
+          "to": "claim_168"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_62"
+          ],
+          "element": "claim_69",
+          "to": "claim_168"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_7",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over who can connect, what an agent reaches on a file, what it reaches in the application, and what passes between them."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_347",
+            "tagged_value_542",
+            "asserted_context_182"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "argument_reasoning_7"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_622"
+          ],
+          "element": "artifact_reference_347",
+          "field": "Statement",
+          "language": "en",
+          "text": "These cover the threat model's boundaries that an agent meets: af-mcp on stdio and the folders allowed to it (B4), af-link to the desktop (B5), and the web link to the page (B6)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "S1.3 has 13 goals side by side. This groups them under four new goals: who connects, what an agent reaches on a file, what it reaches in the application, and what passes between them. Every existing goal keeps its number, text and evidence and moves down one level. The boundaries S1.3 named move to a context. Nothing is removed."
+    },
+    {
+      "id": "P10",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798625334511.4006,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798625461669.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_169",
+            "tagged_value_543"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_14"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_169",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.6.23"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_623"
+          ],
+          "element": "claim_169",
+          "field": "Statement",
+          "language": "en",
+          "text": "Only what the project means to ship goes into a release."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_348",
+            "tagged_value_544",
+            "asserted_context_183"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_169"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_624"
+          ],
+          "element": "artifact_reference_348",
+          "field": "Statement",
+          "language": "en",
+          "text": "Not meant to ship: a secret, a tool for an agent other than af-mcp's, and code written by people outside the project, except in the libraries and tools it uses."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_63"
+          ],
+          "element": "claim_107",
+          "to": "claim_169"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_64"
+          ],
+          "element": "claim_113",
+          "to": "claim_169"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_65"
+          ],
+          "element": "claim_116",
+          "to": "claim_169"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_170",
+            "tagged_value_545"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_14"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_170",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.6.24"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_625"
+          ],
+          "element": "claim_170",
+          "field": "Statement",
+          "language": "en",
+          "text": "Installing and removing the application changes nothing on the user's computer that the user did not ask for."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_349",
+            "tagged_value_546",
+            "asserted_context_184"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_170"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_626"
+          ],
+          "element": "artifact_reference_349",
+          "field": "Statement",
+          "language": "en",
+          "text": "Changes meant here: a later version installed by itself, a file type other than .sacm claimed, and what opened .sacm files left changed after a removal."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_66"
+          ],
+          "element": "claim_108",
+          "to": "claim_170"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_67"
+          ],
+          "element": "claim_110",
+          "to": "claim_170"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_68"
+          ],
+          "element": "claim_111",
+          "to": "claim_170"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_69"
+          ],
+          "element": "claim_112",
+          "to": "claim_170"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_171",
+            "tagged_value_547"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_14"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_171",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.6.25"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_627"
+          ],
+          "element": "claim_171",
+          "field": "Statement",
+          "language": "en",
+          "text": "A release reaches the user as CI built it."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_70"
+          ],
+          "element": "claim_114",
+          "to": "claim_171"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_71"
+          ],
+          "element": "claim_115",
+          "to": "claim_171"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_72"
+          ],
+          "element": "claim_159",
+          "to": "claim_171"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_14",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over what goes into a release, what installing and removing it does, and how it reaches the user."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "S1.6.9 has ten goals side by side. This groups them under three new goals: what goes into a release, what installing and removing it does, and how it reaches the user. Every existing goal keeps its number, text and evidence and moves down one level. Nothing is removed."
+    },
+    {
+      "id": "P11",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798625334780.1462,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798625471657.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_172",
+            "tagged_value_548"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_11"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_172",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.5.10"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_628"
+          ],
+          "element": "claim_172",
+          "field": "Statement",
+          "language": "en",
+          "text": "The project has assessed itself against the security standards it follows."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_73"
+          ],
+          "element": "claim_88",
+          "to": "claim_172"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_74"
+          ],
+          "element": "claim_93",
+          "to": "claim_172"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_75"
+          ],
+          "element": "claim_94",
+          "to": "claim_172"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_76"
+          ],
+          "element": "claim_95",
+          "to": "claim_172"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_173",
+            "tagged_value_549"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_11"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_173",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.5.11"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_629"
+          ],
+          "element": "claim_173",
+          "field": "Statement",
+          "language": "en",
+          "text": "The code is checked for security faults before and after it reaches main."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_77"
+          ],
+          "element": "claim_89",
+          "to": "claim_173"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_78"
+          ],
+          "element": "claim_90",
+          "to": "claim_173"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_79"
+          ],
+          "element": "claim_155",
+          "to": "claim_173"
+        },
+        {
+          "command": "add",
+          "created": [
+            "claim_174",
+            "tagged_value_550"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "argument_reasoning_11"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_174",
+          "field": "Identifier",
+          "language": "en",
+          "text": "G1.5.12"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_630"
+          ],
+          "element": "claim_174",
+          "field": "Statement",
+          "language": "en",
+          "text": "The build that ships is hardened: what only tests or development need does not work in it."
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_80"
+          ],
+          "element": "claim_91",
+          "to": "claim_174"
+        },
+        {
+          "command": "move",
+          "created": [
+            "asserted_inference_81"
+          ],
+          "element": "claim_92",
+          "to": "claim_174"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_11",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the security standards assessed, the checks on the code, and how the build that ships is hardened."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "S1.5 has nine goals side by side. This groups them under three new goals: the standards assessed, the checks on the code, and what the shipped build leaves out. Every existing goal keeps its number, text and evidence and moves down one level. Nothing is removed."
+    },
+    {
+      "id": "P12",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798625335023.1616,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798625440508.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "command": "remove",
+          "created": [],
+          "element": "artifact_reference_8"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C8 repeats what the case already shows: each open goal is marked undeveloped where it stands, and Ch17 says the glib fault is accepted. The list also has to be changed each time a goal is added or closed. This replaces P7."
+    },
+    {
+      "id": "P13",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798625664818.639,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798625817343.0,
+        "by": null
+      },
+      "against": null,
+      "commands": [
+        {
+          "at": "claim_4",
+          "command": "challenge",
+          "created": [
+            "claim_175",
+            "tagged_value_551",
+            "asserted_inference_82"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_631"
+          ],
+          "element": "claim_175",
+          "field": "Statement",
+          "language": "en",
+          "text": "Each rule is checked on its own. Nothing shows that the architecture as a whole leaves no way around its controls, and one way around them was open until release 0.9.0 (G1.1.3.7)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Records a gap as a challenge (#1913). Common Criteria (ADV_ARC.1) also asks that an architecture leaves no way around its controls, and nothing in the case shows that as a whole. You then decide whether to accept the gap or have more tests made."
+    },
+    {
+      "id": "P14",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798636681173.5234,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798636748755.0,
+        "by": null
+      },
+      "against": "sha256:7385ba1fdcffb4b54c55b9e8aa06c1066a888fc87f363add2d6a7757fc80c8fb",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 16. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C165 said that the threats had not been checked one by one. An AI agent has now traced all 81 (#1915), so the context says what the trace found and that no person has judged it. G1.9 stays undeveloped. The two causes it named are kept."
+    },
+    {
+      "id": "P15",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798636681236.343,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798636750173.0,
+        "by": null
+      },
+      "against": "sha256:8578d496e743827aa212b87cc7a41b1fc7bfd434dae20ef4aa5002eec693fa84",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_337",
+          "field": "Statement",
+          "language": "en",
+          "text": "The check needs a record of who made it and at which commit. An AI agent has checked the Solutions of G1.4.1 and G1.4.2 (docs/security/evidence-review.md), and no person has judged that check yet. The other Solutions have not been checked. The tests of this case show that each location exists, not that what is there supports the goal."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "C164 did not say how far the check has come. The first two goals have been checked by an AI agent (#1914), and no person has judged the result. G1.8.6 stays undeveloped."
+    },
+    {
+      "id": "P16",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798636681280.5688,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798636772865.0,
+        "by": null
+      },
+      "against": "sha256:189faa0e170fa963c26a0ff88bbcd9b2e4bfb9ff40133ad8eb8b0259577f5a1d",
+      "commands": [
+        {
+          "at": "claim_76",
+          "command": "challenge",
+          "created": [
+            "claim_176",
+            "tagged_value_9",
+            "asserted_inference_83"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_157"
+          ],
+          "element": "claim_176",
+          "field": "Statement",
+          "language": "en",
+          "text": "The results cited check the names of the tools and refuse one action, Restore, in a proposal. They do not show what each tool does when an agent calls it."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Records a gap in the evidence as a challenge (#1914). A tool with a harmless name could still apply a proposal, and these results would not show it. A new test calls every tool with everything allowed and finds the case unchanged. It can answer this challenge once its result is recorded from main and cited here."
+    },
+    {
+      "id": "P17",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798636681336.3157,
+      "editedAt": null,
+      "status": {
+        "state": "rejected",
+        "at": 1798636873639.0,
+        "by": null,
+        "note": "unclear\n"
+      },
+      "against": "sha256:cbb88a238c7a62d1352176a83ddc75bffd7e10842adbc5b6930584db2c380db6",
+      "commands": [
+        {
+          "at": "claim_77",
+          "command": "challenge",
+          "created": [
+            "claim_177",
+            "tagged_value_552",
+            "asserted_inference_84"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_632"
+          ],
+          "element": "claim_177",
+          "field": "Statement",
+          "language": "en",
+          "text": "No result cited shows a person accepting a proposal in the desktop application's own window."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Records a gap in the evidence as a challenge (#1914). The results for Accept come from the web application. The core and the interface are shared, but the part between them differs on the desktop. One recorded check by hand in the running desktop application would answer it. The goal itself does not change."
+    },
+    {
+      "id": "P18",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798636890930.8826,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798636914370.0,
+        "by": null
+      },
+      "against": "sha256:cbb88a238c7a62d1352176a83ddc75bffd7e10842adbc5b6930584db2c380db6",
+      "commands": [
+        {
+          "at": "claim_77",
+          "command": "challenge",
+          "created": [
+            "claim_178",
+            "tagged_value_553",
+            "asserted_inference_85"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_178",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch21"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_633"
+          ],
+          "element": "claim_178",
+          "field": "Statement",
+          "language": "en",
+          "text": "The test results for accepting a proposal come from the web application. None shows it in the desktop application."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Replaces P17 with clearer words (#1914). It does not say that anything is broken, only that no result shows it on the desktop yet. Pressing Accept once in the running desktop application, and recording the result, would answer it. The goal itself does not change."
+    },
+    {
+      "id": "P19",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798636891025.111,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798636933748.0,
+        "by": null
+      },
+      "against": "sha256:b278c2776e6be9806af9a5bab31b81c1156c23ec2575b291ac8ba86598695011",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_175",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch19"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_176",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch20"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The other challenges in this case are called Ch1 to Ch18. The application named the two new ones CG1 and CG2. This gives them the next numbers in the same series: CG1, on G1.1, becomes Ch19, and CG2, on G1.4.1, becomes Ch20. No text or line changes, and nothing in the case refers to the old names."
+    },
+    {
+      "id": "P20",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798637416662.8508,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798637479299.0,
+        "by": null
+      },
+      "against": "sha256:6661d0525cab9941b135d78230f9c18c57544d8b2547de8a21577672b29424ba",
+      "commands": [
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_142"
+        },
+        {
+          "command": "removeResource",
+          "created": [],
+          "resource": "resource_173"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "You decided on 30 December 2026 to drop the generator: this file is now the case itself. So G1.8.3, which says the file is what the generator makes, and its result Sn173 are no longer true. G1.8.2 already says that the application writes the case and finds no problem in it. The address of that result, which nothing else cites, goes too."
+    },
+    {
+      "id": "P21",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798637618983.7903,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798637709401.0,
+        "by": null
+      },
+      "against": "sha256:fe13e47e709b01cffcdf35273afde3ea4b5a75859dad4f92455d0a0cea98c2a1",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_18",
+            "tagged_value_554",
+            "asserted_inference_86"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_160"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_18",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.2.22"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_634"
+          ],
+          "element": "argument_reasoning_18",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the kinds of file that Assurance Forge opens: a case, a review report, and a pattern or GSN Metamodel file."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_23",
+          "to": "argument_reasoning_18"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_48",
+          "to": "argument_reasoning_18"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_49",
+          "to": "argument_reasoning_18"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_19",
+            "tagged_value_556",
+            "asserted_inference_87"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_161"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_19",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.2.23"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_635"
+          ],
+          "element": "argument_reasoning_19",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over when work could be changed or lost: reading and writing, saving, a crash, and a fault in the middle of a change."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_39",
+          "to": "argument_reasoning_19"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_40",
+          "to": "argument_reasoning_19"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_41",
+          "to": "argument_reasoning_19"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_156",
+          "to": "argument_reasoning_19"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_20",
+            "tagged_value_558",
+            "asserted_inference_88"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_162"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_20",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.2.24"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_636"
+          ],
+          "element": "argument_reasoning_20",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the ways the page asks for a file: to read or write one, and to connect an AI tool."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_42",
+          "to": "argument_reasoning_20"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_46",
+          "to": "argument_reasoning_20"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_21",
+            "tagged_value_560",
+            "asserted_inference_89"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_163"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_21",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.2.25"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_637"
+          ],
+          "element": "argument_reasoning_21",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over who can reach the copies and over how much is kept."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_43",
+          "to": "argument_reasoning_21"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_47",
+          "to": "argument_reasoning_21"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_22",
+            "tagged_value_562",
+            "asserted_inference_90"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_164"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_22",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.2.26"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_638"
+          ],
+          "element": "argument_reasoning_22",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the three parts of safe in C172: script, markup, and optional parts."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_45",
+          "to": "argument_reasoning_22"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_157",
+          "to": "argument_reasoning_22"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_158",
+          "to": "argument_reasoning_22"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Corrects P8. The new goals went straight to the goals under them, without saying how they are split, and SCCG's check for an explicit strategy (AR.2) reports each one. The case also claims that the application finds no problem in it (G1.8.2). Each new goal now has a strategy that says how it is split. No goal, text or evidence changes."
+    },
+    {
+      "id": "P22",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798637620413.3262,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798637722812.0,
+        "by": null
+      },
+      "against": "sha256:dc5d255de20bcec5aab41532baff229acf90d03057386a485194b1c12ac0af96",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_23",
+            "tagged_value_564",
+            "asserted_inference_91"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_165"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_23",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.3.14"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_639"
+          ],
+          "element": "argument_reasoning_23",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the ways to connect: to the desktop application, over the web link, and from af-mcp to an application that is running."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_61",
+          "to": "argument_reasoning_23"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_65",
+          "to": "argument_reasoning_23"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_71",
+          "to": "argument_reasoning_23"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_24",
+            "tagged_value_566",
+            "asserted_inference_92"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_166"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_24",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.3.15"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_640"
+          ],
+          "element": "argument_reasoning_24",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over what af-mcp does with files: opening a case, writing it, and reading a file the case cites."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_56",
+          "to": "argument_reasoning_24"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_57",
+          "to": "argument_reasoning_24"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_67",
+          "to": "argument_reasoning_24"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_25",
+            "tagged_value_568",
+            "asserted_inference_93"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_167"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_25",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.3.16"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_641"
+          ],
+          "element": "argument_reasoning_25",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over what the user allows: reading the case and filing into its review, reading the files it cites, and saving."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_63",
+          "to": "argument_reasoning_25"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_68",
+          "to": "argument_reasoning_25"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_70",
+          "to": "argument_reasoning_25"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_26",
+            "tagged_value_570",
+            "asserted_inference_94"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_168"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_26",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.3.17"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_642"
+          ],
+          "element": "argument_reasoning_26",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over what passes: what an agent sends, the case's text it is given, the connection itself, and the files the case cites."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_58",
+          "to": "argument_reasoning_26"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_59",
+          "to": "argument_reasoning_26"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_64",
+          "to": "argument_reasoning_26"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_69",
+          "to": "argument_reasoning_26"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Corrects P9, as the proposal before this one corrects P8: each new goal about agents gets a strategy that says how it is split (SCCG AR.2). No goal, text or evidence changes."
+    },
+    {
+      "id": "P23",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798637622611.787,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798637724589.0,
+        "by": null
+      },
+      "against": "sha256:523be8be0e8f6096d0f9133b68723dd489337e6fc9320ff51a7ad4744b6de442",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_27",
+            "tagged_value_572",
+            "asserted_inference_95"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_169"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_27",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.6.23"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_643"
+          ],
+          "element": "argument_reasoning_27",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the three things in C174 that are not meant to ship."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_107",
+          "to": "argument_reasoning_27"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_113",
+          "to": "argument_reasoning_27"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_116",
+          "to": "argument_reasoning_27"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_28",
+            "tagged_value_574",
+            "asserted_inference_96"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_170"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_28",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.6.24"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_644"
+          ],
+          "element": "argument_reasoning_28",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the changes named in C175, with removal argued for each system."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_108",
+          "to": "argument_reasoning_28"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_110",
+          "to": "argument_reasoning_28"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_111",
+          "to": "argument_reasoning_28"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_112",
+          "to": "argument_reasoning_28"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_29",
+            "tagged_value_576",
+            "asserted_inference_97"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_171"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_29",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.6.25"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_645"
+          ],
+          "element": "argument_reasoning_29",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the way from the build to the user: the build, the deployment of the site, and the connection it is served over."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_114",
+          "to": "argument_reasoning_29"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_115",
+          "to": "argument_reasoning_29"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_159",
+          "to": "argument_reasoning_29"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Corrects P10 in the same way: each new goal about release artifacts gets a strategy that says how it is split (SCCG AR.2). No goal, text or evidence changes."
+    },
+    {
+      "id": "P24",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798637623605.0393,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798637733227.0,
+        "by": null
+      },
+      "against": "sha256:ecf7967cd82625ab1689d449203ecf1b1d2f5473f2c7a60016365f1961880b73",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_30",
+            "tagged_value_578",
+            "asserted_inference_98"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_172"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_30",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.5.10"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_646"
+          ],
+          "element": "argument_reasoning_30",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over what is assessed: the security requirements, the practices of NIST SSDF, the risks of AI and MCP, and the maturity of the practices."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_88",
+          "to": "argument_reasoning_30"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_93",
+          "to": "argument_reasoning_30"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_94",
+          "to": "argument_reasoning_30"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_95",
+          "to": "argument_reasoning_30"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_31",
+            "tagged_value_580",
+            "asserted_inference_99"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_173"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_31",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.5.11"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_647"
+          ],
+          "element": "argument_reasoning_31",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over the analysis of each change, the fuzzing of what reads untrusted input, and the checks required before main."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_89",
+          "to": "argument_reasoning_31"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_90",
+          "to": "argument_reasoning_31"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_155",
+          "to": "argument_reasoning_31"
+        },
+        {
+          "command": "add",
+          "created": [
+            "argument_reasoning_32",
+            "tagged_value_582",
+            "asserted_inference_100"
+          ],
+          "kind": "Strategy",
+          "package": null,
+          "parent": "claim_174"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "argument_reasoning_32",
+          "field": "Identifier",
+          "language": "en",
+          "text": "S1.5.12"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_648"
+          ],
+          "element": "argument_reasoning_32",
+          "field": "Statement",
+          "language": "en",
+          "text": "Argument over what only the tests need and what only development needs."
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_91",
+          "to": "argument_reasoning_32"
+        },
+        {
+          "command": "move",
+          "created": [],
+          "element": "claim_92",
+          "to": "argument_reasoning_32"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Corrects P11 in the same way: each new goal about development gets a strategy that says how it is split (SCCG AR.2). No goal, text or evidence changes."
+    },
+    {
+      "id": "P25",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798637624375.9988,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798637663290.0,
+        "by": null
+      },
+      "against": "sha256:b3756652330500aae963d7b1460127ae50c92a50ca24ba37056e75056dd99398",
+      "commands": [
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_175",
+          "undeveloped": true
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_176",
+          "undeveloped": true
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_178",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Ch19, Ch20 and Ch21 have nothing under them, and the application reports that (AF-GSN-037). The older challenges each cite where the doubt is written down. For these three the pages that say it are not on main yet, so they are marked undeveloped until those pages can be cited. The doubts themselves stay open."
+    },
+    {
+      "id": "P26",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798638645052.21,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798638862391.0,
+        "by": null
+      },
+      "against": "sha256:27c5b38a35fc71a5b49ecbe0c2def2273181171b85e903b2b99eef731903d1ad",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Changes one number, 16 to 19. Two reviews of the pull request found three threats counted as argued although no evidence shows it: WB3 (the page refusing a false af-mcp), WB7 (a broken web link making a change twice), and WB6, which rests on G1.4.1, whose evidence Ch20 doubts. The trace now lists them as gaps. No fault in the product was found."
+    }
+  ],
+  "requests": [],
+  "next": {
+    "finding": 1,
+    "proposal": 27,
+    "request": 1
+  }
+}
