@@ -88,13 +88,13 @@ describe('a finding in Element Properties (#1098)', () => {
 
   it('says its status in the Review tab’s words', () => {
     show(finding({ state: { state: 'stale', changes: [{ change: 'statement' }] } as ReviewFinding['state'], amended: [{ at: 1, client: null, guidelines: ['CL.1'], problem: 'Was.', repair: null }] as ReviewFinding['amended'] }));
-    expect(host.querySelector('[data-testid="element-finding-marks"]')?.textContent).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · amended · element changed since');
-    expect(host.querySelector('[data-testid="element-finding-status"]')?.textContent).toBe('amended · element changed since');
+    expect(host.querySelector('[data-testid="element-finding-marks"]')?.textContent).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · amended · element changed since filed');
+    expect(host.querySelector('[data-testid="element-finding-status"]')?.textContent).toBe('amended · element changed since filed');
   });
 
   it('breaks a line only between its marks, never inside one (#1098)', () => {
     show(finding({ doubt: 'undermining', state: { state: 'stale', changes: [{ change: 'statement' }] } as ReviewFinding['state'] }));
     const marks = [...host.querySelectorAll<HTMLElement>('.af-element-finding-mark')];
-    expect(marks.map((mark) => mark.textContent)).toEqual(['F1', 'EV.4', 'CL.3', 'before SCCG 0.12', 'undermining', 'element changed since']);
+    expect(marks.map((mark) => mark.textContent)).toEqual(['F1', 'EV.4', 'CL.3', 'before SCCG 0.12', 'undermining', 'element changed since filed']);
   });
 });

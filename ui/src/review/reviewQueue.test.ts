@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
-import { acceptedWith, checkedByNode, coverage, doneCount, elementGroups, nextProposal, queue, waitingCounts, type QueueOptions } from './reviewQueue';
+import { acceptedWith, checkedByNode, coverage, doneCount, elementGroups, nextProposal, nextToConfirm, noteOutOfDate, queue, toConfirm, waitingCounts, waitingGroups, type QueueOptions } from './reviewQueue';
 import { challengeGroups } from './reviewQueue';
 import { requestProgress } from './reviewRequest';
 
@@ -449,5 +449,46 @@ describe('what a proposal is accepted with (#1649)', () => {
     expect(acceptedWith('P28', having({ changes: [] }), null)).toBeNull();
     expect(acceptedWith('P28', having({ status: { status: 'rejected', by: null, at: 1, note: null } }), null)).toBeNull();
     expect(acceptedWith('P28', fork.slice(1), null)).toBeNull();
+  });
+});
+
+describe('what waits to be confirmed (#1929)', () => {
+  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 5, by: null, client: 'Claude Code', reason: 'Fixed.', standing } });
+  const shown = review(
+    [
+      finding('F1', 'G1', word('current')),
+      finding('F2', 'G2'),
+      finding('F3', 'G1', word('outOfDate')),
+      finding('F4', 'G3', word('unknown')),
+      finding('F5', 'G3', { ...word('current'), status: { status: 'resolved', at: 6, by: null, note: null, outcome: 'noLongerApplies' } }),
+    ],
+    [proposal('P1', { answers: 'F1' }), proposal('P2', { answers: 'F2' })],
+  );
+  const each = (id: string) => shown.findings.find((one) => one.id === id)!;
+
+  it('is a word of the element as it is, or of unknown age; one out of date needs work', () => {
+    expect(shown.findings.filter(toConfirm).map((one) => one.id)).toEqual(['F1', 'F4']);
+    expect(noteOutOfDate(each('F3'))).toBe(true);
+    expect(noteOutOfDate(each('F4'))).toBe(false);
+    // Its element gone, it waits on no one.
+    expect(toConfirm(finding('F9', 'G1', { ...word('current'), state: { state: 'orphaned' } }))).toBe(false);
+  });
+
+  it('comes after what needs work, in groups, a proposal for one to confirm staying work', () => {
+    const groups = (showDone: boolean) => waitingGroups(queue(shown, { ...all, showDone }))?.map((group) => [group.kind, ...rows(group.rows)]);
+    expect(groups(false)).toEqual([
+      ['proposals', 'P1'],
+      ['work', 'F3', 'F2', '  P2'],
+      ['confirm', 'F1', 'F4'],
+    ]);
+    expect(groups(true)?.at(-1)).toEqual(['done', 'F5']);
+    // None to confirm: the list is as it was.
+    expect(waitingGroups(queue(review([finding('F2', 'G2')], []), all))).toBeNull();
+  });
+
+  it('goes on down the rows shown, wrapping, past what needs work', () => {
+    expect(nextToConfirm(['F3', 'F2', 'F1', 'F4'], 'F1', shown.findings)).toBe('F4');
+    expect(nextToConfirm(['F3', 'F2', 'F1', 'F4'], 'F4', shown.findings)).toBe('F1');
+    expect(nextToConfirm(['F3', 'F2', 'F1'], 'F1', shown.findings)).toBeNull();
   });
 });

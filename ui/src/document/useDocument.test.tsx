@@ -6,7 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Core, History, SaveResult } from '../core/Core';
+import type { Core, History, ReviewResult, SaveResult } from '../core/Core';
 import { StartError } from '../core/start';
 import { TextProperty } from '../properties/TextProperty';
 import { RECOVERY_DELAY, useDocument, type CaseDocument } from './useDocument';
@@ -570,6 +570,31 @@ describe('what the core answers late, or not at all', () => {
     await act(async () => doc.undo(() => undefined));
     await settle();
     expect(doc.history).toMatchObject({ revision: 3, canUndo: true });
+  });
+
+  it('the history is not taken as known where only the core’s answer will do (#1929)', async () => {
+    unread = true;
+    const from = doc.diagram!.revision;
+    let asked: unknown[] = [];
+    await act(async () => {
+      void doc.setUndeveloped('G1', true, from, 'G1', () => undefined);
+      asked = [await doc.settledHistory(true), await doc.settledHistory()];
+    });
+    await settle();
+    expect(asked).toMatchObject([null, { modified: true }]);
+  });
+
+  it('a change of the review refused that may leave another to undo reads the history again, and nothing else (#1929)', async () => {
+    const refused = async (): Promise<ReviewResult> => ({ result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] });
+    const before = doc.history;
+    await act(async () => void (await doc.changeReview(refused)));
+    await settle();
+    expect(doc.history).toBe(before);
+    await act(async () => void (await doc.changeReview(refused, { forgetsUndo: true })));
+    await settle();
+    expect(doc.history).not.toBe(before);
+    expect(doc.history).toEqual(before);
+    expect(doc.reviewStale).toBe(false);
   });
 
   it('an edit of a proposal whose history cannot be read is taken as of the review, not saved', async () => {

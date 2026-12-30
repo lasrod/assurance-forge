@@ -19,6 +19,8 @@
 //! - **C6** The recovery copy, restored on the file as it was opened, gives
 //!   the same case and the same review.
 
+mod shown;
+
 use af_agent::{Answer, Request};
 use af_api::contract::{
     EditResult, ElementKind, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewScope,
@@ -61,6 +63,8 @@ enum Action {
     Resolve(String),
     Reopen(String),
     Confirm(String),
+    ConfirmGone(String),
+    TakeBack(String),
     RemoveFinding(String),
     MarkNothing(String),
     RemoveMark(String),
@@ -209,7 +213,15 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
             reviewed(&core.resolve_finding(id, None, Some("Bo"), Some("Fixed."), AT))
         }
         Action::Reopen(id) => reviewed(&core.reopen_finding(id)),
-        Action::Confirm(id) => reviewed(&core.confirm_finding(id)),
+        Action::Confirm(id) => shown::shown(core, id)
+            .is_some_and(|shown| reviewed(&core.confirm_finding(id, &shown)).is_some())
+            .then_some(true),
+        Action::ConfirmGone(id) => shown::shown(core, id)
+            .is_some_and(|shown| {
+                reviewed(&core.confirm_no_longer(id, &shown, Some("Bo"), AT)).is_some()
+            })
+            .then_some(true),
+        Action::TakeBack(id) => reviewed(&core.take_back_finding(id)),
         Action::RemoveFinding(id) => reviewed(&core.remove_finding(id)),
         Action::MarkNothing(node) => {
             reviewed(&core.mark_nothing_found(node, Some("wording"), Some("Ana"), AT))
@@ -270,7 +282,7 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
         ElementKind::Context,
     ][choices.below(4)];
     let text = ["The brake holds.", "", "The brake fades."][choices.below(3)];
-    match choices.below(42) {
+    match choices.below(44) {
         0..=2 => Action::Add(node, kind),
         3..=5 => Action::SetStatement(node, text),
         6 => Action::Remove(node),
@@ -288,6 +300,8 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
                 .map_or(finding, |resolved| resolved.id.clone()),
         ),
         18 => Action::Confirm(finding),
+        42 => Action::ConfirmGone(finding),
+        43 => Action::TakeBack(core.history().takes_back.unwrap_or(finding)),
         19 => Action::RemoveFinding(finding),
         20 | 39 => Action::MarkNothing(node),
         21 => Action::RemoveMark(

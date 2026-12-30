@@ -113,6 +113,7 @@ test('a finding the person resolved is not amended by its agent', async ({ page 
   await reviewTab(page);
   await reviewRow(panel(page), id).click();
   await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Reworded.');
   await page.getByTestId('review-resolve').click();
   await expect.poll(async () => (await call(page, 'amend_finding', { finding: id, problem: 'Too late.' })).code).toBe('AF-REVIEW-055');
 });

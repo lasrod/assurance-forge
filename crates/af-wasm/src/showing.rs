@@ -115,6 +115,15 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Found` as JSON: what a search of the case for `typed` finds, at most
+    /// `limit` results a group (#1918), or `None` when nothing is open.
+    pub fn find(&self, typed: &str, limit: u32) -> Result<Option<String>, JsError> {
+        self.core
+            .find(typed, limit)
+            .map(|found| json(&found))
+            .transpose()
+    }
+
     /// `Legend` as JSON (#1320): every symbol's diagram and the symbols the
     /// diagram shown draws; `None` before the fonts are handed in.
     pub fn legend(&mut self) -> Result<Option<String>, JsError> {

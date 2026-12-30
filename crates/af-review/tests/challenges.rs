@@ -437,7 +437,7 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
     assert!(matches!(
         review.finding("F1").map(|finding| &finding.status),
         Some(Status::Resolved {
-            outcome: Some(Outcome::Fixed),
+            outcome: Some(Outcome::FIXED),
             ..
         })
     ));
@@ -486,7 +486,7 @@ fn cr7_a_proposal_that_answers_a_challenge_resolves_it_as_fixed() {
         Some(Status::Resolved { outcome, .. }) => outcome.clone(),
         other => panic!("{other:?}"),
     };
-    assert_eq!(outcome("F1"), Some(Outcome::Fixed));
+    assert_eq!(outcome("F1"), Some(Outcome::FIXED));
     // A finding with no doubt is resolved as before.
     assert_eq!(outcome("F2"), None);
 }
@@ -720,7 +720,7 @@ fn cr7_a_proposal_that_answers_a_challenge_open_again_resolves_it_as_fixed() {
     ok(review.accept(&id, &mut session, "en", Some("Accepted."), None, 4.0));
     match review.finding("F1").map(|finding| &finding.status) {
         Some(Status::Resolved { outcome, at, .. }) => {
-            assert_eq!((outcome.clone(), *at), (Some(Outcome::Fixed), 4.0));
+            assert_eq!((outcome.clone(), *at), (Some(Outcome::FIXED), 4.0));
         }
         other => panic!("{other:?}"),
     }
@@ -743,6 +743,7 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
         ));
         if said < 2.0 {
             ok(review.no_longer_applies_by(
+                case(session.document(), &before),
                 "F1",
                 "G2",
                 Some("sufficiency"),
@@ -766,8 +767,8 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
         assert!(session.undo().is_some());
         let undone = view(session.document(), "en");
         if said > 2.0 {
-            ok(review.no_longer_applies_in(
-                &undone,
+            ok(review.no_longer_applies_by(
+                case(session.document(), &undone),
                 "F1",
                 "G2",
                 Some("sufficiency"),

@@ -90,8 +90,8 @@ Each is a pull request that stands alone.
 - [x] **1. The search in the core.** `af-find`: elements by identifier, by all
       and by some of the words, folded; `find` in `af-api`; the test set
       (`testdata/find/`).
-- [ ] **2. A search field in DATUM.** Raised and built there.
-- [ ] **3. The Find panel.** Results, opening one, Back, the empty result, both
+- [x] **2. A search field in DATUM.** Raised and built there.
+- [x] **3. The Find panel.** Results, opening one, Back, the empty result, both
       languages.
 - [ ] **4. Evidence**, what cites it apart from what mentions it.
 - [ ] **5. Filters with counts.**

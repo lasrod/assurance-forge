@@ -102,11 +102,34 @@ impl WasmCore {
         json(&self.core.reopen_finding(id))
     }
 
-    /// The finding `id` still applies to its node as it is. `ReviewResult`
-    /// as JSON.
+    /// The finding `id`, which said `shown`, a `FindingShown` as JSON, still
+    /// applies to its node as it is. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = confirmFinding)]
-    pub fn confirm_finding(&mut self, id: &str) -> Result<String, JsError> {
-        json(&self.core.confirm_finding(id))
+    pub fn confirm_finding(&mut self, id: &str, shown: &str) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
+        json(&self.core.confirm_finding(id, &shown))
+    }
+
+    /// The finding `id`, which said `shown`, a `FindingShown` as JSON, no
+    /// longer applies, as the agent's word shown says (#1929).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = confirmNoLonger)]
+    pub fn confirm_no_longer(
+        &mut self,
+        id: &str,
+        shown: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
+        json(&self.core.confirm_no_longer(id, &shown, by.as_deref(), at))
+    }
+
+    /// Takes back the last decision on the finding `id` (#1929).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = takeBackFinding)]
+    pub fn take_back_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.take_back_finding(id))
     }
 
     /// Removes the finding `id`. `ReviewResult` as JSON.

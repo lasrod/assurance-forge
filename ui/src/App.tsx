@@ -68,6 +68,7 @@ import { EvidencePanel } from './panels/EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog';
 import { useLinkedFiles } from './modules/useLinkedFiles';
 import { useCaseExplorer, FILE_ROW } from './modules/useCaseExplorer';
+import { useTurns } from './shell/useTurns';
 import { useSaveGuard } from './shell/useSaveGuard';
 import { NewVersion, RELOAD_CLOSE_MS, ReloadDialog } from './shell/NewVersion';
 import { useSiteUpdate } from './shell/useSiteUpdate';
@@ -151,7 +152,7 @@ import { ReviewRequestStrip } from './review/ReviewRequestStrip';
 import { useReviewRequest } from './review/useReviewRequest';
 import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
-import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
+import { editShortcut, findShortcutOf, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
 import { ancestors, lineByNodes, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
 import { UsePatternDialog } from './patterns/UsePatternDialog';
@@ -160,6 +161,8 @@ import { PatternsPanel } from './patterns/PatternsPanel';
 import { usePatternLibrary } from './patterns/patternLibrary';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
+import { FindPanel } from './find/FindPanel';
+import { useFind } from './find/useFind';
 import { useFreshness } from './shell/checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
 import { usePatternUse } from './patterns/usePatternUse';
@@ -175,7 +178,7 @@ import { PacketDialog } from './review/PacketDialog';
 import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
-import { acceptedWith } from './review/reviewQueue';
+import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
 import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
 import { touching, type TermName } from './review/proposalWords';
@@ -216,6 +219,7 @@ const TERM_DELAY_MS = 300;
 const LINK_DELAY_MS = 600;
 /** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
 const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
+  find: ['findPanel', 'findInText'],
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
   argumentNavigator: ['argumentNavigator', 'argumentNavigatorInText'],
   elementProperties: ['elementProperties', 'elementPropertiesInText'],
@@ -441,7 +445,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, reviews, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -518,7 +522,9 @@ export function App({
     showPanel('review');
   };
   // As the tab's list shows them at first: open, their node there.
-  const openFindings = review?.findings.filter((finding) => findingOpen(finding) && finding.state.state !== 'orphaned').length ?? 0;
+  const openFindings = review?.findings.filter((finding) => findingWaits(finding)).length ?? 0;
+  // Those an agent said no longer apply, for the user to confirm (#1929), named apart in the tab.
+  const confirming = review?.findings.filter(toConfirm).length ?? 0;
   // What waits on the user in the review: open findings and undecided proposals.
   const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
   // The notice's View: what it names, chosen and shown in the Review tab. A
@@ -910,11 +916,21 @@ export function App({
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
   undoDecisionLatest.current = undoDecision;
-  const undoAsAsked = useCallback(() => {
-    void undoDecisionLatest.current().then((done) => {
-      if (!done) undo();
-    });
-  }, [undo]);
+  // Or the last decision on a finding (#1929), where the case was not edited
+  // since. Each press waits for the one before: which change is the last is
+  // known once that is answered, and a redo pressed after goes after.
+  const takeBackLatest = useRef(findings.takeBack);
+  takeBackLatest.current = findings.takeBack;
+  const { say, underWay } = doc;
+  const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
+  const undoAsAsked = useCallback(
+    () =>
+      inTurn(async () => {
+        if (!(await takeBackLatest.current()) && !(await undoDecisionLatest.current())) undo();
+      }),
+    [inTurn, undo],
+  );
+  const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
   // edits on their way are answered (a field left by the click, an Undo
@@ -934,7 +950,10 @@ export function App({
     },
     [settledForUndo, undo],
   );
-  const redo = useCallback(() => redoWith(followEdit), [redoWith, followEdit]);
+  const redo = useCallback(() => {
+    if (undoesInTurn()) inTurn(() => redoWith(followEdit));
+    else redoWith(followEdit);
+  }, [inTurn, undoesInTurn, redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file
@@ -1041,7 +1060,7 @@ export function App({
   // The element a view selects while it stays: until it is the one selected,
   // no change on the way there leaves the view. Another choice made
   // meanwhile, or another file, ends the wait for it.
-  const viewSelects = useRef<{ id: string; of: typeof opened } | null>(null);
+  const viewSelects = useRef<{ id: string | null; of: typeof opened } | null>(null);
   useEffect(() => {
     const asked = viewSelects.current;
     const coming = asked !== null && wanted.current?.view === true && wanted.current.id === asked.id;
@@ -2227,6 +2246,38 @@ export function App({
     }));
     return { ...dock, views: named, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
   };
+  const moduleLanguage = useCallback((id: string) => packages.find((item) => item.id === id)?.nameLanguage ?? null, [packages]);
+  // Find (#1918): its panel, its keys and the way back from a result.
+  const find = useFind({
+    core,
+    opened,
+    diagram,
+    reads: editLanguages?.reads ?? 'en',
+    language,
+    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, selected },
+    show: (hit) => {
+      showView(DIAGRAM);
+      setContractForm('diagram');
+      void showIn(hit.id, hit.module?.id ?? null);
+    },
+    showDiagram: (pkg, architecture) => {
+      wanted.current = null;
+      return architecture ? showArchitecture(pkg) : showPackage(pkg);
+    },
+    restore: (place) => {
+      if (place.centre !== null && place.selected !== selected) viewSelects.current = { id: place.selected, of: opened };
+      setSelected(place.selected);
+      if (place.viewport) moveView(place.viewport);
+      showView(place.centre ?? DIAGRAM);
+    },
+    isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
+    nameOf: (id) => outline.find((row) => row.id === id)?.identifier ?? null,
+    showPanel: () => showPanel('find'),
+    focusCanvas,
+    t,
+  });
+  const findNow = useRef(find);
+  findNow.current = find;
   // The dock's tab and rail carry the count (P7).
   // The tab counts what needs fixing, as the status bar does: errors and
   // warnings. Information, guideline candidates among it, is counted in the panel.
@@ -2717,6 +2768,21 @@ export function App({
         }
         return;
       }
+      // Ctrl+F (⌘F), and F3 and Shift+F3 (⌘G and ⇧⌘G), as Edit ▸ Find… and
+      // its results say. Left to the browser in Find's own field, with no
+      // case open, and where a menu or a dialog has the keys; from another
+      // field, once it has applied what it holds.
+      const finding = findShortcutOf(event);
+      if (finding) {
+        if (event.defaultPrevented || diagram === null || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+        const inFind = target?.closest('[data-testid="find"]') != null;
+        if (finding === 'find' && inFind && target?.matches('input')) return;
+        event.preventDefault();
+        if (finding === 'find' && event.repeat) return;
+        if (!inFind && target instanceof HTMLElement && target.closest('input, textarea')) target.blur();
+        findNow.current.command(finding, target instanceof HTMLElement ? target : null);
+        return;
+      }
       // Not when something else has the key: a component that handled it, an
       // open menu or dialog, or a field being typed in.
       // F10 takes the keyboard to the menu bar (#1453), from anywhere but a
@@ -2743,9 +2809,11 @@ export function App({
       const command = editShortcut(event);
       if (command) {
         event.preventDefault();
-        if (event.repeat && editsPending()) return;
-        if (command === 'undo' && history?.canUndo) undoAsAsked();
-        if (command === 'redo' && history?.canRedo) redo();
+        if (event.repeat && (editsPending() || undoesInTurn())) return;
+        // What is on its way may be what is asked to be undone, or give what to redo: taken in turn.
+        const settling = undoesInTurn() || editsPending() || underWay();
+        if (command === 'undo' && (canUndo || settling)) undoAsAsked();
+        if (command === 'redo' && (history?.canRedo || settling)) redo();
         return;
       }
       // Ctrl+N (⌘N), as File ▸ New Case says, where the window hands it to the page.
@@ -2761,7 +2829,7 @@ export function App({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, newCase, core, history, undoAsAsked, redo, editsPending, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, history, canUndo, undoAsAsked, redo, editsPending, undoesInTurn, underWay, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
@@ -2811,6 +2879,8 @@ export function App({
   };
 
   const statusUndo = undoable(state, history);
+  // Of a decision on a finding, which is no edit of the case (#1929).
+  const statusTakesBack = (state.kind === 'findingResolved' || state.kind === 'findingConfirmed') && state.id === findings.takesBack;
   // With each mark an edit took, a challenge open again (PK7, #1854).
   const saidWords = (said: DocumentState) => {
     const words = statusWords(said, t, language);
@@ -3121,9 +3191,10 @@ export function App({
         onExportPage={() => setExportingPage('page')}
         onExportKit={() => setExportingPage('kit')}
         exportReason={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
-        history={hasFile ? history : null}
+        history={hasFile && history ? { canUndo, canRedo: history.canRedo } : null}
         onUndo={undoAsAsked}
         onRedo={redo}
+        find={hasFile ? { hasResults: find.hasResults, hasPlace: find.hasPlace, onCommand: (command) => find.command(command, null), onBack: find.back } : null}
         onReviewerName={() => setNaming(true)}
         onExample={openExample}
         onShortcuts={() => setShortcutsShown(true)}
@@ -3406,6 +3477,13 @@ export function App({
               arrangement: 'stacked',
               icons: { hide: <PanelLeftClose />, show: <PanelLeftOpen /> },
               views: [
+                {
+                  id: 'find',
+                  label: t('findPanel'),
+                  nameInText: t('findInText'),
+                  min: 9,
+                  content: <FindPanel {...find.panel} moduleLanguage={moduleLanguage} t={t} language={language} reads={editLanguages?.reads ?? 'en'} open={hasFile} />,
+                },
                 {
                   id: 'caseExplorer',
                   label: t('caseExplorer'),
@@ -3825,7 +3903,7 @@ export function App({
                 },
                 {
                   id: 'review',
-                  label: waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
+                  label: confirming > 0 ? t('reviewCountConfirm', { count: waiting - confirming, confirm: confirming }) : waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
                   nameInText: t('reviewInText'),
                   content: (
                     <ReviewPanel
@@ -4640,11 +4718,11 @@ export function App({
           // Each message is news, even in the same words ("Name changed." twice, a save refused twice).
           messageKey={messageKey(state)}
           action={
-            !(openingShown.progress && doc.opening) && statusUndo !== null
+            !(openingShown.progress && doc.opening) && (statusUndo !== null || statusTakesBack)
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
                 {
                     label: t('undo'),
-                    onClick: () => void undoOf(statusUndo),
+                    onClick: () => void (statusUndo !== null ? undoOf(statusUndo) : findings.takeBack(state.kind === 'findingResolved' || state.kind === 'findingConfirmed' ? state.id : undefined)),
                     'aria-describedby': statusQuiet ? statusTextId : besideNews ? statusEditId : undefined,
                     ...{ 'data-testid': 'status-undo' },
                   }
@@ -4675,6 +4753,9 @@ export function App({
             </span>
           )}
         </StatusBarMessage>
+        <span className="af-visually-hidden" aria-live="polite" data-testid="find-said">
+          {find.said}
+        </span>
         {/* The open's start and its end, said politely (P7). */}
         {/* What a move or a connection asks, said as it starts: the banner itself comes with its text (#1324). */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="move-announced">

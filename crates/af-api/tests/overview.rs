@@ -161,7 +161,7 @@ fn an_element_is_reviewed_once_every_pass_has_filed_and_stays_so() {
     assert_eq!((counts.findings, counts.warnings), (1, 0));
 
     // Resolved, it is still a review; changed, it is reviewed and changed.
-    done(core.resolve_finding("F1", None, None, None, AT + 2.0));
+    done(core.resolve_finding("F1", None, None, Some("Reworded."), AT + 2.0));
     assert!(matches!(
         core.set_text(&node, TextField::Statement, "Another claim."),
         EditResult::Applied { .. }

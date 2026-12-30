@@ -34,6 +34,7 @@ pub mod amend;
 pub mod assess;
 pub mod availability;
 pub mod challenge;
+pub mod confirm;
 pub mod decision;
 pub mod packet;
 pub mod proposal;
@@ -53,6 +54,7 @@ pub use challenge::{
     NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
     REFUTED_WITHOUT_NOTE, Refutation, challenged,
 };
+pub use confirm::{NOT_TO_CONFIRM, RESOLVED_WITHOUT_NOTE, Said, Standing};
 pub use decision::{
     ChangedInput, DECIDED_ALREADY, DECIDED_ON_OTHER, DECISION_UNKNOWN, Decision, NOTHING_TO_DECIDE,
     SUGGESTED_WITHOUT_REASON, SUGGESTION_UNKNOWN, Suggestion, VALID_WITHOUT_REASON, Verdict,
@@ -104,6 +106,10 @@ pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
 /// shown to who decided on it: nothing is decided until they have read it as
 /// it is (#1800). The finding is the argument.
 pub const FINDING_CHANGED: &str = "AF-REVIEW-076";
+/// Edited while resolved as confirmed no longer to apply (#1929): the word it
+/// was confirmed on is of what it said, so it is opened again first. The
+/// finding is the argument.
+pub const CONFIRMED_NOT_EDITED: &str = "AF-REVIEW-081";
 /// The finding was filed on its node as an element of another profile: it is
 /// not said to still apply (FI4, #1853).
 pub const FILED_AS_ANOTHER: &str = "AF-REVIEW-078";
@@ -263,8 +269,9 @@ fn statement(document: &Document, id: &str) -> Vec<Text> {
 pub enum Status {
     Open,
     /// Resolved at `at`, by `by`, with an optional note of how; a
-    /// challenge with how it ended (CR7), which a finding with no `doubt`
-    /// has none of.
+    /// challenge with how it ended (CR7), and a finding with no `doubt` with
+    /// [`Outcome::NoLongerApplies`] when a person confirmed an agent's word
+    /// (#1929), or none.
     Resolved {
         at: f64,
         by: Option<String>,
@@ -361,6 +368,11 @@ pub struct NoLongerApplies {
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it: never blank.
     pub reason: String,
+    /// The element as it was when the word was given, which tells whether
+    /// the word is out of date ([`Review::standing`], #1929); `None` for a
+    /// word an earlier build recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_against: Option<FiledAgainst>,
 }
 
 /// What a finding says: the guidelines it cites, its problem and repair,
@@ -618,6 +630,14 @@ pub struct Review {
     /// otherwise, names it no longer (#1854). Not kept.
     #[serde(skip)]
     named: BTreeSet<(String, u64, String)>,
+    /// The decisions a person made on findings in this opening, the last at
+    /// the end, for [`Review::take_back`] (#1929). Not kept.
+    #[serde(skip)]
+    decided: Vec<confirm::Decided>,
+    /// The case's last change Undo can take back, by its revision, when the
+    /// next decision is made ([`Review::at_step`]). Not kept.
+    #[serde(skip)]
+    step: u32,
 }
 
 /// Which recorded challenges are open again, as last found: a new review has
@@ -898,6 +918,7 @@ impl Review {
         self.named.clear();
         self.gone = Gone::Unread;
         self.resolved_with.clear();
+        self.decided.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
         self.snapshots = kept.snapshots;
@@ -1078,6 +1099,9 @@ impl Review {
         {
             return Ok(&self.findings[index]);
         }
+        if finding.confirmed() {
+            return Err(Refusal::new(CONFIRMED_NOT_EDITED, vec![id.to_owned()]));
+        }
         finding.doubt = content.doubt;
         finding.sccg_version = version;
         finding.filed_against.role = filed_as;
@@ -1086,10 +1110,12 @@ impl Review {
         finding.problem = problem;
         finding.repair = repair;
         finding.edited_at = Some(at);
-        // What was said to still apply, or no longer to, is what it said
-        // before.
+        // What was said to still apply, or no longer to, is of what it said
+        // before; but not of one resolved, whose word it was resolved on.
         finding.still_applies = None;
-        finding.no_longer_applies = None;
+        if finding.status == Status::Open {
+            finding.no_longer_applies = None;
+        }
         self.revision += 1;
         self.unmark(case, index);
         Ok(&self.findings[index])
@@ -1120,12 +1146,12 @@ impl Review {
             return Err(Refusal::new(OUTCOME_NOT_OF_FINDING, vec![id.to_owned()]));
         }
         self.not_withdrawn(index)?;
-        Ok(self.resolve_at(index, by, note, None, at))
+        Ok(self.decide_at(index, by, note, None, at))
     }
 
     /// Resolves the finding at `index` with `outcome`, as
     /// [`Review::resolve`] says.
-    fn resolve_at(
+    pub(crate) fn resolve_at(
         &mut self,
         index: usize,
         by: Option<&str>,
@@ -1181,7 +1207,11 @@ impl Review {
         if self.findings[self.index(id)?].doubt.is_some() {
             self.recordable(case.view, id)?;
         }
-        self.reopen(case, id)
+        let index = self.index(id)?;
+        let deciding = self.deciding(index);
+        self.reopen(case, id)?;
+        self.decided_on(index, deciding);
+        Ok(&self.findings[index])
     }
 
     /// Opens finding `id` again, whatever `case` holds of it: outside this
@@ -1208,7 +1238,8 @@ impl Review {
     /// profiles have its guideline (#1853): it is given another guideline,
     /// or resolved. An agent's word that it still applies (MF18), of
     /// the node as it was, goes; an agent's word that it no longer applies
-    /// (#832) goes whatever the node is: the person says it still does.
+    /// (#832) goes whatever the node is: the person says it still does. Not
+    /// from one resolved on that word (#1929), which it is the reason of.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
@@ -1226,7 +1257,9 @@ impl Review {
         {
             return Err(Refusal::new(FILED_AS_ANOTHER, vec![id.to_owned()]));
         }
+        let deciding = self.deciding(index);
         let finding = &mut self.findings[index];
+        let kept = finding.confirmed();
         let version = &case.catalogue.sccg_version;
         if finding.filed_against != filed_against
             || finding.guidelines != guidelines
@@ -1238,12 +1271,15 @@ impl Review {
             finding.pass = pass;
             finding.sccg_version = version.clone();
             finding.still_applies = None;
-            finding.no_longer_applies = None;
+            if !kept {
+                finding.no_longer_applies = None;
+            }
             self.revision += 1;
             self.unmark(case, index);
-        } else if finding.no_longer_applies.take().is_some() {
+        } else if !kept && finding.no_longer_applies.take().is_some() {
             self.revision += 1;
         }
+        self.decided_on(index, deciding);
         Ok(&self.findings[index])
     }
 
@@ -1320,11 +1356,14 @@ impl Review {
 
     /// An agent says that finding `id`, open, of `node` and in `pass`, no
     /// longer applies, and why (#832): the counterpart of
-    /// [`Review::still_applies_by`]. The finding stays open, with its text
-    /// and what it was filed against, for the person to resolve; only the
-    /// word is kept, the last time, with who said it, when and why. An
-    /// earlier word that it still applies goes. Taken while a proposal is
-    /// open, as an agent's filing is (AU5).
+    /// [`Review::still_applies_in`]. The finding stays open, with its text
+    /// and what it was filed against, for the person to confirm
+    /// ([`Review::confirm_no_longer`]) or not; only the word is kept, the
+    /// last time, with who said it, when and why, and the element as it is
+    /// in `case` (#1929). An earlier word that it still applies goes. Taken
+    /// while a proposal is open, as an agent's filing is (AU5). A challenge
+    /// recorded whose counter goal is not a node of the case is open again
+    /// (CR7), and is said so as an open one is.
     ///
     /// # Errors
     ///
@@ -1333,6 +1372,7 @@ impl Review {
     #[allow(clippy::too_many_arguments)]
     pub fn no_longer_applies_by(
         &mut self,
+        case: Case<'_>,
         id: &str,
         node: &str,
         pass: Option<&str>,
@@ -1341,44 +1381,7 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
-        self.no_longer_applies(None, id, node, pass, reason, by, client, at)
-    }
-
-    /// As [`Review::no_longer_applies_by`], against `view`, the case as it
-    /// is: a challenge recorded whose counter goal is not a node of it is
-    /// open again (CR7), and is said no longer to apply as an open one is.
-    ///
-    /// # Errors
-    ///
-    /// As [`Review::no_longer_applies_by`].
-    #[allow(clippy::too_many_arguments)]
-    pub fn no_longer_applies_in(
-        &mut self,
-        view: &View,
-        id: &str,
-        node: &str,
-        pass: Option<&str>,
-        reason: &str,
-        by: Option<&str>,
-        client: Option<&str>,
-        at: f64,
-    ) -> Result<&Finding, Refusal> {
-        self.no_longer_applies(Some(view), id, node, pass, reason, by, client, at)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn no_longer_applies(
-        &mut self,
-        view: Option<&View>,
-        id: &str,
-        node: &str,
-        pass: Option<&str>,
-        reason: &str,
-        by: Option<&str>,
-        client: Option<&str>,
-        at: f64,
-    ) -> Result<&Finding, Refusal> {
-        let index = self.said_of(view, id, node, pass)?;
+        let index = self.said_of(Some(case.view), id, node, pass)?;
         if reason.trim().is_empty() {
             return Err(Refusal::new(NO_REASON, vec![id.to_owned()]));
         }
@@ -1388,6 +1391,7 @@ impl Review {
             by: text(by),
             client: client_of(client),
             reason: reason.to_owned(),
+            said_against: FiledAgainst::now(case, node),
         });
         // The later word holds: it no longer applies.
         finding.still_applies = None;
@@ -1514,18 +1518,7 @@ impl Review {
         let Some(node) = case.node(&finding.node) else {
             return State::Orphaned;
         };
-        let mut changes = Vec::new();
-        let now = FiledAgainst::read(case, node);
-        let then = &finding.filed_against;
-        if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
-            changes.push(Change::Role);
-        }
-        if node.identifier != then.identifier {
-            changes.push(Change::Identifier);
-        }
-        if statement(case.document, &node.id) != then.statement {
-            changes.push(Change::Statement);
-        }
+        let mut changes = element_changes(case, node, &finding.filed_against);
         for id in &finding.guidelines {
             if case
                 .catalogue
@@ -1613,6 +1606,22 @@ impl Review {
             .position(|finding| finding.id == id)
             .ok_or_else(|| Refusal::new(FINDING_UNKNOWN, vec![id.to_owned()]))
     }
+}
+
+/// What of `node` itself is another than `then`: its role, its identifier,
+/// its statement in some language (FI4).
+pub(crate) fn element_changes(case: Case<'_>, node: &Node, then: &FiledAgainst) -> Vec<Change> {
+    let mut changes = Vec::new();
+    if role(case.view, node).map(Role::as_str) != Some(then.role.as_str()) {
+        changes.push(Change::Role);
+    }
+    if node.identifier != then.identifier {
+        changes.push(Change::Identifier);
+    }
+    if statement(case.document, &node.id) != then.statement {
+        changes.push(Change::Statement);
+    }
+    changes
 }
 
 /// A mark or an assessment of `pass` of `node` against the case as it is:

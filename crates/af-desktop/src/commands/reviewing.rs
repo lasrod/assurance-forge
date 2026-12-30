@@ -92,9 +92,31 @@ pub(crate) fn reopen_finding(
 #[tauri::command]
 pub(crate) fn confirm_finding(
     id: String,
+    shown: af_api::contract::FindingShown,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?.core.confirm_finding(&id))
+    Ok(lock(&state)?.core.confirm_finding(&id, &shown))
+}
+
+#[tauri::command]
+pub(crate) fn confirm_no_longer(
+    id: String,
+    shown: af_api::contract::FindingShown,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .confirm_no_longer(&id, &shown, by.as_deref(), at))
+}
+
+#[tauri::command]
+pub(crate) fn take_back_finding(
+    id: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.take_back_finding(&id))
 }
 
 #[tauri::command]

@@ -10,7 +10,7 @@ mod cited;
 use std::path::{Path, PathBuf};
 
 use af_api::Core;
-use af_api::contract::{OpenResult, ProblemSource, WriteResult};
+use af_api::contract::{OpenResult, ProblemSource, ReviewOpened, ReviewWrite, WriteResult};
 use af_layout::Style;
 
 use cited::{anchor, baseline, file_at, given, links, moved, part};
@@ -41,6 +41,36 @@ fn the_security_case_is_written_again_as_it_is() {
         WriteResult::Written { xmi, .. } => assert!(xmi == case, "written again, it changed"),
         WriteResult::Refused { code } => panic!("not written again: {code}"),
     }
+}
+
+/// Its review, whose agent's words no build before #1929 kept the element
+/// of, opens as it is committed, and is written again with nothing of it
+/// changed but what RR4 says.
+#[test]
+fn the_review_of_the_security_case_is_written_again_as_it_is() {
+    let path = root().join(cited::CASE.replace(".sacm", ".review.json"));
+    let report = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let mut core = opened(&committed());
+    match core.open_review(&report, 1.0) {
+        ReviewOpened::Opened { .. } => {}
+        refused => panic!("the review is refused: {refused:?}"),
+    }
+    let ReviewWrite::Written { json, .. } = core.write_review("security-1-0.sacm", 1.0) else {
+        panic!("not written again");
+    };
+    let written: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+    let mut expected: serde_json::Value = serde_json::from_slice(&report).expect("JSON");
+    // When it was saved, not what.
+    expected["savedAt"] = written["savedAt"].clone();
+    // RR4: the case a proposal was made against is kept only while it is the
+    // case open.
+    let open = expected["case"]["digest"].clone();
+    for proposal in expected["proposals"].as_array_mut().expect("proposals") {
+        if proposal["against"] != open {
+            proposal["against"] = serde_json::Value::Null;
+        }
+    }
+    assert!(written == expected, "written again, it changed");
 }
 
 /// Each problem as its source, its code and the node it is about.

@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { CANVAS_KEYS, shownKeys, type CanvasCommand } from '../canvas/keys';
 import { Button, Dialog, PropertyGrid, PropertyRow } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { applyShortcut, isMac, LANGUAGE_SHORTCUT, newCaseShortcut, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
+import { applyShortcut, findNextShortcut, findPreviousShortcut, findShortcut, isMac, LANGUAGE_SHORTCUT, newCaseShortcut, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -78,6 +78,9 @@ export function ShortcutsDialog({ open, t, desktop, savesAs, mac = isMac(), onCl
     ...(savesAs ? [{ id: 'saveAs', words: named('saveAs'), keys: [saveAsShortcut(mac)] }] : []),
     { id: 'undo', words: named('undo'), keys: [undoShortcut(mac)] },
     { id: 'redo', words: named('redo'), keys: [redoShortcut(mac)] },
+    { id: 'find', words: named('findMenu'), keys: [findShortcut(mac)] },
+    { id: 'findNext', words: t('findNext'), keys: [findNextShortcut(mac)] },
+    { id: 'findPrevious', words: t('findPrevious'), keys: [findPreviousShortcut(mac)] },
     { id: 'language', words: t('keysLanguage'), keys: [LANGUAGE_SHORTCUT] },
     { id: 'menuBar', words: t('keysMenuBar'), keys: ['F10'] },
     // A notice, and the message with Undo after a change, take no focus by themselves: DATUM's F6 reaches them.
@@ -88,7 +91,10 @@ export function ShortcutsDialog({ open, t, desktop, savesAs, mac = isMac(), onCl
     { id: 'applyLong', words: t('keysApplyLong'), keys: [applyShortcut(mac)] },
     { id: 'cancel', words: t('keysCancel'), keys: ['Esc'] },
   ];
-  const reviewing: Row[] = [{ id: 'acceptNext', words: t('proposalAcceptNext'), keys: [applyShortcut(mac)] }];
+  const reviewing: Row[] = [
+    { id: 'acceptNext', words: t('proposalAcceptNext'), keys: [applyShortcut(mac)] },
+    { id: 'confirmNext', words: t('reviewConfirmNext'), keys: [applyShortcut(mac)] },
+  ];
   // Two columns where there is room: the diagram's, and the rest.
   const columns: { id: string; title: string; rows: Row[] }[][] = [
     [

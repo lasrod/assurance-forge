@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   BOTTOM_HEIGHT,
+  FIND_HEIGHT,
   DEFAULT_FILTERS,
   DEFAULT_LAYOUT,
   PANELS,
@@ -60,6 +61,18 @@ describe("the bottom dock's height", () => {
     // Once theirs, the same height stays theirs.
     expect(keptLayout({ open, size: { bottom: BOTTOM_HEIGHT } }, { open, size: { bottom: 25 } }).size).toEqual({ bottom: BOTTOM_HEIGHT });
     expect(DEFAULT_LAYOUT.size).toEqual({});
+  });
+});
+
+describe("Find's height", () => {
+  const open = { start: true, end: true, bottom: true };
+  it('is the default until the user drags it, and is not kept as theirs', () => {
+    expect(shownLayout({ open, size: {} }, 'wide').viewSize).toEqual({ find: FIND_HEIGHT });
+    expect(shownLayout({ open, size: {}, viewSize: { find: 12 } }, 'wide').viewSize).toEqual({ find: 12 });
+    expect(shownLayout({ open, size: {} }, 'narrow').viewSize).toBeUndefined();
+    expect(keptLayout({ open, size: {}, viewSize: { find: FIND_HEIGHT, caseExplorer: 9 } }, { open, size: {} }).viewSize).toEqual({ caseExplorer: 9 });
+    expect(keptLayout({ open, size: {}, viewSize: { find: 30 } }, { open, size: {} }).viewSize).toEqual({ find: 30 });
+    expect(keptLayout({ open, size: {}, viewSize: { find: FIND_HEIGHT } }, { open, size: {}, viewSize: { find: 30 } }).viewSize).toEqual({ find: FIND_HEIGHT });
   });
 });
 

@@ -64,7 +64,7 @@ test('View holds the panels, the Legend among them, Draw shared elements once an
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
-  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode', 'Hide recent files']);
+  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Find', 'Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode', 'Hide recent files']);
   await expect(view.getByRole('menuitem')).toHaveText(['Panel Sizes…', 'Appearance']);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
@@ -83,7 +83,7 @@ test('View holds the panels, the Legend among them, Draw shared elements once an
   ]);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem')).toHaveText([/^Undo/, /^Redo/]);
+  await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem')).toHaveText([/^Undo/, /^Redo/, /^Find…/, /^Next Result/, /^Previous Result/, /^Back/]);
   await page.keyboard.press('Escape');
   // Asking an agent waits for one to be reached (DL16): in the browser, none is.
   await page.getByRole('menuitem', { name: 'Review', exact: true }).click();

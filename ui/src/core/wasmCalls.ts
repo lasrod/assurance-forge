@@ -5,6 +5,7 @@
 
 import type { WasmCore } from '../wasm/af_wasm';
 import type {
+  Found,
   KeptReview,
   LibraryPattern,
   AgentAnswer,
@@ -351,7 +352,9 @@ export function createWasmCalls(
       answered<ReviewResult>(core.editFinding(id, JSON.stringify(shown), guidelines, problem, repair ?? undefined, at)),
     resolveFinding: async (id, shown, by, note, at) => answered<ReviewResult>(core.resolveFinding(id, JSON.stringify(shown), by ?? undefined, note ?? undefined, at)),
     reopenFinding: async (id) => answered<ReviewResult>(core.reopenFinding(id)),
-    confirmFinding: async (id) => answered<ReviewResult>(core.confirmFinding(id)),
+    confirmFinding: async (id, shown) => answered<ReviewResult>(core.confirmFinding(id, JSON.stringify(shown))),
+    confirmNoLonger: async (id, shown, by, at) => answered<ReviewResult>(core.confirmNoLonger(id, JSON.stringify(shown), by ?? undefined, at)),
+    takeBackFinding: async (id) => answered<ReviewResult>(core.takeBackFinding(id)),
     removeFinding: async (id) => answered<ReviewResult>(core.removeFinding(id)),
     packet: async (node, intent) => answered<PacketResult>(core.packet(node, intent ?? undefined)),
     markNothingFound: async (node, pass, by, at) => answered<ReviewResult>(core.markNothingFound(node, pass ?? undefined, by ?? undefined, at)),
@@ -414,6 +417,7 @@ export function createWasmCalls(
     removeModule: async (id, revision) => answered<EditResult>(core.removeModule(id, revision)),
     removePattern: async (id, revision) => answered<EditResult>(core.removePattern(id, revision)),
     problems: async () => checked(() => parse<Problems>(core.problems())),
+    find: async (typed, limit) => parse<Found>(core.find(typed, limit)),
     addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
     challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),
     challenge: async (at, line, kind, revision) => answered<EditResult>(core.challenge(at, line?.from, line?.to, kind, revision)),

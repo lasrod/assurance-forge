@@ -1612,7 +1612,7 @@ A finding as an agent reads it.
 - `id` (string, always): Its id in the review, `F1`, `F2`, …: never reused in it.
 - `no_longer_applies` ([`SaidNoLonger`](#saidnolonger-type), may be absent): An agent's word that it no longer applies, the last given (#832); absent for none. It stays open until the user resolves it, and the word is kept on it then.
 - `node` ([`NodeRef`](#noderef-type), always)
-- `outcome` (string, may be absent): For a challenge the user ended (CR7): `fixed` (the case was changed), `refuted` (it does not hold; the note says why) or `recorded` (it holds and stays, as the counter goal `counter_goal`).
+- `outcome` (string, may be absent): For a challenge the user ended (CR7): `fixed` (the case was changed), `refuted` (it does not hold; the note says why) or `recorded` (it holds and stays, as the counter goal `counter_goal`). For any other finding, `no_longer_applies` when the user confirmed an agent's word that it no longer applies.
 - `pass` (string, may be absent): The pass of the node's profile it was filed in; null where the profile has none.
 - `problem` (string, always): What is wrong, as the reviewer wrote it.
 - `repair` (string, may be absent): How to repair it, if the reviewer said: for a challenge, what would settle the doubt. Null otherwise.
@@ -1967,7 +1967,7 @@ A finding resolved (FI3): by whom and how, if they said.
 - `id` (string, always): The finding's id.
 - `node` (string, always): The node it is on, by its SACM id.
 - `note` (string, may be absent): How it was resolved, if they said; null otherwise.
-- `outcome` (string, may be absent): For a challenge (CR7): `fixed`, `refuted` or `recorded`.
+- `outcome` (string, may be absent): For a challenge (CR7): `fixed`, `refuted` or `recorded`. For any other finding, `no_longer_applies` when the user confirmed an agent's word that it no longer applies.
 
 #### `SaidNoLonger` (type)
 
@@ -2830,7 +2830,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 430 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
+The 433 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-051 refuses only a tool that a build of af-mcp has of its own (MF28).
 
 ### AF-MCP (53)
 
@@ -2890,7 +2890,7 @@ The 430 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-055 | The answer is larger than af-mcp sends in one, so nothing of it was sent; the arguments are its size and the limit, in bytes. Ask for less where the tool lets you: fewer rows with limit, less depth, one pass of a packet with pass, or one element by its id. Where nothing makes it smaller, do not call again: tell the user what could not be read, as a very long text in the case is the usual cause. |
 | AF-MCP-056 | The call was carried out, but its answer is larger than af-mcp sends in one, so it was not sent; the arguments are its size and the limit, in bytes. Do not make the call again: what it changed is changed. Read what is there now with status, review or case\_overview, and tell the user that you did not see the whole answer. |
 
-### AF-REVIEW (78)
+### AF-REVIEW (81)
 
 | Code | Meaning |
 |---|---|
@@ -2915,6 +2915,9 @@ The 430 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-076 | The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows. |
 | AF-REVIEW-077 | The proposal (the first argument) cites a file (the second) that had no name from the folder the case was saved to. It is stale, and is not made again: ask the user to reject it, and propose the change again, citing the file as the case names it now. |
 | AF-REVIEW-078 | The finding was filed on its element as another kind of element, reviewed by another profile, so it is not said to still apply: it is given another guideline, or resolved. Its id follows. |
+| AF-REVIEW-079 | No agent's word that the finding no longer applies stands: none was given, or its element has changed since. The finding needs work, and only the user resolves it. Its id follows. |
+| AF-REVIEW-080 | A finding is resolved only with how it was resolved. Its id follows. |
+| AF-REVIEW-081 | The finding was confirmed as no longer applying, on what it said: it is changed only once the user has opened it again. Its id follows. |
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |

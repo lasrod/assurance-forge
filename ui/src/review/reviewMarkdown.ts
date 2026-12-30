@@ -4,12 +4,12 @@
 // sentences. The JSON report is the record; this is a view of it, never
 // read back.
 
-import type { ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
+import type { ChallengeOutcome, ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
 import { codeList } from '../shared/codeList';
 import { markdownText as plain } from '../shared/markdownText';
 import type { MessageKey } from '../i18n/messages';
 import { newPatternName, newPatternVersion, proposalWords, type TermName } from './proposalWords';
-import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
+import { confirmedNoLonger, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
 import { notJudgedNow } from './reviewRequest';
@@ -20,6 +20,14 @@ const DOUBT_TAGS: Record<NonNullable<ReviewFinding['doubt']>, MessageKey> = {
   rebutting: 'doubtRebuttingTag',
   undercutting: 'doubtUndercuttingTag',
   undermining: 'doubtUnderminingTag',
+};
+
+/** How a finding ended, in a word, as the Review tab tags it. */
+const ENDED_TAGS: Record<ChallengeOutcome, MessageKey> = {
+  fixed: 'challengeFixedTag',
+  refuted: 'challengeRefutedTag',
+  recorded: 'challengeRecordedTag',
+  noLongerApplies: 'reviewConfirmedTag',
 };
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -133,6 +141,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const finding = (each: ReviewFinding) => {
     const said = stillAppliesShown(each) ? each.stillApplies : null;
     const notNow = noLongerAppliesShown(each) ? each.noLongerApplies : null;
+    // The word the user confirmed (#1929), as why it is resolved.
+    const confirmed = confirmedNoLonger(each) ? each.noLongerApplies : null;
     // A challenge says its kind of doubt and how it ended, open again once its counter goal is gone (CR7).
     const ended = each.status.status === 'resolved' ? each.status.outcome : undefined;
     const status = [
@@ -143,15 +153,15 @@ export function reviewMarkdown(input: MarkdownInput): string {
           : each.status.status === 'withdrawn'
             ? t('mdWithdrawn')
             : ended
-              ? t(ended === 'fixed' ? 'challengeFixedTag' : ended === 'refuted' ? 'challengeRefutedTag' : 'challengeRecordedTag')
+              ? t(ENDED_TAGS[ended]) + (confirmed && ended === 'fixed' ? t('listSeparator') + t('reviewConfirmedTag') : '')
               : t('mdResolved'),
       ...(each.doubt ? [t(DOUBT_TAGS[each.doubt])] : []),
     ].join(t('listSeparator'));
-    const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
+    const state = staleTagged(each) ? t('listSeparator') + t('mdStaleFiled') : '';
     // Tagged as the Review tab's list tags it.
     const again =
       (said ? t('listSeparator') + t('mdCitedAgain') : '') +
-      (notNow ? t('listSeparator') + t('mdSaidNoLonger') : '') +
+      (notNow ? t('listSeparator') + t(noteOutOfDate(each) ? 'reviewNoteOutOfDateTag' : 'mdSaidNoLonger') : '') +
       // Several guidelines, saved before SCCG 0.12 (D2): tagged as the Review tab tags it.
       (each.guidelines.length > 1 ? t('listSeparator') + t('reviewSeveralTag') : '');
     const cited = each.guidelines.map((id) => {
@@ -162,7 +172,10 @@ export function reviewMarkdown(input: MarkdownInput): string {
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
     if (each.client) out.push(`  - ${byAgent('mdFiledByAgent', 'mdFiledByAgentFor', each.reviewer, each.client)}`);
     if (said) out.push(`  - ${stillApplies(said)}`);
-    if (notNow) out.push(`  - ${noLonger(notNow)}`);
+    const word = notNow ?? confirmed;
+    // One confirmed has no tag that says how old it is.
+    const age = confirmed === null || confirmed.standing === 'current' ? '' : ` (${t(confirmed.standing === 'outOfDate' ? 'reviewNoteOutOfDate' : 'reviewNoteAgeUnknown')})`;
+    if (word) out.push(`  - ${noLonger(word)}${age}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
     // What it said before each amendment by its agent (#997).
