@@ -174,6 +174,7 @@ fn goal(id: &str, text: &str) -> String {
 }
 
 fn refused_with(core: &mut Core, xml: &str) -> String {
+    assert!(ids(xml.as_bytes()) <= IDS_MAX, "refused before it is read");
     match core.open(xml.as_bytes()) {
         OpenResult::Refused(refusal) => refusal.code,
         opened @ OpenResult::Opened { .. } => panic!("opened: {opened:?}"),
@@ -197,12 +198,16 @@ fn assurance_claim_points_count_as_lines() {
     assert_eq!(refused_with(&mut core(), &case(&elements)), "AF-OPEN-008");
 }
 
+/// A goal of one XML element, so that a file with a long id is refused for
+/// what its view would repeat, and not for its ids before it is read.
+fn bare(at: usize) -> String {
+    format!("<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"c{at}\"/>")
+}
+
 #[test]
 fn a_long_id_repeated_at_each_line_is_refused() {
     // 1,000 lines of one relationship whose id is 70,000 bytes.
-    let mut elements: String = (0..=1_000)
-        .map(|at| goal(&format!("c{at}"), "Safe."))
-        .collect();
+    let mut elements: String = (0..=1_000).map(bare).collect();
     let sources: Vec<String> = (1..=1_000).map(|at| format!("c{at}")).collect();
     let _ = write!(
         elements,
@@ -340,9 +345,7 @@ fn a_long_text_shared_by_many_goals_is_refused() {
 
 /// 1,000 elements in a package whose id is `long` bytes.
 fn in_a_long_package(long: usize) -> String {
-    let goals: String = (0..1_000)
-        .map(|at| goal(&format!("c{at}"), "Safe."))
-        .collect();
+    let goals: String = (0..1_000).map(bare).collect();
     case(&goals).replace("\"arg\"", &format!("\"{}\"", "p".repeat(long)))
 }
 
@@ -575,7 +578,7 @@ fn a_long_id_of_an_interface_or_a_pattern_is_refused_at_many_elements() {
         let opened = core.open(held_by_a_long_id(pattern, 1_000).as_bytes());
         assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
         assert_eq!(
-            refused_with(&mut core, &held_by_a_long_id(pattern, 20_000)),
+            refused_with(&mut core, &held_by_a_long_id(pattern, 15_000)),
             "AF-OPEN-009",
             "pattern: {pattern}"
         );
@@ -668,8 +671,10 @@ fn a_metamodel_file_with_very_many_paths_to_a_long_id_is_refused_before_it_is_re
             ArgumentValue::Count(IDS_MAX as u64)
         );
     }
-    // Read strictly, no path is followed, and words are no ids.
+    // Read strictly, no path is followed; and a statement's words are none.
     let few = file("/ ", 3);
     assert_eq!(ids(few.as_bytes()), 60_000 * 7);
-    assert!(ids_by_path(few.as_bytes()) > 60_000 * 10);
+    assert_eq!(ids_by_path(few.as_bytes()), 60_000 * 10);
+    let said = few.replace("G1", &"The brake holds. ".repeat(1_000));
+    assert_eq!(ids_by_path(said.as_bytes()), 60_000 * 10);
 }

@@ -262,7 +262,7 @@ pub fn ids(bytes: &[u8]) -> usize {
 
 /// [`ids`] for a file read tolerantly, as a GSN Metamodel file is: libSACM
 /// then takes a word such as `/` in a reference for a path, and puts the id of
-/// the element it leads to in its place, so each word of an attribute may keep
+/// the element it leads to in its place, so each path in an attribute may keep
 /// one too.
 pub fn ids_by_path(bytes: &[u8]) -> usize {
     ids_in(bytes, true)
@@ -285,12 +285,12 @@ fn ids_in(bytes: &[u8], by_path: bool) -> usize {
     }
 }
 
-/// How many words `value` has, at most: a character reference may stand for
-/// the space between two.
-fn words(value: &[u8]) -> usize {
+/// How many paths `value` has, at most: words that start as one does. A
+/// character reference may stand for that start, or for the space before it.
+fn paths(value: &[u8]) -> usize {
     let apart = value
         .split(u8::is_ascii_whitespace)
-        .filter(|word| !word.is_empty())
+        .filter(|word| matches!(word.first(), Some(b'/' | b'#')))
         .count();
     apart + value.iter().filter(|byte| **byte == b'&').count()
 }
@@ -334,7 +334,7 @@ fn ids_of(text: &[u8], by_path: bool) -> usize {
                     // A file may end within a value.
                     let value = &text[at..(end - 1).max(at)];
                     if by_path {
-                        keeping += words(value);
+                        keeping += paths(value);
                     }
                     if before.trim_ascii_end().ends_with(b"id") {
                         longest = longest.max(value.len());
