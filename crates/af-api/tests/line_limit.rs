@@ -9,7 +9,7 @@ use af_api::contract::{
     ArgumentValue, EditResult, LINKED_TOO_MUCH, LinkResult, OpenResult, PatternBall,
     PatternFormResult, PatternSummaryResult, PatternUseAsk, PatternValue,
 };
-use af_gsn::lines::{IDS_MAX, LINES_MAX, REPEATED_MAX, ids};
+use af_gsn::lines::{IDS_MAX, LINES_MAX, REPEATED_MAX, ids, ids_by_path};
 use af_layout::Style;
 use sacm::xmi::{self, ReadOptions};
 
@@ -622,6 +622,7 @@ fn the_ids_a_read_would_keep_are_counted_from_the_text() {
     let whole = "<!-- c --><?p?><a xmi:id=\"12\"><![CDATA[x]]></a>";
     for end in 0..whole.len() {
         let _ = counted(&whole[..end]);
+        let _ = ids_by_path(&whole.as_bytes()[..end]);
     }
 }
 
@@ -644,4 +645,31 @@ fn a_file_whose_ids_a_read_would_keep_too_much_of_is_refused_before_it_is_read()
             code: "AF-EDIT-146".to_owned()
         }
     );
+}
+
+#[test]
+fn a_metamodel_file_with_very_many_paths_to_a_long_id_is_refused_before_it_is_read() {
+    // `path` in a reference leads to the root element, whose id is of 60,000
+    // bytes, 10,000 times over: 600 MB from a file of a hundred kilobytes.
+    let file = |path: &str, times: usize| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:gsn_=\"http://scsc.acwg.gsn/2.0\" xmi:id=\"{}\"><name content=\"Case\"/><argumentPackage xsi:type=\"gsn_:Module\" xmi:id=\"pkg\"><name content=\"A\"/><argumentElement xsi:type=\"gsn_:Goal\" xmi:id=\"g\"><name content=\"G1\"/></argumentElement><argumentElement xsi:type=\"sacm:AssertedInference\" xmi:id=\"i\" source=\"{}\" target=\"g\"/></argumentPackage></sacm:AssuranceCasePackage>",
+            "r".repeat(60_000),
+            path.repeat(times)
+        )
+    };
+    for path in ["/ ", "&#47;&#32;"] {
+        let OpenResult::Refused(refusal) = core().open(file(path, 10_000).as_bytes()) else {
+            panic!("opened: {path}");
+        };
+        assert_eq!(refusal.code, "AF-OPEN-009");
+        assert_eq!(
+            refusal.arguments[1].value,
+            ArgumentValue::Count(IDS_MAX as u64)
+        );
+    }
+    // Read strictly, no path is followed, and words are no ids.
+    let few = file("/ ", 3);
+    assert_eq!(ids(few.as_bytes()), 60_000 * 7);
+    assert!(ids_by_path(few.as_bytes()) > 60_000 * 10);
 }

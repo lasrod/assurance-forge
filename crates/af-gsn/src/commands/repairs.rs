@@ -185,10 +185,10 @@ pub struct Repairs<'v> {
 /// The nodes and lines the repairs of one problem list may go over: most
 /// repairs read the whole diagram for each finding, so a case with a problem
 /// at each of many nodes would take minutes. A case of 1,000 nodes and lines
-/// is given its repairs for 200,000 problems, one of 100,000 for 2,000; the
+/// is given its repairs for 50,000 problems, one of 100,000 for 500; the
 /// problems after those are listed with no repair, and get theirs once
 /// earlier ones are gone.
-const READ_MAX: usize = 200_000_000;
+const READ_MAX: usize = 50_000_000;
 
 impl<'v> Repairs<'v> {
     /// For the findings of `view`, the view of `document`.

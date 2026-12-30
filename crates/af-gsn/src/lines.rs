@@ -248,40 +248,65 @@ pub fn repeated(document: &Document) -> usize {
     total.saturating_add(confidence(document))
 }
 
-/// The most bytes the ids a read keeps may come to ([`ids`]).
-pub const IDS_MAX: usize = 512 * 1024 * 1024;
+/// The most bytes the ids a read keeps may come to ([`ids`]); the read takes
+/// about three times as much on its way.
+pub const IDS_MAX: usize = 256 * 1024 * 1024;
 
 /// The most bytes the ids libSACM keeps of the file `bytes` can come to, told
 /// from its text before it is read: each element keeps the id of the one it is
 /// in, so at most the longest id for each element. A file of three megabytes
 /// can come to many gigabytes, which [`repeated`] would refuse too late.
 pub fn ids(bytes: &[u8]) -> usize {
+    ids_in(bytes, false)
+}
+
+/// [`ids`] for a file read tolerantly, as a GSN Metamodel file is: libSACM
+/// then takes a word such as `/` in a reference for a path, and puts the id of
+/// the element it leads to in its place, so each word of an attribute may keep
+/// one too.
+pub fn ids_by_path(bytes: &[u8]) -> usize {
+    ids_in(bytes, true)
+}
+
+fn ids_in(bytes: &[u8], by_path: bool) -> usize {
     let utf16 = |read: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|pair| read([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| read(*pair))
             .collect();
         String::from_utf16_lossy(&units).into_bytes()
     };
     match bytes {
-        [0xFF, 0xFE, ..] => ids_of(&utf16(u16::from_le_bytes)),
-        [0xFE, 0xFF, ..] => ids_of(&utf16(u16::from_be_bytes)),
-        _ => ids_of(bytes),
+        [0xFF, 0xFE, ..] => ids_of(&utf16(u16::from_le_bytes), by_path),
+        [0xFE, 0xFF, ..] => ids_of(&utf16(u16::from_be_bytes), by_path),
+        _ => ids_of(bytes, by_path),
     }
 }
 
-fn ids_of(text: &[u8]) -> usize {
+/// How many words `value` has, at most: a character reference may stand for
+/// the space between two.
+fn words(value: &[u8]) -> usize {
+    let apart = value
+        .split(u8::is_ascii_whitespace)
+        .filter(|word| !word.is_empty())
+        .count();
+    apart + value.iter().filter(|byte| **byte == b'&').count()
+}
+
+fn ids_of(text: &[u8], by_path: bool) -> usize {
     // Where `end` ends in `text` after `from`, or the end of it all.
     let after = |from: usize, end: &[u8]| {
         text.get(from..)
             .and_then(|rest| rest.windows(end.len()).position(|each| each == end))
             .map_or(text.len(), |at| from + at + end.len())
     };
-    let (mut at, mut elements, mut longest) = (0_usize, 0_usize, 0_usize);
+    let (mut at, mut keeping, mut longest) = (0_usize, 0_usize, 0_usize);
     loop {
         at = after(at, b"<");
         let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) else {
-            return longest.saturating_mul(elements);
+            return longest.saturating_mul(keeping);
         };
         if rest.starts_with(b"!--") {
             at = after(at + 3, b"-->");
@@ -295,7 +320,7 @@ fn ids_of(text: &[u8]) -> usize {
         } else if rest.starts_with(b"/") {
             continue;
         }
-        elements += 1;
+        keeping += 1;
         // The attributes of the start tag: a name, and a value in quotes.
         let mut name = at;
         while let Some(&byte) = text.get(at) {
@@ -306,8 +331,13 @@ fn ids_of(text: &[u8]) -> usize {
                     let before = text[name..at - 1].trim_ascii_end();
                     let before = before.strip_suffix(b"=").unwrap_or(before);
                     let end = after(at, &[byte]);
+                    // A file may end within a value.
+                    let value = &text[at..(end - 1).max(at)];
+                    if by_path {
+                        keeping += words(value);
+                    }
                     if before.trim_ascii_end().ends_with(b"id") {
-                        longest = longest.max(end - at);
+                        longest = longest.max(value.len());
                     }
                     (at, name) = (end, end);
                 }

@@ -166,7 +166,11 @@ impl Core {
             engine.clear_cache();
         }
         watch.phase(contract::OpenPhase::Reading);
-        let ids = af_gsn::lines::ids(bytes);
+        let ids = if gsn_metamodel::declares_gsn(bytes) {
+            af_gsn::lines::ids_by_path(bytes)
+        } else {
+            af_gsn::lines::ids(bytes)
+        };
         if ids > IDS_MAX {
             self.open = None;
             return OpenResult::Refused(over(contract::TOO_MUCH_REPEATED, "size", ids, IDS_MAX));

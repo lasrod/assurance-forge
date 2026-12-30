@@ -140,6 +140,7 @@ it found nine more, such as a package's id at each of its elements.
   so most new uses of one are counted already; a list made beside the view, as
   the evidence register is, needs its own bound. The shapes known are in the
   list, near the largest size that opens. The read itself was measured last:
-  libSACM keeps at each element the id of the one it is in, so a long id is
-  now counted from the text, before the read. Measuring them found two more that held a Cancel
+  libSACM keeps at each element the id of the one it is in, and in a GSN
+  Metamodel file the id a path leads to at each path. Both are now counted from
+  the text, before the read. Measuring them found two more that held a Cancel
   unheard: claim points on very long lines, and very many defeated lines.
