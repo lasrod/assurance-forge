@@ -28,6 +28,7 @@ dependencies = [
  "af-api",
  "af-changes",
  "af-export",
+ "af-find",
  "af-gsn",
  "af-layout",
  "af-problems",
@@ -139,6 +140,19 @@ version = "0.10.0"
 dependencies = [
  "libc",
  "same-file",
+]
+
+[[package]]
+name = "af-find"
+version = "0.10.0"
+dependencies = [
+ "af-gsn",
+ "af-terms",
+ "memchr",
+ "sacm",
+ "serde",
+ "toml 1.2.3+spec-1.1.0",
+ "unicode-normalization",
 ]
 
 [[package]]

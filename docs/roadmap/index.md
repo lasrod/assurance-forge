@@ -32,6 +32,7 @@ what is being worked on.
 - [Responsiveness on large cases](responsiveness.md)
 - [Rebuilding the samples by hand: finding what a user cannot make](rebuild-testing.md)
 - [The interface's views as parts that are added](interface-views.md)
+- [Find: a search that helps people find what they are looking for](find.md)
 
 ## Registers and guidance
 

@@ -997,6 +997,99 @@ end: string | null, };
 
 export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "choice" | "neutral" | "module" | "contract";
 
+export type Found = { 
+/**
+ * The document's revision.
+ */
+revision: number, 
+/**
+ * More was typed than a search may have, and nothing was looked for.
+ */
+tooLong: boolean, 
+/**
+ * How many characters it may have.
+ */
+longest: number, 
+/**
+ * The groups that hold something, the most certain first (FN3).
+ */
+groups: Array<FindGroup>, 
+/**
+ * The words typed that no element has.
+ */
+nowhere: Array<string>, 
+/**
+ * How many elements were looked through, and which texts of each: none when
+ * too much was typed.
+ */
+elements: number, searched: Array<FindField>, notSearched: Array<FindNotSearched>, };
+
+export type FindGroup = { kind: FindGroupKind, 
+/**
+ * How many there are, however many `hits` holds.
+ */
+count: number, 
+/**
+ * The first of them, as many as were asked for.
+ */
+hits: Array<FindHit>, };
+
+export type FindGroupKind = "identifier" | "allWords" | "someWords";
+
+export type FindHit = { 
+/**
+ * The SACM id.
+ */
+id: string, kind: NodeKind, 
+/**
+ * As the diagram of the whole case shows it.
+ */
+identifier: string, name: string | null, nameLanguage: string | null, 
+/**
+ * The module that holds it.
+ */
+module: FindNode | null, 
+/**
+ * What it stands under: what it supports, is in the context of or
+ * challenges. The first few, and how many more there are.
+ */
+parents: Array<FindNode>, moreParents: number, 
+/**
+ * The text that shows best why it was found; `None` when it has none.
+ */
+excerpt: FindExcerpt | null, 
+/**
+ * Of `someWords`, the words it does not have, as typed.
+ */
+lacks: Array<string>, };
+
+export type FindNode = { 
+/**
+ * The SACM id.
+ */
+id: string, identifier: string, };
+
+export type FindExcerpt = { field: FindField, 
+/**
+ * The text's `lang`, or `None` when it has none. A term's may be `""`,
+ * one that says it has none.
+ */
+language: string | null, 
+/**
+ * Text was left out before it, and after it.
+ */
+startsLate: boolean, endsEarly: boolean, pieces: Array<FindPiece>, };
+
+export type FindPiece = { text: string, 
+/**
+ * It is what was looked for.
+ */
+found: boolean, };
+
+export type FindField = "identifier" | "name" | "statement" | "description";
+
+export type FindNotSearched = "linkedContents" | "evidence" | "glossary" | "modules" | "relationships" | "review" | "problems" | "patternPackages" | "notDrawn";
+
 export type Overview = { 
 /**
  * The document's revision, and the review's.

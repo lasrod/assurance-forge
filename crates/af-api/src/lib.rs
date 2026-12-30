@@ -41,6 +41,7 @@ mod details;
 mod drawing;
 mod editing;
 mod exporting;
+mod finding;
 mod glossary;
 pub mod gsn_metamodel;
 mod languages;
@@ -241,6 +242,9 @@ struct Kept {
     cse: std::cell::OnceCell<contract::CseRegister>,
     glossary: std::cell::OnceCell<contract::Glossary>,
     term_uses: std::cell::OnceCell<contract::TermUses>,
+    /// The texts a search looks through, folded (FN15 of
+    /// `docs/roadmap/find.md`).
+    find: std::cell::OnceCell<std::sync::Arc<af_find::Texts>>,
     /// The problem list's own problems, without the review's: kept while
     /// only the review changes. Dropped too when the CSE register's
     /// problems are turned on or off.

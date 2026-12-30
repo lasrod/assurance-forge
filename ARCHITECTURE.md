@@ -71,6 +71,9 @@ flowchart LR
     xwasm --> export
     api --> problems[af-problems<br/>the problem list]
     api --> gsn[af-gsn<br/>GSN view of SACM, well-formedness]
+    api --> find[af-find<br/>find in a case]
+    find --> gsn
+    find --> terms
     api --> terms[af-terms<br/>glossary, texts, term uses, term edits]
     api --> registers[af-registers<br/>evidence register, locations]
     api --> sccg[af-sccg<br/>SCCG catalogue, roles, pre-checks]
@@ -111,6 +114,7 @@ a shell too: the agent's, with no interface.
 | [`af-weblink`](docs/architecture/crates.md#af-weblink) | Web addresses in a case's text |
 | [`af-problems`](docs/architecture/crates.md#af-problems) | The problem list, from every check |
 | [`af-registers`](docs/architecture/crates.md#af-registers) | The registers: evidence, and the claims it supports |
+| [`af-find`](docs/architecture/crates.md#af-find) | Find in a case: what matches, in which order, and why |
 | [`af-changes`](docs/architecture/crates.md#af-changes) | What a change to the product affects: the change file, and the evidence to look at again |
 | [`af-sccg`](docs/architecture/crates.md#af-sccg) | The Safety Case Core Guidelines catalogue and its pre-checks |
 | [`af-review`](docs/architecture/crates.md#af-review) | Findings, proposals, review packets and reports |
