@@ -115,8 +115,9 @@ the repository's code scanning alerts.
 | CodeQL alert 9, `js/incomplete-sanitization` (high), `ui/scripts/verify.mjs` line 46, open since 3 December 2026, no issue | A development script; not in what ships | Fixed (it escapes no backslash), or dismissed with its reason. Fixed in SR1: the backslashes before a quote, and before the closing quote, are doubled | SR1 |
 | Scorecard alerts: Branch-Protection, Code-Review, CII-Best-Practices, Fuzzing, Pinned-Dependencies (`pip install` in `ci.yml` and `docs-pages.yml`) | How the repository is run | Fuzzing is cleared by SR9 and Vulnerabilities by SR8; the rest are Priority 2 ("OpenSSF Scorecard improvements"), each recorded with why in SR1. Done in SR1, in `owasp.md`'s triage: Branch-Protection, Code-Review, CII-Best-Practices and the two `pip install` alerts in #897 (after 1.0); Pinned-Dependencies in `website-kit.yml` (alerts 31 to 35, since 7 December 2026) in #865 | SR1 |
 
-**Every exception in `osv-scanner.toml` lapses on 2027-03-31.** The three entries left in
-`osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`;
+**Every exception in `osv-scanner.toml` lapses, most on 2027-03-31.** Three of the entries in
+`osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`, and
+`minimatch`'s, added on 30 December 2026, `2027-01-02` (#1910);
 `deny.toml` has one since 27 December 2026, the withdrawn `field-offset`
 0.3.6, until 3 January 2027 (#1859). Of the nine there were, SR8 removed four (#823) and
 SR7 two, with `deny.toml`'s one entry (RUSTSEC-2026-0206, #833).
@@ -129,6 +130,7 @@ release statement (SD7).
 |---|---|---|
 | RUSTSEC-2026-0206 `rustybuzz` | `deny.toml`, `osv-scanner.toml` | #687, SR7: removed in #833 |
 | `field-offset` 0.3.6, withdrawn | `deny.toml` | #1859: the update to 0.3.8, from 3 January 2027 |
+| GHSA-p9q2-3w37-w9wr `minimatch`, the lint tool's | `osv-scanner.toml` | #1910: the update to 11.0.25, from 2 January 2027 |
 | RUSTSEC-2026-0192 `ttf-parser` | `osv-scanner.toml` | #687, SR7: removed in #833 |
 | RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1: #896 and the check; the exception stays, its reason naming them |
 | GHSA-wrw7-89jp-8q8g (RUSTSEC-2024-0429) `glib` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
