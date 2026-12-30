@@ -63,8 +63,13 @@ fn a_search_follows_an_edit_and_its_undo() {
 fn a_search_shows_the_language_read() {
     let mut core = opened("demo/braking/braking.sacm");
     let shown = |core: &Core| {
-        let found = find(core, "TT-12");
-        let excerpt = found.groups[0].hits[0].excerpt.clone();
+        let found = find(core, "FR-118");
+        // What mentions the report: its own name is in English alone.
+        let mentions = found
+            .groups
+            .iter()
+            .find(|group| group.kind == FindGroupKind::AllWords);
+        let excerpt = mentions.and_then(|group| group.hits[0].excerpt.clone());
         excerpt.and_then(|excerpt| excerpt.language)
     };
     assert_eq!(shown(&core).as_deref(), Some("en"));
