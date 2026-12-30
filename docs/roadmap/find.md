@@ -115,7 +115,11 @@ Each is a pull request that stands alone.
       text, never its definition. Similar spelling is looked for only of a word
       that is nowhere in the case, which is still said to be not found: of one
       that is there, it would only add doubt.
-- [ ] **8. The MCP tool `find`.**
+- [x] **8. The MCP tool `find`.** The groups' results in one sequence, in
+      pages, each with why it is there; the same filters. A value the case does
+      not have is refused, as it would read as nothing there. Problems have
+      their own tool, and `not_searched` says so. A page's cursor is of its
+      search, and of the case and the review as they were.
 - [ ] **9. Connections from a result.**
 - [ ] **After trying it: hits marked on the diagram** (FN14).
 

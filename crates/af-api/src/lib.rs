@@ -32,6 +32,7 @@
 //! from the open, and what validation, the GSN checks and the view find now.
 
 mod agent;
+mod agent_find;
 pub mod agents;
 pub mod changes;
 mod choices;

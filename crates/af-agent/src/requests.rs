@@ -829,6 +829,8 @@ pub enum Request {
     CaseOverview,
     Element(ElementRequest),
     ArgumentTree(TreeRequest),
+    /// `find` (#1918).
+    Find(crate::FindRequest),
     Problems(ProblemsRequest),
     Review(ReviewRequest),
     Guidelines(GuidelinesRequest),

@@ -24,6 +24,8 @@ pub(crate) struct Kept {
 
 struct Made {
     texts: af_find::Texts,
+    /// The problem list is among them.
+    has_problems: bool,
     /// How each item handed in stands, by its place among them.
     standings: Vec<FindStanding>,
 }
@@ -61,12 +63,24 @@ impl Core {
         filters: &FindFilters,
         near: Option<&str>,
     ) -> Option<Found> {
+        self.find_in(typed, limit, filters, near, true)
+    }
+
+    /// [`Core::find`], in the problem list handed in only when `has_problems`.
+    pub(crate) fn find_in(
+        &self,
+        typed: &str,
+        limit: u32,
+        filters: &FindFilters,
+        near: Option<&str>,
+        has_problems: bool,
+    ) -> Option<Found> {
         let open = self.open.as_ref()?;
         // Nothing is read for what is refused.
         if af_find::is_too_long(typed) {
             return Some(self.found(None, af_find::Found::default()));
         }
-        let made = self.find_made()?;
+        let made = self.find_made(has_problems)?;
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
         let filters = af_find::Filters {
             kinds: filters.kinds.iter().copied().map(kind_of).collect(),
@@ -85,12 +99,13 @@ impl Core {
         Some(self.found(Some(&made), found))
     }
 
-    /// The texts of the case, the review and the problems as they are now.
-    fn find_made(&self) -> Option<Arc<Made>> {
+    /// The texts of the case and the review as they are now, and of the
+    /// problems when `has_problems` and they were handed in.
+    fn find_made(&self, has_problems: bool) -> Option<Arc<Made>> {
         let open = self.open.as_ref()?;
         let review = open.review.revision();
         let handed = open.find_problems.handed.as_ref();
-        let handed = handed.filter(|handed| handed.revision == self.revision);
+        let handed = handed.filter(|handed| has_problems && handed.revision == self.revision);
         let problems = handed.map(|_| open.find_problems.stamp);
         let is_now = |kept: &&Kept| kept.review == review && kept.problems == problems;
         if let Some(kept) = open.kept.find.borrow().as_ref().filter(is_now) {
@@ -115,7 +130,11 @@ impl Core {
             }
         };
         let texts = case.and(&items);
-        let made = Arc::new(Made { texts, standings });
+        let made = Arc::new(Made {
+            texts,
+            has_problems: handed.is_some(),
+            standings,
+        });
         open.kept.find.replace(Some(Kept {
             case,
             review,
@@ -132,10 +151,7 @@ impl Core {
         let standings = made
             .map(|made| made.standings.as_slice())
             .unwrap_or_default();
-        let has_problems = open.is_some_and(|open| {
-            let handed = open.find_problems.handed.as_ref();
-            handed.is_some_and(|handed| handed.revision == self.revision)
-        });
+        let has_problems = made.is_some_and(|made| made.has_problems);
         let not_searched = af_find::NOT_SEARCHED
             .into_iter()
             .chain((!has_problems).then_some(af_find::NotSearched::Problems));
