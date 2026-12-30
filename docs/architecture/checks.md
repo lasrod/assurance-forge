@@ -47,12 +47,14 @@ most of them repeated others.
 - **A draft pull request** runs the quick checks alone: the records, the
   security case, the documentation, and the checks of dependencies and secrets.
   Its **Interface** check fails, as the long ones did not run. They run once it
-  is ready for review.
+  is ready for review. A pull request into another branch than `main` is treated
+  the same: its own changes are not all that `main` would get. After setting its
+  base to `main`, make it a draft and ready again, or push.
 - **On `main` one CI run goes at a time.** Of the merges made meanwhile only the
-  newest is run next; the others' runs are cancelled. So a failure on `main`
+  last to arrive is run next; the others' runs are cancelled. So a failure on `main`
   may come from any merge since the last run that passed. To run one of those
   commits by itself, run its cancelled run again: `gh run rerun <run>`.
-- **A new version of an npm package** no longer builds the whole release on its
+- **A new version of an npm package of the interface** no longer builds the whole release on its
   pull request. The Release workflow's dry run on `main` does each night, and
   [the nightly run](../testing/nightly.md) reports it.
 - **The core as WebAssembly** is built once in a run, for all the browser jobs.

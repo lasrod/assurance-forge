@@ -50,19 +50,21 @@ jobs:
       # .github/areas.toml says which files each area is; a file it does not
       # name needs them all. Every area runs on main. A draft leaves out the
       # areas that take long, and its Interface check fails, so that it is not
-      # taken for one that was tested.
+      # taken for one that was tested. So does a pull request into another
+      # branch than main: its changed files are not all that main would get.
       - id: filter
         shell: bash
         env:
-          DRAFT: ${{ github.event.pull_request.draft && '--draft' || '' }}
+          BASE: ${{ github.base_ref }}
+          SHORT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || github.base_ref != 'main') && '--short' || '' }}
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             python3 .github/scripts/changed_areas.py --all | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
-          git diff --name-only --no-renames "origin/${{ github.base_ref }}...HEAD" > "$RUNNER_TEMP/changed"
+          git diff --name-only --no-renames "origin/$BASE...HEAD" > "$RUNNER_TEMP/changed"
           cat "$RUNNER_TEMP/changed"
-          python3 .github/scripts/changed_areas.py $DRAFT < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
+          python3 .github/scripts/changed_areas.py $SHORT < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
 
   rust:
     name: Rust (fmt, clippy, test, wasm)
@@ -290,6 +292,11 @@ jobs:
           cache-dependency-path: ui/pnpm-lock.yaml
       - run: pnpm --dir ui install --frozen-lockfile
       - run: pnpm --dir ui wasm
+      - name: Both modules are there
+        run: |
+          for module in wasm/af_wasm wasm-export/af_export_wasm; do
+            for file in "$module.js" "$module.d.ts" "${module}_bg.wasm"; do test -s "ui/src/$file"; done
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: interface-core
@@ -299,7 +306,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
           # As long as a failed browser job may be run again.
-          retention-days: 7
+          retention-days: 30
 
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull
@@ -371,6 +378,9 @@ jobs:
       # (scripts/check-dist.mjs; TM3, GP15).
       - if: matrix.browser == 'chromium' && matrix.shard == 1
         run: pnpm --dir ui build
+      # As the release builds Connect's window: no other job on a pull request does.
+      - if: matrix.browser == 'chromium' && matrix.shard == 1
+        run: pnpm --dir ui build:connect
       - run: pnpm --dir ui exec playwright install ${{ matrix.browser }}
       # What the core says in a browser, for the `contract` job (#1496).
       - if: matrix.browser == 'chromium' && matrix.shard == 1
@@ -401,7 +411,9 @@ jobs:
   # shard of every browser passed, or when nothing of the interface changed
   # (the shards skipped); fails when a shard failed, was cancelled or did not
   # run though the interface changed, when the changed areas could not be
-  # read, and on a draft, whose long checks did not run.
+  # read, and on a draft or a pull request into another branch than main,
+  # whose long checks did not run. Its script is tried by
+  # .github/scripts/test_changed_areas.py.
   interface:
     name: Interface
     needs: [changes, wasm, ui]
@@ -413,11 +425,11 @@ jobs:
           CHANGED: ${{ needs.changes.outputs.ui }}
           WASM: ${{ needs.wasm.result }}
           UI: ${{ needs.ui.result }}
-          DRAFT: ${{ github.event.pull_request.draft }}
+          SHORT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || github.base_ref != 'main') }}
         run: |
           echo "changed areas: $CHANGES, interface changed: $CHANGED, core: $WASM, interface: $UI"
-          if [ "$DRAFT" = true ]; then
-            echo "::error::A draft: the long checks did not run. They run once it is ready for review."
+          if [ "$SHORT" != false ]; then
+            echo "::error::A draft, or not into main: the long checks did not run. They run once it is into main and then made ready for review."
             exit 1
           fi
           test "$CHANGES" = success

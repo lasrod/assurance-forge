@@ -1,7 +1,8 @@
 """Prints, for CI's Changed areas job, each area of .github/areas.toml as
 `<area>=true` or `<area>=false`, from the changed files on stdin, one to a
 line; with --all, every area as true. A file no area names needs every area.
-With --draft, for a draft pull request, the areas that take long are false.
+With --short, for a draft or a pull request into another branch than main, the
+areas that take long are false.
 """
 
 from __future__ import annotations
@@ -12,7 +13,8 @@ from pathlib import Path
 
 RULES = Path(__file__).resolve().parents[1] / "areas.toml"
 
-# What a draft leaves until it is ready for review: builds and tests of tens of
+# What a draft leaves until it is ready for review, and a pull request until it
+# is into main: builds and tests of tens of
 # minutes. Its Interface check fails, so it is not taken for a tested one.
 LONG = frozenset({"rust", "ui", "website", "packages"})
 
@@ -39,7 +41,7 @@ def main() -> None:
         needed = set(rules["areas"])
     else:
         needed = areas_of([line for line in sys.stdin.read().splitlines() if line], rules)
-    if "--draft" in sys.argv[1:]:
+    if "--short" in sys.argv[1:]:
         needed -= LONG
     for area in rules["areas"]:
         print(f"{area}={'true' if area in needed else 'false'}")
