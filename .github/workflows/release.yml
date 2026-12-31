@@ -627,10 +627,11 @@ jobs:
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes
-      # Before anything is attested: a run that would be refused leaves no
-      # attestation of files that are never released. The list holds the drafts
-      # too, for a token that may write. It is never empty, as earlier versions
-      # are in it: a list not read, or an empty one, says nothing (#1963).
+      # Before anything is attested, so that no file is attested that is never
+      # released, and the only check of it: `gh release create --draft` looks
+      # for no other draft. The list holds the drafts too, for a token that may
+      # write. It is never empty, as earlier versions are in it: a list not
+      # read, or an empty one, says nothing (#1963).
       - name: No release of the tag yet
         run: |
           if [ "$TAG" != "$VERSION" ]; then echo "::error::tag $TAG, version $VERSION"; exit 1; fi
@@ -638,12 +639,15 @@ jobs:
             echo "::error::the releases could not be read, so whether $TAG is one of them is not known: re-run this job"
             exit 1
           fi
-          if grep -Fxq -- "$TAG" <<< "$releases"; then
-            echo "::error::a release of $TAG is there already: delete the draft to make it again"
-            exit 1
-          fi
+          case $'\n'"$releases"$'\n' in
+            *$'\n'"$TAG"$'\n'*)
+              echo "::error::a release of $TAG is there already: delete the draft to make it again"
+              exit 1
+              ;;
+          esac
       # Every file here in SHA256SUMS, and every file it names here.
       - name: SHA256SUMS read back, and it names every file
+        shell: bash
         working-directory: ${{ runner.temp }}/release
         run: |
           sha256sum --strict -c SHA256SUMS
@@ -678,6 +682,7 @@ jobs:
       # Every file uploaded: the release holds each file SHA256SUMS names, and
       # SHA256SUMS, and nothing else.
       - name: The release holds every file
+        shell: bash
         working-directory: ${{ runner.temp }}/release
         run: |
           ls -1 | LC_ALL=C sort > "$RUNNER_TEMP/files"
