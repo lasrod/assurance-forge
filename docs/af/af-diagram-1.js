@@ -60,7 +60,6 @@ function d(e, t = []) {
 	}), i = t.end);
 	return i < e.length && r.push(e.slice(i)), r;
 }
-// ui/src/viewer/links.ts
 function f(e, t) {
 	if (t === "") return -1;
 	let n = e.map((e, t) => ({
@@ -71,7 +70,6 @@ function f(e, t) {
 	let r = n.filter(({ node: e }) => !e.away);
 	return r.length === 1 ? r[0].index : -1;
 }
-// ui/src/viewer/subset.ts
 function p(e, t) {
 	let n = t.trim();
 	if (n === "") return -1;
@@ -118,7 +116,6 @@ function C(e) {
 function w(e, t) {
 	return e.split(S).map((e, t) => t % 2 == 0 ? e : Number([...e].map((e) => e.charCodeAt(0) - y).join(""))).map((e) => typeof e == "string" ? e : t[e]?.text ?? C(e)).join("");
 }
-// ui/src/i18n/problems.ts
 var T = {
 	"AF-GSN-001": "Circular support: {all} support each other, so none of them is established.",
 	"AF-GSN-001-self": "Circular support: {a} supports itself, so it establishes nothing.",
@@ -497,7 +494,6 @@ function O(e, t) {
 	let n = t.arguments.filter((e) => !D.has(e.name)).filter((e) => e.value.type === "count" || e.value.value.length <= 80).map((e) => `${e.name}: ${String(e.value.value)}`);
 	return n.length > 0 ? `${e} (${n.join(", ")})` : e;
 }
-// ui/src/viewer/build.ts
 var k = "http://www.w3.org/2000/svg", tt = "http://www.w3.org/XML/1998/namespace", nt = /* @__PURE__ */ new Set([
 	"svg",
 	"g",
@@ -531,7 +527,6 @@ function at(e, t, n) {
 	}
 	return r;
 }
-// ui/src/viewer/locations.ts
 var ot = /* @__PURE__ */ new Set([
 	"https:",
 	"http:",
@@ -555,7 +550,6 @@ function st(e, t) {
 	let r = e.createElement("a");
 	return r.className = "afv-location afv-reader-text", r.href = n, r.rel = "noopener noreferrer", n.startsWith("mailto:") || (r.target = "_blank"), r.textContent = t, r;
 }
-// ui/src/canvas/outset.ts
 var ct = {
 	PADDING: 10,
 	CONTEXT_RADIUS: 24,
@@ -820,7 +814,6 @@ function rn(e, t, n, r, i = null, a = N) {
 		heavy: !0
 	}];
 }
-// ui/src/viewer/tree.ts
 function an(e, t) {
 	return !e[t].reference && t + 1 < e.length && e[t + 1].level > e[t].level;
 }
@@ -846,7 +839,6 @@ function ln(e, t, n) {
 		folded: cn(e, t, r)
 	};
 }
-// ui/src/viewer/view.ts
 var un = .05, dn = 1.25, er = .2;
 function tr(e, t, n = 16) {
 	let [r, i, a, o] = e, s = {
@@ -882,9 +874,7 @@ function ir(e, t, n, r = 24) {
 		y: d(a, s, e.y, u)
 	};
 }
-var ar = (e) => Math.round(e * 100) / 100, 
-// ui/src/viewer/words.ts
-P = {
+var ar = (e) => Math.round(e * 100) / 100, P = {
 	toolbar: "Diagram controls",
 	zoomIn: "Zoom in",
 	zoomOut: "Zoom out",
@@ -1182,7 +1172,6 @@ function dr(e, t, n = null) {
 	].filter(Boolean), i = ur(e, t);
 	return r.length > 0 ? `${i} (${r.join(e.listSeparator)})` : i;
 }
-// ui/src/viewer/viewer.ts
 var F = "http://www.w3.org/2000/svg", ei = 4, ti = 300, ni = 300;
 function I(e, t, n, r) {
 	let i = e.createElement(t);
@@ -2166,7 +2155,6 @@ function oi(e, t, n, r, i, m, g, ne, _) {
 		}
 	};
 }
-// ui/src/viewer/element.ts
 var si = "af-diagram", ci = [
 	"src",
 	"view",
