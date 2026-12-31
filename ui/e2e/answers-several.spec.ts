@@ -4,6 +4,7 @@
 // `?agents=fake`, whose calls go to the core itself.
 
 import { expect, test, type Page } from '@playwright/test';
+import { holdWorkerQueue } from './holdWorkerQueue';
 import { REVIEWER } from './reviewer';
 import { reviewRow } from './reviewRow';
 
@@ -141,6 +142,66 @@ test('a finding its agent amends after it is read refuses the accept, and is sho
   await expect.poll(() => statuses(page)).toEqual(['resolved', 'resolved', 'open']);
 });
 
+test('a finding amended, and drawn so, before Accept is pressed refuses it once (#1929)', async ({ page }) => {
+  await opened(page, 'en');
+  const ids = await filed(page);
+  const id = await proposed(page, ids.slice(0, 2));
+  await openTab(page);
+  await reviewRow(panel(page), id).click();
+  const boxes = page.getByRole('group', { name: 'Findings that accepting resolves' }).getByRole('checkbox');
+  await expect(boxes).toHaveCount(2);
+  await call(page, 'amend_finding', { finding: ids[1], problem: 'Names no kind of road.' });
+  await expect(boxes.nth(1)).toHaveAccessibleName(`Resolve ${ids[1]}: Names no kind of road.`);
+  await page.getByTestId('review-proposal-accept').click();
+  await expect(page.getByTestId('status')).toHaveText(`${id} not accepted: ${ids[1]} has changed since you read it. Read it again before you accept.`);
+  expect(await statuses(page)).toEqual(['open', 'open', 'open']);
+  // What is shown now is what counts.
+  await page.getByTestId('review-proposal-accept').click();
+  await expect.poll(() => statuses(page)).toEqual(['resolved', 'resolved', 'open']);
+});
+
+/** The statement of G1 as the user types it over, once applied. */
+async function typed(page: Page, text: string) {
+  await page.getByTestId('element-statement').fill(text);
+  await page.locator('.af-canvas-host').focus();
+}
+
+test('Ctrl+Z is of what was last when it was pressed, whatever an agent files meanwhile (#1949)', async ({ page }) => {
+  await opened(page, 'en');
+  const [first] = await filed(page);
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Home');
+  const statement = page.getByTestId('element-statement');
+  const applied = (revision: number) => expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(revision);
+  await typed(page, 'One.');
+  await applied(2);
+  await typed(page, 'Two.');
+  await applied(3);
+
+  // Pressed twice, two steps are undone, as in any editor. An agent amends
+  // its finding while the second waits: it is no edit of the case.
+  let answer = await holdWorkerQueue(page, 'setText');
+  await typed(page, 'Three.');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.evaluate((finding) => void window.__assuranceForgeAgents!.call('Claude Code', 's1', 'amend_finding', { finding, problem: 'Vague still.' }), first!);
+  await answer();
+  await applied(6);
+  await expect(statement).toHaveValue('One.');
+
+  // An edit made while two presses wait for the one before it is kept, by
+  // the second as by the first, and that nothing was undone is said.
+  answer = await holdWorkerQueue(page, 'setText');
+  await typed(page, 'Four.');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await typed(page, 'Five.');
+  await answer();
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: something was changed after you pressed Undo.');
+  await applied(8);
+  await expect(statement).toHaveValue('Five.');
+});
+
 test('Undo pressed again while it is answered takes back the accept, and not the edit before it', async ({ page }) => {
   await opened(page, 'en');
   const [finding] = await filed(page);
@@ -168,6 +229,24 @@ test('Undo pressed again while it is answered takes back the accept, and not the
   await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Home');
   await expect(page.getByTestId('element-statement')).toHaveValue('Edited before.');
+});
+
+test('a finding left open in the dialog that accepts several stays open (#1929)', async ({ page }) => {
+  await opened(page, 'en');
+  const ids = await filed(page);
+  const first = await proposed(page, ids.slice(0, 2));
+  await proposed(page, ids.slice(1), first);
+  await openTab(page);
+  await reviewRow(panel(page), first).click();
+  await page.getByTestId('review-proposal-accept-chain').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: 'Resolve F3: States no speed.' }).uncheck();
+  // Unticked and ticked again, it is resolved.
+  const second = dialog.getByRole('checkbox', { name: 'Resolve F2: Names no road.' });
+  await second.uncheck();
+  await second.check();
+  await dialog.getByTestId('proposal-accept-confirm').click();
+  await expect.poll(() => statuses(page)).toEqual(['resolved', 'resolved', 'open']);
 });
 
 test('accepting several asks about each finding they answer, as it was left beside its proposal', async ({ page }) => {

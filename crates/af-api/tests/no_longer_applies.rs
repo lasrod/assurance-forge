@@ -1174,17 +1174,14 @@ fn issue_1929_a_finding_amended_since_it_was_read_refuses_the_accept() {
     let state = |core: &Core| (core.revision(), core.review().map(|review| review.revision));
     let before = state(&core);
     let accept = |core: &mut Core, read: &[_]| core.accept_chain_read(ids, &note, read, None, AT);
-    let changed = af_api::contract::EditResult::Refused {
+    // The one that changed is named.
+    let changed = af_api::contract::EditResult::RefusedFor {
         code: "AF-REVIEW-076".to_owned(),
+        finding: all[1].clone(),
     };
     assert_eq!(accept(&mut core, &read), changed);
     assert_eq!(state(&core), before);
-    // Withdrawn by its agent, resolved or removed since, it is not as it was
-    // read either.
     let read = chosen(&core, &all);
-    let mut gone = read.clone();
-    gone[1].id = "F9".to_owned();
-    assert_eq!(accept(&mut core, &gone), changed);
     // One the user leaves open is not asked about.
     let mut left = read.clone();
     left.truncate(1);
@@ -1194,6 +1191,49 @@ fn issue_1929_a_finding_amended_since_it_was_read_refuses_the_accept() {
         accept(&mut core, &left),
         af_api::contract::EditResult::Applied { .. }
     ));
+}
+
+/// Withdrawn by its agent, resolved or removed since it was read, a finding
+/// is not as it was read either, though it may say the same (#1929).
+#[test]
+fn issue_1929_a_finding_withdrawn_resolved_or_removed_since_refuses_the_accept() {
+    type Since = fn(&mut Core, &str);
+    let since: [(&str, Since); 3] = [
+        ("withdrawn", |core, id| {
+            let asked = af_agent::WithdrawFinding {
+                finding: id.to_owned(),
+            };
+            core.answer(Request::WithdrawFinding(asked), context("s1"))
+                .unwrap_or_else(|refused| panic!("{refused:?}"));
+        }),
+        ("resolved", |core, id| {
+            done(core.resolve_finding(id, None, None, Some("Reworded."), AT));
+        }),
+        ("removed", |core, id| done(core.remove_finding(id))),
+    ];
+    for (said, change) in since {
+        let mut core = opened();
+        let all = ["Vague.", "Names no hazard."].map(|problem| file(&mut core, "s1", problem));
+        let id = propose_answering(&mut core, serde_json::json!(all))
+            .unwrap_or_else(|refused| panic!("{refused:?}"));
+        let read = chosen(&core, &all);
+        change(&mut core, &all[1]);
+        let state = |core: &Core| {
+            let review = core.review().unwrap_or_else(|| panic!("a review"));
+            (core.revision(), review.revision, review.findings)
+        };
+        let before = state(&core);
+        let note = [Some("Accepted.".to_owned())];
+        assert_eq!(
+            core.accept_chain_read(&[id], &note, &read, None, AT),
+            af_api::contract::EditResult::RefusedFor {
+                code: "AF-REVIEW-076".to_owned(),
+                finding: all[1].clone(),
+            },
+            "{said}"
+        );
+        assert_eq!(state(&core), before, "{said}");
+    }
 }
 
 #[test]

@@ -7,6 +7,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { wait } from './waits';
 
@@ -110,6 +111,17 @@ test('cancelled before it opens, nothing is accepted, and Ctrl+Enter accepts the
   await discard(page);
   await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern argument-over-each-command 1.1', { timeout: wait(15_000) });
   await expect(page.getByTestId('modified')).toHaveCount(1);
+});
+
+test('the review saved before a pattern opens keeps the accept (#1949)', async ({ page }) => {
+  await opened(page);
+  await row(page).click();
+  await page.getByTestId('review-proposal-accept').click();
+  const download = page.waitForEvent('download');
+  await asked(page).getByRole('button', { name: 'Save Review' }).click();
+  const saved = JSON.parse(await readFile(await (await download).path(), 'utf-8')) as { proposals: { id: string; status: { state: string } }[] };
+  expect(saved.proposals.map((each) => [each.id, each.status.state])).toEqual([['P1', 'accepted']]);
+  await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern argument-over-each-command 1.1', { timeout: wait(15_000) });
 });
 
 test('accepted in an earlier session, it is opened from the Review tab, or opened again (#1949)', async ({ page }) => {

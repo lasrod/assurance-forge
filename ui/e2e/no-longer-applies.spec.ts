@@ -5,6 +5,7 @@
 // itself; the finding is another session's, so prior to the one that says it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { holdWorkerQueue } from './holdWorkerQueue';
 import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -319,6 +320,23 @@ test('several are confirmed in one step from the keyboard, but the one left out 
   await page.keyboard.press('Control+z');
   await expect(page.getByTestId('status')).toHaveText('Undone: 2 findings are as they were.');
   await expect(tab('Review (1 + 3 to confirm)')).toBeVisible();
+});
+
+test('what is being confirmed together cannot be changed while it is answered (#1929)', async ({ page }) => {
+  await opened(page, 'en');
+  for (const problem of ['Vague.', 'Two claims in one.']) await saidNoLonger(page, problem);
+  await reviewTab(page);
+  await page.getByTestId('review-confirm-all').click();
+  const dialog = page.getByRole('dialog', { name: 'Confirm that these no longer apply' });
+  const boxes = dialog.getByRole('checkbox');
+  await expect(boxes).toHaveCount(2);
+  for (const box of await boxes.all()) await expect(box).toBeEnabled();
+  const answer = await holdWorkerQueue(page, 'confirmTogether');
+  await dialog.getByTestId('confirm-all-confirm').click();
+  for (const box of await boxes.all()) await expect(box).toBeDisabled();
+  await answer();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('2 findings confirmed as no longer applying. 0 left to confirm.');
 });
 
 test('those confirmed together say so (#1929)', async ({ page }) => {

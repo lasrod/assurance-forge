@@ -49,6 +49,10 @@ pub enum EditResult {
     /// marked undeveloped (`AF-EDIT-021`, `AF-EDIT-022`) or repaired
     /// (`AF-EDIT-015`, `AF-EDIT-017`, `AF-EDIT-023`).
     Refused { code: String },
+    /// Refused as `Refused` is, for the finding `finding`: it is no longer
+    /// as it was shown to the person who accepts (`AF-REVIEW-076`, #1929).
+    #[serde(rename = "refused")]
+    RefusedFor { code: String, finding: String },
     /// A text was set to what it already was: the document, its revision and
     /// its history are as they were.
     Unchanged,

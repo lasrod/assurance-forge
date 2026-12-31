@@ -355,7 +355,7 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
         let version = &held.case().catalogue.sccg_version;
         let bytes = report::write(&review, &held.document, "a.sacm", version, 1.0);
         type Change = fn(&mut serde_json::Value);
-        let changes: [(&str, Change); 7] = [
+        let changes: [(&str, Change); 6] = [
             ("no word", |finding| {
                 finding
                     .as_object_mut()
@@ -382,10 +382,6 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
             ("with more than there may be", |finding| {
                 finding["status"]["together"] = u32::MAX.into();
             }),
-            ("together, not confirmed", |finding| {
-                finding["status"]["together"] = 2.into();
-                finding["status"]["confirmed"] = false.into();
-            }),
         ];
         for (said, change) in changes {
             let mut value: serde_json::Value =
@@ -399,6 +395,26 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
             );
         }
     }
+}
+
+/// How many were confirmed together is of a finding confirmed: of one
+/// resolved otherwise it is refused, though as many were filed.
+#[test]
+fn a_report_that_says_together_of_one_not_confirmed_is_refused() {
+    let held = held();
+    let (mut review, _) = two_said(&held);
+    ok(review.resolve("F1", None, Some("Reworded."), 3000.0));
+    let version = &held.case().catalogue.sccg_version;
+    let bytes = report::write(&review, &held.document, "a.sacm", version, 1.0);
+    ok(report::read(&bytes, held.case()));
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    value["findings"][0]["status"]["together"] = 2.into();
+    let bytes = serde_json::to_vec(&value).unwrap_or_default();
+    assert_eq!(
+        code(report::read(&bytes, held.case())),
+        ("AF-REPORT-003", vec!["F1 outcome".to_owned()])
+    );
 }
 
 /// What the element was when the word was given is not what it was when the
