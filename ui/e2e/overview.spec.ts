@@ -241,7 +241,7 @@ test('with little height left, the table of modules is whole and the overview sc
   await page.keyboard.press('End');
   await expect.poll(() => overview(page).evaluate((each) => each.scrollHeight - each.clientHeight)).toBeGreaterThan(0);
   // No scrollbar of its own, up or down.
-  await expect.poll(() => table.evaluate((each) => each.parentElement!.clientHeight - each.offsetHeight)).toBeGreaterThanOrEqual(0);
+  await expect.poll(() => table.evaluate((each) => each.parentElement!.scrollHeight - each.parentElement!.clientHeight)).toBe(0);
   await overview(page).evaluate((each) => each.scrollTo(0, each.scrollHeight));
   await expect(table.getByRole('row').last()).toBeInViewport({ ratio: 0.9 });
 });
