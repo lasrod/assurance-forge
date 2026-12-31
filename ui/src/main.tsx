@@ -3,6 +3,7 @@
 // (docs/roadmap/interface-views.md).
 
 import { startApplication } from './application';
+import { testPatterns } from './testPatterns';
 import { testView } from './testView';
 import { views } from './views';
 import { overview } from './overview/view';
@@ -13,4 +14,7 @@ const asked = import.meta.env.MODE === 'e2e' ? new URLSearchParams(location.sear
 const added = { test: [testView], argument: [{ ...testView, offered: overview.offered }] }[asked ?? ''] ?? [];
 const shownViews = [...views, ...added];
 
-startApplication({ views: shownViews });
+// And a pattern shipped beside the application's own (e2e/patterns-library.spec.ts).
+const patterns = import.meta.env.MODE === 'e2e' && new URLSearchParams(location.search).get('patterns') === 'test' ? testPatterns : undefined;
+
+startApplication({ views: shownViews, patterns });

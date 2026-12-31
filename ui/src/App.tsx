@@ -159,6 +159,7 @@ import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
 import { usePatternLibrary } from './patterns/patternLibrary';
+import type { FurtherPatterns } from './patterns/shipped';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
 import { FindPanel } from './find/FindPanel';
@@ -254,6 +255,7 @@ export function App({
   start,
   initialLanguage,
   views,
+  patterns,
   progress,
   japaneseProgress,
   facesWait,
@@ -262,6 +264,8 @@ export function App({
   initialLanguage: Language;
   /** The views of the centre (views.ts), the same while the application runs. */
   views: readonly CentreView[];
+  /** Further patterns that ship with the application, the same while it runs. */
+  patterns?: FurtherPatterns;
   progress?: StartProgress;
   /** The Japanese faces fetched after the start (#1124). */
   japaneseProgress?: StartProgress;
@@ -618,7 +622,7 @@ export function App({
   const { value: evidence, checking: evidenceChecking } = useEvidence(core, diagram, evidenceOn);
   // The pattern library (TP9), read while its tab shows: after useDocument,
   // whose language reaches the core first.
-  const library = usePatternLibrary(core, viewShown(measure, 'patterns'), language);
+  const library = usePatternLibrary(core, viewShown(measure, 'patterns'), language, patterns);
   const { refresh: refreshLibrary } = library;
   // Listed again when a library file is gone, and after a save, which may
   // have written a pattern of a folder: Use pattern… then builds from the

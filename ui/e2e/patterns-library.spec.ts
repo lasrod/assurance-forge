@@ -39,8 +39,8 @@ function variant(test: string, change: (text: string) => string): string {
 }
 
 /** A new case, its one Goal, G1. */
-async function newCase(page: Page): Promise<string> {
-  await page.goto('/');
+async function newCase(page: Page, address = '/'): Promise<string> {
+  await page.goto(address);
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
   await expect.poll(() => nodes(page), { timeout: wait(15_000) }).toBe(1);
   return (await hook(page)).diagram!.diagram.nodes[0]!.id;
@@ -105,6 +105,31 @@ test('the shipped pattern is listed and used on the Goal selected, as one undo s
   expect(texts.some((text) => text.includes('open_case is acceptably secure.'))).toBe(true);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => nodes(page)).toBe(1);
+});
+
+test('a further pattern an application ships is listed with its own, and is used and opened as they are', async ({ page }) => {
+  // src/testPatterns.ts, given at `?patterns=test`.
+  const name = 'Further pattern';
+  const goal = await newCase(page, '/?patterns=test');
+  await openPatterns(page);
+  await expect(list(page).getByRole('treeitem')).toHaveText(['Shipped with Assurance Forge', /^Argument over each item/, /^Further pattern\s*1\.0$/]);
+  await row(page, name).click();
+  await expect(page.getByTestId('patterns-remove')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('patterns-remove')).toHaveAccessibleDescription('Shipped with the application');
+
+  await select(page, goal);
+  await page.getByTestId('patterns-use').click();
+  await expect(dialog(page)).toHaveAccessibleName(`Use pattern ${name}`);
+  await dialog(page).getByLabel('{list}', { exact: true }).fill('the list');
+  await dialog(page).getByLabel('{property}', { exact: true }).fill('holds');
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('a');
+  await page.getByTestId('use-pattern-apply').click();
+  await expect(status(page)).toContainText(`Pattern ${name} used.`);
+  await expect.poll(() => nodes(page)).toBe(5);
+
+  await page.getByTestId('patterns-open').click();
+  await page.getByRole('button', { name: 'Don’t save' }).click();
+  await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern further-pattern 1.0');
 });
 
 test('Use pattern… says why it is unavailable: a Goal with support, a pattern open', async ({ page }) => {
