@@ -836,7 +836,7 @@ workflow = "CI"
 job = "Interface (chromium 1/4)"
 on = "Windows"
 says = [
-  "*✓*src/core/saveAfterFault.test.ts *tests*",
+  "*✓*src/core/saveAfterFault.test.ts *test*",
   "*Test Files*passed*",
 ]
 
