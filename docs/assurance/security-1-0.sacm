@@ -242,7 +242,7 @@
       </taggedValue>
       <description xmi:id="description_591">
         <content>
-          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 29. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
+          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 23. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
         </content>
       </description>
     </argumentElement>
@@ -4233,6 +4233,66 @@
         </key>
       </taggedValue>
     </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_221">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#in-a-review-exported-as-markdown-text-from-the-case-or-the-review-does-not-act-as-formatting" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_222">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#in-a-diagram-exported-for-a-website-the-text-of-a-case-runs-no-script" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_223">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#an-agent-is-sent-no-answer-of-a-tool-resource-or-prompt-larger-than-1-mib" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_224">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#an-agent-is-sent-no-answer-of-a-tool-larger-than-1-mib-from-the-web-application" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_225">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#asked-with-a-name-of-2-mib-af-mcp-answers-an-agent-within-1-mib" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_226">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#no-part-of-the-projects-automation-may-write-with-githubs-key-unless-it-is-listed-as-needing-to" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_227">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#what-an-agent-found-in-a-case-that-has-changed-since-it-read-it-is-refused" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_228">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#after-a-fault-while-a-change-is-made-the-desktop-application-refuses-the-users-own-save" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_229">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#after-a-fault-in-the-web-application-the-users-own-save-is-refused-and-nothing-is-downloaded" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_230">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#after-a-fault-in-the-web-application-the-case-its-review-a-picture-a-page-and-a-case-from-another-format-are-not-written" />
+      </location>
+    </artifactElement>
   </artifactPackage>
   <argumentPackage xmi:id="argument_package_3">
     <name content="User data" />
@@ -6247,7 +6307,7 @@
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_178" source="artifact_reference_343" target="claim_157">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_158" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_158">
       <name />
       <taggedValue xmi:id="tagged_value_196">
         <content>
@@ -6606,7 +6666,7 @@
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_189" source="artifact_reference_352" target="claim_42">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_199" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_199">
       <name />
       <taggedValue xmi:id="tagged_value_587">
         <content>
@@ -6869,25 +6929,6 @@
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_186" source="artifact_reference_370" target="claim_156">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_216" assertionDeclaration="needsSupport">
-      <name />
-      <taggedValue xmi:id="tagged_value_618">
-        <content>
-          <value content="Ch32" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_703">
-        <content>
-          <value lang="en" content="No result cited shows that the user's own Save is refused after a fault." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_111" isCounter="true" source="claim_216" target="claim_156">
-      <name />
-    </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_371" referencedArtifactElement="resource_189">
       <name />
       <taggedValue xmi:id="tagged_value_619">
@@ -7133,6 +7174,101 @@
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_118" isCounter="true" source="claim_223" target="claim_193">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_409" referencedArtifactElement="resource_221">
+      <name />
+      <taggedValue xmi:id="tagged_value_679">
+        <content>
+          <value content="Sn221" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_748">
+        <content>
+          <value lang="en" content="Test result: in a review exported as Markdown, text from the case or the review does not act as formatting." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_220" source="artifact_reference_409" target="claim_158">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_410" referencedArtifactElement="resource_222">
+      <name />
+      <taggedValue xmi:id="tagged_value_680">
+        <content>
+          <value content="Sn222" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_749">
+        <content>
+          <value lang="en" content="Test result: in a diagram exported for a website, the text of a case runs no script." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_221" source="artifact_reference_410" target="claim_199">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_417" referencedArtifactElement="resource_228">
+      <name />
+      <taggedValue xmi:id="tagged_value_687">
+        <content>
+          <value content="Sn228" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_756">
+        <content>
+          <value lang="en" content="Test result: after a fault while a change is made, the desktop application refuses the user's own Save." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_227" source="artifact_reference_417" target="claim_156">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_418" referencedArtifactElement="resource_229">
+      <name />
+      <taggedValue xmi:id="tagged_value_688">
+        <content>
+          <value content="Sn229" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_757">
+        <content>
+          <value lang="en" content="Test result: after a fault in the web application, the user's own Save is refused and nothing is downloaded." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_228" source="artifact_reference_418" target="claim_156">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_419" referencedArtifactElement="resource_230">
+      <name />
+      <taggedValue xmi:id="tagged_value_689">
+        <content>
+          <value content="Sn230" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_758">
+        <content>
+          <value lang="en" content="Test result: after a fault in the web application, the case, its review, a picture, a page and a case from another format are not written." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_229" source="artifact_reference_419" target="claim_156">
       <name />
     </argumentElement>
   </argumentPackage>
@@ -9059,7 +9195,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_214" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_214">
       <name />
       <taggedValue xmi:id="tagged_value_604">
         <content>
@@ -9071,7 +9207,7 @@
       </taggedValue>
       <description xmi:id="description_689">
         <content>
-          <value lang="en" content="An answer af-mcp gives an agent is no larger than its limit." />
+          <value lang="en" content="af-mcp sends an agent no answer of a tool, a resource or a prompt that is larger than 1 MiB." />
         </content>
       </description>
     </argumentElement>
@@ -9339,6 +9475,82 @@
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_201" source="artifact_reference_408" target="claim_213">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_411">
+      <name />
+      <taggedValue xmi:id="tagged_value_681">
+        <content>
+          <value content="C188" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_750">
+        <content>
+          <value lang="en" content="Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts, and a refusal that has to carry back a request id of more than 500 KB." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_202" source="artifact_reference_411" target="claim_214">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_412" referencedArtifactElement="resource_223">
+      <name />
+      <taggedValue xmi:id="tagged_value_682">
+        <content>
+          <value content="Sn223" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_751">
+        <content>
+          <value lang="en" content="Test result: an agent is sent no answer of a tool, resource or prompt larger than 1 MiB." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_222" source="artifact_reference_412" target="claim_214">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_413" referencedArtifactElement="resource_224">
+      <name />
+      <taggedValue xmi:id="tagged_value_683">
+        <content>
+          <value content="Sn224" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_752">
+        <content>
+          <value lang="en" content="Test result: an agent is sent no answer of a tool larger than 1 MiB from the web application." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_223" source="artifact_reference_413" target="claim_214">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_414" referencedArtifactElement="resource_225">
+      <name />
+      <taggedValue xmi:id="tagged_value_684">
+        <content>
+          <value content="Sn225" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_753">
+        <content>
+          <value lang="en" content="Test result: asked with a name of 2 MiB, af-mcp answers an agent within 1 MiB." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_224" source="artifact_reference_414" target="claim_214">
       <name />
     </argumentElement>
   </argumentPackage>
@@ -10160,25 +10372,6 @@
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_85" isCounter="true" source="claim_178" target="claim_77">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_206" assertionDeclaration="needsSupport">
-      <name />
-      <taggedValue xmi:id="tagged_value_591">
-        <content>
-          <value content="Ch28" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_673">
-        <content>
-          <value lang="en" content="No result cited shows that a mark is refused when the case has changed since the agent read it." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_107" isCounter="true" source="claim_206" target="claim_78">
-      <name />
-    </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_354" referencedArtifactElement="resource_175">
       <name />
       <taggedValue xmi:id="tagged_value_592">
@@ -10373,6 +10566,25 @@
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_116" isCounter="true" source="claim_221" target="claim_79">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_416" referencedArtifactElement="resource_227">
+      <name />
+      <taggedValue xmi:id="tagged_value_686">
+        <content>
+          <value content="Sn227" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_755">
+        <content>
+          <value lang="en" content="Test result: what an agent found in a case that has changed since it read it is refused." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_226" source="artifact_reference_416" target="claim_78">
       <name />
     </argumentElement>
   </argumentPackage>
@@ -13413,7 +13625,7 @@
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_194" source="artifact_reference_357" target="claim_107">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_211" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_211">
       <name />
       <taggedValue xmi:id="tagged_value_600">
         <content>
@@ -13541,6 +13753,25 @@
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_114" isCounter="true" source="claim_219" target="claim_210">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_415" referencedArtifactElement="resource_226">
+      <name />
+      <taggedValue xmi:id="tagged_value_685">
+        <content>
+          <value content="Sn226" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_754">
+        <content>
+          <value lang="en" content="Test result: no part of the project's automation may write with GitHub's key unless it is listed as needing to." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_225" source="artifact_reference_415" target="claim_211">
       <name />
     </argumentElement>
   </argumentPackage>

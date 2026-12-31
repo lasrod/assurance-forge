@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:74101ed83fbbc9bc73f2225d7c0c81232cf317ab48803287669550e2bc7e7fd8"
+    "digest": "sha256:ede9915b85e68b02e5029aaf1f59bf6a8aee2ff32d1c4f15ee7f4f04ec0ce0ac"
   },
-  "savedAt": 1798668585842.0,
+  "savedAt": 1798688462290.0,
   "reviewers": [
     "Jesper"
   ],
@@ -11003,6 +11003,492 @@
       ],
       "client": "Claude Code",
       "why": "C105 says no result covers the logging of saves, but Sn93 does: it passes only when the log says that the case and its review were saved. Sn93 is therefore cited under G1.4.4 too. It is in another module, so it is made public there and cited by an away solution. Ch29 was cut too short in the last round: Sn217 also says it does not show that a build uses the checked versions."
+    },
+    {
+      "id": "P116",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798687262351.439,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798688424627.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:1d8e1e219c162352dd1094a5d893441401767a270b45243c5f544d27a091365d",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_409",
+            "tagged_value_679",
+            "asserted_evidence_220"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_158"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_748"
+          ],
+          "element": "artifact_reference_409",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: in a review exported as Markdown, text from the case or the review does not act as formatting."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_221"
+          ],
+          "evidence": "artifact_reference_409",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#in-a-review-exported-as-markdown-text-from-the-case-or-the-review-does-not-act-as-formatting"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Gives G1.2.21 its first evidence (threat EX4). What the test does not show: the file was read by one Markdown program, not by GitHub itself, and GitHub's short references such as #12 are not covered."
+    },
+    {
+      "id": "P117",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798687262824.1062,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798688433115.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:6ff1d5fc8bcdd1968a73032ba5d2ca80f4c7b72e5e3b9abdb6f0c6d9782b017b",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_410",
+            "tagged_value_680",
+            "asserted_evidence_221"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_199"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_749"
+          ],
+          "element": "artifact_reference_410",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: in a diagram exported for a website, the text of a case runs no script."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_222"
+          ],
+          "evidence": "artifact_reference_410",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#in-a-diagram-exported-for-a-website-the-text-of-a-case-runs-no-script"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Gives G1.2.31 its first evidence (threat EX1). What the test does not show: it uses one sample case with one module, and the website's own pages around the diagram are not covered."
+    },
+    {
+      "id": "P118",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798687263185.9758,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798688440437.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:447c612bc3cd270046ec2fc22dbd867cb501f9433c8464bd38f6218eb8808a42",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_214",
+          "field": "Statement",
+          "language": "en",
+          "text": "af-mcp sends an agent no answer of a tool, a resource or a prompt that is larger than 1 MiB."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_411",
+            "tagged_value_681",
+            "asserted_context_202"
+          ],
+          "kind": "Context",
+          "package": null,
+          "parent": "claim_214"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_750"
+          ],
+          "element": "artifact_reference_411",
+          "field": "Statement",
+          "language": "en",
+          "text": "Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts, and a refusal that has to carry back a request id of more than 500 KB."
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_412",
+            "tagged_value_682",
+            "asserted_evidence_222"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_214"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_751"
+          ],
+          "element": "artifact_reference_412",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: an agent is sent no answer of a tool, resource or prompt larger than 1 MiB."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_223"
+          ],
+          "evidence": "artifact_reference_412",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#an-agent-is-sent-no-answer-of-a-tool-resource-or-prompt-larger-than-1-mib"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_413",
+            "tagged_value_683",
+            "asserted_evidence_223"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_214"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_752"
+          ],
+          "element": "artifact_reference_413",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: an agent is sent no answer of a tool larger than 1 MiB from the web application."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_224"
+          ],
+          "evidence": "artifact_reference_413",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#an-agent-is-sent-no-answer-of-a-tool-larger-than-1-mib-from-the-web-application"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_414",
+            "tagged_value_684",
+            "asserted_evidence_224"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_214"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_753"
+          ],
+          "element": "artifact_reference_414",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: asked with a name of 2 MiB, af-mcp answers an agent within 1 MiB."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_225"
+          ],
+          "evidence": "artifact_reference_414",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#asked-with-a-name-of-2-mib-af-mcp-answers-an-agent-within-1-mib"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Gives G1.3.25 its first evidence (threat MC7) and says what the limit is: 1 MiB. The goal said \"an answer\", but a few answers are not held to the limit. The new context names them, so the goal claims no more than the tests show. The web application in the second test was a stand-in."
+    },
+    {
+      "id": "P119",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798687263895.452,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798688447204.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:b2a0ca5139ba8d89ea6185889e5bacd99371173b6d381f9860243050bf63bb37",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_415",
+            "tagged_value_685",
+            "asserted_evidence_225"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_211"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_754"
+          ],
+          "element": "artifact_reference_415",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: no part of the project's automation may write with GitHub's key unless it is listed as needing to."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_226"
+          ],
+          "evidence": "artifact_reference_415",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#no-part-of-the-projects-automation-may-write-with-githubs-key-unless-it-is-listed-as-needing-to"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Gives G1.6.26 its first evidence (threat RL1). The test shows that only the listed parts can write. It cannot show that each listed part really needs to: a person decides that, and the reason stands beside each one in its file. Accept if that is enough for you. If not, reject with a note, and I will propose a challenge that says so."
+    },
+    {
+      "id": "P120",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798687264281.1104,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798688450460.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:cd3f3d0049ae95522c07c0240001ca594f0d8c5fa47f88174b93aeb51aa4ab8f",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_416",
+            "tagged_value_686",
+            "asserted_evidence_226"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_78"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_755"
+          ],
+          "element": "artifact_reference_416",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: what an agent found in a case that has changed since it read it is refused."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_227"
+          ],
+          "evidence": "artifact_reference_416",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#what-an-agent-found-in-a-case-that-has-changed-since-it-read-it-is-refused"
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_206"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Answers challenge Ch28, which is removed: the new test covers marks as well as problems (threats MC8 and MC9). What the test does not show: it changes the text of a goal only. An agent that corrects or withdraws a problem it reported itself is not refused."
+    },
+    {
+      "id": "P121",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798687264686.3071,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798688453436.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:b8097c68319263cd81bc4adcd99f7a48708056e55a00f5bc096cd270d27b6e44",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_417",
+            "tagged_value_687",
+            "asserted_evidence_227"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_156"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_756"
+          ],
+          "element": "artifact_reference_417",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: after a fault while a change is made, the desktop application refuses the user's own Save."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_228"
+          ],
+          "evidence": "artifact_reference_417",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#after-a-fault-while-a-change-is-made-the-desktop-application-refuses-the-users-own-save"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_418",
+            "tagged_value_688",
+            "asserted_evidence_228"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_156"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_757"
+          ],
+          "element": "artifact_reference_418",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: after a fault in the web application, the user's own Save is refused and nothing is downloaded."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_229"
+          ],
+          "evidence": "artifact_reference_418",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#after-a-fault-in-the-web-application-the-users-own-save-is-refused-and-nothing-is-downloaded"
+        },
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_419",
+            "tagged_value_689",
+            "asserted_evidence_229"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_156"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_758"
+          ],
+          "element": "artifact_reference_419",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: after a fault in the web application, the case, its review, a picture, a page and a case from another format are not written."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_230"
+          ],
+          "evidence": "artifact_reference_419",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/33366fb8ade27439febd23aa79c5b56b43ed8cba/docs/assurance/results/main.md#after-a-fault-in-the-web-application-the-case-its-review-a-picture-a-page-and-a-case-from-another-format-are-not-written"
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_216"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Answers challenge Ch32, which is removed: the user's own Save is now shown to be refused after a fault. What the tests do not show: they made the faults themselves, and what the user is told is not shown. Threat PG3 stays a gap, because it also names a command that runs long and a fault that leaves no trace."
+    },
+    {
+      "id": "P122",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798687265880.7505,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798688403927.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:74101ed83fbbc9bc73f2225d7c0c81232cf317ab48803287669550e2bc7e7fd8",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 23. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Decide this one last. Only the number changes, from 29 to 23. It is right if you accept the new evidence for G1.2.21, G1.2.31, G1.3.25, G1.6.26 and G1.4.3, which closes the gaps for EX4, EX1, MC7, RL1, MC8 and MC9. If you reject one of those, reject this too, and I will propose the right number."
     }
   ],
   "requests": [],
@@ -223172,7 +223658,7 @@
   ],
   "next": {
     "finding": 75,
-    "proposal": 116,
+    "proposal": 123,
     "request": 1
   }
 }
