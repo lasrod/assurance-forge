@@ -42,6 +42,15 @@
     font-weight: var(--datum-font-weight-semibold);
   }
 
+  /* An icon given a colour of its own keeps it in forced colours, where the
+     system may have a ground it is not seen on: there each takes the colour of
+     the words beside it (#1989). Important, over every rule that colours one. */
+  @media (forced-colors: active) {
+    .lucide {
+      color: inherit !important;
+    }
+  }
+
   /* A closed dock's rail names its panels as their titles do: the same
      weight, starting where a title starts, in a bar as high as a header. */
   .datum-rail[data-orientation="horizontal"] {
@@ -50,6 +59,14 @@
 
   .datum-rail > .datum-button[data-workspace-rail-view] {
     font-weight: var(--datum-font-weight-semibold);
+  }
+
+  /* The bottom dock's rail ends 2px under its buttons, where the workspace
+     clips, and the first row's bin in a pattern's table is under the heading
+     that stays: the focus ring is drawn inside, as the open dock's is (#1989). */
+  .datum-rail[data-dock="bottom"] > .datum-button:focus-visible,
+  .af-instance-table td .datum-button:focus-visible {
+    outline-offset: calc(-1 * var(--datum-focus-width));
   }
 
   /* The diagram's own colours: a cool ground with a grid, apart from the
@@ -251,11 +268,12 @@
     padding-inline: var(--datum-space-12) var(--datum-space-8);
   }
 
+  /* As large as a button's: at the words' 12px its line is under a pixel (#1952). */
   .af-agents-button-icon {
-    inline-size: 1em;
-    block-size: 1em;
+    inline-size: var(--datum-icon-size-small);
+    block-size: var(--datum-icon-size-small);
     margin-inline-end: var(--datum-space-4);
-    vertical-align: -0.125em;
+    vertical-align: -0.25em;
   }
 
   .af-build {

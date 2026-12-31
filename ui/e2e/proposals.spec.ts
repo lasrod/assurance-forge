@@ -220,3 +220,22 @@ test('rejecting a proposal that changes nothing closes it, and nothing is reject
   await expect(banner(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Back to the case: proposal P1 is kept, waiting.');
 });
+
+test('the buttons to the previous and next marked element say what they do to the keyboard too (#1989)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
+  await file(page);
+  await proposeOnF1(page);
+  await setStatement(page, PROPOSED);
+  const next = page.getByTestId('proposal-step-next');
+  const tip = (text: string) => page.getByRole('tooltip').filter({ hasText: text });
+  await page.getByTestId('proposal-step-back').focus();
+  await page.keyboard.press('Tab');
+  await expect(next).toBeFocused();
+  await expect(tip('Next marked element')).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(tip('Previous marked element')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(banner(page)).toBeVisible();
+});

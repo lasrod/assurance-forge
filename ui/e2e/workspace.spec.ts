@@ -202,3 +202,20 @@ for (const place of ['a row of the Argument Navigator', 'a field of Element Prop
     await expect(page.getByTestId('zoom')).toHaveText(zoom!);
   });
 }
+
+test('the closed bottom dock’s buttons have their whole focus ring in sight (#1989)', async ({ page }) => {
+  await opened(page);
+  const show = page.getByRole('button', { name: 'Show problems, glossary, evidence, guidelines, review and patterns', exact: true });
+  await show.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(show).toBeFocused();
+  const room = await show.evaluate((button) => {
+    const style = getComputedStyle(button);
+    const reach = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    const clip = button.closest('.af-workspace')!.getBoundingClientRect().bottom;
+    return { drawn: style.outlineStyle, below: clip - button.getBoundingClientRect().bottom - reach };
+  });
+  expect(room.drawn).toBe('solid');
+  expect(room.below).toBeGreaterThanOrEqual(0);
+});

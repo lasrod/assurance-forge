@@ -8,7 +8,7 @@ import { App } from './App';
 import { coverageOf, createFacesWait } from './core/facesOnDemand';
 import { StartError } from './core/start';
 import { createTauriCore, inDesktop } from './core/tauriCore';
-import { japaneseCoverage, japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
+import { IconLine, japaneseCoverage, japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
 import { initialLanguage, type Language } from './i18n/messages';
 import { answerCause, errorOf, fileOf, startCause, type StartCause } from './core/startCause';
 import { contentTotal, createStartProgress, readAll, type StartProgress } from './core/startProgress';
@@ -177,15 +177,17 @@ export function startApplication({ views, patterns, worker }: ApplicationOptions
   if (!root) return;
   createRoot(root).render(
     <StrictMode>
-      <App
-        start={(language) => start(language, wasm, worker)}
-        initialLanguage={language}
-        views={views}
-        patterns={patterns}
-        progress={progress}
-        japaneseProgress={japaneseProgress}
-        facesWait={facesWait}
-      />
+      <IconLine>
+        <App
+          start={(language) => start(language, wasm, worker)}
+          initialLanguage={language}
+          views={views}
+          patterns={patterns}
+          progress={progress}
+          japaneseProgress={japaneseProgress}
+          facesWait={facesWait}
+        />
+      </IconLine>
     </StrictMode>,
   );
 }
