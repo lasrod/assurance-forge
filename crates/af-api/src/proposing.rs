@@ -279,7 +279,13 @@ impl Core {
         if let Some(open) = self.open.as_ref()
             && let Err(refusal) = crate::reviewing::all_as_shown(&open.review, findings)
         {
-            return refused(refusal.code);
+            return match refusal.arguments.into_iter().next() {
+                Some(finding) => EditResult::RefusedFor {
+                    code: refusal.code.to_owned(),
+                    finding,
+                },
+                None => refused(refusal.code),
+            };
         }
         let leave = self.left_open(ids, findings);
         self.accept_chain_leaving(ids, resolve, &leave, by, at)

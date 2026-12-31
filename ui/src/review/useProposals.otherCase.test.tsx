@@ -145,8 +145,9 @@ const core = {
     return done;
   },
   openDialog: choosing,
-  undo: async () => {
+  undo: async (asked: number | null) => {
     say('undo');
+    undoneAt = asked;
     return { result: 'refused', code: 'AF-EDIT-008' };
   },
   saveAs: null,
@@ -155,6 +156,8 @@ const core = {
   recovery: { found: async () => null, keep: async () => ({ result: 'kept' }) },
 } as unknown as Core;
 const start = async () => core;
+/** The revision the last undo was asked at. */
+let undoneAt: number | null | undefined;
 const each = (id: string, pattern: object | null = null) => ({ id, answers: [], pattern, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: 'G1' }], created: [], texts: [] }] });
 const review = { open: null, findings: [], proposals: [each('P1'), each('P2'), each('P3', { name: 'A pattern' })] } as unknown as Review;
 
@@ -186,6 +189,7 @@ function Page() {
     t: (key) => key,
     proposing: { id: history?.proposal, revision, commands: 1, added: [], changed: [], after: null } as unknown as Proposing,
     sayAt: () => undefined,
+    chosen: null,
     onReopened: () => undefined,
     doc,
   });
@@ -613,6 +617,25 @@ it('an undo of a decision whose history is not answered goes on to no other chan
   waits = null;
   expect(await undone()).toBe(true);
   expect(told[0]).toBe('first.sacm: close');
+});
+
+it('an undo of an accept is asked at the revision its proposal was closed at (#1949)', async () => {
+  await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalAccepted', ids: ['P1'] }));
+  await settle();
+  let closedAt: number | null = null;
+  const { closeProposal } = core;
+  Object.assign(core, {
+    closeProposal: async (at: number) => {
+      const closed = await closeProposal(at);
+      if (closed.result === 'shown') closedAt = closed.revision;
+      return closed;
+    },
+  });
+  await act(async () => void hook.undoDecision());
+  await settle();
+  Object.assign(core, { closeProposal });
+  expect(closedAt).not.toBeNull();
+  expect(undoneAt).toBe(closedAt);
 });
 
 it('an undo of a decision never answered in one case leaves the next case its own', async () => {

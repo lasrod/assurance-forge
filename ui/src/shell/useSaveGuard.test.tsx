@@ -15,6 +15,7 @@ import { useSaveGuard } from './useSaveGuard';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const saveCase = vi.fn();
+const say = vi.fn();
 const settledHistory = vi.fn();
 /** Counts the edits sent and the files opened. */
 let moment = 0;
@@ -23,7 +24,7 @@ let underWay = false;
 /** Whether every edit on its way is taken, and whether the case is still the one open. */
 const editsTaken = vi.fn(async () => true);
 let same = true;
-const doc = { save: saveCase, settledHistory, moment: () => moment, underWay: () => underWay, editsTaken, sameFile: () => async () => same } as unknown as Parameters<typeof useSaveGuard>[0]['doc'];
+const doc = { save: saveCase, settledHistory, moment: () => moment, underWay: () => underWay, editsTaken, say, sameFile: () => async () => same } as unknown as Parameters<typeof useSaveGuard>[0]['doc'];
 /** The browser's: it has no Save As, and knows no folders. */
 const web = { saveAs: null } as unknown as CaseDocument['core'];
 const then = vi.fn();
@@ -89,6 +90,92 @@ describe('before changes are lost', () => {
     await show({});
     await act(async () => hook.guardSettled(then, undefined, false, accepts));
     expect([hook.unsaved, hook.losing?.accepts]).toEqual([null, accepts]);
+  });
+
+  describe('a new pattern accepted, its question answered (#1949)', () => {
+    /** What was done, in order. */
+    let did: string[] = [];
+    let made = true;
+    const accepts = { make: async () => (did.push('make'), made), back: async () => void did.push('back') };
+    const goesOn = () => void did.push('opens');
+    const saving = (outcome: () => Promise<boolean>) => async () => (did.push('save'), outcome());
+    const asked = async () => {
+      did = [];
+      made = true;
+      settledHistory.mockResolvedValue({ revision: 1, modified: false, reviewModified: false });
+      await act(async () => hook.guardSettled(goesOn, undefined, false, accepts));
+      expect(hook.losing).not.toBeNull();
+    };
+    const answer = (save: (() => Promise<boolean>) | null) => act(async () => hook.answerLosing(save));
+
+    it('is recorded, saved where that was chosen, and opened', async () => {
+      await show({});
+      await asked();
+      await answer(saving(async () => true));
+      expect(did).toEqual(['make', 'save', 'opens']);
+      await asked();
+      settledHistory.mockResolvedValue({ revision: 1, modified: false, reviewModified: true });
+      await answer(null);
+      expect(did).toEqual(['make', 'opens']);
+      // Not recorded, it is neither saved nor opened, and there is nothing to take back.
+      await asked();
+      made = false;
+      await answer(saving(async () => true));
+      expect(did).toEqual(['make']);
+      expect(hook.losing).toBeNull();
+      expect(say).not.toHaveBeenCalled();
+    });
+
+    it('is taken back where the save was cancelled, refused or not answered', async () => {
+      await show({});
+      // Cancelled and refused answer alike; the save has said which.
+      await asked();
+      await answer(saving(async () => false));
+      expect(did).toEqual(['make', 'save', 'back']);
+      expect(say).not.toHaveBeenCalled();
+      await asked();
+      await answer(saving(async () => Promise.reject(new Error('gone'))));
+      expect(did).toEqual(['make', 'save', 'back']);
+      expect(say).toHaveBeenCalledExactlyOnceWith({ kind: 'reviewSaveRefused', code: 'AF-SAVE-007' });
+      expect(hook.losing).toBeNull();
+    });
+
+    it('is taken back and asked about again where something was changed meanwhile', async () => {
+      await show({});
+      for (const now of [{ revision: 2, modified: true, reviewModified: false }, { revision: 1, modified: true, reviewModified: true }, null]) {
+        await asked();
+        await answer(
+          saving(async () => {
+            settledHistory.mockResolvedValue(now);
+            return true;
+          }),
+        );
+        expect(did).toEqual(['make', 'save', 'back']);
+        if (now) expect(hook.unsaved).not.toBeNull();
+        else expect(hook.losing).not.toBeNull();
+      }
+      // Without a save too: edited while it was being recorded.
+      await asked();
+      settledHistory.mockResolvedValue({ revision: 2, modified: true, reviewModified: true });
+      await answer(null);
+      expect(did).toEqual(['make', 'back']);
+      expect(hook.unsaved).not.toBeNull();
+    });
+
+    it('is taken back where something else was asked for meanwhile, and only that is asked', async () => {
+      await show({});
+      await asked();
+      const other = vi.fn();
+      await answer(
+        saving(async () => {
+          hook.guardSettled(other);
+          return true;
+        }),
+      );
+      expect(did).toEqual(['make', 'save', 'back']);
+      expect(other).toHaveBeenCalledOnce();
+      expect(hook.losing).toBeNull();
+    });
   });
 
   it('the review is asked about, then the case, then it goes on', async () => {

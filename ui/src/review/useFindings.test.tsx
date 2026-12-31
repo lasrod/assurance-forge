@@ -365,6 +365,9 @@ it('confirms those chosen in one call, each as it was read, says how many, and l
     act(() => void (done = hook.confirmAll(three.slice(0, 2))));
     await act(async () => undefined);
     expect(hook.confirmingAll?.busy).toBe(true);
+    // What was sent is of those ticked then: none is changed while it is answered.
+    act(() => hook.leaveOut('F1', true));
+    expect(hook.confirmingAll?.left.size).toBe(0);
     act(() => hook.closeConfirmAll());
     act(() => hook.findingActions.confirmAll(three.slice(1)));
     await act(async () => (release(), done));

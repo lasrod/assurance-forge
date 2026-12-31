@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { findingOpen } from './challenges';
 import { loadSaveOnAccept, saveSaveOnAccept } from '../agents/agents';
 import { useViewport } from '../canvas/useViewport';
-import type { FindingRead, Proposing, Review, ReviewFinding, AcceptedSaved, Core, EditResult, ReviewResult } from '../core/Core';
+import type { FindingRead, FindingShown, Proposing, Review, ReviewFinding, AcceptedSaved, Core, EditResult, ReviewResult } from '../core/Core';
 import { refusalText } from '../diagram/addMenu';
 import type { ProposedMarks } from '../canvas/draw';
 import { patternFileName } from '../patterns/PatternDialog';
@@ -45,6 +45,7 @@ export function useProposals({
   proposing,
   sayAt,
   onReopened,
+  chosen,
   doc,
 }: Pick<CaseDocument, 'opened' | 'diagram' | 'history'> & {
   core: CaseDocument['core'];
@@ -64,6 +65,8 @@ export function useProposals({
   sayAt: (made: number, node: string | null) => void;
   /** The proposal `id` was undone, and is undecided again, or decided in a dialog: it is shown chosen, with the focus where the tab had it. */
   onReopened: (id: string) => void;
+  /** The proposal chosen in the Review tab, or null. */
+  chosen: string | null;
   doc: CaseDocument;
 }) {
   // The proposal open (milestone 4, step 2): every view is of the case as
@@ -94,9 +97,11 @@ export function useProposals({
   drawn.current = { diagram, history, proposalOpen };
   // Reject…, or accepting several, asked of a proposal.
   // Of the review shown as it was asked: with another shown it closes (#1783).
-  const [asking, setAsking] = useState<{ id: string; how: How; here: () => Promise<boolean>; reviews: number } | null>(null);
+  const [asking, setAsking] = useState<{ id: string; how: How; here: () => Promise<boolean>; reviews: number; read: ReadonlyMap<string, FindingShown> } | null>(null);
   const deciding = asking?.reviews === reviews ? asking : null;
-  const setDeciding = (next: { id: string; how: How } | null) => setAsking(next && { ...next, here: sameFile(), reviews });
+  const setDeciding = (next: { id: string; how: How } | null) => {
+    setAsking(next && { ...next, here: sameFile(), reviews, read: new Map((review?.findings ?? []).filter(findingOpen).map((each) => [each.id, findingShown(each)])) });
+  };
   useEffect(() => {
     setAsking(null);
     decisions.current = new Set();
@@ -197,10 +202,10 @@ export function useProposals({
     let at: string | null = null;
     // Why the accept was refused, for the status once the proposal is shown again.
     let refused: DocumentState = { kind: 'relayoutFailed' };
-    let code: string | null = null;
+    let changed: string | null = null;
     const accept = async (on: Core): Promise<EditResult> => {
       const result = await asked(on);
-      if (result.result === 'refused') code = result.code;
+      if (result.result === 'refused' && 'finding' in result) changed = result.finding;
       return result;
     };
     const outcome = await proposal(
@@ -272,9 +277,9 @@ export function useProposals({
     } else if (open !== null) {
       // Shown again as it was, the refusal still said.
       const shown = proposal(heldTo(here, (on) => on.openProposal(open)), refused, followEdit);
-      if (code === FINDING_CHANGED) await shown;
+      if (changed !== null) await shown;
     }
-    if (outcome !== 'applied' && code === FINDING_CHANGED && (await here())) await sayNotAccepted(ids, read, code);
+    if (outcome !== 'applied' && changed !== null && (await here())) sayNotAccepted(ids, read, FINDING_CHANGED, changed);
     return outcome === 'applied';
   };
   // A new pattern an agent proposed (TP18 b; pattern templates plan, T8):
@@ -319,27 +324,55 @@ export function useProposals({
           const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, read, by, Date.now())));
           if (!(await here())) return false;
           if (result.result === 'done') return true;
-          await sayNotAccepted([id], read, result.code);
+          sayNotAccepted([id], read, result.code, result.arguments[0]);
           return false;
         }),
-      // The review not saved, the case stays open: nothing is accepted.
+      // The case stays open: nothing is accepted, or, where it cannot be taken back, that it is is said.
       back: async () => {
-        await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)));
+        const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)));
+        if (result.result !== 'done' && (await here())) doc.say({ kind: 'patternNotOpened', id });
       },
     });
-  /** The findings the proposals `ids` answer that accepting them is to resolve, all but those of `leave`, each as it is shown (#1929). */
-  const readOf = (ids: readonly string[], leave: readonly string[]): FindingRead[] =>
-    answeredOpen(ids).flatMap((finding) => (leave.includes(finding.id) ? [] : [{ id: finding.id, shown: findingShown(finding) }]));
-  /**
-   * Says why the proposals `ids` were not accepted. Where a finding of
-   * `read` is no longer as it was read, which: the review as it is now is
-   * asked for, and shows what it says.
-   */
-  const sayNotAccepted = async (ids: readonly string[], read: readonly FindingRead[], code: string): Promise<void> => {
-    const said = code === FINDING_CHANGED ? ((await core?.review().catch(() => null)) ?? null) : null;
-    const changed = said === null ? [] : read.filter(({ id, shown }) => !saysSame(shown, said.findings.find((each) => each.id === id))).map((each) => each.id);
-    if (changed.length > 0) doc.say({ kind: 'notAccepted', ids: [...ids], changed });
-    else doc.say({ kind: 'editRefused', code, about: null });
+  // What the findings of the proposal chosen said as it was chosen (#1929):
+  // that is what the user read, and what Accept is of, though one is drawn
+  // as its agent amended it since. Such an accept is refused, once: what is
+  // shown then is what counts next (`readAgain`).
+  const readAs = useRef<{ said: Map<string, FindingShown>; again: { id: string; shown: FindingShown } | null }>({ said: new Map(), again: null });
+  useEffect(() => {
+    readAs.current = { said: new Map(chosen === null ? [] : answeredOpen([chosen]).map((each) => [each.id, findingShown(each)])), again: null };
+    // As it was chosen, not as the review is read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosen, opened, reviews]);
+  /** Takes the finding an accept was refused for as it is shown now, once that is no longer what was refused. */
+  const readAgain = () => {
+    const { said, again } = readAs.current;
+    const now = latestReview.current?.findings.find((each) => each.id === again?.id);
+    if (again === null || saysSame(again.shown, now)) return;
+    if (now !== undefined && findingOpen(now)) said.set(again.id, findingShown(now));
+    else said.delete(again.id);
+    readAs.current.again = null;
+  };
+  const latestReview = useRef(review);
+  latestReview.current = review;
+  useEffect(readAgain, [review]);
+  /** The findings the proposals `ids` answer that accepting them is to resolve, all but those of `leave`, each as it was read: with the proposal chosen, or in the dialog that asks. */
+  const readOf = (ids: readonly string[], leave: readonly string[]): FindingRead[] => {
+    const waiting = new Map(answeredOpen(ids).map((each) => [each.id, each]));
+    return answersOf(ids).flatMap((id) => {
+      const now = waiting.get(id);
+      const shown = readAs.current.said.get(id) ?? deciding?.read.get(id) ?? (now && findingShown(now));
+      return shown === undefined || leave.includes(id) ? [] : [{ id, shown }];
+    });
+  };
+  /** Says why the proposals `ids` were not accepted: `changed`, the finding the core named, where it is no longer as it was read. */
+  const sayNotAccepted = (ids: readonly string[], read: readonly FindingRead[], code: string, changed: string | undefined): void => {
+    if (code !== FINDING_CHANGED || changed === undefined) return doc.say({ kind: 'editRefused', code, about: null });
+    const refused = read.find((each) => each.id === changed);
+    if (refused && readAs.current.said.has(changed)) {
+      readAs.current.again = refused;
+      readAgain();
+    }
+    doc.say({ kind: 'notAccepted', ids: [...ids], changed });
   };
   /** Accepts `id` with the note its findings, `read`, are resolved with, or null; answers what was accepted, or null when it was not. */
   const acceptOne = async (id: string, note: string | null, read: FindingRead[], by: string, here = sameFile()): Promise<ProposalAccepted | null> => {
@@ -441,11 +474,15 @@ export function useProposals({
     doc.say(said);
     return said;
   };
-  /** The open findings the proposals `ids` answer, each once, which accepting them may resolve. */
+  /** The findings the proposals `ids` answer, each once. */
+  const answersOf = (ids: readonly string[]): string[] => [
+    ...new Set(ids.flatMap((id) => review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : []))),
+  ];
+  /** The open findings the proposals `ids` answer, which accepting them may resolve. */
   const answeredOpen = (ids: readonly string[]): ReviewFinding[] => {
-    const answers = new Set(ids.flatMap((id) => review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : [])));
+    const answers = answersOf(ids);
     // A challenge open again, its counter goal gone, waits as an open one does (CR7).
-    return [...answers].flatMap((id) => review?.findings.filter((each) => each.id === id && findingOpen(each)) ?? []);
+    return answers.flatMap((id) => review?.findings.filter((each) => each.id === id && findingOpen(each)) ?? []);
   };
   // The findings the user leaves open when a proposal is accepted (#1929), by
   // the proposal: chosen beside it, and kept while others are read.
@@ -485,20 +522,25 @@ export function useProposals({
   const openedAfter = useRef<{ id: string; revision: number; decided: ProposalDecided; here: () => Promise<boolean> } | null>(null);
   const undoingDecision = useRef<object | null>(null);
   /**
-   * Undoes the case's last change, with `asked` only while the case is at
-   * that revision still. Where that is an accept, the core opens its
+   * Undoes the case's last change, only while the case is at the revision
+   * `asked` still: moved since, nothing is undone, and that is said. Where that is an accept, the core opens its
    * proposals again with it, and what it resolved (#1949); not where an edit
    * made after it could still be made again, which opening them would lose:
    * Reopen is then there (PP12). None is previewed, so that the next Undo is
    * of the case too.
    */
-  const undoCase = async (asked: number | null = null): Promise<void> => {
+  const undoCase = async (asked: number): Promise<void> => {
     const here = sameFile();
     let first: string | undefined;
     const outcome = await doc.undo(followEdit, asked, (ids) => {
       [first] = ids;
     });
-    if (outcome === 'applied' && first !== undefined && (await here())) onReopened(first);
+    if (!(await here())) return;
+    if (outcome === 'unchanged') {
+      // After what the edit made since says of itself.
+      await doc.editsDrawn();
+      doc.say({ kind: 'notUndone' });
+    } else if (outcome === 'applied' && first !== undefined) onReopened(first);
   };
   /**
    * Undoes the accept the proposal shown was opened after, or opens again
@@ -529,12 +571,19 @@ export function useProposals({
       openedAfter.current = null;
       if (!(await after.here())) return true;
       if (now?.proposal !== after.id || now.revision !== after.revision) return false;
-      const closed = await proposal(heldTo(after.here, (on) => on.closeProposal(Date.now())), { kind: 'proposalClosed', id: after.id }, followEdit);
-      if (closed !== 'applied' || !(await after.here())) return true;
+      // The case's revision once it is closed: an edit made since is not what Undo was pressed for.
+      let at: number | null = null;
+      const close = async (on: Core): Promise<EditResult> => {
+        const result = await on.closeProposal(Date.now());
+        if (result.result === 'shown' || result.result === 'applied') at = result.revision;
+        return result;
+      };
+      const closed = await proposal(heldTo(after.here, close), { kind: 'proposalClosed', id: after.id }, followEdit);
+      if (closed !== 'applied' || at === null || !(await after.here())) return true;
       const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
-      if (rejected === undefined) await undoCase();
+      if (rejected === undefined) await undoCase(at);
       else {
-        const refused = await reopen(rejected);
+        const refused = await reopen(rejected, true);
         if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
       }
       return true;
@@ -637,16 +686,16 @@ export function useProposals({
    * Opens the decided proposal `id` again (#1655), with those accepted in
    * the same step, and previews it when it still applies to the case and
    * the user has not gone on to something else meanwhile. Answers the
-   * refusal, or null.
+   * refusal, or null. `undoes`: it is what Undo does.
    */
-  const reopen = async (id: string): Promise<Extract<ReviewResult, { result: 'refused' }> | null> => {
+  const reopen = async (id: string, undoes = false): Promise<Extract<ReviewResult, { result: 'refused' }> | null> => {
     const here = sameFile();
     const asked = previewsAsked.current;
     const before = await core?.history().catch(() => null);
     if (!(await here())) return null;
     const status = review?.proposals.find((each) => each.id === id)?.status;
     const step = status?.status === 'accepted' ? status.revision : null;
-    const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)), { forgetsRedo: true });
+    const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)), { forgetsRedo: true, undoes });
     if (!(await here())) return null;
     if (result.result !== 'done') return result;
     const together = step === null ? [] : (review?.proposals ?? []).filter((each) => each.status.status === 'accepted' && each.status.revision === step).map((each) => each.id);

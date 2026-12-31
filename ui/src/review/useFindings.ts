@@ -425,7 +425,7 @@ export function useFindings({
     /** Leaves the finding `id` out of those to confirm, or takes it in again. */
     leaveOut: (id: string, out: boolean) =>
       setConfirmingAll((asked) => {
-        if (!asked) return asked;
+        if (!asked || asked.busy) return asked;
         const left = new Set(asked.left);
         if (out) left.add(id);
         else left.delete(id);

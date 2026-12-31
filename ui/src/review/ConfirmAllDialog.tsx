@@ -86,6 +86,8 @@ export function ConfirmAllDialog({
                 label={t('confirmAllFinding', { id: finding.id, node: elementName(finding.node, language) })}
                 aria-describedby={`${ids}-${finding.id}-problem ${ids}-${finding.id}-reason`}
                 checked={!left.has(finding.id)}
+                // What was sent is being answered: it is of those ticked then.
+                disabled={busy}
                 onChange={(event) => onLeave(finding.id, !event.target.checked)}
               />
               <p id={`${ids}-${finding.id}-problem`}>{findingSummary(finding.problem)}</p>

@@ -503,9 +503,11 @@ export function App({
     }
     return null;
   };
+  // The item chosen in the Review tab, by its key.
+  const [reviewChosen, setReviewChosen] = useState<string | null>(null);
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, recording: reviewer.recording, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then, accepts) => guardSettled(then, undefined, false, accepts), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, recording: reviewer.recording, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then, accepts) => guardSettled(then, undefined, false, accepts), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), chosen: review?.proposals.find((each) => itemKey('proposal', each.id) === reviewChosen)?.id ?? null, doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -762,7 +764,6 @@ export function App({
   const [problemPointed, setProblemPointed] = useState<ProblemPointed | null>(null);
   // What is chosen in each, for Find: whether what a result opened still is.
   const [problemChosen, setProblemChosen] = useState<number | null>(null);
-  const [reviewChosen, setReviewChosen] = useState<string | null>(null);
   const [problemReveal, setProblemReveal] = useState<{ revision: number; row: number } | null>(null);
   const forgetProblemReveal = useCallback(() => setProblemReveal(null), []);
   const termClicked = useRef<string | null>(null);
@@ -918,7 +919,7 @@ export function App({
   // The case's last change; an accept's proposals are undecided again with it (#1949).
   const undoCaseLatest = useRef(undoCase);
   undoCaseLatest.current = undoCase;
-  const undo = useCallback((asked: number | null = null) => undoCaseLatest.current(asked), []);
+  const undo = useCallback((asked: number) => undoCaseLatest.current(asked), []);
   // Edit ▸ Undo and Ctrl+Z: straight after Accept, or Reject, and open next,
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
@@ -928,25 +929,27 @@ export function App({
   // known once that is answered, and a redo pressed after goes after.
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
-  const { say, underWay, moment } = doc;
+  const { say, editsDrawn, underWay, done, settledRevision } = doc;
+  const { settledHistory: settledForUndo } = doc;
   const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
-  const undoAsAsked = useCallback(
-    () =>
-      inTurn(async () => {
-        const at = moment();
-        if ((await takeBackLatest.current()) || (await undoDecisionLatest.current())) return;
-        // Edited while that was asked: the press was of what was last before it, not of that edit.
-        if (moment() === at) await undo();
-      }),
-    [inTurn, undo, moment],
-  );
+  // What was done after the press is never what it takes back: where it is
+  // the last, nothing is undone, and that is said.
+  const undoAsAsked = useCallback(() => {
+    const pressed = done();
+    inTurn(async () => {
+      const at = done() === pressed ? await settledRevision() : null;
+      if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
+      if ((await takeBackLatest.current()) || (await undoDecisionLatest.current())) return;
+      if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
+      else await undo(at);
+    });
+  }, [inTurn, undo, done, say, editsDrawn, settledRevision]);
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
   // edits on their way are answered (a field left by the click, an Undo
   // pressed twice), so it never takes back another.
   const undoAsked = useRef(false);
-  const { settledHistory: settledForUndo } = doc;
   const undoOf = useCallback(
     async (revision: number) => {
       if (undoAsked.current) return;
@@ -2567,7 +2570,7 @@ export function App({
   };
   const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError'), notApplied: t('textNotApplied'), notAnswered: t('textNotAnswered') }), [t]);
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, textsOnWay, doc });
+  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, answerLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, textsOnWay, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -4424,23 +4427,8 @@ export function App({
             t={t}
             list={(items) => nameList(language, items)}
             onCancel={() => setLosing(null)}
-            onClose={() => {
-              const asked = losing;
-              setLosing(null);
-              if (asked?.accepts) void asked.accepts.make().then((made) => made && asked.then());
-              else asked?.then();
-            }}
-            onSave={() => {
-              const asked = losing;
-              setLosing(null);
-              const saving = async () => {
-                // Recorded first, for the save to keep it; not saved, the file stays and it is taken back.
-                if (asked?.accepts && !(await asked.accepts.make())) return;
-                if (await saveReviewWith(false)) asked?.then();
-                else await asked?.accepts?.back();
-              };
-              void saving();
-            }}
+            onClose={() => void answerLosing(null)}
+            onSave={() => void answerLosing(() => saveReviewWith(false))}
           />
         )}
         {hasFile && (

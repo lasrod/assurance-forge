@@ -3557,7 +3557,7 @@ unmarked?: Array<Unmarked>,
  * edits to make again, which opening them would lose: they were
  * made after the accept, on what it left.
  */
-reopened?: Array<string>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
+reopened?: Array<string>, } | { "result": "refused", code: string, } | { "result": "refused", code: string, finding: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
 
 export type History = { revision: number, 
 /**
