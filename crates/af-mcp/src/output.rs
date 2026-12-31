@@ -78,8 +78,71 @@ fn cut_texts(value: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rmcp::model::ErrorCode;
+    use rmcp::model::{ErrorCode, JsonRpcError, JsonRpcVersion2_0, RequestId};
     use serde_json::json;
+
+    /// Keeps the lines it is given, as they would be written.
+    struct Kept(Vec<String>);
+
+    impl Transport<RoleServer> for Kept {
+        type Error = std::io::Error;
+
+        fn send(
+            &mut self,
+            item: TxJsonRpcMessage<RoleServer>,
+        ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'static {
+            let line = serde_json::to_string(&item).unwrap_or_default() + "\n";
+            self.0.push(line);
+            std::future::ready(Ok(()))
+        }
+
+        async fn receive(&mut self) -> Option<RxJsonRpcMessage<RoleServer>> {
+            None
+        }
+
+        async fn close(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
+    }
+
+    /// The line sent for a refusal of the request `id`, its message as long as
+    /// makes the line `bytes` when nothing of it is cut.
+    fn sent(id: &str, bytes: usize) -> String {
+        let refusal = |message: String| {
+            JsonRpcMessage::Error(JsonRpcError {
+                jsonrpc: JsonRpcVersion2_0,
+                id: Some(RequestId::String(id.into())),
+                error: ErrorData::new(ErrorCode(-32602), message, None),
+            })
+        };
+        let around = json_bytes(&refusal(String::new())) + 1;
+        let mut held = Held(Kept(Vec::new()));
+        drop(held.send(refusal("a".repeat(bytes - around))));
+        held.0.0.concat()
+    }
+
+    #[test]
+    fn a_refusal_at_the_limit_is_whole_and_one_byte_more_is_cut() {
+        const MOST: usize = af_agent::ANSWER_BYTES_MAX;
+        for id in ["1".to_owned(), "i".repeat(MOST / 2)] {
+            assert_eq!(sent(&id, MOST).len(), MOST);
+            let cut = sent(&id, MOST + 1);
+            assert!(cut.len() < id.len() + 2 * KEPT, "{}", cut.len());
+            assert!(cut.contains(&id) && cut.contains("-32602"));
+        }
+    }
+
+    #[test]
+    fn data_is_left_out_only_over_a_quarter_of_the_limit() {
+        const MOST: usize = af_agent::ANSWER_BYTES_MAX / 4;
+        // `{"":1}` and the name.
+        for (name, kept) in [(MOST - 6, true), (MOST - 5, false)] {
+            let data = json!({ "a".repeat(name): 1 });
+            let mut error = ErrorData::new(ErrorCode(-32602), "Refused", Some(data));
+            shorten(&mut error);
+            assert_eq!(error.data.is_some(), kept, "{name}");
+        }
+    }
 
     #[test]
     fn a_long_refusal_keeps_its_code_and_what_is_short_in_it() {

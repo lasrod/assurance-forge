@@ -2431,7 +2431,8 @@ fn a_refusal_the_protocol_library_makes_is_within_the_limit() {
                 "{whole}"
             );
             assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
-            assert!(cut["error"].to_string().contains("aaa..."), "{cut}");
+            let said = cut["error"].to_string();
+            assert!(said.contains("...") && said.len() < 400, "{cut}");
         }
     }
     let mut client = Client::start(&[], LEGACY);
@@ -2448,6 +2449,8 @@ fn a_refusal_the_protocol_library_makes_is_within_the_limit() {
         assert_eq!(whole["error"]["code"], -32022, "{whole}");
         assert_eq!(whole["error"]["data"]["requested"], usual, "{whole}");
         assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
+        let requested = format!("{}...", "a".repeat(200));
+        assert_eq!(cut["error"]["data"]["requested"], requested, "{cut}");
         let supported = &whole["error"]["data"]["supported"];
         assert!(
             supported.as_array().is_some_and(|all| !all.is_empty()),
