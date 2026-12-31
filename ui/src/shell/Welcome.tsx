@@ -15,7 +15,7 @@ import type { RecentFile } from '../core/Core';
 import { storedDate } from '../shared/storedDate';
 import { BrandMark } from './BrandMark';
 import { buildLine } from './build';
-import { AgentIcon, BookOpen, Button, ClipboardCheck, FilePlus, FileText, FolderOpen, HelpTip, ListBox, MessageCircleQuestion, Shapes, Workflow } from '../design';
+import { AgentIcon, BookOpen, Button, ClipboardCheck, FilePlus, FileText, FolderOpen, HelpTip, LayoutTemplate, ListBox, MessagesSquare, Workflow } from '../design';
 import type { Language, MessageKey } from '../i18n/messages';
 import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
 
@@ -55,7 +55,7 @@ export type WelcomeChoice = { start: string } | { recent: string };
 const CAPABILITIES = [
   { icon: Workflow, name: 'capabilityBuild', about: 'capabilityBuildAbout' },
   { icon: ClipboardCheck, name: 'capabilityReview', about: 'capabilityReviewAbout' },
-  { icon: MessageCircleQuestion, name: 'capabilityChallenge', about: 'capabilityChallengeAbout' },
+  { icon: MessagesSquare, name: 'capabilityChallenge', about: 'capabilityChallengeAbout' },
 ] as const;
 
 /** Whether a drag carries files: a drag of text or of a link is not dropped here. */
@@ -210,7 +210,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   );
   const newPatternAction = (
     <div className="af-welcome-action">
-      <Button data-start="pattern" icon={<Shapes aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
+      <Button data-start="pattern" icon={<LayoutTemplate aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
         {t('newPattern')}
       </Button>
       <HelpTip label={t('newPatternAbout')} text={t('newPatternHint')} data-testid="welcome-new-pattern-tip" />

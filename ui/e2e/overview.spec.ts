@@ -122,7 +122,10 @@ test('an element chosen elsewhere brings the diagram back, and View has the over
 test('Ask an agent to review asks from the first claim never reviewed', async ({ page }) => {
   await opened(page);
   await choice(page, 'Overview').check();
-  await group(page, 'Reviewed with SCCG').getByRole('button', { name: 'Ask an agent to review…' }).click();
+  // The mark every command that asks an agent has (#1305, #1952), not part of its name.
+  const ask = group(page, 'Reviewed with SCCG').getByRole('button', { name: 'Ask an agent to review…', exact: true });
+  await expect(ask.locator('svg.lucide-bot')).toHaveCount(1);
+  await ask.click();
   await expect(page.getByRole('dialog', { name: 'Ask an agent to review Goal G1' })).toBeVisible();
 });
 

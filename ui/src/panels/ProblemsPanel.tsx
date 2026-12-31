@@ -16,7 +16,7 @@ import {
   MenuSeparator,
   Toolbar,
   ToolbarGroup,
-  TriangleAlert,
+  TriangleExclamationPoint,
   useContextMenu,
 } from '../design';
 import { DEFAULT_FILTERS, SEVERITY_FILTERS, type ProblemFilters, type SeverityFilter } from '../shell/layout';
@@ -140,7 +140,7 @@ const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002', 'AF-GSN-028']);
 
 const MARKS: Record<ProblemSeverity, { icon: typeof CircleX; name: MessageKey }> = {
   error: { icon: CircleX, name: 'severityError' },
-  warning: { icon: TriangleAlert, name: 'severityWarning' },
+  warning: { icon: TriangleExclamationPoint, name: 'severityWarning' },
   info: { icon: Info, name: 'severityInfo' },
 };
 

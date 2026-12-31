@@ -22,7 +22,7 @@ import {
   MenuSection,
   Plus,
   ReferenceLink,
-  Trash2,
+  Trash,
   Tree,
   type TreeNode,
 } from '../design';
@@ -522,7 +522,7 @@ export function GlossaryPanel({
             </Button>
           )}
           <Button
-            icon={<Trash2 />}
+            icon={<Trash />}
             onClick={() => remove()}
             unavailable={!removable || held}
             reason={readOnly ?? t(checking ? 'checking' : 'glossaryRemoveMissing')}

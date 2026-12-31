@@ -106,33 +106,40 @@ export { Dialog, type DialogProps } from './Dialog';
 // A label row with no <label> in it, such as a count and its (?): DATUM's
 // label row (FieldLabel draws it round a <label>), for a line that names no control.
 export { FieldLabelRow } from './FieldLabelRow';
+// Before adding an icon, or using one again, see what it already means here
+// (#1952): a chevron opens and closes what is under it or goes back, and an up
+// or down arrow steps to the previous or the next.
 export {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   Check,
-  CircleHelp,
-  ClipboardCheck,
   ChevronDown,
   ChevronLeft,
-  ChevronUp,
   CircleMinus,
   CircleX,
+  ClipboardCheck,
   FilePlus,
   FileText,
+  Folder,
   FolderOpen,
   Info,
+  LayoutTemplate,
+  // Stop citing (W104, #1380): a link ended, never a deletion.
+  LinkBroken,
   Maximize,
-  MessageCircleQuestion,
+  MessagesSquare,
   Minus,
+  PanelBottomClose,
+  PanelBottomOpen,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
   Plus,
   Shapes,
-  Trash2,
-  TriangleAlert,
-  // Stop citing (W104, #1380): a link ended, never a deletion.
-  Unlink,
+  Trash,
+  TriangleExclamationPoint,
   Workflow,
   X,
 } from 'lucide-react';

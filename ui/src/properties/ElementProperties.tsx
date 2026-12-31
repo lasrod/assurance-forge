@@ -18,7 +18,7 @@ import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
 import { distinctAddresses } from '../shared/AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, LinkBroken, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
 import { promotionOf, promotionSaid, promotionText, publicAfter, withReferences } from '../modules/moduleSharing';
@@ -937,7 +937,7 @@ export function EvidenceSection({
   // menu of its own holds it there instead (#1454).
   const stopCommand = (element: string, resource: boolean, still: readonly Citer[], field: string) => {
     const stop = stopOf(element, resource, still);
-    return stop && <FieldCommand label={t('stopCiting')} icon={<Unlink aria-hidden />} onClick={stop} data-testid={`stop-citing-${field}`} />;
+    return stop && <FieldCommand label={t('stopCiting')} icon={<LinkBroken aria-hidden />} onClick={stop} data-testid={`stop-citing-${field}`} />;
   };
   return (
     <Section title={t('sectionEvidence')}>

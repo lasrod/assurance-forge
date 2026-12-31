@@ -88,14 +88,14 @@ import {
   type AnchorRect,
   Button,
   Consequence,
-  ChevronDown,
-  ChevronUp,
   ContextMenu,
   DatumRoot,
   HelpTip,
   MenuItem,
   MenuSection,
   MenuSeparator,
+  PanelBottomClose,
+  PanelBottomOpen,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -3809,7 +3809,7 @@ export function App({
               // the dock's own name, from the panels on, is for its rail, and
               // each tab carries its own (P7: the count).
               min: 7,
-              icons: { hide: <ChevronDown />, show: <ChevronUp /> },
+              icons: { hide: <PanelBottomClose />, show: <PanelBottomOpen /> },
               views: [
                 {
                   id: 'problems',

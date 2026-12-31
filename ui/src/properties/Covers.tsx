@@ -7,7 +7,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { EvidenceArtifact } from '../core/Core';
 import { caseText } from '../shared/caseText';
-import { Button, FieldCommand, HelpTip, Unlink } from '../design';
+import { Button, FieldCommand, HelpTip, LinkBroken } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { typesOutside } from './LanguageFields';
 import { textNamed } from './keptDraft';
@@ -209,7 +209,7 @@ export function CoversFields({
       </div>
       {rows.map((row) => {
         const command =
-          onCovers && row.key !== null ? <FieldCommand label={t('stopCovering')} icon={<Unlink aria-hidden />} onClick={() => stop(row)} data-testid="stop-covering" /> : undefined;
+          onCovers && row.key !== null ? <FieldCommand label={t('stopCovering')} icon={<LinkBroken aria-hidden />} onClick={() => stop(row)} data-testid="stop-covering" /> : undefined;
         // At two versions, or with no key to change it by, it is shown and not typed in.
         const several = row.versions.length + (row.unknown ? 1 : 0) > 1;
         const readOnly = !onCovers || row.key === null || several;
