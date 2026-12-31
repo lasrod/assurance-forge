@@ -2537,7 +2537,7 @@
         "crates/af-find/tests/connections.rs::every_connection_leads_back"
       ],
       "docs": [
-        "docs/roadmap/find.md"
+        "docs/architecture/find.md"
       ]
     },
     {
@@ -2553,7 +2553,7 @@
         "crates/af-api/tests/agent_find.rs::what_would_read_as_nothing_there_is_refused"
       ],
       "docs": [
-        "docs/roadmap/find.md"
+        "docs/architecture/find.md"
       ]
     },
     {

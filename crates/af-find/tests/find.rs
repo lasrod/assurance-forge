@@ -1,4 +1,4 @@
-//! What a search gives, and how it says why (#1918; `docs/roadmap/find.md`).
+//! What a search gives, and how it says why (#1918; `docs/architecture/find.md`).
 
 use std::collections::BTreeSet;
 

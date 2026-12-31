@@ -1,4 +1,4 @@
-// What a result is connected to (#1918, step 9 of docs/roadmap/find.md): a
+// What a result is connected to (#1918; docs/architecture/find.md): a
 // menu on its row, with a submenu for each way it is connected, so that the
 // list keeps its length and its place as a connection is followed.
 

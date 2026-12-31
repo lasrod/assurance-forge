@@ -1,4 +1,4 @@
-// The Find panel (#1918, step 3 of docs/roadmap/find.md): what is typed is
+// The Find panel (#1918; docs/architecture/find.md): what is typed is
 // looked for in the whole case, a result opened in its module, and the place
 // the user was at come back to.
 

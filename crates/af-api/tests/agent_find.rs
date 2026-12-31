@@ -1,4 +1,4 @@
-//! `find` as an agent asks it (FN16 of `docs/roadmap/find.md`): the
+//! `find` as an agent asks it (FN16 of `docs/architecture/find.md`): the
 //! interface's search, in pages, saying what it did not look through.
 
 use af_agent::{Answer, FileFinding, FindAnswer, FindRequest, PacketRequest, Refusal, Request};

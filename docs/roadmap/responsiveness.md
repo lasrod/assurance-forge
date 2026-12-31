@@ -1570,7 +1570,7 @@ changes (`ui/src/canvas/DiagramCanvas.tsx`). The median of three, on 23 December
 | Starting the application (WebAssembly, fonts) | Not a function of the case's size |
 | A core with threads of its own | Against the rule that the core is pure; the shells give the parallelism |
 | Progress for an agent's call over MCP | MCP's progress notifications are optional; the agent's own client shows its waiting |
-| Search | Its budget is in [its plan](find.md): 100 ms at 10,000 nodes |
+| Search | Its budget is in [its page](../architecture/find.md): 100 ms at 10,000 nodes |
 | SVG export | Not built |
 
 ## Open questions

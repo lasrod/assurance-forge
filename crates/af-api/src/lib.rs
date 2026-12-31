@@ -244,7 +244,7 @@ struct Kept {
     glossary: std::cell::OnceCell<contract::Glossary>,
     term_uses: std::cell::OnceCell<contract::TermUses>,
     /// The texts a search looks through, folded (FN15 of
-    /// `docs/roadmap/find.md`): of the review and the problems too, and made
+    /// `docs/architecture/find.md`): of the review and the problems too, and made
     /// again when those change.
     find: std::cell::RefCell<Option<finding::Kept>>,
     /// The problem list's own problems, without the review's: kept while

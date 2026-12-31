@@ -1,4 +1,4 @@
-//! What a search of the case finds (#1918; `docs/roadmap/find.md`).
+//! What a search of the case finds (#1918; `docs/architecture/find.md`).
 
 use crate::contract::details::NodeKind;
 use crate::contract::problems::ProblemSeverity;

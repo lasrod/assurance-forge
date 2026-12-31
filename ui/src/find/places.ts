@@ -1,4 +1,4 @@
-// The way back from a result of Find (#1918, step 3): the places the user
+// The way back from a result of Find (#1918): the places the user
 // chose, not the results, which the list still has.
 
 /** The most places kept. */

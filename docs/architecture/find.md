@@ -1,21 +1,14 @@
-# Find: a search that helps people find what they are looking for (plan)
+# Find
 
-**Authority: plan, decided.** The maintainer approved this plan on 30 December
-2026, all nine steps, and the marks on the diagram (FN14) on 31 December, once
-the panel had been tried without them. Once all is on `main`, what was
-decided is folded into the architecture's pages and this page is removed.
+A search that helps people find what they are looking for in a case, not only
+where a word is written. The maintainer approved it on 30 December 2026, and
+the marks on the diagram (FN14) on 31 December, once the panel had been tried
+without them. Built by 31 December 2026 (#1918).
 
-Written on 30 December 2026 against `main` at `6476aaac`. Tracked in issue
-#1918.
+The search is the crate [`af-find`](crates.md#af-find), the panel is
+`ui/src/find/`, and an agent has it as the tool `find`.
 
 ## The need
-
-> We need a search function for searching in cases. I don't want just a basic
-> search. This should be a tool that helps users find what they are looking
-> for.
-
-There is no search today. In the browser, Ctrl+F opens the browser's own, which
-cannot see text drawn on the canvas.
 
 What people look for, the most valuable first:
 
@@ -32,26 +25,25 @@ What people look for, the most valuable first:
 The sixth decides the most: in a safety case, "we found nothing" can become an
 argument.
 
-## How the plan was made
+## How it was decided
 
 Codex (gpt-6.3-astra) and Claude (Fable) each answered one brief without seeing
 the other's answer. They agreed on a docked panel, the whole case searched, no
 AI model and no search library, and an empty result that says what was not
-searched. The plan follows Fable's, with three things from Codex's: citations
+searched. The design follows Fable's, with three things from Codex's: citations
 told apart from mentions, following connections from a result, and a language
 filter.
 
-Both asked for every word of a search on one element. Tried on the braking
-example with a rough script, **"sensor failure" then finds nothing**, though 20
-elements hold one of the two words. With the rarest word first, the one element
-about sensors leads those 20. So FN5 adds "Some of the words". Reading the
-words of the goal above as well added almost nothing, and is left out.
+Both asked for every word of a search on one element. On the braking example
+**"sensor failure" then finds nothing**, though 20 elements hold one of the two
+words: so FN5 has "Some of the words". Reading the words of the goal above as
+well added almost nothing, and is left out.
 
 Both also counted on the glossary's aliases. A term has one name and one text,
 which join "FMEA" to its full name; an English term and its Japanese one are two
 entries with nothing between them. So FN9 promises only the first.
 
-### What the research says
+## What the research says
 
 | Source | What it says | What follows |
 |---|---|---|
@@ -83,57 +75,51 @@ entries with nothing between them. So FN9 promises only the first.
 | FN15 | **No search library, no index and no model.** The texts are read at each search; the folded copy is made once a revision, in a crate of its own, `af-find` | The largest sample holds about 23,000 characters. A ranking nobody can explain is wrong here |
 | FN16 | **An agent has the same search**, the tool `find`, with the same groups and the same words on what was not searched | One search, one answer |
 
-## Steps
+## How it behaves
 
-Each is a pull request that stands alone.
-
-- [x] **1. The search in the core.** `af-find`: elements by identifier, by all
-      and by some of the words, folded; `find` in `af-api`; the test set
-      (`testdata/find/`).
-- [x] **2. A search field in DATUM.** Raised and built there.
-- [x] **3. The Find panel.** Results, opening one, Back, the empty result, both
-      languages.
-- [x] **4. Evidence**, what cites it apart from what mentions it. What cites
-      it is a group when a reference (TR-114) or a document's whole name is
-      typed; of any other word, a citation counts as a text.
-- [x] **5. Filters with counts.** Any value of a list, and all the lists. A
-      number is what its value would give alone in its list. *Under* goes on to
-      the end of the argument: through an away element into the argument of what
-      it repeats, through a module reference into the module, and to what
-      challenges a line. A filter whose module or element is gone stays and
-      allows nothing: dropped, it would silently widen the search.
-- [x] **6. The rest of the case:** glossary, modules, relationships, findings,
-      problems, proposals, pattern packages. Each opens where it is read: a term
-      in the Glossary, a finding or a proposal in the Review tab with nothing
-      previewed, a problem in Problems though its filters hide it. A problem is
-      searched in the words the interface gives it, which hands them to the core
-      in the language shown. What is drawn in a pattern package is a group of
-      its own, after the case's.
-- [x] **7. Word forms, the glossary's names, similar spelling.** A form (-s,
-      -ed, -ing) and what the glossary joins count as the word, after the word
-      itself, and the row says which. The glossary joins a term's name and its
-      text, never its definition. Similar spelling is looked for only of a word
-      that is nowhere in the case, which is still said to be not found: of one
-      that is there, it would only add doubt.
-- [x] **8. The MCP tool `find`.** The groups' results in one sequence, in
-      pages, each with why it is there; the same filters. A value the case does
-      not have is refused, as it would read as nothing there. Problems have
-      their own tool, and `not_searched` says so. A page's cursor is of its
-      search, and of the case and the review as they were.
-- [x] **9. Connections from a result.** One step away, from the row's menu:
-      challenges first, then what it supports and what supports it, its context,
-      what it cites, what cites it, and what else cites the same document. An
-      element without a name is told by the start of what it states. A
-      challenge of a line belongs to the element the line leaves. What is
-      defeated is listed and says so. A relationship with neither meaning is
-      left out. Following one keeps the list, and Back returns to the result.
-      An agent reads an element's relationships from `element`, not from `find`.
-- [x] **After trying it: hits marked on the diagram** (FN14).
+- **What cites a document** is a group when a reference (TR-114) or a
+  document's whole name is typed. Of any other word, a citation counts as a
+  text.
+- **Filters** take any value of a list, and all the lists. A number is what its
+  value would give alone in its list. *Under* goes on to the end of the
+  argument: through an away element into the argument of what it repeats,
+  through a module reference into the module, and to what challenges a line. A
+  filter whose module or element is gone stays and allows nothing: dropped, it
+  would silently widen the search.
+- **The rest of the case** is searched too: glossary, modules, relationships,
+  findings, problems, proposals and pattern packages. Each opens where it is
+  read: a term in the Glossary, a finding or a proposal in the Review tab with
+  nothing previewed, a problem in Problems though its filters hide it. A problem
+  is searched in the words the interface gives it, which hands them to the core
+  in the language shown. What is drawn in a pattern package is a group of its
+  own, after the case's.
+- **Another form of a word** (-s, -ed, -ing) and what the glossary joins count
+  as the word, after the word itself, and the row says which. The glossary joins
+  a term's name and its text, never its definition.
+- **Similar spelling** is looked for only of a word that is nowhere in the case,
+  which is still said to be not found: of one that is there, it would only add
+  doubt.
+- **Connections** are one step away, from the row's menu: challenges first, then
+  what the element supports and what supports it, its context, what it cites,
+  what cites it, and what else cites the same document. An element without a
+  name is told by the start of what it states. A challenge of a line belongs to
+  the element the line leaves. What is defeated is listed and says so. A
+  relationship with neither meaning is left out. Following one keeps the list,
+  and Back returns to the result.
+- **An agent's `find`** gives the groups' results in one sequence, in pages,
+  each with why it is there, and takes the same filters. A module, an element or
+  a language the case does not have, and a kind or a state that is no known
+  word, are refused, as they would read as nothing there. Problems have their
+  own tool, and `not_searched` says so. A page's cursor is of its search, and of
+  the case and the review as they were. An agent reads an element's
+  relationships from `element`, not from `find`.
 
 ## How it is known to work
 
-A test set of about 60 English and 30 Japanese searches on the samples, each
-with what must be found. An agent judges first; the maintainer checks 10 to 15.
+A test set of 86 searches on the samples, in English and Japanese, each with
+what must be found (`testdata/find/`). An agent judged them first. On 31
+December 2026 the maintainer checked the results of 12 searches, four of them
+in Japanese, and judged all 12 good.
 
 | Measure | Threshold |
 |---|---|

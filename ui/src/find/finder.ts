@@ -173,7 +173,7 @@ export class Finder {
   /**
    * The result after the one opened last, or before it: the first when none
    * was, and what followed it when it is a result no more. At either end it stops and says so, for
-   * going round would hide that all were seen (the plan, step 3).
+   * going round would hide that all were seen.
    */
   async step(by: 1 | -1): Promise<Step> {
     const { answer, opened } = this.state;

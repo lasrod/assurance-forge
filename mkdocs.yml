@@ -121,6 +121,7 @@ nav:
     - "Review packets": architecture/review-packets.md
     - "The Review tab as one list": architecture/review-tab.md
     - "The menu bar": architecture/menu-bar.md
+    - "Find": architecture/find.md
     - "Review reports": architecture/review-reports.md
     - "Saving what an agent's work changed": architecture/agent-save.md
     - "Agents over MCP on a file": architecture/agents-on-a-file.md
@@ -152,7 +153,6 @@ nav:
       - "Responsiveness on large cases": roadmap/responsiveness.md
       - "Rebuilding the samples by hand: finding what a user cannot make": roadmap/rebuild-testing.md
       - "The interface's views as parts that are added": roadmap/interface-views.md
-      - "Find: a search that helps people find what they are looking for": roadmap/find.md
     - Registers and guidance:
       - "Milestone 3: registers and guidance": roadmap/milestone-3.md
       - "Milestone 3, step 1: terminology": roadmap/milestone-3-terminology.md

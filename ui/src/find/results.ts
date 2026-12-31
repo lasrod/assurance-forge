@@ -1,4 +1,4 @@
-// What the results of Find are (#1918, step 6 of docs/roadmap/find.md):
+// What the results of Find are (#1918; docs/architecture/find.md):
 // elements, and what else a case has. What each is called, told from the
 // others by, and leads to.
 

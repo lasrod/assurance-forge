@@ -2289,7 +2289,7 @@ tests = [
   "ui/e2e/find.spec.ts::by keys alone, a connection is followed from its result, then another, and Back returns to the result",
   "crates/af-find/tests/connections.rs::every_connection_leads_back",
 ]
-docs = ["docs/roadmap/find.md"]
+docs = ["docs/architecture/find.md"]
 
 [[capability]]
 id = "AF-AI-120"
@@ -2303,7 +2303,7 @@ tests = [
   "crates/af-api/tests/agent_find.rs::pages_give_every_row_once_across_the_groups",
   "crates/af-api/tests/agent_find.rs::what_would_read_as_nothing_there_is_refused",
 ]
-docs = ["docs/roadmap/find.md"]
+docs = ["docs/architecture/find.md"]
 
 [[capability]]
 id = "AF-METH-005"
