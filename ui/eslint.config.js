@@ -43,7 +43,10 @@ export default tseslint.config(
     files: ['**/*.{ts,tsx}'],
     languageOptions: { ecmaVersion: 2022, globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
-    rules: { ...reactHooks.configs.recommended.rules },
+    // The two rules of hooks. The plugin's recommended set has, since its
+    // version 6, the React Compiler's rules too: they ask for changes in
+    // some 300 places and are turned on one at a time (#1932).
+    rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'warn' },
   },
   {
     files: ['src/**/*.{ts,tsx}'],

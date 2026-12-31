@@ -290,9 +290,9 @@ describe('The build', () => {
     assert.doesNotMatch(readFileSync(here('./package.json'), 'utf8'), /@assurance-forge|datum-/i);
   });
 
-  it("builds the viewer with the interface's Vite, Rollup and esbuild, so the bytes are the application's", () => {
+  it("builds the viewer with the interface's Vite and Rolldown, so the bytes are the application's", () => {
     const ui = readFileSync(here('../pnpm-lock.yaml'), 'utf8');
-    for (const name of ['vite', 'rollup', 'esbuild']) {
+    for (const name of ['vite', 'rolldown']) {
       assert.ok(version(lock, name), `${name} is in the website's lockfile`);
       assert.equal(version(lock, name), version(ui, name), name);
     }

@@ -329,10 +329,11 @@ export async function createWasmCore(
   make: () => Port = newWorker,
 ): Promise<Core> {
   // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
-  const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
-  const slowTexts = slowed('slowTexts');
-  const slowChecks = slowed('slowChecks');
-  const slowOpen = slowed('slowOpen');
+  // The mode is asked where each switch is named, so that the bundler leaves the name itself out of any other build (check-dist).
+  const slowed = (name: string) => Number(new URLSearchParams(location.search).get(name) ?? 0) || 0;
+  const slowTexts = import.meta.env.MODE === 'e2e' ? slowed('slowTexts') : 0;
+  const slowChecks = import.meta.env.MODE === 'e2e' ? slowed('slowChecks') : 0;
+  const slowOpen = import.meta.env.MODE === 'e2e' ? slowed('slowOpen') : 0;
   // loadingWorker's port is the first worker, and any after are new ones; another port given is every worker.
   let first = typeof port === 'object' && firstWorkers.has(port) ? port : null;
   const early = first ? failedEarly.get(first) : undefined;

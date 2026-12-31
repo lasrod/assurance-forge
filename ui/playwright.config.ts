@@ -76,16 +76,20 @@ export default defineConfig({
     },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
+  // Vite refuses a second preview of one project, whatever its port, unless
+  // told it is meant (--bypass-lock): these two run together, and the capture
+  // run's (playwright.capture.config.ts) may run beside them. Each still
+  // fails on a port that is taken (--strictPort).
   webServer: [
     {
-      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort`,
+      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort --bypass-lock`,
       url: `http://${HOST}:${port}/`,
       reuseExistingServer: false,
     },
     // The same build with the web application's headers (deploy/web/_headers,
     // #562), as the hosting sends them: e2e/csp.spec.ts runs on it.
     {
-      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${headersPort} --strictPort`,
+      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${headersPort} --strictPort --bypass-lock`,
       url: `http://${HOST}:${headersPort}/`,
       reuseExistingServer: false,
       env: { ...withoutUndefined(process.env), AF_PREVIEW_HEADERS: '1' },

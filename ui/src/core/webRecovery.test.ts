@@ -2625,7 +2625,8 @@ describe('the reports several tabs keep for one case, in the browser’s store (
     expect(await tab().open('later-4')).toBeNull();
     expect(await tab().open('later-2')).toBeNull();
     for (const digest of ['case-a', 'later-3', 'later-52']) expect(await tab().open(digest)).toBe(100);
-  });
+    // Fifty-four saves, some 4.7 s on a desktop machine with or without coverage: more than the 5 s every test has when the machine is busy.
+  }, 20_000);
 
   it('those of a file are neither offered in nor kept for another opened before its digest is known', async () => {
     const [first, second] = [tab(), tab()];

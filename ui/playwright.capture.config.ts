@@ -19,8 +19,9 @@ export default defineConfig({
   globalSetup: './e2e/capture/timing-setup.ts',
   use: { baseURL: `http://${HOST}:${port}`, deviceScaleFactor: 1, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1 } }],
+  // --bypass-lock: the browser tests' previews may run beside this one (playwright.config.ts).
   webServer: {
-    command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort`,
+    command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort --bypass-lock`,
     url: `http://${HOST}:${port}/`,
     reuseExistingServer: false,
   },

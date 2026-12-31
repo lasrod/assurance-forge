@@ -7,7 +7,7 @@ first is of two goals about agents (#1914).
 | | |
 |---|---|
 | Looked at | G1.4.1 and G1.4.2, with rows A5 to A8 and A22 of [the permissions](releases/1.0.md) |
-| Version | The first five results below as of `dff578754`, 30 December 2026; the three after them as of `c08e9c52`, the same day. The case opens each on [the development version's page](../assurance/results/main.md), recorded at `c08e9c52` |
+| Version | The first five results below as of `dff578754`, 30 December 2026; the three after them as of `c08e9c52`, the same day. The case opens each on [the development version's page](../assurance/results/main.md), recorded again at `377fa426` |
 | Setup in question | The desktop application on Windows |
 | By | An AI agent (Claude). **A proposed judgement**: no person has completed the review |
 
@@ -29,8 +29,8 @@ product was found.
   the case, the file and the proposal are as they were. Then the user accepts the
   proposal and the case changes.
 
-The new test's result, of 30 December 2026 at `c08e9c52`, is recorded and signed, and the
-case cites it under G1.4.1. That answered the challenge Ch20, which is gone. One is left, Ch21
+The new test's result was first recorded on 30 December 2026 at `c08e9c52`. The case cites
+the one recorded again at `377fa426`, signed, under G1.4.1. That answered the challenge Ch20, which is gone. One is left, Ch21
 to G1.4.2: nobody has pressed Accept in the desktop application.
 
 ## Each use of evidence
@@ -76,8 +76,9 @@ permission over the link to the web application and calls every tool there.
 
 ## What remains
 
-1. **The button on the desktop.** Press Accept once in the running desktop
-   application and record it. That answers Ch21. The goal stays as it is: which
+1. **The button on the desktop.** In the running desktop application, open a
+   proposal and close it, see that the case is unchanged, then open it again, press
+   Accept, and see that only its change is made. Record it. That answers Ch21. The goal stays as it is: which
    application a result is of belongs in the result.
 2. **The web link.** No result gives an agent every permission over the link to the
    web application and calls every tool there, so G1.4.1 is shown for the desktop alone.

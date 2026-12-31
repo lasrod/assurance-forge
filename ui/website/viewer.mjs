@@ -34,6 +34,9 @@ export async function buildViewer(build, form) {
       write: false,
       target: 'es2022',
       minify: true,
+      // No comment naming each module: its path is from the folder the command
+      // is run in, so the same viewer would differ by where it was built.
+      rolldownOptions: { experimental: { attachDebugInfo: 'none' } },
       lib: { entry: fileURLToPath(new URL(`../${entry}`, import.meta.url)), formats: [format], name: 'afViewer', fileName: () => 'viewer.js' },
     },
   });

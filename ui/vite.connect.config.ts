@@ -17,7 +17,7 @@ function noJapaneseFaces(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  root: resolve(__dirname, 'connect'),
+  root: resolve(import.meta.dirname, 'connect'),
   // Relative, so the page works in the program and in the tests' folder.
   base: './',
   publicDir: false as const,
@@ -25,5 +25,5 @@ export default defineConfig(({ mode }) => ({
   define: { __AF_BUILD__: JSON.stringify({ version: '', channel: '', commit: '', date: '', agents: '' }) },
   // Its own port: the program's debug build loads this address (crates/af-connect-app/tauri.conf.json).
   server: { port: 5184, strictPort: true, fs: { allow: ['../..'] } },
-  build: { target: 'es2022', outDir: resolve(__dirname, mode === 'e2e' ? 'dist-e2e/connect' : 'dist-connect'), emptyOutDir: true },
+  build: { target: 'es2022', outDir: resolve(import.meta.dirname, mode === 'e2e' ? 'dist-e2e/connect' : 'dist-connect'), emptyOutDir: true },
 }));
