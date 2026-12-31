@@ -234,18 +234,19 @@ fn a_save_over_the_link_does_not_end_the_sessions_review() {
                     return answer(side.saved(core, asked, written));
                 }
                 Replying::Reply(af_api::agents::Reply::Refused { code, arguments })
-                    if !arguments.is_empty() =>
+                    if ["AF-MCP-004", "AF-MCP-009", "AF-MCP-032"].contains(&code.as_str()) =>
                 {
                     side.answer_ask(&arguments[0], Answer::WhileOpen, false)
                         .unwrap_or_else(|refusal| panic!("{tool}: {code}: {refusal:?}"));
                 }
                 Replying::Reply(reply) => return answer(reply),
+                Replying::Cited(asked) => panic!("{tool}: {asked:?}"),
             }
         }
         panic!("{tool}: still asked for");
     };
     let packet = ask(&mut core, "review_packet", json!({ "node": "G3" }));
-    let pass = &packet["passes"][0];
+    let pass = &packet["packet"]["passes"][0];
     let filed = ask(
         &mut core,
         "file_finding",
