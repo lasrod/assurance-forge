@@ -82,6 +82,9 @@ test('the shipped pattern is listed and used on the Goal selected, as one undo s
   const properties = page.getByTestId('patterns-properties');
   await expect(properties).toContainText('argument-over-each-item');
   await expect(properties).toContainText('Argue that a claim holds for every item of a list, with one branch for each item.');
+  // When it can be used, and what it leaves open, before it is used (#1973).
+  await expect(properties).toContainText('A claim about every item of a set that one list names in full');
+  await expect(properties).toContainText('the claim that the list is complete is to be supported');
   await expect(page.getByTestId('patterns-problems')).toHaveCount(0);
   // Shipped, it stays.
   await expect(page.getByTestId('patterns-remove')).toHaveAttribute('aria-disabled', 'true');

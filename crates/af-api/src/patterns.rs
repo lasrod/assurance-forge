@@ -201,6 +201,7 @@ impl Core {
     /// lines than a file is opened with. Nothing need be open, and nothing
     /// open changes.
     pub fn pattern_summary(&self, text: &str) -> contract::PatternSummaryResult {
+        use af_gsn::pattern::PatternTopic;
         let not_a_pattern = || contract::PatternSummaryResult::Refused {
             code: commands::Refusal::NotAPattern.code().to_owned(),
         };
@@ -227,9 +228,9 @@ impl Core {
         let view = view::view(&document, &self.language);
         let listed = af_problems::problems(&read, &document, &view);
         let list = problem_list(listed, &document, &view, 0, &af_review::Review::new());
-        let intent = file
-            .text(af_gsn::pattern::PatternTopic::Intent)
-            .map(str::to_owned);
+        let intent = file.text(PatternTopic::Intent).map(str::to_owned);
+        let applicability = file.text(PatternTopic::Applicability).map(str::to_owned);
+        let consequences = file.text(PatternTopic::Consequences).map(str::to_owned);
         let language_of = |topic| af_gsn::pattern::topic_language(&document, topic, &self.language);
         contract::PatternSummaryResult::Summary {
             summary: Box::new(contract::PatternSummary {
@@ -237,8 +238,12 @@ impl Core {
                 identifier: file.identifier,
                 version: file.version,
                 intent,
-                name_language: language_of(af_gsn::pattern::PatternTopic::Name),
-                intent_language: language_of(af_gsn::pattern::PatternTopic::Intent),
+                applicability,
+                consequences,
+                name_language: language_of(PatternTopic::Name),
+                intent_language: language_of(PatternTopic::Intent),
+                applicability_language: language_of(PatternTopic::Applicability),
+                consequences_language: language_of(PatternTopic::Consequences),
                 problems: list.problems,
                 counts: list.counts,
                 unusable: commands::pattern_form(&document, &self.language)

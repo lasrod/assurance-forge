@@ -63,6 +63,8 @@ fn issue_1190_a_summary_says_the_language_of_its_name_and_intent() {
     let shipped = summary(&core, SHIPPED);
     assert_eq!(shipped.name_language, None);
     assert_eq!(shipped.intent_language.as_deref(), Some("ja"));
+    assert_eq!(shipped.applicability_language.as_deref(), Some("ja"));
+    assert_eq!(shipped.consequences_language.as_deref(), Some("ja"));
     let name = r#"<name content="Argument over each item" />"#;
     assert!(SHIPPED.contains(name), "setup: the file's name");
     let german = SHIPPED.replacen(name, r#"<name lang="de" content="Je Element" />"#, 1);
@@ -102,6 +104,19 @@ fn the_shipped_pattern_reads_strictly_and_has_nothing_wrong_with_it() {
     assert_eq!(
         shipped.intent.as_deref(),
         Some("Argue that a claim holds for every item of a list, with one branch for each item.")
+    );
+    // When it can be used and what it leaves open (#1973).
+    assert_eq!(
+        shipped.applicability.as_deref(),
+        Some(
+            "A claim about every item of a set that one list names in full, such as commands, hazards or requirements."
+        )
+    );
+    assert_eq!(
+        shipped.consequences.as_deref(),
+        Some(
+            "Each item's claim is to be developed, and the claim that the list is complete is to be supported."
+        )
     );
     assert_eq!(codes(&shipped), Vec::<&str>::new());
     assert_eq!((shipped.counts.errors, shipped.counts.warnings), (0, 0));

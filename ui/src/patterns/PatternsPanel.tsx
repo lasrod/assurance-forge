@@ -340,6 +340,9 @@ export function EntryDetail({
         <PropertyRow label={t('patternIdentifier')} value={summary.identifier ?? none} mono />
         <PropertyRow label={t('patternVersion')} value={summary.version ?? none} />
         <PropertyRow label={t('patternIntent')} value={summary.intent !== null ? caseText(summary.intent, summary.intentLanguage) : none} />
+        {/* As the dialog that uses it says them: read before it is chosen, not after. */}
+        {summary.applicability && <PropertyRow label={t('patternApplicability')} value={caseText(summary.applicability, summary.applicabilityLanguage)} />}
+        {summary.consequences && <PropertyRow label={t('patternConsequences')} value={caseText(summary.consequences, summary.consequencesLanguage)} />}
         <PropertyRow label={t('patternsFile')} value={entry.file.name} mono />
         <PropertyRow label={t('patternsFrom')} value={group ? (group.location ?? groupName(group, t)) : none} />
       </PropertyGrid>
