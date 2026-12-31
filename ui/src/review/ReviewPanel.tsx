@@ -145,6 +145,8 @@ export interface ReviewActions {
   resolve: (finding: ReviewFinding, note: string) => Promise<FindingRefusal | null>;
   /** Confirms the agent's word that it no longer applies, which resolves it (#1929). */
   confirmNoLonger: (finding: ReviewFinding) => Promise<FindingRefusal | null>;
+  /** Asks which of these an agent said no longer apply are confirmed, all in one step (#1929). */
+  confirmAll: (findings: readonly ReviewFinding[]) => void;
   /** Resolves a challenge as fixed or refuted, a refutation with its reason (CR7). */
   resolveChallenge: (finding: ReviewFinding, ending: ChallengeEnding, note: string) => Promise<FindingRefusal | null>;
   /**
@@ -1143,6 +1145,7 @@ export function ReviewPanel({
   // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
   const listedFindings: ReviewFinding[] =
     filter === 'checked' ? [] : (groups ?? elementRows ?? [{ rows }]).flatMap((group) => group.rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
+  const listedToConfirmNow = listedFindings.filter(toConfirm);
   // The filter as the bar names it, counting the findings written: with Show done, more than wait.
   const written = listedFindings.length;
   const filterLabels: Record<ReviewFilter, string> = {
@@ -1593,6 +1596,17 @@ export function ReviewPanel({
           <Button data-testid="review-propose-new" unavailable={paused} reason={heldReason} onClick={() => actions.propose?.(null)}>
             {t('proposalNew')}
           </Button>
+          {listedToConfirmNow.length > 1 && (
+            // Those the list shows (#1929): what a filter hides is not confirmed unseen.
+            <Button
+              data-testid="review-confirm-all"
+              unavailable={checking || paused || underway || confirmNext !== null}
+              reason={heldReason ?? t('checking')}
+              onClick={() => !checking && acting && !underway && confirmNext === null && actions.confirmAll(listedToConfirmNow)}
+            >
+              {t('confirmAll')}
+            </Button>
+          )}
         </div>
         {barFor && barId && (
           <div
@@ -2062,7 +2076,8 @@ function FindingDetail({
           )}
           {finding.status.status === 'resolved' && (
             <p data-testid="review-finding-resolved" data-outcome={finding.status.outcome}>
-              {t(resolvedKey(confirmedNoLonger(finding) ? 'noLongerApplies' : finding.status.outcome, finding.status.by !== null), {
+              {t(finding.status.together ? (finding.status.by ? 'reviewConfirmedTogetherBy' : 'reviewConfirmedTogetherAnonymous') : resolvedKey(confirmedNoLonger(finding) ? 'noLongerApplies' : finding.status.outcome, finding.status.by !== null), {
+                count: finding.status.together ?? 1,
                 reviewer: finding.status.by ?? '',
                 time: new Date(finding.status.at).toLocaleString(language),
               })}

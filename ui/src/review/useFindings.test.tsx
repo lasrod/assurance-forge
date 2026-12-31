@@ -33,6 +33,7 @@ const core = {
     return result;
   },
   confirmNoLonger: async (id: string, shown: FindingShown) => (sent.push(`gone ${id} ${shown.noLongerApplies?.reason ?? ''}`), result),
+  confirmTogether: async (each: { id: string; shown: FindingShown }[]) => (sent.push(`all ${each.map((one) => `${one.id} ${one.shown.noLongerApplies?.reason ?? ''}`).join(', ')}`), result),
   reopenFinding: async (id: string) => (sent.push(`reopen ${id}`), result),
   takeBackFinding: async (id: string) => (sent.push(`back ${id}`), result), editFinding: async (_: string, shown: FindingShown) => (sent.push(shown.problem), result) } as unknown as Core;
 const doc = {
@@ -303,5 +304,37 @@ it('confirms, or says still applies, of the word shown, and says how many are le
   expect(said).toHaveBeenLastCalledWith({ kind: 'findingResolved', id: 'F1', left: 2 });
   await act(async () => void (await hook.findingActions.confirm(worded('F2'))));
   expect(sent).toEqual(['gone F1 Fixed F1.', 'still F2 Fixed F2.']);
+  act(() => root.unmount());
+});
+
+it('confirms those chosen in one call, each as it was read, says how many, and lists them again when refused (#1929)', async () => {
+  const root = createRoot(document.createElement('div'));
+  sent.length = 0;
+  reviews = 1;
+  inCore = 1;
+  history = null;
+  const word = (id: string, reason: string) =>
+    ({ ...finding('Vague.'), id, state: { state: 'current' }, noLongerApplies: { at: 7, by: null, client: 'Claude Code', reason, standing: 'current' } }) as unknown as ReviewFinding;
+  const three = [word('F1', 'Fixed.'), word('F2', 'Split.'), word('F3', 'Named.')];
+  const page = () => act(() => root.render(<Page />));
+  review = { findings: three, marks: [] } as unknown as Review;
+  page();
+  expect(hook.confirmingAll).toBeNull();
+  act(() => hook.findingActions.confirmAll(three));
+  expect(hook.confirmingAll?.findings).toEqual(three);
+
+  // The agent's word changed meanwhile: refused whole, and shown as it is now.
+  review = { findings: [three[0], word('F2', 'Split in two.'), three[2]], marks: [] } as unknown as Review;
+  page();
+  result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F2'] };
+  await act(async () => hook.confirmAll(three.slice(0, 2)));
+  expect(hook.confirmingAll?.refusal).toBe('reviewRefusedChanged F2');
+  expect(hook.confirmingAll?.findings[1]?.noLongerApplies?.reason).toBe('Split in two.');
+
+  result = { result: 'done', revision: 5, finding: 'F1', unmarked: [] };
+  await act(async () => hook.confirmAll(hook.confirmingAll!.findings.slice(0, 2)));
+  expect(sent).toEqual(['all F1 Fixed., F2 Split.', 'all F1 Fixed., F2 Split in two.']);
+  expect(said).toHaveBeenLastCalledWith({ kind: 'findingResolved', id: 'F1', left: 1, together: 2 });
+  expect(hook.confirmingAll).toBeNull();
   act(() => root.unmount());
 });

@@ -64,6 +64,7 @@ const actions: ReviewActions = {
   edit: () => null,
   resolve: answered,
   confirmNoLonger: answered,
+  confirmAll: () => undefined,
   resolveChallenge: answered,
   recordChallenge: answered,
   reopen: answered,
@@ -844,6 +845,16 @@ describe('findings an agent said no longer apply (#1929)', () => {
     show({}, holding([four[0]!, four[1]!]));
     act(() => findingRow('F1').click());
     expect(buttons()).toEqual(['Confirm: no longer applies', 'Still applies', 'More']);
+  });
+
+  it('are confirmed all together only while the list shows two of them, and never one that needs work (#1929)', () => {
+    const asked: string[][] = [];
+    const all: ReviewActions = { ...actions, confirmAll: (each) => asked.push(each.map((one) => one.id)) };
+    show({ actions: all }, holding(four));
+    act(() => at('review-confirm-all')!.click());
+    expect(asked).toEqual([['F1', 'F3']]);
+    show({ actions: all }, holding(four.slice(0, 2)));
+    expect(at('review-confirm-all')).toBeNull();
   });
 
   it('say whether the word is out of date, or that it cannot be told', () => {

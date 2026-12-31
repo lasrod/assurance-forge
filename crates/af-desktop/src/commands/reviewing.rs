@@ -112,6 +112,18 @@ pub(crate) fn confirm_no_longer(
 }
 
 #[tauri::command]
+pub(crate) fn confirm_together(
+    each: Vec<af_api::contract::FindingToConfirm>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .confirm_together(&each, by.as_deref(), at))
+}
+
+#[tauri::command]
 pub(crate) fn take_back_finding(
     id: String,
     state: Shared<'_>,

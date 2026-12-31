@@ -180,6 +180,7 @@ import { PacketDialog } from './review/PacketDialog';
 import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
+import { ConfirmAllDialog } from './review/ConfirmAllDialog';
 import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
@@ -4773,6 +4774,18 @@ export function App({
               setNaming(false);
             }}
             onCancel={() => setNaming(false)}
+          />
+        )}
+        {hasFile && findings.confirmingAll && (
+          <ConfirmAllDialog
+            findings={findings.confirmingAll.findings}
+            refusal={findings.confirmingAll.refusal}
+            language={language}
+            t={t}
+            recorded={recordedAs}
+            checking={reviewFreshness === 'checking'}
+            onConfirm={(chosen) => void findings.confirmAll(chosen)}
+            onCancel={findings.closeConfirmAll}
           />
         )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (

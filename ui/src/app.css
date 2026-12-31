@@ -703,6 +703,32 @@
     list-style: none;
   }
 
+  /* Those to confirm in one step (#1929): each its checkbox, its problem and the agent's reason under it. */
+  .af-confirm-all-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .af-confirm-all .af-recorded-as {
+    margin-block-start: var(--datum-space-16);
+  }
+
+  .af-confirm-all-list > li + li {
+    margin-block-start: var(--datum-space-16);
+  }
+
+  .af-confirm-all-list p,
+  .af-confirm-all-list blockquote {
+    margin: var(--datum-space-4) 0 0;
+    margin-inline-start: var(--datum-space-24);
+  }
+
+  .af-confirm-all-list blockquote {
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
   /* What the marks on the diagram mean: a solid outline for what the
      proposal adds, a dashed one for what it changes, in its colour. */
   .af-proposal-legend {

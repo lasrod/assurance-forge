@@ -195,6 +195,7 @@ fn a_confirmation_is_an_outcome_of_its_own_and_keeps_the_word() {
             by: Some("Bo".to_owned()),
             note: None,
             outcome: Some(Outcome::NoLongerApplies),
+            together: None,
         }
     );
     assert_eq!(the(&review).no_longer_applies, kept);
@@ -333,7 +334,7 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
         let version = &held.case().catalogue.sccg_version;
         let bytes = report::write(&review, &held.document, "a.sacm", version, 1.0);
         type Change = fn(&mut serde_json::Value);
-        let changes: [(&str, Change); 3] = [
+        let changes: [(&str, Change); 5] = [
             ("no word", |finding| {
                 finding
                     .as_object_mut()
@@ -349,6 +350,13 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
             ("refuted", |finding| {
                 finding["doubt"] = "rebutting".into();
                 finding["status"]["outcome"] = "refuted".into();
+            }),
+            ("with itself alone", |finding| {
+                finding["status"]["together"] = 1.into();
+            }),
+            ("together, not confirmed", |finding| {
+                finding["status"]["together"] = 2.into();
+                finding["status"]["confirmed"] = false.into();
             }),
         ];
         for (said, change) in changes {
@@ -601,4 +609,52 @@ fn what_changed_the_case_is_not_taken_back() {
         .unwrap_or_else(|error| panic!("{error}"));
     ok(review.recorded(&held.view, "F1", &added.element, None, None, 2000.0));
     assert_eq!(review.takes_back(None), None);
+}
+
+/// Those confirmed together are said so in a report, which reads back as it
+/// was written; one decided alone says nothing of it.
+#[test]
+fn issue_1929_a_report_keeps_that_findings_were_confirmed_together() {
+    let held = held();
+    let mut review = filed(&held, None);
+    ok(review.file(
+        held.case(),
+        "G2",
+        Content {
+            guidelines: vec!["SU.1".to_owned()],
+            problem: "It names no test.".to_owned(),
+            repair: None,
+            doubt: Some(Doubt::Undermining),
+        },
+        Some("Ana"),
+        1000.0,
+    ));
+    let pass = the(&review).pass.clone();
+    say(&mut review, &held, 2000.0);
+    ok(review.no_longer_applies_by(
+        held.case(),
+        "F2",
+        "G2",
+        pass.as_deref(),
+        "G2 now names the test.",
+        None,
+        Some("Claude Code"),
+        2000.0,
+    ));
+    ok(review.confirm_together(
+        held.case(),
+        &[("F1", word(2000.0)), ("F2", word(2000.0))],
+        Some("Bo"),
+        3000.0,
+    ));
+    let back = read_back(&review, &held, |finding| {
+        assert_eq!(finding["status"]["together"], 2);
+    });
+    assert_eq!(back.findings(), review.findings());
+    assert!(back.findings().iter().all(Finding::confirmed));
+    ok(review.take_back(held.case(), "F1", None));
+    ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 4000.0));
+    read_back(&review, &held, |finding| {
+        assert_eq!(finding["status"].get("together"), None);
+    });
 }

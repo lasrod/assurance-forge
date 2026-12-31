@@ -3559,8 +3559,9 @@ export type History = { revision: number,
 canUndo: boolean, canRedo: boolean, 
 /**
  * The finding whose last decision Undo takes back next, before any
- * change of the case, with `take_back_finding` (#1929); absent for
- * none, and while a proposal is open.
+ * change of the case, with `take_back_finding` (#1929): of those
+ * confirmed together, which it takes back in one step, the first;
+ * absent for none, and while a proposal is open.
  */
 takesBack?: string, 
 /**
@@ -3944,7 +3945,12 @@ counteredBy?: string,
  * applies (#1929), kept as `noLongerApplies`: also a challenge's
  * that is `fixed`. Absent for any other.
  */
-confirmed?: boolean, };
+confirmed?: boolean, 
+/**
+ * How many were confirmed as no longer applying together, in one
+ * step, this one with them (#1929); absent for one decided alone.
+ */
+together?: number, };
 
 export type FindingShown = { 
 /**
@@ -3961,6 +3967,8 @@ resolved: ResolvedShown | null,
  * what confirms that word or takes it away (#1929).
  */
 noLongerApplies: WordShown | null, };
+
+export type FindingToConfirm = { id: string, shown: FindingShown, };
 
 export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
 

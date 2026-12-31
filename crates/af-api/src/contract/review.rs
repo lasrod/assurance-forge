@@ -225,6 +225,16 @@ pub struct FindingShown {
     pub no_longer_applies: Option<WordShown>,
 }
 
+/// A finding to confirm as no longer applying together with others (#1929),
+/// as it was shown.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FindingToConfirm {
+    pub id: String,
+    pub shown: FindingShown,
+}
+
 /// An agent's word that a finding no longer applies, as it was shown.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -742,6 +752,11 @@ pub enum FindingStatus {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         confirmed: Option<bool>,
+        /// How many were confirmed as no longer applying together, in one
+        /// step, this one with them (#1929); absent for one decided alone.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        together: Option<u32>,
     },
 }
 

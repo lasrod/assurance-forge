@@ -125,6 +125,21 @@ impl WasmCore {
         json(&self.core.confirm_no_longer(id, &shown, by.as_deref(), at))
     }
 
+    /// The findings `each`, `FindingToConfirm`s as JSON, no longer apply, as
+    /// the agent's words shown say, all confirmed in one step (#1929).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = confirmTogether)]
+    pub fn confirm_together(
+        &mut self,
+        each: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let each: Vec<af_api::contract::FindingToConfirm> =
+            serde_json::from_str(each).map_err(|error| JsError::new(&error.to_string()))?;
+        json(&self.core.confirm_together(&each, by.as_deref(), at))
+    }
+
     /// Takes back the last decision on the finding `id` (#1929).
     /// `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = takeBackFinding)]

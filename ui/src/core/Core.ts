@@ -17,6 +17,7 @@ import type {
   ChallengeEnding,
   Doubt,
   FindingShown,
+  FindingToConfirm,
   RecordResult,
   AcpChoices,
   AcpKind,
@@ -600,7 +601,12 @@ export interface Core {
    * work, AF-REVIEW-076 when it or the word is another now.
    */
   confirmNoLonger(id: string, shown: FindingShown, by: string | null, at: number): Promise<ReviewResult>;
-  /** Takes back the last decision on the finding `id` (#1929), the history's `takesBack`: it is as it was before, an agent's word on it too. */
+  /**
+   * The findings `each` no longer apply, as the agent's words shown say, all confirmed in one step and recorded so
+   * (#1929): all or none, refused as `confirmNoLonger` refuses the first it would.
+   */
+  confirmTogether(each: FindingToConfirm[], by: string | null, at: number): Promise<ReviewResult>;
+  /** Takes back the last decision on the finding `id` (#1929), the history's `takesBack`: it is as it was before, an agent's word on it too, and those confirmed together with it. */
   takeBackFinding(id: string): Promise<ReviewResult>;
   /** Removes the finding `id`, one filed by mistake. */
   removeFinding(id: string): Promise<ReviewResult>;

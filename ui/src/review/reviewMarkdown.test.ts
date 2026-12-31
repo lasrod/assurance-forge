@@ -379,6 +379,7 @@ describe('reviewMarkdown', () => {
           finding('F1', 'g1', { noLongerApplies: word('Gone.', 'current'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'noLongerApplies' } }),
           finding('F2', 'g1', { noLongerApplies: word('Old.', 'outOfDate') }),
           finding('F3', 'g1', { doubt: 'undermining', noLongerApplies: word('Was so.', 'outOfDate'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'fixed', confirmed: true } }),
+          finding('F4', 'g1', { noLongerApplies: word('Split.', 'current'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'noLongerApplies', confirmed: true, together: 3 } }),
         ],
       },
       order: ['g1'],
@@ -393,6 +394,8 @@ describe('reviewMarkdown', () => {
     expect(text).toContain('client=cursor,time=t6): Gone.\n');
     expect(text).toContain('- **F3** (challengeFixedTag, reviewConfirmedTag, doubtUnderminingTag, wording)');
     expect(text).toContain('): Was so. (reviewNoteOutOfDate)');
+    // Confirmed with two others in one step.
+    expect(text).toContain('- **F4** (reviewConfirmedTogetherTag(count=3), wording): CL.1');
     expect(text).toContain('- **F2** (mdOpen, reviewNoteOutOfDateTag, wording): CL.1');
   });
 

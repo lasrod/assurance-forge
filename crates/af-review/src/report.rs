@@ -242,6 +242,10 @@ enum FindingStatusOut {
         /// earlier build names it as what it does not know.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirmed: bool,
+        /// How many were confirmed together, this one with them (#1929), at
+        /// least two; absent for one decided alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        together: Option<u32>,
     },
     /// Withdrawn by its reviewer (#997).
     Withdrawn { at: f64 },
@@ -718,6 +722,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             counter_goal,
             countered_by,
             confirmed,
+            together,
             ..
         } = &finding.status
         {
@@ -737,6 +742,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
                             finding.doubt.is_some(),
                             (finding.no_longer_applies.as_ref()).map(|word| word.reason.as_str()),
                         )))
+                || !crate::confirm::together_holds(*together, *confirmed)
                 || blank(counter_goal)
                 || blank(countered_by)
             {
@@ -1266,6 +1272,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 by,
                 note,
                 outcome,
+                together,
             } => FindingStatusOut::Resolved {
                 at: *at,
                 by: by.clone(),
@@ -1277,6 +1284,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
                     Outcome::NoLongerApplies => None,
                 }),
                 confirmed: finding.confirmed(),
+                together: *together,
                 counter_goal: outcome
                     .as_ref()
                     .and_then(Outcome::counter_goal)
@@ -1342,10 +1350,12 @@ fn finding_in(finding: FindingOut) -> Finding {
                 counter_goal,
                 countered_by,
                 confirmed,
+                together,
             } => Status::Resolved {
                 at,
                 by,
                 note,
+                together,
                 // Read checks a recorded one names its counter goal, and a
                 // refuted one recorded in the case both its counter goals.
                 outcome: outcome.map_or(confirmed.then_some(Outcome::NoLongerApplies), |outcome| {

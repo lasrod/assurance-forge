@@ -5,6 +5,7 @@
 // a filter too, their done grouped by how each ended.
 
 import type { Review, ReviewFinding, ReviewProposal } from '../core/Core';
+import type { MessageKey } from '../i18n/messages';
 import { challengeState, CHALLENGE_STATES, DOUBTS, findingOpen, isChallenge, type ChallengeState } from './challenges';
 import { touching } from './proposalWords';
 import { nodeChecks, notJudgedNow, type NodeChecked } from './reviewRequest';
@@ -80,6 +81,12 @@ export const toConfirm = (finding: ReviewFinding) => findingWaits(finding) && no
 /** Whether a finding was resolved by confirming an agent's word that it no longer applies (#1929): a challenge too, which ends as fixed. */
 export const confirmedNoLonger = (finding: ReviewFinding) =>
   finding.recordedGone !== true && finding.status.status === 'resolved' && (finding.status.confirmed === true || finding.status.outcome === 'noLongerApplies');
+
+/** That it was, as a tag says it: with how many it was confirmed together, where with others. */
+export const confirmedTag = (finding: ReviewFinding, t: (key: MessageKey, values?: Record<string, string | number>) => string) => {
+  const together = finding.status.status === 'resolved' ? finding.status.together : undefined;
+  return together ? t('reviewConfirmedTogetherTag', { count: together }) : t('reviewConfirmedTag');
+};
 
 /**
  * Whether a finding is tagged as filed against its element as it was: not

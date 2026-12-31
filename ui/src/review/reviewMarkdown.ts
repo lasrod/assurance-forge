@@ -9,7 +9,7 @@ import { codeList } from '../shared/codeList';
 import { markdownText as plain } from '../shared/markdownText';
 import type { MessageKey } from '../i18n/messages';
 import { newPatternName, newPatternVersion, proposalWords, type TermName } from './proposalWords';
-import { confirmedNoLonger, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
+import { confirmedNoLonger, confirmedTag, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
 import { notJudgedNow } from './reviewRequest';
@@ -153,7 +153,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
           : each.status.status === 'withdrawn'
             ? t('mdWithdrawn')
             : ended
-              ? t(ENDED_TAGS[ended]) + (confirmed && ended === 'fixed' ? t('listSeparator') + t('reviewConfirmedTag') : '')
+              ? ended === 'noLongerApplies'
+                ? confirmedTag(each, t)
+                : t(ENDED_TAGS[ended]) + (confirmed && ended === 'fixed' ? t('listSeparator') + confirmedTag(each, t) : '')
               : t('mdResolved'),
       ...(each.doubt ? [t(DOUBT_TAGS[each.doubt])] : []),
     ].join(t('listSeparator'));

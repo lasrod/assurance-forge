@@ -423,12 +423,14 @@ pub(crate) fn finding(
                 by,
                 note,
                 outcome,
+                together,
             } => FindingStatus::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
                 outcome: outcome.as_ref().map(challenge_outcome),
                 confirmed: finding.confirmed().then_some(true),
+                together: *together,
                 counter_goal: outcome
                     .as_ref()
                     .and_then(af_review::Outcome::counter_goal)

@@ -355,6 +355,7 @@ export function createWasmCalls(
     reopenFinding: async (id) => answered<ReviewResult>(core.reopenFinding(id)),
     confirmFinding: async (id, shown) => answered<ReviewResult>(core.confirmFinding(id, JSON.stringify(shown))),
     confirmNoLonger: async (id, shown, by, at) => answered<ReviewResult>(core.confirmNoLonger(id, JSON.stringify(shown), by ?? undefined, at)),
+    confirmTogether: async (each, by, at) => answered<ReviewResult>(core.confirmTogether(JSON.stringify(each), by ?? undefined, at)),
     takeBackFinding: async (id) => answered<ReviewResult>(core.takeBackFinding(id)),
     removeFinding: async (id) => answered<ReviewResult>(core.removeFinding(id)),
     packet: async (node, intent) => answered<PacketResult>(core.packet(node, intent ?? undefined)),

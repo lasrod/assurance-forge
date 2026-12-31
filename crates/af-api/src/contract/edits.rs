@@ -70,8 +70,9 @@ pub struct History {
     pub can_undo: bool,
     pub can_redo: bool,
     /// The finding whose last decision Undo takes back next, before any
-    /// change of the case, with `take_back_finding` (#1929); absent for
-    /// none, and while a proposal is open.
+    /// change of the case, with `take_back_finding` (#1929): of those
+    /// confirmed together, which it takes back in one step, the first;
+    /// absent for none, and while a proposal is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub takes_back: Option<String>,
