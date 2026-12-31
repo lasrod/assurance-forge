@@ -36,7 +36,7 @@ async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280, ch
     packageAvailability: {
       SELECTED_CLAIM: { state: 'available' },
       DIRECT_CONTEXT: { state: 'partial', omitted: { context_elements: 11 } },
-      ...Object.fromEntries(['PARENT', 'CHILDREN', 'STRATEGY', 'INHERITED_CONTEXT', 'EVIDENCE_PATH', 'CONFIDENCE_OF', 'SIBLING_CLAIMS',
+      ...Object.fromEntries(['PARENT', 'CHILDREN', 'STRATEGY', 'INHERITED_CONTEXT', 'EVIDENCE_PATH', 'CONFIDENCE_OF', 'CHALLENGES', 'SIBLING_CLAIMS',
         'EVIDENCE_ITEM', 'EVIDENCE_BASIS', 'PROJECT_GLOSSARY', 'STANDARD_LINKS', 'CHANGE_HISTORY'].map((id) => [id, { state: 'empty' }])),
     },
   }];

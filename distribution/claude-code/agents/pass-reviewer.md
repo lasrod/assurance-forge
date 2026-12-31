@@ -50,10 +50,10 @@ node's profile has it, STANDARD_LINKS for a Context under review, and
 otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding. The packet's `element` says, beside the data
-packages, the node's name, the names of its contexts, the challenges of this
-node and of a line at it, and what is left undeveloped below it. A challenge of
-another node is in that node's packet, not here.
+where it bears on a finding. The packages also give an element's name, the
+challenges of this node and of a relationship at it (CHALLENGES), and what is
+left undeveloped below it (EVIDENCE_PATH). A challenge of another node is in
+that node's packet, not here.
 
 ## The pass
 
@@ -98,17 +98,19 @@ another node is in that node's packet, not here.
    in the node's own terms: what changed, or why the problem is not there.
    The finding stays open: its person decides whether to resolve it.
    **One of another role.**
-   An open finding in the packet's `findings_of_another_role` was filed when
-   the node had another role, and stands for no guideline. Where its problem is
-   still there, cite it with `cite_finding`, and file the problem again under
-   the guideline of the present profile that it breaks, in its pass, naming the
-   earlier finding's id; but where an open finding of the present role already
-   states it, file nothing, and cite that one. Where the problem is gone, say
-   so with `no_longer_applies`, and judge the guideline as any other. Neither
-   call takes a finding you filed in this review, which is not among the
-   packet's prior findings: leave one of the present role as it is, and
-   withdraw one of another role with `withdraw_finding`. A finding cited or
-   said to be gone stays open: the user decides on it.
+   An open finding was filed when the node had another role if its
+   `element_type` in CHANGE_HISTORY is missing or is not the packet element's,
+   or if the packet's `findings_of_another_role` names it, as it does one you
+   filed. It stands for no guideline. Where its problem is still there, cite it
+   with `cite_finding`, and file the problem again under the guideline of the
+   present profile that it breaks, in its pass, naming the earlier finding's
+   id; but where an open finding of the present role already states it, file
+   nothing, and cite that one. Where the problem is gone, say so with
+   `no_longer_applies`, and judge the guideline as any other. Neither call
+   takes a finding you filed in this review, which is not among the packet's
+   prior findings: leave one of the present role as it is, and withdraw one of
+   another role with `withdraw_finding`. A finding cited or said to be gone
+   stays open: the user decides on it.
 4. File each other problem: call `file_finding` with the `packet_ref` as
    `packet`, the pass id, the one guideline of this pass it breaks,
    as `guideline` (where a problem fits two, the one their
@@ -136,12 +138,11 @@ another node is in that node's packet, not here.
    `guideline` and `code`, but those with an open finding: one you filed,
    one you cited with `cite_finding`, or a prior one you said no longer
    applies, which stays open and is its guideline's assessment. Only one
-   filed under the node's present role counts: those in the packet's
-   `findings_of_another_role` stand for no guideline. For `cannot_judge`,
-   also give `package`, the id of the supporting package that stopped it,
-   and a non-blank `reason`. Never supply `state`. The pass is complete when
-   each of its guidelines is assessed; a `cannot_judge` stays one, so it
-   never reads as clean.
+   filed under the node's present role counts: those filed under another role
+   stand for no guideline. For `cannot_judge`, also give `package`, the id of
+   the supporting package that stopped it, and a non-blank `reason`. Never
+   supply `state`. The pass is complete when each of its guidelines is
+   assessed; a `cannot_judge` stays one, so it never reads as clean.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`
    again, with your pass, and judge again before filing or citing.
 

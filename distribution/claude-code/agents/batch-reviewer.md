@@ -47,10 +47,10 @@ node's profile has it, STANDARD_LINKS for a Context under review, and
 otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding. The packet's `element` says, beside the data
-packages, the node's name, the names of its contexts, the challenges of this
-node and of a line at it, and what is left undeveloped below it. A challenge of
-another node is in that node's packet, not here.
+where it bears on a finding. The packages also give an element's name, the
+challenges of this node and of a relationship at it (CHALLENGES), and what is
+left undeveloped below it (EVIDENCE_PATH). A challenge of another node is in
+that node's packet, not here.
 
 ## Each batch
 
@@ -85,17 +85,19 @@ another node is in that node's packet, not here.
    you record the node: it is not done while `prior_findings` names one. Only
    an open finding filed under the node's present role stands for its
    guideline: judge each guideline that has none.
-   An open finding in the packet's `findings_of_another_role` was filed when
-   the node had another role, and stands for no guideline. Where its problem is
-   still there, cite it with `cite_finding`, and file the problem again under
-   the guideline of the present profile that it breaks, in its pass, naming the
-   earlier finding's id; but where an open finding of the present role already
-   states it, file nothing, and cite that one. Where the problem is gone, say
-   so with `no_longer_applies`, and judge the guideline as any other. Neither
-   call takes a finding you filed in this review, which is not among the
-   packet's prior findings: leave one of the present role as it is, and
-   withdraw one of another role with `withdraw_finding`. A finding cited or
-   said to be gone stays open: the user decides on it.
+   An open finding was filed when the node had another role if its
+   `element_type` in CHANGE_HISTORY is missing or is not the packet element's,
+   or if the packet's `findings_of_another_role` names it, as it does one you
+   filed. It stands for no guideline. Where its problem is still there, cite it
+   with `cite_finding`, and file the problem again under the guideline of the
+   present profile that it breaks, in its pass, naming the earlier finding's
+   id; but where an open finding of the present role already states it, file
+   nothing, and cite that one. Where the problem is gone, say so with
+   `no_longer_applies`, and judge the guideline as any other. Neither call
+   takes a finding you filed in this review, which is not among the packet's
+   prior findings: leave one of the present role as it is, and withdraw one of
+   another role with `withdraw_finding`. A finding cited or said to be gone
+   stays open: the user decides on it.
 4. **Record each batch before you ask for the next.** Call `record_reviews`, with
    the same `request` if you have one: per node its `packet`, its `findings`,
    and in `assessments`, much as `assess` takes them, each guideline that is

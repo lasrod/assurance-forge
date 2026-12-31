@@ -49,7 +49,7 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await opened(page);
   await packetOf(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(page.getByRole('dialog')).toContainText('Review packet of Goal G1');
-  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.17.0');
+  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.18.0');
   await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(4);
   await expect(packetPass(page, 'wording')).toContainText('Not reviewed');
   // The selected claim, as the case has it.

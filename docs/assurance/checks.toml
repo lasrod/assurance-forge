@@ -3382,7 +3382,7 @@ says = [
 evidence = "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release"
 title = "The review guidelines built into the application are the intended version"
 checked = "The guidelines the application reviews a case against, SCCG, are built into it. Their version, their number and some of their content were read."
-expected = "They are version 0.17.0, with its 46 guidelines and 7 kinds of review."
+expected = "They are version 0.18.0, with its 46 guidelines and 7 kinds of review."
 limits = "It compares the version and counts, not every word."
 
 [[check.from]]

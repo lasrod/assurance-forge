@@ -84,10 +84,10 @@ node's profile has it, STANDARD_LINKS for a Context under review, and
 otherwise the supporting package that names the Solution or Context. An
 assurance claim point's description argues confidence in a relationship and is
 no premise of the nodes at its line's ends: judge the node without it, and say
-where it bears on a finding. The packet's `element` says, beside the data
-packages, the node's name, the names of its contexts, the challenges of this
-node and of a line at it, and what is left undeveloped below it. A challenge of
-another node is in that node's packet, not here.
+where it bears on a finding. The packages also give an element's name, the
+challenges of this node and of a relationship at it (CHALLENGES), and what is
+left undeveloped below it (EVIDENCE_PATH). A challenge of another node is in
+that node's packet, not here.
 
 ## Many nodes
 
@@ -186,23 +186,21 @@ problem with its one guideline as `guideline`, written as
 two findings. In `repair`, say what would fix it and name any missing fact,
 evidence or decision. Never invent one. An open finding is its guideline's assessment, a prior one
 said no longer to apply too, if it was filed under the node's present role:
-those in the packet's `findings_of_another_role` stand for no guideline.
-Record every other guideline of the pass:
-with `mark_nothing_found` when the node has no open finding in the pass
-and each guideline is `no_finding`, otherwise with one `assess` call
-naming each with its code. Where the `element` tool lists earlier assessments of the
-pass, use `assess` too: a mark leaves those as they are.
-For `cannot_judge`, name the supporting package and give a non-blank
-reason. Even an available package can leave a question unresolved. Forge
-records the state from the packet. The pass is complete when each of its
-guidelines is assessed. An open prior finding of the
-node in that pass that already states a problem is cited with
-`cite_finding`, not filed again, unless of another role; one whose problem
-the node no longer has
-is said so with `no_longer_applies` and why, and stays open for the user to
-resolve.
-An open finding in the packet's `findings_of_another_role` was filed when the
-node had another role, and stands for no guideline. Where its problem is still
+those filed under another role stand for no guideline. Record every other
+guideline of the pass: with `mark_nothing_found` when the node has no open
+finding in the pass and each guideline is `no_finding`, otherwise with one
+`assess` call naming each with its code. Where the `element` tool lists earlier
+assessments of the pass, use `assess` too: a mark leaves those as they are. For
+`cannot_judge`, name the supporting package and give a non-blank reason. Even
+an available package can leave a question unresolved. Forge records the state
+from the packet. The pass is complete when each of its guidelines is assessed.
+An open prior finding of the node in that pass that already states a problem is
+cited with `cite_finding`, not filed again, unless of another role; one whose
+problem the node no longer has is said so with `no_longer_applies` and why, and
+stays open for the user to resolve. An open finding was filed when the node had
+another role if its `element_type` in CHANGE_HISTORY is missing or is not the
+packet element's, or if the packet's `findings_of_another_role` names it, as it
+does one you filed. It stands for no guideline. Where its problem is still
 there, cite it with `cite_finding`, and file the problem again under the
 guideline of the present profile that it breaks, in its pass, naming the
 earlier finding's id; but where an open finding of the present role already

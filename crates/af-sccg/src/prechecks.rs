@@ -14,6 +14,7 @@ use af_gsn::view::{EdgeKind, Node, NodeKind, View};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
 use crate::catalogue::Catalogue;
+use crate::markers::Terms;
 use crate::roles::{Role, roles};
 
 /// The pre-checks, by the catalogue's ids.
@@ -74,25 +75,11 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
             .and_then(|precheck| precheck.related_guideline_ids.first().cloned())
             .unwrap_or_default()
     };
-    let markers = |guideline: &str, kind: &str| -> Vec<String> {
-        catalogue
-            .guideline(guideline)
-            .map(|found| {
-                found
-                    .tool
-                    .markers
-                    .iter()
-                    .filter(|marker| marker.kind == kind)
-                    .flat_map(|marker| marker.terms.iter().map(|term| term.to_lowercase()))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let precision = markers("EV.4", "citation_precision_marker");
-    let control = markers("EV.7", "control_attribute_marker");
-    let mutable = markers("EV.8", "mutable_source_marker");
-    let fixing = markers("EV.8", "fixing_marker");
-    let requirement = markers("CL.1", "requirement_phrasing");
+    let precision = Terms::of(catalogue, "EV.4", "citation_precision_marker");
+    let control = Terms::of(catalogue, "EV.7", "control_attribute_marker");
+    let mutable = Terms::of(catalogue, "EV.8", "mutable_source_marker");
+    let fixing = Terms::of(catalogue, "EV.8", "fixing_marker");
+    let requirement = Terms::of(catalogue, "CL.1", "requirement_phrasing");
     let restated = Restated::of(catalogue);
 
     let mut found = Vec::new();
@@ -133,7 +120,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
             }
             Some(Role::Evidence) => {
                 let item = EvidenceItem::read(document, node);
-                let says = |terms: &[String]| item.says(terms);
+                let says = |terms: &Terms| item.says(terms);
                 // EV.4: no text of it, its location included, says where in
                 // the artifact, and neither a file path in its text nor
                 // every location it cites names a file that is itself the
@@ -178,7 +165,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
 
 /// CL.1 (V39): whether the text of `node`, in any of its languages, holds
 /// one of the `requirement_phrasing` terms.
-fn states_requirement(document: &Document, node: &Node, terms: &[String]) -> bool {
+fn states_requirement(document: &Document, node: &Node, terms: &Terms) -> bool {
     written(document, &node.id)
         .iter()
         .any(|text| requirement_phrasing(text, terms))
@@ -215,27 +202,15 @@ fn written(document: &Document, id: &str) -> Vec<String> {
     }
 }
 
-/// SCCG 0.16.0's rule for CL.1's `requirement_phrasing` terms (lower
-/// case): whole words or phrases, whatever the case and the spaces
-/// between; text in quotation marks is not read, but where nothing else
+/// SCCG's rule for CL.1's `requirement_phrasing` terms, as [`Terms`] match,
+/// whatever the spaces between; text in quotation marks is not read, but where nothing else
 /// holds a letter or a number, or the marks do not pair, all of it is.
-fn requirement_phrasing(text: &str, terms: &[String]) -> bool {
+fn requirement_phrasing(text: &str, terms: &Terms) -> bool {
     let read = outside_quotes(text)
         .filter(|outside| outside.chars().any(char::is_alphanumeric))
         .unwrap_or_else(|| text.to_owned());
-    // An underscore is a part of a word here, as a letter is.
-    let read = read
-        .to_lowercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let in_word = |c: char| c.is_alphanumeric() || c == '_';
-    terms.iter().filter(|term| !term.is_empty()).any(|term| {
-        read.match_indices(term.as_str()).any(|(at, _)| {
-            !read[..at].chars().next_back().is_some_and(in_word)
-                && !read[at + term.len()..].chars().next().is_some_and(in_word)
-        })
-    })
+    let read = read.split_whitespace().collect::<Vec<_>>().join(" ");
+    terms.are_in(&read)
 }
 
 /// `text` with each quotation (`"…"`, `“…”`, `「…」`) made one `|`, so no
@@ -402,6 +377,8 @@ pub fn cited(document: &Document, node: &Node) -> Cited {
 struct EvidenceItem {
     /// Its name and statement, in lower case, each language's apart.
     text: String,
+    /// The same as written, each by itself: what localized terms are read in.
+    texts: Vec<String>,
     /// The text SELECTED_EVIDENCE sends, as written, one for each language:
     /// its statement, or its name when it has none (V20, V36). EV.10 reads
     /// it alone, as SCCG's pre-check does, so a name is not read beside a
@@ -501,6 +478,7 @@ impl EvidenceItem {
         }
         Self {
             text: texts.join("\n").to_lowercase(),
+            texts,
             written: written(document, &node.id),
             locations,
             resources,
@@ -572,16 +550,18 @@ impl EvidenceItem {
             })
     }
 
-    /// Whether any of its texts holds one of `terms` (lower case): its name
-    /// or statement as a word or words, a location as `location_says`
-    /// reads it, every part of a path or URL in it (V17).
-    fn says(&self, terms: &[String]) -> bool {
+    /// Whether any of its texts holds one of `terms`: its name or statement
+    /// as [`Terms`] match, a location as `location_says` reads it for the
+    /// English ones, every part of a path or URL in it (V17), and whole for
+    /// the localized ones.
+    fn says(&self, terms: &Terms) -> bool {
         self.says_in(terms, Parts::All)
     }
 
     /// `says`, reading only `parts` of a path or URL in a location.
-    fn says_in(&self, terms: &[String], parts: Parts) -> bool {
-        any(&self.text, terms)
+    fn says_in(&self, terms: &Terms, parts: Parts) -> bool {
+        terms.words_are_in(&self.text)
+            || (self.texts.iter().chain(&self.locations)).any(|text| terms.localized_are_in(text))
             || self
                 .locations
                 .iter()
@@ -1001,7 +981,7 @@ fn one_spaced_path(whole: &str, path: &str) -> bool {
 /// any other, each part between spaces is one when it looks like one
 /// (`is_address`), and keeps the words on either side of it apart. Of a
 /// path or URL, only `parts` are read.
-fn location_says(location: &str, terms: &[String], parts: Parts) -> bool {
+fn location_says(location: &str, terms: &Terms, parts: Parts) -> bool {
     let location = location.trim();
     if starts_as_address(location) {
         return parts_say(location, terms, parts);
@@ -1018,7 +998,7 @@ fn location_says(location: &str, terms: &[String], parts: Parts) -> bool {
             prose.push_str(piece);
         }
     }
-    found || any(&prose, terms)
+    found || terms.words_are_in(&prose)
 }
 
 /// Whether a location starts as a path or a URL: a scheme (`https://`), a
@@ -1106,12 +1086,12 @@ enum Parts {
 /// Whether a whole part of a path or URL (lower case), of those `parts`
 /// reads, is one of `terms`: a label of a URL's host, a segment between `/`
 /// or `\`, a query's key or value, or the fragment.
-fn parts_say(address: &str, terms: &[String], parts: Parts) -> bool {
+fn parts_say(address: &str, terms: &Terms, parts: Parts) -> bool {
     let (host, rest) = match address.split_once("://") {
         Some((_, after)) => host_and_rest(after),
         None => ("", address),
     };
-    let is = |part: &str| terms.iter().any(|term| term == part.trim());
+    let is = |part: &str| terms.has_word(part.trim());
     const SEPARATORS: [char; 7] = ['/', '\\', '?', '&', '=', '#', ';'];
     host.split(['.', ':']).any(is)
         || match parts {
@@ -1287,34 +1267,17 @@ fn named(reference: &str) -> Reference<'_> {
     }
 }
 
-/// Whether `text` (lower case) holds any of `terms` as a word or words: not
-/// inside a longer word.
-fn any(text: &str, terms: &[String]) -> bool {
-    terms.iter().any(|term| contains_word(text, term))
-}
-
-fn contains_word(text: &str, term: &str) -> bool {
-    if term.is_empty() {
-        return false;
-    }
-    text.match_indices(term).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + term.len()..].chars().next();
-        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        Parts, Reference, TOKEN_EDGES, contains_word, extension, identifiers, location_says,
-        numbers, path_spans, points_within, references, requirement_phrasing, text_paths,
+        Parts, Reference, TOKEN_EDGES, Terms, extension, identifiers, location_says, numbers,
+        path_spans, points_within, references, requirement_phrasing, text_paths,
     };
 
     /// What SCCG's own cases for CL.1 leave out of the rule's words.
     #[test]
     fn requirement_phrasing_is_whole_words_outside_quotations() {
-        let terms = ["shall", "must", "is required to", "needs to"].map(str::to_owned);
+        let terms = Terms::words(&["shall", "must", "is required to", "needs to"]);
         for (text, expected) in [
             ("The pump is\n  Required   to stop.", true),
             ("The pump is required.", false),
@@ -1452,16 +1415,6 @@ mod tests {
     }
 
     #[test]
-    fn a_marker_is_found_as_a_word_not_inside_one() {
-        assert!(contains_word("see the wiki page", "wiki"));
-        assert!(contains_word("main branch head", "main branch"));
-        assert!(contains_word("rev. d", "rev"));
-        assert!(!contains_word("the review record", "rev"));
-        assert!(!contains_word("currently", "current"));
-        assert!(contains_word("section 6.3", "section"));
-    }
-
-    #[test]
     fn a_location_is_read_as_prose_and_a_path_by_its_whole_parts() {
         let words = |location: &str| {
             let terms: Vec<String> = [
@@ -1481,7 +1434,7 @@ mod tests {
                 .filter(|term| {
                     location_says(
                         &location.to_lowercase(),
-                        std::slice::from_ref(term),
+                        &Terms::words(&[term.as_str()]),
                         Parts::All,
                     )
                 })
@@ -1543,9 +1496,13 @@ mod tests {
         // Issue #1000 (V19): EV.8 reads a path or URL for a mutable source
         // by its host, its segments and its query's values. A query's key
         // or a fragment selects a part or a view of what it locates.
-        let page = ["page".to_owned()];
+        let page = Terms::words(&["page"]);
         let says = |location: &str, term: &str| {
-            location_says(&location.to_lowercase(), &[term.to_owned()], Parts::Named)
+            location_says(
+                &location.to_lowercase(),
+                &Terms::words(&[term]),
+                Parts::Named,
+            )
         };
         let mutable = |location: &str| says(location, "page");
         assert!(!mutable("reports/vr-04.pdf#page=12"));

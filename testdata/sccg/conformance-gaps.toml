@@ -1,4 +1,4 @@
-# What Forge does not yet answer as SCCG 0.17.0's conformance cases expect
+# What Forge does not yet answer as SCCG 0.18.0's conformance cases expect
 # (G6 of docs/roadmap/sccg-0.12.md, lane L4 of #1397).
 #
 # The test (crates/af-review/tests/conformance.rs) writes every case of
@@ -124,3 +124,29 @@ case = "supported-claims-confidence-gsn"
 item = "EVIDENCE_PATH of CA1"
 lane = "out-of-scope"
 reason = "As in supported-claims-other-elements: CA1 has support of its own, so Forge reviews it as a claim, whose evidence is its own alone (EV.1)."
+
+# 0.18.0.
+
+[[gap]]
+case = "cl1-requirement-japanese"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "evidence-japanese"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "challenges-by-target"
+item = "CHALLENGES of G1"
+lane = "out-of-scope"
+reason = "The case does not record where CSn1 stands. A GSN case always shows it: neither CSn1 nor what it challenges is defeated, so Forge says open, as SCCG's migration guide has it. The rest of the list is as expected."
+
+[[gap]]
+case = "challenges-by-target"
+item = "PARENT of CSn1"
+lane = "out-of-scope"
+reason = "As above: Forge says open where the case records nothing."

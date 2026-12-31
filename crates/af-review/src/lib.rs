@@ -438,9 +438,11 @@ pub type Added = (&'static str, Option<&'static str>, &'static str);
 /// not a pass's guidelines; 0.15.0 moved LF.5 and LF.7 from the claim's
 /// reasoning pass, which lost guidelines and so stays marked; 0.16.0 added
 /// AR.2 to its structure pass. 0.17.0 changed text alone: AR.2 asks no more
-/// of a claim than it did, so a pass that found nothing still holds. A mark
+/// of a claim than it did, so a pass that found nothing still holds. 0.18.0
+/// asks of evidence that challenges something whether the challenge is
+/// resolved (SU.11). A mark
 /// of a version not here is of a pass not known, so stale.
-pub const PASS_HISTORY: [(&str, &[Added]); 8] = [
+pub const PASS_HISTORY: [(&str, &[Added]); 9] = [
     ("0.11.0", &[]),
     (
         "0.12.0",
@@ -463,6 +465,7 @@ pub const PASS_HISTORY: [(&str, &[Added]); 8] = [
     ),
     ("0.16.0", &[("claim_review", Some("structure"), "AR.2")]),
     ("0.17.0", &[]),
+    ("0.18.0", &[("evidence_review", None, "SU.11")]),
 ];
 
 /// Whether the pass `pass` of `profile` holds guidelines now, in the

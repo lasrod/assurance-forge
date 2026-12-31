@@ -143,6 +143,22 @@ fn tag(id: &str, kind: &str) -> String {
     )
 }
 
+/// The GSN identifier of an element whose name is not it.
+fn identifier_tag(id: &str) -> String {
+    format!(
+        r#"<taggedValue xmi:id="ti_{id}"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="{id}"/></content></taggedValue>"#
+    )
+}
+
+/// The counter relationship a challenge by a node of `kind` is.
+fn counter_kind(kind: &str) -> &'static str {
+    if kind == "GSN Solution" {
+        "AssertedEvidence"
+    } else {
+        "AssertedInference"
+    }
+}
+
 fn description(id: &str, text: &str) -> String {
     format!(
         r#"<description xmi:id="d_{id}"><content><value lang="en" content="{}"/></content></description>"#,
@@ -166,6 +182,9 @@ struct Writer<'a> {
     elements: BTreeMap<String, String>,
     artifacts: String,
     next: usize,
+    /// The relationship each link is written as, by its ends.
+    relationships: BTreeMap<(String, String), String>,
+    disputes: &'a [Value],
 }
 
 impl<'a> Writer<'a> {
@@ -204,6 +223,8 @@ impl<'a> Writer<'a> {
             elements: BTreeMap::new(),
             artifacts: String::new(),
             next: 0,
+            relationships: BTreeMap::new(),
+            disputes: list(case, "relationship_challenges"),
         }
     }
 
@@ -258,7 +279,12 @@ impl<'a> Writer<'a> {
     fn node(&mut self, node: &Value) {
         let id = text_of(node, "id");
         let module = self.module_of(id);
-        let text = description(id, text_of(node, "text"));
+        // Its name, and then its identifier in the tag the editor writes.
+        let (name, identifier) = match node["name"].as_str() {
+            Some(name) => (escaped(name), identifier_tag(id)),
+            None => (id.to_owned(), String::new()),
+        };
+        let text = identifier + &description(id, text_of(node, "text"));
         let citation = match node["cites"].as_str() {
             Some(cited) if self.kind.contains_key(cited) => {
                 format!(r#" isCitation="true" citedElement="{cited}""#)
@@ -281,7 +307,7 @@ impl<'a> Writer<'a> {
             };
             let recorded = if away { String::new() } else { tag(id, kind) };
             format!(
-                r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"{citation}{declaration}><name content="{id}"/>{recorded}{text}{elsewhere}</argumentElement>"#
+                r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"{citation}{declaration}><name content="{name}"/>{recorded}{text}{elsewhere}</argumentElement>"#
             )
         };
         let element = match text_of(node, "type") {
@@ -300,7 +326,7 @@ impl<'a> Writer<'a> {
                 r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"><name content="{id}"/><taggedValue xmi:id="tv_{id}"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue>{text}</argumentElement>"#
             ),
             "GSN Strategy" => format!(
-                r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="{id}"><name content="{id}"/>{}{text}</argumentElement>"#,
+                r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="{id}"><name content="{name}"/>{}{text}</argumentElement>"#,
                 tag(id, "Strategy")
             ),
             "GSN Context" => {
@@ -310,7 +336,7 @@ impl<'a> Writer<'a> {
                     tag(id, "Context")
                 };
                 format!(
-                    r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}"{citation}><name content="{id}"/>{recorded}{text}{elsewhere}</argumentElement>"#
+                    r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}"{citation}><name content="{name}"/>{recorded}{text}{elsewhere}</argumentElement>"#
                 )
             }
             "GSN Solution" => {
@@ -326,7 +352,7 @@ impl<'a> Writer<'a> {
                     tag(id, "Solution")
                 };
                 format!(
-                    r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}"{referenced}{citation}><name content="{id}"/>{recorded}{text}{elsewhere}</argumentElement>"#
+                    r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}"{referenced}{citation}><name content="{name}"/>{recorded}{text}{elsewhere}</argumentElement>"#
                 )
             }
             "GSN Module Reference" | "GSN Contract Reference" => {
@@ -419,7 +445,8 @@ impl<'a> Writer<'a> {
         let from_kind = self.kind(from).to_owned();
         let to_kind = self.kind(to).to_owned();
         let module = self.module_of(from);
-        let meta = self.meta_claim(from, to);
+        let defeated = self.defeated(from, to, text_of(link, "resolution"));
+        let meta = self.meta_claim(from, to) + defeated;
         let written = match type_ {
             // A Strategy's support is written with the line into it.
             "supported_by" if from_kind == "GSN Strategy" => {
@@ -444,8 +471,9 @@ impl<'a> Writer<'a> {
             }
             "challenges" => {
                 let id = self.fresh("K");
+                let kind = counter_kind(&from_kind);
                 format!(
-                    r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{from}" target="{to}" isCounter="true"{meta}><name content="{id}"/></argumentElement>"#
+                    r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}" source="{from}" target="{to}" isCounter="true"{meta}><name content="{id}"/></argumentElement>"#
                 )
             }
             "supported_by" => match to_kind.as_str() {
@@ -494,7 +522,59 @@ impl<'a> Writer<'a> {
             },
             other => panic!("setup: a link of type {other} is not written here"),
         };
+        // The first written of a link is the one it is drawn by.
+        let drawn = format!(
+            "_{}{}",
+            ["I", "X", "K", "E"]
+                .iter()
+                .find(|kind| { written.contains(&format!(r#"xmi:id="_{kind}"#)) })
+                .copied()
+                .unwrap_or_default(),
+            self.next
+        );
+        self.relationships
+            .insert((from.to_owned(), to.to_owned()), drawn);
         self.push(&module, &written);
+    }
+
+    /// Defeated, as the case says where a challenge stands: `answered` is
+    /// one defeated itself, and what a `sustained` one is of is defeated.
+    /// Neither is `open`. Only for a relationship; no case has a sustained
+    /// challenge of an element.
+    fn defeated(&self, from: &str, to: &str, resolution: &str) -> &'static str {
+        assert_ne!(resolution, "sustained", "setup: of an element");
+        let sustained = self.disputes.iter().any(|dispute| {
+            text_of(dispute, "from_id") == from
+                && text_of(dispute, "to_id") == to
+                && text_of(dispute, "resolution") == "sustained"
+        });
+        if resolution == "answered" || sustained {
+            r#" assertionDeclaration="defeated""#
+        } else {
+            ""
+        }
+    }
+
+    /// A challenge of a relationship: a counter relationship to it.
+    fn dispute(&mut self, dispute: &Value) {
+        let by = text_of(dispute, "challenge");
+        let ends = ["from_id", "to_id"].map(|end| text_of(dispute, end).to_owned());
+        let [from, to] = ends;
+        let of = self.relationships.get(&(from, to)).cloned();
+        let of = of.unwrap_or_else(|| panic!("setup: no link of {dispute}"));
+        let (id, kind) = (self.fresh("K"), counter_kind(self.kind(by)));
+        let defeated = self.defeated(
+            "",
+            "",
+            match text_of(dispute, "resolution") {
+                "answered" => "answered",
+                _ => "",
+            },
+        );
+        let written = format!(
+            r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}" source="{by}" target="{of}" isCounter="true"{defeated}><name content="{id}"/></argumentElement>"#
+        );
+        self.push(&self.module_of(by), &written);
     }
 
     /// A module's interface: a citation of each claim it publishes.
@@ -519,6 +599,9 @@ impl<'a> Writer<'a> {
         }
         for link in self.links {
             self.link(link);
+        }
+        for dispute in self.disputes {
+            self.dispute(dispute);
         }
         for module in list(case, "modules") {
             self.interface(module);
@@ -597,6 +680,13 @@ fn gsn_only(mut file: Value) -> (Value, usize) {
     if let Some(links) = file["case"]["links"].as_array_mut() {
         links.retain(|link| !gone(text_of(link, "from")) && !gone(text_of(link, "to")));
     }
+    if let Some(disputes) = file["case"]["relationship_challenges"].as_array_mut() {
+        disputes.retain(|each| {
+            !["challenge", "from_id", "to_id"]
+                .map(|end| gone(text_of(each, end)))
+                .contains(&true)
+        });
+    }
     for kind in ["prechecks", "packets", "ambiguous"] {
         if let Some(expect) = file["expect"][kind].as_array_mut() {
             expect.retain(|each| !gone(text_of(each, "element")));
@@ -646,6 +736,11 @@ fn with_goals_challenged(mut file: Value) -> Value {
         .filter(|node| text_of(node, "type") == "GSN Counter Claim")
         .map(|node| text_of(node, "id").to_owned())
         .filter(|id| {
+            !list(&file["case"], "relationship_challenges")
+                .iter()
+                .any(|each| text_of(each, "challenge") == id)
+        })
+        .filter(|id| {
             !list(&file["case"], "links")
                 .iter()
                 .any(|link| match text_of(link, "type") {
@@ -683,18 +778,32 @@ fn with_hollow_modules(mut file: Value) -> Value {
 /// A payload as Forge words it: the names of `relationship_types` are the
 /// tool's own, and the fixture gives those of its links.
 fn in_forge_words(payload: &Value) -> Value {
-    let mut payload = payload.clone();
-    if let Some(names) = payload
-        .get_mut("relationship_types")
-        .and_then(Value::as_array_mut)
-    {
-        for name in names {
-            if name == "supported_by" {
-                *name = "SupportedBy".into();
-            }
+    fn worded(name: &Value) -> Value {
+        match name.as_str() {
+            Some("supported_by") => "SupportedBy".into(),
+            Some("in_context_of") => "InContextOf".into(),
+            Some("challenges") => "Challenges".into(),
+            Some("challenged_relationship_end") => "ChallengedRelationshipEnd".into(),
+            _ => name.clone(),
         }
     }
-    payload
+    match payload {
+        Value::Object(fields) => (fields.iter())
+            .map(|(field, value)| {
+                let value = match (field.as_str(), value) {
+                    ("relationship_type", name) => worded(name),
+                    ("relationship_types", Value::Array(names)) => {
+                        names.iter().map(worded).collect()
+                    }
+                    _ => in_forge_words(value),
+                };
+                (field.clone(), value)
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        Value::Array(items) => items.iter().map(in_forge_words).collect(),
+        other => other.clone(),
+    }
 }
 
 // Comparing --------------------------------------------------------------

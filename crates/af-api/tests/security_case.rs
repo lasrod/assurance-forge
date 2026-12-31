@@ -63,6 +63,10 @@ fn the_review_of_the_security_case_is_written_again_as_it_is() {
     };
     let written: serde_json::Value = serde_json::from_str(&json).expect("JSON");
     let mut expected: serde_json::Value = serde_json::from_slice(&report).expect("JSON");
+    // The guidelines it is written with are those built in (RR4); each
+    // finding, mark and assessment keeps the version it was made against.
+    let built_in = af_sccg::built_in().expect("built in");
+    expected["sccgVersion"] = built_in.sccg_version.clone().into();
     // When it was saved, not what.
     expected["savedAt"] = written["savedAt"].clone();
     // The case it was saved with: `evidence_links` moves the addresses of the

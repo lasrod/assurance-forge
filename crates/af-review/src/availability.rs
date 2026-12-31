@@ -14,17 +14,6 @@ use crate::{
 /// its own and so counted beside the package's fields.
 const SUPPORTED_CLAIMS: &str = "SUPPORTED_CLAIMS";
 
-/// The fields of [`crate::packet::Beside`] that are the case's: not the
-/// findings', which are the review's, as the history is.
-const OF_THE_CASE: [&str; 6] = [
-    "name",
-    "context_names",
-    "challenges",
-    "challenges_unplaced",
-    "undeveloped_below",
-    "undeveloped_below_omitted",
-];
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Supplied {
@@ -88,7 +77,7 @@ impl Packet {
             node: self.element.element_id.clone(),
             profile: self.profile.id.clone(),
             sccg_version: self.sccg_version.clone(),
-            digest: packet_digest(&data, &serde_json::json!(self.element)),
+            digest: packet_digest(&data),
             package_availability,
             not_performed,
         }
@@ -99,17 +88,9 @@ impl Packet {
 /// availability, starts a new review. The review's own history is left out:
 /// filing, proposing and deciding go on while a node is reviewed, and none of
 /// it makes the packet read untrue of the case. An optional user intent is
-/// outside the profile. What is sent of the case beside the packages, in
-/// `element` (PK11), is data of the case too; where there is none, the
-/// digest is of the packages alone.
-pub fn packet_digest(data: &serde_json::Value, element: &serde_json::Value) -> String {
+/// outside the profile.
+pub fn packet_digest(data: &serde_json::Value) -> String {
     let mut hash = Sha256::new();
-    for name in OF_THE_CASE {
-        if let Some(said) = element.get(name) {
-            hash.update(name);
-            hash.update(said.to_string());
-        }
-    }
     for package in data
         .as_array()
         .into_iter()
