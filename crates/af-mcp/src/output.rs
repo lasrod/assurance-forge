@@ -1,6 +1,9 @@
 //! What leaves af-mcp, held to its limit (MC7, MF30). af-mcp sizes the answers
 //! it makes; the protocol library refuses some requests before af-mcp sees
-//! them, and repeats what the agent sent (#1978). Every message passes here.
+//! them, and repeats what the agent sent (#1978). Every message passes here but
+//! the library's own "Invalid request", which is short. The id of the agent's
+//! request is never cut, as the answer could not be matched to it: a refusal
+//! that carries back a very long one can be over the limit.
 
 use std::future::Future;
 
@@ -15,7 +18,8 @@ use crate::{json_bytes, log};
 /// How many characters are kept of each text of a refusal over the limit.
 const KEPT: usize = 200;
 
-/// `T`, with every refusal it sends held to [`af_agent::ANSWER_BYTES_MAX`].
+/// `T`, with the texts of a refusal it sends cut where the refusal is over
+/// [`af_agent::ANSWER_BYTES_MAX`].
 struct Held<T>(T);
 
 /// stdin and stdout, every refusal written held to the limit.
@@ -30,7 +34,9 @@ impl<T: Transport<RoleServer>> Transport<RoleServer> for Held<T> {
         &mut self,
         mut item: TxJsonRpcMessage<RoleServer>,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'static {
-        if json_bytes(&item) >= af_agent::ANSWER_BYTES_MAX
+        // With the end of its line, over the limit from the limit itself on.
+        if matches!(item, JsonRpcMessage::Error(_))
+            && json_bytes(&item) >= af_agent::ANSWER_BYTES_MAX
             && let JsonRpcMessage::Error(refused) = &mut item
         {
             shorten(&mut refused.error);
@@ -77,16 +83,18 @@ mod tests {
 
     #[test]
     fn a_long_refusal_keeps_its_code_and_what_is_short_in_it() {
-        let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+        // Of more than one byte a character, and cut between two.
+        let long = "é".repeat(af_agent::ANSWER_BYTES_MAX);
+        let kept = format!("{}...", "é".repeat(KEPT));
         let data = json!({ "requested": long, "supported": ["2025-06-18"], "n": [{ "x": long }] });
         let mut error = ErrorData::new(ErrorCode(-32022), long.clone(), Some(data));
         shorten(&mut error);
         assert_eq!(error.code, ErrorCode(-32022));
-        assert_eq!(error.message.len(), KEPT + 3);
+        assert_eq!(error.message, kept);
         let data = error.data.unwrap_or_default();
         assert_eq!(data["supported"], json!(["2025-06-18"]));
-        assert_eq!(data["requested"].as_str().map(str::len), Some(KEPT + 3));
-        assert_eq!(data["n"][0]["x"].as_str().map(str::len), Some(KEPT + 3));
+        assert_eq!(data["requested"], kept);
+        assert_eq!(data["n"][0]["x"], kept);
 
         // Long by a name, or by how much there is, not by one text.
         for data in [json!({ long.as_str(): 1 }), json!(vec!["a"; 200_000])] {

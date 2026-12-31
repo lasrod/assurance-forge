@@ -1851,9 +1851,9 @@ says = ["test a_refusal_a_resource_and_a_prompt_are_within_the_limit ... ok"]
 [[check]]
 evidence = "crates/af-mcp/tests/stdio.rs#a_refusal_the_protocol_library_makes_is_within_the_limit"
 title = "A malformed request of 2 MiB is refused within 1 MiB"
-checked = "An agent sent af-mcp requests of 2 MiB that are refused before af-mcp reads them: a long text where a list of settings, a name or an address belongs, and an unknown version of the protocol."
-expected = "Each is refused in an answer within the limit, with its code. For the unknown version, the answer still tells which versions there are."
-limits = "It covers six kinds of malformed request. The limit is applied where every answer leaves af-mcp, so another refusal passes it too, but no other was tried."
+checked = "An agent sent af-mcp requests of 2 MiB that are refused before af-mcp reads them, by an answer that repeats what was sent: a long text where a list of settings or of answers belongs, and an unknown version of the protocol. It also sent the same requests with a text of 500 characters."
+expected = "Each long request is refused in an answer within the limit, with the same code as the short one, and for the unknown version with the same list of known versions. The refusals of the short requests repeat the text whole."
+limits = "It covers three kinds of malformed request. No request had a long id: a refusal has to carry its id back, however long it is."
 
 [[check.from]]
 workflow = "CI"

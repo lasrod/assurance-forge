@@ -2405,46 +2405,55 @@ fn a_refusal_a_resource_and_a_prompt_are_within_the_limit() {
 }
 
 /// MC7, of what the protocol library refuses before af-mcp sees it (#1978): it
-/// repeats what the agent sent, which is cut, and its code is kept.
+/// repeats what the agent sent, which is cut when the refusal is over the
+/// limit. Its code is that of the same request with a short text, and so are
+/// the versions of the protocol it tells.
 #[test]
 fn a_refusal_the_protocol_library_makes_is_within_the_limit() {
     let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+    // Longer than what is kept of a text that is cut.
+    let usual = "b".repeat(500);
+    let wrong_type = |text: &str| {
+        [
+            json!({ "name": "status", "arguments": text }),
+            json!({ "name": "status", "arguments": {}, "inputResponses": text }),
+        ]
+    };
     for revision in [LEGACY, STATELESS] {
         let mut client = Client::start(&[], revision);
-        // `send` holds each answer to the limit.
-        for (method, params) in [
-            ("tools/call", json!({ "name": "status", "arguments": long })),
-            ("tools/call", json!({ "name": { long.as_str(): 1 } })),
-            ("resources/read", json!({ "uri": [long] })),
-            (
-                "prompts/get",
-                json!({ "name": "review_node", "arguments": long }),
-            ),
-        ] {
-            // Invalid parameters, or, of a request that reads as no method
-            // af-mcp has, no such method.
-            let refused = client.send(method, params);
-            let code = refused["error"]["code"].as_i64();
-            assert!(matches!(code, Some(-32602 | -32601)), "{refused}");
+        for (long, usual) in wrong_type(&long).into_iter().zip(wrong_type(&usual)) {
+            // `send` holds each answer to the limit.
+            let cut = client.send("tools/call", long);
+            let whole = client.send("tools/call", usual);
+            assert_eq!(whole["error"]["code"], -32602, "{whole}");
+            assert!(
+                whole["error"].to_string().contains(&"b".repeat(500)),
+                "{whole}"
+            );
+            assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
+            assert!(cut["error"].to_string().contains("aaa..."), "{cut}");
         }
-        // One of a usual length is told whole.
-        let refused = client.send(
-            "tools/call",
-            json!({ "name": "status", "arguments": "abc" }),
-        );
-        assert!(refused["error"].to_string().contains("abc"), "{refused}");
     }
-    // A version of the protocol there is not: those there are, are still told.
     let mut client = Client::start(&[], LEGACY);
-    for (method, mut params) in [
+    let of_version = |mut params: Value, version: &str| {
+        params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": version });
+        params
+    };
+    for (method, params) in [
         ("tools/call", json!({ "name": "status", "arguments": {} })),
         ("resources/read", json!({ "uri": "sccg://catalogue" })),
     ] {
-        params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": long });
-        let refused = client.send(method, params);
-        assert_eq!(refused["error"]["code"], -32022, "{refused}");
-        let supported = refused["error"]["data"]["supported"].as_array();
-        assert!(supported.is_some_and(|all| !all.is_empty()), "{refused}");
+        let cut = client.send(method, of_version(params.clone(), &long));
+        let whole = client.send(method, of_version(params, &usual));
+        assert_eq!(whole["error"]["code"], -32022, "{whole}");
+        assert_eq!(whole["error"]["data"]["requested"], usual, "{whole}");
+        assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
+        let supported = &whole["error"]["data"]["supported"];
+        assert!(
+            supported.as_array().is_some_and(|all| !all.is_empty()),
+            "{whole}"
+        );
+        assert_eq!(&cut["error"]["data"]["supported"], supported, "{cut}");
     }
     // af-mcp still answers.
     client.answered("status", json!({}));
