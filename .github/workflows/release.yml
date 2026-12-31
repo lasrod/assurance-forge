@@ -531,7 +531,10 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/release
       - run: cargo xtask plugin-repository "$RUNNER_TEMP/release" "$RUNNER_TEMP/plugins"
+      # With pipefail, which `shell: bash` sets: af-mcp must end well once its
+      # input has ended, not only answer (#1963).
       - name: af-mcp starts by the plugin's command
+        shell: bash
         run: |
           said=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release","version":"0"}}}' |
             timeout 30 "$RUNNER_TEMP/plugins/plugins/assurance-forge/server/af-mcp" | jq -r 'select(.id == 1) | .result.serverInfo | "\(.name) \(.version)"')
@@ -605,6 +608,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read # the CI and Security runs of the commit, looked at again
       contents: write # to create the draft release and upload its files
       id-token: write # to sign the attestations with the workflow's identity (Sigstore)
       attestations: write # to store the attestations in the repository
@@ -624,11 +628,17 @@ jobs:
           name: release-notes
           path: ${{ runner.temp }}/notes
       # Before anything is attested: a run that would be refused leaves no
-      # attestation of files that are never released.
+      # attestation of files that are never released. The list holds the drafts
+      # too, for a token that may write. It is never empty, as earlier versions
+      # are in it: a list not read, or an empty one, says nothing (#1963).
       - name: No release of the tag yet
         run: |
           if [ "$TAG" != "$VERSION" ]; then echo "::error::tag $TAG, version $VERSION"; exit 1; fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          if ! releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name') || [ -z "$releases" ]; then
+            echo "::error::the releases could not be read, so whether $TAG is one of them is not known: re-run this job"
+            exit 1
+          fi
+          if grep -Fxq -- "$TAG" <<< "$releases"; then
             echo "::error::a release of $TAG is there already: delete the draft to make it again"
             exit 1
           fi
@@ -641,6 +651,20 @@ jobs:
           awk '{ print $2 }' SHA256SUMS | LC_ALL=C sort > "$RUNNER_TEMP/summed"
           diff "$RUNNER_TEMP/here" "$RUNNER_TEMP/summed" ||
             { echo "::error::SHA256SUMS and the release's files differ (<: here, not in SHA256SUMS; >: in SHA256SUMS, not here)"; exit 1; }
+      # `checks` is not run again with this job alone, and the commit's CI may
+      # have been since (#1963). Looked at once, and last before the files are
+      # attested: only completed/success passes, as there.
+      - name: CI and Security still passed
+        run: |
+          for workflow in ci.yml security.yml; do
+            result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end') || result=unread
+            echo "$GITHUB_SHA: $workflow $result"
+            if [ "$result" != completed/success ]; then
+              echo "::error::$workflow of $GITHUB_SHA on main is $result, no longer passed: re-run this job once it has"
+              exit 1
+            fi
+          done
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/release/*
