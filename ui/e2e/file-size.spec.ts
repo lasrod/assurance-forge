@@ -98,8 +98,9 @@ const HUNGRY: Record<string, { code: string; made: () => string }> = {
   'more lines than the limit': {
     code: 'AF-OPEN-008',
     made: () => {
-      // 244,650 lines, over the limit of 200,000. WebKit takes 45 s to read
-      // 2,000 goals so linked, which Chromium reads in 1.4 s.
+      // 244,650 lines, over the limit of 200,000. Not more: the WebKit of
+      // Playwright 1.61 took 40 s to read 2,000 goals so linked, which that of
+      // 1.66 reads in 2 s (#1912).
       const goals = 700;
       let xml = `${HEAD}<argumentPackage xmi:id="arg"><name content="A"/>`;
       for (let at = 0; at < goals; at += 1) xml += `<argumentElement xmi:type="sacm:Claim" xmi:id="c${at}"/>`;

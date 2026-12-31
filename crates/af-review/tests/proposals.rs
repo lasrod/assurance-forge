@@ -135,7 +135,7 @@ fn pp1_a_proposal_records_its_commands_its_finding_and_who_made_it() {
         .proposal(&id)
         .cloned()
         .unwrap_or_else(|| panic!("P1"));
-    assert_eq!(proposal.answers.as_deref(), Some("F1"));
+    assert_eq!(proposal.answers, ["F1"]);
     assert_eq!(proposal.by.as_deref(), Some("Ana"));
     assert_eq!(proposal.made_at, 2.0);
     assert_eq!(proposal.edited_at, Some(3.0));
@@ -248,16 +248,7 @@ fn au5_an_agent_files_against_the_case_while_a_proposal_is_open() {
     let mut draft = Session::unbounded(doc.clone(), case.revision());
     set_statement(&mut draft, "G2", "Proposed while the user looks.");
     let proposed = review
-        .propose(
-            doc,
-            &draft,
-            None,
-            None,
-            Some("Claude Code"),
-            None,
-            None,
-            3.0,
-        )
+        .propose(doc, &draft, &[], None, Some("Claude Code"), None, None, 3.0)
         .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     // The open proposal is not touched, and the agent's is of the case.
@@ -385,6 +376,7 @@ fn pp5_an_accept_is_one_undo_step_and_resolves_the_finding_it_answers() {
             by: Some("Bo".to_owned()),
             note: Some("Proposal P1 accepted".to_owned()),
             outcome: None,
+            together: None,
         })
     );
 
@@ -619,7 +611,7 @@ fn pp8_a_proposal_kept_before_is_kept_at_close_whatever_it_changes_now() {
         .cloned()
         .unwrap_or_else(|| panic!("P1"));
     assert!(kept.steps.is_empty());
-    assert_eq!(kept.answers.as_deref(), Some("F1"));
+    assert_eq!(kept.answers, ["F1"]);
 }
 
 #[test]
@@ -692,7 +684,7 @@ fn au8_a_proposal_carries_why_its_maker_gave() {
         .propose(
             doc,
             &draft,
-            None,
+            &[],
             None,
             Some("Claude Code"),
             None,
@@ -709,7 +701,7 @@ fn au8_a_proposal_carries_why_its_maker_gave() {
         .propose(
             doc,
             &draft,
-            None,
+            &[],
             None,
             Some("Claude Code"),
             None,
@@ -842,7 +834,7 @@ fn sf6_made_again_those_built_on_it_keep_their_linked_files() {
         set_statement(&mut made, element, text);
         let after = (index > 0).then(|| format!("P{index}"));
         review
-            .propose(&case, &made, None, None, None, after.as_deref(), None, 1.0)
+            .propose(&case, &made, &[], None, None, after.as_deref(), None, 1.0)
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         on = made;
     }
@@ -900,7 +892,7 @@ fn au4_removed_those_built_on_it_are_built_on_none_and_the_review_reads_back() {
         set_statement(&mut made, element, text);
         let after = (index > 0).then(|| format!("P{index}"));
         review
-            .propose(&case, &made, None, None, None, after.as_deref(), None, 1.0)
+            .propose(&case, &made, &[], None, None, after.as_deref(), None, 1.0)
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         on = made;
     }
@@ -980,7 +972,7 @@ fn chain() -> (Session, Review, String) {
     set_statement(&mut after, &goal, "Loss of pressure is detected.");
     for (made, on) in [(&made, None), (&after, Some("P1"))] {
         review
-            .propose(case.document(), made, None, None, None, on, None, 1.0)
+            .propose(case.document(), made, &[], None, None, on, None, 1.0)
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     }
     (case, review, goal)
@@ -1004,7 +996,7 @@ fn what_a_proposal_makes_is_named_once_no_undecided_one_makes_it() {
     let mut made = Session::unbounded(case.document().clone(), 0);
     assert_eq!(added(&mut made, "G1"), goal, "setup: the same id");
     let other = review
-        .propose(case.document(), &made, None, None, None, None, None, 1.0)
+        .propose(case.document(), &made, &[], None, None, None, None, 1.0)
         .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     for (id, named) in [(other.as_str(), false), ("P1", true)] {
@@ -1036,7 +1028,7 @@ fn au4_removed_mid_rebase_those_built_on_it_stay_stale() {
         set_statement(&mut made, element, text);
         let after = (index > 0).then(|| format!("P{index}"));
         review
-            .propose(&case, &made, None, None, None, after.as_deref(), None, 1.0)
+            .propose(&case, &made, &[], None, None, after.as_deref(), None, 1.0)
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         on = made;
     }
@@ -1189,4 +1181,277 @@ fn issue_1853_a_proposal_opened_again_takes_the_mark_of_the_pass_its_finding_is_
         Some(Status::Open)
     );
     assert!(review.marks().is_empty());
+}
+
+/// A case with F1 to F4 filed on G2, and P1, an agent's, answering F1, F2
+/// and F3, that rewords it.
+fn answering_several() -> (Session, Review, String) {
+    let (case, mut review) = reviewed();
+    for _ in 0..3 {
+        file(&mut review, case.document()).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    let mut draft = Session::unbounded(case.document().clone(), case.revision());
+    set_statement(&mut draft, "G2", "Detected.");
+    let several = ["F1", "F2", "F1", "F3"].map(str::to_owned);
+    let id = review
+        .propose(
+            case.document(),
+            &draft,
+            &several,
+            None,
+            Some("Agent"),
+            None,
+            None,
+            2.0,
+        )
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (case, review, id)
+}
+
+/// Those of `review` that are open.
+fn open_findings(review: &Review) -> Vec<&str> {
+    review
+        .findings()
+        .iter()
+        .filter(|finding| finding.status == Status::Open)
+        .map(|finding| finding.id.as_str())
+        .collect()
+}
+
+#[test]
+fn issue_1929_an_accept_resolves_each_finding_answered_but_those_left_open() {
+    let (mut case, mut review, id) = answering_several();
+    // Each once, in the order given.
+    let proposal = review.proposal(&id).unwrap_or_else(|| panic!("{id}"));
+    assert_eq!(proposal.answers, ["F1", "F2", "F3"]);
+    // One the review has not is refused by its name, with nothing filed.
+    let unknown = ["F1", "F9"].map(str::to_owned);
+    let refused = review
+        .propose_pattern("<a/>", &unknown, None, None, None, 2.0)
+        .err();
+    assert_eq!(
+        refused.map(|refusal| (refusal.code, refusal.arguments)),
+        Some((af_review::FINDING_UNKNOWN, vec!["F9".to_owned()]))
+    );
+    assert_eq!(review.proposals().len(), 1);
+
+    // F3 the user resolved themselves, before.
+    review
+        .resolve("F3", Some("Bo"), Some("Checked by hand."), 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let own = review.finding("F3").cloned();
+    // An agent said that F1 no longer applies.
+    let shown = view(case.document(), "en");
+    let at = Case {
+        document: case.document(),
+        view: &shown,
+        catalogue: catalogue(),
+    };
+    let pass = review
+        .finding("F1")
+        .and_then(|finding| finding.pass.clone());
+    review
+        .no_longer_applies_by(
+            at,
+            "F1",
+            "G2",
+            pass.as_deref(),
+            "G2 is reworded.",
+            None,
+            Some("Agent"),
+            3.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let said = review.finding("F1").cloned();
+
+    let note = Some("Proposal P1 accepted".to_owned());
+    review
+        .accept_chain(
+            std::slice::from_ref(&id),
+            &mut case,
+            "en",
+            std::slice::from_ref(&note),
+            &["F2".to_owned()],
+            Some("Ana"),
+            4.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // F4, which it does not answer, is untouched.
+    assert_eq!(open_findings(&review), ["F2", "F4"]);
+    assert_eq!(
+        review.finding("F1").map(|finding| &finding.status),
+        Some(&Status::Resolved {
+            at: 4.0,
+            by: Some("Ana".to_owned()),
+            note: note.clone(),
+            outcome: None,
+            together: None,
+        })
+    );
+    assert_eq!(review.finding("F3"), own.as_ref());
+
+    // The accept taken back puts back what it resolved, with the agent's
+    // word, and leaves what the user resolved.
+    case.undo();
+    let shown = view(case.document(), "en");
+    let at = Case {
+        document: case.document(),
+        view: &shown,
+        catalogue: catalogue(),
+    };
+    review
+        .reopen_proposal(&id, at, "en", &|_| true)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(open_findings(&review), ["F1", "F2", "F4"]);
+    assert_eq!(review.finding("F1"), said.as_ref());
+    assert_eq!(review.finding("F3"), own.as_ref());
+}
+
+/// Taken back, an accept's finding said again to no longer apply, or edited,
+/// since the accept keeps that, and is open.
+#[test]
+fn issue_1949_a_finding_changed_since_the_accept_keeps_the_change() {
+    let (mut case, mut review, id) = answering_several();
+    let note = [Some("Accepted.".to_owned())];
+    let all = std::slice::from_ref(&id);
+    review
+        .accept_chain(all, &mut case, "en", &note, &[], None, 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    case.undo();
+    let shown = view(case.document(), "en");
+    let at = Case {
+        document: case.document(),
+        view: &shown,
+        catalogue: catalogue(),
+    };
+    let reworded = Content {
+        problem: "Vague still.".to_owned(),
+        ..content()
+    };
+    review
+        .edit(at, "F1", reworded, 5.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .reopen_proposal(&id, at, "en", &|_| true)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let first = review.finding("F1").unwrap_or_else(|| panic!("F1"));
+    assert_eq!(first.problem, "Vague still.");
+    assert_eq!(first.status, Status::Open);
+}
+
+#[test]
+fn issue_1929_a_pattern_accepted_leaves_open_what_the_user_does() {
+    let (case, mut review, _) = answering_several();
+    let answers = ["F3", "F4"].map(str::to_owned);
+    let id = review
+        .propose_pattern("<a/>", &answers, None, None, None, 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .accept_pattern(
+            &id,
+            case.document(),
+            "en",
+            Some("Accepted."),
+            &["F3".to_owned()],
+            None,
+            3.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(open_findings(&review), ["F1", "F2", "F3"]);
+    // It changed nothing in the case, so it can be opened again (#1949),
+    // and what it resolved with it.
+    let shown = view(case.document(), "en");
+    let at = Case {
+        document: case.document(),
+        view: &shown,
+        catalogue: catalogue(),
+    };
+    review
+        .reopen_proposal(&id, at, "en", &|_| false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(open_findings(&review), ["F1", "F2", "F3", "F4"]);
+    assert_eq!(
+        review.proposal(&id).map(|proposal| &proposal.status),
+        Some(&ProposalStatus::Open)
+    );
+}
+
+/// A pattern resolves what a proposal of commands does (#1929): a challenge
+/// recorded whose counter goal is gone from the case is open again, and one
+/// whose counter goal is there is not.
+#[test]
+fn issue_1929_a_pattern_resolves_a_challenge_whose_counter_goal_is_gone() {
+    let (case, mut review, _) = answering_several();
+    let shown = view(case.document(), "en");
+    let at = Case {
+        document: case.document(),
+        view: &shown,
+        catalogue: catalogue(),
+    };
+    for _ in 0..2 {
+        review
+            .file(
+                at,
+                "G2",
+                Content {
+                    guidelines: vec!["SU.1".to_owned()],
+                    doubt: Some(af_review::Doubt::Rebutting),
+                    ..content()
+                },
+                None,
+                1.0,
+            )
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    for (id, counter_goal) in [("F5", "gone"), ("F6", "G1")] {
+        review
+            .recorded(&shown, id, counter_goal, None, None, 1.5)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    let recorded = review.finding("F6").cloned();
+    let gone = review.finding("F5").cloned();
+    let answers = ["F5", "F6"].map(str::to_owned);
+    let id = review
+        .propose_pattern("<a/>", &answers, None, None, None, 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let note = Some("Accepted.");
+    review
+        .accept_pattern(&id, case.document(), "en", note, &[], None, 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review.finding("F5").map(|finding| &finding.status),
+        Some(&Status::Resolved {
+            at: 3.0,
+            by: None,
+            note: note.map(str::to_owned),
+            outcome: Some(af_review::Outcome::FIXED),
+            together: None,
+        })
+    );
+    assert_eq!(review.finding("F6"), recorded.as_ref());
+    // Taken back, it is as it was: recorded, not only open.
+    review
+        .reopen_proposal(&id, at, "en", &|_| false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.finding("F5"), gone.as_ref());
+}
+
+#[test]
+fn issue_1929_a_copy_of_a_proposal_that_answers_one_reads_as_it_did() {
+    let (_, review, id) = answering_several();
+    let proposal = review.proposal(&id).unwrap_or_else(|| panic!("{id}"));
+    let mut kept = serde_json::to_value(proposal).unwrap_or_default();
+    let read = |kept: &serde_json::Value| {
+        serde_json::from_value::<af_review::Proposal>(kept.clone())
+            .map(|proposal| proposal.answers)
+            .unwrap_or_else(|error| panic!("{error}"))
+    };
+    assert_eq!(read(&kept), ["F1", "F2", "F3"]);
+    kept["answers"] = "F2".into();
+    assert_eq!(read(&kept), ["F2"]);
+    kept["answers"] = serde_json::Value::Null;
+    assert!(read(&kept).is_empty());
 }

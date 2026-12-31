@@ -1808,7 +1808,7 @@ impl Core {
             // What a preview says is what filing would do: the finding it
             // answers is checked first.
             open.review
-                .answerable(asked.answers.as_deref())
+                .answerable(&asked.answers)
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
             // Local names (#999): each `$name` given the id its element has
@@ -1972,8 +1972,8 @@ impl Core {
             reached.extend(
                 asked
                     .answers
-                    .as_deref()
-                    .and_then(|id| open.review.finding(id))
+                    .iter()
+                    .filter_map(|id| open.review.finding(id))
                     .map(|finding| finding.node.clone()),
             );
             // #936: what the status line says of a removal in the
@@ -2029,7 +2029,7 @@ impl Core {
                 .propose(
                     case.document,
                     &made,
-                    answers.as_deref(),
+                    &answers,
                     reviewer.as_deref(),
                     context.client,
                     after.as_deref(),
@@ -2356,7 +2356,7 @@ impl Core {
         }
         if let Some(open) = self.open.as_ref() {
             open.review
-                .answerable(asked.answers.as_deref())
+                .answerable(&asked.answers)
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
         }
         let proposed = |proposal| Proposed {
@@ -2381,7 +2381,7 @@ impl Core {
             review
                 .propose_pattern(
                     &text,
-                    answers.as_deref(),
+                    &answers,
                     reviewer.as_deref(),
                     context.client,
                     why.as_deref(),

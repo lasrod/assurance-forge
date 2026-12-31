@@ -3550,7 +3550,14 @@ created: Array<string>, changed: Array<string>, deleted: Array<string>,
  * #1854): a counter goal gone, as by Undo, opens its challenge
  * again. Absent for none.
  */
-unmarked?: Array<Unmarked>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
+unmarked?: Array<Unmarked>, 
+/**
+ * The proposals whose accept Undo took back, open again, in the
+ * order they were made (#1949). Absent for none, and where Redo had
+ * edits to make again, which opening them would lose: they were
+ * made after the accept, on what it left.
+ */
+reopened?: Array<string>, } | { "result": "refused", code: string, } | { "result": "refused", code: string, finding: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
 
 export type History = { revision: number, 
 /**
@@ -3559,8 +3566,9 @@ export type History = { revision: number,
 canUndo: boolean, canRedo: boolean, 
 /**
  * The finding whose last decision Undo takes back next, before any
- * change of the case, with `take_back_finding` (#1929); absent for
- * none, and while a proposal is open.
+ * change of the case, with `take_back_finding` (#1929): of those
+ * confirmed together, which it takes back in one step, the first;
+ * absent for none, and while a proposal is open.
  */
 takesBack?: string, 
 /**
@@ -3936,7 +3944,12 @@ counteredBy?: string,
  * applies (#1929), kept as `noLongerApplies`: also a challenge's
  * that is `fixed`. Absent for any other.
  */
-confirmed?: boolean, };
+confirmed?: boolean, 
+/**
+ * How many were confirmed as no longer applying together, in one
+ * step, this one with them (#1929); absent for one decided alone.
+ */
+together?: number, };
 
 export type FindingShown = { 
 /**
@@ -3954,9 +3967,16 @@ resolved: ResolvedShown | null,
  */
 noLongerApplies: WordShown | null, };
 
+export type FindingRead = { id: string, shown: FindingShown, };
+
 export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
 
-export type WordShown = { at: number, by: string | null, client: string | null, reason: string, };
+export type WordShown = { at: number, by: string | null, client: string | null, reason: string, 
+/**
+ * `against` of the word shown, what tells the element it was said of;
+ * null for a word with none.
+ */
+against: string | null, };
 
 export type StillApplies = { 
 /**
@@ -3990,6 +4010,11 @@ client: string | null,
  */
 reason: string, 
 /**
+ * What tells the element it was said of from another, not to be shown:
+ * given back in `WordShown`. Null for a word that kept none.
+ */
+against: string | null, 
+/**
  * Whether it is of the element as it is now (#1929).
  */
 standing: WordStanding, };
@@ -4016,7 +4041,12 @@ export type ReviewResult = { "result": "done", revision: number, finding: string
  * (PK7): a finding filed, edited, reopened or confirmed in a marked
  * pass, or a mark removed.
  */
-unmarked: Array<Unmarked>, } | { "result": "refused", code: string, arguments: Array<string>, };
+unmarked: Array<Unmarked>, 
+/**
+ * How many findings `take_back_finding` took back (#1929); absent
+ * for any other change.
+ */
+takenBack?: number, } | { "result": "refused", code: string, arguments: Array<string>, };
 
 export type ReviewMark = { node: ProblemElement, 
 /**
@@ -4215,9 +4245,9 @@ export type ReviewProposal = {
  */
 id: string, 
 /**
- * The finding it answers, if any.
+ * The findings it answers: none, one or several (#1929).
  */
-answers: string | null, 
+answers: Array<string>, 
 /**
  * Its commands, in order, for the interface to say in words (PP10).
  */
@@ -4519,7 +4549,11 @@ export type ProposalHeld = { code: string, arguments: Array<string>, };
 
 export type ProposalRenamed = { was: string, is: string, wasIdentifier: string | null, isIdentifier: string | null, };
 
-export type Proposing = { revision: number, id: string, answers: string | null, 
+export type Proposing = { revision: number, id: string, 
+/**
+ * The findings it answers.
+ */
+answers: Array<string>, 
 /**
  * How many commands it holds.
  */

@@ -1955,7 +1955,7 @@ fn a_review_at_the_highest_number_read_still_gives_each_id_once() {
                 .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         });
         review
-            .propose_pattern("<a/>", None, None, None, None, at)
+            .propose_pattern("<a/>", &[], None, None, None, at)
             .map(|_| ())
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         let next = review.next_request();
@@ -2181,4 +2181,35 @@ fn a_mark_names_a_recorded_packet_of_its_node_or_is_refused() {
         }
     });
     assert_eq!(refusal(&twice).0, ID_TWICE);
+}
+
+#[test]
+fn issue_1929_a_proposal_that_answers_several_is_kept_and_one_of_one_is_written_as_before() {
+    let of_one = changed(|_| ());
+    assert!(!String::from_utf8_lossy(&of_one).contains("alsoAnswers"));
+    // The first proposal of the report answers F1.
+    let also = |also: Value| changed(|value| value["proposals"][0]["alsoAnswers"] = also);
+    let first: Value = serde_json::from_slice(&of_one).unwrap_or_default();
+    assert_eq!(first["proposals"][0]["answers"], "F1");
+    let case = parse();
+    let read = read_back(&also(serde_json::json!(["F2"])), &case);
+    assert_eq!(read.proposals()[0].answers, ["F1", "F2"]);
+    assert_eq!(
+        read_back(&written(&read, &case), &case).proposals()[0].answers,
+        ["F1", "F2"]
+    );
+    // One named twice, none, or others with no first, is not what this
+    // writes.
+    for wrong in [
+        serde_json::json!(["F1"]),
+        serde_json::json!([]),
+        Value::Null,
+    ] {
+        assert_eq!(refusal(&also(wrong.clone())).0, MALFORMED, "{wrong}");
+    }
+    let none_first = changed(|value| {
+        value["proposals"][0]["answers"] = Value::Null;
+        value["proposals"][0]["alsoAnswers"] = serde_json::json!(["F2"]);
+    });
+    assert_eq!(refusal(&none_first).0, MALFORMED);
 }

@@ -254,7 +254,7 @@ fn outdated_with_a_report(core: &mut Core, evidence: &str) -> Vec<String> {
             .filter_map(|command| command.as_object().cloned())
             .map(af_agent::ProposedCommand)
             .collect(),
-        answers: None,
+        answers: Vec::new(),
         state,
         preview: Some(false),
         reviewer: None,

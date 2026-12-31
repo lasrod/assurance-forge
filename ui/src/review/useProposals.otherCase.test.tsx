@@ -145,8 +145,9 @@ const core = {
     return done;
   },
   openDialog: choosing,
-  undo: async () => {
+  undo: async (asked: number | null) => {
     say('undo');
+    undoneAt = asked;
     return { result: 'refused', code: 'AF-EDIT-008' };
   },
   saveAs: null,
@@ -155,7 +156,9 @@ const core = {
   recovery: { found: async () => null, keep: async () => ({ result: 'kept' }) },
 } as unknown as Core;
 const start = async () => core;
-const each = (id: string, pattern: object | null = null) => ({ id, answers: null, pattern, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: 'G1' }], created: [], texts: [] }] });
+/** The revision the last undo was asked at. */
+let undoneAt: number | null | undefined;
+const each = (id: string, pattern: object | null = null) => ({ id, answers: [], pattern, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: 'G1' }], created: [], texts: [] }] });
 const review = { open: null, findings: [], proposals: [each('P1'), each('P2'), each('P3', { name: 'A pattern' })] } as unknown as Review;
 
 const setSelected = vi.fn();
@@ -163,6 +166,8 @@ const showNode = vi.fn();
 let root: Root;
 let doc: CaseDocument;
 let hook: ReturnType<typeof useProposals>;
+/** Nothing to ask: what is accepted is recorded, and it goes on. */
+const guardSettled: Parameters<typeof useProposals>[0]['guardSettled'] = (then, accepts) => (accepts ? void accepts.make(() => true).then((made) => made && then()) : then());
 function Page() {
   doc = useDocument(start, 'en', 'en');
   const { diagram, history, opened } = doc;
@@ -175,15 +180,17 @@ function Page() {
     diagram,
     history,
     review,
-    named: null,
+    recording: { now: () => 'Ana', ask: async () => 'Ana' },
     termName: (() => null) as never,
     setSelected,
     showNode,
-    guardSettled: (then) => then(),
+    guardSettled,
     followEdit: () => undefined,
     t: (key) => key,
     proposing: { id: history?.proposal, revision, commands: 1, added: [], changed: [], after: null } as unknown as Proposing,
     sayAt: () => undefined,
+    chosen: null,
+    onReopened: () => undefined,
     doc,
   });
   return null;
@@ -233,7 +240,7 @@ afterEach(() => act(async () => root.unmount()));
 it('accepts in the case it began in, closing the proposal shown first', async () => {
   await preview('P1');
   told = [];
-  await act(async () => void hook.acceptProposal('P1', false));
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
   await settle();
   expect(told).toEqual(['first.sacm: close', 'first.sacm: accept P1']);
 });
@@ -247,19 +254,19 @@ it('does not send an accept to the case opened while the proposal closes', async
 });
 
 it('does not send an accept to the case opened while its marks are read', async () => {
-  await overtaken('element', () => hook.acceptProposal('P1', false));
+  await overtaken('element', () => void hook.proposalActions.acceptNow('P1'));
   expect(told).toEqual([]);
 });
 
 it('does not send a chain’s accept to the case opened while its marks are read', async () => {
-  await overtaken('element', () => hook.acceptChain(['P1', 'P2'], false));
+  await overtaken('element', () => hook.acceptChain(['P1', 'P2'], []));
   expect(told).toEqual([]);
 });
 
 it('does not open the proposal again in the case opened while its accept was refused', async () => {
   await preview('P1');
   refuses = true;
-  await overtaken('refusal', () => hook.acceptProposal('P1', false));
+  await overtaken('refusal', () => void hook.proposalActions.acceptNow('P1'));
   expect(told).toEqual(['first.sacm: close', 'first.sacm: accept P1']);
 });
 
@@ -291,7 +298,7 @@ it('does not reopen a decided proposal in the case opened meanwhile', async () =
 });
 
 it('does not open an accepted pattern in place of the case opened meanwhile', async () => {
-  await overtaken('pattern', () => hook.acceptProposal('P3', false));
+  await overtaken('pattern', () => void hook.proposalActions.acceptNow('P3'));
   expect(told).toEqual(['first.sacm: accept pattern P3']);
 });
 
@@ -319,7 +326,7 @@ describe('while another review of the case is being opened (#1783)', () => {
   for (const [name, decide, made] of [
     ['an accept', () => void hook.proposalActions.acceptNow('P1'), 'accept P1'],
     ['a rejection', () => void hook.proposalActions.rejectNow('P1'), 'reject P1'],
-    ['a pattern’s accept', () => hook.acceptProposal('P3', false), 'accept pattern P3'],
+    ['a pattern’s accept', () => void hook.proposalActions.acceptNow('P3'), 'accept pattern P3'],
   ] as const) {
     it(`${name} does not reach the proposal of that id in the one opened`, async () => {
       await act(async () => void opens());
@@ -375,13 +382,11 @@ describe('while another review of the case is being opened (#1783)', () => {
   });
 
   for (const [name, ask, confirm] of [
-    ['accept', 'accept', () => hook.acceptProposal('P1', false)],
-    ['pattern’s accept', 'accept', () => hook.acceptProposal('P3', false)],
-    ['chain', 'acceptChain', () => hook.acceptChain(['P1', 'P2'], false)],
+    ['chain', 'acceptChain', () => hook.acceptChain(['P1', 'P2'], [])],
     ['rejection', 'reject', () => void hook.rejectProposal('P1', '')],
   ] as const) {
     it(`the ${name} confirmed for the review before is not of the one opened since`, async () => {
-      await act(async () => hook.proposalActions[ask](name === 'pattern’s accept' ? 'P3' : 'P1'));
+      await act(async () => hook.proposalActions[ask]('P1'));
       expect(hook.deciding).not.toBeNull();
       const asked = confirm;
       // The new review is not read yet: the page still shows the one before.
@@ -404,7 +409,7 @@ describe('while another review of the case is being opened (#1783)', () => {
   }
 
   it('a question about a proposal of the review before closes once the one opened is shown', async () => {
-    await act(async () => hook.proposalActions.accept('P1'));
+    await act(async () => hook.proposalActions.reject('P1'));
     await opened();
     await settle();
     expect(hook.deciding).toBeNull();
@@ -431,9 +436,9 @@ describe('while another review of the case is being opened (#1783)', () => {
 
 it('a proposal decided twice while another file may be opening is decided once, as first asked (#1783)', async () => {
   for (const [first, second, made] of [
-    [() => hook.acceptProposal('P1', false), () => hook.acceptProposal('P1', false), 'accept P1'],
-    [() => void hook.rejectProposal('P1', ''), () => hook.acceptChain(['P2', 'P1'], false), 'reject P1'],
-    [() => hook.acceptProposal('P3', false), () => void hook.rejectProposal('P3', ''), 'accept pattern P3'],
+    [() => void hook.proposalActions.acceptNow('P1'), () => void hook.proposalActions.acceptNow('P1'), 'accept P1'],
+    [() => void hook.rejectProposal('P1', ''), () => hook.acceptChain(['P2', 'P1'], []), 'reject P1'],
+    [() => void hook.proposalActions.acceptNow('P3'), () => void hook.rejectProposal('P3', ''), 'accept pattern P3'],
   ] as const) {
     if (doc.fileName !== 'first.sacm') await open('first.sacm');
     told = [];
@@ -479,7 +484,7 @@ describe('a preview waits for every decision on its way (#1803)', () => {
     it(`the accept of a pattern, which is ${taken ? 'opened in place of the case' : 'refused'}`, async () => {
       refuses = !taken;
       const answer = held('pattern');
-      await asks(() => hook.acceptProposal('P3', false));
+      await asks(() => void hook.proposalActions.acceptNow('P3'));
       await asks(() => hook.proposalActions.preview('P2', null));
       expect(told).toEqual(['first.sacm: accept pattern P3']);
       await answer();
@@ -614,6 +619,25 @@ it('an undo of a decision whose history is not answered goes on to no other chan
   expect(told[0]).toBe('first.sacm: close');
 });
 
+it('an undo of an accept is asked at the revision its proposal was closed at (#1949)', async () => {
+  await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalAccepted', ids: ['P1'] }));
+  await settle();
+  let closedAt: number | null = null;
+  const { closeProposal } = core;
+  Object.assign(core, {
+    closeProposal: async (at: number) => {
+      const closed = await closeProposal(at);
+      if (closed.result === 'shown') closedAt = closed.revision;
+      return closed;
+    },
+  });
+  await act(async () => void hook.undoDecision());
+  await settle();
+  Object.assign(core, { closeProposal });
+  expect(closedAt).not.toBeNull();
+  expect(undoneAt).toBe(closedAt);
+});
+
 it('an undo of a decision never answered in one case leaves the next case its own', async () => {
   const decided = () => act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
   /** Undoes the decision, its closing not drawn until answered. */
@@ -688,9 +712,9 @@ describe('while the core may be given another file', () => {
   ] as const;
   const decisions = [
     ['an accept', () => void hook.proposalActions.acceptNow('P1'), ['accept P1']],
-    ['a chain’s accept', () => hook.acceptChain(['P1', 'P2'], false), ['accept chain P1 P2']],
+    ['a chain’s accept', () => hook.acceptChain(['P1', 'P2'], []), ['accept chain P1 P2']],
     ['a rejection', () => void hook.proposalActions.rejectNow('P1'), ['reject P1']],
-    ['a pattern’s accept', () => hook.acceptProposal('P3', false), ['accept pattern P3', 'open pattern P3']],
+    ['a pattern’s accept', () => void hook.proposalActions.acceptNow('P3'), ['accept pattern P3', 'open pattern P3']],
   ] as const;
   for (const [outcome, way, ends, stays] of outcomes) {
     for (const [name, decide, made] of decisions) {
@@ -762,12 +786,12 @@ it('says which of those built on a proposal were not rejected with it (#1799)', 
 });
 
 it('says when what an accept did to the modules’ sharing could not be read (#1799)', async () => {
-  await act(async () => void hook.acceptProposal('P1', false));
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
   await settle();
   expect(doc.state).toMatchObject({ kind: 'proposalAccepted', ids: ['P1'] });
   expect(doc.state).not.toHaveProperty('sharingUnread');
   unread = true;
-  await act(async () => void hook.acceptProposal('P2', false));
+  await act(async () => void hook.proposalActions.acceptNow('P2'));
   await settle();
   expect(doc.state).toMatchObject({ kind: 'proposalAccepted', ids: ['P2'], sharingUnread: true });
 });

@@ -429,6 +429,7 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
             by: Some("Bo".to_owned()),
             note: Some("Fade is tested at 300 °C.".to_owned()),
             outcome: Some(Outcome::REFUTED),
+            together: None,
         })
     );
     // Fixed needs no note.
@@ -543,6 +544,7 @@ fn cr7_a_recorded_challenge_is_open_again_while_its_counter_goal_is_gone() {
             outcome: Some(Outcome::Recorded {
                 counter_goal: added.element.clone(),
             }),
+            together: None,
         }
     );
     assert!(!finding.recorded_gone(&recorded));
@@ -645,6 +647,7 @@ fn cr8_a_refuted_challenge_recorded_in_the_case_stays_refuted() {
         outcome: Some(Outcome::Refuted {
             recorded: Some(refutation),
         }),
+        together: None,
     };
     assert_eq!(finding.status, refuted);
     let recorded = view(session.document(), "en");

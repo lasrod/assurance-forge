@@ -164,7 +164,7 @@ fn proposed_with(
     core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -646,7 +646,7 @@ fn issue_1366_a_text_named_from_an_earlier_state_is_checked_as_renamed() {
     let answer = core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: then,
             preview: Some(false),
             reviewer: None,

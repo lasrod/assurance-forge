@@ -41,7 +41,7 @@ const finding = {
   status: { status: 'open' },
   state: { state: 'current' },
   stillApplies: { at: 3, by: 't:stillBy', client: 't:stillClient' },
-  noLongerApplies: { at: 4, by: 't:noLongerBy', client: 't:noLongerClient', reason: 't:noLongerReason', standing: 'outOfDate' },
+  noLongerApplies: { at: 4, by: 't:noLongerBy', client: 't:noLongerClient', reason: 't:noLongerReason', against: 't:noLongerAgainst', standing: 'outOfDate' },
   doubt: 'rebutting',
   recordedGone: false,
   amended: [{ at: 5, client: 't:amendedClient', guidelines: ['t:amendedGuideline'], problem: 't:amendedProblem', repair: 't:amendedRepair' }],
@@ -97,7 +97,7 @@ const commands = [...readFileSync('src/review/proposalWords.ts', 'utf8').matchAl
 
 const proposal = {
   id: 't:proposalId',
-  answers: 't:answers',
+  answers: ['t:answers'],
   changes: [
     ...commands.flatMap((command) => [
       { ...change, command },
@@ -287,7 +287,7 @@ describe('hostile text in the review exported as Markdown', () => {
         'after', 'assessedClean', 'assessedProfile', 'assessedVersion', 'builtOnIt', 'chain', 'changedId', 'command', 'counterGoal', 'counteredBy',
         'coverageGuideline', 'coverageProfile', 'created', 'filedText', 'findingProfile', 'findingVersion', 'heldArgument', 'heldCode',
         'idElsewhere', 'idFour', 'idGone', 'idNowhere', 'idThree', 'instanceToken', 'instanceValue', 'intentLanguage', 'is', 'isIdentifier',
-        'lang', 'markProfile', 'markVersion', 'nameLanguage', 'nextRequest', 'open', 'packageNamed', 'packageState', 'patternIntent', 'question',
+        'lang', 'markProfile', 'markVersion', 'nameLanguage', 'nextRequest', 'noLongerAgainst', 'open', 'packageNamed', 'packageState', 'patternIntent', 'question',
         'replacedBy', 'requestNodeId', 'requestPass', 'requestProfile', 'role', 'suggestedKey', 'suggestedReport', 'textLanguage', 'token',
         'value', 'was', 'wasIdentifier',
       ].sort(),

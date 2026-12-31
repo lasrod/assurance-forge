@@ -40,6 +40,13 @@ describe('news beside the last edit (#1075)', () => {
     expect(said).toEqual({ ...saved, made: 4, edit });
   });
 
+  it('leaves why an accept was refused, where it is of the change that refused it (#1929)', () => {
+    const refused = { kind: 'notAccepted', ids: ['P1'], changed: 'F1' } as const;
+    expect(besideEdit(refused, filed)).toBe(refused);
+    const other = { ...filed, id: 'F2' };
+    expect(besideEdit(refused, other)).toBe(other);
+  });
+
   it('is the news alone after a message of no edit', () => {
     expect(besideEdit({ kind: 'saved', name: 'brake.sacm', downloaded: false }, filed)).toBe(filed);
     expect(besideEdit({ kind: 'undone' }, saved)).toBe(saved);

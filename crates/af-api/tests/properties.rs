@@ -193,7 +193,7 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
             core.answer(
                 Request::Propose(af_agent::ProposeRequest {
                     commands: vec![af_agent::ProposedCommand(command)],
-                    answers: None,
+                    answers: Vec::new(),
                     state,
                     preview: Some(false),
                     reviewer: None,

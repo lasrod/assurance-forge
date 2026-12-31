@@ -197,7 +197,7 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
                 .cloned()
                 .unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: None,
             reviewer: None,

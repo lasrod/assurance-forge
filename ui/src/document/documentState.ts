@@ -346,16 +346,24 @@ export type Said =
   | { kind: 'agentsTurnedOn' }
   /** The cap on an agent's findings not taken by the shell's link (#1151). */
   | { kind: 'agentFindingsCapNotSet' }
+  /** Agents (MCP) kept or turned off, as the link did not take the user's limit on findings (#1922). */
+  | { kind: 'agentsKeptOff' }
   /** Always for this client withdrawn from a client in the Agents dialog, or not (#1280): by the name it is shown by. */
   | { kind: 'agentAlwaysStopped'; client: string; stopped: boolean }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
-  /** A finding resolved; `left` when an agent's word that it no longer applies was confirmed: how many are left to confirm (#1929). */
-  | { kind: 'findingResolved'; id: string; left?: number }
-  /** A decision on a finding taken back (#1929). */
-  | { kind: 'findingTakenBack'; id: string }
+  /** A finding resolved; `left` when an agent's word that it no longer applies was confirmed: how many are left to confirm (#1929); `together`, how many were in that step, where more than it. */
+  | { kind: 'findingResolved'; id: string; left?: number; together?: number }
+  /** A decision on a finding taken back (#1929); `together`, how many confirmed with it were too. */
+  | { kind: 'findingTakenBack'; id: string; together?: number }
   /** Undo of the decision on finding `id` refused, as it has changed since; null for a decision that was not made (#1929). */
   | { kind: 'notTakenBack'; id: string | null }
+  /** Undo took back nothing: something was changed since it was pressed. */
+  | { kind: 'notUndone' }
+  /** The new pattern `id` is accepted, and was not opened. */
+  | { kind: 'patternNotOpened'; id: string }
+  /** The proposals `ids` not accepted, as the finding `changed` is not as it was read (#1929). */
+  | { kind: 'notAccepted'; ids: readonly string[]; changed: string }
   /** A finding removed in the Review tab: said, as focus goes on to another row (#1054). */
   | { kind: 'findingRemoved'; id: string }
   /** Why a proposal is proposed, saved (AU8): said, as the heading focus goes to says nothing new (#1054). */

@@ -11,7 +11,9 @@ import {
   keyedNodes,
   keyedPlan,
   keysChanged,
+  recordMismatch,
   reuseProblems,
+  reusedFault,
   reusedUnits,
   argumentPins,
   expectedSccg,
@@ -925,4 +927,22 @@ test('completed contract 5 passes all need the same packet digest, including sav
 test('clean-report takes the same arguments as report', () => {
   const args = ['out', '--baseline', A, '--candidate', B, '--dry-run', '--keyed-only'];
   assert.deepEqual(parseArguments(['clean-report', ...args]), { ...parseArguments(['report', ...args]), stage: 'clean-report' });
+});
+
+test('a record taken from an earlier run is that run\'s, the first time and after (#1902)', () => {
+  assert.equal(reusedFault({ taken: 'a', pinned: undefined, source: 'a' }), null);
+  assert.match(reusedFault({ taken: 'a', pinned: undefined, source: 'b' }), /not the one of the run/);
+  assert.match(reusedFault({ taken: 'a', pinned: undefined, source: null }), /not the one of the run/);
+  // Once pinned, the source is not needed.
+  assert.equal(reusedFault({ taken: 'a', pinned: 'a', source: null }), null);
+  assert.match(reusedFault({ taken: 'a', pinned: 'b', source: 'a' }), /changed since/);
+});
+
+test('the guidelines assessed are a whole number within the pass (#1902)', () => {
+  const build = { sha: 's', sccgVersion: '0.12.0' };
+  const planned = { sacmId: 'g', passes: [{ id: 'wording', guidelines: ['CL.1', 'CL.2'] }] };
+  const why = (coverage) => recordMismatch({ ...build, dryRun: false, sacmId: 'g', passes: [{ pass: 'wording', coverage }] }, build, false, planned);
+  for (const assessed of [null, 0, 1, 2]) assert.equal(why({ assessed }), null, String(assessed));
+  assert.equal(why(null), null);
+  for (const assessed of [-1, 3, 1.5, '2', NaN, true]) assert.match(why({ assessed }), /guideline\(s\) were assessed/, String(assessed));
 });

@@ -264,3 +264,17 @@ test('the browser names the files cited by a relative path before its first save
   expect((await again).suggestedFilename()).toBe(SAMPLE);
   await expect(dialog).toBeHidden();
 });
+
+test('Ctrl+S in a field that opens the question gives the focus back once it closes, not before (#1958)', async ({ page }) => {
+  await opened(page);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
+  const name = page.getByTestId('element-name');
+  await name.fill('Named, then saved');
+  await page.keyboard.press('Control+s');
+  const dialog = page.getByRole('dialog', { name: 'Files this file cites' });
+  await expect(dialog).toBeVisible();
+  await expect(name).not.toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('Named, then saved');
+});

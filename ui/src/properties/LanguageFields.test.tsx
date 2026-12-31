@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditLanguages, LangText } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
+import { applyTyped } from '../shared/applyTyped';
 import { NameInLanguages, TextInLanguages, type OnNameIn } from './LanguageFields';
 import { ENGLISH_ONLY, LANGUAGES_UNKNOWN } from '../languages/languages';
 import { FIELDS_OF, fileShown } from './keptDraft';
@@ -324,6 +325,23 @@ describe('a name and its language (LG6)', () => {
     expect(now.value).toBe('Braking is safe');
     expect(document.activeElement).toBe(now);
     expect(host.querySelector('.datum-choice-field')?.getAttribute('data-state')).toBe('pending');
+  });
+
+  it('applied with the focus kept, as by Ctrl+S, the space around it stays until the field is left (#1958)', async () => {
+    const { onCommit } = name({ name: 'Braking', nameLanguage: 'en' });
+    const input = testid('name') as HTMLInputElement;
+    await act(async () => input.focus());
+    await type(input, ' Braking is ');
+    input.setSelectionRange(3, 3);
+    await act(async () => applyTyped(input));
+    name({ name: 'Braking is', nameLanguage: 'en', revision: 2, onCommit });
+    await act(async () => applyTyped(input));
+    expect([input.value, input.selectionStart]).toEqual([' Braking is ', 3]);
+    // Not marked as not applied.
+    expect(host.querySelector('.datum-choice-field')?.getAttribute('data-state')).not.toBe('pending');
+    await act(async () => input.blur());
+    expect(input.value).toBe('Braking is');
+    expect(vi.mocked(onCommit).mock.calls.map((call) => call[0])).toEqual(['Braking is']);
   });
 
   // A panel drawn anew takes the field with the focus in it, which sends no blur (#1251).

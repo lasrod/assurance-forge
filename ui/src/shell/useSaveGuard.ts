@@ -17,6 +17,25 @@ export interface Asked {
   viewsHeld: boolean;
 }
 
+/** What is recorded in the review only once the user has answered every question and the file is going to be replaced (#1949). */
+export interface Accepts {
+  /** Records it, while it is still `wanted`; false when it was not, and the file stays. */
+  make: (wanted: () => boolean) => Promise<boolean>;
+  /** Takes it back, where the file then stays; says so itself where it cannot be. */
+  back: () => Promise<void>;
+}
+
+/** The question about the review: what goes on once it is answered. */
+interface Losing {
+  then: () => void;
+  accepts?: Accepts;
+  /** With `accepts`: whether nothing else was asked for since. */
+  wanted?: () => boolean;
+  /** With `accepts`: whether the file may still be replaced, `saved` once the review was: yes, no longer asked for, or changed since, to be asked about again with `again`. */
+  still?: (saved: boolean) => Promise<'yes' | 'overtaken' | 'changed'>;
+  again?: () => void;
+}
+
 export function useSaveGuard({
   core,
   opened,
@@ -42,7 +61,7 @@ export function useSaveGuard({
   unappliedTexts: (revision: number | null) => number;
   /** How many texts are sent and not answered, as of now: one refused in the page itself is no edit on its way. */
   textsOnWay: () => number;
-  doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'underWay' | 'editsTaken' | 'sameFile'>;
+  doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment' | 'underWay' | 'editsTaken' | 'sameFile' | 'say'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
   // (plan decision S8): `guardSettled` runs `then` at once, or once the user
@@ -89,9 +108,10 @@ export function useSaveGuard({
   }, [reviewModified, history, core]);
   const findingsNow = useRef(reviewModified);
   findingsNow.current = reviewModified;
-  const [losing, setLosing] = useState<(() => void) | null>(null);
+  const [losing, setLosing] = useState<Losing | null>(null);
   useEffect(() => {
-    if (!reviewModified) setLosing(null);
+    // What is to be recorded first makes the review one not saved.
+    if (!reviewModified) setLosing((asked) => (asked?.accepts ? asked : null));
   }, [reviewModified]);
   const worksNow = useRef(works);
   worksNow.current = works;
@@ -121,8 +141,13 @@ export function useSaveGuard({
   // where the file to open is read first, says whether there is one. `then`
   // is given whether nothing was asked for since, for what it reads itself.
   // `closes`: the file is closed, and no other opened in its place.
+  // `accepts`: recorded in the review before `then`. It is a change of it not
+  // saved, so the review is asked about, last: what is asked before may still
+  // be cancelled, and nothing is recorded then. Recording it and saving the
+  // review take a while: an edit made meanwhile takes it back, and is asked
+  // about.
   const guardSettled = useCallback(
-    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>, closes = false) => {
+    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>, closes = false, accepts?: Accepts) => {
       guarded.current += 1;
       // What was asked about for an older request is not asked any more.
       setUnsavedView(null);
@@ -158,21 +183,41 @@ export function useSaveGuard({
           const reviewModified = past?.reviewModified ?? findingsNow.current;
           asked.modified ||= modified;
           asked.reviewModified ||= reviewModified;
+          // The texts in their fields alone that were asked about.
+          let texts = 0;
           const on = () => {
             if (!wanted()) return;
             // What was typed since the question, while a save was made, is sent as the field is left.
             leaveField();
-            if (moment() === at && begun().length === 0) then({ ...asked }, wanted);
-            else look();
+            if (moment() !== at || begun().length > 0) look();
+            else if (accepts)
+              setLosing({
+                then: () => {
+                  if (wanted()) then({ ...asked, reviewModified: true }, wanted);
+                },
+                accepts,
+                wanted,
+                still: async (saved) => {
+                  if (wanted()) leaveField();
+                  const from = moment();
+                  const now = await settledHistory().catch(() => null);
+                  if (!wanted()) return 'overtaken';
+                  const changed = now === null || now.revision !== past?.revision || (saved && now.reviewModified) || moment() !== from || begun().length > 0 || textsOnWay() > 0 || unappliedNow.current(now.revision) > texts;
+                  return changed ? 'changed' : 'yes';
+                },
+                again: look,
+              });
+            else then({ ...asked }, wanted);
           };
           const unsavedThen = () => {
             if (!wanted()) return;
             const count = unappliedNow.current(past?.revision ?? null);
+            texts = count;
             setUnapplied(count > 0 ? { count, modified, closes, then: on } : null);
             setUnsaved(count === 0 && modified ? () => on : null);
             if (count === 0 && !modified) on();
           };
-          if (reviewModified) setLosing(() => unsavedThen);
+          if (reviewModified && !accepts) setLosing({ then: unsavedThen });
           else unsavedThen();
         };
         void settledHistory().then(known, () => known(null));
@@ -183,8 +228,33 @@ export function useSaveGuard({
         });
       } else look();
     },
-    [moment, settledHistory, underWay],
+    [moment, settledHistory, underWay, textsOnWay],
   );
+  const { say } = doc;
+  /**
+   * The answer to the question about the review: it is not saved, or saved
+   * first with `save`. What is to be accepted is recorded before the save,
+   * for it to be kept; where the file then stays, whatever the reason, it is
+   * taken back.
+   */
+  const answerLosing = async (save: (() => Promise<boolean>) | null): Promise<void> => {
+    const asked = losing;
+    setLosing(null);
+    if (asked === null) return;
+    const { accepts, still, wanted = () => true } = asked;
+    if (accepts && !(wanted() && (await accepts.make(wanted)))) return;
+    let saved = true;
+    if (save && wanted()) {
+      saved = await save().catch(() => {
+        say({ kind: 'reviewSaveRefused', code: 'AF-SAVE-007' });
+        return false;
+      });
+    }
+    const goes = !saved ? 'not saved' : still ? await still(save !== null) : 'yes';
+    if (goes === 'yes') return asked.then();
+    await accepts?.back();
+    if (goes === 'changed') asked.again?.();
+  };
   /** For what closes the file with no other in its place: the window's close and Reload too. */
   const guardClosing = useCallback((then: Parameters<typeof guardSettled>[0]) => guardSettled(then, undefined, true), [guardSettled]);
   // The browser asks itself, in words of its own, before the page goes: a
@@ -285,6 +355,7 @@ export function useSaveGuard({
     suggestionsHeld,
     losing,
     setLosing,
+    answerLosing,
     linkedSave,
     setLinkedSave,
     linkedSaveAsked,

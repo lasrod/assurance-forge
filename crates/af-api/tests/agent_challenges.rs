@@ -207,7 +207,7 @@ fn cr17_an_agents_counter_goal_is_a_proposal_that_waits_for_the_user() {
                 commands: vec![ProposedCommand(
                     command.as_object().cloned().unwrap_or_default(),
                 )],
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: Some(preview),
                 reviewer: None,
@@ -887,7 +887,7 @@ fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
             commands: vec![ProposedCommand(
                 add.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: None,
             reviewer: None,
@@ -927,7 +927,7 @@ fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
                 commands: vec![ProposedCommand(
                     command.as_object().cloned().unwrap_or_default(),
                 )],
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: None,
                 reviewer: None,
@@ -992,7 +992,7 @@ fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
             commands: vec![ProposedCommand(
                 clear.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: None,
             reviewer: None,

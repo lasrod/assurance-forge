@@ -17,6 +17,7 @@
 // written only in the other is a row read only where the missing one would
 // be, so it is never taken for a text of the language chosen.
 
+import { appliedInPlace } from '../shared/applyTyped';
 import { composing } from '../shared/composing';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
@@ -1047,7 +1048,11 @@ function ChosenName({
   const [onWay, setOnWay] = useState<readonly SentName[]>([]);
   const [held, setHeld] = useState<HeldName | null>(null);
   const applied = held && held.of === revision ? held.value : stored;
-  const value = onWay.at(-1)?.value ?? applied;
+  const named = onWay.at(-1)?.value ?? applied;
+  // The name applied with the focus kept, by Ctrl+S (#1958): shown as typed,
+  // with the space around it, until it is typed in or left.
+  const [asTyped, setAsTyped] = useState<{ text: string; shown: string } | null>(null);
+  const value = asTyped?.text === named.text ? { ...named, text: asTyped.shown } : named;
   const shownAt = useRef(revision);
   shownAt.current = revision;
   // The name a commit replaced in another language, said under the field
@@ -1269,7 +1274,17 @@ function ChosenName({
         <FieldLabel htmlFor={id} className="af-field-label-row" toggletip={help} action={readOnly ? undefined : labelAction}>
           {label}
         </FieldLabel>
-        <div className="af-name-field" ref={fieldRef}>
+        <div
+          className="af-name-field"
+          ref={fieldRef}
+          // After DATUM's field has applied it, by the same blur.
+          onBlur={(event) => {
+            const field = input();
+            const typed = field?.value ?? '';
+            const text = typed.trim();
+            setAsTyped(event.target === field && appliedInPlace(field) && typed !== text ? { text, shown: typed } : null);
+          }}
+        >
           <ChoiceField<string>
             id={id}
             choiceLegend={t('nameLanguage')}
@@ -1279,6 +1294,7 @@ function ChosenName({
             onDraftChange={(next) => {
               typed();
               setDraft(next);
+              if (next !== undefined) setAsTyped(null);
               // Changed, or put back by Escape, which needs the focus: the name
               // kept goes. Let go as the value changed without the focus, it stays.
               const focused = fieldRef.current?.contains(document.activeElement) ?? false;

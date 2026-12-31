@@ -660,7 +660,7 @@ fn proposed_by_agent(core: &mut Core, command: &serde_json::Value, after: Option
     let filed = core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands: vec![af_agent::ProposedCommand(command)],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,

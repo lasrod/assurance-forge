@@ -284,7 +284,7 @@ fn an_agent_proposes_the_copys_removal_named_by_its_pattern() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,

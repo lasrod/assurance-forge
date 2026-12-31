@@ -51,12 +51,12 @@ const findings = [
     problem: 'Cites the wrong plan.',
     repair: 'Cite the plan of G1.',
     state: { state: 'stale', changes: [{ change: 'statement' }] },
-    noLongerApplies: { at: 1, by: null, client: 'Claude Code', reason: 'Fixed.', standing: 'outOfDate' },
+    noLongerApplies: { at: 1, by: null, client: 'Claude Code', reason: 'Fixed.', against: null, standing: 'outOfDate' },
     amended: [{ at: 1, client: 'Claude Code', guidelines: ['CL.1'], problem: 'Cites a plan.', repair: null }],
   }),
 ];
 
-const proposal = { id: 'P1', answers: 'F3', status: { status: 'open' }, state: 'current', changes: [], renamed: [], added: [], chain: ['P1'], after: null, client: null, by: null, pattern: null, checking: false, why: null } as unknown as ReviewProposal;
+const proposal = { id: 'P1', answers: ['F3'], status: { status: 'open' }, state: 'current', changes: [], renamed: [], added: [], chain: ['P1'], after: null, client: null, by: null, pattern: null, checking: false, why: null } as unknown as ReviewProposal;
 
 const review = { revision: 1, sccgVersion: '0.11.0', findings, proposals: [proposal], open: null, marks: [], requests: [], requestNodes: [], nextRequest: 'R1' } as unknown as Review;
 
@@ -64,6 +64,7 @@ const actions: ReviewActions = {
   edit: () => null,
   resolve: answered,
   confirmNoLonger: answered,
+  confirmAll: () => undefined,
   resolveChallenge: answered,
   recordChallenge: answered,
   reopen: answered,
@@ -71,7 +72,7 @@ const actions: ReviewActions = {
   remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, settle: async () => {}, accept: none, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, settle: async () => {}, acceptNow: async () => null, answeredOpen: () => [], leftOpen: () => [], leaveOpen: none, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -99,7 +100,8 @@ function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownRevie
       passesOf={() => []}
       selected={null}
       onShow={(node) => shown.push(node)}
-      reviewer={null}
+      reviewer="Ana"
+      recording={{ now: () => 'Ana', ask: async () => 'Ana' }}
       onName={none}
       actions={actions}
       words={{
@@ -398,7 +400,7 @@ describe('the keyboard in the list (#1054)', () => {
 });
 
 describe('a proposal removed (#1054)', () => {
-  const waiting = (id: string) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
+  const waiting = (id: string) => ({ ...proposal, id, answers: [], chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
   const before = { ...review, findings: [], proposals: [waiting('P1'), waiting('P2')] } as unknown as Review;
   const after = { ...before, proposals: [waiting('P1')] } as unknown as Review;
   const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
@@ -473,7 +475,7 @@ describe('a proposal removed (#1054)', () => {
 
 describe('Accept and open next (RT9)', () => {
   const change = { command: 'setText', elements: [], texts: [], fields: [], created: [] } as unknown as ReviewProposal['changes'][number];
-  const one = (id: string, more: Partial<ReviewProposal> = {}) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [], builtOnIt: [], changes: [change], ...more }) as unknown as ReviewProposal;
+  const one = (id: string, more: Partial<ReviewProposal> = {}) => ({ ...proposal, id, answers: [], chain: [id], renamed: [], added: [], builtOnIt: [], changes: [change], ...more }) as unknown as ReviewProposal;
   const accepted = { status: 'accepted', by: null, at: 1 } as unknown as ReviewProposal['status'];
   const holding = (...proposals: ReviewProposal[]) => ({ ...review, findings: [], proposals }) as unknown as Review;
   const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
@@ -666,6 +668,40 @@ describe('Accept and open next (RT9)', () => {
     expect(document.activeElement).toBe(heading());
   });
 
+  it('the last is accepted by the first button and its keys too, with no question, and stays chosen (#1948, #1949)', async () => {
+    asked = [];
+    previewed = [];
+    const using = accepting('made');
+    show({ actions: using }, holding(one('P1')));
+    act(() => row('P1').click());
+    await act(async () => {});
+    const first = () => host.querySelector<HTMLElement>('[data-testid="review-actions"] button')!;
+    expect(button()).toBeNull();
+    expect(first().dataset.testid).toBe('review-proposal-accept');
+    expect(first().textContent).toBe('Accept');
+    expect(first().getAttribute('aria-keyshortcuts')).toMatch(/Enter/);
+    previewed = [];
+    act(() => {
+      first().click();
+      first().click();
+    });
+    await act(async () => {});
+    expect(asked).toEqual(['P1']);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('[data-testid="review-proposal-all-decided"]')).toBeNull();
+    show({ actions: using }, holding(one('P1', { status: accepted })));
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    expect(heading()?.textContent).toContain('P1');
+    expect(document.activeElement).toBe(heading());
+    expect(host.querySelector('[data-testid="review-proposal-all-decided"]')).not.toBeNull();
+    show({ actions: using }, holding(one('P2')));
+    act(() => row('P2').click());
+    await act(async () => {});
+    await act(async () => void row('P2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })));
+    expect(asked).toEqual(['P1', 'P2']);
+  });
+
   it('is offered only while another can be accepted after it', async () => {
     asked = [];
     previewed = [];
@@ -771,7 +807,7 @@ describe('a checked element’s pass assessed one guideline at a time (#1840)', 
 });
 
 describe('findings an agent said no longer apply (#1929)', () => {
-  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 7, by: null, client: 'Claude Code', reason: 'G2 names the test.', standing } });
+  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 7, by: null, client: 'Claude Code', reason: 'G2 names the test.', against: null, standing } });
   const four = [finding('F1', 'G1', word('current')), finding('F2', 'G2'), finding('F3', 'G2', word('unknown')), finding('F4', 'G1', word('outOfDate'))];
   const holding = (list: ReviewFinding[]) => ({ ...review, findings: list, proposals: [] }) as unknown as Review;
   const done = (each: ReviewFinding) => ({ ...each, status: { status: 'resolved', at: 9, by: null, note: null, outcome: 'noLongerApplies' } }) as ReviewFinding;
@@ -810,6 +846,16 @@ describe('findings an agent said no longer apply (#1929)', () => {
     show({}, holding([four[0]!, four[1]!]));
     act(() => findingRow('F1').click());
     expect(buttons()).toEqual(['Confirm: no longer applies', 'Still applies', 'More']);
+  });
+
+  it('are confirmed all together only while the list shows two of them, and never one that needs work (#1929)', () => {
+    const asked: string[][] = [];
+    const all: ReviewActions = { ...actions, confirmAll: (each) => asked.push(each.map((one) => one.id)) };
+    show({ actions: all }, holding(four));
+    act(() => at('review-confirm-all')!.click());
+    expect(asked).toEqual([['F1', 'F3']]);
+    show({ actions: all }, holding(four.slice(0, 2)));
+    expect(at('review-confirm-all')).toBeNull();
   });
 
   it('say whether the word is out of date, or that it cannot be told', () => {

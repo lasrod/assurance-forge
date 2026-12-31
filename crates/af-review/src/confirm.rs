@@ -8,8 +8,8 @@
 
 use crate::challenge::Outcome;
 use crate::{
-    Assessment, Case, FINDING_CHANGED, FiledAgainst, Finding, Mark, NoLongerApplies, PROPOSING,
-    Refusal, Review, Status, element_changes, text,
+    AcceptedWith, Assessment, Case, FINDING_CHANGED, FiledAgainst, Finding, Mark, NoLongerApplies,
+    PROPOSING, Refusal, Review, Status, element_changes, text,
 };
 
 /// Confirmed as no longer applying, a finding no agent's word says so of, or
@@ -47,16 +47,26 @@ pub struct Said<'a> {
     pub by: Option<&'a str>,
     pub client: Option<&'a str>,
     pub reason: &'a str,
+    /// The element the word was said of, as [`FiledAgainst::digest`] tells
+    /// it; `None` for a word that kept none.
+    pub against: Option<&'a str>,
 }
 
 impl Said<'_> {
-    /// Whether `word` is the one shown: by what it says and who said it as
-    /// well as when, as two may be given at one time.
+    /// Whether `word` is the one shown: by what it says, who said it and
+    /// the element it was said of as well as when, as two may be given at
+    /// one time.
     fn is(&self, word: &NoLongerApplies) -> bool {
         (self.at - word.at).abs() < SAME_TIME
             && self.by == word.by.as_deref()
             && self.client == word.client.as_deref()
             && self.reason == word.reason
+            && self.against
+                == word
+                    .said_against
+                    .as_ref()
+                    .map(FiledAgainst::digest)
+                    .as_deref()
     }
 }
 
@@ -64,13 +74,16 @@ impl Said<'_> {
 /// back.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Decided {
+    /// Made in one step with the one before it in the list
+    /// ([`Review::confirm_together`]), and taken back with it.
+    joined: bool,
     /// The case's last change Undo could take back when it was made, by its
     /// revision; 0 for none.
     step: u32,
     before: Finding,
     after: Finding,
-    /// The proposal whose accept had resolved it before.
-    accepted_with: Option<String>,
+    /// The accept that had resolved it before.
+    accepted_with: Option<AcceptedWith>,
     /// What it took away with it, an open finding's pass being one that
     /// found something (PK7).
     marks: Vec<Mark>,
@@ -81,7 +94,7 @@ pub(crate) struct Decided {
 /// The review as it is before a decision on a finding.
 pub(crate) struct Deciding {
     before: Finding,
-    accepted_with: Option<String>,
+    accepted_with: Option<AcceptedWith>,
     marks: Vec<Mark>,
     assessments: Vec<Assessment>,
     challenged: Vec<Mark>,
@@ -93,6 +106,13 @@ pub(crate) struct Deciding {
 /// nobody made. Asked of a report and of a recovery copy alike.
 pub(crate) fn confirmation_holds(fixed: bool, challenge: bool, reason: Option<&str>) -> bool {
     fixed == challenge && text(reason).is_some()
+}
+
+/// Whether how many a file says were confirmed `together` is as this writes
+/// it: two or more, of a finding `confirmed` alone, and no more than `filed`,
+/// the last number a finding was given.
+pub(crate) fn together_holds(together: Option<u32>, confirmed: bool, filed: u32) -> bool {
+    together.is_none_or(|count| confirmed && count > 1 && count <= filed)
 }
 
 impl Review {
@@ -130,6 +150,72 @@ impl Review {
         by: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        let (index, outcome) = self.to_confirm(case, id, said)?;
+        Ok(self.decide_at(index, by, None, Some(outcome), at))
+    }
+
+    /// A person confirms that the findings `ids` no longer apply, each as
+    /// the agent's word beside it says, all by `by` at `at`, in one step
+    /// that [`Review::take_back`] takes back: each as
+    /// [`Review::confirm_no_longer`] confirms one, and said to have been
+    /// confirmed together. All or none: one that needs work, or whose word
+    /// is another than the one read, is named and nothing is confirmed. Of
+    /// none, it does nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::confirm_no_longer`], and [`FINDING_CHANGED`] for one
+    /// named twice.
+    pub fn confirm_together(
+        &mut self,
+        case: Case<'_>,
+        ids: &[(&str, Said<'_>)],
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<(), Refusal> {
+        let mut each: Vec<(usize, Outcome)> = Vec::with_capacity(ids.len());
+        for (id, said) in ids {
+            let (index, outcome) = self.to_confirm(case, id, *said)?;
+            if each.iter().any(|(was, _)| *was == index) {
+                return Err(Refusal::new(FINDING_CHANGED, vec![(*id).to_owned()]));
+            }
+            each.push((index, outcome));
+        }
+        let count = u32::try_from(each.len()).ok().filter(|count| *count > 1);
+        for (place, (index, outcome)) in each.into_iter().enumerate() {
+            let deciding = self.deciding(index);
+            self.resolve_at(index, by, None, Some(outcome), at);
+            if let Status::Resolved { together, .. } = &mut self.findings[index].status {
+                *together = count;
+            }
+            self.decided_on(index, deciding);
+            if place > 0
+                && let Some(decided) = self.decided.last_mut()
+            {
+                decided.joined = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether [`Review::confirm_no_longer`] would confirm finding `id`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::confirm_no_longer`].
+    pub fn confirmable(&self, case: Case<'_>, id: &str, said: Said<'_>) -> Result<(), Refusal> {
+        self.to_confirm(case, id, said).map(|_| ())
+    }
+
+    /// Where finding `id` is, and what it is resolved as, when a person may
+    /// confirm that it no longer applies as `said` says; refused as
+    /// [`Review::confirm_no_longer`] says.
+    fn to_confirm(
+        &self,
+        case: Case<'_>,
+        id: &str,
+        said: Said<'_>,
+    ) -> Result<(usize, Outcome), Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         self.not_withdrawn(index)?;
@@ -150,7 +236,7 @@ impl Review {
         } else {
             Outcome::NoLongerApplies
         };
-        Ok(self.decide_at(index, by, None, Some(outcome), at))
+        Ok((index, outcome))
     }
 
     /// Refused with [`FINDING_CHANGED`] when the agent's word on finding
@@ -193,16 +279,25 @@ impl Review {
     }
 
     /// The first finding, by its id, that says it was confirmed as no longer
-    /// applying in a way no build of this wrote ([`confirmation_holds`]).
+    /// applying in a way no build of this wrote ([`confirmation_holds`],
+    /// [`together_holds`]).
     pub fn confirmed_wrongly(&self) -> Option<&str> {
+        // How a recovery copy is numbered refuses none: by its ids too.
+        let ids = self.findings.iter().map(|finding| finding.id.as_str());
+        let filed = self.last.max(crate::highest('F', ids));
         self.findings
             .iter()
             .find(|finding| {
                 let Status::Resolved {
-                    outcome: Some(outcome),
-                    ..
+                    outcome, together, ..
                 } = &finding.status
                 else {
+                    return false;
+                };
+                if !together_holds(*together, finding.confirmed(), filed) {
+                    return true;
+                }
+                let Some(outcome) = outcome else {
                     return false;
                 };
                 let word = finding.no_longer_applies.as_ref();
@@ -226,29 +321,45 @@ impl Review {
     /// `step` is the last change of the case it can take back: the last one
     /// resolved, confirmed, opened again or said to still apply in this
     /// opening, unless the case has been changed since, which Undo takes
-    /// back first. None while a proposal is open, whose own changes Undo is
+    /// back first. Of those confirmed together, which are taken back in one
+    /// step, the first. None while a proposal is open, whose own changes Undo is
     /// of.
     pub fn takes_back(&self, step: Option<u32>) -> Option<&str> {
         if self.open_proposal().is_some() {
             return None;
         }
-        let decided = self.decided.last()?;
+        let decided = &self.decided[self.last_decided()?];
         step.is_none_or(|step| step <= decided.step)
             .then_some(decided.after.id.as_str())
+    }
+
+    /// How many findings [`Review::take_back`] takes back next: more than
+    /// one only for those confirmed together (#1929).
+    pub fn takes_back_count(&self) -> usize {
+        self.last_decided()
+            .map_or(0, |from| self.decided.len() - from)
+    }
+
+    /// Where the last step's decisions begin in the list: more than one only
+    /// for those confirmed together.
+    fn last_decided(&self) -> Option<usize> {
+        self.decided.iter().rposition(|decided| !decided.joined)
     }
 
     /// Takes back the last decision on a finding, `id`: it is as it was
     /// before, an agent's word on it too, which reopening it takes away
     /// (#832). What the decision took away comes back; and where the finding
     /// is open again, what was marked or assessed since that an open finding
-    /// contradicts goes, as when it is opened again (PK7).
+    /// contradicts goes, as when it is opened again (PK7). Where it was
+    /// confirmed together with others, they are all taken back with it.
     ///
     /// # Errors
     ///
     /// `AF-REVIEW-018` while a proposal is open, and [`FINDING_CHANGED`]
     /// where the last decision was on another, or the finding has changed
-    /// since or is gone: that decision is then forgotten, so that what was
-    /// done before it can be taken back.
+    /// since or is gone, or one confirmed with it, which is then named: that
+    /// step is then forgotten, so that what was done before it can be taken
+    /// back.
     pub fn take_back(
         &mut self,
         case: Case<'_>,
@@ -260,13 +371,29 @@ impl Review {
         if self.takes_back(step) != Some(id) {
             return Err(changed());
         }
-        let decided = self.decided.pop().ok_or_else(changed)?;
-        let index = self.index(id).map_err(|_| changed())?;
-        if self.findings[index] != decided.after {
-            return Err(changed());
+        let from = self.last_decided().ok_or_else(changed)?;
+        let step = self.decided.split_off(from);
+        for decided in &step {
+            if self.finding(&decided.after.id) != Some(&decided.after) {
+                return Err(Refusal::new(
+                    FINDING_CHANGED,
+                    vec![decided.after.id.clone()],
+                ));
+            }
         }
-        if let Some(proposal) = decided.accepted_with {
-            self.resolved_with.insert(id.to_owned(), proposal);
+        for decided in step.into_iter().rev() {
+            self.as_it_was(case, decided)?;
+        }
+        self.revision += 1;
+        Ok(&self.findings[self.index(id)?])
+    }
+
+    /// Puts the finding `decided` was on back as it was before it.
+    fn as_it_was(&mut self, case: Case<'_>, decided: Decided) -> Result<(), Refusal> {
+        let id = decided.before.id.clone();
+        let index = self.index(&id)?;
+        if let Some(accepted) = decided.accepted_with {
+            self.resolved_with.insert(id, accepted);
         }
         let node = decided.before.node.clone();
         self.findings[index] = decided.before;
@@ -294,8 +421,7 @@ impl Review {
                 self.unmark(case, open);
             }
         }
-        self.revision += 1;
-        Ok(&self.findings[index])
+        Ok(())
     }
 
     /// Resolves the finding at `index` as [`Review::resolve_at`] does, by a
@@ -340,6 +466,7 @@ impl Review {
             was.into_iter().filter(|each| !now.contains(each)).collect()
         }
         self.decided.push(Decided {
+            joined: false,
             step: self.step,
             before: was.before,
             after,
@@ -369,5 +496,20 @@ impl FiledAgainst {
     /// The element `id` of `case` as it is, for a word given of it now.
     pub(crate) fn now(case: Case<'_>, id: &str) -> Option<Self> {
         case.node(id).and_then(|node| Self::read(case, node))
+    }
+
+    /// What tells this element as it was from another: SHA-256 of its role,
+    /// its identifier and its statement in each language.
+    pub fn digest(&self) -> String {
+        let mut parts = vec![self.role.as_str(), self.identifier.as_str()];
+        for text in &self.statement {
+            // A text with no language is another than one of an empty one.
+            parts.extend([
+                text.lang.as_ref().map_or("0", |_| "1"),
+                text.lang.as_deref().unwrap_or_default(),
+                text.text.as_str(),
+            ]);
+        }
+        crate::report::digest_of(&parts)
     }
 }

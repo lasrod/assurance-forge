@@ -186,17 +186,17 @@ impl Core {
 
     /// LG7: the one of the open case's two languages a text asked to be
     /// written in `asked` is written in ([`af_terms::text::EditLanguages`]):
-    /// `ja` for `ja-JP` in a case that holds `ja`. Refused with
+    /// `ja` for `ja-JP` in a case that holds `ja`. The code
     /// `AF-EDIT-127` for any other; with nothing open, `asked`, which the
     /// edit then refuses as it refuses any.
-    pub(crate) fn written_in(&self, asked: &str) -> Result<String, EditResult> {
+    pub(crate) fn written_in(&self, asked: &str) -> Result<String, &'static str> {
         let Some(open) = self.open.as_ref() else {
             return Ok(asked.to_owned());
         };
         af_terms::text::EditLanguages::of(open.session.document(), &self.fallback())
             .written_in(asked)
             .map(str::to_owned)
-            .ok_or_else(|| refused(af_terms::text::LANGUAGE_NOT_EDITED))
+            .ok_or(af_terms::text::LANGUAGE_NOT_EDITED)
     }
 
     /// [`Core::written_in`] for a name now in `held` (LG6), which may also
@@ -205,13 +205,13 @@ impl Core {
         &self,
         held: Option<String>,
         asked: &str,
-    ) -> Result<String, EditResult> {
+    ) -> Result<String, &'static str> {
         let Some(open) = self.open.as_ref() else {
             return Ok(asked.to_owned());
         };
         af_terms::text::EditLanguages::of(open.session.document(), &self.fallback())
             .name_written_in(held.as_deref(), asked)
-            .ok_or_else(|| refused(af_terms::text::LANGUAGE_NOT_EDITED))
+            .ok_or(af_terms::text::LANGUAGE_NOT_EDITED)
     }
 
     /// The language a name is written in when none is chosen (the page's

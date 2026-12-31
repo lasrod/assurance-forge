@@ -222,6 +222,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * not say what may be lost after it.
    */
   const moments = useRef(0);
+  /**
+   * Counts what the user did that Undo takes back: edits, accepts and
+   * decisions, not an undo or a redo, a proposal shown, or what an agent
+   * filed. An Undo waiting its turn is of none made after it was pressed.
+   */
+  const doings = useRef(0);
   /** How many changes of the review are on their way, or not yet in the history read. */
   const reviewing = useRef(0);
   /** The moment the last open began at: what is changed while its file is read was not asked about. */
@@ -1217,7 +1223,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (details) say({ kind: 'challenged', added: details.kind, identifier: details.identifier });
       } else if (what === 'acp') {
         if (details) say({ kind: 'acpAdded', identifier: details.identifier });
-      } else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
+      } else if (what === 'undo' && result.result === 'applied' && result.reopened) say({ kind: 'proposalReopened', ids: result.reopened });
+      else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
       else if (what === 'glossary') say({ kind: 'glossaryChanged' });
       else if (what === 'location') say({ kind: 'locationChanged' });
       else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore' && what !== 'taken') say({ kind: 'textChanged', field: what });
@@ -1276,6 +1283,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       void application.then(give);
       if (what === 'proposal' || (ahead.length > 0 && what !== 'taken')) holding.add(given);
       if (what !== 'taken') moments.current += 1;
+      const said = rest[3];
+      if (what === 'proposal' ? said?.kind === 'proposalAccepted' : what !== 'taken' && what !== 'undo' && what !== 'redo') doings.current += 1;
       const from = shown.current ?? 0;
       const inTurn = async (on: Core): Promise<EditResult> => {
         // What the core has made already waits for nothing.
@@ -1334,6 +1343,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       return now !== null && applied.current !== null && applied.current > now.revision ? { ...now, revision: applied.current, modified: true, reviewModified: now.reviewModified || now.proposal !== null } : null;
     }
   }, []);
+  /**
+   * The revision the core holds once the edits on their way are answered, for
+   * an Undo to be of it and of no edit made since. Known here, so that Undo
+   * waits for no check the core is making. Null as {@link settledHistory} is.
+   */
+  const settledRevision = useCallback(async (): Promise<number | null> => {
+    if (coreAhead.current.size > 0) return null;
+    await Promise.allSettled([...applying.current]);
+    return coreRef.current && coreAhead.current.size === 0 ? revisionApplied() : null;
+  }, [revisionApplied]);
   /** Whether every edit on its way is taken, once each is answered: not where one is refused, as a text may be. */
   const editsTaken = useCallback(async (): Promise<boolean> => {
     const outcomes = await Promise.allSettled([...applying.current]);
@@ -1341,6 +1360,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
   /** Tells one moment from another, as {@link moments} counts them. */
   const moment = useCallback(() => moments.current, []);
+  /** Once every edit sent is drawn and said, for what is to be said after it. */
+  const editsDrawn = useCallback(async () => void (await Promise.allSettled([...inflight.current])), []);
+  /** Tells whether the user did anything Undo takes back since, as {@link doings} counts. */
+  const done = useCallback(() => doings.current, []);
   /**
    * Whether an edit or a change of the review is on its way, or made and not
    * yet known in the history: what may be lost with the page (#1799).
@@ -1379,13 +1402,29 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
     };
   }, [sameFile]);
-  const track = useCallback((running: Promise<unknown>) => {
+  const track = useCallback((running: Promise<TextOutcome>): Promise<TextOutcome> => {
     const tracked = undoing.current;
     tracked.add(running);
     void running.finally(() => tracked.delete(running));
+    return running;
   }, []);
-  const undo = useCallback((onShown: EditShown) => track(edit((on) => on.undo(), 'undo', null, null, onShown)), [edit, track]);
-  const redo = useCallback((onShown: EditShown) => track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
+  /**
+   * Takes back the last change of what is shown, with `asked` only while the
+   * case is at that revision still, asked of the core with the undo itself.
+   * `onReopened` is told the proposals an accept undone opened again (#1949).
+   */
+  const undo = useCallback(
+    (onShown: EditShown, asked: number | null = null, onReopened?: (ids: string[]) => void) => {
+      const run = async (on: Core): Promise<EditResult> => {
+        const result = await on.undo(asked);
+        if (result.result === 'applied' && result.reopened) onReopened?.(result.reopened);
+        return result;
+      };
+      return track(edit(run, 'undo', null, null, onShown));
+    },
+    [edit, track],
+  );
+  const redo = useCallback((onShown: EditShown) => void track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
   /** Whether undos or redos are still on their way. */
   const editsPending = useCallback(() => undoing.current.size > 0, []);
 
@@ -1999,12 +2038,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const changeReview = useCallback(
     // `forgetsRedo`: the change may leave nothing to redo, so what can be is read again (#1655).
     // `forgetsUndo`: refused, it may leave another to undo next, so the history is read again (#1929).
-    async (run: (on: Core) => Promise<ReviewResult>, { forgetsRedo = false, forgetsUndo = false } = {}): Promise<ReviewResult> => {
+    // `undoes`: it is Undo's own, so no decision made since Undo was pressed.
+    async (run: (on: Core) => Promise<ReviewResult>, { forgetsRedo = false, forgetsUndo = false, undoes = false } = {}): Promise<ReviewResult> => {
       const on = coreRef.current;
       if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
       if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       const file = gone.current;
       moments.current += 1;
+      if (!undoes && !forgetsUndo) doings.current += 1;
       reviewing.current += 1;
       const ahead = [...held.current];
       const waiting = applying.current;
@@ -2106,8 +2147,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     redo,
     editsPending,
     settledHistory,
+    settledRevision,
     editsTaken,
     moment,
+    done,
+    editsDrawn,
     underWay,
     sameFile,
     sameReview,

@@ -119,6 +119,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, nameList, translate, translateWith, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { applyTyped } from './shared/applyTyped';
 import { quoting, slot } from './shared/caseText';
 import type { CentreView, CentreViewActions, ViewWork } from './shared/centreView';
 import {
@@ -177,13 +178,15 @@ import { hrefOf } from './shared/addresses';
 import { drawnName, kindName, saidBeside } from './shared/nodeNames';
 import { FindingDialog } from './review/FindingDialog';
 import { PacketDialog } from './review/PacketDialog';
-import { loadReviewer, saveReviewer } from './review/reviewer';
+import { reviewersOf } from './review/reviewer';
+import { useReviewer } from './review/useReviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
+import { ConfirmAllDialog } from './review/ConfirmAllDialog';
 import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
-import { touching, type TermName } from './review/proposalWords';
+import { acceptedOn, touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
@@ -419,18 +422,12 @@ export function App({
   const detailsBehind = details !== null && behindSelection(details, selected);
   const selectedFindings =
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && findingOpen(finding)) : [];
-  // The user's name for reviews (FI5, RT10): set in Edit ▸ Your name for
-  // reviews…, kept per user, and shown where it is recorded.
-  const [reviewer, setReviewerName] = useState(loadReviewer);
-  const [naming, setNaming] = useState(false);
+  // The user's name for reviews (FI5, RT10): shown and set at the top of the
+  // Review tab, and asked for before anything is recorded with none (#1925).
+  const reviewer = useReviewer();
   // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md).
   const linkedFiles = useLinkedFiles(core, { opened, diagram, fileName, doc });
-  const setReviewer = (name: string) => {
-    setReviewerName(name);
-    saveReviewer(name);
-  };
-  const named = reviewer.trim() === '' ? null : reviewer.trim();
-  const recordedAs = <RecordedAs name={named} t={t} onChange={() => setNaming(true)} />;
+  const recordedAs = <RecordedAs name={reviewer.name} t={t} onChange={reviewer.startNaming} />;
   // View ▸ Development mode (DL18): the review packet is shown only while it
   // is on, and turning it off closes the packet's dialog.
   const [development, setDevelopmentOn] = useState(loadDevelopment);
@@ -450,7 +447,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), onConfirmedAll: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true, only: true }), selectedElement, detailsBehind, recording: reviewer.recording, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -466,7 +463,7 @@ export function App({
     fileName,
     agents,
     now,
-    named,
+    recording: reviewer.recording,
     nodeName,
     t,
     doc,
@@ -507,9 +504,11 @@ export function App({
     }
     return null;
   };
+  // The item chosen in the Review tab, by its key.
+  const [reviewChosen, setReviewChosen] = useState<string | null>(null);
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, recording: reviewer.recording, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then, accepts) => guardSettled(then, undefined, false, accepts), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), chosen: review?.proposals.find((each) => itemKey('proposal', each.id) === reviewChosen)?.id ?? null, doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -766,7 +765,6 @@ export function App({
   const [problemPointed, setProblemPointed] = useState<ProblemPointed | null>(null);
   // What is chosen in each, for Find: whether what a result opened still is.
   const [problemChosen, setProblemChosen] = useState<number | null>(null);
-  const [reviewChosen, setReviewChosen] = useState<string | null>(null);
   const [problemReveal, setProblemReveal] = useState<{ revision: number; row: number } | null>(null);
   const forgetProblemReveal = useCallback(() => setProblemReveal(null), []);
   const termClicked = useRef<string | null>(null);
@@ -774,7 +772,7 @@ export function App({
   const modified = diagram !== null && (history?.modified ?? false);
 
   // Edit ▸ Undo and Redo, with the view following each.
-  const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
+  const { redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
   const { moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
@@ -919,7 +917,10 @@ export function App({
     }),
     [furtherDescriptionWith, followEdit],
   );
-  const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
+  // The case's last change; an accept's proposals are undecided again with it (#1949).
+  const undoCaseLatest = useRef(undoCase);
+  undoCaseLatest.current = undoCase;
+  const undo = useCallback((asked: number) => undoCaseLatest.current(asked), []);
   // Edit ▸ Undo and Ctrl+Z: straight after Accept, or Reject, and open next,
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
@@ -929,29 +930,34 @@ export function App({
   // known once that is answered, and a redo pressed after goes after.
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
-  const { say, underWay } = doc;
+  const { say, editsDrawn, underWay, done, settledRevision } = doc;
+  const { settledHistory: settledForUndo } = doc;
   const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
-  const undoAsAsked = useCallback(
-    () =>
-      inTurn(async () => {
-        if (!(await takeBackLatest.current()) && !(await undoDecisionLatest.current())) undo();
-      }),
-    [inTurn, undo],
-  );
+  // What was done after the press is never what it takes back: where it is
+  // the last, nothing is undone, and that is said.
+  const undoAsAsked = useCallback(() => {
+    const pressed = done();
+    inTurn(async () => {
+      const at = done() === pressed ? await settledRevision() : null;
+      if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
+      if ((await takeBackLatest.current(undefined, () => done() === pressed)) || (await undoDecisionLatest.current())) return;
+      if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
+      else await undo(at);
+    });
+  }, [inTurn, undo, done, say, editsDrawn, settledRevision]);
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
   // edits on their way are answered (a field left by the click, an Undo
   // pressed twice), so it never takes back another.
   const undoAsked = useRef(false);
-  const { settledHistory: settledForUndo } = doc;
   const undoOf = useCallback(
     async (revision: number) => {
       if (undoAsked.current) return;
       undoAsked.current = true;
       try {
         const past = await settledForUndo();
-        if (past?.canUndo && past.revision === revision) undo();
+        if (past?.canUndo && past.revision === revision) await undo(revision);
       } finally {
         undoAsked.current = false;
       }
@@ -2565,7 +2571,7 @@ export function App({
   };
   const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError'), notApplied: t('textNotApplied'), notAnswered: t('textNotAnswered') }), [t]);
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, textsOnWay, doc });
+  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, answerLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, textsOnWay, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -2848,7 +2854,8 @@ export function App({
         event.preventDefault();
         if (event.repeat) return;
         if (target?.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
-        if (target instanceof HTMLElement && target.closest('input, textarea')) target.blur();
+        // The field has the focus back before the save: a dialog the save opens returns it there (#1958).
+        if (target) applyTyped(target);
         if (diagram !== null) {
           if (saving === 'save') save();
           else saveAs();
@@ -2891,9 +2898,12 @@ export function App({
         return;
       }
       const busy = target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="alertdialog"]');
-      if (event.defaultPrevented || busy) return;
-      // Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z), as Edit ▸ Undo and Redo say.
+      // Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z), as Edit ▸ Undo and Redo say. A radio
+      // or a checkbox has no text of its own to undo: focus goes to one of the
+      // Review tab's when what had it is decided (#1949).
       const command = editShortcut(event);
+      const choice = busy?.matches('input[type="radio"], input[type="checkbox"]') && !busy.closest('[role="menu"], [role="dialog"], [role="alertdialog"]');
+      if (event.defaultPrevented || (busy && !(command && choice))) return;
       if (command) {
         event.preventDefault();
         if (event.repeat && (editsPending() || undoesInTurn())) return;
@@ -2974,6 +2984,7 @@ export function App({
     if (!said.marksTaken) return words;
     const marks = said.marksTaken.map((taken) => {
       const profile = review?.findings.find((finding) => finding.node.id === taken.node)?.profile;
+      if (taken.challenge) return t('challengeMarkTakenStatus', { node: nodeName(taken.node) });
       return t('markTakenStatus', { node: nodeName(taken.node), pass: passName(profile, taken.pass) });
     });
     return { ...words, text: [words.text, ...marks].join(t('sentenceJoin')) };
@@ -3004,10 +3015,10 @@ export function App({
   // field took it as it came, while the element is still shown.
   if (state.kind === 'editRefused' && state.atField !== undefined && selectedElement?.id === state.atField) saidAtControl.add(state);
   // A Copy's result in Agents (MCP) is said beside the Copy, in the dialog
-  // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
+  // (#1133), as a withdrawal of Always is (#1280), and that agents were kept off (#1922): the status line is quiet
   // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
-  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
+  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped' || state.kind === 'agentsKeptOff');
   // The second language chosen, said by the popup at its field (#1482).
   if (state.kind === 'secondLanguage' && state.atField) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state) || agentsSays;
@@ -3282,7 +3293,7 @@ export function App({
         onUndo={undoAsAsked}
         onRedo={redo}
         find={hasFile ? { hasResults: find.hasResults, hasPlace: find.hasPlace, onCommand: (command) => find.command(command, null), onBack: find.back } : null}
-        onReviewerName={() => setNaming(true)}
+        onReviewerName={reviewer.startNaming}
         onExample={openExample}
         onShortcuts={() => setShortcutsShown(true)}
         onWhatsNew={() => setWhatsNewShown(true)}
@@ -3301,7 +3312,7 @@ export function App({
           // the status bar's item, which showed only an agent at work.
           core === null || core.agents
             ? (() => {
-                const state = agentsButtonState(agents, now, agentLink.handOverFailed);
+                const state = agentsButtonState(agents, now, agentLink.handOverFailed, agentLink.capFailed);
                 const values = state.key === 'agentsStatus' && connected !== null ? { client: clientName(connected, t) } : state.values;
                 return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: agentLink.show };
               })()
@@ -3743,6 +3754,7 @@ export function App({
                         onFile: startFiling,
                         onPropose: proposalOpen || !selectedElement ? null : () => startProposal(null, selectedElement.id),
                         proposals: selectedElement ? touching(review?.proposals ?? [], review?.findings ?? [], selectedElement.id) : [],
+                        accepted: selectedElement ? acceptedOn(review?.proposals ?? [], selectedElement.id) : [],
                         onShowProposal: openProposalDetail,
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
@@ -4006,8 +4018,9 @@ export function App({
                       passesLoading={guidelines === null}
                       selected={selected}
                       onShow={showNode}
-                      reviewer={named}
-                      onName={() => setNaming(true)}
+                      reviewer={reviewer.name}
+                      recording={reviewer.recording}
+                      onName={reviewer.startNaming}
                       actions={reviewActions}
                       words={reviewWords}
                       unseen={agentLink.unseen}
@@ -4190,7 +4203,7 @@ export function App({
                     accept: findings.acceptOn,
                     dismiss: findings.dismissOn,
                     recordedAs,
-                    recordedName: named,
+                    recordedName: reviewer.name,
                     // Not while a proposal is shown, when the core refuses a request.
                     ask: core.agents && !proposalOpen ? (node) => (agentsReach ? startAskReview(node) : agentLink.show()) : null,
                     unopened: besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null,
@@ -4364,20 +4377,6 @@ export function App({
             }}
           />
         )}
-        {hasFile && deciding?.how === 'accept' && (
-          <AcceptProposalDialog
-            key={deciding.id}
-            id={deciding.id}
-            finding={answeredOpen(deciding.id)}
-            pattern={review?.proposals.find((each) => each.id === deciding.id)?.pattern != null}
-            open
-            t={t}
-            recorded={recordedAs}
-            checking={reviewFreshness === 'checking'}
-            onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
-            onCancel={() => setDeciding(null)}
-          />
-        )}
         {hasFile &&
           (deciding?.how === 'acceptChain' || deciding?.how === 'acceptNeeded') &&
           (() => {
@@ -4395,12 +4394,13 @@ export function App({
                   const each = review?.proposals.find((proposal) => proposal.id === id);
                   return each ? proposalSummary(each, t, reviewWords.termName) : '';
                 }}
-                finding={chain.map(answeredOpen).find((each) => each !== null) ?? null}
+                findings={answeredOpen(chain)}
+                leaving={leftOpen(chain)}
                 open
                 t={t}
                 recorded={recordedAs}
                 checking={reviewFreshness === 'checking'}
-                onAccept={(resolve) => acceptChain(chain, resolve)}
+                onAccept={(leave) => void acceptChain(chain, leave)}
                 onCancel={() => setDeciding(null)}
               />
             );
@@ -4429,18 +4429,8 @@ export function App({
             t={t}
             list={(items) => nameList(language, items)}
             onCancel={() => setLosing(null)}
-            onClose={() => {
-              const then = losing;
-              setLosing(null);
-              then?.();
-            }}
-            onSave={() => {
-              const then = losing;
-              setLosing(null);
-              void saveReviewWith(false).then((saved) => {
-                if (saved) then?.();
-              });
-            }}
+            onClose={() => void answerLosing(null)}
+            onSave={() => void answerLosing(() => saveReviewWith(false))}
           />
         )}
         {hasFile && (
@@ -4770,16 +4760,19 @@ export function App({
             onClose={() => reviewRequest.stopAsking()}
           />
         )}
-        {naming && (
-          // Over the dialog its Change link was in, if one was: opened last.
-          <ReviewerNameDialog
-            name={reviewer}
+        {hasFile && findings.confirmingAll && (
+          <ConfirmAllDialog
+            findings={findings.confirmingAll.findings}
+            left={findings.confirmingAll.left}
+            onLeave={findings.leaveOut}
+            busy={findings.confirmingAll.busy}
+            refusal={findings.confirmingAll.refusal}
+            language={language}
             t={t}
-            onSave={(name) => {
-              setReviewer(name);
-              setNaming(false);
-            }}
-            onCancel={() => setNaming(false)}
+            recorded={recordedAs}
+            checking={reviewFreshness === 'checking'}
+            onConfirm={(chosen) => void findings.confirmAll(chosen)}
+            onCancel={findings.closeConfirmAll}
           />
         )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (
@@ -4793,6 +4786,10 @@ export function App({
             onCancel={() => findings.endFiling(false)}
             onFile={findings.fileFinding}
           />
+        )}
+        {reviewer.naming && (
+          // Over the dialog that asks for the name, or its Change link was in, if one was: opened last.
+          <ReviewerNameDialog name={reviewer.name} used={review ? reviewersOf(review) : []} t={t} onSave={reviewer.save} onCancel={reviewer.cancel} />
         )}
       </main>
       <StatusBar>
@@ -4976,6 +4973,7 @@ export function App({
           time={(at) => new Date(at).toLocaleTimeString(language)}
           onSet={agentLink.setOn}
           findingsCap={agentLink.findingsCap}
+          capFailed={agentLink.capFailed}
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}

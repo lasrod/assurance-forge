@@ -100,6 +100,7 @@ import {
   USAGE,
   UsageError,
   recordMismatch,
+  reusedFault,
   validRecord,
 } from './eval-lib.mjs';
 import { normalizeReport, passCoverage, passFindings } from './normalize.mjs';
@@ -350,7 +351,9 @@ function takeReused(manifest, units, planned) {
     if (mismatch) throw new Refusal(`the reused record ${unit.dir} ${mismatch}`);
     if (!node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome) && !leftOpen(entry, pass.guidelines)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
     const hash = sha256File(path);
-    if (pinned.has(unit.dir) && pinned.get(unit.dir) !== hash) throw new Refusal(`the reused record ${unit.dir} changed since this run took it; use a new output folder`);
+    const source = join(from, 'record.json');
+    const fault = reusedFault({ taken: hash, pinned: pinned.get(unit.dir), source: existsSync(source) ? sha256File(source) : null });
+    if (fault) throw new Refusal(`the reused record ${unit.dir} ${fault}; use a new output folder`);
     records.push({ dir: unit.dir, sha256: hash });
   }
   return records;

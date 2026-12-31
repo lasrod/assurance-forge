@@ -273,7 +273,7 @@ describe('an edit whose diagram waits for its fonts (#1744)', () => {
   it('taken back before it was drawn, its late failure is not of what is shown', async () => {
     await edit();
     faces = null;
-    act(() => doc.undo(() => undefined));
+    act(() => void doc.undo(() => undefined));
     await settle();
     expect(doc.diagram?.revision).toBe(3);
     await act(async () => fail(new StartError('font-missing', 'japanese')));
@@ -326,7 +326,7 @@ describe('an edit whose diagram waits for its fonts (#1744)', () => {
 
   it('holds nothing up in the file opened after it', async () => {
     await edit();
-    act(() => doc.undo(() => undefined));
+    act(() => void doc.undo(() => undefined));
     await settle();
     expect(doc.editsPending()).toBe(true);
     // That file needs no such fonts, and the case before never gets its own.
@@ -358,7 +358,7 @@ describe('what a command is asked of', () => {
       expect((await edit()).now).toBe('refused');
       const typed = vi.fn();
       await act(async () => void doc.setText('G1', 'statement', 'new', 'goal', nothing).then(typed));
-      await act(async () => doc.undo(nothing));
+      await act(async () => void doc.undo(nothing));
       await settle();
       expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
       expect(setText).not.toHaveBeenCalled();
@@ -389,7 +389,7 @@ describe('what a command is asked of', () => {
   it('one decided before an undo still to be drawn is out of date', async () => {
     await edit();
     faces = new Promise(nothing);
-    await act(async () => doc.undo(nothing));
+    await act(async () => void doc.undo(nothing));
     await settle();
     expect(doc.diagram?.revision).toBe(2);
     expect((await edit()).now).toBe('refused');
@@ -538,7 +538,7 @@ describe('what the core answers late, or not at all', () => {
     let give: () => void = () => undefined;
     late = new Promise((resolve) => (give = resolve));
     await edit();
-    act(() => doc.undo(() => undefined));
+    act(() => void doc.undo(() => undefined));
     await settle();
     const shown = { diagram: doc.diagram, outline: doc.outline, packages: doc.packages, state: doc.state };
     expect(doc.diagram?.revision).toBe(3);
@@ -567,7 +567,7 @@ describe('what the core answers late, or not at all', () => {
     expect(doc.packages).toEqual([{ id: 'P', name: 'at 2' }]);
     expect(doc.state.kind).not.toBe('relayoutFailed');
     unread = false;
-    await act(async () => doc.undo(() => undefined));
+    await act(async () => void doc.undo(() => undefined));
     await settle();
     expect(doc.history).toMatchObject({ revision: 3, canUndo: true });
   });
@@ -1036,7 +1036,7 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
       await new Promise<void>((resolve) => (answered = resolve));
       return made();
     });
-    act(() => doc.undo(nothing));
+    act(() => void doc.undo(nothing));
     const later = await edit();
     expect(undeveloped).toHaveBeenCalledOnce();
     await act(async () => answered());

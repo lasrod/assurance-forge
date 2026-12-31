@@ -72,7 +72,7 @@ fn propose(
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -102,7 +102,7 @@ fn goal_under(core: &mut Core, parent: &str, text: &str) -> (String, String) {
                 commands: vec![af_agent::ProposedCommand(
                     add.as_object().cloned().unwrap_or_default(),
                 )],
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: Some(true),
                 reviewer: None,

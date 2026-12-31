@@ -1,5 +1,6 @@
 import { defineConfig, devices, webkit } from '@playwright/test';
 import { releaseExitedBrowserPipes } from './e2e/browserPipes';
+import { reviewerSet } from './e2e/reviewer';
 import { expectTimeout, testTimeout } from './e2e/waits';
 
 // The port and the workers can be set from outside, as the nightly run does
@@ -54,7 +55,8 @@ export default defineConfig({
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
   // own folder: the capture run empties another.
   outputDir: 'test-results/e2e',
-  use: { baseURL: `http://${HOST}:${port}`, trace: 'retain-on-failure' },
+  // A review asks for a name before anything is recorded (#1925): the tests have one.
+  use: { baseURL: `http://${HOST}:${port}`, trace: 'retain-on-failure', storageState: reviewerSet(`http://${HOST}:${port}`, `http://${HOST}:${headersPort}`) },
   // Chromium, Firefox and WebKit (the nearest stand-in for Tauri on macOS and Linux): plan decision D1.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

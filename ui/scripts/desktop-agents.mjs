@@ -20,6 +20,7 @@ import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { agentsBox, openAgentsDialog } from './agents-dialog.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const out = process.argv[2];
@@ -76,17 +77,15 @@ process.on('uncaughtException', (error) => {
 });
 
 // Agents (MCP) on, in the window.
-await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
-const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+const dialog = await openAgentsDialog(page);
 await dialog.waitFor({ timeout: 5000 }).catch(async (error) => {
   await shot('0-no-dialog');
   console.log('agents:', JSON.stringify(await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('agents').then((v) => v, (e) => `error ${e}`))));
   throw error;
 });
-await dialog.getByRole('checkbox').click();
+await agentsBox(dialog).click();
 // On, and the link started: the line under the box says only a failure (DAg3).
-await dialog.getByRole('checkbox', { checked: true }).waitFor({ timeout: 10000 }).catch(async (error) => {
+await agentsBox(dialog).and(page.getByRole('checkbox', { checked: true })).waitFor({ timeout: 10000 }).catch(async (error) => {
   await shot('0-not-on');
   throw error;
 });
@@ -183,10 +182,9 @@ note('question after close', await page.getByRole('alertdialog').count());
 other.kill();
 
 // Leave the user's application as it was: off, nothing kept.
-await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
-await dialog.getByRole('checkbox').click();
-await dialog.getByRole('checkbox', { checked: false }).waitFor();
+await openAgentsDialog(page);
+await agentsBox(dialog).click();
+await agentsBox(dialog).and(page.getByRole('checkbox', { checked: false })).waitFor();
 await reset();
 note('records after off', (await import('node:fs')).readdirSync(instances));
 mcp.kill();

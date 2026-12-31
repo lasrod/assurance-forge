@@ -42,6 +42,11 @@ async function undo(page: Page) {
   await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' }).click();
 }
 
+async function redo(page: Page) {
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Redo' }).click();
+}
+
 /** What File ▸ Save downloads. */
 async function saved(page: Page) {
   const [download] = await Promise.all([
@@ -372,7 +377,34 @@ test('a save asked while a set’s add is on its way holds the second language t
   await expect(page.getByTestId('modified')).toHaveCount(0);
 });
 
-test('a set whose add is answered after an undo brought a description back becomes its own description, never that one (#1379)', async ({ page }) => {
+test('an undo pressed while a set’s add is on its way takes back that add, not the edit before it', async ({ page }) => {
+  await holding(page, 'addDescription');
+  await opened(page);
+  await selectG1(page);
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-3').fill('Third');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect.poll(() => revision(page)).toBe(2);
+  // Description 3 removed, then Scope added in its place, its add held.
+  await removeMenu(page, 3).click();
+  await page.getByRole('menuitem', { name: 'Remove description 3', exact: true }).click();
+  await expect.poll(() => revision(page)).toBe(3);
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-3').fill('Scope');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(2);
+  await undo(page);
+  // Nothing is undone before the add is answered: Third stays removed.
+  await page.waitForTimeout(300);
+  expect(await revision(page)).toBe(3);
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect.poll(() => revision(page)).toBe(5);
+  expect(descriptionsOfG1(await saved(page)).slice(2)).toEqual([]);
+});
+
+test('a set whose add is answered after a redo brought a description back becomes its own description, never that one (#1379)', async ({ page }) => {
   await holding(page, 'addDescription');
   await opened(page);
   await selectG1(page);
@@ -385,18 +417,17 @@ test('a set whose add is answered after an undo brought a description back becom
     await page.evaluate(() => window.__heldCalls!.release(false));
     await expect.poll(() => revision(page)).toBe(at - 1);
   }
-  // Description 4 removed: the set opens in its place.
-  await removeMenu(page, 4).click();
-  await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
+  // Fourth undone: the set opens in its place.
+  await undo(page);
   await expect.poll(() => revision(page)).toBe(4);
   await page.getByTestId('element-description-add').click();
   await page.getByTestId('element-description-4').fill('Scope');
   await page.keyboard.press('Tab');
   // Its add held in the worker.
   await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(3);
-  // An undo before the add is answered brings Fourth back: one more
-  // description, as the add will make.
-  await undo(page);
+  // A redo before the add is answered brings Fourth back: one more
+  // description, as the add will make. An undo waits for the add instead.
+  await redo(page);
   await expect.poll(() => revision(page)).toBe(5);
   await expect(page.getByTestId('element-description-4')).toHaveValue('Fourth');
   // The set is still the user's, after Fourth, with Scope in it; a draft

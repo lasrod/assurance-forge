@@ -2,12 +2,15 @@
 // found nothing (PK7), and deciding what a change affects (WC8).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Core, ElementDetails, FindingShown, Guidelines, History, Review, ReviewFinding, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
+import type { Core, ElementDetails, Guidelines, History, Review, ReviewFinding, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
 import { useViewport } from '../canvas/useViewport';
 import type { Language, MessageKey } from '../i18n/messages';
+import { findingShown } from './findingShown';
 import { FINDING_CHANGED, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import type { PacketFor } from './PacketDialog';
 import type { ReviewActions } from './ReviewPanel';
+import { afterReturn } from '../design';
+import { NOT_NAMED, namedFor, type Recording } from './useReviewer';
 import { elementName } from '../i18n/problems';
 import { confirmedNoLonger, toConfirm } from './reviewQueue';
 import { findingOpen } from './challenges';
@@ -15,16 +18,21 @@ import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** What `finding` says and how it is resolved, for the core to know it is still that one a person decides on (#1800). */
-export const findingShown = (finding: ReviewFinding): FindingShown => ({
-  node: finding.node.id,
-  guidelines: finding.guidelines,
-  problem: finding.problem,
-  repair: finding.repair,
-  doubt: finding.doubt ?? null,
-  resolved: finding.status.status === 'resolved' ? { by: finding.status.by, note: finding.status.note, outcome: finding.status.outcome ?? null } : null,
-  noLongerApplies: finding.noLongerApplies && { at: finding.noLongerApplies.at, by: finding.noLongerApplies.by, client: finding.noLongerApplies.client, reason: finding.noLongerApplies.reason },
-});
+/** Confirm all… as it is open: which opening of it, what was read, those unticked, and what came of the last press. */
+interface ConfirmingAll {
+  asked: object;
+  findings: readonly ReviewFinding[];
+  left: ReadonlySet<string>;
+  refusal: string | null;
+  /** The press is being answered. */
+  busy: boolean;
+  reviews: number;
+  /** The finding the core named as changed, while the review read still has it as it was. */
+  again: string | null;
+}
+
+/** No name was given (#1925): nothing was recorded, and what was asked stays as it was. */
+const UNRECORDED: FindingRefusal = { code: 'notNamed', text: NOT_NAMED };
 
 export function useFindings({
   core,
@@ -34,9 +42,10 @@ export function useFindings({
   reviews,
   history,
   onTakenBack,
+  onConfirmedAll,
   selectedElement,
   detailsBehind,
-  named,
+  recording,
   passName,
   nodeName,
   guidelines,
@@ -53,9 +62,12 @@ export function useFindings({
   history: History | null;
   /** A decision on the finding `id` was taken back: it is shown again. */
   onTakenBack: (id: string) => void;
+  /** The finding `id` was the first of those confirmed together: it is shown chosen, with the focus where the tab had it. */
+  onConfirmedAll: (id: string) => void;
   selectedElement: ElementDetails | null;
   detailsBehind: boolean;
-  named: string | null;
+  /** Who it is recorded as, asked for while no name is set (#1925). */
+  recording: Recording;
   passName: (profile: string | null | undefined, pass: string | null) => string;
   nodeName: (id: string) => string;
   guidelines: Guidelines | 'unavailable' | null;
@@ -63,8 +75,10 @@ export function useFindings({
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   language: Language;
   t: T;
-  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory'>;
+  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory' | 'editsDrawn'>;
 }) {
+  /** The name asked for while none is set; null records nothing. Asked only then: with one, what is recorded begins at once, in turn with an Undo pressed next. */
+  const named = () => namedFor(recording, doc.sameReview(reviews));
   // The node a finding is being filed on (FI8), with what is chosen already.
   const [filing, setFiling] = useState<Filing | null>(null);
   // Who started the filing open, told once whether it filed a finding (#1150).
@@ -126,14 +140,17 @@ export function useFindings({
     if (!filing) return null;
     const fix = repair.trim() === '' ? null : repair;
     const { edit: editing, shown } = filing;
+    // An edit is not recorded as anyone's.
+    const by = editing ? null : (recording.now() ?? (await named()));
+    if (!editing && by === null) return UNRECORDED;
     // With a kind of doubt, a challenge (CR4 of the challenge round).
     const result = await doc.changeReview(
       editing && shown
         ? held((on) => on.editFinding(editing, shown, ids, problem, fix, Date.now()))
         : (on) =>
             doubt
-              ? on.fileChallenge(filing.node, ids, problem, fix, doubt, named, Date.now())
-              : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
+              ? on.fileChallenge(filing.node, ids, problem, fix, doubt, by, Date.now())
+              : on.fileFinding(filing.node, ids, problem, fix, by, Date.now()),
     );
     // Changed since the edit began: saved again, it is that of the finding as it is now (#1800).
     if (result.result === 'refused' && result.code === FINDING_CHANGED) {
@@ -169,7 +186,9 @@ export function useFindings({
   const marking = async (node: string, name: string, pass: string | null, on: boolean): Promise<string | null> => {
     // The node is the one selected: the packet's dialog is modal, and Element Properties shows the selected one's passes (#1305).
     const profile = selectedElement?.sccg?.profile;
-    const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
+    const by = on ? (recording.now() ?? (await named())) : null;
+    if (on && by === null) return NOT_NAMED;
+    const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, by, Date.now()) : runs.removeMark(node, pass)));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     const shown = { node: name, pass: passName(profile, pass) };
     const notJudged = (review?.assessments ?? []).filter((each) => each.node.id === node && each.pass === pass && each.code === 'cannot_judge' && each.state.state === 'current').length;
@@ -185,7 +204,9 @@ export function useFindings({
   };
   // What a person decides of a report a change affects (WC8), kept in the review.
   const decideOn = async (report: ChangeReport, verdict: ChangeVerdict, reason: string): Promise<string | null> => {
-    const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), named, Date.now()));
+    const by = recording.now() ?? (await named());
+    if (by === null) return NOT_NAMED;
+    const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), by, Date.now()));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     doc.say({ kind: 'changeDecided', name: report.name || report.artifact, verdict });
     return null;
@@ -198,7 +219,9 @@ export function useFindings({
   };
   // Each of the suggestion read: another in its place is refused.
   const acceptOn = async (report: ChangeReport, { at, verdict }: ChangeSuggestion): Promise<string | null> => {
-    const result = await doc.changeReview((runs) => runs.acceptSuggestion(report.artifact, report.question, at, named, Date.now()));
+    const by = recording.now() ?? (await named());
+    if (by === null) return NOT_NAMED;
+    const result = await doc.changeReview((runs) => runs.acceptSuggestion(report.artifact, report.question, at, by, Date.now()));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     doc.say({ kind: 'changeDecided', name: report.name || report.artifact, verdict });
     return null;
@@ -228,26 +251,87 @@ export function useFindings({
     }
   };
   const refusedOf = (result: ReviewResult): FindingRefusal | null => (result.result === 'refused' ? { code: result.code, text: refusal(result.code, result.arguments) } : null);
-  /** Runs a decision that resolves the finding `id`: said once done, with Undo beside it (#1929). */
-  const resolving = async (id: string, run: Parameters<typeof doc.changeReview>[0], noLonger = false): Promise<FindingRefusal | null> => {
-    const result = await answered(run);
+  /** Runs a decision that resolves the finding `id`, recorded as the user's (#1925): said once done, with Undo beside it (#1929). */
+  const resolving = async (id: string, run: (on: Core, by: string) => Promise<ReviewResult>, noLonger = false): Promise<FindingRefusal | null> => {
+    const by = recording.now() ?? (await named());
+    if (by === null) return UNRECORDED;
+    const result = await answered(held((on) => run(on, by)));
     if (result.result === 'refused') return refusedOf(result);
     const left = (reviewNow.current?.findings ?? []).filter((each) => each.id !== id && toConfirm(each)).length;
     doc.say({ kind: 'findingResolved', id, ...(noLonger ? { left } : {}) });
     return null;
   };
+  // Confirm all… (#1929, step 2): those asked of, as they were read, and why
+  // the last press confirmed none.
+  const [confirmingAll, setConfirmingAll] = useState<ConfirmingAll | null>(null);
+  const confirmAll = async (chosen: readonly ReviewFinding[]): Promise<void> => {
+    const [first] = chosen;
+    const mine = confirmingAll?.asked;
+    if (first === undefined || mine === undefined || deciding.current) return;
+    // Closed since, or asked anew: what comes of this is not that dialog's.
+    const inIt = (change: (asked: ConfirmingAll) => ConfirmingAll | null) => setConfirmingAll((asked) => (asked?.asked === mine ? change(asked) : asked));
+    const each = chosen.map((finding) => ({ id: finding.id, shown: findingShown(finding) }));
+    const by = recording.now() ?? (await named());
+    // Not given: nothing is confirmed, and the dialog stays.
+    if (by === null) return;
+    inIt((asked) => ({ ...asked, busy: true, refusal: null }));
+    const result = await answered(held((on) => on.confirmTogether(each, by, Date.now()))).catch((error: unknown) => {
+      inIt((asked) => ({ ...asked, busy: false }));
+      throw error;
+    });
+    const now = reviewNow.current?.findings ?? [];
+    if (result.result === 'refused') {
+      inIt((asked) => {
+        // Those still to confirm, as they are now, for the user to read
+        // again: one that is not as it was read is not ticked for them.
+        const again = now.filter((finding) => toConfirm(finding) && asked.findings.some((was) => was.id === finding.id));
+        const read = (finding: ReviewFinding) => asked.findings.some((was) => was.id === finding.id && JSON.stringify(findingShown(was)) === JSON.stringify(findingShown(finding)));
+        // The one the core names is not ticked either, though the review read here does not have it as it is yet.
+        const [named] = result.code === FINDING_CHANGED ? result.arguments : [];
+        const unread = again.find((finding) => finding.id === named && read(finding))?.id ?? null;
+        return { ...asked, busy: false, findings: again, again: unread, left: new Set([...asked.left, ...again.filter((finding) => finding.id === named || !read(finding)).map((finding) => finding.id)]), refusal: refusal(result.code, result.arguments) };
+      });
+      return;
+    }
+    // The button that asked may have gone with them: the focus is on one of them.
+    if (confirmingNow.current?.asked === mine) afterReturn(() => onConfirmedAll(first.id));
+    inIt(() => null);
+    const left = now.filter((finding) => !chosen.some((was) => was.id === finding.id) && toConfirm(finding)).length;
+    doc.say({ kind: 'findingResolved', id: first.id, left, ...(chosen.length > 1 ? { together: chosen.length } : {}) });
+  };
+  // Read again, the one named is shown as it is now, and not ticked.
+  useEffect(() => {
+    setConfirmingAll((asked) => {
+      if (!asked?.again || asked.reviews !== reviews) return asked;
+      const { again: id, findings, left } = asked;
+      const was = findings.find((each) => each.id === id);
+      const now = review?.findings.find((each) => each.id === id && toConfirm(each));
+      if (was && now && JSON.stringify(findingShown(was)) === JSON.stringify(findingShown(now))) return asked;
+      return { ...asked, again: null, left: new Set([...left, id]), findings: findings.flatMap((each) => (each.id !== id ? [each] : now ? [now] : [])) };
+    });
+  }, [review, reviews]);
+  const confirmingNow = useRef(confirmingAll);
+  confirmingNow.current = confirmingAll;
   // The decision Undo takes back next (#1929), as the core orders them among
   // the case's own edits.
   const takesBack = history?.takesBack ?? null;
+  /** Says that Undo took nothing back, after what was done since says of itself. */
+  const notUndone = async (): Promise<true> => {
+    await deciding.current?.catch(() => null);
+    await doc.editsDrawn();
+    doc.say({ kind: 'notUndone' });
+    return true;
+  };
   /**
    * Takes back the decision on a finding that Undo takes back next, asked of
    * the core once what is on its way is answered. False when there is none,
    * for Undo to do as it does: a change of the case, or of a proposal shown,
    * was made since. True otherwise, refused, not answered or not, which is
    * said: Undo never goes on to another change than the one it was pressed
-   * for. With `only`, that finding's decision and no other's.
+   * for. With `only`, that finding's decision and no other's; and only while
+   * nothing was done since the press, as `last` says.
    */
-  const takeBack = async (only?: string): Promise<boolean> => {
+  const takeBack = async (only?: string, last: () => boolean = () => true): Promise<boolean> => {
     if (!decided.current && takesBack === null) return false;
     // Pressed for one that was then not made: there is nothing of it to take back.
     const going = deciding.current;
@@ -263,15 +347,25 @@ export function useFindings({
       return true;
     }
     const id = past.takesBack ?? null;
-    if (id === null || (only !== undefined && id !== only)) return only !== undefined;
-    const result = await doc.changeReview(async (on) => ((await here()) ? on.takeBackFinding(id) : { result: 'refused', code: 'AF-REVIEW-011', arguments: [] }), { forgetsUndo: true });
+    if (!last() || (only !== undefined && id !== only)) return notUndone();
+    if (id === null) return false;
+    let late = false;
+    const result = await doc.changeReview(
+      async (on) => {
+        const same = await here();
+        late = !last();
+        return same && !late ? on.takeBackFinding(id) : { result: 'refused', code: 'AF-REVIEW-011', arguments: [] };
+      },
+      { forgetsUndo: true },
+    );
+    if (late) return notUndone();
     if (result.result === 'refused') {
-      doc.say(result.code === FINDING_CHANGED ? { kind: 'notTakenBack', id } : { kind: 'editRefused', code: result.code, about: null });
+      doc.say(result.code === FINDING_CHANGED ? { kind: 'notTakenBack', id: result.arguments[0] ?? id } : { kind: 'editRefused', code: result.code, about: null });
       return true;
     }
-    // A mark it took is the more urgent news, as when one is opened again.
-    if (result.unmarked.length > 0) sayUnmarked(result);
-    else doc.say({ kind: 'findingTakenBack', id });
+    // With every mark it took, as an edit's words are.
+    const together = result.takenBack ?? 1;
+    doc.say({ kind: 'findingTakenBack', id, ...(together > 1 ? { together } : {}), ...(result.unmarked.length > 0 ? { marksTaken: result.unmarked } : {}) });
     onTakenBack(id);
     return true;
   };
@@ -296,19 +390,22 @@ export function useFindings({
       });
       return null;
     },
-    resolve: (finding, note) => resolving(finding.id, held((on) => on.resolveFinding(finding.id, findingShown(finding), named, note.trim() === '' ? null : note, Date.now()))),
+    resolve: (finding, note) => resolving(finding.id, (on, by) => on.resolveFinding(finding.id, findingShown(finding), by, note.trim() === '' ? null : note, Date.now())),
     // The agent's word shown is the one confirmed: another in its place is refused (#1929).
     confirmNoLonger: (finding) =>
-      resolving(finding.id, held((on) => on.confirmNoLonger(finding.id, findingShown(finding), named, Date.now())), true),
+      resolving(finding.id, (on, by) => on.confirmNoLonger(finding.id, findingShown(finding), by, Date.now()), true),
+    confirmAll: (chosen) => setConfirmingAll({ asked: {}, findings: chosen, left: new Set(), refusal: null, busy: false, reviews, again: null }),
     // A challenge's three endings (CR7 of the challenge round): fixed or
     // refuted in the review, recorded as a counter goal in the case, one
     // undo step, which the diagram then shows selected.
-    resolveChallenge: (finding, ending, note) => resolving(finding.id, held((on) => on.resolveChallenge(finding.id, findingShown(finding), ending, named, note.trim() === '' ? null : note, Date.now()))),
+    resolveChallenge: (finding, ending, note) => resolving(finding.id, (on, by) => on.resolveChallenge(finding.id, findingShown(finding), ending, by, note.trim() === '' ? null : note, Date.now())),
     // Refuted and also recorded in the case (CR8): the same, refuted with its note.
     recordChallenge: async (finding, note, refuted) => {
       if (!diagram) return { code: 'AF-REVIEW-010', text: t('reviewRefusedUnavailable') };
+      const by = recording.now() ?? (await named());
+      if (by === null) return UNRECORDED;
       if (!(await doc.sameReview(reviews)())) return { code: 'AF-REVIEW-011', text: t('reviewNotAnswered') };
-      const refused = await doc.recordChallenge(finding.id, findingShown(finding), named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
+      const refused = await doc.recordChallenge(finding.id, findingShown(finding), by, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
       return refused ? { code: refused.code, text: refusal(refused.code, refused.arguments) } : null;
     },
     reopen: async (id) => {
@@ -355,5 +452,18 @@ export function useFindings({
     findingActions,
     takesBack,
     takeBack,
+    // Of the review it was asked of alone (#1783).
+    confirmingAll: confirmingAll?.reviews === reviews ? confirmingAll : null,
+    confirmAll,
+    closeConfirmAll: () => setConfirmingAll(null),
+    /** Leaves the finding `id` out of those to confirm, or takes it in again. */
+    leaveOut: (id: string, out: boolean) =>
+      setConfirmingAll((asked) => {
+        if (!asked || asked.busy) return asked;
+        const left = new Set(asked.left);
+        if (out) left.add(id);
+        else left.delete(id);
+        return { ...asked, left };
+      }),
   };
 }

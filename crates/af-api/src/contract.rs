@@ -119,8 +119,8 @@ pub use registers::{
 };
 pub use review::{
     Amendment, AssessGuideline, AssessmentCode, ChallengeEnding, ChallengeOutcome, DecidedInput,
-    Doubt, FiledAgainst, FiledText, FindingChange, FindingShown, FindingState, FindingStatus,
-    GuidelineCoverage, KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage,
+    Doubt, FiledAgainst, FiledText, FindingChange, FindingRead, FindingShown, FindingState,
+    FindingStatus, GuidelineCoverage, KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage,
     PacketPackageShown, PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult,
     PassCoverage, RecordResult, RequestKind, ResolvedShown, Review, ReviewAssessment,
     ReviewFinding, ReviewMark, ReviewPacket, ReviewRequestKept, ReviewRequestNode,
@@ -387,6 +387,7 @@ pub fn typescript() -> String {
         FiledText::decl(&cfg),
         FindingStatus::decl(&cfg),
         FindingShown::decl(&cfg),
+        FindingRead::decl(&cfg),
         ResolvedShown::decl(&cfg),
         WordShown::decl(&cfg),
         StillApplies::decl(&cfg),

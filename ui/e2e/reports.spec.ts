@@ -821,7 +821,7 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   // Not in its row (#1031): in its detail.
   await expect(row).not.toContainText('claude-code');
   await row.click();
-  await expect(page.getByTestId('review-finding-filed')).toContainText('Filed by the agent claude-code');
+  await expect(page.getByTestId('review-finding-filed')).toContainText('Filed by Rin through the agent claude-code');
 });
 
 // D2 of the SCCG 0.12 plan: a review saved before SCCG 0.12 with a finding

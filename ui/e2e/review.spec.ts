@@ -7,6 +7,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
 import { copies, crash } from './recovery-copies';
+import { REVIEWER } from './reviewer';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -136,8 +137,6 @@ test('resolved with a note, hidden until asked for, and reopened; edited through
 test('your name for reviews says where it is used, and each place it is recorded says it and changes it (RT10)', async ({ page }) => {
   await opened(page);
   await reviewTab(page);
-  // No longer in the tab's bar.
-  await expect(panel(page)).not.toContainText('Reviewing as');
   await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
   await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
@@ -153,11 +152,11 @@ test('your name for reviews says where it is used, and each place it is recorded
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
-  // Filing says no name is recorded, and Change sets one over the dialog.
+  // Filing says the name it is recorded as, and Change sets another over the dialog.
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
   const filing = page.getByRole('dialog', { name: /^File a finding/ });
-  await expect(filing.getByTestId('recorded-as')).toHaveText('Recorded with no name. Change');
+  await expect(filing.getByTestId('recorded-as')).toHaveText(`Recorded as ${REVIEWER}. Change`);
   await filing.getByTestId('recorded-as-change').click();
   // The user's own name says so to the browser (WCAG 1.3.5, #1297).
   await expect(dialog.getByTestId('reviewer-name')).toHaveAttribute('autocomplete', 'name');

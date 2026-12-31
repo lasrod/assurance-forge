@@ -13,7 +13,6 @@ use std::collections::BTreeSet;
 use af_gsn::view::View;
 use serde::{Deserialize, Serialize};
 
-use crate::proposal::ProposalStatus;
 use crate::{Case, Finding, NO_PROFILE, NODE_UNKNOWN, Refusal, Review, Status};
 
 /// The finding is resolved: the person acted on it, and it is theirs now.
@@ -21,8 +20,10 @@ use crate::{Case, Finding, NO_PROFILE, NODE_UNKNOWN, Refusal, Review, Status};
 pub const FINDING_RESOLVED: &str = "AF-REVIEW-055";
 /// The finding is withdrawn already. Its id is the argument.
 pub const FINDING_WITHDRAWN: &str = "AF-REVIEW-056";
-/// A proposal that answers the finding is accepted: the person acted on
-/// it. The finding's id and the proposal's are the arguments.
+/// The finding is resolved by the accept of a proposal that answers it: the
+/// person acted on it. The finding's id and the proposal's are the arguments.
+/// Not said of one the person left open when they accepted, which is as any
+/// open finding (#1929).
 pub const FINDING_ANSWERED: &str = "AF-REVIEW-057";
 /// Not a refusal: a finding's text names a node identifier that no node of
 /// the case has, of a kind the case's identifiers have (`Sn15` where the
@@ -67,20 +68,17 @@ impl Review {
         match &self.findings[index].status {
             Status::Open => {}
             Status::Resolved { .. } => {
-                return Err(Refusal::new(FINDING_RESOLVED, vec![id.to_owned()]));
+                return Err(match self.resolved_with.get(id) {
+                    Some(accepted) => Refusal::new(
+                        FINDING_ANSWERED,
+                        vec![id.to_owned(), accepted.proposal.clone()],
+                    ),
+                    None => Refusal::new(FINDING_RESOLVED, vec![id.to_owned()]),
+                });
             }
             Status::Withdrawn { .. } => {
                 return Err(Refusal::new(FINDING_WITHDRAWN, vec![id.to_owned()]));
             }
-        }
-        if let Some(proposal) = self.proposals.iter().find(|proposal| {
-            proposal.answers.as_deref() == Some(id)
-                && matches!(proposal.status, ProposalStatus::Accepted { .. })
-        }) {
-            return Err(Refusal::new(
-                FINDING_ANSWERED,
-                vec![id.to_owned(), proposal.id.clone()],
-            ));
         }
         Ok(())
     }

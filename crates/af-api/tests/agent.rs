@@ -907,7 +907,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
     let Ok(Answer::Proposed(proposed)) = core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: Some("F3".to_owned()),
+            answers: vec!["F3".to_owned()],
             state,
             preview: Some(false),
             reviewer: None,
@@ -2448,7 +2448,7 @@ fn propose(
     core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: state.to_owned(),
             preview: Some(preview),
             reviewer: None,
@@ -2719,7 +2719,7 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
                 .cloned()
                 .unwrap_or_default(),
         )],
-        answers: Some("F9".to_owned()),
+        answers: vec!["F9".to_owned()],
         state: state.clone(),
         preview: None,
         reviewer: None,
@@ -4579,7 +4579,7 @@ fn propose_why(core: &mut Core, set: &serde_json::Value, state: &str, why: Optio
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: state.to_owned(),
             preview: None,
             reviewer: None,

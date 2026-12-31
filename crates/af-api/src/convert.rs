@@ -423,12 +423,14 @@ pub(crate) fn finding(
                 by,
                 note,
                 outcome,
+                together,
             } => FindingStatus::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
                 outcome: outcome.as_ref().map(challenge_outcome),
                 confirmed: finding.confirmed().then_some(true),
+                together: *together,
                 counter_goal: outcome
                     .as_ref()
                     .and_then(af_review::Outcome::counter_goal)
@@ -458,6 +460,10 @@ pub(crate) fn finding(
                 by: said.by.clone(),
                 client: said.client.clone(),
                 reason: said.reason.clone(),
+                against: said
+                    .said_against
+                    .as_ref()
+                    .map(af_review::FiledAgainst::digest),
                 standing: match standing {
                     Some(af_review::Standing::Current) => crate::contract::WordStanding::Current,
                     Some(af_review::Standing::OutOfDate) => {

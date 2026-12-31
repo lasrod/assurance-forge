@@ -208,7 +208,7 @@ fn proposed(core: &mut Core, element: &str, after: Option<&str>) -> Result<Strin
         commands: vec![af_agent::ProposedCommand(
             command.as_object().cloned().unwrap_or_default(),
         )],
-        answers: None,
+        answers: Vec::new(),
         state,
         preview: Some(false),
         reviewer: None,

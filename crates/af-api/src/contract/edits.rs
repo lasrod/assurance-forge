@@ -29,6 +29,13 @@ pub enum EditResult {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Unmarked>>"))]
         unmarked: Vec<Unmarked>,
+        /// The proposals whose accept Undo took back, open again, in the
+        /// order they were made (#1949). Absent for none, and where Redo had
+        /// edits to make again, which opening them would lose: they were
+        /// made after the accept, on what it left.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
+        reopened: Vec<String>,
     },
     /// Nothing changed. `code` is an `AF-EDIT-*` code: why the add cannot be
     /// made, nothing is open (`AF-EDIT-007`), there is nothing to undo or
@@ -42,6 +49,10 @@ pub enum EditResult {
     /// marked undeveloped (`AF-EDIT-021`, `AF-EDIT-022`) or repaired
     /// (`AF-EDIT-015`, `AF-EDIT-017`, `AF-EDIT-023`).
     Refused { code: String },
+    /// Refused as `Refused` is, for the finding `finding`: it is no longer
+    /// as it was shown to the person who accepts (`AF-REVIEW-076`, #1929).
+    #[serde(rename = "refused")]
+    RefusedFor { code: String, finding: String },
     /// A text was set to what it already was: the document, its revision and
     /// its history are as they were.
     Unchanged,
@@ -70,8 +81,9 @@ pub struct History {
     pub can_undo: bool,
     pub can_redo: bool,
     /// The finding whose last decision Undo takes back next, before any
-    /// change of the case, with `take_back_finding` (#1929); absent for
-    /// none, and while a proposal is open.
+    /// change of the case, with `take_back_finding` (#1929): of those
+    /// confirmed together, which it takes back in one step, the first;
+    /// absent for none, and while a proposal is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub takes_back: Option<String>,

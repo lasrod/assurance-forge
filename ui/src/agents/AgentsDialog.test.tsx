@@ -63,6 +63,40 @@ function shown(clients: Agents['clients'], language: Language = 'en', pairing: A
   );
 }
 
+it('says that agents were not turned on, as their limit could not be set (#1922)', () => {
+  const agents: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [], activity: null };
+  const line = (capFailed: boolean) => {
+    act(() =>
+      root.render(
+        <AgentsDialog
+          agents={agents}
+          capFailed={capFailed}
+          server={null}
+          web
+          t={(key, values) => translate('en', key, values)}
+          time={() => '12:00'}
+          onSet={() => undefined}
+          onCopy={copyPairing}
+          onCopySetup={copySetup}
+          onWithdrawLibrary={() => undefined}
+          onWithdrawAlways={async () => false}
+          onClose={() => undefined}
+        />,
+      ),
+    );
+    return document.querySelector('[data-testid="agents-state"]')!.textContent;
+  };
+  // The checkbox, which has the focus as the dialog opens or comes to it, says why (#1922).
+  const described = () => {
+    const id = document.querySelector('[data-testid="agents-on"]')!.getAttribute('aria-describedby');
+    return id === null ? null : document.getElementById(id)!.textContent;
+  };
+  expect(line(false)).toBe('');
+  expect(described()).toBeNull();
+  expect(line(true)).toBe('Agents not turned on: Findings before I am asked could not be set.');
+  expect(described()).toBe('Agents not turned on: Findings before I am asked could not be set.');
+});
+
 const of = (name: string) => document.querySelector(`[data-testid="agents-client"][data-client="${name}"]`)!;
 
 describe('the (?) of the pairing (#1465)', () => {

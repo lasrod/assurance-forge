@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { reviewerSet } from './e2e/reviewer';
 
 // Its own port, which the nightly run sets (docs/testing/nightly.md).
 const port = Number(process.env.AF_CAPTURE_PORT) || 4175;
@@ -17,7 +18,8 @@ export default defineConfig({
   // Every timed case written as not measured, once per run, before the
   // timings replace them (e2e/capture/timing-setup.ts).
   globalSetup: './e2e/capture/timing-setup.ts',
-  use: { baseURL: `http://${HOST}:${port}`, deviceScaleFactor: 1, trace: 'retain-on-failure' },
+  // With a reviewer's name set, as playwright.config.ts has it (#1925).
+  use: { baseURL: `http://${HOST}:${port}`, deviceScaleFactor: 1, trace: 'retain-on-failure', storageState: reviewerSet(`http://${HOST}:${port}`) },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1 } }],
   // --bypass-lock: the browser tests' previews may run beside this one (playwright.config.ts).
   webServer: {

@@ -27,10 +27,14 @@ export interface AgentsButtonState {
  * The desktop sees no af-mcp until it calls: "Agent: {client}" means it
  * called within the last two minutes, and the words never say "connected"
  * there. Only the browser's pairing is a link it can see.
+ *
+ * `capFailed`: kept off, as the link did not take the user's limit on
+ * findings (#1922), which the dialog says.
  */
-export function agentsButtonState(agents: Agents | null, now: number, handOverFailed = false): AgentsButtonState {
+export function agentsButtonState(agents: Agents | null, now: number, handOverFailed = false, capFailed = false): AgentsButtonState {
   // The shell never answered: its link could not be handed the setting.
   if (agents === null) return handOverFailed ? { key: 'agentsButtonFailed', tone: 'error', starting: false } : { key: 'agentsButtonStarting', tone: 'neutral', starting: true };
+  if (!agents.on && capFailed) return { key: 'agentsButtonFailed', tone: 'error', starting: false };
   if (!agents.on) return { key: 'agentsButtonOff', tone: 'neutral', starting: false };
   if (agents.failed !== null) return { key: 'agentsButtonFailed', tone: 'error', starting: false };
   const pairing = agents.pairing ?? null;

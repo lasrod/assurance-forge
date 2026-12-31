@@ -160,7 +160,6 @@ test('a proposal asked for before it is made again is made again first: one stal
     window.__assuranceForgeSent = [];
   });
   await accept(page).click();
-  await page.getByRole('dialog').getByTestId('proposal-accept-confirm').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => sent(page), { timeout: wait(10 * SLOW) }).toContain('first:acceptProposal');
   await expect(page.getByTestId('status')).toHaveText(stale);
@@ -171,7 +170,6 @@ test('a proposal asked for before it is made again is made again first: one stal
   await row(page, 'P2').click();
   await expect(banner(page)).toContainText('Previewing P2', { timeout: wait(10 * SLOW) });
   await accept(page).click();
-  await page.getByRole('dialog').getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toContainText('P2', { timeout: wait(10 * SLOW) });
   await expect(banner(page)).toHaveCount(0);
 

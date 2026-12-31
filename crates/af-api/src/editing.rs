@@ -733,7 +733,8 @@ impl Core {
         }
     }
 
-    /// Takes back the last command.
+    /// Takes back the last command: of the case alone, where it is an accept.
+    /// [`Core::undo_asked`] is Edit ▸ Undo.
     pub fn undo(&mut self) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
@@ -745,6 +746,37 @@ impl Core {
             Some(record) => self.changed(&record, None),
             None => refused(NOTHING_TO_DO),
         }
+    }
+
+    /// Edit ▸ Undo (#1949): takes back the last command, and, where it is an
+    /// accept, opens the proposals it accepted again with it, in one call,
+    /// so that nothing comes between; not where Redo has edits to make
+    /// again, which opening them would lose. With `asked`, only where the
+    /// case is still at that revision, the one Undo was asked at: moved
+    /// since, as by an Undo asked just before or an edit just after, nothing
+    /// is taken back.
+    pub fn undo_asked(&mut self, asked: Option<u32>) -> EditResult {
+        if asked.is_some_and(|asked| self.open.is_some() && asked != self.revision) {
+            return EditResult::Unchanged;
+        }
+        let accepted = self
+            .open
+            .as_ref()
+            .map_or_else(Vec::new, crate::Open::undoes_accept);
+        let mut result = self.undo();
+        if !matches!(result, EditResult::Applied { .. }) {
+            return result;
+        }
+        if let Some(first) = accepted.first()
+            && let contract::ReviewResult::Done { unmarked: also, .. } = self.reopen_proposal(first)
+            && let EditResult::Applied {
+                unmarked, reopened, ..
+            } = &mut result
+        {
+            unmarked.extend(also);
+            *reopened = accepted;
+        }
+        result
     }
 
     /// Makes again the last command undo took back.

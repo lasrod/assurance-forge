@@ -13,6 +13,7 @@ import { caseText } from '../shared/caseText';
 import type { CentreViewReview } from '../shared/centreView';
 import { before, citedFor, openOf, reportsOf, settled, thingsOf, unknownOf, unsure, type Thing } from './change';
 import type { T } from './words';
+import { NOT_NAMED } from '../review/useReviewer';
 
 const FIRST = 5;
 
@@ -422,7 +423,8 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
     const why = await change();
     if (why !== null) {
       setAsked(null);
-      setRefused({ why, suggested: typed === 'aside' });
+      // With no name given nothing was recorded, and there is nothing to say (#1925).
+      if (why !== NOT_NAMED) setRefused({ why, suggested: typed === 'aside' });
       return;
     }
     deciding.onDraft(question, typed === 'back' ? (deciding.drafts.get(aside) ?? null) : null);

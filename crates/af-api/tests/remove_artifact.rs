@@ -197,7 +197,7 @@ fn propose(
     core.answer(
         Request::Propose(ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(preview),
             reviewer: None,

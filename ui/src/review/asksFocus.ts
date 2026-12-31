@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /** Where focus may go, best first: the first that is there and takes it. */
 export type FocusPlaces = () => ReadonlyArray<HTMLElement | null | undefined>;
@@ -27,7 +27,9 @@ interface Followed {
  */
 export function useAsksFocus(box: () => HTMLElement | null | undefined) {
   const followed = useRef<Followed | null>(null);
-  useEffect(() => {
+  // Before the frame after: a dialog closed just before, as the one that asks
+  // for a name (#1925), gives the focus a place of its own then (returnFocus.ts).
+  useLayoutEffect(() => {
     const was = followed.current;
     if (was === null) return;
     const now = document.activeElement;

@@ -147,8 +147,7 @@ test('what opened it gone once it is done, the focus stays in its panel', async 
   const accept = page.getByTestId('review-proposal-accept');
   await accept.focus();
   await page.keyboard.press('Enter');
-  await dialog(page).getByTestId('proposal-accept-confirm').click();
-  await expect(dialog(page)).toBeHidden();
+  await expect(dialog(page)).toHaveCount(0);
   // Accepted, it has no Accept once the review is read again.
   await expect(accept).toHaveCount(0);
   await expect(page.getByTestId('review-panel').locator(':focus')).toHaveCount(1);

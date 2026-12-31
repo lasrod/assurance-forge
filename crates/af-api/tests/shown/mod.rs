@@ -24,6 +24,7 @@ pub fn shown(core: &Core, id: &str) -> Option<FindingShown> {
             by: said.by,
             client: said.client,
             reason: said.reason,
+            against: said.against,
         }),
     })
 }

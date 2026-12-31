@@ -27,9 +27,11 @@ export function undoable(state: DocumentState, history: Undoing | null): number 
  * after `before`: beside the user's last edit, when `before` offered its
  * Undo, so the edit's words and Undo stay, the focus with it (#1075); the
  * news alone after a message of no edit. The edit is the first one news
- * followed, through news after news.
+ * followed, through news after news. An accept refused as a finding had
+ * changed is still said when the news of that change comes after it (#1929).
  */
 export function besideEdit(before: DocumentState, news: DocumentState): DocumentState {
+  if (before.kind === 'notAccepted' && news.kind === 'agentFiled' && news.id === before.changed) return before;
   if (before.made === undefined) return news;
   return { ...news, made: before.made, edit: before.edit ?? before };
 }

@@ -271,7 +271,7 @@ async function shownOf(core: Core, id: string): Promise<FindingShown> {
   if (!finding) throw new Error(`no ${id}`);
   const { node, guidelines, problem, repair, doubt, status, noLongerApplies } = finding;
   const resolved = status.status === 'resolved' ? { by: status.by, note: status.note, outcome: status.outcome ?? null } : null;
-  return { node: node.id, guidelines, problem, repair, doubt: doubt ?? null, resolved, noLongerApplies: noLongerApplies && { at: noLongerApplies.at, by: noLongerApplies.by, client: noLongerApplies.client, reason: noLongerApplies.reason } };
+  return { node: node.id, guidelines, problem, repair, doubt: doubt ?? null, resolved, noLongerApplies: noLongerApplies && { at: noLongerApplies.at, by: noLongerApplies.by, client: noLongerApplies.client, reason: noLongerApplies.reason, against: noLongerApplies.against } };
 }
 
 /** A review of a sample: findings, marks, requests, challenges and proposals, to an accept and its undo. */
@@ -297,6 +297,12 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.confirmFinding('F1', await shownOf(core, 'F1'));
   // No agent's word is on it, and what was said last of it is taken back or not (#1929).
   await core.confirmNoLonger('F1', await shownOf(core, 'F1'), 'Bo', AT + 3);
+  const unsaid = await shownOf(core, 'F1');
+  // Together, all or none: with no word on it, with one it does not have, and of none.
+  await core.confirmTogether([{ id: 'F1', shown: unsaid }], 'Bo', AT + 3);
+  const word = { at: AT + 3, by: null, client: 'an agent', reason: 'It was split.', against: null };
+  await core.confirmTogether([{ id: 'F1', shown: { ...unsaid, noLongerApplies: word } }, { id: 'F9', shown: unsaid }], null, AT + 3);
+  await core.confirmTogether([], 'Bo', AT + 3);
   // Nothing said of how: refused.
   await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', null, AT + 3);
   await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split.', AT + 3);
@@ -330,15 +336,18 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.setProposalWhy(proposal, 'It says one thing.');
   await core.openProposal(proposal);
   await core.closeProposal(AT + 16);
-  await core.acceptProposal(proposal, 'Done.', 'Ana', AT + 17);
-  // In the case, it is not opened again; undone, it is, below.
+  await core.acceptProposal(proposal, 'Done.', [], 'Ana', AT + 17);
+  // In the case, it is not opened again.
   await core.reopenProposal(proposal);
-  await core.element('G3');
-  await core.undo();
-  await core.element('G3');
   // Decided once: neither accepted nor rejected again.
-  await core.acceptProposal(proposal, null, null, AT + 18);
+  await core.acceptProposal(proposal, null, [], null, AT + 18);
   await core.rejectProposal(proposal, null, null, AT + 19);
+  const past = await core.history();
+  await core.element('G3');
+  // Undone, it is open again with the undo; asked at that revision again, nothing is.
+  await core.undo(past.revision);
+  await core.undo(past.revision);
+  await core.element('G3');
   await core.settleProposal(proposal);
   await core.remakeProposal(proposal, AT + 20);
   await core.reopenProposal(proposal);
@@ -350,13 +359,13 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.setText('G4', 'statement', 'Proposed too.', 'en');
   await core.closeProposal(AT + 22);
   const other = (await core.review())?.proposals.at(-1)?.id ?? '';
-  await core.acceptChain([other, 'P9'], [null, null], null, AT + 23);
+  await core.acceptChain([other, 'P9'], [null, null], [], null, AT + 23);
   await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
   await core.reopenProposal(other);
   await core.review();
   await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
   await core.removeProposal(other, AT + 25);
-  await core.acceptPatternProposal('P9', null, null, AT + 26);
+  await core.acceptPatternProposal('P9', null, [], null, AT + 26);
   await core.openProposedPattern('p.sacm.xmi', 'P9');
   await core.openReviewBytes(new TextEncoder().encode('{"format": "something-else"}'), AT + 27);
   await core.openChangesBytes(new TextEncoder().encode('{}'));

@@ -76,7 +76,10 @@ own rule.
 - A page that has stopped (an error took it down) cannot ask: the second
   close of the window closes it without asking.
 - Ctrl+S in a field whose text the core refuses saves nothing; the status
-  says why, and the next Ctrl+S saves.
+  says why, and the next Ctrl+S saves. The focus and the caret stay in the
+  field, refused or not (#1958). A single line is saved without the space
+  around it, which the field shows until it is left, so that typing goes on
+  from it.
 
 ## Codes
 

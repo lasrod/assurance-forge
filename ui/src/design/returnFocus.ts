@@ -197,6 +197,12 @@ function placeFor({ from, place }: Origin): HTMLElement | null {
   return (table && tabStop(table)) ?? ([...document.querySelectorAll('main')].map(tabStop).find((each) => each !== null) ?? null);
 }
 
+/** Does `then` once a dialog that has just gone has given the focus back, so that what it does with the focus comes last. */
+export function afterReturn(then: () => void) {
+  const wait = (frames: number) => void requestAnimationFrame(() => (frames === 0 ? then() : wait(frames - 1)));
+  wait(SETTLED);
+}
+
 /** Whether nothing has the focus. */
 const lost = () => document.activeElement === null || document.activeElement === document.body;
 

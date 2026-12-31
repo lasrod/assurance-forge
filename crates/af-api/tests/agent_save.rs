@@ -211,6 +211,73 @@ fn a_save_is_answered_with_what_was_written_and_the_page_is_told() {
     assert_eq!(saves.last().copied(), Some(Some("AF-MCP-034")), "{saves:?}");
 }
 
+/// Over the link a save ends no review, unlike `save_review` on a file (MF17,
+/// #1945): what the session filed before it is still of the review it is
+/// doing, and not an earlier review's.
+#[test]
+fn a_save_over_the_link_does_not_end_the_sessions_review() {
+    let (mut core, mut side) = reading();
+    // What the user is asked for on the way is allowed.
+    let mut ask = |core: &mut Core, tool: &str, arguments: Value| -> Value {
+        for _ in 0..3 {
+            let call = Call {
+                arguments: Some(arguments.clone()),
+                ..call(tool, "s1")
+            };
+            match side.reply_or_save(core, Some(CASE), "app-1", call) {
+                Replying::Save(asked) => {
+                    let written = SaveWritten {
+                        case: None,
+                        review: Some("prechecks.review.json".to_owned()),
+                        refused: None,
+                    };
+                    return answer(side.saved(core, asked, written));
+                }
+                Replying::Reply(af_api::agents::Reply::Refused { code, arguments })
+                    if ["AF-MCP-004", "AF-MCP-009", "AF-MCP-032"].contains(&code.as_str()) =>
+                {
+                    side.answer_ask(&arguments[0], Answer::WhileOpen, false)
+                        .unwrap_or_else(|refusal| panic!("{tool}: {code}: {refusal:?}"));
+                }
+                Replying::Reply(reply) => return answer(reply),
+                Replying::Cited(asked) => panic!("{tool}: {asked:?}"),
+            }
+        }
+        panic!("{tool}: still asked for");
+    };
+    let packet = ask(&mut core, "review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    let filed = ask(
+        &mut core,
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guideline": pass["guideline_ids"][0],
+            "problem": "Found first.",
+        }),
+    );
+    assert!(filed["finding"].is_string(), "{filed}");
+    let listed = |element: &Value| {
+        element["findings"]
+            .as_array()
+            .is_some_and(|findings| findings.iter().any(|one| one["id"] == filed["finding"]))
+    };
+    let g3 = json!({ "id": "G3" });
+    let before = ask(&mut core, "element", g3.clone());
+    assert!(!listed(&before), "the session's own: {before}");
+    for tool in ["save_review", "save"] {
+        let saved = ask(&mut core, tool, json!({}));
+        assert!(saved["save_state"].is_object(), "{tool}: {saved}");
+        let after = ask(&mut core, "element", g3.clone());
+        assert!(!listed(&after), "{tool} ended the review: {after}");
+    }
+    // On a file `save_review` ends it, and the finding is then listed.
+    core.review_saved_by_agent();
+    let ended = ask(&mut core, "element", g3);
+    assert!(listed(&ended), "{ended}");
+}
+
 /// Each answer of `save` and `save_review` over the link is what the tool's
 /// output schema says (#1129): the shape af-mcp lists, which a client may
 /// validate the answer against. Asked of a shell that writes the files, and

@@ -134,8 +134,13 @@ fn word(at: f64) -> Said<'static> {
         by: None,
         client: Some("Claude Code"),
         reason: "G2 now names the test.",
+        against: Some(AGAINST.as_str()),
     }
 }
+
+/// What tells G2 of the case as it is from G2 changed.
+static AGAINST: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| the(&filed(&held(), None)).filed_against.digest());
 
 fn the(review: &Review) -> &Finding {
     review.finding("F1").unwrap_or_else(|| panic!("F1"))
@@ -195,6 +200,7 @@ fn a_confirmation_is_an_outcome_of_its_own_and_keeps_the_word() {
             by: Some("Bo".to_owned()),
             note: None,
             outcome: Some(Outcome::NoLongerApplies),
+            together: None,
         }
     );
     assert_eq!(the(&review).no_longer_applies, kept);
@@ -263,10 +269,22 @@ fn a_finding_that_needs_work_is_not_confirmed() {
         reason: "The requirement was removed.",
         ..word(2500.0)
     };
+    // Or of what element: it was read as said of another.
+    let elsewhere = the(&filed(&changed, None)).filed_against.digest();
+    let of_another = Said {
+        against: Some(&elsewhere),
+        ..word(2500.0)
+    };
+    let of_none = Said {
+        against: None,
+        ..word(2500.0)
+    };
     let before = the(&review).clone();
-    let told = code(review.confirm_no_longer(held.case(), "F1", other, None, 9000.0));
-    assert_eq!(told.0, "AF-REVIEW-076");
-    assert_eq!(the(&review), &before);
+    for other in [other, of_another, of_none] {
+        let told = code(review.confirm_no_longer(held.case(), "F1", other, None, 9000.0));
+        assert_eq!(told.0, "AF-REVIEW-076", "{other:?}");
+        assert_eq!(the(&review), &before);
+    }
     // Said by the person to still apply.
     ok(review.confirm(held.case(), "F1"));
     assert_eq!(refused(&mut review, &held, 2500.0), NOT_TO_CONFIRM);
@@ -308,7 +326,11 @@ fn a_word_of_an_older_report_is_of_unknown_age_and_can_be_confirmed() {
         assert!(finding["noLongerApplies"].get("saidAgainst").is_none());
     });
     assert_eq!(again.findings(), older.findings());
-    ok(older.confirm_no_longer(changed.case(), "F1", word(2000.0), None, 3000.0));
+    let of_none = Said {
+        against: None,
+        ..word(2000.0)
+    };
+    ok(older.confirm_no_longer(changed.case(), "F1", of_none, None, 3000.0));
     assert_eq!(
         read_back(&older, &held, |finding| {
             let status = &finding["status"];
@@ -333,7 +355,7 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
         let version = &held.case().catalogue.sccg_version;
         let bytes = report::write(&review, &held.document, "a.sacm", version, 1.0);
         type Change = fn(&mut serde_json::Value);
-        let changes: [(&str, Change); 3] = [
+        let changes: [(&str, Change); 6] = [
             ("no word", |finding| {
                 finding
                     .as_object_mut()
@@ -350,6 +372,16 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
                 finding["doubt"] = "rebutting".into();
                 finding["status"]["outcome"] = "refuted".into();
             }),
+            ("with itself alone", |finding| {
+                finding["status"]["together"] = 1.into();
+            }),
+            // F1 is the only one there was.
+            ("with one never filed", |finding| {
+                finding["status"]["together"] = 2.into();
+            }),
+            ("with more than there may be", |finding| {
+                finding["status"]["together"] = u32::MAX.into();
+            }),
         ];
         for (said, change) in changes {
             let mut value: serde_json::Value =
@@ -363,6 +395,26 @@ fn a_report_that_says_confirmed_as_none_is_is_refused() {
             );
         }
     }
+}
+
+/// How many were confirmed together is of a finding confirmed: of one
+/// resolved otherwise it is refused, though as many were filed.
+#[test]
+fn a_report_that_says_together_of_one_not_confirmed_is_refused() {
+    let held = held();
+    let (mut review, _) = two_said(&held);
+    ok(review.resolve("F1", None, Some("Reworded."), 3000.0));
+    let version = &held.case().catalogue.sccg_version;
+    let bytes = report::write(&review, &held.document, "a.sacm", version, 1.0);
+    ok(report::read(&bytes, held.case()));
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    value["findings"][0]["status"]["together"] = 2.into();
+    let bytes = serde_json::to_vec(&value).unwrap_or_default();
+    assert_eq!(
+        code(report::read(&bytes, held.case())),
+        ("AF-REPORT-003", vec!["F1 outcome".to_owned()])
+    );
 }
 
 /// What the element was when the word was given is not what it was when the
@@ -601,4 +653,189 @@ fn what_changed_the_case_is_not_taken_back() {
         .unwrap_or_else(|error| panic!("{error}"));
     ok(review.recorded(&held.view, "F1", &added.element, None, None, 2000.0));
     assert_eq!(review.takes_back(None), None);
+}
+
+/// Those confirmed together are said so in a report, which reads back as it
+/// was written; one decided alone says nothing of it.
+#[test]
+fn issue_1929_a_report_keeps_that_findings_were_confirmed_together() {
+    let held = held();
+    let mut review = filed(&held, None);
+    ok(review.file(
+        held.case(),
+        "G2",
+        Content {
+            guidelines: vec!["SU.1".to_owned()],
+            problem: "It names no test.".to_owned(),
+            repair: None,
+            doubt: Some(Doubt::Undermining),
+        },
+        Some("Ana"),
+        1000.0,
+    ));
+    let pass = the(&review).pass.clone();
+    say(&mut review, &held, 2000.0);
+    ok(review.no_longer_applies_by(
+        held.case(),
+        "F2",
+        "G2",
+        pass.as_deref(),
+        "G2 now names the test.",
+        None,
+        Some("Claude Code"),
+        2000.0,
+    ));
+    ok(review.confirm_together(
+        held.case(),
+        &[("F1", word(2000.0)), ("F2", word(2000.0))],
+        Some("Bo"),
+        3000.0,
+    ));
+    let back = read_back(&review, &held, |finding| {
+        assert_eq!(finding["status"]["together"], 2);
+    });
+    assert_eq!(back.findings(), review.findings());
+    assert!(back.findings().iter().all(Finding::confirmed));
+    ok(review.take_back(held.case(), "F1", None));
+    ok(review.confirm_no_longer(held.case(), "F1", word(2000.0), None, 4000.0));
+    read_back(&review, &held, |finding| {
+        assert_eq!(finding["status"].get("together"), None);
+    });
+}
+
+/// F1 and F2 on G2, each with a word of its own that it no longer applies,
+/// and what each word says.
+fn two_said(held: &Held) -> (Review, [&'static str; 2]) {
+    let mut review = filed(held, None);
+    ok(review.file(
+        held.case(),
+        "G2",
+        Content {
+            guidelines: vec!["SU.1".to_owned()],
+            problem: "It names no test.".to_owned(),
+            repair: None,
+            doubt: Some(Doubt::Undermining),
+        },
+        Some("Ana"),
+        1000.0,
+    ));
+    let pass = the(&review).pass.clone();
+    let reasons = ["The hazard is named.", "The test is named."];
+    for (id, reason) in ["F1", "F2"].into_iter().zip(reasons) {
+        ok(review.no_longer_applies_by(
+            held.case(),
+            id,
+            "G2",
+            pass.as_deref(),
+            reason,
+            None,
+            Some("Claude Code"),
+            2000.0,
+        ));
+    }
+    (review, reasons)
+}
+
+/// Of several, one whose word is not the one read, or is of the element
+/// before it changed, is named and none is confirmed: nothing at all of the
+/// review is another after it.
+#[test]
+fn issue_1929_a_later_one_refused_leaves_the_earlier_as_they_were() {
+    let held = held();
+    let (mut review, [first, second]) = two_said(&held);
+    let said = |reason: &'static str| Said {
+        reason,
+        ..word(2000.0)
+    };
+    // Something Undo has to take back, and a mark, to be left as they are.
+    ok(review.file(
+        held.case(),
+        "G1",
+        Content {
+            guidelines: vec!["SU.1".to_owned()],
+            problem: "Vague.".to_owned(),
+            repair: None,
+            doubt: None,
+        },
+        None,
+        1000.0,
+    ));
+    ok(review.resolve("F3", None, Some("Reworded."), 2500.0));
+    let pass = the(&review).pass.clone();
+    let on_g1 = review
+        .finding("F3")
+        .and_then(|finding| finding.pass.clone());
+    assert_eq!(on_g1, pass, "setup");
+    ok(review.mark_nothing_found(held.case(), "G1", pass.as_deref(), None, 2600.0));
+    let state = |review: &Review| {
+        (
+            review.findings().to_vec(),
+            review.marks().to_vec(),
+            review.revision(),
+            review.takes_back(None).map(str::to_owned),
+            review.takes_back_count(),
+        )
+    };
+    let before = state(&review);
+    assert_eq!(before.3.as_deref(), Some("F3"));
+    let mut together = |ids: &[(&str, Said<'_>)]| {
+        let refused = code(review.confirm_together(held.case(), ids, None, 3000.0));
+        assert_eq!(state(&review), before);
+        refused
+    };
+    // Each word with the other's finding.
+    assert_eq!(
+        together(&[("F1", said(first)), ("F2", said(first))]),
+        ("AF-REVIEW-076", vec!["F2".to_owned()])
+    );
+    assert_eq!(
+        together(&[("F1", said(second)), ("F2", said(first))]),
+        ("AF-REVIEW-076", vec!["F1".to_owned()])
+    );
+    // F2's word is of G2 before it was reworded; F1's is said again since.
+    let changed = reworded(&held, "G2", "Loss of braking is unlikely.");
+    say(&mut review, &changed, 2700.0);
+    let now = the(&filed(&changed, None)).filed_against.digest();
+    let again = Said {
+        against: Some(&now),
+        ..word(2700.0)
+    };
+    let before = state(&review);
+    assert_eq!(
+        code(review.confirm_together(
+            changed.case(),
+            &[("F1", again), ("F2", said(second))],
+            None,
+            3000.0
+        )),
+        (NOT_TO_CONFIRM, vec!["F2".to_owned()])
+    );
+    assert_eq!(state(&review), before);
+}
+
+/// Confirmed together, they are not taken back where a later one changed
+/// since: it is named, and the others stay as they are.
+#[test]
+fn issue_1929_a_later_one_changed_since_is_named_and_none_taken_back() {
+    let held = held();
+    let (mut review, reasons) = two_said(&held);
+    let said = reasons.map(|reason| Said {
+        reason,
+        ..word(2000.0)
+    });
+    ok(review.confirm_together(
+        held.case(),
+        &[("F1", said[0]), ("F2", said[1])],
+        None,
+        3000.0,
+    ));
+    assert_eq!(review.takes_back_count(), 2);
+    ok(review.remove_in(&held.view, "F2"));
+    let left = review.findings().to_vec();
+    assert_eq!(
+        code(review.take_back(held.case(), "F1", None)),
+        ("AF-REVIEW-076", vec!["F2".to_owned()])
+    );
+    assert_eq!(review.findings(), left);
+    assert!(the(&review).confirmed());
 }

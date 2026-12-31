@@ -686,11 +686,25 @@ export function recordMismatch(record, build, dryRun, node) {
   if (record.sccgVersion !== build.sccgVersion) return `ran on SCCG ${record.sccgVersion}, and the manifest pins ${build.sccgVersion}`;
   if (record.dryRun !== dryRun) return `is ${record.dryRun ? 'a dry run' : 'a real run'}, and the manifest pins ${dryRun ? 'a dry run' : 'a real run'}`;
   if (record.sacmId !== node.sacmId) return `reviewed ${record.sacmId}, and the plan names ${node.sacmId}`;
-  const left = new Set(node.passes.map((pass) => pass.id));
-  for (const { pass } of record.passes) {
+  const left = new Map(node.passes.map((pass) => [pass.id, pass]));
+  for (const { pass, coverage } of record.passes) {
+    const planned = left.get(pass);
     if (!left.delete(pass)) return `records a duplicate or unplanned pass: ${pass}`;
+    // A count passCoverage could have made: null where it was given no
+    // guidelines, or how many of the pass's were assessed.
+    const assessed = coverage?.assessed ?? null;
+    if (assessed !== null && !(Number.isInteger(assessed) && assessed >= 0 && assessed <= (planned.guidelines?.length ?? 0))) return `says ${JSON.stringify(assessed)} of pass ${pass}'s ${planned.guidelines?.length ?? 0} guideline(s) were assessed`;
   }
   return null;
+}
+
+// What is wrong with a record taken from an earlier run, by the SHA-256s of
+// the one here, of the one this run pinned when it took it, and of its source
+// (null where that is not there). Not pinned yet, it must be the source's: the
+// output folder may have held a record already (#1902).
+export function reusedFault({ taken, pinned, source }) {
+  if (pinned !== undefined) return pinned === taken ? null : 'changed since this run took it';
+  return source === taken ? null : 'was in the output folder already, and is not the one of the run it is reused from';
 }
 
 // Whether a pass recorded as completed by a reviewer with `assess` left a

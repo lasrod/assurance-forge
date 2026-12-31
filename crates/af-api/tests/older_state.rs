@@ -87,7 +87,7 @@ fn propose(
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: state.to_owned(),
             preview: Some(preview),
             reviewer: None,

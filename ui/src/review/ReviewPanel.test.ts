@@ -90,7 +90,7 @@ describe('a finding a later review said still applies (MF18)', () => {
 
 describe('a finding an agent said no longer applies (#832)', () => {
   const t = (key: string) => key;
-  const said = { at: 1, by: null, client: 'claude-code', reason: 'Fixed.', standing: 'current' as const };
+  const said = { at: 1, by: null, client: 'claude-code', reason: 'Fixed.', against: null, standing: 'current' as const };
   const resolved = { status: 'resolved', at: 2, by: null, note: null } as const;
   const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
   it('names who said it, as who filed it is named', () => {
@@ -131,7 +131,7 @@ describe('a finding an agent said no longer applies (#832)', () => {
 const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewProposal =>
   ({
     id,
-    answers: null,
+    answers: [],
     changes: [{}],
     by: null,
     client: null,

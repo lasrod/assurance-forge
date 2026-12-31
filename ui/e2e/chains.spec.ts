@@ -61,7 +61,7 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await about.click();
   await expect(await toggletipSaid(page.getByTestId('review-proposal-after-tip'))).toHaveText('Accepted with P1 or after it.');
   await page.keyboard.press('Escape');
-  // Not on its own: with P1, which the button says in Accept…'s place (#1649).
+  // Not on its own: with P1, which the button says in Accept's place (#1649).
   await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-accept-needed')).toHaveText('Accept P1 and P2…');
   await expect(page.getByTestId('review-proposal-accept-chain')).toHaveCount(0);
@@ -87,6 +87,8 @@ test('each says what it is built on, and the first accepts the chain as one chan
   const before = (await hook(page))?.revision;
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await hook(page))?.revision).not.toBe(before);
+  // And the three are undecided again (#1949).
+  for (const id of ['P1', 'P2', 'P3']) await expect(row(page, id)).toHaveCount(1);
 });
 
 test('rejecting one names those built on it and rejects them too when asked', async ({ page }) => {
@@ -243,13 +245,48 @@ test('Accept and open next goes through them in an order that can be accepted, w
     await expect(heading(page)).toContainText(`Proposal ${next}`);
     await expect(heading(page)).toBeFocused();
   }
-  // The last has no next: Accept… alone, which the keys do not press.
+  // The last has no next: Accept, which the same keys press (#1948).
   await expect(page.getByTestId('review-proposal-accept-next')).toHaveCount(0);
-  await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+  await previewReady(page, 'P3');
+  await expect(page.getByTestId('review-proposal-accept')).toBeEnabled();
   await page.keyboard.press('ControlOrMeta+Enter');
-  await expect(row(page, 'P3')).toHaveCount(1);
+  await expect(page.getByTestId('status')).toHaveText('Proposal P3 accepted.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row(page, 'P3')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-all-decided')).toHaveText('Every proposal is decided.');
+  await expect(heading(page)).toBeFocused();
+  // Each Undo takes back one of them, the last first (#1949).
+  for (const id of ['P3', 'P2', 'P1']) {
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(page.getByTestId('status')).toHaveText(`Proposal ${id} is open again.`);
+    await expect(heading(page)).toContainText(`Proposal ${id}`);
+    await expect(row(page, id)).toHaveCount(1);
+  }
 });
+
+for (const width of [1280, 1920, 2560]) {
+  test(`the last proposal is accepted by the same press in the same place as those before it, ${width} px wide (#1948)`, async ({ page }) => {
+    await opened(page, { width });
+    await choose(page, 'P1');
+    const lead = page.getByTestId('review-actions').getByRole('button').first();
+    let place: { x: number; y: number } | null = null;
+    for (const [id, words] of [['P1', 'Accept and open next'], ['P2', 'Accept and open next'], ['P3', 'Accept']] as const) {
+      await previewReady(page, id);
+      await expect(heading(page)).toContainText(`Proposal ${id}`);
+      await expect(lead).toHaveText(words);
+      await expect(lead).toHaveAttribute('aria-keyshortcuts', /Enter/);
+      await expect(lead).toHaveAttribute('data-variant', 'primary');
+      const box = await lead.boundingBox();
+      if (!box) throw new Error('no place');
+      place ??= { x: box.x, y: box.y };
+      expect({ x: box.x, y: box.y }).toEqual(place);
+      await lead.click();
+      await expect(page.getByTestId('status')).toContainText(`Proposal ${id} accepted.`);
+    }
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    for (const id of ['P1', 'P2', 'P3']) await expect(row(page, id)).toHaveCount(0);
+  });
+}
 
 test('Accept and open next, with Show done on and the detail alone shown', async ({ page }) => {
   await opened(page, { width: 480 });
@@ -330,6 +367,36 @@ test('one built on another is accepted with what it needs, as one change, and no
   await expect(page.getByTestId('review-proposal-accept-needed')).toHaveCount(0);
 });
 
+test('Enter held in the dialog that accepts several, or rejects one, presses nothing after it', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'P2');
+  await previewReady(page, 'P2');
+  const held = async (button: string) => {
+    await page.getByRole('dialog').getByTestId(button).focus();
+    await page.keyboard.down('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // As the keyboard repeats a key held, until all has been answered and drawn.
+    for (let each = 0; each < 20; each += 1) {
+      await page.keyboard.down('Enter');
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    await page.keyboard.up('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(heading(page)).toBeFocused();
+  };
+  await page.getByTestId('review-proposal-accept-needed').click();
+  await held('proposal-accept-confirm');
+  await expect(heading(page)).toContainText('Proposal P2');
+  await expect(page.getByTestId('review-proposal')).toContainText(/Accepted/);
+  await expect(rows(page)).toHaveCount(1);
+  await choose(page, 'P3');
+  await page.getByTestId('review-proposal-reject').click();
+  await held('proposal-reject-confirm');
+  await expect(heading(page)).toContainText('Proposal P3');
+  await expect(page.getByTestId('review-proposal-reopen')).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+});
+
 test('Undo straight after Accept and open next takes back what was accepted, not a change of the next', async ({ page }) => {
   await opened(page);
   await fourth(page, 'G5');
@@ -342,8 +409,9 @@ test('Undo straight after Accept and open next takes back what was accepted, not
   expect(changes).not.toBe('Changes: 0');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(banner(page)).toHaveCount(0);
-  await expect(page.getByTestId('status')).toHaveText('Undone.');
-  // The case is as it was before P4; the review is left, as Undo leaves it (PP5).
+  await expect(page.getByTestId('status')).toHaveText('Proposal P4 is open again.');
+  await expect(heading(page)).toContainText('Proposal P4');
+  // The case is as it was before P4, which is undecided again (#1949).
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5( ?,|$)/ }).first().click();
   await expect(page.getByTestId('element-statement')).not.toHaveValue('Unintended braking is detected within 50 ms.');
   // P1 has all its changes.
@@ -395,9 +463,10 @@ test('a rejected proposal is opened again, and those accepted together once they
   await expect(page.getByTestId('review-proposal-reopen')).toHaveCount(0);
   await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(page.getByTestId('status')).toHaveText('Undone.');
-  await page.getByTestId('review-proposal-reopen').click();
-  await expect(page.getByTestId('status')).toHaveText('Proposals P1, P2, P3 are open again. Previewing proposal P2: your edits go into it, not the case.');
+  // Undone with the accept (#1949).
+  await expect(page.getByTestId('status')).toHaveText('Proposals P1, P2, P3 are open again.');
+  await expect(heading(page)).toContainText('Proposal P1');
+  await choose(page, 'P2');
   await expect(banner(page)).toContainText('Previewing P2');
   await expect(page.getByTestId('review-proposal-accept-needed')).toBeVisible();
 });

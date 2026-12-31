@@ -581,11 +581,12 @@ checked in the running application, and adds its mapping rows and codes.
       `propose`'s `new_pattern`, the whole file text, with no commands: a
       proposal that changes nothing in the case, so it is never stale, is
       not previewed and nothing is built on it (AF-REVIEW-041). Accepted
-      in the Review tab, it is recorded accepted, the case unchanged;
-      once the case and its review are answered for, it opens in the
+      in the Review tab, once the case and its review are answered for, it
+      is recorded accepted, the case unchanged, and opens in the
       pattern editor as a new pattern with no file, not saved, and Save
-      asks where it goes. Cancelled there, it stays accepted and the
-      Review tab offers Open pattern. af-mcp writes no pattern file
+      asks where it goes. Cancelled there, nothing is accepted (#1949,
+      31 December 2026). For one accepted the Review tab offers Open
+      pattern and Reopen. af-mcp writes no pattern file
       ((c) ruled out). A review report is version 6, and a recovery copy
       version 9, only when it holds a new pattern. Building a pattern by
       proposals (TP18 (a)) needed nothing new: a pattern file open is
