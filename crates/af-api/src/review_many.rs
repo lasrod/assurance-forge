@@ -21,6 +21,12 @@ use crate::agent::{Context, packet_guideline_fields, packet_node, pass_ids, refu
 const NODE_ID_MAX: usize = 1_000;
 const ARGUMENT_SAID: usize = 200;
 
+/// Room for what af-mcp puts around an answer it sends, in bytes: the
+/// message's own fields and the id of the agent's request. Little, so that
+/// hardly a node that would fit is passed over: an agent whose ids are longer
+/// is told by af-mcp's own count that nothing was sent.
+const AROUND_SENT: usize = 1024;
+
 /// The field that names a shared element: none that a packet has of its own,
 /// as a proposal's command in it names what it changes with `element`.
 const SHARED_ELEMENT: &str = "shared_element";
@@ -102,9 +108,9 @@ impl Core {
     /// `review_packets`: as many of the packets asked for as
     /// [`af_agent::PACKET_BYTES_MAX`] holds, in order. A node too large by
     /// itself is passed over, to be read a pass at a time; one that has no
-    /// passes is given alone, whatever its size, as `review_packet` gives
-    /// it. Each call gives or passes over a node, so that a client asking
-    /// for the next comes to an end.
+    /// passes is given alone, as `review_packet` gives it, up to what af-mcp
+    /// sends, and passed over beyond (#1995). Each call gives or passes over
+    /// a node, so that a client asking for the next comes to an end.
     pub(crate) fn agent_packets(
         &mut self,
         of: Of,
@@ -126,7 +132,7 @@ impl Core {
             answer_of(catalogue, of.clone(), sent, skipped, &have, &wanted, done)
         };
         let size_of = |sent: &[Sent], skipped: &[Skipped], done: usize| {
-            size_sent(&Answer::Packets(Box::new(answer(sent, skipped, done))))
+            text_sent(&Answer::Packets(Box::new(answer(sent, skipped, done)))).len()
         };
         for node in &wanted.nodes {
             let why = match self.packet_read(&of, node, intent, None, &current) {
@@ -150,18 +156,26 @@ impl Core {
                     }
                     // Its own size, not that of what comes before it.
                     let last = &sent[sent.len() - 1..];
-                    let alone = size_of(last, &[], done + 1);
+                    let text = text_sent(&Answer::Packets(Box::new(answer(last, &[], done + 1))));
+                    let alone = text.len();
                     let passes = pass_ids(&sent[sent.len() - 1].packet);
-                    if alone <= af_agent::PACKET_BYTES_MAX || passes.is_empty() {
+                    let unsent = (passes.is_empty())
+                        .then(|| over_what_is_sent(&text))
+                        .flatten();
+                    if let Some(refusal) = unsent {
+                        sent.pop();
+                        refusal
+                    } else if alone <= af_agent::PACKET_BYTES_MAX || passes.is_empty() {
                         if sent.len() > 1 || !skipped.is_empty() {
                             sent.pop();
                         } else {
                             done += 1;
                         }
                         break;
+                    } else {
+                        sent.pop();
+                        too_large(alone, passes)
                     }
-                    sent.pop();
-                    too_large(alone, passes)
                 }
             };
             let before = skipped.clone();
@@ -654,12 +668,27 @@ fn clipped(text: &str) -> String {
     }
 }
 
-/// How many bytes `answer` goes out as: each code with its meaning beside it
-/// (MF15).
-fn size_sent(answer: &Answer) -> usize {
+/// `answer` as it goes out: each code with its meaning beside it (MF15).
+fn text_sent(answer: &Answer) -> String {
     let mut value = answer.to_value();
     af_agent::explain(&mut value);
-    value.to_string().len()
+    value.to_string()
+}
+
+/// Why `text`, an answer as [`text_sent`] gives it, cannot be sent, when
+/// af-mcp would find it larger than [`af_agent::ANSWER_BYTES_MAX`] (MF30):
+/// it sends an answer twice, as structured content and as text between
+/// quotation marks. JSON has no control characters of its own, so in the
+/// second only its quotation marks and backslashes are escaped, by a byte.
+fn over_what_is_sent(text: &str) -> Option<Refusal> {
+    let escaped = text.bytes().filter(|each| matches!(each, b'"' | b'\\'));
+    let size = 2 * text.len() + escaped.count() + 2 + AROUND_SENT;
+    (size > af_agent::ANSWER_BYTES_MAX).then(|| {
+        refused(
+            codes::ANSWER_TOO_LARGE,
+            vec![size.to_string(), af_agent::ANSWER_BYTES_MAX.to_string()],
+        )
+    })
 }
 
 /// `recorded` within [`af_agent::PACKET_BYTES_MAX`]: without the warnings of
@@ -668,7 +697,7 @@ fn size_sent(answer: &Answer) -> usize {
 /// texts of [`ARGUMENT_SAID`].
 fn within_size(recorded: Recorded) -> Recorded {
     let mut answer = Answer::Recorded(recorded);
-    while size_sent(&answer) > af_agent::PACKET_BYTES_MAX {
+    while text_sent(&answer).len() > af_agent::PACKET_BYTES_MAX {
         let Answer::Recorded(recorded) = &mut answer else {
             break;
         };
