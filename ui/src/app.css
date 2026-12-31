@@ -2221,7 +2221,10 @@
     min-inline-size: 0;
     max-block-size: max(18rem, calc(100dvh - 15rem));
     overflow-y: auto;
-    padding-inline-end: var(--datum-space-4);
+    /* Room at the start for a field's focus ring, and at the top for a table's headings. */
+    margin-inline-start: calc(-1 * var(--datum-space-4));
+    padding-inline: var(--datum-space-4);
+    scroll-padding-block-start: var(--datum-space-32);
   }
 
   .af-use-pattern-group {
@@ -2329,6 +2332,51 @@
   .af-use-pattern-list {
     font-family: var(--datum-font-family-mono);
     tab-size: 12;
+  }
+
+  /* #1967: the instances of a ball with several columns, a field each. */
+  .af-instance-table {
+    inline-size: 100%;
+    table-layout: fixed;
+    border-spacing: 0;
+  }
+
+  .af-instance-table :is(th, td) {
+    padding: 0 var(--datum-space-8) var(--datum-space-8) 0;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  /* The headings stay in sight over long rows. */
+  .af-instance-table thead :is(th, td) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    padding-block-end: var(--datum-space-4);
+    background: var(--datum-surface-panel);
+  }
+
+  .af-instance-table tr > :first-child {
+    inline-size: var(--datum-space-24);
+    padding-inline-end: var(--datum-space-4);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .af-instance-table tbody > tr > :first-child {
+    padding-block-start: var(--datum-space-4);
+  }
+
+  .af-instance-table tr > :last-child {
+    inline-size: var(--datum-control-height);
+    padding-inline-end: 0;
+  }
+
+  .af-instance-table th {
+    font-weight: inherit;
+  }
+
+  .af-instance-table textarea {
+    inline-size: 100%;
   }
 
   .af-use-pattern-preview {
