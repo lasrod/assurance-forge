@@ -76,8 +76,9 @@ permission over the link to the web application and calls every tool there.
 
 ## What remains
 
-1. **The button on the desktop.** Press Accept once in the running desktop
-   application and record it. That answers Ch21. The goal stays as it is: which
+1. **The button on the desktop.** In the running desktop application, open a
+   proposal and close it, see that the case is unchanged, then open it again, press
+   Accept, and see that only its change is made. Record it. That answers Ch21. The goal stays as it is: which
    application a result is of belongs in the result.
 2. **The web link.** No result gives an agent every permission over the link to the
    web application and calls every tool there, so G1.4.1 is shown for the desktop alone.

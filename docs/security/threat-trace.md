@@ -120,7 +120,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | MC6 | Review | An AI agent the user connected | O.BOUND | G1.3.3 | argued |  |
 | MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | gap | Requests have caps, and so have each file a request opens and the answers af-mcp makes itself, but for those the case names (C188). A refusal by the protocol library can repeat all that the agent sent (Ch40, #1978) |
 | MC8 | Review | An AI agent the user connected | O.RECORD | G1.4.3 | argued | Shown for findings, marks and proposals. An agent that corrects or withdraws a finding of its own is not refused |
-| MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | argued | The threat is that an agent's work is taken for a person's. The name is shown for findings, proposals and marks. It is the one the client gives itself (Ch5), so two agents that give the same name are not told apart |
+| MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | argued | The threat is that an agent's work is taken for a person's. The name is shown for findings, proposals and marks. It is the one the client gives itself (Ch5), so two agents that give the same name are not told apart: a name that is forged is LK3, accepted, and which agent connected is LK9, a gap |
 | MC10 | Case | A reader of the log | O.TEXT | G1.3.4 | argued |  |
 | MC11 | Files | The author of a file from someone else | O.FOLDER | G1.3.9 | argued | The cited location goes through the same check as a case's |
 | MC12 | Computer | The author of a file from someone else | O.BOUND | G1.3.11 | argued |  |
