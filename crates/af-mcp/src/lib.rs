@@ -38,6 +38,7 @@ use serde_json::Value;
 
 mod cited;
 pub mod log;
+mod output;
 pub mod run;
 pub mod web;
 

@@ -90,7 +90,7 @@ pub fn run(build: Build) -> ExitCode {
     let served = runtime.block_on(async {
         let running = Mcp::new(server)
             .of_build(build)
-            .serve(rmcp::transport::stdio())
+            .serve(crate::output::held_stdio())
             .await?;
         running.waiting().await?;
         Ok::<(), Box<dyn std::error::Error>>(())

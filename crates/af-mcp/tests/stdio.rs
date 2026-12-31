@@ -2404,6 +2404,64 @@ fn a_refusal_a_resource_and_a_prompt_are_within_the_limit() {
     }
 }
 
+/// MC7, of what the protocol library refuses before af-mcp sees it (#1978): it
+/// repeats what the agent sent, which is cut when the refusal is over the
+/// limit. Its code is that of the same request with a short text, and so are
+/// the versions of the protocol it tells.
+#[test]
+fn a_refusal_the_protocol_library_makes_is_within_the_limit() {
+    let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+    // Longer than what is kept of a text that is cut.
+    let usual = "b".repeat(500);
+    let wrong_type = |text: &str| {
+        [
+            json!({ "name": "status", "arguments": text }),
+            json!({ "name": "status", "arguments": {}, "inputResponses": text }),
+        ]
+    };
+    for revision in [LEGACY, STATELESS] {
+        let mut client = Client::start(&[], revision);
+        for (long, usual) in wrong_type(&long).into_iter().zip(wrong_type(&usual)) {
+            // `send` holds each answer to the limit.
+            let cut = client.send("tools/call", long);
+            let whole = client.send("tools/call", usual);
+            assert_eq!(whole["error"]["code"], -32602, "{whole}");
+            assert!(
+                whole["error"].to_string().contains(&"b".repeat(500)),
+                "{whole}"
+            );
+            assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
+            let said = cut["error"].to_string();
+            assert!(said.contains("...") && said.len() < 400, "{cut}");
+        }
+    }
+    let mut client = Client::start(&[], LEGACY);
+    let of_version = |mut params: Value, version: &str| {
+        params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": version });
+        params
+    };
+    for (method, params) in [
+        ("tools/call", json!({ "name": "status", "arguments": {} })),
+        ("resources/read", json!({ "uri": "sccg://catalogue" })),
+    ] {
+        let cut = client.send(method, of_version(params.clone(), &long));
+        let whole = client.send(method, of_version(params, &usual));
+        assert_eq!(whole["error"]["code"], -32022, "{whole}");
+        assert_eq!(whole["error"]["data"]["requested"], usual, "{whole}");
+        assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
+        let requested = format!("{}...", "a".repeat(200));
+        assert_eq!(cut["error"]["data"]["requested"], requested, "{cut}");
+        let supported = &whole["error"]["data"]["supported"];
+        assert!(
+            supported.as_array().is_some_and(|all| !all.is_empty()),
+            "{whole}"
+        );
+        assert_eq!(&cut["error"]["data"]["supported"], supported, "{cut}");
+    }
+    // af-mcp still answers.
+    client.answered("status", json!({}));
+}
+
 #[test]
 fn the_catalogue_is_served_and_the_method_given_as_prompts() {
     for revision in [LEGACY, STATELESS] {
