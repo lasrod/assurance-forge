@@ -190,7 +190,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   const proposalLines = (proposal: ReviewProposal) => {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
-    const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `${t('listSeparator')}${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
+    const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers.length > 0 ? `${t('listSeparator')}${t('mdAnswers', { finding: proposal.answers.map(plain).join(t('listSeparator')) })}` : ''}`];
     // A new pattern (T8): what its file says of itself, as the Review tab names it.
     if (proposal.pattern) {
       out.push(`  - ${plain(t('proposalSummaryPattern', { name: newPatternName(proposal.pattern, proposal.id).text }))}`);

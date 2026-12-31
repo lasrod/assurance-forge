@@ -205,7 +205,7 @@ fn issue_1364_an_agent_reads_and_proposes_them() {
         core.answer(
             Request::Propose(af_agent::ProposeRequest {
                 commands,
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: Some(false),
                 reviewer: None,
@@ -274,7 +274,7 @@ fn propose(
     core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { findingOpen } from './challenges';
 import { loadSaveOnAccept, saveSaveOnAccept } from '../agents/agents';
 import { useViewport } from '../canvas/useViewport';
-import type { Proposing, Review, AcceptedSaved, Core, EditResult, ReviewResult } from '../core/Core';
+import type { Proposing, Review, ReviewFinding, AcceptedSaved, Core, EditResult, ReviewResult } from '../core/Core';
 import { refusalText } from '../diagram/addMenu';
 import type { ProposedMarks } from '../canvas/draw';
 import { patternFileName } from '../patterns/PatternDialog';
@@ -288,10 +288,10 @@ export function useProposals({
    * A new pattern is recorded accepted, the case unchanged, then opened:
    * the review's change is asked about with the case's.
    */
-  const acceptPattern = (id: string, note: string | null, here = sameFile()): Promise<void> =>
+  const acceptPattern = (id: string, note: string | null, leave: string[], here = sameFile()): Promise<void> =>
     once([id], undefined, async () => {
       if (!(await here())) return;
-      const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, named, Date.now())));
+      const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, leave, named, Date.now())));
       if (!(await here())) return;
       if (result.result !== 'done') {
         doc.say({ kind: 'editRefused', code: result.code, about: null });
@@ -299,47 +299,48 @@ export function useProposals({
       }
       openProposedPattern(id);
     });
-  /** Accepts `id` with the note its finding is resolved with, or null; answers what was accepted, or null when it was not. */
-  const acceptOne = async (id: string, note: string | null, here = sameFile()): Promise<ProposalAccepted | null> => {
+  /** Accepts `id` with the note its findings are resolved with, or null, but those of `leave`; answers what was accepted, or null when it was not. */
+  const acceptOne = async (id: string, note: string | null, leave: string[], here = sameFile()): Promise<ProposalAccepted | null> => {
     const said: ProposalAccepted = { kind: 'proposalAccepted', ids: [id] };
     const saving = saveOnAccept && savesOnAccept;
     const made = await acceptSaying([id], said, (on) =>
       saving && on.acceptProposalSaving
-        ? acceptedSaving(said, on.acceptProposalSaving(id, note, named, Date.now()))
-        : on.acceptProposal(id, note, named, Date.now()),
+        ? acceptedSaving(said, on.acceptProposalSaving(id, note, leave, named, Date.now()))
+        : on.acceptProposal(id, note, leave, named, Date.now()),
       here,
     );
     return made ? said : null;
   };
   /**
-   * Accepts `id` with no question (RT9, #1949), resolving the open finding
-   * it answers: Undo takes both back. Null when the next is not to be opened:
+   * Accepts `id` with no question (RT9, #1949), resolving the open findings
+   * it answers but those left open in its detail (#1929): Undo takes all back. Null when the next is not to be opened:
    * it was refused, or the save that followed was not whole, which the status
    * must go on saying, or it is a pattern, which opens in place of the case.
    */
   const acceptNow = async (id: string): Promise<ProposalAccepted | null> => {
     // The note is written into the finding as a reviewer's note is, in the
     // interface language of the moment: a text kept, not translated (FI13).
-    const note = answeredOpen(id) !== null ? t('proposalResolvedNote', { id }) : null;
+    const note = answeredOpen([id]).length > 0 ? t('proposalResolvedNote', { id }) : null;
+    const leave = leftOpen([id]);
     if (review?.proposals.find((each) => each.id === id)?.pattern) {
-      await acceptPattern(id, note);
+      await acceptPattern(id, note, leave);
       return null;
     }
-    const said = await acceptOne(id, note);
+    const said = await acceptOne(id, note, leave);
     return said && !saveNeedsSaying(said) ? said : null;
   };
-  /** Accepts `chain`, each built on the one before, as the dialog listed it (AU4, #1649). */
-  const acceptChain = (chain: string[], resolve: boolean) => {
+  /** Accepts `chain`, each built on the one before, as the dialog listed it (AU4, #1649), and leaves the findings `leave` open. */
+  const acceptChain = (chain: string[], leave: string[]) => {
     const here = asking?.here ?? sameFile();
     setAsking(null);
     if (chain.length === 0) return;
-    const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
+    const notes = chain.map((each) => (answeredOpen([each]).length > 0 ? t('proposalResolvedNote', { id: each }) : null));
     const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: chain };
     const saving = saveOnAccept && savesOnAccept;
     void acceptSaying(chain, said, (on) =>
       saving && on.acceptChainSaving
-        ? acceptedSaving(said, on.acceptChainSaving(chain, notes, named, Date.now()))
-        : on.acceptChain(chain, notes, named, Date.now()),
+        ? acceptedSaving(said, on.acceptChainSaving(chain, notes, leave, named, Date.now()))
+        : on.acceptChain(chain, notes, leave, named, Date.now()),
       here,
     );
   };
@@ -380,13 +381,22 @@ export function useProposals({
     doc.say(said);
     return said;
   };
-  /** The open finding a proposal answers, which accepting it may resolve. */
-  const answeredOpen = (id: string): string | null => {
-    const answers = review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : null);
-    const finding = answers ? review?.findings.find((each) => each.id === answers) : undefined;
+  /** The open findings the proposals `ids` answer, each once, which accepting them may resolve. */
+  const answeredOpen = (ids: readonly string[]): ReviewFinding[] => {
+    const answers = new Set(ids.flatMap((id) => review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : [])));
     // A challenge open again, its counter goal gone, waits as an open one does (CR7).
-    return finding && findingOpen(finding) ? finding.id : null;
+    return [...answers].flatMap((id) => review?.findings.filter((each) => each.id === id && findingOpen(each)) ?? []);
   };
+  // The findings the user leaves open when a proposal is accepted (#1929), by
+  // the proposal: chosen beside it, and kept while others are read.
+  const [leaving, setLeaving] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const [leavingOf, setLeavingOf] = useState({ opened, reviews });
+  if (leavingOf.opened !== opened || leavingOf.reviews !== reviews) {
+    // Of the file or the review before: its proposals are not this one's.
+    setLeavingOf({ opened, reviews });
+    setLeaving({});
+  }
+  const leftOpen = (ids: readonly string[]): string[] => [...new Set(ids.flatMap((id) => leaving[id] ?? []))];
   // What the Review tab asks to show (RT9): the proposal chosen, the one
   // shown closed first, as the core opens none while one is open; or the
   // case. Asked again before it is shown, only what was asked last is.
@@ -597,6 +607,13 @@ export function useProposals({
     preview,
     settle: doc.settleProposal,
     acceptNow,
+    answeredOpen: (id) => answeredOpen([id]),
+    leftOpen: (id) => leaving[id] ?? [],
+    leaveOpen: (id, finding, leave) =>
+      setLeaving((all) => {
+        const others = (all[id] ?? []).filter((each) => each !== finding);
+        return { ...all, [id]: leave ? [...others, finding] : others };
+      }),
     rejectNow: (id) => rejectProposal(id, ''),
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     acceptNeeded: (id) => setDeciding({ id, how: 'acceptNeeded' }),
@@ -669,6 +686,7 @@ export function useProposals({
     acceptChain,
     rejectProposal,
     answeredOpen,
+    leftOpen,
     undoDecision,
     undoCase,
     proposalActions,

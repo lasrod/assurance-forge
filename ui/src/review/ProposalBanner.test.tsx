@@ -17,7 +17,7 @@ import { ProposalBanner } from './ProposalBanner';
 const proposing = (described: string[]): Proposing => ({
   revision: 2,
   id: 'P1',
-  answers: null,
+  answers: [],
   commands: 1,
   added: [],
   changed: ['G2'],

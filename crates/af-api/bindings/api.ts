@@ -4231,9 +4231,9 @@ export type ReviewProposal = {
  */
 id: string, 
 /**
- * The finding it answers, if any.
+ * The findings it answers: none, one or several (#1929).
  */
-answers: string | null, 
+answers: Array<string>, 
 /**
  * Its commands, in order, for the interface to say in words (PP10).
  */
@@ -4535,7 +4535,11 @@ export type ProposalHeld = { code: string, arguments: Array<string>, };
 
 export type ProposalRenamed = { was: string, is: string, wasIdentifier: string | null, isIdentifier: string | null, };
 
-export type Proposing = { revision: number, id: string, answers: string | null, 
+export type Proposing = { revision: number, id: string, 
+/**
+ * The findings it answers.
+ */
+answers: Array<string>, 
 /**
  * How many commands it holds.
  */

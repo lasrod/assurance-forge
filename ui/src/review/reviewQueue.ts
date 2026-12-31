@@ -197,9 +197,9 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   // done, so that what waits stays first; otherwise it stands in its own place.
   const parent = new Map(nest ? findings.map((finding) => [finding.id, finding] as const) : []);
   const under = (proposal: ReviewProposal) => {
-    const finding = proposal.answers === null ? undefined : parent.get(proposal.answers);
-    // Nor is one that waits under a finding only to be confirmed: it is work left (#1929).
-    return finding !== undefined && findingWaits(finding) === proposalWaits(proposal) && !toConfirm(finding) ? finding : undefined;
+    // Of several it answers, the first that is so: it is one row, not one under each (#1929).
+    // Nor is one that waits under a finding only to be confirmed: it is work left.
+    return proposal.answers.map((id) => parent.get(id)).find((finding) => finding !== undefined && findingWaits(finding) === proposalWaits(proposal) && !toConfirm(finding));
   };
   const rows: QueueItem[] = [];
   const loose = proposals.filter((proposal) => under(proposal) === undefined);
@@ -272,8 +272,8 @@ export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposa
   const groups = new Map<string | null, QueueItem[]>();
   let last: string | null = null;
   const answered = (proposal: ReviewProposal) => {
-    const finding = proposal.answers === null ? undefined : findings.find((each) => each.id === proposal.answers);
-    return finding && finding.state.state !== 'orphaned' ? finding.node.id : null;
+    const known = proposal.answers.map((id) => findings.find((each) => each.id === id));
+    return known.find((finding) => finding !== undefined && finding.state.state !== 'orphaned')?.node.id ?? null;
   };
   for (const row of rows) {
     const node: string | null = row.kind === 'finding' ? row.finding.node.id : row.level > 1 ? last : (answered(row.proposal) ?? proposalNode(row.proposal));
@@ -289,7 +289,7 @@ export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposa
 function touchesDecided(proposal: ReviewProposal, node: string | null, findings: readonly ReviewFinding[]): boolean {
   if (node === null || proposalWaits(proposal)) return false;
   if (proposal.changes.some((change) => change.elements.some((element) => element.id === node))) return true;
-  return proposal.answers !== null && findings.some((finding) => finding.id === proposal.answers && finding.node.id === node);
+  return findings.some((finding) => proposal.answers.includes(finding.id) && finding.node.id === node);
 }
 
 /** How many of each kind wait on the user, for the filters' labels: on the node `only` alone when given, as the list shows them. */

@@ -142,7 +142,7 @@ fn pp4_what_the_open_proposal_adds_changes_and_removes() {
     applied(&core.remove("Sn1", core.revision()));
     let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
     assert_eq!(proposing.id, "P1");
-    assert_eq!(proposing.answers.as_deref(), Some("F1"));
+    assert_eq!(proposing.answers, ["F1"]);
     assert_eq!(proposing.commands, 3);
     assert!(proposing.added.contains(&added), "{proposing:?}");
     assert!(

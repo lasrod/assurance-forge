@@ -486,7 +486,7 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
     let filed = core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands: Vec::new(),
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -672,7 +672,7 @@ fn issue_1190_a_rename_is_quoted_in_the_language_the_changes_before_it_leave() {
                 .cloned()
                 .unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -967,7 +967,7 @@ fn proposed(
     core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(preview),
             reviewer: None,
@@ -1484,7 +1484,7 @@ fn issue_1222_an_agents_use_builds_in_the_cases_own_languages() {
         let answer = core.answer(
             Request::Propose(af_agent::ProposeRequest {
                 commands,
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: Some(false),
                 reviewer: None,
@@ -1685,7 +1685,7 @@ fn issue_1776_a_proposal_gives_a_new_statement_in_every_language() {
                 .filter_map(|command| command.as_object().cloned())
                 .map(af_agent::ProposedCommand)
                 .collect(),
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,

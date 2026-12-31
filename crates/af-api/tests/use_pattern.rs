@@ -202,7 +202,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -264,7 +264,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             commands: vec![af_agent::ProposedCommand(
                 on_top.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,
@@ -1013,7 +1013,7 @@ fn an_agent_proposes_a_use_with_answers_per_outer_instance() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,

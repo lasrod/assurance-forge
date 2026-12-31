@@ -1339,7 +1339,7 @@ fn a_review_can_answer_one_finding_and_leave_another_for_the_user() {
     let filed = client.answered("propose", fix);
     let review = client.answered("review", json!({}));
     assert_eq!(review["proposals"].as_array().map(Vec::len), Some(1));
-    assert_eq!(review["proposals"][0]["answers"], "F2");
+    assert_eq!(review["proposals"][0]["answers"], json!(["F2"]));
     assert_eq!(review["findings"][0]["status"], "open");
     assert_eq!(
         client.answered("element", json!({"id": node}))["undeveloped"],
@@ -4903,7 +4903,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
     let proposed = core.answer(
         Request::Propose(ProposeRequest {
             commands: vec![command("INJECTED-proposed-text")],
-            answers: Some("F1".to_owned()),
+            answers: vec!["F1".to_owned()],
             state,
             preview: None,
             reviewer: Some("INJECTED-proposal-reviewer".to_owned()),
@@ -4921,7 +4921,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
     let rejected = core.answer(
         Request::Propose(ProposeRequest {
             commands: vec![command("INJECTED-rejected-text")],
-            answers: None,
+            answers: Vec::new(),
             state: tree["of"]["state"].as_str().unwrap_or_default().to_owned(),
             preview: None,
             reviewer: None,

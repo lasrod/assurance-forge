@@ -211,7 +211,7 @@ fn w53_an_agent_proposes_a_version_and_a_date_and_the_user_accepts_them() {
                     command("Version", "page v42"),
                     command("Date", "2026-12-01"),
                 ],
-                answers: None,
+                answers: Vec::new(),
                 state: overview.of.state,
                 preview: Some(false),
                 reviewer: None,
@@ -408,7 +408,7 @@ fn issue_1362_an_agent_proposes_an_artifact_name_and_the_user_accepts_it() {
                     command("Name", "Wiki export"),
                     command("Version", "page v42"),
                 ],
-                answers: None,
+                answers: Vec::new(),
                 state: overview.of.state,
                 preview: Some(false),
                 reviewer: None,
@@ -468,7 +468,7 @@ fn issue_1362_a_new_artifact_name_with_no_language_is_refused() {
                     .cloned()
                     .unwrap_or_default(),
                 )],
-                answers: None,
+                answers: Vec::new(),
                 state: overview.of.state,
                 preview: Some(false),
                 reviewer: None,
@@ -503,7 +503,7 @@ fn issue_1362_a_new_artifact_name_with_no_language_is_refused() {
                     .cloned()
                     .unwrap_or_default(),
                 )],
-                answers: None,
+                answers: Vec::new(),
                 state: overview.of.state,
                 preview: Some(false),
                 reviewer: None,
@@ -616,7 +616,7 @@ fn issue_1416_a_proposed_owner_says_a_new_artifact_only_when_it_makes_one() {
     let filed = core.answer(
         Request::Propose(ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,

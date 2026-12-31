@@ -374,10 +374,10 @@ export function createWasmCalls(
     startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),
     openProposal: async (id) => answered<EditResult>(core.openProposal(id)),
     closeProposal: async (at) => answered<EditResult>(core.closeProposal(at)),
-    acceptProposal: async (id, resolve, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, by ?? undefined, at)),
-    acceptChain: async (ids, resolve, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), by ?? undefined, at)),
-    acceptPatternProposal: async (id, resolve, by, at) =>
-      answered<ReviewResult>(core.acceptPatternProposal(id, resolve ?? undefined, by ?? undefined, at)),
+    acceptProposal: async (id, resolve, leave, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, leave, by ?? undefined, at)),
+    acceptChain: async (ids, resolve, leave, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), leave, by ?? undefined, at)),
+    acceptPatternProposal: async (id, resolve, leave, by, at) =>
+      answered<ReviewResult>(core.acceptPatternProposal(id, resolve ?? undefined, leave, by ?? undefined, at)),
     // A new pattern an agent proposed, opened as a new pattern is: no file,
     // and no recovery copy until it changes (NC3; TP18 b).
     openProposedPattern: (_name, id) => {

@@ -24,9 +24,10 @@ import { alsoNames, findingSummary, problemParts } from '../shared/findingSummar
 import { codeList } from '../shared/codeList';
 import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';
-import { acceptedWords, changeNumbers, newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
+import { acceptedWords, answersTag, changeNumbers, newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
 import { acceptNeededWords } from './ProposalBanner';
 import { RecordedAs } from './ReviewerDialog';
+import { ResolveAnswered } from './ResolveAnswered';
 import { agentName } from '../agents/agentNames';
 import { actionable, type Freshness } from '../shell/checking';
 import { applyKeyShortcuts, isApplyShortcut } from '../shell/shortcuts';
@@ -100,12 +101,17 @@ export interface ProposalActions {
   /** Makes the one `id` again on the case before the others that wait to be (RS6); the review is then read again. */
   settle: (id: string) => Promise<void>;
   /**
-   * Accepts with no question, as Undo takes it back, resolving the finding
-   * it answers (RT9, #1949). Answers what was accepted, for the next to be
+   * Accepts with no question, as Undo takes it back, resolving the findings
+   * it answers but those left open (RT9, #1949, #1929). Answers what was accepted, for the next to be
    * opened; null when it was refused, or its save was, or it was a pattern,
    * which opens in place of the case: nothing else is then to be opened.
    */
   acceptNow: (id: string) => Promise<ProposalAccepted | null>;
+  /** The open findings the proposal `id` answers, which accepting it resolves but for those left open (#1929). */
+  answeredOpen: (id: string) => readonly ReviewFinding[];
+  /** Those of them the user leaves open, by id. */
+  leftOpen: (id: string) => readonly string[];
+  leaveOpen: (id: string, finding: string, leave: boolean) => void;
   /** Rejects with no question and no reason, for the next to be opened (#1649); null when it was refused. */
   rejectNow: (id: string) => Promise<ProposalRejected | null>;
   reject: (id: string) => void;
@@ -1094,7 +1100,8 @@ export function ReviewPanel({
           meta: listed([
             fresh(itemKey('proposal', row.proposal.id)),
             proposalTag(row.proposal, open, t, proposalsChecking),
-            (row.level === 1 || filter === 'proposals') && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
+            // One that answers several is under the first alone: which the others are is said too (#1929).
+            row.level === 1 || filter === 'proposals' || row.proposal.answers.length > 1 ? answersTag(row.proposal.answers, t) : null,
             row.proposal.by,
             row.proposal.client ? t('reviewAgentTag', { client: agentName(row.proposal.client, t) }) : null,
           ]),
@@ -1743,6 +1750,9 @@ export function ReviewPanel({
                 findingKnown={(id) => findings.some((each) => each.id === id)}
                 onProposal={showProposal}
                 proposalKnown={(id) => proposals.some((each) => each.id === id)}
+                answered={actions.proposals.answeredOpen(proposal.id)}
+                left={actions.proposals.leftOpen(proposal.id)}
+                onLeave={(id, leave) => actions.proposals.leaveOpen(proposal.id, id, leave)}
                 allDecided={!proposals.some(proposalWaits)}
                 checking={proposalsChecking}
                 described={proposalDescribed(proposal, described)}
@@ -1977,7 +1987,7 @@ function FindingDetail({
 }) {
   const gone = finding.state.state === 'orphaned';
   const statement = gone ? null : words.statement(finding.node.id);
-  const answering = (review?.proposals ?? []).filter((each) => each.answers === finding.id);
+  const answering = (review?.proposals ?? []).filter((each) => each.answers.includes(finding.id));
   const tag = findingTag(finding, t);
   const resolved = finding.status.status === 'resolved' ? finding.status : null;
   const recorded = resolved?.outcome === 'recorded' ? resolved.counterGoal : undefined;
@@ -2327,11 +2337,18 @@ function ProposalDetail({
   findingKnown,
   onProposal,
   proposalKnown,
+  answered,
+  left,
+  onLeave,
   allDecided = false,
   checking = false,
   described = [],
 }: {
   proposal: ReviewProposal;
+  /** The open findings it answers, and those of them the user leaves open when it is accepted (#1929). */
+  answered: readonly ReviewFinding[];
+  left: readonly string[];
+  onLeave: (finding: string, leave: boolean) => void;
   /** The proposal previewed, if one is. */
   open: string | null;
   /** Whether the proposals being made again on the case say so (RS6). */
@@ -2379,18 +2396,25 @@ function ProposalDetail({
           </ReferenceLink>
         </p>
       )}
-      {proposal.answers && (
+      {proposal.answers.length > 0 && (
         <p data-testid="review-proposal-answers">
-          {t('proposalAnswers')}{' '}
-          {findingKnown(proposal.answers) ? (
-            <ReferenceLink mono onClick={() => onFinding(proposal.answers ?? '')}>
-              {proposal.answers}
-            </ReferenceLink>
-          ) : (
-            <span className="datum-mono">{proposal.answers}</span>
-          )}
+          {t(proposal.answers.length === 1 ? 'proposalAnswers' : 'proposalAnswersMany')}{' '}
+          {proposal.answers.map((id, index) => (
+            <Fragment key={id}>
+              {index > 0 && t('listSeparator')}
+              {findingKnown(id) ? (
+                <ReferenceLink mono onClick={() => onFinding(id)}>
+                  {id}
+                </ReferenceLink>
+              ) : (
+                <span className="datum-mono">{id}</span>
+              )}
+            </Fragment>
+          ))}
         </p>
       )}
+      {/* What accepting it resolves, seen and chosen before: Accept asks nothing (#1949, #1929). */}
+      {status === 'open' && !stale && <ResolveAnswered findings={answered} left={left} t={t} onLeave={onLeave} />}
       <p className="datum-meta">
         {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: agentName(proposal.client ?? '', t), time: when(proposal.madeAt) })}
         {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}

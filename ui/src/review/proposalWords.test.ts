@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from '../core/Core';
 import { translate } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
-import { acceptedOn, acceptedWords, afterGoneWords, changeNumbers, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, staleTag, touching, type ProposalLine } from './proposalWords';
+import { acceptedOn, acceptedWords, answersTag, afterGoneWords, changeNumbers, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, staleTag, touching, type ProposalLine } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -34,7 +34,7 @@ const noTerms = () => null;
 
 const proposal = (id: string, changes: ProposalChange[], extra: Partial<ReviewProposal> = {}): ReviewProposal => ({
   id,
-  answers: null,
+  answers: [],
   changes,
   by: null,
   client: null,
@@ -340,10 +340,16 @@ describe('a proposal’s summary', () => {
   });
 });
 
+it('says which findings a proposal answers (#1929)', () => {
+  expect(answersTag([], en)).toBeNull();
+  expect(answersTag(['F1'], en)).toBe('for finding F1');
+  expect(answersTag(['F1', 'F2'], en)).toBe('for findings F1, F2');
+});
+
 describe('the open proposals that touch a node (PP9)', () => {
   const finding = { id: 'F1', node: { id: 'G3', identifier: 'G3', kind: 'goal' } } as ReviewFinding;
   const onG3 = proposal('P1', [change('setText', [node('G3')], { field: 'statement' })]);
-  const answering = proposal('P2', [change('remove', [node('Sn1')])], { answers: 'F1' });
+  const answering = proposal('P2', [change('remove', [node('Sn1')])], { answers: ['F9', 'F1'] });
   const elsewhere = proposal('P3', [change('remove', [node('Sn1')])]);
   const rejected = proposal('P4', [change('remove', [node('G3')])], { status: { status: 'rejected', at: 0, by: null, note: null } });
 

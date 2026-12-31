@@ -56,7 +56,7 @@ const findings = [
   }),
 ];
 
-const proposal = { id: 'P1', answers: 'F3', status: { status: 'open' }, state: 'current', changes: [], renamed: [], added: [], chain: ['P1'], after: null, client: null, by: null, pattern: null, checking: false, why: null } as unknown as ReviewProposal;
+const proposal = { id: 'P1', answers: ['F3'], status: { status: 'open' }, state: 'current', changes: [], renamed: [], added: [], chain: ['P1'], after: null, client: null, by: null, pattern: null, checking: false, why: null } as unknown as ReviewProposal;
 
 const review = { revision: 1, sccgVersion: '0.11.0', findings, proposals: [proposal], open: null, marks: [], requests: [], requestNodes: [], nextRequest: 'R1' } as unknown as Review;
 
@@ -72,7 +72,7 @@ const actions: ReviewActions = {
   remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, settle: async () => {}, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, settle: async () => {}, acceptNow: async () => null, answeredOpen: () => [], leftOpen: () => [], leaveOpen: none, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -399,7 +399,7 @@ describe('the keyboard in the list (#1054)', () => {
 });
 
 describe('a proposal removed (#1054)', () => {
-  const waiting = (id: string) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
+  const waiting = (id: string) => ({ ...proposal, id, answers: [], chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
   const before = { ...review, findings: [], proposals: [waiting('P1'), waiting('P2')] } as unknown as Review;
   const after = { ...before, proposals: [waiting('P1')] } as unknown as Review;
   const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
@@ -474,7 +474,7 @@ describe('a proposal removed (#1054)', () => {
 
 describe('Accept and open next (RT9)', () => {
   const change = { command: 'setText', elements: [], texts: [], fields: [], created: [] } as unknown as ReviewProposal['changes'][number];
-  const one = (id: string, more: Partial<ReviewProposal> = {}) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [], builtOnIt: [], changes: [change], ...more }) as unknown as ReviewProposal;
+  const one = (id: string, more: Partial<ReviewProposal> = {}) => ({ ...proposal, id, answers: [], chain: [id], renamed: [], added: [], builtOnIt: [], changes: [change], ...more }) as unknown as ReviewProposal;
   const accepted = { status: 'accepted', by: null, at: 1 } as unknown as ReviewProposal['status'];
   const holding = (...proposals: ReviewProposal[]) => ({ ...review, findings: [], proposals }) as unknown as Review;
   const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;

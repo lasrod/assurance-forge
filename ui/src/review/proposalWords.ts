@@ -699,6 +699,13 @@ function summaryWith(proposal: ReviewProposal, t: T, termName: TermName, quote: 
   return more === 0 ? t('proposalSummary', { first: words }) : t('proposalSummaryMore', { first: words, more });
 }
 
+/** Which findings `proposal` answers, as a tag says it: `for finding F1`, `for findings F1, F2` (#1929); null for none. */
+export function answersTag(answers: readonly string[], t: T): string | null {
+  const [first] = answers;
+  if (first === undefined) return null;
+  return answers.length === 1 ? t('proposalAnswersTag', { finding: first }) : t('proposalAnswersTagMany', { findings: answers.join(t('listSeparator')) });
+}
+
 /**
  * The open proposals that touch the node `node` (PP9): a change names it,
  * or it answers one of the node's findings.
@@ -708,7 +715,7 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
   return proposals.filter(
     (proposal) =>
       proposal.status.status === 'open' &&
-      (proposal.changes.some((change) => change.elements.some((element) => element.id === node)) || (proposal.answers !== null && onNode.has(proposal.answers))),
+      (proposal.changes.some((change) => change.elements.some((element) => element.id === node)) || proposal.answers.some((id) => onNode.has(id))),
   );
 }
 

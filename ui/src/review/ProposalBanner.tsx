@@ -4,11 +4,13 @@
 // proposal chosen there (RT9); the banner goes back to the case.
 
 import { useId, useState } from 'react';
-import type { Proposing } from '../core/Core';
+import type { Proposing, ReviewFinding } from '../core/Core';
 import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Button, Checkbox, Dialog, Field, Tooltip } from '../design';
 import { elementName } from '../i18n/problems';
 import type { Language, MessageKey } from '../i18n/messages';
+import { answersTag } from './proposalWords';
+import { ResolveAnswered } from './ResolveAnswered';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -52,7 +54,7 @@ export function ProposalBanner({
   onStep: (node: string) => void;
 }) {
   const [at, setAt] = useState(-1);
-  const answers = proposing?.answers ?? null;
+  const answers = answersTag(proposing?.answers ?? [], t);
   const removed = proposing?.removed ?? [];
   // A relationship it gives other premises keeps its description (#945).
   const described = proposing?.described ?? [];
@@ -68,7 +70,7 @@ export function ProposalBanner({
     <div className="af-proposal-banner" data-testid="proposal-banner">
       <span className="af-proposal-name">
         {client !== null ? t('proposalPreviewingFrom', { id, client }) : t('proposalPreviewing', { id })}
-        {answers && <> · {t('proposalAnswersTag', { finding: answers })}</>}
+        {answers && <> · {answers}</>}
       </span>
       {/* Why, in one line; whole in its title (AU8). */}
       {why && (
@@ -116,13 +118,15 @@ export function ProposalBanner({
 
 /**
  * Accepts several proposals, listed, as one change Undo takes back (PP5,
- * #1949: one alone is accepted with no dialog). When one answers a finding
- * still open, **Resolve** is ticked: the finding is resolved, noted as
- * resolved by that proposal.
+ * #1949: one alone is accepted with no dialog). Each finding still open that
+ * one of them answers has a box, ticked unless it was left open beside its
+ * proposal (#1929): the finding is resolved, noted as resolved by that
+ * proposal.
  */
 export function AcceptProposalDialog({
   id,
-  finding,
+  findings,
+  leaving,
   chain,
   title,
   summaryOf,
@@ -140,18 +144,21 @@ export function AcceptProposalDialog({
   title?: string;
   /** What a proposal of `chain` changes, in a line. */
   summaryOf?: (id: string) => ReactNode;
-  /** An open finding one of them answers, if any. */
-  finding: string | null;
+  /** The open findings they answer. */
+  findings: readonly ReviewFinding[];
+  /** Those of them left open so far, by id. */
+  leaving: readonly string[];
   open: boolean;
   t: T;
   /** Who the accept is recorded as, and a way to change it (RT10). */
   recorded?: ReactNode;
   /** The review is being checked: what the dialog shows may be an older revision's, so nothing is accepted from it (RS10). */
   checking?: boolean;
-  onAccept: (resolve: boolean) => void;
+  /** With `leave`, the findings that stay open. */
+  onAccept: (leave: string[]) => void;
   onCancel: () => void;
 }) {
-  const [resolve, setResolve] = useState(true);
+  const [left, setLeft] = useState(leaving);
   const asked = title ?? t('proposalAcceptChain', { id, count: chain.length - 1 });
   return (
     <Dialog
@@ -165,7 +172,7 @@ export function AcceptProposalDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" unavailable={checking} reason={t('checking')} data-testid="proposal-accept-confirm" onClick={() => !checking && onAccept(finding !== null && resolve)}>
+          <Button variant="primary" unavailable={checking} reason={t('checking')} data-testid="proposal-accept-confirm" onClick={() => !checking && onAccept([...left])}>
             {t('proposalAcceptConfirm')}
           </Button>
         </>
@@ -180,14 +187,7 @@ export function AcceptProposalDialog({
           </li>
         ))}
       </ol>
-      {finding && (
-        <Checkbox
-          data-testid="proposal-accept-resolve"
-          label={t('proposalAcceptChainResolve')}
-          checked={resolve}
-          onChange={(event) => setResolve(event.target.checked)}
-        />
-      )}
+      <ResolveAnswered findings={findings} left={left} t={t} onLeave={(each, leave) => setLeft(leave ? [...left, each] : left.filter((other) => other !== each))} />
       {recorded}
     </Dialog>
   );

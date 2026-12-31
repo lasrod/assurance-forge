@@ -155,7 +155,7 @@ const core = {
   recovery: { found: async () => null, keep: async () => ({ result: 'kept' }) },
 } as unknown as Core;
 const start = async () => core;
-const each = (id: string, pattern: object | null = null) => ({ id, answers: null, pattern, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: 'G1' }], created: [], texts: [] }] });
+const each = (id: string, pattern: object | null = null) => ({ id, answers: [], pattern, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: 'G1' }], created: [], texts: [] }] });
 const review = { open: null, findings: [], proposals: [each('P1'), each('P2'), each('P3', { name: 'A pattern' })] } as unknown as Review;
 
 const setSelected = vi.fn();
@@ -253,7 +253,7 @@ it('does not send an accept to the case opened while its marks are read', async 
 });
 
 it('does not send a chain’s accept to the case opened while its marks are read', async () => {
-  await overtaken('element', () => hook.acceptChain(['P1', 'P2'], false));
+  await overtaken('element', () => hook.acceptChain(['P1', 'P2'], []));
   expect(told).toEqual([]);
 });
 
@@ -376,7 +376,7 @@ describe('while another review of the case is being opened (#1783)', () => {
   });
 
   for (const [name, ask, confirm] of [
-    ['chain', 'acceptChain', () => hook.acceptChain(['P1', 'P2'], false)],
+    ['chain', 'acceptChain', () => hook.acceptChain(['P1', 'P2'], [])],
     ['rejection', 'reject', () => void hook.rejectProposal('P1', '')],
   ] as const) {
     it(`the ${name} confirmed for the review before is not of the one opened since`, async () => {
@@ -431,7 +431,7 @@ describe('while another review of the case is being opened (#1783)', () => {
 it('a proposal decided twice while another file may be opening is decided once, as first asked (#1783)', async () => {
   for (const [first, second, made] of [
     [() => void hook.proposalActions.acceptNow('P1'), () => void hook.proposalActions.acceptNow('P1'), 'accept P1'],
-    [() => void hook.rejectProposal('P1', ''), () => hook.acceptChain(['P2', 'P1'], false), 'reject P1'],
+    [() => void hook.rejectProposal('P1', ''), () => hook.acceptChain(['P2', 'P1'], []), 'reject P1'],
     [() => void hook.proposalActions.acceptNow('P3'), () => void hook.rejectProposal('P3', ''), 'accept pattern P3'],
   ] as const) {
     if (doc.fileName !== 'first.sacm') await open('first.sacm');
@@ -687,7 +687,7 @@ describe('while the core may be given another file', () => {
   ] as const;
   const decisions = [
     ['an accept', () => void hook.proposalActions.acceptNow('P1'), ['accept P1']],
-    ['a chain’s accept', () => hook.acceptChain(['P1', 'P2'], false), ['accept chain P1 P2']],
+    ['a chain’s accept', () => hook.acceptChain(['P1', 'P2'], []), ['accept chain P1 P2']],
     ['a rejection', () => void hook.proposalActions.rejectNow('P1'), ['reject P1']],
     ['a pattern’s accept', () => void hook.proposalActions.acceptNow('P3'), ['accept pattern P3', 'open pattern P3']],
   ] as const;

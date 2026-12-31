@@ -561,7 +561,7 @@ fn a_packet_is_good_after_the_agent_said_no_longer_applies_and_proposed() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -1017,4 +1017,85 @@ fn chosen(core: &Core, ids: &[String]) -> Vec<af_api::contract::FindingToConfirm
             shown: shown(core, id),
         })
         .collect()
+}
+
+/// An agent's `propose` rewording G3, with `answers` as given in JSON: the
+/// id of what it filed, or the refusal.
+fn propose_answering(
+    core: &mut Core,
+    answers: serde_json::Value,
+) -> Result<String, (String, Vec<String>)> {
+    let state = match core.answer(Request::CaseOverview, context("s9")) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    };
+    let asked: af_agent::ProposeRequest = serde_json::from_value(serde_json::json!({
+        "commands": [{
+            "command": "setText", "element": "G3", "field": "Statement",
+            "text": "The brake stops the car within 40 m.", "language": "en"
+        }],
+        "state": state,
+        "answers": answers,
+    }))
+    .unwrap_or_else(|error| panic!("{error}"));
+    match core.answer(Request::Propose(asked), context("s9")) {
+        Ok(Answer::Proposed(proposed)) => Ok(proposed.proposal.unwrap_or_default()),
+        Ok(other) => panic!("{other:?}"),
+        Err(refusal) => Err((refusal.code, refusal.arguments)),
+    }
+}
+
+/// What `review` tells an agent the proposal `id` answers.
+fn told_answers(core: &mut Core, id: &str) -> Vec<String> {
+    match core.answer(Request::Review(ReviewRequest::default()), context("s9")) {
+        Ok(Answer::Review(review)) => review
+            .proposals
+            .into_iter()
+            .find(|proposal| proposal.id == id)
+            .map(|proposal| proposal.answers)
+            .unwrap_or_default(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn issue_1929_an_agents_proposal_answers_several_and_the_user_leaves_one_open() {
+    let mut core = opened();
+    let all = ["Vague.", "Names no hazard.", "States no speed."]
+        .map(|problem| file(&mut core, "s1", problem));
+    let id = propose_answering(&mut core, serde_json::json!(all))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(told_answers(&mut core, &id), all);
+    // The user sees each before accepting.
+    let shown = core.review().unwrap_or_else(|| panic!("a review"));
+    assert_eq!(shown.proposals[0].answers, all);
+    assert!(matches!(
+        core.accept_chain_leaving(
+            std::slice::from_ref(&id),
+            &[Some("Accepted.".to_owned())],
+            &all[1..2],
+            Some("Ada"),
+            AT,
+        ),
+        af_api::contract::EditResult::Applied { .. }
+    ));
+    let waits = all.map(|id| matches!(finding(&core, &id).status, FindingStatus::Open));
+    assert_eq!(waits, [false, true, false]);
+}
+
+#[test]
+fn issue_1929_an_agent_may_still_name_one_finding_as_a_text_or_none() {
+    let mut core = opened();
+    let finding = file(&mut core, "s1", "Vague.");
+    let refused = propose_answering(&mut core, serde_json::json!([&finding, "F9"])).err();
+    assert_eq!(
+        refused,
+        Some(("AF-REVIEW-009".to_owned(), vec!["F9".to_owned()]))
+    );
+    let one = propose_answering(&mut core, serde_json::json!(&finding))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(told_answers(&mut core, &one), [finding]);
+    let none = propose_answering(&mut core, serde_json::Value::Null)
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert!(told_answers(&mut core, &none).is_empty());
 }

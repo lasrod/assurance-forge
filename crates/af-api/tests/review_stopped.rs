@@ -171,7 +171,7 @@ fn setting_g3(state: &str, answers: Option<&str>, preview: bool) -> Request {
     };
     Request::Propose(ProposeRequest {
         commands: vec![ProposedCommand(command)],
-        answers: answers.map(str::to_owned),
+        answers: answers.map(str::to_owned).into_iter().collect(),
         state: state.to_owned(),
         preview: Some(preview),
         reviewer: None,
@@ -188,7 +188,7 @@ fn connecting(state: &str, element: &str, to: &str) -> Request {
     };
     Request::Propose(ProposeRequest {
         commands: vec![ProposedCommand(command)],
-        answers: None,
+        answers: Vec::new(),
         state: state.to_owned(),
         preview: Some(true),
         reviewer: None,

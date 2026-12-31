@@ -160,7 +160,7 @@ fn w101_an_agent_proposes_a_citation_and_the_user_accepts_it() {
         .answer(
             Request::Propose(ProposeRequest {
                 commands: vec![command],
-                answers: None,
+                answers: Vec::new(),
                 state: overview.of.state,
                 preview: Some(false),
                 reviewer: None,
@@ -231,7 +231,7 @@ fn w104_an_agent_proposes_a_stopped_citation_and_the_user_accepts_it() {
         .answer(
             Request::Propose(ProposeRequest {
                 commands: vec![command],
-                answers: None,
+                answers: Vec::new(),
                 state: overview.of.state,
                 preview: Some(false),
                 reviewer: None,

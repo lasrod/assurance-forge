@@ -194,7 +194,7 @@ fn issue_1307_an_agent_proposes_the_same_commands() {
         core.answer(
             Request::Propose(af_agent::ProposeRequest {
                 commands,
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: Some(false),
                 reviewer: None,

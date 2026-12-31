@@ -97,7 +97,7 @@ it('names the module references whose goals the marks accepted together changed,
     said = state;
     return (await run(marks)).result;
   };
-  const each = (id: string, node: string) => ({ id, answers: null, pattern: null, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: node }], created: [], texts: [] }] });
+  const each = (id: string, node: string) => ({ id, answers: [], pattern: null, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: node }], created: [], texts: [] }] });
   const accepts = {
     core: marks as unknown as CaseDocument['core'],
     review: { open: null, findings: [], proposals: [each('P1', 'BSn1'), each('P2', 'BG1')] } as unknown as Review,
@@ -107,8 +107,41 @@ it('names the module references whose goals the marks accepted together changed,
   await act(async () => void hook.proposalActions.acceptNow('P1'));
   expect(said?.modules).toEqual([{ module: 'Braking', narrowed: true, cited: undefined, references: 'citedByAwayCiter' }]);
   made = [];
-  await act(async () => void hook.acceptChain(['P1', 'P2'], false));
+  await act(async () => void hook.acceptChain(['P1', 'P2'], []));
   expect(said?.modules).toEqual([{ module: 'Braking', narrowed: true, cited: undefined, references: undefined }]);
+});
+
+it('accepts with the findings left open beside the proposal, and those it answers that wait (#1929)', async () => {
+  const told: unknown[][] = [];
+  const answers = { result: 'applied', revision: 2, element: null, created: [], changed: [], deleted: [] };
+  const on = {
+    history: async () => ({ revision: 1, proposal: null }),
+    acceptProposal: async (...given: unknown[]) => (told.push(given.slice(0, 3)), answers),
+    acceptChain: async (...given: unknown[]) => (told.push(given.slice(0, 3)), answers),
+  } as unknown as Core;
+  const found = (id: string, status: string) => ({ id, status: { status }, state: { state: 'current' } });
+  const each = (id: string, ids: string[]) => ({ id, answers: ids, pattern: null, status: { status: 'open' }, state: 'current', changes: [] });
+  const accepts = {
+    core: on as unknown as CaseDocument['core'],
+    review: { open: null, findings: [found('F1', 'open'), found('F2', 'open'), found('F3', 'resolved')], proposals: [each('P1', ['F1', 'F2', 'F3']), each('P2', ['F2']), each('P3', ['F3'])] } as unknown as Review,
+    doc: { proposal: async (run: (on: Core) => Promise<{ result: string }>) => (await run(on)).result, sameReview: () => async () => true } as unknown as CaseDocument,
+  };
+  await show({ drawn: 1, revision: 1, proposal: null, accepts });
+  expect(hook.answeredOpen(['P1', 'P2']).map((finding) => finding.id)).toEqual(['F1', 'F2']);
+  await act(async () => hook.proposalActions.leaveOpen('P1', 'F2', true));
+  expect(hook.leftOpen(['P1', 'P2'])).toEqual(['F2']);
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
+  await act(async () => void hook.proposalActions.acceptNow('P3'));
+  await act(async () => hook.proposalActions.leaveOpen('P1', 'F2', false));
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
+  await act(async () => void hook.acceptChain(['P1', 'P2'], ['F1']));
+  expect(told).toEqual([
+    ['P1', 'proposalResolvedNote', ['F2']],
+    // Answering none that waits, it has no note to give.
+    ['P3', null, []],
+    ['P1', 'proposalResolvedNote', []],
+    [['P1', 'P2'], ['proposalResolvedNote', 'proposalResolvedNote'], ['F1']],
+  ]);
 });
 
 it('Undo of an accept opens again what it accepted, and of another change nothing (#1949)', async () => {

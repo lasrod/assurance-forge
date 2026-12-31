@@ -69,9 +69,9 @@ macro_rules! review_repairs {
 After merging a node's passes with review_pass_merge, each assessed in full, call review through its last page. \
 In the application, as coordinator or sole reviewer, call propose by default for each current open finding of \
 that node filed or confirmed in this review that the case, packet and permitted cited files suffice to fix. \
-Skip findings an open proposal answers, doubts and nodes in different_data. Give the latest state, answers naming the finding and why explaining the fix. \
+Skip findings an open proposal answers, doubts and nodes in different_data. Give the latest state, answers naming each finding it fixes and why explaining the fix. \
 Preview the commands, check their effects, then file without preview. Chain overlapping edits with after, \
-one proposal per finding. Never invent support or decide for the user. On a file, explain that proposals \
+one proposal per fix. Never invent support or decide for the user. On a file, explain that proposals \
 need the application. Skip proposals when asked for findings only. Agents you start for a node never \
 propose. Only the user accepts changes."
     };

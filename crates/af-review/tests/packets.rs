@@ -2288,7 +2288,7 @@ fn l1_a_proposal_in_the_history_has_its_summary() {
             .propose(
                 &held.document,
                 &draft,
-                None,
+                &[],
                 Some("Ada"),
                 None,
                 None,
@@ -3147,7 +3147,7 @@ fn d6_the_history_matches_sccgs_payload_schema() {
             .propose(
                 &held.document,
                 &draft,
-                None,
+                &[],
                 Some("Ada"),
                 None,
                 None,

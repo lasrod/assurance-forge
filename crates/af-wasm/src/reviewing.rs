@@ -428,14 +428,17 @@ impl WasmCore {
         &mut self,
         id: &str,
         resolve: Option<String>,
+        leave: Vec<String>,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .accept_proposal(id, resolve.as_deref(), by.as_deref(), at),
-        )
+        json(&self.core.accept_chain_leaving(
+            &[id.to_owned()],
+            &[resolve],
+            &leave,
+            by.as_deref(),
+            at,
+        ))
     }
 
     /// Accepts the chain `ids` as one undo step (AU4), each finding answered
@@ -446,11 +449,16 @@ impl WasmCore {
         &mut self,
         ids: Vec<String>,
         resolve: &str,
+        leave: Vec<String>,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
         let resolve: Vec<Option<String>> = serde_json::from_str(resolve)?;
-        json(&self.core.accept_chain(&ids, &resolve, by.as_deref(), at))
+        json(
+            &self
+                .core
+                .accept_chain_leaving(&ids, &resolve, &leave, by.as_deref(), at),
+        )
     }
 
     /// Accepts a new pattern proposed (TP18 b; T8): `ReviewResult` as JSON.
@@ -459,13 +467,14 @@ impl WasmCore {
         &mut self,
         id: &str,
         resolve: Option<String>,
+        leave: Vec<String>,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
         json(
             &self
                 .core
-                .accept_pattern_proposal(id, resolve.as_deref(), by.as_deref(), at),
+                .accept_pattern_proposal(id, resolve.as_deref(), &leave, by.as_deref(), at),
         )
     }
 

@@ -88,7 +88,7 @@ fn propose(
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(preview),
             reviewer: None,
@@ -271,7 +271,7 @@ fn a_strategys_placeholder_is_unknown_before_a_goal_takes_it() {
                     af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default())
                 })
                 .collect(),
-            answers: None,
+            answers: Vec::new(),
             state: now,
             preview: Some(true),
             reviewer: None,

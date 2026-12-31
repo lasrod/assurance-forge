@@ -704,6 +704,14 @@
   }
 
   /* Those to confirm in one step (#1929): each its checkbox, its problem and the agent's reason under it. */
+  /* The findings accepting a proposal resolves, one a line. */
+  .af-resolve-answered {
+    display: grid;
+    justify-items: start;
+    gap: var(--datum-space-4);
+    margin-block: var(--datum-space-8);
+  }
+
   .af-confirm-all-list {
     margin: 0;
     padding: 0;
