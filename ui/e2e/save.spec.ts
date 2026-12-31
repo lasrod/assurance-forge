@@ -143,6 +143,40 @@ for (const field of ['element-name', 'element-statement'] as const) {
   });
 }
 
+for (const query of ['', '&lang=ja']) {
+  test(`Ctrl+S after a space at either end of a name, to go on typing, saves it without the space (#1958)${query}`, async ({ page }) => {
+    await opened(page, query);
+    await page.getByRole('tree', { name: /^(Argument Navigator|論証ナビゲーター)$/ }).getByRole('treeitem').first().click();
+    await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+    const name = page.getByTestId('element-name');
+    const caret = () => name.evaluate((field) => (field as HTMLInputElement).selectionStart);
+    const revision = async () => (await hook(page)).revision;
+    await name.fill('');
+    await page.keyboard.type('Braking is ');
+    let file = await downloaded(page, () => page.keyboard.press('Control+s'));
+    expect(file.text).toContain('content="Braking is"');
+    await expect(modified(page)).toBeHidden();
+    await expect(name).toHaveValue('Braking is ');
+    await page.keyboard.type('safe');
+    await expect(name).toHaveValue('Braking is safe');
+    // The caret after a space first and three letters.
+    await name.fill(' Braking');
+    await page.keyboard.press('Home');
+    for (let at = 0; at < 4; at += 1) await page.keyboard.press('ArrowRight');
+    file = await downloaded(page, () => page.keyboard.press('Control+s'));
+    expect(file.text).toContain('content="Braking"');
+    await expect(modified(page)).toBeHidden();
+    await expect(name).toHaveValue(' Braking');
+    expect(await caret()).toBe(4);
+    // Left, it lets the space go: no second change, and no step for Undo.
+    const saved = await revision();
+    await page.keyboard.press('Tab');
+    await expect(name).toHaveValue('Braking');
+    await expect(modified(page)).toBeHidden();
+    expect(await revision()).toBe(saved);
+  });
+}
+
 test('Ctrl+S in a description asked for and left empty closes it, as leaving it does (#1958)', async ({ page }) => {
   await opened(page);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
@@ -150,7 +184,8 @@ test('Ctrl+S in a description asked for and left empty closes it, as leaving it 
   await expect(page.getByTestId('element-description-2')).toBeFocused();
   await page.keyboard.press('Control+s');
   await expect(page.getByTestId('element-description-new')).toHaveCount(0);
-  await expect(page.getByTestId('element-description-add')).toBeVisible();
+  // The focus where Escape puts it, not lost to the page.
+  await expect(page.getByTestId('element-description-add')).toBeFocused();
 });
 
 test('Ctrl+S in a field the core refuses saves nothing, and the status keeps saying why', async ({ page }) => {

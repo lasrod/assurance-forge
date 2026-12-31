@@ -14,6 +14,7 @@
 // confirmation (Undo brings it back); the focus goes to the next one, or to
 // Add a description.
 
+import { appliedInPlace } from '../shared/applyTyped';
 import { composing } from '../shared/composing';
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { EditLanguages, ElementDetails, LangText, NodeKind } from '../core/Core';
@@ -217,7 +218,10 @@ export function FurtherDescriptions({
     if (event.relatedTarget === null && !document.hasFocus()) return;
     // Its menu opens in a layer of its own: the set is still in use.
     if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="menu"]')) return;
-    if (empty(set)) setPending(false);
+    if (!empty(set)) return;
+    setPending(false);
+    // Applied with the focus kept, by Ctrl+S (#1958): it goes where Escape puts it.
+    if (appliedInPlace(event.target)) setFocusAfter({ count, testId: ADD_DESCRIPTION });
   };
   const escape = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || composing(event.nativeEvent) || !empty(event.currentTarget)) return;

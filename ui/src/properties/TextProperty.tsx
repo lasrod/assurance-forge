@@ -7,6 +7,7 @@
 // invalid, with the reason under it, until it is changed (DATUM's
 // ChoiceField does the same; #1300). What the draft does is decided in textDraft.ts.
 
+import { appliedInPlace } from '../shared/applyTyped';
 import { composing } from '../shared/composing';
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from '../design';
@@ -232,6 +233,11 @@ export function TextProperty({
   wordsNow.current = words;
   const errorLabel = errorSaid ?? words?.error;
   const [draft, setDraft] = useState(value);
+  // A single line applied with the focus kept, by Ctrl+S (#1958): `draft` is
+  // the text sent, and it is shown as typed, with the space around it, until
+  // it is typed in, left or another text is shown.
+  const [asTyped, setAsTyped] = useState<{ text: string; shown: string } | null>(null);
+  if (asTyped !== null && asTyped.text !== draft) setAsTyped(null);
   // The element's text the draft started from, and the texts sent and not
   // yet answered, in the order sent. The last is the text as it will stand;
   // refused, the one sent before it, while that is on its way (#1286).
@@ -367,10 +373,12 @@ export function TextProperty({
     if (text === null) {
       // The text on its way, typed back: its answer is of what is shown again.
       const sent = awaited(sending.current);
-      if (own.current && sent !== null) {
-        shows.current = sent;
-        newest.current = { ...newest.current, text: sent.text };
-        setDraft(sent.text);
+      if (own.current && sent !== null) shows.current = sent;
+      // Or the one that stands, with space typed around it, which a single line does not keep.
+      if (own.current) {
+        const now = standing(pending(), stands(), value);
+        newest.current = { ...newest.current, text: now };
+        setDraft(now);
       }
       return;
     }
@@ -547,6 +555,7 @@ export function TextProperty({
     own.current = true;
     shows.current = null;
     newest.current = { text, refused: false, reason: null };
+    setAsTyped(null);
     setDraft(text);
     setRefused(false);
     setReason(null);
@@ -561,7 +570,7 @@ export function TextProperty({
     ref: field,
     lang: langOf(language),
     className: 'datum-input af-text-input',
-    value: draft,
+    value: asTyped?.text === draft ? asTyped.shown : draft,
     spellCheck: multiline,
     placeholder,
     readOnly: readOnly || waiting,
@@ -574,8 +583,11 @@ export function TextProperty({
     // Enter, sends it (S11).
     // What it holds now: a text just followed may not be drawn yet.
     onBlur: () => {
+      const typed = field.current?.value ?? '';
       followText();
       if (!newest.current.refused) commit(newest.current.text);
+      const { text } = newest.current;
+      setAsTyped(!multiline && appliedInPlace(field.current) && typed !== text && typed.trim() === text ? { text, shown: typed } : null);
     },
     onKeyDown,
   };
