@@ -299,3 +299,22 @@ test('in Japanese, the command and what it says are in Japanese', async ({ page 
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Sn4 はリソース「Field data」の引用をやめました。Sn5 は引き続き引用しています。');
 });
+
+test('the names kept in place as the table scrolls sideways stand on the dialog table’s own ground (#1998)', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn2');
+  await page.getByTestId('cite-existing').click();
+  await expect(listed(page).first()).toBeVisible();
+  // Narrow enough for its columns not to fit: the names' column is kept.
+  await page.setViewportSize({ width: 600, height: 800 });
+  const grid = page.getByTestId('cite-elements').getByRole('grid');
+  await expect(grid).toHaveAttribute('data-pinned', /.*/);
+  const grounds = await grid.evaluate((element) => {
+    let around: Element = element;
+    while (getComputedStyle(around).backgroundColor === 'rgba(0, 0, 0, 0)') around = around.parentElement!;
+    const ground = (each: Element) => getComputedStyle(each).backgroundColor;
+    return { table: ground(around), kept: [...element.querySelectorAll('tr:not([aria-selected="true"]) > [data-pin]')].map(ground) };
+  });
+  expect(grounds.kept.length).toBeGreaterThan(1);
+  expect(new Set(grounds.kept)).toEqual(new Set([grounds.table]));
+});
