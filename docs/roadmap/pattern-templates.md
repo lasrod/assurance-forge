@@ -498,7 +498,10 @@ checked in the running application, and adds its mapping rows and codes.
       is no settings dialog, so folders are added on the tab itself:
       decided by the user on 8 December 2026, option (a), as built. The
       shipped pattern is `argument-over-each-item` 1.0, in English and
-      Japanese.
+      Japanese. An application built from this code can ship further ones:
+      `startApplication` takes them as it takes its views (`FurtherPatterns`
+      in `ui/src/patterns/shipped.ts`), and they are listed, used and told to
+      agents as this one is.
 - [x] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
       Figure 2:8-1's hazards and contributions. Lifts T4's refusal
       (AF-EDIT-099); the 99-command pattern used with the list of commands

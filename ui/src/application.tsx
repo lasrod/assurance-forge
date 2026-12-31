@@ -13,6 +13,7 @@ import { initialLanguage, type Language } from './i18n/messages';
 import { answerCause, errorOf, fileOf, startCause, type StartCause } from './core/startCause';
 import { contentTotal, createStartProgress, readAll, type StartProgress } from './core/startProgress';
 import type { CoreDownload, Port } from './core/workerLink';
+import type { FurtherPatterns } from './patterns/shipped';
 import type { CentreView } from './shared/centreView';
 import './app.css';
 
@@ -159,6 +160,8 @@ async function start(language: Language, wasm: Wasm | null, worker?: () => Port)
 export interface ApplicationOptions {
   /** Its views of the centre, fixed while it runs. */
   views: readonly CentreView[];
+  /** The patterns it ships beside this code's, listed with them (docs/roadmap/pattern-templates.md, TP9). */
+  patterns?: FurtherPatterns;
   /**
    * Makes the worker of its core in a browser, each time one is started:
    * one that calls `serveCore` with a core of its own. Left out,
@@ -168,7 +171,7 @@ export interface ApplicationOptions {
 }
 
 /** Starts the application in the page's `#root`: once, as the page loads. */
-export function startApplication({ views, worker }: ApplicationOptions): void {
+export function startApplication({ views, patterns, worker }: ApplicationOptions): void {
   const wasm = desktop ? null : loadWasm(worker);
   const root = document.getElementById('root');
   if (!root) return;
@@ -178,6 +181,7 @@ export function startApplication({ views, worker }: ApplicationOptions): void {
         start={(language) => start(language, wasm, worker)}
         initialLanguage={language}
         views={views}
+        patterns={patterns}
         progress={progress}
         japaneseProgress={japaneseProgress}
         facesWait={facesWait}

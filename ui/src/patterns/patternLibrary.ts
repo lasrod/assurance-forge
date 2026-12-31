@@ -11,7 +11,7 @@ import type { Core, LibraryFile, LibraryPattern, LibrarySource, PatternSummary, 
 import { fileText } from '../core/webPatterns';
 import { PATTERN_BYTES_MAX, readCapped } from '../shell/fileCaps';
 import type { Language } from '../i18n/messages';
-import { shippedPatterns, type ShippedPattern } from './shipped';
+import { shippedPatterns, type FurtherPatterns, type ShippedPattern } from './shipped';
 
 export type GroupKind = 'shipped' | 'folder' | 'picked';
 
@@ -158,9 +158,10 @@ interface Listed {
  * panel shows or not, so that agents are told the library as it is (TP15,
  * #900): each pattern read, with its text, once the reading settles. Use
  * after `useDocument`, whose language is then set in the core before a file
- * is read here.
+ * is read here. `further`, what an application ships beside this code's
+ * patterns, is the same while it runs.
  */
-export function usePatternLibrary(core: Core | null, active: boolean, language: Language) {
+export function usePatternLibrary(core: Core | null, active: boolean, language: Language, further?: FurtherPatterns) {
   const [shipped, setShipped] = useState<ShippedPattern[]>([]);
   const [sources, setSources] = useState<LibrarySource[]>([]);
   const [reads, setReads] = useState<ReadonlyMap<string, Read>>(new Map());
@@ -178,7 +179,7 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     const mine = listed.current;
     setListing(true);
     try {
-      const [ships, found] = await Promise.all([shippedPatterns().catch(() => []), core.library.list().catch(() => [])]);
+      const [ships, found] = await Promise.all([shippedPatterns(further), core.library.list().catch(() => [])]);
       if (mine !== listed.current) return;
       shown.current = mine;
       setShipped(ships);
@@ -186,7 +187,7 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     } finally {
       if (mine === listed.current) setListing(false);
     }
-  }, [core]);
+  }, [core, further]);
 
   // Listed as the page starts, for agents (#900), and again as the tab is shown.
   const started = useRef<Core | null>(null);
