@@ -109,6 +109,9 @@ describe('Markdown text from a reviewer', () => {
       ['owner/name#12 and GH-12', 'owner/name`#12` and `GH-12`'],
       ['at 12041669, not 120416', 'at `12041669`, not 120416'],
       ['CVE-2021-44228: GHSA-8pc4-5vmj-c8c6', '`CVE-2021-44228`: `GHSA-8pc4-5vmj-c8c6`'],
+      ['#1a22ef9bad, #12:smile:', '\\#`1a22ef9bad`, `#12:smile:`'],
+      ['#12abc and #1CVE-2021-44228', '\\#12abc and `#1CVE-2021-44228`'],
+      ['owner/name/issues/12', 'owner/name`/issues/12`'],
       ['C# and #1 of high-12', 'C\\# and `#1` of high-12'],
       ['mail me@x.example, or @some-one.', 'mail `me@x.example`, or `@some-one`.'],
       // The fence is longer than any run of backticks within, and a backtick at an end has a space beside it.
@@ -193,7 +196,7 @@ describe('Markdown text from a reviewer', () => {
   }, 120_000);
 
   it('puts nothing in a text that is no markup', () => {
-    for (const text of ['at 3:2:1', 'std::vector::x', 'urn:uuid:1', '12:30:45', 'US$5 and $6', 'a $ b', '5 @ 3', 'and/or', 'x.example']) {
+    for (const text of ['at 3:2:1', 'std::vector::x', 'urn:uuid:1', '12:30:45', 'US$5 and $6', 'a $ b', '5 @ 3', 'and/or', 'x.example', '0.0000001 per hour', '3.1415926', '1.0000000E-9', '123456 km', 'x1204166', 'high-12']) {
       expect(markdownText(text)).toBe(text.split('$').join('\\$'));
     }
   });

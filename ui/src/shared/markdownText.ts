@@ -31,6 +31,9 @@ const HOST = String.raw`(?:[!-"$-.0->@-{}~]|${OTHER}|${UNSPACED}+(?=\.[^\s.])|(?
 const PATH = String.raw`(?:[!-{}~]|${OTHER}|(?<![a-z\d])(?!(?<=[!-~])を)\p{Script=Hiragana}|(?!\p{Script=Hiragana})${UNSPACED}|[・\u2010-\u2015])*`;
 const MAIL_LETTER = String.raw`(?:[\w+-]|${OTHER})`;
 
+/** The number of an issue, or a commit's id: the start of one is none, but where a code span ends it. */
+const NUMBER = String.raw`(?:#\d+|(?=gh-)(?:\b|(?<=\/[\w.-]{1,99}))gh-\d+|(?<![\w-]|(?<!\.)\.)[\da-f]{7,40})`;
+
 /**
  * What GitHub, or another renderer, looks for in the words themselves once the
  * backslashes are read, so that no backslash stops it (GFM 6.9, autolinks): a
@@ -40,11 +43,15 @@ const MAIL_LETTER = String.raw`(?:[\w+-]|${OTHER})`;
  * and a copy is exact.
  *
  * In an issue or a comment GitHub looks for more (#1988, tried with its own
- * service on 31 December 2026): the number of an issue (`#12`, `GH-12`), a
- * commit's id, whole or from its first 7 digits on, and the number of a
- * vulnerability (`GHSA-…`, `CVE-…`). A commit's id may be digits alone, so a
- * plain number as long is in a code span too: nothing tells them apart. A
- * repository can have signs of its own (`JIRA-12`), which are not looked for.
+ * service on 31 December 2026): the number of an issue (`#12`, `GH-12`,
+ * `/issues/12`), a commit's id, whole or from its first 7 digits on, and the
+ * number of a vulnerability (`GHSA-…`, `CVE-…`). Each is taken to the end of its
+ * word or not at all, as what is beside a code span is read afresh, and so with
+ * a picture's name right after it. A commit's id may be digits alone, or letters
+ * alone: a number as long (`20261231`) and a word such as `defaced` are in a code
+ * span too, as nothing tells them apart. The decimals of a number (`0.0000001`)
+ * are not. Not looked for: signs a repository has of its own (`JIRA-12`), and
+ * `GH-12` joined to an account's name (`ownerGH-12`), which is as `high-12`.
  *
  * A `$` before a digit is an amount, and one between spaces neither opens nor
  * closes a formula. A `:` after a letter or a digit starts no picture (`3:2:1`,
@@ -52,14 +59,14 @@ const MAIL_LETTER = String.raw`(?:[\w+-]|${OTHER})`;
  * The counts keep a long text from being read again from each of its characters.
  */
 const LOOKED_FOR = new RegExp(
-  `(?:${[
+  `(?:(?:${NUMBER}(?!\\w)|(?:${NUMBER})?(?:${[
     String.raw`(?:[a-z][a-z\d+.-]{0,30}:\/\/|(?<![a-z\d])www\.(?=[^\s|])|(?<![\p{L}\p{N}:/])\/\/(?=[^\s|/]))${HOST}(?:[/?#]${PATH})?`,
     String.raw`(?:(?:mailto|xmpp):)?(?:(?:[\w.+-]|${OTHER}){1,64}|(?:${UNSPACED}|\.){1,64})?@(?=${MAIL_LETTER}|${LABEL}\.[^\s.])(?:${MAIL_LETTER}|\.|${UNSPACED}+(?=\.[^\s.])|(?<=[@.])${LABEL})*(?:\/${PATH})?`,
     String.raw`[$\x60]{0,99}\$(?!\d)(?<!\s\$(?=\s))[$\x60]{0,99}`,
     String.raw`^\[[\sx]\](?=\s|$)`,
     String.raw`(?<![\p{L}\p{N}:])(?::[\w+-]{1,60}:)+`,
-    String.raw`#\d+|\bgh-\d+|\b[\da-f]{7,40}\b|\bghsa(?:-[\da-z]{4}){3}\b|\bcve-\d{4}-\d{4,}`,
-  ].join('|')})+`,
+    String.raw`ghsa(?:-[\da-z]{4}){3}\w*|cve-\d{4}-\d{4,}\w*|\/(?:issues|pull|discussions)\/\d+\w*`,
+  ].join('|')}))(?::[\\w+-]{1,60}:)*)+`,
   'giu',
 );
 
