@@ -817,6 +817,8 @@ for (const width of [640, 480]) {
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect.poll(focusedPanel).toBe(panelId);
+      // Chosen there, which comes after the focus: before it nothing is the one opened.
+      await expect(chosenIn(page, panelId)).toHaveCount(1);
       // Back in Find, the row is still the one opened.
       await page.keyboard.press('Control+f');
       await expect(field(page)).toBeFocused();
