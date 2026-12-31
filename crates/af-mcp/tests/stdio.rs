@@ -2404,6 +2404,52 @@ fn a_refusal_a_resource_and_a_prompt_are_within_the_limit() {
     }
 }
 
+/// MC7, of what the protocol library refuses before af-mcp sees it (#1978): it
+/// repeats what the agent sent, which is cut, and its code is kept.
+#[test]
+fn a_refusal_the_protocol_library_makes_is_within_the_limit() {
+    let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+    for revision in [LEGACY, STATELESS] {
+        let mut client = Client::start(&[], revision);
+        // `send` holds each answer to the limit.
+        for (method, params) in [
+            ("tools/call", json!({ "name": "status", "arguments": long })),
+            ("tools/call", json!({ "name": { long.as_str(): 1 } })),
+            ("resources/read", json!({ "uri": [long] })),
+            (
+                "prompts/get",
+                json!({ "name": "review_node", "arguments": long }),
+            ),
+        ] {
+            // Invalid parameters, or, of a request that reads as no method
+            // af-mcp has, no such method.
+            let refused = client.send(method, params);
+            let code = refused["error"]["code"].as_i64();
+            assert!(matches!(code, Some(-32602 | -32601)), "{refused}");
+        }
+        // One of a usual length is told whole.
+        let refused = client.send(
+            "tools/call",
+            json!({ "name": "status", "arguments": "abc" }),
+        );
+        assert!(refused["error"].to_string().contains("abc"), "{refused}");
+    }
+    // A version of the protocol there is not: those there are, are still told.
+    let mut client = Client::start(&[], LEGACY);
+    for (method, mut params) in [
+        ("tools/call", json!({ "name": "status", "arguments": {} })),
+        ("resources/read", json!({ "uri": "sccg://catalogue" })),
+    ] {
+        params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": long });
+        let refused = client.send(method, params);
+        assert_eq!(refused["error"]["code"], -32022, "{refused}");
+        let supported = refused["error"]["data"]["supported"].as_array();
+        assert!(supported.is_some_and(|all| !all.is_empty()), "{refused}");
+    }
+    // af-mcp still answers.
+    client.answered("status", json!({}));
+}
+
 #[test]
 fn the_catalogue_is_served_and_the_method_given_as_prompts() {
     for revision in [LEGACY, STATELESS] {

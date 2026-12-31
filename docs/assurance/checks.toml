@@ -1849,6 +1849,31 @@ on = "macOS"
 says = ["test a_refusal_a_resource_and_a_prompt_are_within_the_limit ... ok"]
 
 [[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#a_refusal_the_protocol_library_makes_is_within_the_limit"
+title = "A malformed request of 2 MiB is refused within 1 MiB"
+checked = "An agent sent af-mcp requests of 2 MiB that are refused before af-mcp reads them: a long text where a list of settings, a name or an address belongs, and an unknown version of the protocol."
+expected = "Each is refused in an answer within the limit, with its code. For the unknown version, the answer still tells which versions there are."
+limits = "It covers six kinds of malformed request. The limit is applied where every answer leaves af-mcp, so another refusal passes it too, but no other was tried."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_refusal_the_protocol_library_makes_is_within_the_limit ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_refusal_the_protocol_library_makes_is_within_the_limit ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_refusal_the_protocol_library_makes_is_within_the_limit ... ok"]
+
+[[check]]
 evidence = "crates/af-mcp/tests/stdio.rs#a_change_whose_answer_is_over_the_limit_is_said_to_be_done"
 title = "An agent whose change was made is not told that it was refused, however large the answer"
 checked = "An agent filed a finding whose answer was over 1 MiB, on a case in a file and on one in the desktop application."
