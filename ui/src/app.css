@@ -2622,10 +2622,15 @@
     --datum-surface-panel: var(--datum-surface-raised);
   }
 
-  /* A row's radio mark, before its identifier: the rows are one choice.
-     The Identifier heading starts where the identifiers do. */
-  .af-away-table .datum-table-heading[data-column='identifier'] {
+  /* A row's radio mark, first in its first column: the rows are one choice.
+     That column's heading starts where its text does. */
+  .af-away-table .datum-table-heading:first-child {
     padding-inline-start: calc(0.875rem + var(--datum-space-8));
+  }
+
+  /* Kept in place, the column's box takes in the row's space at its start. */
+  .af-away-table .datum-table[data-pinned] .datum-table-heading:first-child {
+    padding-inline-start: calc(0.875rem + var(--datum-space-8) + var(--datum-space-12));
   }
 
   .af-away-radio {
@@ -4267,10 +4272,10 @@
   }
 
   /* The contract table covers the canvas, which stays as it was beneath it:
-     its view and selection come back with the diagram. It scrolls, and a
-     table's column kept in place then stands at its very edge, on the same
-     ground: the space at the sides is its parts' own. */
+     its view and selection come back with the diagram. It scrolls down;
+     sideways each part does by itself. */
   .af-contract-table {
+    container: af-contract / inline-size;
     position: absolute;
     inset: 0;
     z-index: 1;
@@ -4284,6 +4289,16 @@
 
   .af-contract-table > * {
     margin-inline: var(--datum-space-16);
+  }
+
+  /* Where the widest, Goals matched, does not fit (36.5rem and the space at
+     its sides), each table scrolls sideways under its own heading (#1999).
+     Only there: in a scroller of its own a table's heading row does not stay
+     in sight as the parts scroll down. */
+  @container af-contract (max-width: 40rem) {
+    .af-contract-part {
+      overflow-x: auto;
+    }
   }
 
   .af-contract-title {

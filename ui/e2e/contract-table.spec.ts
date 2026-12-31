@@ -176,23 +176,43 @@ test('the diagram under the table takes no focus, and takes it again once shown 
   expect(await onCanvas()).toBe(true);
 });
 
-test('scrolled sideways, the column kept in place stands at the table’s edge, on its ground (#1998)', async ({ page }) => {
+test('each table scrolls sideways by itself, its kept column at its edge, on its ground (#1998, #1999)', async ({ page }) => {
   await opened(page, SAMPLE);
   await tableOf(page, /^VehicleContract/, 'contract_vehicle');
   await page.setViewportSize({ width: 760, height: 900 });
-  const kept = table(page).locator('.datum-table[data-pinned]').first();
-  await expect(kept).toBeAttached();
-  await table(page).evaluate((element) => (element.scrollLeft = element.scrollWidth));
+  const matched = grid(page, 'Goals matched');
+  await expect(matched).toHaveAttribute('data-pinned', /.*/);
+  // Participant modules fits, so nothing in it is kept or covered.
+  await expect(grid(page, 'Participant modules')).not.toHaveAttribute('data-more', /.*/);
+  // The pane is no wider than its window; only the table's own part moves.
+  expect(await table(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  const lefts = () => table(page).locator('.datum-section-title, .datum-table').evaluateAll((all) => all.map((each) => Math.round(each.getBoundingClientRect().left)));
+  const before = await lefts();
   const seen = () =>
-    kept.evaluate((element) => {
-      const pane = element.closest('.af-contract-table')!;
+    matched.evaluate((element) => {
+      const part = element.parentElement!;
+      part.scrollLeft = part.scrollWidth;
       const cells = [...element.querySelectorAll('tr:not([aria-selected="true"]) > [data-pin]')];
       const ground = (each: Element) => getComputedStyle(each).backgroundColor;
       return {
-        scrolled: pane.scrollLeft > 0,
-        gaps: [...new Set(cells.map((each) => Math.round(each.getBoundingClientRect().left - pane.getBoundingClientRect().left)))],
-        grounds: [...new Set([pane, ...cells].map(ground))].length,
+        scrolled: part.scrollLeft > 0,
+        gaps: [...new Set(cells.map((each) => Math.round(each.getBoundingClientRect().left - part.getBoundingClientRect().left)))],
+        grounds: [...new Set([element.closest('.af-contract-table')!, ...cells].map(ground))].length,
       };
     });
   await expect.poll(seen).toEqual({ scrolled: true, gaps: [0], grounds: 1 });
+  const after = await lefts();
+  expect(after.filter((left, at) => left !== before[at])).toHaveLength(1);
+});
+
+test('with room for every table, a heading row stays in sight as the parts scroll down', async ({ page }) => {
+  await opened(page, SAMPLE);
+  await tableOf(page, /^VehicleContract/, 'contract_vehicle');
+  await page.setViewportSize({ width: 1400, height: 420 });
+  const matched = grid(page, 'Goals matched');
+  await matched.locator('tbody tr').last().evaluate((element) => {
+    const pane = element.closest('.af-contract-table')!;
+    pane.scrollTop += element.getBoundingClientRect().top - pane.getBoundingClientRect().top - 40;
+  });
+  await expect(matched.getByRole('columnheader').first()).toBeInViewport({ ratio: 1 });
 });
