@@ -10,8 +10,9 @@
 // judge broke a tie on, settled or unresolved; for each defect the new
 // version stopped finding, a finding of the old one that found it; the
 // rulings a judge was unsure of; then rulings drawn at random from each
-// side in turn, to `size` in all. Drawn with the manifest's seed, so the
-// same score gives the same pack. Pure.
+// side in turn, to `size` in all. They are then shuffled, as the order they
+// were drawn in would tell the side (#1902). Drawn with the manifest's seed, so
+// the same score gives the same pack. Pure.
 
 import { generator } from './score.mjs';
 import { caseOutline } from './judging.mjs';
@@ -64,7 +65,7 @@ export function spotCheckPicks(score, { seed, size = SPOT_CHECK_SIZE }) {
     const pool = pools[turn % 2 ? 'candidate' : 'baseline'];
     if (pool.length) take(pool.shift(), 'Drawn at random.');
   }
-  return picks;
+  return shuffled(picks, draw);
 }
 
 const escape = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -122,7 +123,7 @@ pre { background: #f3f3ee; padding: .75rem; overflow-x: auto; font-size: 13px; w
 <h1>${escape(title)}</h1>
 <p>Each item is one ruling of the blind judges on a finding of the review eval: judges 1 and 2 judge every finding, and where they split a third breaks the tie, the majority of the three being the ruling. The page does not say which version or run filed it (spot-check.json beside it does). For each, say whether you agree with the ruling. If you overturn more than 2 of them, the judged measures are marked unreliable.</p>
 ${note ? `<p>${escape(note)}</p>` : ''}
-<p>${picks.length} item(s): ${picks.filter(({ entry }) => entry.state !== 'agreed').length} where the third judge broke a tie, ${picks.filter(({ entry }) => entry.state === 'agreed').length} where judges 1 and 2 agreed.</p>
+<p>${picks.length} item(s): ${picks.filter(({ entry }) => entry.state === 'settled').length} where the third judge broke a tie, ${picks.filter(({ entry }) => entry.state === 'unresolved').length} where the three have no majority, ${picks.filter(({ entry }) => entry.state === 'agreed').length} where judges 1 and 2 agreed.</p>
 ${items.join('\n')}
 </body>
 </html>

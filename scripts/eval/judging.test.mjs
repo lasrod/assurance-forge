@@ -205,6 +205,12 @@ test('the pack: a sample of the tie-broken rulings, the lost defects, the unsure
   const page = spotCheckHtml({ picks: [lost], cases: new Map([['c/x.sacm.xmi', { xmi: XMI }]]), keys: new Map([['c/x.sacm.xmi', { defects: [] }]]), title: 'T' });
   assert.doesNotMatch(page, /new version|old one|baseline|candidate/);
   assert.match(spotCheckIndex([lost])[0].reason, /new version stopped finding D3/);
+  // The order tells no side (#1902): those drawn at random do not alternate
+  // from the baseline in every pack, nor do the kinds come in one order.
+  const packs = Array.from({ length: 20 }, (_, seed) => spotCheckPicks(score, { seed }));
+  const alternates = (pack) => pack.filter(({ reason }) => reason === 'Drawn at random.').every(({ entry: one }, at) => one.side === (at % 2 ? 'candidate' : 'baseline'));
+  assert.ok(packs.filter(alternates).length < 10);
+  assert.ok(new Set(packs.map((pack) => pack.findIndex(({ reason }) => reason === 'Drawn at random.'))).size > 1);
   const sides = picks.filter(({ reason }) => reason === 'Drawn at random.').map(({ entry: one }) => one.side);
   assert.ok(sides.includes('baseline') && sides.includes('candidate'));
 });
@@ -219,6 +225,9 @@ test('the page shows each item with its tree and every answer, escaped, and name
   assert.match(html, /Judge 2: D1 \(high\)/);
   assert.doesNotMatch(html, /baseline|candidate|<script/);
   assert.deepEqual(spotCheckIndex(picks)[0].side, 'baseline');
+  // An unresolved ruling is no tie the third judge broke (#1902).
+  const of = (...states) => spotCheckHtml({ picks: states.map((state, n) => ({ reason: 'Drawn at random.', entry: entry(n, { state }) })), cases: new Map([['c/x.sacm.xmi', { xmi: XMI }]]), keys: new Map([['c/x.sacm.xmi', { defects: [] }]]), title: 'T' });
+  assert.match(of('settled', 'settled', 'unresolved', 'agreed'), /4 item\(s\): 2 where the third judge broke a tie, 1 where the three have no majority, 1 where judges 1 and 2 agreed/);
 });
 
 // ===== batched judging (19 December 2026, "a cheaper deciding eval") =====

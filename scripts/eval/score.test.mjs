@@ -423,6 +423,13 @@ test('the score refuses a record from another commit of the same SCCG version', 
   assert.throws(() => scoreEval(evaluation), /commit/);
 });
 
+test('the score refuses a record of a unit the manifest does not plan (#1902)', () => {
+  const evaluation = evalOf();
+  const [{ unit, record }] = evaluation.records;
+  evaluation.records.push({ unit: { ...unit, dir: 'units/not-planned' }, record });
+  assert.throws(() => scoreEval(evaluation), /units\/not-planned is given, and the manifest plans no such unit/);
+});
+
 test('the score refuses a pass that one finding closed with a guideline left open (#1872)', () => {
   const evaluation = evalOf();
   Object.assign(evaluation.records[0].record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });

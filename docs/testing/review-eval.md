@@ -598,7 +598,8 @@ for the maintainer with 12 rulings: up to 4 the third judge broke a tie on,
 settled or unresolved, drawn at random; for each defect the new version
 stopped finding, a finding of the old one that the judges say states it;
 up to 3 rulings a judge was unsure of; then rulings drawn at random from
-each side in turn, with the manifest's seed. Each item shows the node's
+each side in turn, with the manifest's seed. They are shown in a shuffled
+order, which tells no side. Each item shows the node's
 neighbourhood in the case as a tree, the finding, the defects the judges
 were asked about and each judge's answer and reason. The page names no
 side; `spot-check.json` does. If the maintainer overturns more than 2 of
