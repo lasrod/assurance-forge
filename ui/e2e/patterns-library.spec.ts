@@ -1,7 +1,7 @@
 // The Patterns tab (pattern templates plan, T6; TP9): the pattern library by
 // where each pattern comes from, the pattern shipped with the application
 // first; each with its name and version, and the one chosen with its
-// identifier, intent and what is wrong with it. In the browser the user adds
+// identifier, what is wrong with it, its intent, applicability and consequences. In the browser the user adds
 // pattern files, kept as copies in this browser until they remove them; two
 // patterns with one identifier and version and other content are marked. A
 // pattern opens from it, and Use pattern… builds from it on the Goal selected.
@@ -293,6 +293,8 @@ test('one identifier and version with other content is marked, and what is wrong
   await expect(mark(SHIPPED).first()).toHaveAccessibleName('Same identifier and version as another pattern');
   await row(page, SHIPPED).first().click();
   await expect(page.getByTestId('patterns-clash')).toHaveText(`Same identifier and version, other content: ${SHIPPED} in Added in this browser.`);
+  // In sight in the low dock, whatever the length of the description.
+  await expect(page.getByTestId('patterns-clash')).toBeInViewport({ ratio: 1 });
   await list(page).getByRole('treeitem', { name: new RegExp(`^${SHIPPED}`) }).nth(1).click();
   await expect(page.getByTestId('patterns-clash')).toHaveText(`Same identifier and version, other content: ${SHIPPED} in Shipped with Assurance Forge.`);
 

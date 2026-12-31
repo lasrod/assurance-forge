@@ -69,6 +69,13 @@ fn issue_1190_a_summary_says_the_language_of_its_name_and_intent() {
     assert!(SHIPPED.contains(name), "setup: the file's name");
     let german = SHIPPED.replacen(name, r#"<name lang="de" content="Je Element" />"#, 1);
     assert_eq!(summary(&core, &german).name_language.as_deref(), Some("de"));
+    // Each topic says its own language, not another's (#1973).
+    let own = "<value lang=\"ja\" content=\"各項目の主張を展開し";
+    assert!(SHIPPED.contains(own), "setup: the file's consequences");
+    let english = SHIPPED.replacen(own, &own.replace("ja", "fr"), 1);
+    let read = summary(&core, &english);
+    assert_eq!(read.applicability_language.as_deref(), Some("ja"));
+    assert_eq!(read.consequences_language.as_deref(), Some("en"));
 }
 
 #[test]
