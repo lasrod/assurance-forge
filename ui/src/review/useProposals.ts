@@ -318,9 +318,9 @@ export function useProposals({
    */
   const acceptPattern = (id: string, note: string | null, read: FindingRead[], by: string, here = sameFile()): void =>
     openProposedPattern(id, {
-      make: () =>
+      make: (wanted) =>
         once([id], false, async () => {
-          if (!(await here())) return false;
+          if (!(await here()) || !wanted()) return false;
           const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, read, by, Date.now())));
           if (!(await here())) return false;
           if (result.result === 'done') return true;
@@ -337,12 +337,14 @@ export function useProposals({
   // that is what the user read, and what Accept is of, though one is drawn
   // as its agent amended it since. Such an accept is refused, once: what is
   // shown then is what counts next (`readAgain`).
-  const readAs = useRef<{ said: Map<string, FindingShown>; again: { id: string; shown: FindingShown } | null }>({ said: new Map(), again: null });
+  const readAs = useRef<{ of: string | null; said: Map<string, FindingShown>; again: { id: string; shown: FindingShown } | null }>({ of: null, said: new Map(), again: null });
+  // Open again, by an Undo of its accept or Reopen, it is as chosen anew.
+  const chosenOpen = review?.proposals.find((each) => each.id === chosen)?.status.status === 'open';
   useEffect(() => {
-    readAs.current = { said: new Map(chosen === null ? [] : answeredOpen([chosen]).map((each) => [each.id, findingShown(each)])), again: null };
+    readAs.current = { of: chosen, said: new Map(chosen === null ? [] : answeredOpen([chosen]).map((each) => [each.id, findingShown(each)])), again: null };
     // As it was chosen, not as the review is read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen, opened, reviews]);
+  }, [chosen, chosenOpen, opened, reviews]);
   /** Takes the finding an accept was refused for as it is shown now, once that is no longer what was refused. */
   const readAgain = () => {
     const { said, again } = readAs.current;
@@ -355,14 +357,15 @@ export function useProposals({
   const latestReview = useRef(review);
   latestReview.current = review;
   useEffect(readAgain, [review]);
-  /** The findings the proposals `ids` answer that accepting them is to resolve, all but those of `leave`, each as it was read: with the proposal chosen, or in the dialog that asks. */
-  const readOf = (ids: readonly string[], leave: readonly string[]): FindingRead[] => {
-    const waiting = new Map(answeredOpen(ids).map((each) => [each.id, each]));
-    return answersOf(ids).flatMap((id) => {
-      const now = waiting.get(id);
-      const shown = readAs.current.said.get(id) ?? deciding?.read.get(id) ?? (now && findingShown(now));
+  /** The findings the proposals `ids` answer that accepting them is to resolve, all but those of `leave`, each as it was in `was`, what was read; null for what is shown now. `unread`: one that waits and was not there then. */
+  const readOf = (ids: readonly string[], leave: readonly string[], was: ReadonlyMap<string, FindingShown> | null): { read: FindingRead[]; unread: ReviewFinding | undefined } => {
+    const waiting = answeredOpen(ids).filter((each) => !leave.includes(each.id));
+    const said = was ?? new Map(waiting.map((each) => [each.id, findingShown(each)]));
+    const read = answersOf(ids).flatMap((id) => {
+      const shown = said.get(id);
       return shown === undefined || leave.includes(id) ? [] : [{ id, shown }];
     });
+    return { read, unread: waiting.find((each) => !said.has(each.id)) };
   };
   /** Says why the proposals `ids` were not accepted: `changed`, the finding the core named, where it is no longer as it was read. */
   const sayNotAccepted = (ids: readonly string[], read: readonly FindingRead[], code: string, changed: string | undefined): void => {
@@ -400,7 +403,13 @@ export function useProposals({
     // The note is written into the finding as a reviewer's note is, in the
     // interface language of the moment: a text kept, not translated (FI13).
     const note = answeredOpen([id]).length > 0 ? t('proposalResolvedNote', { id }) : null;
-    const read = readOf([id], leftOpen([id]));
+    const { read, unread } = readOf([id], leftOpen([id]), readAs.current.of === id ? readAs.current.said : null);
+    if (unread) {
+      // Waiting only since the proposal was chosen: it is read from now on.
+      readAs.current.said.set(unread.id, findingShown(unread));
+      doc.say({ kind: 'notAccepted', ids: [id], changed: unread.id });
+      return null;
+    }
     if (review?.proposals.find((each) => each.id === id)?.pattern) {
       acceptPattern(id, note, read, by, here);
       return null;
@@ -419,10 +428,12 @@ export function useProposals({
     const by = recording.now() ?? (await named());
     if (by === null) return;
     // As it is shown, before the review is read again.
-    const read = readOf(chain, leave);
+    const { read, unread } = readOf(chain, leave, deciding?.read ?? null);
     setAsking(null);
     if (chain.length === 0) return;
     toDecided(asking);
+    // Waiting only since the dialog opened: it is read as that opens again.
+    if (unread) return doc.say({ kind: 'notAccepted', ids: chain, changed: unread.id });
     const notes = chain.map((each) => (answeredOpen([each]).length > 0 ? t('proposalResolvedNote', { id: each }) : null));
     const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: chain };
     const saving = saveOnAccept && savesOnAccept;

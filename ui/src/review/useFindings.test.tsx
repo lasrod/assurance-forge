@@ -40,6 +40,7 @@ const core = {
 const doc = {
   settledHistory: async (answered: boolean) => ((asks += 1), expect(answered).toBe(true), settled),
   say: said,
+  editsDrawn: async () => undefined,
   changeReview: async (run: (on: Core) => Promise<ReviewResult>, more: unknown) => ((forgets = more), review ? run(core) : result),
   sameReview: (of: number) => async () => of === inCore,
 } as unknown as CaseDocument;
@@ -197,9 +198,21 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   expect(sent).toEqual([]);
   inCore = 1;
 
-  // The status line's Undo is of its own finding only.
+  // The status line's Undo is of its own finding only, and says so.
+  said.mockClear();
   expect(await back('F2')).toBe(true);
   expect(sent).toEqual([]);
+  expect(said.mock.calls).toEqual([[{ kind: 'notUndone' }]]);
+
+  // Something done since the press, while the history is asked or the reversal waits its turn: nothing is taken back.
+  for (const checks of [0, 1]) {
+    said.mockClear();
+    let asked = 0;
+    let undone: boolean | undefined;
+    await act(async () => void (undone = await hook.takeBack(undefined, () => (asked += 1) <= checks)));
+    expect([undone, asked, sent]).toEqual([true, checks + 1, []]);
+    expect(said.mock.calls).toEqual([[{ kind: 'notUndone' }]]);
+  }
 
   // Every mark it took away is said, not the first alone.
   const unmarked = [{ node: 'G3', pass: 'wording' }, { node: 'G4', pass: 'scope' }];
@@ -354,6 +367,22 @@ it('confirms those chosen in one call, each as it was read, says how many, and l
   expect(said).toHaveBeenLastCalledWith({ kind: 'findingResolved', id: 'F1', left: 1, together: 2 });
   expect(hook.confirmingAll).toBeNull();
   await vi.waitFor(() => expect(confirmedAll).toHaveBeenCalledExactlyOnceWith('F1'));
+
+  // Refused before the page has read what changed: it is unticked at once, and shown as it is once that is read.
+  act(() => hook.findingActions.confirmAll(three));
+  review = { findings: three, marks: [] } as unknown as Review;
+  page();
+  result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F2'] };
+  await act(async () => hook.confirmAll(three));
+  expect([...hook.confirmingAll!.left]).toEqual(['F2']);
+  expect(hook.confirmingAll?.findings).toEqual(three);
+  act(() => hook.leaveOut('F2', false));
+  review = { findings: [three[0], word('F2', 'Split at last.'), three[2]], marks: [] } as unknown as Review;
+  page();
+  expect([...hook.confirmingAll!.left]).toEqual(['F2']);
+  expect(hook.confirmingAll?.findings.map((each) => each.noLongerApplies?.reason)).toEqual(['Fixed.', 'Split at last.', 'Named.']);
+  act(() => hook.closeConfirmAll());
+  result = { result: 'done', revision: 5, finding: 'F1', unmarked: [] };
 
   // Closed and opened anew before the answer: that is not the new one's, which goes on as it was asked.
   for (const late of [result, { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] } as ReviewResult]) {
