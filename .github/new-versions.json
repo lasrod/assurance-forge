@@ -1,1 +1,4 @@
-[]
+[
+  { "version": "npm:minimatch@11.0.23", "repairs": "GHSA-69rp-mmxg-f33g" },
+  { "version": "npm:@isaacs/nonrecursive-glob-match@1.1.11", "repairs": "GHSA-69rp-mmxg-f33g" }
+]
