@@ -83,6 +83,7 @@ in progress, or one of which a part waits.
 | ST1 to ST3 | [Statements as GSN asks](../roadmap/gsn-statement-form.md) | 5 December 2026 | the page |
 | PT1 to PT14 | [Multiplicity and choice in a pattern](../roadmap/pattern-multiplicity.md) | 3 December 2026 | built |
 | TP1 to TP21 | [Patterns as files](../roadmap/pattern-templates.md) | the page | built |
+| PU1 to PU8 | [Another version of a pattern a case uses](../roadmap/pattern-updates.md) | proposed | the page |
 | MX1 to MX22 | [Modules and away elements](../roadmap/modular-extension.md) | 3 and 5 December 2026 | built |
 | CA1 to CA15 | [Contracts and the architecture view](../roadmap/modular-contracts.md) | 5 December 2026 | the page |
 | SF1 to SF8 | [Modules in files of their own](../roadmap/modular-files.md) | 5 December 2026 | the page |
