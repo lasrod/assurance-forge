@@ -2615,8 +2615,11 @@
     background: var(--datum-surface-raised);
   }
 
-  .af-away-table .datum-table-head {
-    background: var(--datum-surface-raised);
+  /* What DATUM paints over the rows takes the table's ground: its heading
+     row, and the column kept in place as the table scrolls sideways. */
+  .af-away-table .datum-table,
+  .af-import-refusals .datum-table {
+    --datum-surface-panel: var(--datum-surface-raised);
   }
 
   /* A row's radio mark, before its identifier: the rows are one choice.
@@ -4262,17 +4265,23 @@
   }
 
   /* The contract table covers the canvas, which stays as it was beneath it:
-     its view and selection come back with the diagram. It scrolls. */
+     its view and selection come back with the diagram. It scrolls, and a
+     table's column kept in place then stands at its very edge, on the same
+     ground: the space at the sides is its parts' own. */
   .af-contract-table {
     position: absolute;
     inset: 0;
     z-index: 1;
     overflow: auto;
-    padding: var(--datum-space-16);
-    background: var(--datum-surface-canvas, var(--datum-surface-base));
+    padding-block: var(--datum-space-16);
+    background: var(--datum-surface-panel);
     display: flex;
     flex-direction: column;
     gap: var(--datum-space-16);
+  }
+
+  .af-contract-table > * {
+    margin-inline: var(--datum-space-16);
   }
 
   .af-contract-title {
@@ -4394,10 +4403,6 @@
     overflow: auto;
     border: var(--datum-stroke-structural) solid var(--datum-line-divider);
     border-radius: var(--datum-radius-control);
-    background: var(--datum-surface-raised);
-  }
-
-  .af-import-refusals .datum-table-head {
     background: var(--datum-surface-raised);
   }
 

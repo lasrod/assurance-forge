@@ -175,3 +175,24 @@ test('the diagram under the table takes no focus, and takes it again once shown 
   await page.evaluate(() => document.querySelector<HTMLElement>('.af-canvas-host')!.focus());
   expect(await onCanvas()).toBe(true);
 });
+
+test('scrolled sideways, the column kept in place stands at the table’s edge, on its ground (#1998)', async ({ page }) => {
+  await opened(page, SAMPLE);
+  await tableOf(page, /^VehicleContract/, 'contract_vehicle');
+  await page.setViewportSize({ width: 760, height: 900 });
+  const kept = table(page).locator('.datum-table[data-pinned]').first();
+  await expect(kept).toBeAttached();
+  await table(page).evaluate((element) => (element.scrollLeft = element.scrollWidth));
+  const seen = () =>
+    kept.evaluate((element) => {
+      const pane = element.closest('.af-contract-table')!;
+      const cells = [...element.querySelectorAll('tr:not([aria-selected="true"]) > [data-pin]')];
+      const ground = (each: Element) => getComputedStyle(each).backgroundColor;
+      return {
+        scrolled: pane.scrollLeft > 0,
+        gaps: [...new Set(cells.map((each) => Math.round(each.getBoundingClientRect().left - pane.getBoundingClientRect().left)))],
+        grounds: [...new Set([pane, ...cells].map(ground))].length,
+      };
+    });
+  await expect.poll(seen).toEqual({ scrolled: true, gaps: [0], grounds: 1 });
+});
