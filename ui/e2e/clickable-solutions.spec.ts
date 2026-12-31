@@ -125,6 +125,9 @@ test.describe('Element Properties', () => {
     await expect(lists.nth(1).getByRole('link')).toHaveAttribute('href', 'https://xn--r8jz45g.jp/%E5%A0%B1%E5%91%8A');
     await expect(lists.nth(1).getByRole('link')).toContainText('https://xn--r8jz45g.jp/');
     await expect(page.getByRole('list', { name: 'Web addresses in Location 3' })).toHaveCount(0);
+    // Room for a finger between the two: 24px from centre to centre (WCAG 2.5.8).
+    const centres = await lists.nth(0).getByRole('link').evaluateAll((links) => links.map((link) => link.getBoundingClientRect()).map((box) => box.top + box.height / 2));
+    expect(centres[1]! - centres[0]!).toBeGreaterThanOrEqual(24);
     // One (?) says what opens, on the first location.
     await expect(page.getByTestId('element-location-tip')).toHaveCount(1);
     // A script is text everywhere.
