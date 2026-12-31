@@ -677,7 +677,7 @@ checked in the running application, and adds its mapping rows and codes.
 | Left out | Why |
 |---|---|
 | A template argument delivered with instantiation data, and the instantiation data reference symbol (§1:3.5, Table 1:3-3) | Gap row 17: no carrier for the data. Item 7 of [the direction](#the-direction-approved); TP16 |
-| Telling a case that a pattern it used has changed, and applying it again | Item 7 of [the direction](#the-direction-approved). Needs a use recorded as a whole (TP12 (b)) and a comparison of two versions |
+| Telling a case that a pattern it used has changed, and applying it again | Item 7 of [the direction](#the-direction-approved). Needs a comparison of two versions: [a plan of its own](pattern-updates.md), proposed |
 | A pattern referenced as an outside file | TP14. The modular plan's cases split across files (MX10) come first |
 | Patterns made from a branch of a case | §1:3.4.4 names "the abstraction of a successfully presented argument" as a motivation; a command of its own, after T6 |
 | A pattern that uses another pattern | Its parameters and copies need rules of their own |

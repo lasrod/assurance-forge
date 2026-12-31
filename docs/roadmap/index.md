@@ -49,6 +49,7 @@ what is being worked on.
 
 - [Patterns: multiplicity, optionality and choice](pattern-multiplicity.md)
 - [Pattern templates: create, keep and use them](pattern-templates.md)
+- [Another version of a pattern a case uses](pattern-updates.md)
 - [Modules: away elements first](modular-extension.md)
 - [Modules: contract modules and the architecture view](modular-contracts.md)
 - [Modules in separate files](modular-files.md)
