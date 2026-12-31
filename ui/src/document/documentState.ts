@@ -346,6 +346,8 @@ export type Said =
   | { kind: 'agentsTurnedOn' }
   /** The cap on an agent's findings not taken by the shell's link (#1151). */
   | { kind: 'agentFindingsCapNotSet' }
+  /** Agents (MCP) kept or turned off, as the link did not take the user's limit on findings (#1922). */
+  | { kind: 'agentsKeptOff' }
   /** Always for this client withdrawn from a client in the Agents dialog, or not (#1280): by the name it is shown by. */
   | { kind: 'agentAlwaysStopped'; client: string; stopped: boolean }
   /** A stale finding said to still apply (RV5). */

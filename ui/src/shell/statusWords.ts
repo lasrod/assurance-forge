@@ -592,6 +592,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('agentsTurnedOn') };
     case 'agentFindingsCapNotSet':
       return { text: t('agentsFindingsCapNotSet'), tone: 'error' };
+    case 'agentsKeptOff':
+      return { text: t('agentsOffWithoutCap'), tone: 'error' };
     case 'agentAlwaysStopped':
       return state.stopped
         ? { text: t('agentsAlwaysStopped', { client: state.client }) }

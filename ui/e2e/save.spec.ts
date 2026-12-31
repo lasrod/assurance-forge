@@ -116,6 +116,78 @@ test('Ctrl+S in a field saves what the field holds', async ({ page }) => {
   await expect(modified(page)).toBeHidden();
 });
 
+for (const field of ['element-name', 'element-statement'] as const) {
+  test(`Ctrl+S in ${field} leaves the focus and the caret there, to type on, and Escape keeps what was saved (#1958)`, async ({ page }) => {
+    await opened(page);
+    await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
+    await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+    const typed = page.getByTestId(field);
+    await typed.fill('Written, then saved');
+    // The caret in the middle, after "Written".
+    await typed.press('Home');
+    for (let at = 0; at < 'Written'.length; at += 1) await page.keyboard.press('ArrowRight');
+    const file = await downloaded(page, () => page.keyboard.press('Control+s'));
+    expect(file.text).toContain('Written, then saved');
+    await expect(modified(page)).toBeHidden();
+    await expect(typed).toBeFocused();
+    // The text from before the save does not come back.
+    await page.keyboard.press('Escape');
+    await expect(typed).toHaveValue('Written, then saved');
+    await expect(typed).toBeFocused();
+    await page.keyboard.type(' here');
+    await expect(typed).toHaveValue('Written here, then saved');
+    // Typed after it, Escape goes back to what was saved, no further.
+    await page.keyboard.press('Escape');
+    await expect(typed).toHaveValue('Written, then saved');
+    await expect(modified(page)).toBeHidden();
+  });
+}
+
+for (const query of ['', '&lang=ja']) {
+  test(`Ctrl+S after a space at either end of a name, to go on typing, saves it without the space (#1958)${query}`, async ({ page }) => {
+    await opened(page, query);
+    await page.getByRole('tree', { name: /^(Argument Navigator|論証ナビゲーター)$/ }).getByRole('treeitem').first().click();
+    await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+    const name = page.getByTestId('element-name');
+    const caret = () => name.evaluate((field) => (field as HTMLInputElement).selectionStart);
+    const revision = async () => (await hook(page)).revision;
+    await name.fill('');
+    await page.keyboard.type('Braking is ');
+    let file = await downloaded(page, () => page.keyboard.press('Control+s'));
+    expect(file.text).toContain('content="Braking is"');
+    await expect(modified(page)).toBeHidden();
+    await expect(name).toHaveValue('Braking is ');
+    await page.keyboard.type('safe');
+    await expect(name).toHaveValue('Braking is safe');
+    // The caret after a space first and three letters.
+    await name.fill(' Braking');
+    await page.keyboard.press('Home');
+    for (let at = 0; at < 4; at += 1) await page.keyboard.press('ArrowRight');
+    file = await downloaded(page, () => page.keyboard.press('Control+s'));
+    expect(file.text).toContain('content="Braking"');
+    await expect(modified(page)).toBeHidden();
+    await expect(name).toHaveValue(' Braking');
+    expect(await caret()).toBe(4);
+    // Left, it lets the space go: no second change, and no step for Undo.
+    const saved = await revision();
+    await page.keyboard.press('Tab');
+    await expect(name).toHaveValue('Braking');
+    await expect(modified(page)).toBeHidden();
+    expect(await revision()).toBe(saved);
+  });
+}
+
+test('Ctrl+S in a description asked for and left empty closes it, as leaving it does (#1958)', async ({ page }) => {
+  await opened(page);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
+  await page.getByTestId('element-description-add').click();
+  await expect(page.getByTestId('element-description-2')).toBeFocused();
+  await page.keyboard.press('Control+s');
+  await expect(page.getByTestId('element-description-new')).toHaveCount(0);
+  // The focus where Escape puts it, not lost to the page.
+  await expect(page.getByTestId('element-description-add')).toBeFocused();
+});
+
 test('Ctrl+S in a field the core refuses saves nothing, and the status keeps saying why', async ({ page }) => {
   await opened(page);
   await change(page);
@@ -128,9 +200,10 @@ test('Ctrl+S in a field the core refuses saves nothing, and the status keeps say
   await id.press('Control+s');
   await expect(status(page)).toContainText('An ID cannot be empty.');
   await expect(modified(page)).toBeVisible();
-  // Ctrl+S again, out of the field: it saves. Saves are made one after the
-  // other, so had the first saved, this would be the second download.
-  await expect(id).not.toBeFocused();
+  // Ctrl+S again, the field still focused (#1958): it saves, the text refused
+  // not sent again. Saves are made one after the other, so had the first
+  // saved, this would be the second download.
+  await expect(id).toBeFocused();
   const file = await downloaded(page, () => page.keyboard.press('Control+s'));
   expect(file.text).toContain('cl_top');
   expect(downloads).toBe(1);

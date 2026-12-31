@@ -9,6 +9,7 @@ import { act, StrictMode, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyTyped } from '../shared/applyTyped';
 import { isMac } from '../shell/shortcuts';
 import { refusalHeardBy, type TextAnswer, type TextOutcome } from './textDraft';
 import { RefusalWordsContext, TextProperty, shown } from './TextProperty';
@@ -184,6 +185,62 @@ describe('Escape in a text field', () => {
 
 // A panel drawn anew takes its fields off the page with the focus in them,
 // which sends no blur (#1251).
+describe('a single line applied with the focus kept, as by Ctrl+S (#1958)', () => {
+  let value: string;
+  const draw = () =>
+    act(async () => root.render(<TextProperty what="field" label="Name" value={value} onCommit={onCommit} hint="" data-testid="field" />));
+  const drawn = async (text = 'Braking is safe') => {
+    value = text;
+    await draw();
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    return field;
+  };
+  const apply = (field: HTMLElement) => act(async () => applyTyped(field));
+
+  for (const [typed, caret] of [
+    ['Braking is ', 11],
+    [' Braking is', 4],
+  ] as const) {
+    it(`sends "${typed}" without its outer space, and leaves it and the caret in the field until it is left`, async () => {
+      const field = await drawn();
+      await type(field, typed);
+      field.setSelectionRange(caret, caret);
+      await apply(field);
+      expect(commits).toEqual(['Braking is']);
+      expect(document.activeElement).toBe(field);
+      expect([field.value, field.selectionStart]).toEqual([typed, caret]);
+      // The element's text comes, and the shortcut again sends nothing.
+      value = 'Braking is';
+      await draw();
+      await apply(field);
+      expect([field.value, field.selectionStart]).toEqual([typed, caret]);
+      await leave(field);
+      expect(field.value).toBe('Braking is');
+      expect(commits).toEqual(['Braking is']);
+    });
+  }
+
+  it('goes on from what is typed', async () => {
+    const field = await drawn();
+    await type(field, 'Braking is ');
+    await apply(field);
+    await type(field, `${field.value}safe`);
+    await leave(field);
+    expect(commits).toEqual(['Braking is', 'Braking is safe']);
+  });
+
+  it('keeps space typed around the text it has, sends nothing, and lets it go as it is left', async () => {
+    const field = await drawn();
+    await type(field, 'Braking is safe ');
+    await apply(field);
+    expect(field.value).toBe('Braking is safe ');
+    await leave(field);
+    expect(field.value).toBe('Braking is safe');
+    expect(commits).toEqual([]);
+  });
+});
+
 describe('a text field that goes with a draft in it', () => {
   const gone = () => act(async () => root.render(null));
 

@@ -119,6 +119,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, nameList, translate, translateWith, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { applyTyped } from './shared/applyTyped';
 import { quoting, slot } from './shared/caseText';
 import type { CentreView, CentreViewActions, ViewWork } from './shared/centreView';
 import {
@@ -2848,7 +2849,8 @@ export function App({
         event.preventDefault();
         if (event.repeat) return;
         if (target?.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
-        if (target instanceof HTMLElement && target.closest('input, textarea')) target.blur();
+        // The field has the focus back before the save: a dialog the save opens returns it there (#1958).
+        if (target) applyTyped(target);
         if (diagram !== null) {
           if (saving === 'save') save();
           else saveAs();
@@ -3004,10 +3006,10 @@ export function App({
   // field took it as it came, while the element is still shown.
   if (state.kind === 'editRefused' && state.atField !== undefined && selectedElement?.id === state.atField) saidAtControl.add(state);
   // A Copy's result in Agents (MCP) is said beside the Copy, in the dialog
-  // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
+  // (#1133), as a withdrawal of Always is (#1280), and that agents were kept off (#1922): the status line is quiet
   // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
-  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
+  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped' || state.kind === 'agentsKeptOff');
   // The second language chosen, said by the popup at its field (#1482).
   if (state.kind === 'secondLanguage' && state.atField) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state) || agentsSays;
@@ -3301,7 +3303,7 @@ export function App({
           // the status bar's item, which showed only an agent at work.
           core === null || core.agents
             ? (() => {
-                const state = agentsButtonState(agents, now, agentLink.handOverFailed);
+                const state = agentsButtonState(agents, now, agentLink.handOverFailed, agentLink.capFailed);
                 const values = state.key === 'agentsStatus' && connected !== null ? { client: clientName(connected, t) } : state.values;
                 return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: agentLink.show };
               })()
@@ -4976,6 +4978,7 @@ export function App({
           time={(at) => new Date(at).toLocaleTimeString(language)}
           onSet={agentLink.setOn}
           findingsCap={agentLink.findingsCap}
+          capFailed={agentLink.capFailed}
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}

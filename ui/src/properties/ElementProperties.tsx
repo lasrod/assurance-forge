@@ -17,8 +17,9 @@ import { NotJudged, notJudgedIn, passStanding, standingText, usePassCommands, ty
 import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
+import { AddressLinks } from '../shared/AddressLinks';
 import { distinctAddresses } from '../shared/AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, LinkBroken, languageName } from '../design';
+import { AgentIcon, Button, Checkbox, Consequence, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, LinkBroken, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
 import { promotionOf, promotionSaid, promotionText, publicAfter, withReferences } from '../modules/moduleSharing';
@@ -967,13 +968,7 @@ export function EvidenceSection({
               data-testid="element-location"
             />
             {links.length > 0 && (
-              <ul className="af-location-links" aria-label={t('locationLinks', { location: label })} data-testid="location-links">
-                {links.map((link) => (
-                  <li key={link.href}>
-                    <ExternalLink href={link.href} mono {...opener.link(link.href)} />
-                  </li>
-                ))}
-              </ul>
+              <AddressLinks links={links} opener={opener} t={t} aria-label={t('locationLinks', { location: label })} data-testid="location-links" />
             )}
             {field.sharedWith.length > 0 && <SharedWith citers={field.sharedWith} onShow={onShowEvidence} t={t} data-testid="location-shared" />}
           </Fragment>
@@ -2268,13 +2263,7 @@ function ElementSection({
               from here as from the canvas (CS6; DATUM's Diagram canvas, "An
               address out of the product"). */}
           {textLinks.length > 0 && (
-            <ul className="af-location-links" data-under="prose" aria-label={t('textLinks')} data-testid="text-links">
-              {textLinks.map((link) => (
-                <li key={link.href}>
-                  <ExternalLink href={link.href} mono {...evidence.opener.link(link.href)} />
-                </li>
-              ))}
-            </ul>
+            <AddressLinks links={textLinks} opener={evidence.opener} t={t} data-under="prose" aria-label={t('textLinks')} data-testid="text-links" />
           )}
           {/* Its descriptions after the statement (#1364): here only, never
               on the diagram (T3, the 9 December rule); read only where its

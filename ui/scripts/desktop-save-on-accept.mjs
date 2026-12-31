@@ -4,8 +4,10 @@
 // made in the Review tab and accepted, and the case and its review then on
 // disk with no dialog; then a second accept whose save is refused, as the
 // file changed on disk, which leaves the accept made and says both. The
-// case is a copy in the run's own folder; the setting is cleared before and
-// after, as the window shares the user's storage.
+// case is a copy in the run's own folder, and the window runs on a WebView2
+// profile of the run's own there, so the user's own settings are neither
+// read nor changed (#1922). The shell still lists the copy under the user's
+// recent files, which have no folder of a run's own.
 //
 // Windows, run locally (CI has no window to drive), the release application
 // built first:
@@ -20,6 +22,7 @@ import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openAgentsDialog } from './agents-dialog.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const out = process.argv[2] ?? join(process.env.TEMP ?? '/tmp', `af-save-on-accept-shots-${process.pid}`);
@@ -38,7 +41,11 @@ const AGAIN = 'Unintended braking is detected within 40 ms.';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const desktop = spawn(join(repo, 'target/release/af-desktop.exe'), [sample], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9334' },
+  env: {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9334',
+    WEBVIEW2_USER_DATA_FOLDER: join(run, 'webview'),
+  },
   stdio: 'ignore',
 });
 let browser;
@@ -52,7 +59,6 @@ if (!browser) {
 }
 const page = browser.contexts()[0].pages()[0];
 const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) });
-const clean = () => page.evaluate((key) => localStorage.removeItem(key), KEY).catch(() => undefined);
 let failed = false;
 
 async function reviewTab() {
@@ -76,12 +82,9 @@ async function proposeAndAccept(text, id) {
 
 try {
   await page.getByText('Unintended braking is mitigated.').first().waitFor({ timeout: 20000 });
-  await clean();
 
   // The user turns the setting on.
-  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
-  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  const dialog = await openAgentsDialog(page);
   const box = dialog.getByRole('checkbox', { name: 'Save when I accept a proposal' });
   await expect(box).not.toBeChecked();
   await box.check();
@@ -119,9 +122,16 @@ try {
   console.error(error);
   await shot('failure').catch(() => undefined);
 } finally {
-  await clean();
   desktop.kill();
-  await wait(1000);
-  rmSync(run, { recursive: true, force: true });
+  // WebView2's processes hold the profile for a while after the window has gone.
+  for (let tries = 0; tries < 60 && existsSync(run); tries += 1) {
+    await wait(250);
+    try {
+      rmSync(run, { recursive: true, force: true });
+    } catch {
+      // Held still: tried again.
+    }
+  }
+  if (existsSync(run)) console.log(`left behind: ${run}`);
 }
 process.exit(failed ? 1 : 0);
