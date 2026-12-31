@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:c14df6ad383ab36b52127ccf472253a5d670f87b03ee7fa4ff71ba28a3c91e4f"
+    "digest": "sha256:e84ffe7ff0853a7f1f08c102178eb5ffc6e6ec6cbd99a172a8e0ba41ed1b24b1"
   },
-  "savedAt": 1798695559152.0,
+  "savedAt": 1798696477710.0,
   "reviewers": [
     "Jesper"
   ],
@@ -11514,6 +11514,185 @@
       ],
       "client": "Claude Code",
       "why": "Corrects my own wording in P118. It said \"500 KB\", and the glossary does not define KB, so the case showed a problem. The meaning is the same."
+    },
+    {
+      "id": "P124",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798696145776.1782,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798696448285.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:795a5c13a9a2664833712e7101798e14a9ae8dc5ec6816b25f77b344fa3dd3ec",
+      "commands": [
+        {
+          "at": "claim_214",
+          "command": "challenge",
+          "created": [
+            "claim_224",
+            "tagged_value_690",
+            "asserted_inference_119"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_224",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch40"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_759"
+          ],
+          "element": "claim_224",
+          "field": "Statement",
+          "language": "en",
+          "text": "An answer can be larger than 1 MiB: af-mcp refuses some malformed requests with an answer that repeats what the agent sent, however long that is."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_224",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The goal is not true today. The review of the pull request found it and I repeated it: a request of 2 MiB whose arguments are plain text instead of a list of values, or that names an unknown protocol version, gets an answer of 2 MiB. The agent only gets back what it sent, so the harm is small. The challenge stays until af-mcp is repaired and a new result shows it. Threat MC7 is a gap again until then."
+    },
+    {
+      "id": "P125",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798696145834.9968,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798696453886.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:3737a436ba3aa7783d239c11b2fc3d35582344ce8ccc2ee321866846140843d0",
+      "commands": [
+        {
+          "at": "claim_158",
+          "command": "challenge",
+          "created": [
+            "claim_225",
+            "tagged_value_691",
+            "asserted_inference_120"
+          ],
+          "kind": "Goal",
+          "line": null
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_225",
+          "field": "Identifier",
+          "language": "en",
+          "text": "Ch41"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_760"
+          ],
+          "element": "claim_225",
+          "field": "Statement",
+          "language": "en",
+          "text": "The result cited comes from another program than GitHub's. None shows that GitHub does not make a link of a short reference, such as #12, in an exported review."
+        },
+        {
+          "command": "setUndeveloped",
+          "created": [],
+          "element": "claim_225",
+          "undeveloped": true
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The goal covers any program that shows the Markdown. The page of the test result says that GitHub's own program was not run and that short references such as #12 are not covered, but the case does not say so. Nobody has tried whether GitHub makes the link. Threat EX4 is a gap again while this is open."
+    },
+    {
+      "id": "P126",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798696145924.333,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798696464043.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:d131dfb8a42e73be418f748293b8291afb7d432833db533946c7595829b6437c",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "claim_211",
+          "field": "Statement",
+          "language": "en",
+          "text": "No workflow's token can write unless its job is on a list that gives the reason."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The goal said \"unless its job needs it\", but its test shows only that each job that can write is on the list, with a reason beside it. Whether the reason is good is a person's judgement, which no test shows. The goal now says what the result shows."
+    },
+    {
+      "id": "P127",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798696145999.1714,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798696473596.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:bb15daae94fb989d47de073fd1267467cfd7ed9ad6301abc6aae57be7c337480",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_200",
+          "field": "Statement",
+          "language": "en",
+          "text": "A new finding or mark made from an earlier state is refused. An agent can still correct or withdraw a finding of its own after the case has changed. A proposal is made against the case as it is now, or refused when a change since touched what it names."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The context said without exception that a finding made from an earlier state is refused. Correcting or withdrawing one's own finding does not ask for the state, by the code. The threat trace says so already (MC8), and the case did not. The goal G1.4.3 still holds: it is about what an agent files."
+    },
+    {
+      "id": "P128",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798696146050.6938,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798696432468.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:c14df6ad383ab36b52127ccf472253a5d670f87b03ee7fa4ff71ba28a3c91e4f",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 25. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Decide this one last. The number of threats with a gap goes from 23 to 25, because the challenges Ch40 (threat MC7) and Ch41 (threat EX4) are open. If you reject one of those two, reject this as well, and I will file the right number."
     }
   ],
   "requests": [],
@@ -223683,7 +223862,7 @@
   ],
   "next": {
     "finding": 75,
-    "proposal": 124,
+    "proposal": 129,
     "request": 1
   }
 }

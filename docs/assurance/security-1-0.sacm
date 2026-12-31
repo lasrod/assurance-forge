@@ -242,7 +242,7 @@
       </taggedValue>
       <description xmi:id="description_591">
         <content>
-          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 23. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
+          <value lang="en" content="Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 25. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)." />
         </content>
       </description>
     </argumentElement>
@@ -7271,6 +7271,25 @@
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_229" source="artifact_reference_419" target="claim_156">
       <name />
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_225" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_691">
+        <content>
+          <value content="Ch41" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_760">
+        <content>
+          <value lang="en" content="The result cited comes from another program than GitHub's. None shows that GitHub does not make a link of a short reference, such as #12, in an exported review." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_120" isCounter="true" source="claim_225" target="claim_158">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_4">
     <name content="Agents" />
@@ -9553,6 +9572,25 @@
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_224" source="artifact_reference_414" target="claim_214">
       <name />
     </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_224" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_690">
+        <content>
+          <value content="Ch40" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_759">
+        <content>
+          <value lang="en" content="An answer can be larger than 1 MiB: af-mcp refuses some malformed requests with an answer that repeats what the agent sent, however long that is." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_119" isCounter="true" source="claim_224" target="claim_214">
+      <name />
+    </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_5">
     <name content="Accountability" />
@@ -9914,7 +9952,7 @@
       </taggedValue>
       <description xmi:id="description_400">
         <content>
-          <value lang="en" content="A finding or a mark made from an earlier state is refused. A proposal is made against the case as it is now, or refused when a change since touched what it names." />
+          <value lang="en" content="A new finding or mark made from an earlier state is refused. An agent can still correct or withdraw a finding of its own after the case has changed. A proposal is made against the case as it is now, or refused when a change since touched what it names." />
         </content>
       </description>
     </argumentElement>
@@ -13637,7 +13675,7 @@
       </taggedValue>
       <description xmi:id="description_682">
         <content>
-          <value lang="en" content="No workflow's token can write unless its job needs it." />
+          <value lang="en" content="No workflow's token can write unless its job is on a list that gives the reason." />
         </content>
       </description>
     </argumentElement>
