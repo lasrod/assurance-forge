@@ -64,7 +64,7 @@ By others, which Assurance Forge relies on and cannot enforce:
 | OE.ACCOUNT | The user | Their account and computer are not taken over (A1) |
 | OE.PLATFORM | The browser's or the system's maker | The webview keeps its own rules and is updated (A2) |
 | OE.AGENT | The user | They choose the agent, its model and its other tools (A3) |
-| OE.VERIFY | The user | They check a download against its checksum or attestation |
+| OE.VERIFY | The user | They check a download against its attestation. Its checksum shows a damaged download, not a replaced one |
 | OE.PROJECT | The maintainer | The settings in GitHub and Cloudflare, which no test reads, are as written down |
 
 ## Three examples
@@ -118,7 +118,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | MC4 | Case, consent | An AI agent the user connected | O.ACCEPT | G1.4.1, G1.4.2 | gap | What the evidence shows is narrower than the goals: [the review](evidence-review.md) |
 | MC5 | Case, files | The author of a file from someone else | O.TEXT, OE.AGENT | G1.3.4, Ch4 | accepted | Case text is kept to its fields. That it misleads the agent anyway was accepted on 14 December 2026, as the user's risk |
 | MC6 | Review | An AI agent the user connected | O.BOUND | G1.3.3 | argued |  |
-| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | argued | Requests have caps, and so have each file a request opens and each answer of a tool, a resource or a prompt. A refusal by the protocol library that repeats a malformed request of 2 MiB is held to 1 MiB too (#1978). The few answers not held to it are named in the case (C188): they are af-mcp's own lists, of a size the build gives, or carry back a very long id that the agent sent itself |
+| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | argued | Requests have caps, and so have each file a request opens and each answer of a tool, a resource or a prompt. A refusal by the protocol library that repeats a malformed request of 2 MiB is held to 1 MiB too (#1978). The few answers not held to it are named in the case (C188): the answer to `initialize` and the lists are af-mcp's own text, of a size the build gives; the others carry back a very long id. The protocol library drops a request of more than 16 MiB, so an id has a bound: that is read in its code, and no result shows it |
 | MC8 | Review | An AI agent the user connected | O.RECORD | G1.4.3 | argued | Shown for findings, marks and proposals. An agent that corrects or withdraws a finding of its own is not refused |
 | MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | argued | The threat is that an agent's work is taken for a person's. The name is shown for findings, proposals and marks. It is the one the client gives itself (Ch5), so two agents that give the same name are not told apart: a name that is forged is LK3, accepted, and which agent connected is LK9, a gap |
 | MC10 | Case | A reader of the log | O.TEXT | G1.3.4 | argued |  |
