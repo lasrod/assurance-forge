@@ -2212,6 +2212,49 @@ fn an_answer_over_the_limit_is_refused_whole_and_one_at_it_is_sent() {
     }
 }
 
+/// `prechecks.sacm.xmi` with the text of each node named the one given.
+fn with_texts(texts: &[(&str, &str)]) -> String {
+    let mut case = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm/prechecks.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    for (node, text) in texts {
+        let from = case
+            .find(&format!("xmi:id=\"{node}\""))
+            .and_then(|at| Some(at + case[at..].find("<description")?))
+            .and_then(|at| Some(at + case[at..].find("content=\"")? + "content=\"".len()))
+            .unwrap_or_else(|| panic!("setup: {node}'s text"));
+        let to = from + case[from..].find('"').unwrap_or_default();
+        case.replace_range(from..to, text);
+    }
+    case
+}
+
+/// The nodes `answer` of `review_packets` gives, and those it passes over with
+/// their code.
+fn given_and_skipped(answer: &Value) -> (Vec<String>, Vec<(String, String)>) {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let given = list(&answer["nodes"])
+        .iter()
+        .map(|node| text(&node["element"]["element_id"]))
+        .collect();
+    let skipped = list(&answer["skipped"])
+        .iter()
+        .flat_map(|each| {
+            assert!(each["meaning"].is_string(), "{answer}");
+            let code = text(&each["code"]);
+            list(&each["nodes"]).into_iter().map(move |node| {
+                (
+                    node["node"].as_str().unwrap_or_default().to_owned(),
+                    code.clone(),
+                )
+            })
+        })
+        .collect();
+    (given, skipped)
+}
+
 /// MF29, MC7: a node whose profile has no passes has no smaller part to read,
 /// so one whose packet is over what af-mcp sends is passed over, saying so:
 /// the nodes after it are given, and asking for the next comes to an end, for
@@ -2219,23 +2262,18 @@ fn an_answer_over_the_limit_is_refused_whole_and_one_at_it_is_sent() {
 #[test]
 fn a_node_too_large_to_send_alone_is_passed_over_and_asking_for_the_next_ends() {
     const SAMPLE: &str = "prechecks.sacm.xmi";
-    let source = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testdata/sacm/{SAMPLE}")),
-    )
-    .unwrap_or_else(|error| panic!("setup: {error}"));
-    // The text of a Solution, which no other node's packet asked for holds.
-    let held = source
-        .split_once("xmi:id=\"Sn1\"")
-        .and_then(|(_, after)| after.split_once("content=\""))
-        .and_then(|(_, after)| after.split_once('"'))
-        .map(|(text, _)| format!("content=\"{text}\""))
-        .unwrap_or_else(|| panic!("setup: Sn1's text"));
-    let long = format!("content=\"{}\"", "a".repeat(600_000));
-    let case = source.replacen(&held, &long, 1);
+    // Sn3's is a third as long as Sn1's: what JSON escapes, it escapes twice
+    // in the text. Sn2's is over a packet's 64,000 bytes, and is sent alone.
+    let case = with_texts(&[
+        ("Sn1", &"a".repeat(600_000)),
+        ("Sn2", &"a".repeat(100_000)),
+        ("Sn3", &"\\".repeat(200_000)),
+    ]);
     let folder = scratch("packets-too-large", &[]);
     std::fs::write(folder.join(SAMPLE), &case).unwrap_or_else(|error| panic!("setup: {error}"));
     let dir = instances("packets-too-large");
-    let nodes = ["Sn1", "Sn2", "G3"];
+    let nodes = ["Sn1", "Sn2", "Sn3", "G3"];
+    let too_large = ["Sn1", "Sn3"].map(|node| (node.to_owned(), "AF-MCP-055".to_owned()));
     for mode in ["file", "application"] {
         let app = (mode == "application").then(|| {
             let held = Held {
@@ -2262,58 +2300,94 @@ fn a_node_too_large_to_send_alone_is_passed_over_and_asking_for_the_next_ends() 
         if app.is_none() {
             client.answered("open_case", json!({ "path": SAMPLE }));
         }
-        assert_eq!(
-            client.refused("review_packet", json!({ "node": "Sn1" })).0,
-            "AF-MCP-055",
-            "{mode}: setup: the packet fits"
-        );
+        for node in ["Sn1", "Sn3"] {
+            let (code, _) = client.refused("review_packet", json!({ "node": node }));
+            assert_eq!(code, "AF-MCP-055", "{mode}: setup: {node}'s packet fits");
+        }
         let mut left: Vec<&str> = nodes.to_vec();
-        let mut given = Vec::new();
-        let mut skipped = Vec::new();
+        let (mut given, mut skipped) = (Vec::new(), Vec::new());
         for turn in 0.. {
-            assert!(turn < 4, "{mode}: never done: {given:?} {skipped:?}");
+            assert!(turn < 5, "{mode}: never done: {given:?} {skipped:?}");
             let asked = match app {
                 Some(_) => json!({}),
                 None => json!({ "nodes": left }),
             };
             let answer = client.answered("review_packets", asked);
-            for each in answer["skipped"].as_array().into_iter().flatten() {
-                assert_eq!(each["code"], "AF-MCP-055", "{mode}: {answer}");
-                assert!(each["meaning"].is_string(), "{mode}: {answer}");
-                for node in each["nodes"].as_array().into_iter().flatten() {
-                    assert_eq!(node["arguments"][1], "1048576", "{mode}: {node}");
-                    skipped.push(node["node"].as_str().unwrap_or_default().to_owned());
-                }
-            }
-            let packets = answer["nodes"].as_array().cloned().unwrap_or_default();
-            for packet in &packets {
-                given.push(
-                    packet["element"]["element_id"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned(),
-                );
-            }
-            if app.is_some() && !packets.is_empty() {
+            let (now, passed) = given_and_skipped(&answer);
+            if app.is_some() && !now.is_empty() {
                 // Done, so that the request goes on to the next.
-                let reviews: Vec<Value> = packets
-                    .iter()
+                let reviews: Vec<Value> = (answer["nodes"].as_array().into_iter().flatten())
                     .map(|packet| json!({ "packet": packet["packet_ref"], "others_no_finding": true }))
                     .collect();
-                client.answered("record_reviews", json!({ "reviews": reviews }));
+                let recorded = client.answered("record_reviews", json!({ "reviews": reviews }));
+                // Passed over, and not among those left to give.
+                assert_eq!(
+                    recorded["skipped_total"], answer["skipped_total"],
+                    "{recorded}"
+                );
+                assert_eq!(recorded["left"], answer["left"], "{recorded}");
             }
-            let next = usize::try_from(answer["left"].as_u64().unwrap_or_default()).unwrap_or(0);
+            given.extend(now);
+            skipped.extend(passed);
+            let next = answer["left"]
+                .as_u64()
+                .unwrap_or_else(|| panic!("{answer}"));
+            let next = usize::try_from(next).unwrap_or_default();
             if next == 0 {
                 break;
             }
+            assert!(next < left.len(), "{mode}: {answer}");
             left.drain(..left.len() - next);
         }
         assert_eq!(given, ["Sn2", "G3"], "{mode}");
-        // Of a request, it is named again once no other is left (MF29).
-        skipped.dedup();
-        assert_eq!(skipped, ["Sn1"], "{mode}");
+        for each in &too_large {
+            assert!(skipped.contains(each), "{mode}: {skipped:?}");
+        }
+        if app.is_some() {
+            // No other is left: they are named again, both, and still counted.
+            let answer = client.answered("review_packets", json!({}));
+            assert_eq!(given_and_skipped(&answer), (Vec::new(), too_large.to_vec()));
+            assert_eq!(answer["left"], 0, "{answer}");
+            assert_eq!(answer["skipped_total"], 2, "{answer}");
+        }
         drop(app);
     }
+}
+
+/// MF29, at the limit: a node alone is given up to 1 KiB before what af-mcp
+/// sends, and one over it is passed over, never the whole call refused. A
+/// goal's is passed over to be read pass by pass, and a pass too large in
+/// turn is refused with what that means.
+#[test]
+fn a_node_alone_is_given_up_to_what_is_sent() {
+    const LIMIT: usize = af_agent::ANSWER_BYTES_MAX;
+    let folder = scratch("packets-at-the-limit", &[]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    let mut read = |node: &str, length: usize| {
+        let case = with_texts(&[(node, &"a".repeat(length))]);
+        std::fs::write(folder.join("long.sacm"), case)
+            .unwrap_or_else(|error| panic!("setup: {error}"));
+        client.answered("open_case", json!({ "path": "long.sacm" }));
+        let answer = client.answered("review_packets", json!({ "nodes": [node] }));
+        (given_and_skipped(&answer), client.received)
+    };
+    let (_, first) = read("Sn1", 200_000);
+    let (_, second) = read("Sn1", 200_001);
+    let each = second - first;
+    let most = 200_000 + (LIMIT - first) / each;
+    let ((given, _), sent) = read("Sn1", most - 1_024 / each);
+    assert_eq!(given, ["Sn1"], "{sent}");
+    assert!(sent <= LIMIT && sent > LIMIT - 1_100, "{sent}");
+    let ((given, skipped), _) = read("Sn1", most + 1);
+    assert_eq!(given, Vec::<String>::new());
+    assert_eq!(skipped, [("Sn1".to_owned(), "AF-MCP-055".to_owned())]);
+
+    let ((_, skipped), _) = read("G3", 600_000);
+    assert_eq!(skipped, [("G3".to_owned(), "AF-MCP-052".to_owned())]);
+    let (_, sizes_and_passes) = client.refused("review_packet", json!({ "node": "G3" }));
+    let pass = &sizes_and_passes[1];
+    let (code, _) = client.refused("review_packet", json!({ "node": "G3", "pass": pass }));
+    assert_eq!(code, "AF-MCP-055");
 }
 
 /// MC7, of a tool that changes something: a finding whose answer would be over
@@ -5300,44 +5374,50 @@ fn probe_tools(client: &mut Client, case: &str, mode: &str, seen: &mut Seen) {
 /// comes in the second argument alone (MF10). Each location is made a file
 /// over the cap, then a folder, which is no text.
 fn probe_cited_paths(client: &mut Client, folder: &Path, seen: &mut Seen) {
-    let mut named = 0;
+    let mut nodes = 0;
     for node in ["Sn1", "Sn2", "Sn3", "Sn4", "Sn5"] {
-        let (refused, said) = client.tool("element", json!({ "id": node }));
-        assert!(!refused, "{node}: {said}");
-        let Some(location) = said["evidence"]["resources"][0]["location"].as_str() else {
+        let element = client.answered("element", json!({ "id": node }));
+        let located: Vec<&str> = (element["evidence"]["resources"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|resource| resource["location"].as_str())
+            .collect();
+        let [location] = located[..] else {
             continue;
         };
-        assert!(location.contains(MARKER), "setup: {location}");
+        // A name in the test's own folder, and nothing there yet.
+        assert!(
+            location.starts_with(MARKER)
+                && location
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-'),
+            "setup: {location}"
+        );
         let at = folder.join(location);
-        let cap = usize::try_from(af_agent::CITED_BYTES_MAX).unwrap_or(usize::MAX);
-        for (code, is_folder) in [("AF-MCP-043", false), ("AF-MCP-044", true)] {
-            if is_folder {
-                std::fs::create_dir(&at).unwrap_or_else(|error| panic!("setup: {error}"));
-            } else {
-                std::fs::write(&at, vec![b'a'; cap + 1])
-                    .unwrap_or_else(|error| panic!("setup: {error}"));
-            }
+        assert!(!at.exists(), "setup: {location}");
+        nodes += 1;
+        let mut refused = |code: &str| {
             let (refused, mut said) = client.tool("cited_file", json!({ "node": node }));
-            assert!(refused, "{said}");
-            if said["code"] == code {
-                assert_eq!(said["arguments"][0], node, "{said}");
-                let path = said["arguments"][1].take();
-                assert!(
-                    path.as_str().is_some_and(|path| path.contains(MARKER)),
-                    "{path}"
-                );
-                named += 1;
-            }
+            assert!(refused && said["code"] == code, "{code} {node}: {said}");
+            assert_eq!(said["arguments"][0], node, "{said}");
+            let path = said["arguments"][1].take();
+            assert_eq!(
+                Path::new(path.as_str().unwrap_or_default()).file_name(),
+                at.file_name(),
+                "{path}"
+            );
             seen.refused += 1;
             seen.check("cited_file", &format!("{code} {node}"), &said, NONE);
-            if is_folder {
-                std::fs::remove_dir(&at).unwrap_or_else(|error| panic!("{error}"));
-            } else {
-                std::fs::remove_file(&at).unwrap_or_else(|error| panic!("{error}"));
-            }
-        }
+        };
+        let cap = usize::try_from(af_agent::CITED_BYTES_MAX).unwrap_or(usize::MAX);
+        std::fs::write(&at, vec![b'a'; cap + 1]).unwrap_or_else(|error| panic!("{error}"));
+        refused("AF-MCP-043");
+        std::fs::remove_file(&at).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::create_dir(&at).unwrap_or_else(|error| panic!("{error}"));
+        refused("AF-MCP-044");
+        std::fs::remove_dir(&at).unwrap_or_else(|error| panic!("{error}"));
     }
-    assert!(named >= 2, "no refusal named a cited file's path");
+    assert!(nodes > 0, "no Solution cites one file");
 }
 
 /// The case as an agent reads it first: its overview, outline and a goal's

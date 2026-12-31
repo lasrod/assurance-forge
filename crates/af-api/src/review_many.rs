@@ -22,8 +22,10 @@ const NODE_ID_MAX: usize = 1_000;
 const ARGUMENT_SAID: usize = 200;
 
 /// Room for what af-mcp puts around an answer it sends, in bytes: the
-/// message's own fields and the id of the agent's request.
-const AROUND_SENT: usize = 16 * 1024;
+/// message's own fields and the id of the agent's request. Little, so that
+/// hardly a node that would fit is passed over: an agent whose ids are longer
+/// is told by af-mcp's own count that nothing was sent.
+const AROUND_SENT: usize = 1024;
 
 /// The field that names a shared element: none that a packet has of its own,
 /// as a proposal's command in it names what it changes with `element`.
