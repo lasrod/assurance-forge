@@ -272,3 +272,15 @@ test('hiding a glossary warning is reported even though it has no diagram mark (
   await line(page).getByRole('button', { name: 'Show all' }).click();
   await expect(hidden).toHaveCount(0);
 });
+
+test('a severity’s icon has the colour of its words in forced colours, whichever theme (#1989)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'forced colours are emulated in Chromium');
+  for (const [scheme, theme] of [['dark', 'light'], ['light', 'dark']] as const) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    await opened(page, undefined, `&theme=${theme}`);
+    const icons = filters(page).locator('svg');
+    await expect(icons).toHaveCount(3);
+    for (const [icon, words] of await icons.evaluateAll((all) => all.map((svg) => [getComputedStyle(svg).color, getComputedStyle(svg.closest('button')!).color])))
+      expect(icon, `${scheme} system, ${theme} application`).toBe(words);
+  }
+});

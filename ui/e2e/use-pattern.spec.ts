@@ -807,6 +807,9 @@ test.describe('an instance with two values (#1967)', () => {
     await page.keyboard.press('Shift+Tab');
     await expect(table(page).getByRole('button', { name: 'Remove Row 1' })).toBeFocused();
     await expect(page.getByRole('tooltip').filter({ hasText: 'Remove Row 1' })).toBeVisible();
+    // Its ring is inside it: the heading that stays covers what is above.
+    const bin = table(page).getByRole('button', { name: 'Remove Row 1' });
+    expect(await bin.evaluate((button) => parseFloat(getComputedStyle(button).outlineOffset) + parseFloat(getComputedStyle(button).outlineWidth))).toBeLessThanOrEqual(0);
     await table(page).getByRole('button', { name: 'Remove Row 1' }).click();
     await expect(field(page, 'item', 1)).toHaveValue('Steering');
     await expect(field(page, 'item', 1)).toBeFocused();
