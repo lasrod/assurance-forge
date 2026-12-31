@@ -132,7 +132,7 @@ impl Core {
             answer_of(catalogue, of.clone(), sent, skipped, &have, &wanted, done)
         };
         let size_of = |sent: &[Sent], skipped: &[Skipped], done: usize| {
-            size_sent(&Answer::Packets(Box::new(answer(sent, skipped, done))))
+            text_sent(&Answer::Packets(Box::new(answer(sent, skipped, done)))).len()
         };
         for node in &wanted.nodes {
             let why = match self.packet_read(&of, node, intent, None, &current) {
@@ -156,10 +156,11 @@ impl Core {
                     }
                     // Its own size, not that of what comes before it.
                     let last = &sent[sent.len() - 1..];
-                    let alone = size_of(last, &[], done + 1);
+                    let text = text_sent(&Answer::Packets(Box::new(answer(last, &[], done + 1))));
+                    let alone = text.len();
                     let passes = pass_ids(&sent[sent.len() - 1].packet);
                     let unsent = (passes.is_empty())
-                        .then(|| over_what_is_sent(&answer(last, &[], done + 1)))
+                        .then(|| over_what_is_sent(&text))
                         .flatten();
                     if let Some(refusal) = unsent {
                         sent.pop();
@@ -667,23 +668,21 @@ fn clipped(text: &str) -> String {
     }
 }
 
-/// How many bytes `answer` goes out as: each code with its meaning beside it
-/// (MF15).
-fn size_sent(answer: &Answer) -> usize {
+/// `answer` as it goes out: each code with its meaning beside it (MF15).
+fn text_sent(answer: &Answer) -> String {
     let mut value = answer.to_value();
     af_agent::explain(&mut value);
-    value.to_string().len()
+    value.to_string()
 }
 
-/// Why `packets` cannot be sent, when af-mcp would find it larger than
-/// [`af_agent::ANSWER_BYTES_MAX`] (MF30): it sends an answer twice, as
-/// structured content and as text, in which JSON's own marks are escaped.
-fn over_what_is_sent(packets: &Packets) -> Option<Refusal> {
-    let mut value = Answer::Packets(Box::new(packets.clone())).to_value();
-    af_agent::explain(&mut value);
-    let structured = value.to_string();
-    let text = Value::String(structured.clone()).to_string();
-    let size = structured.len() + text.len() + AROUND_SENT;
+/// Why `text`, an answer as [`text_sent`] gives it, cannot be sent, when
+/// af-mcp would find it larger than [`af_agent::ANSWER_BYTES_MAX`] (MF30):
+/// it sends an answer twice, as structured content and as text between
+/// quotation marks. JSON has no control characters of its own, so in the
+/// second only its quotation marks and backslashes are escaped, by a byte.
+fn over_what_is_sent(text: &str) -> Option<Refusal> {
+    let escaped = text.bytes().filter(|each| matches!(each, b'"' | b'\\'));
+    let size = 2 * text.len() + escaped.count() + 2 + AROUND_SENT;
     (size > af_agent::ANSWER_BYTES_MAX).then(|| {
         refused(
             codes::ANSWER_TOO_LARGE,
@@ -698,7 +697,7 @@ fn over_what_is_sent(packets: &Packets) -> Option<Refusal> {
 /// texts of [`ARGUMENT_SAID`].
 fn within_size(recorded: Recorded) -> Recorded {
     let mut answer = Answer::Recorded(recorded);
-    while size_sent(&answer) > af_agent::PACKET_BYTES_MAX {
+    while text_sent(&answer).len() > af_agent::PACKET_BYTES_MAX {
         let Answer::Recorded(recorded) = &mut answer else {
             break;
         };

@@ -2314,6 +2314,11 @@ fn a_node_too_large_to_send_alone_is_passed_over_and_asking_for_the_next_ends() 
             };
             let answer = client.answered("review_packets", asked);
             let (now, passed) = given_and_skipped(&answer);
+            // Over a packet's size, so with no other.
+            assert!(
+                !now.contains(&"Sn2".to_owned()) || now.len() == 1,
+                "{now:?}"
+            );
             if app.is_some() && !now.is_empty() {
                 // Done, so that the request goes on to the next.
                 let reviews: Vec<Value> = (answer["nodes"].as_array().into_iter().flatten())
