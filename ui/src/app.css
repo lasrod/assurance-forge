@@ -52,6 +52,12 @@
     font-weight: var(--datum-font-weight-semibold);
   }
 
+  /* The bottom dock's rail ends 2px under its buttons, where the workspace
+     clips: their focus ring is drawn inside, as the open dock's is (#1989). */
+  .datum-rail[data-dock="bottom"] > .datum-button:focus-visible {
+    outline-offset: calc(-1 * var(--datum-focus-width));
+  }
+
   /* The diagram's own colours: a cool ground with a grid, apart from the
      panels' warm surfaces, and the nodes as paper on it. Light, then dark as
      DATUM chooses it: by the theme set on the root, else the system's. */
@@ -3162,6 +3168,13 @@
     inline-size: var(--datum-icon-size-medium);
     block-size: var(--datum-icon-size-medium);
     color: var(--datum-text-secondary);
+  }
+
+  /* An icon is not text: the system does not give it a colour itself (#1989). */
+  @media (forced-colors: active) {
+    .af-welcome-capabilities svg {
+      color: CanvasText;
+    }
   }
 
   .af-welcome-capabilities :is(h3, p) {

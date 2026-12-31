@@ -809,3 +809,17 @@ test('a recent file that does not open keeps the focus on it (#1571)', async ({ 
   await expect(page.getByTestId('status')).toContainText('SACM-XML');
   await expect(file).toBeFocused();
 });
+
+test('the icons of what it does take the system’s text colour in forced colours, whichever theme (#1989)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'forced colours are emulated in Chromium');
+  for (const [scheme, theme] of [['dark', 'light'], ['light', 'dark']] as const) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    await page.goto(`/?theme=${theme}`);
+    const items = page.locator('.af-welcome-capabilities li');
+    await expect(items).toHaveCount(3);
+    for (const [icon, text] of await items.evaluateAll((all) =>
+      all.map((item) => [getComputedStyle(item.querySelector('svg')!).color, getComputedStyle(item.querySelector('h3')!).color]),
+    ))
+      expect(icon, `${scheme} system, ${theme} application`).toBe(text);
+  }
+});

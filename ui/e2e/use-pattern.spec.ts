@@ -802,6 +802,11 @@ test.describe('an instance with two values (#1967)', () => {
 
     // What a column means is behind its (?), and the focus stays by the lines when one is taken off.
     await expect(table(page).getByRole('button', { name: 'About {owner}' })).toBeVisible();
+    // The keyboard is told what the bin does as well (#1989).
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(table(page).getByRole('button', { name: 'Remove Row 1' })).toBeFocused();
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Remove Row 1' })).toBeVisible();
     await table(page).getByRole('button', { name: 'Remove Row 1' }).click();
     await expect(field(page, 'item', 1)).toHaveValue('Steering');
     await expect(field(page, 'item', 1)).toBeFocused();
