@@ -1290,3 +1290,42 @@ fn what_is_spelled_nearly_so_is_filtered_and_counted() {
     assert!(found(&german).groups.is_empty());
     assert_eq!(found(&german).unfiltered, [(GroupKind::Similar, 1)]);
 }
+
+/// A mark on the diagram is of what the list has, all of it, though the list
+/// shows only its first rows.
+#[test]
+fn what_a_diagram_draws_is_told_whatever_the_limit() {
+    let texts = texts(BRAKING);
+    let all = found(&texts, "sensor failure");
+    let one = find(&texts, "sensor failure", "en", 1).unwrap();
+    assert_eq!(all.drawn, one.drawn);
+    let elements = |found: &Found| -> BTreeSet<String> {
+        let hits = found.groups.iter().flat_map(|group| &group.hits);
+        let hits = hits.filter(|hit| matches!(hit.kind, Kind::Element(_)));
+        hits.map(|hit| hit.id.clone()).collect()
+    };
+    assert!(elements(&all).len() > 1);
+    assert!(
+        all.drawn.whole.is_empty(),
+        "nothing has both the words: {:?}",
+        all.drawn.whole
+    );
+    assert!(all.drawn.part.is_superset(&elements(&all)));
+
+    let named = found(&texts, "G4");
+    assert!(named.drawn.whole.contains(&named.groups[0].hits[0].id));
+    let similar = found(&texts, "hydrualics");
+    assert!(!group(&similar, GroupKind::Similar).is_empty());
+    assert!(similar.drawn.whole.is_empty() && !similar.drawn.part.is_empty());
+}
+
+/// What no diagram draws is in the list alone.
+#[test]
+fn what_no_diagram_draws_is_not_told() {
+    let texts = texts(BRAKING);
+    let mut finding = Item::new(Kind::Finding, "F1", "F1");
+    finding = finding.with(af_find::Field::Statement, Some("zebra crossing"), Some(""));
+    let found = found(&texts.and(&[finding]), "zebra");
+    assert_eq!(found.groups[0].hits[0].id, "F1");
+    assert_eq!(found.drawn, af_find::Drawn::default());
+}

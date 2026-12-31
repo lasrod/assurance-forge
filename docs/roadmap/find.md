@@ -1,9 +1,9 @@
 # Find: a search that helps people find what they are looking for (plan)
 
 **Authority: plan, decided.** The maintainer approved this plan on 30 December
-2026, all nine steps, and decided FN14 so: hits marked on the diagram are
-wanted, and wait until the panel has been tried without them. Once built, what
-was decided is folded into the architecture's pages and this page is removed.
+2026, all nine steps, and the marks on the diagram (FN14) on 31 December, once
+the panel had been tried without them. Once all is on `main`, what was
+decided is folded into the architecture's pages and this page is removed.
 
 Written on 30 December 2026 against `main` at `6476aaac`. Tracked in issue
 #1918.
@@ -79,7 +79,7 @@ entries with nothing between them. So FN9 promises only the first.
 | FN11 | **A result says where it stands**, the text around the match and why it matched. Opening one shows the module that holds it | The whole case is hard to read when large |
 | FN12 | **From a result**, its connections: what it supports, what supports it, challenges, citations | A hit is where the reading starts |
 | FN13 | **An empty result never says "not in the case".** It says no match, what was searched and what was not: the contents of linked files | See the sixth task |
-| FN14 | **Hits marked on the diagram** come after the panel has been tried without them. Wanted by the maintainer | Decided by the maintainer on 30 December 2026 |
+| FN14 | **Hits marked on the diagram**, all of them and not only the rows shown: a band outside the shape or along the line, thin where only some of the words or a similar one was found. Status, not notation: beneath the diagram, never exported. There while the panel is seen | Decided by the maintainer on 31 December 2026, having tried the panel: where the results are is seen at once, from far out too |
 | FN15 | **No search library, no index and no model.** The texts are read at each search; the folded copy is made once a revision, in a crate of its own, `af-find` | The largest sample holds about 23,000 characters. A ranking nobody can explain is wrong here |
 | FN16 | **An agent has the same search**, the tool `find`, with the same groups and the same words on what was not searched | One search, one answer |
 
@@ -128,7 +128,7 @@ Each is a pull request that stands alone.
       defeated is listed and says so. A relationship with neither meaning is
       left out. Following one keeps the list, and Back returns to the result.
       An agent reads an element's relationships from `element`, not from `find`.
-- [ ] **After trying it: hits marked on the diagram** (FN14).
+- [x] **After trying it: hits marked on the diagram** (FN14).
 
 ## How it is known to work
 

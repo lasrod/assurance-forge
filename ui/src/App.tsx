@@ -2340,6 +2340,27 @@ export function App({
   });
   const findNow = useRef(find);
   findNow.current = find;
+  // What was found is marked on the diagram (FN14) while the panel that lists it is
+  // seen; in a narrow window, where the diagram takes its place, until the search is emptied.
+  const foundMarks = viewShown(measure, 'find') || measure?.tier === 'narrow' ? find.marks : null;
+  const saysFound = useCallback(
+    (name: string, id: string) => {
+      const as = foundMarks?.whole.has(id) ? 'canvasFound' : foundMarks?.part.has(id) ? 'canvasFoundPart' : null;
+      return as === null ? name : `${name}${t('outlineSeparator')}${t(as)}`;
+    },
+    [foundMarks, t],
+  );
+  const nameOfFoundRow = useCallback((row: OutlineRow) => saysFound(nameOfRow(row), row.id), [saysFound, nameOfRow]);
+  const nameOfFoundNode = useCallback((node: DiagramNode) => saysFound(nameOfNode(node), node.id), [saysFound, nameOfNode]);
+  const nameOfFoundLine = useCallback(
+    (edge: DiagramEdge, row: OutlineRow | null) =>
+      // An ACP found by its own description is said by its label: its line was not found.
+      edge.acps.reduce((name, acp) => {
+        const as = foundMarks?.whole.has(acp.claim) ? 'canvasFoundAcp' : foundMarks?.part.has(acp.claim) ? 'canvasFoundAcpPart' : null;
+        return as === null ? name : `${name}${t('outlineSeparator')}${t(as, { label: acp.label.text })}`;
+      }, saysFound(nameOfLine(edge, row), edge.relationship)),
+    [foundMarks, saysFound, nameOfLine, t],
+  );
   // The dock's tab and rail carry the count (P7).
   // The tab counts what needs fixing, as the status bar does: errors and
   // warnings. Information, guideline candidates among it, is counted in the panel.
@@ -4127,14 +4148,15 @@ export function App({
               proposed={proposalOpen ? proposedMarks : null}
               requested={proposalOpen ? null : reviewRequest.marks}
               chosen={interfaceMarks}
+              found={foundMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
               outline={outline}
-              nameOf={nameOfRow}
-              nameOfNode={nameOfNode}
+              nameOf={nameOfFoundRow}
+              nameOfNode={nameOfFoundNode}
               onDetails={focusDetails}
               onKeysMoving={setKeysMoving}
-              nameOfLine={nameOfLine}
+              nameOfLine={nameOfFoundLine}
             />
             {core &&
               views.map(({ id, Component }) => (

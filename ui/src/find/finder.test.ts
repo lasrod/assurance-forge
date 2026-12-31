@@ -16,6 +16,7 @@ const found = (groups: Partial<Record<FindGroupKind, number>>, limit: number): F
   longest: 300,
   nowhere: [],
   unfiltered: [],
+  drawn: { whole: [], part: [] },
   lists,
   gone: [],
   looked: [{ what: 'elements', count: 9 }],

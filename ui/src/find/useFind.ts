@@ -2,9 +2,9 @@
 // panel's state and focus, a result opened on the diagram, the keys, and the
 // way back to the place the user chose before.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
-import type { Viewport } from '../canvas/draw';
+import type { FoundMarks, Viewport } from '../canvas/draw';
 import type { Core, FindConnection, FindFilters, FindGroupKind, FindHit, Problems } from '../core/Core';
 import type { ListBoxHandle } from '../design';
 import type { DiagramAt } from '../core/Core';
@@ -378,7 +378,12 @@ export function useFind({ core, opened, diagram, reads, language, problems, revi
     now.current.focusCanvas();
   }, [finder]);
 
+  const drawn = state.answer?.found.drawn;
+  const marks = useMemo<FoundMarks | null>(() => (drawn && drawn.whole.length + drawn.part.length > 0 ? { whole: new Set(drawn.whole), part: new Set(drawn.part) } : null), [drawn]);
+
   return {
+    /** What the diagram marks of the results listed (FN14). */
+    marks,
     /** Edit ▸ Find… and its keys, from the element that had the focus. */
     command: (command: FindCommand, from: HTMLElement | null) => {
       if (command === 'find') start(from);

@@ -151,6 +151,19 @@ pub(crate) struct Cited {
 }
 
 impl Entry {
+    /// What a diagram draws it as, by SACM id: a point with no description of
+    /// its own as its line. `None` for what no diagram draws.
+    pub(crate) fn drawn_as(&self) -> Option<&str> {
+        match self.kind {
+            Kind::Element(_) | Kind::Module | Kind::Line => Some(&self.id),
+            Kind::ClaimPoint => self.point.as_ref().map(|point| match point.is_description {
+                true => self.id.as_str(),
+                false => point.line.as_str(),
+            }),
+            Kind::Term | Kind::Pattern | Kind::Finding | Kind::Proposal | Kind::Problem => None,
+        }
+    }
+
     pub(crate) fn is_defeated(&self) -> bool {
         self.states.contains(&State::Defeated)
     }

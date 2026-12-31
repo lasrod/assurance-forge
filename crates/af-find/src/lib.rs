@@ -20,7 +20,7 @@ mod texts;
 mod words;
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub use excerpt::{Excerpt, Part, Piece};
 pub use filter::{Filters, Lists, ModuleOffered, State, UnderOffered};
@@ -130,6 +130,18 @@ pub struct Found {
     /// The modules and elements a filter names that the case has no more, by
     /// SACM id. Such a filter allows nothing.
     pub gone: Vec<String>,
+    /// All that a diagram draws of what was found, whatever the limit.
+    pub drawn: Drawn,
+}
+
+/// What a diagram draws of what was found, by SACM id: elements, modules,
+/// relationships, and the claims that describe an assurance claim point.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Drawn {
+    /// With all that was looked for.
+    pub whole: BTreeSet<String>,
+    /// With some of the words alone, or with one only spelled nearly so.
+    pub part: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -311,11 +323,28 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
         sieve: &sieve,
         made: HashMap::new(),
     };
-    let groups = WITH_WORDS
+    let groups: Vec<_> = WITH_WORDS
         .into_iter()
         .zip(groups)
         .chain([(GroupKind::Filtered, filtered)])
         .filter(|(_, found)| !found.is_empty())
+        .collect();
+    let mut drawn = Drawn::default();
+    for (kind, found) in &groups {
+        for found in found {
+            let Some(id) = found.entry.drawn_as() else {
+                continue;
+            };
+            match found.is_whole(*kind, &query) {
+                true => drawn.whole.insert(id.to_owned()),
+                false => drawn.part.insert(id.to_owned()),
+            };
+        }
+    }
+    // A line may be found by several of its assurance claim points.
+    drawn.part.retain(|id| !drawn.whole.contains(id));
+    let groups = groups
+        .into_iter()
         .map(|(kind, found)| Group {
             kind,
             count: found.len(),
@@ -333,6 +362,7 @@ pub fn find(texts: &Texts, typed: &str, search: Search<'_>) -> Result<Found, Too
         unfiltered: unfiltered.filter(|(_, count)| *count > 0).collect(),
         gone: sieve.gone(),
         lists: sieve.lists(),
+        drawn,
     })
 }
 
@@ -570,6 +600,20 @@ impl<'t> Match<'t> {
             Some(GroupKind::Similar)
         } else {
             None
+        }
+    }
+
+    /// Whether it has all that was looked for, in the group `kind`.
+    fn is_whole(&self, kind: GroupKind, query: &Query) -> bool {
+        match kind {
+            GroupKind::Identifier
+            | GroupKind::Cites
+            | GroupKind::AllWords
+            | GroupKind::Filtered => true,
+            GroupKind::SomeWords | GroupKind::Similar => false,
+            GroupKind::Patterns => {
+                self.entry.is_named(query) || self.read.best.iter().all(Option::is_some)
+            }
         }
     }
 

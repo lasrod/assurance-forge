@@ -45,6 +45,8 @@ export interface Palette {
   proposed: string;
   /** The nodes of the user's review request (DL16): their outline and tick. */
   requested: string;
+  /** What Find found (FN14): the band about it. */
+  found?: string;
   /** The ring around the keyboard's active node or line (#1293, #1291): DATUM's `focus.ring`. */
   focus?: string;
 }
@@ -97,6 +99,14 @@ export interface Marks {
    * open, which has marks of its own.
    */
   requested?: RequestedMarks | null;
+  /**
+   * What Find found (FN14): beneath the diagram and outside each shape, a
+   * band about what has all that was looked for, and a thin line, clear of
+   * the shape, about what has it in part, so they are told apart without
+   * the colour. Of a line, along it. As wide at every zoom, so what was
+   * found is seen from far out. Status, never GSN notation.
+   */
+  found?: FoundMarks | null;
   /**
    * The split of an export being chosen (X2): the nodes the diagram may be
    * cut at are drawn in full and the rest faint, and each node cut at is
@@ -158,6 +168,32 @@ export interface RequestedMarks {
 
 /** Where a requested node's check stands, as its mark shows it. */
 export type RequestedCheck = 'toCheck' | 'being' | 'checked';
+
+/** What was found, by SACM id: elements, modules, relationships and the claims that describe an ACP. */
+export interface FoundMarks {
+  whole: ReadonlySet<string>;
+  part: ReadonlySet<string>;
+}
+
+/** A found mark, from and to, in CSS px out from the shape's outline: the ground between keeps a selected one's outline its own, in forced colours too. An ACP's is about its square and its label. */
+const FOUND: Record<keyof FoundMarks, readonly [number, number]> = { whole: [2, 5], part: [2, 3] };
+/** Along a line it leaves the ground clear, which a defeated line's cross and the arrowhead are read on. */
+const FOUND_LINE: Record<keyof FoundMarks, readonly [number, number]> = { whole: [5, 8], part: [5, 6] };
+
+/** How far out a found mark reaches as it is drawn, in CSS px: its band takes whole device rows. */
+const foundReach = ([from, to]: readonly [number, number], dpr: number) => from + strokeRows(to - from, dpr) / dpr;
+
+/** How much further out than `gap` the middle of a 2px outline goes, to be 2px clear of the mark of a node or an ACP found; else 0. */
+function foundRoom(id: string, marks: Marks, gap: number, dpr: number): number {
+  const as = foundAs(id, marks);
+  return as ? Math.max(0, foundReach(FOUND[as], dpr) + 3 - gap) : 0;
+}
+
+/** How the thing with this id was found, if it was. */
+function foundAs(id: string, marks: Marks): keyof FoundMarks | null {
+  if (!marks.found || marks.move) return null;
+  return marks.found.whole.has(id) ? 'whole' : marks.found.part.has(id) ? 'part' : null;
+}
 
 export interface ProposedMarks {
   added: ReadonlySet<string>;
@@ -953,6 +989,9 @@ export function describedAcps(diagram: Diagram): AcpMark[] {
   return diagram.edges.flatMap((edge) => edge.acps).filter((acp) => acp.description);
 }
 
+/** What of an ACP is drawn at `scale`: its square, and its label while that is. */
+const acpDrawn = (acp: AcpMark, scale: number): Rect => (acp.label.size * scale < SMALLEST_TEXT_PX ? acp.square : acpBounds(acp));
+
 function acpBounds({ square, label }: AcpMark): Rect {
   const x = Math.min(square.x, label.x);
   const y = Math.min(square.y, label.baseline - label.size);
@@ -1035,6 +1074,8 @@ export function draw(
   };
   const edges = marks.selected || marks.hovered || places ? [...diagram.edges].sort((a, b) => rank(a) - rank(b)) : diagram.edges;
   const move = marks.move ?? null;
+  // Before the focus ring, which the clear ground beside a found line would cut.
+  if (marks.found && !move) drawFoundMarks(context, diagram, palette, snap, scale, visible, marks);
   // The active line's ring, beneath the diagram: nodes, other lines and
   // labels stay over it.
   const focusedLine = marks.focus ? diagram.edges.find((edge) => edgeKey(edge) === marks.focus) : undefined;
@@ -1201,6 +1242,40 @@ function drawOverviewMarks(
   context.restore();
 }
 
+/** What Find found (FN14), beneath the diagram: its lines, then the squares on them, then its nodes. */
+function drawFoundMarks(context: CanvasRenderingContext2D, diagram: Diagram, palette: Palette, snap: Snap, scale: number, visible: Rect, marks: Marks) {
+  const colour = palette.found ?? palette.line;
+  const reach = FOUND_LINE.whole[1] / scale;
+  const near = { x: visible.x - reach, y: visible.y - reach, width: visible.width + reach * 2, height: visible.height + reach * 2 };
+  for (const edge of diagram.edges) {
+    if (!overlaps(edge.bounds, near)) continue;
+    const as = foundAs(edge.relationship, marks);
+    if (as) lineBand(context, edge, snap, marks, FOUND_LINE[as], colour, 'to');
+  }
+  // Then the ground beside them all, so lines with one stem leave each other's mark whole.
+  for (const edge of diagram.edges) {
+    const as = overlaps(edge.bounds, near) ? foundAs(edge.relationship, marks) : null;
+    if (as) lineBand(context, edge, snap, marks, FOUND_LINE[as], palette.ground, 'from');
+  }
+  context.save();
+  context.strokeStyle = colour;
+  for (const acp of describedAcps(diagram)) {
+    const as = foundAs(acp.claim, marks);
+    if (!as || !overlaps(acpBounds(acp), near)) continue;
+    const [from, to] = FOUND[as];
+    const { x, y, width, height } = snap.around(acpDrawn(acp, scale), 0, (from + to) / 2, to - from);
+    context.lineWidth = snap.width(to - from);
+    context.strokeRect(x, y, width, height);
+  }
+  context.restore();
+  for (const node of diagram.nodes) {
+    const as = foundAs(node.id, marks);
+    if (!as || !overlaps(node.bounds, near)) continue;
+    // Outside a selected choice's ring (#1353).
+    nodeBand(context, node, snap, scale, outlineWidth(node, palette, marks, scale, snap.dpr), FOUND[as], ringRoom(node, marks, palette.forced, snap.dpr).along, colour);
+  }
+}
+
 /**
  * What the proposal open adds and changes (PP4): an outline a few pixels
  * outside each node's shape, whole for an added node and dashed for a
@@ -1221,7 +1296,9 @@ function drawProposedMarks(
   context.lineWidth = snap.width(2);
   // Placed from the node's snapped outline, as far from it on every side
   // (#1090), and outside a selected choice's ring (#1353).
-  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), PROPOSED_GAP + ringRoom(node, marks, palette.forced, snap.dpr).box, 2);
+  // What was found has its band between.
+  const beyond = (id: string) => foundRoom(id, marks, PROPOSED_GAP, snap.dpr);
+  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), PROPOSED_GAP + beyond(node.id) + ringRoom(node, marks, palette.forced, snap.dpr).box, 2);
   for (const node of diagram.nodes) {
     const added = proposed.added.has(node.id);
     if (!added && !proposed.changed.has(node.id)) continue;
@@ -1233,7 +1310,7 @@ function drawProposedMarks(
   // An ACP's description: its square is marked, with the label while it is
   // drawn, which starts nearer to the square than the outline is.
   const squares = describedAcps(diagram).filter((acp) => overlaps(acpBounds(acp), visible));
-  const aroundAcp = (acp: AcpMark) => snap.around(acp.label.size * scale < SMALLEST_TEXT_PX ? acp.square : acpBounds(acp), 0, PROPOSED_GAP, 2);
+  const aroundAcp = (acp: AcpMark) => snap.around(acpDrawn(acp, scale), 0, PROPOSED_GAP + beyond(acp.claim), 2);
   for (const acp of squares) {
     const added = proposed.added.has(acp.claim);
     if (!added && !proposed.changed.has(acp.claim)) continue;
@@ -1296,7 +1373,7 @@ function drawRequestedMarks(
     if (!requested.nodes.has(node.id) || !overlaps(node.bounds, near)) continue;
     // Placed from the node's snapped outline, as far from it on every side
     // (#1090), and outside a selected choice's ring (#1353), its mark on that corner.
-    const out = REQUESTED_GAP + ringRoom(node, marks, palette.forced, snap.dpr).box;
+    const out = REQUESTED_GAP + foundRoom(node.id, marks, REQUESTED_GAP, snap.dpr) + ringRoom(node, marks, palette.forced, snap.dpr).box;
     const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), out, 2);
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
@@ -1309,7 +1386,7 @@ function drawRequestedMarks(
   const half = requestedMarkSize(scale) / 2;
   for (const node of shown) {
     const centre = requestedMarkCentre(node, viewport);
-    const further = ringRoom(node, marks, palette.forced, snap.dpr).box;
+    const further = foundRoom(node.id, marks, REQUESTED_GAP, snap.dpr) + ringRoom(node, marks, palette.forced, snap.dpr).box;
     const [x, y] = [centre.x - further, centre.y - further];
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     const check: RequestedCheck = requested.checked.has(node.id) ? 'checked' : requested.being?.has(node.id) ? 'being' : 'toCheck';
@@ -1919,8 +1996,10 @@ export function ringBeyond(id: string, marks: Marks, moving: boolean, node?: Dia
   // No proposal's or request's outline is drawn while a move is chosen.
   if (moving) return room.along;
   const proposed = marks.proposed;
-  if (proposed) return proposed.added.has(id) || proposed.changed.has(id) || proposed.theirs?.has(id) ? PROPOSED_GAP + room.box + 1 : room.along;
-  return marks.requested?.nodes.has(id) ? REQUESTED_GAP + room.box + 1 : room.along;
+  const as = foundAs(id, marks);
+  const plain = room.along + (as ? foundReach(FOUND[as], dpr) : 0);
+  if (proposed) return proposed.added.has(id) || proposed.changed.has(id) || proposed.theirs?.has(id) ? PROPOSED_GAP + foundRoom(id, marks, PROPOSED_GAP, dpr) + room.box + 1 : plain;
+  return marks.requested?.nodes.has(id) ? REQUESTED_GAP + foundRoom(id, marks, REQUESTED_GAP, dpr) + room.box + 1 : plain;
 }
 
 /** The focus ring's colour: DATUM's `focus.ring`; `CanvasText` in forced colours, as DATUM's workbench draws it, so it differs from the selection's `Highlight`. */
@@ -1933,35 +2012,40 @@ const ringColour = (palette: Palette) => (palette.forced ? 'CanvasText' : (palet
  * where the others are not.
  */
 function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, snap: Snap, scale: number, outline: number, beyond = 0) {
+  for (const ring of focusRings()) nodeBand(context, node, snap, scale, outline, ring, beyond, ringColour(palette));
+}
+
+/** A band about a node, `from` and `to` CSS px out from its shape, and `beyond` further. */
+function nodeBand(context: CanvasRenderingContext2D, node: DiagramNode, snap: Snap, scale: number, outline: number, [from, to]: readonly [number, number], beyond: number, colour: string) {
   context.save();
-  context.strokeStyle = ringColour(palette);
+  context.strokeStyle = colour;
   context.setLineDash([]);
-  for (const [from, to] of focusRings()) {
-    const out = (beyond + (from + to) / 2) / scale;
-    const ring = to - from;
-    context.lineWidth = snap.width(ring);
-    // Placed from the snapped outline, as far from it on every side (#1090).
-    const grown = (part: Box) => snap.around(part, outline, beyond + (from + to) / 2, ring);
-    const parts = [node.shape.rect, ...referenceTabs(node)];
-    if (parts.length > 1) {
-      parts.forEach((part, index) => {
-        context.save();
-        for (const other of parts) {
-          if (other === parts[index]) continue;
-          // Outside the other rectangle grown as much: the outline of the whole.
-          context.beginPath();
-          context.rect(part.x - 1e4, part.y - 1e4, 2e4, 2e4);
-          context.rect(other.x - out, other.y - out, other.width + out * 2, other.height + out * 2);
-          context.clip('evenodd');
-        }
-        const around = grown(part);
+  const out = (beyond + (from + to) / 2) / scale;
+  const ring = to - from;
+  context.lineWidth = snap.width(ring);
+  // Placed from the snapped outline, as far from it on every side (#1090).
+  const grown = (part: Box) => snap.around(part, outline, beyond + (from + to) / 2, ring);
+  const parts = [node.shape.rect, ...referenceTabs(node)];
+  if (parts.length > 1) {
+    parts.forEach((part, index) => {
+      context.save();
+      for (const other of parts) {
+        if (other === parts[index]) continue;
+        // Outside the other's band, as it is drawn: the two meet with no notch between.
         context.beginPath();
-        context.rect(around.x, around.y, around.width, around.height);
-        context.stroke();
-        context.restore();
-      });
-      continue;
-    }
+        context.rect(part.x - 1e4, part.y - 1e4, 2e4, 2e4);
+        const { x, y, width, height } = grown(other);
+        const half = snap.width(ring) / 2;
+        context.rect(x + half, y + half, width - half * 2, height - half * 2);
+        context.clip('evenodd');
+      }
+      const around = grown(part);
+      context.beginPath();
+      context.rect(around.x, around.y, around.width, around.height);
+      context.stroke();
+      context.restore();
+    });
+  } else {
     outsetPath(context, node, out, grown(node.shape.rect));
     context.stroke();
   }
@@ -1975,6 +2059,26 @@ function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, pale
  * ring in the ring's colour and each gap in the ground's.
  */
 function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, snap: Snap, marks: Marks) {
+  const as = foundAs(edge.relationship, marks);
+  const beyond = as ? foundReach(FOUND_LINE[as], snap.dpr) : 0;
+  for (const [from, to] of focusRings().reverse()) {
+    const ring = [from + beyond, to + beyond] as const;
+    lineBand(context, edge, snap, marks, ring, ringColour(palette), 'to');
+    lineBand(context, edge, snap, marks, ring, palette.ground, 'from');
+  }
+  // The ground of the ring is over the line's own mark.
+  if (as) {
+    lineBand(context, edge, snap, marks, FOUND_LINE[as], palette.found ?? palette.line, 'to');
+    lineBand(context, edge, snap, marks, FOUND_LINE[as], palette.ground, 'from');
+  }
+}
+
+/**
+ * One of the two strokes of a band along both sides of a line, `from` and
+ * `to` CSS px out from it: as wide as it reaches (`to`), in its colour, or
+ * the clear ground within it (`from`), over that.
+ */
+function lineBand(context: CanvasRenderingContext2D, edge: DiagramEdge, snap: Snap, marks: Marks, [from, to]: readonly [number, number], colour: string, side: 'from' | 'to') {
   // On the route the line is drawn on, for the width it is drawn at (#1090),
   // each band an even number of rows wider than the line, so its sides are
   // on whole pixels and as far from the line on both sides. The ring stays
@@ -1992,19 +2096,11 @@ function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, pale
   context.setLineDash([]);
   context.lineJoin = 'round';
   context.lineCap = 'round';
-  const rings = focusRings();
-  for (let index = rings.length - 1; index >= 0; index -= 1) {
-    const [from, to] = rings[index];
-    const [inner, outer] = band(from, to);
-    context.strokeStyle = ringColour(palette);
-    context.lineWidth = outer;
-    polyline(context, route);
-    context.stroke();
-    context.strokeStyle = palette.ground;
-    context.lineWidth = inner;
-    polyline(context, route);
-    context.stroke();
-  }
+  const [inner, outer] = band(from, to);
+  context.strokeStyle = colour;
+  context.lineWidth = side === 'to' ? outer : inner;
+  polyline(context, route);
+  context.stroke();
   context.restore();
 }
 

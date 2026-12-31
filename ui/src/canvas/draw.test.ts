@@ -2288,3 +2288,71 @@ describe('what a change affects, in the overview (#1489)', () => {
     expect(made.widths[0]).toBeGreaterThan(made.widths[1]!);
   });
 });
+
+describe('what Find found (FN14)', () => {
+  const at = { scale: 1, offsetX: 0, offsetY: 0 };
+  const size = { width: 1000, height: 600, dpr: 1 };
+  const colours = { ...palette, found: '#808' };
+  const drawing = (marks: Partial<Marks>, viewport = at, of = colours) => {
+    const drawn = recorder();
+    draw(drawn.context, diagram, viewport, of, families, size, { selected: null, hovered: null, ...marks });
+    return drawn;
+  };
+  const bands = (drawn: ReturnType<typeof recorder>) => drawn.strokes.flatMap((style, index) => (style === '#808' ? [drawn.widths[index]] : []));
+  const found = (whole: string[], part: string[] = []) => ({ found: { whole: new Set(whole), part: new Set(part) } });
+
+  it('has a band about it, thinner when found in part, as wide at every zoom', () => {
+    expect(bands(drawing({}))).toEqual([]);
+    expect(bands(drawing(found(['G1'])))).toEqual([3]);
+    expect(bands(drawing(found([], ['G1'])))).toEqual([1]);
+    expect(bands(drawing(found(['G1']), { ...at, scale: 0.25 })).map((width) => width * 0.25)).toEqual([3]);
+  });
+
+  it('is beneath the diagram: nothing of a node or a line is painted over', () => {
+    const lined = { ...diagram, edges: [edge('i1', [{ x: 100, y: 80 }, { x: 100, y: 190 }], { x: 100, y: 200 })] };
+    const drawn = recorder();
+    draw(drawn.context, lined, at, colours, families, size, { selected: null, hovered: null, ...found(['G1', 'i1']) });
+    const last = drawn.strokes.lastIndexOf('#808');
+    expect(drawn.strokes.slice(0, last).filter((style) => style === palette.line)).toEqual([]);
+    expect(drawn.strokes.slice(last + 1)).toContain(palette.line);
+    // A line's is on both its sides, the ground clear between: a defeated line's cross is read there.
+    const [outer, inner] = [drawn.strokes.indexOf('#808'), drawn.strokes.indexOf('#808') + 1];
+    expect(drawn.strokes[inner]).toBe(colours.ground);
+    expect(drawn.widths[outer]! - drawn.widths[inner]!).toBe(6);
+    expect(drawn.widths[inner]).toBeGreaterThan(10);
+  });
+
+  it('leaves each its own on two lines with one stem', () => {
+    const lines = [edge('i1', [{ x: 100, y: 80 }, { x: 100, y: 190 }], { x: 100, y: 200 }), edge('i2', [{ x: 100, y: 80 }, { x: 100, y: 290 }], { x: 100, y: 300 })];
+    const drawn = recorder();
+    draw(drawn.context, { ...diagram, edges: lines }, at, colours, families, size, { selected: null, hovered: null, ...found(['i1', 'i2']) });
+    const first = drawn.strokes.indexOf('#808');
+    expect(drawn.strokes.slice(first, first + 4)).toEqual(['#808', '#808', colours.ground, colours.ground]);
+  });
+
+  it('leaves the focus ring whole on a line that shares its stem with a found one', () => {
+    const lines = [edge('i1', [{ x: 100, y: 80 }, { x: 100, y: 190 }], { x: 100, y: 200 }), edge('i2', [{ x: 100, y: 80 }, { x: 100, y: 290 }], { x: 100, y: 300 })];
+    const drawn = recorder();
+    draw(drawn.context, { ...diagram, edges: lines }, at, { ...colours, focus: '#0a0' }, families, size, { selected: null, hovered: null, focus: edgeKey(lines[1]!), ...found(['i1']) });
+    expect(drawn.strokes).toContain('#0a0');
+    expect(drawn.strokes.indexOf('#0a0')).toBeGreaterThan(drawn.strokes.lastIndexOf('#808') + 1);
+  });
+
+  it('is not drawn while a place to move to is chosen', () => {
+    expect(bands(drawing({ ...found(['G1']), move: { source: 'G1', allowed: new Set() } }))).toEqual([]);
+  });
+
+  it('leaves the focus ring and a proposal’s outline outside it', () => {
+    const none = { selected: null, hovered: null, ...found(['G1']) };
+    expect(ringBeyond('G1', none, false)).toBe(5);
+    // Its band takes whole device rows, wider at some ratios.
+    expect(ringBeyond('G1', none, false, undefined, false, 1.5)).toBe(6);
+    expect(ringBeyond('G1', { ...none, requested: { nodes: new Set(['G1']), checked: new Set() } }, false)).toBe(9);
+    expect(ringBeyond('G2', none, false)).toBe(0);
+    expect(ringBeyond('G1', none, true)).toBe(0);
+    const proposed = { added: new Set(['G1']), changed: new Set<string>() };
+    expect(ringBeyond('G1', { ...none, proposed }, false)).toBe(9);
+    const [with_, without] = [drawing({ ...found(['G1']), proposed }), drawing({ proposed })];
+    expect(without.framed[0]!.x - with_.framed[0]!.x).toBe(3);
+  });
+});
