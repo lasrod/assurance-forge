@@ -225,3 +225,23 @@ test('a large case is a table of modules that open into their claims, and a smal
   await table.getByRole('button', { name: /^Show (in the diagram|the module)$/ }).click();
   await expect(overview(page)).toHaveCount(0);
 });
+
+test('with little height left, the table of modules is whole and the overview scrolls to its end', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: {} })),
+  );
+  await opened(page, 'modular-large.sacm.xmi');
+  await choice(page, 'Overview').check();
+  const table = overview(page).getByRole('table', { name: 'The modules' });
+  await expect(table).toBeVisible();
+  // The bottom panel, as high as it goes (#2001).
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const edge = page.getByRole('separator', { name: /^Resize problems/ });
+  await edge.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => overview(page).evaluate((each) => each.scrollHeight - each.clientHeight)).toBeGreaterThan(0);
+  // No scrollbar of its own, up or down.
+  await expect.poll(() => table.evaluate((each) => each.parentElement!.clientHeight - each.offsetHeight)).toBeGreaterThanOrEqual(0);
+  await overview(page).evaluate((each) => each.scrollTo(0, each.scrollHeight));
+  await expect(table.getByRole('row').last()).toBeInViewport({ ratio: 0.9 });
+});
