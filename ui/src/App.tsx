@@ -119,6 +119,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, nameList, translate, translateWith, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { applyTyped } from './shared/applyTyped';
 import { quoting, slot } from './shared/caseText';
 import type { CentreView, CentreViewActions, ViewWork } from './shared/centreView';
 import {
@@ -2848,7 +2849,8 @@ export function App({
         event.preventDefault();
         if (event.repeat) return;
         if (target?.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
-        if (target instanceof HTMLElement && target.closest('input, textarea')) target.blur();
+        // The field has the focus back before the save: a dialog the save opens returns it there (#1958).
+        if (target) applyTyped(target);
         if (diagram !== null) {
           if (saving === 'save') save();
           else saveAs();
