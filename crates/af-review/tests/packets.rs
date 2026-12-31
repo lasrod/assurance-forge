@@ -3512,6 +3512,19 @@ fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
             "{of}"
         );
     }
+    // One that is defeated itself did not do it, whether the relationship
+    // says so or its challenger does.
+    let counter = r#" isCounter="true""#;
+    let gone = format!(r#"{counter} assertionDeclaration="defeated""#);
+    let hidden = inference("Q1", "X2", "G2", &gone);
+    assert_eq!(resolutions(&defeat_with(&hidden), "G2"), ["sustained"]);
+    let by = |more: &str| {
+        let joined = r#" isCounter="true" reasoning="X2""#;
+        defeat_with(&(goal_of("Q1", more) + &inference("L1", "Q1", "G2", joined)))
+    };
+    let lost = by(r#" assertionDeclaration="defeated""#);
+    assert_eq!(resolutions(&lost, "G2"), ["sustained", "answered"]);
+    assert_eq!(resolutions(&by(""), "G2"), [Value::Null, Value::Null]);
     // Nor of two challenges of one thing by one challenger that differ.
     let line =
         |id: &str, more: &str| inference(id, "Q1", "S1", &format!(r#" isCounter="true"{more}"#));

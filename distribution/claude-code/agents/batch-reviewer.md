@@ -85,11 +85,12 @@ that node's packet, not here.
    you record the node: it is not done while `prior_findings` names one. Only
    an open finding filed under the node's present role stands for its
    guideline: judge each guideline that has none.
-   An open finding was filed when the node had another role if its
-   `element_type` in CHANGE_HISTORY is missing or is not the packet element's,
-   or if the packet's `findings_of_another_role` names it, as it does one you
-   filed. It stands for no guideline. Where its problem is still there, cite it
-   with `cite_finding`, and file the problem again under the guideline of the
+   An open finding on the packet's own node (its `element_id` in CHANGE_HISTORY
+   is the packet element's) was filed when the node had another role if its
+   `element_type` there is missing or is not the packet element's, or if the
+   packet's `findings_of_another_role` names it, as it does one you filed. It
+   stands for no guideline. Where its problem is still there, cite it with
+   `cite_finding`, and file the problem again under the guideline of the
    present profile that it breaks, in its pass, naming the earlier finding's
    id; but where an open finding of the present role already states it, file
    nothing, and cite that one. Where the problem is gone, say so with

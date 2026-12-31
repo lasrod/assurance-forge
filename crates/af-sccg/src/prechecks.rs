@@ -551,9 +551,8 @@ impl EvidenceItem {
     }
 
     /// Whether any of its texts holds one of `terms`: its name or statement
-    /// as [`Terms`] match, a location as `location_says` reads it for the
-    /// English ones, every part of a path or URL in it (V17), and whole for
-    /// the localized ones.
+    /// as [`Terms`] match, a location as `location_says` reads it, every part
+    /// of a path or URL in it (V17).
     fn says(&self, terms: &Terms) -> bool {
         self.says_in(terms, Parts::All)
     }
@@ -561,11 +560,8 @@ impl EvidenceItem {
     /// `says`, reading only `parts` of a path or URL in a location.
     fn says_in(&self, terms: &Terms, parts: Parts) -> bool {
         terms.words_are_in(&self.text)
-            || (self.texts.iter().chain(&self.locations)).any(|text| terms.localized_are_in(text))
-            || self
-                .locations
-                .iter()
-                .any(|location| location_says(&location.to_lowercase(), terms, parts))
+            || (self.texts.iter()).any(|text| terms.localized_are_in(text))
+            || (self.locations.iter()).any(|location| location_says(location, terms, parts))
     }
 }
 
@@ -969,14 +965,15 @@ fn one_spaced_path(whole: &str, path: &str) -> bool {
         })
 }
 
-/// Whether a location (lower case) holds one of `terms` (V17, issue #925).
+/// Whether a location holds one of `terms` (V17, issue #925).
 /// Its prose is read as a statement is. A path, a URL or an identifier in
 /// it names a file, a page or a test, and only a whole part of it counts:
 /// a label of a URL's host, a segment between separators, a query's key or
 /// value, or the fragment (`wiki.example.org`, `…/wiki/spaces/…`,
 /// `?revision=7`). A word inside a part does not: `tests/page.rs` names no
 /// live page, nor `commands.rs#no_command_takes_a_path_from_the_page`, and
-/// `contract_table.rs` cites no table. A location that starts as a path or
+/// `contract_table.rs` cites no table, nor `データセット説明書.pdf` a dataset
+/// (issue #2006). A location that starts as a path or
 /// URL is one whole, its folders' names with their spaces each a part; in
 /// any other, each part between spaces is one when it looks like one
 /// (`is_address`), and keeps the words on either side of it apart. Of a
@@ -998,7 +995,7 @@ fn location_says(location: &str, terms: &Terms, parts: Parts) -> bool {
             prose.push_str(piece);
         }
     }
-    found || terms.words_are_in(&prose)
+    found || terms.are_in(&prose)
 }
 
 /// Whether a location starts as a path or a URL: a scheme (`https://`), a
@@ -1083,7 +1080,7 @@ enum Parts {
     Named,
 }
 
-/// Whether a whole part of a path or URL (lower case), of those `parts`
+/// Whether a whole part of a path or URL, of those `parts`
 /// reads, is one of `terms`: a label of a URL's host, a segment between `/`
 /// or `\`, a query's key or value, or the fragment.
 fn parts_say(address: &str, terms: &Terms, parts: Parts) -> bool {
@@ -1091,7 +1088,7 @@ fn parts_say(address: &str, terms: &Terms, parts: Parts) -> bool {
         Some((_, after)) => host_and_rest(after),
         None => ("", address),
     };
-    let is = |part: &str| terms.has_word(part.trim());
+    let is = |part: &str| terms.has_whole(part.trim());
     const SEPARATORS: [char; 7] = ['/', '\\', '?', '&', '=', '#', ';'];
     host.split(['.', ':']).any(is)
         || match parts {

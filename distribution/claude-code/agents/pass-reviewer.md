@@ -98,11 +98,12 @@ that node's packet, not here.
    in the node's own terms: what changed, or why the problem is not there.
    The finding stays open: its person decides whether to resolve it.
    **One of another role.**
-   An open finding was filed when the node had another role if its
-   `element_type` in CHANGE_HISTORY is missing or is not the packet element's,
-   or if the packet's `findings_of_another_role` names it, as it does one you
-   filed. It stands for no guideline. Where its problem is still there, cite it
-   with `cite_finding`, and file the problem again under the guideline of the
+   An open finding on the packet's own node (its `element_id` in CHANGE_HISTORY
+   is the packet element's) was filed when the node had another role if its
+   `element_type` there is missing or is not the packet element's, or if the
+   packet's `findings_of_another_role` names it, as it does one you filed. It
+   stands for no guideline. Where its problem is still there, cite it with
+   `cite_finding`, and file the problem again under the guideline of the
    present profile that it breaks, in its pass, naming the earlier finding's
    id; but where an open finding of the present role already states it, file
    nothing, and cite that one. Where the problem is gone, say so with

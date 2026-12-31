@@ -77,9 +77,18 @@ impl Terms {
         self.english.iter().any(|term| contains_word(text, term))
     }
 
-    /// Whether `part`, in lower case, is one of the English ones.
-    pub(crate) fn has_word(&self, part: &str) -> bool {
-        self.english.iter().any(|term| term == part)
+    /// Whether `part`, a whole part of an address, is one of them, in any
+    /// language. A term that needs a number beside it is no whole part.
+    pub(crate) fn has_whole(&self, part: &str) -> bool {
+        let lower = part.to_lowercase();
+        if self.english.contains(&lower) {
+            return true;
+        }
+        if part.is_ascii() {
+            return false;
+        }
+        let part: String = part.nfkc().collect();
+        (self.localized.iter()).any(|(rule, term)| *rule == Rule::Substring && *term == part)
     }
 
     /// Whether `text`, in its own case, holds one of the localized ones.

@@ -22,6 +22,7 @@ use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UN
 use af_sccg::prechecks::{Candidate, cited, prechecks};
 use af_sccg::{Catalogue, Role, role};
 use af_terms::{Glossary, Matcher};
+use sacm::model::{AssertionDeclaration, SacmElement};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -852,6 +853,7 @@ impl<'a> Builder<'a> {
         for id in self.not_whole() {
             if let Some(challenge) = self.case.document.get(id).filter(|each| each.is_counter())
                 && let Some(target) = challenge.target()
+                && !self.is_defeated_challenge(challenge)
             {
                 let node = place.get_key_value(target.as_str()).map(|(id, _)| of(id));
                 let line = lines.get_key_value(target.as_str()).map(|(id, _)| *id);
@@ -957,6 +959,21 @@ impl<'a> Builder<'a> {
             .collect();
         let fields = Map::from_iter([("challenges".to_owned(), Value::Array(said))]);
         Built::Short(fields, "challenges", unplaced.len())
+    }
+
+    /// Whether a counter relationship is declared defeated, or each of its
+    /// challengers is, drawn or not.
+    fn is_defeated_challenge(&self, challenge: SacmElement<'_>) -> bool {
+        let defeated = Some(AssertionDeclaration::Defeated);
+        let sources = challenge.sources();
+        challenge.assertion_declaration() == defeated
+            || !sources.is_empty()
+                && sources.iter().all(|id| {
+                    let id = id.as_str();
+                    self.node(id).is_some_and(|node| node.defeated)
+                        || (self.case.document.get(id))
+                            .is_some_and(|each| each.assertion_declaration() == defeated)
+                })
     }
 
     /// The relationships with an end, or a reasoning, that is not drawn.
