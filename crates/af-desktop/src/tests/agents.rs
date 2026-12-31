@@ -201,6 +201,22 @@ fn an_export_never_replaces_a_file_made_since_the_name_was_chosen() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// #1904: where the system did not say whether the name chosen was free, the
+/// file found there when it is written is not replaced.
+#[test]
+fn a_place_that_could_not_be_looked_at_is_not_written() {
+    let (directory, _) = scratch("place-not-told");
+    let path = directory.join("review.md");
+    assert!(std::fs::write(&path, b"theirs").is_ok());
+    let not_told = Err(std::io::ErrorKind::TimedOut.into());
+    assert_eq!(
+        crate::saving::write_chosen(&path, b"ours", &not_told),
+        Err("AF-SAVE-005")
+    );
+    assert_eq!(std::fs::read(&path).ok(), Some(b"theirs".to_vec()));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// GF-2, GM5: the import never writes over the file it is read from,
 /// and writes nothing when the file open no longer makes what was
 /// asked to be written.

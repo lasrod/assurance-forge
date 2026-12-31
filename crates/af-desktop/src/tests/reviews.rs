@@ -622,6 +622,7 @@ fn a_save_whose_new_copy_cannot_be_written_leaves_the_one_that_holds_the_review(
         assert!(std::fs::set_permissions(&copy_of, permissions).is_ok());
     };
     set_read_only(true);
+    let before = std::fs::read(&copy_of).ok();
     // Saved with the review refused (asked for at a revision since
     // moved on): the review stays unsaved, and no copy holds it with the
     // case as saved. The copy from before the save holds it alone, and
@@ -634,7 +635,12 @@ fn a_save_whose_new_copy_cannot_be_written_leaves_the_one_that_holds_the_review(
         "{then:?}"
     );
     assert!(desktop.is_review_modified());
-    assert!(copy_of.is_file(), "the review is in no other place");
+    assert!(before.is_some(), "setup: a copy is kept");
+    assert_eq!(
+        std::fs::read(&copy_of).ok(),
+        before,
+        "it is in no other place"
+    );
     // Restored after a crash, it is said to be of another case than the
     // file holds (R5), and Save asks where (R6).
     desktop.locks.clear();

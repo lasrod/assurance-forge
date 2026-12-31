@@ -416,16 +416,16 @@ fn put_with(
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    #[cfg_attr(not(unix), expect(unused_mut, reason = "its mode is Unix's"))]
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
     // The user's alone until it has the old one's permissions, which
     // may let nobody else read it.
     #[cfg(unix)]
     if existing.is_some() {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     }
-    let named = |number: u32| folder.join(format!(".{name}.af-save-{number}"));
-    let (mut file, temporary) = made_new(&options, named, numbers())?;
+    let named = |number: u32| folder.join(format!(".{name}.af-save-{number:06x}"));
+    let (mut file, temporary) = made_new(options, named, numbers())?;
     let written = (|| {
         write(&mut file)?;
         file.sync_all()?;
@@ -445,11 +445,13 @@ fn put_with(
 const NAMES: usize = 16;
 
 /// Numbers for a temporary file's name, new for each save: a process id is the
-/// same on two computers that save to one folder (#1904).
+/// same on two computers that save to one folder (#1904). Six hexadecimal
+/// digits, so that a long file name does not fit by one number and not by
+/// another.
 fn numbers() -> impl Iterator<Item = u32> {
     use std::hash::{BuildHasher as _, Hasher as _, RandomState};
-    #[expect(clippy::cast_possible_truncation, reason = "any 32 bits will do")]
-    std::iter::repeat_with(|| RandomState::new().build_hasher().finish() as u32)
+    #[expect(clippy::cast_possible_truncation, reason = "any 24 bits will do")]
+    std::iter::repeat_with(|| RandomState::new().build_hasher().finish() as u32 & 0xff_ffff)
 }
 
 /// A file made new by `options` under the first of `numbers` whose name is
@@ -457,10 +459,11 @@ fn numbers() -> impl Iterator<Item = u32> {
 /// never opened or removed, as removing it could take away what another
 /// computer is writing just now.
 fn made_new(
-    options: &std::fs::OpenOptions,
+    mut options: std::fs::OpenOptions,
     named: impl Fn(u32) -> PathBuf,
     numbers: impl Iterator<Item = u32>,
 ) -> std::io::Result<(std::fs::File, PathBuf)> {
+    options.write(true).create_new(true);
     let mut taken = std::io::ErrorKind::AlreadyExists.into();
     for number in numbers.take(NAMES) {
         let temporary = named(number);
@@ -1295,9 +1298,7 @@ mod tests {
         named: &impl Fn(u32) -> std::path::PathBuf,
         numbers: &[u32],
     ) -> std::io::Result<(std::fs::File, std::path::PathBuf)> {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        super::made_new(&options, named, numbers.iter().copied())
+        super::made_new(std::fs::OpenOptions::new(), named, numbers.iter().copied())
     }
 
     /// #1904: what another computer's save is writing under the name this one

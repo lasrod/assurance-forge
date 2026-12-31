@@ -225,7 +225,8 @@ impl Desktop {
     ///   SF5);
     /// - nothing was at `path` and another program has made a file there since
     ///   (`AF-SAVE-018`, #1904);
-    /// - the system refuses to write it (`AF-SAVE-005`).
+    /// - the system refuses to write it, or to say whether anything is at
+    ///   `path` (`AF-SAVE-005`).
     ///
     /// # Errors
     ///
@@ -274,7 +275,7 @@ impl Desktop {
                 return Ok(refused(af_api::SAVE_OVER_LINKED, Some(part)));
             }
         }
-        if let Err(code) = write_chosen(path, made.as_bytes(), free) {
+        if let Err(code) = write_chosen(path, made.as_bytes(), &free) {
             return Ok(refused(code, None));
         }
         let opened = self.open_path_watched(path, watch)?;
@@ -525,7 +526,7 @@ impl Desktop {
         if self.is_review_report(path) || self.is_case_or_linked(path, false) {
             return save_refused(REPORT_OVER_CASE);
         }
-        if let Err(code) = write_chosen(path, bytes, free) {
+        if let Err(code) = write_chosen(path, bytes, &free) {
             return save_refused(code);
         }
         SaveResult::Saved {
@@ -1516,7 +1517,7 @@ impl Chosen {
         if !chosen {
             return Self::Not;
         }
-        if is_free(path) {
+        if is_free(path).unwrap_or(false) {
             return Self::Free;
         }
         Self::Taken(held_now(path, read))
@@ -1527,20 +1528,32 @@ impl Chosen {
     }
 }
 
-/// Whether nothing is at `path`, not a link either.
-fn is_free(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_err_and(|error| gone(&error))
+/// Whether nothing is at `path`, not a link either; an error where that cannot
+/// be told.
+fn is_free(path: &Path) -> std::io::Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(false),
+        Err(error) if gone(&error) => Ok(true),
+        Err(error) => Err(error),
+    }
 }
 
 /// Writes `bytes` to `path`, which the user chose for an import or an export:
 /// over the file there, which the save dialog asked about, or, where nothing
-/// was (`free`), as a new file, never over one made there since (#1904).
-/// Else the code of why not.
-fn write_chosen(path: &Path, bytes: &[u8], free: bool) -> Result<(), &'static str> {
+/// was (`free`), as a new file, never over one made there since (#1904). Not
+/// at all where it was not known: it may have been free. Else the code of why
+/// not.
+pub(crate) fn write_chosen(
+    path: &Path,
+    bytes: &[u8],
+    free: &std::io::Result<bool>,
+) -> Result<(), &'static str> {
     #[cfg(test)]
     between::before_a_try(path);
-    if !free {
-        return write_whole(path, bytes).map_err(|_| NOT_WRITABLE);
+    match free {
+        Ok(true) => {}
+        Ok(false) => return write_whole(path, bytes).map_err(|_| NOT_WRITABLE),
+        Err(_) => return Err(NOT_WRITABLE),
     }
     create_whole(path, bytes).map_err(|error| {
         if made_since(&error) {
