@@ -14,9 +14,10 @@ export interface ShippedPattern extends LibraryFile {
 }
 
 /**
- * The further patterns an application ships: each file's name and text, the
- * names its own. Asked for each time the library is listed, so that a load
- * that failed is tried again.
+ * The further patterns an application ships: each file's bare name, with no
+ * folder in it and no two the same, and its text, which never changes while
+ * the application runs. Asked for each time the library is listed, so that a
+ * load that failed is tried again; the library waits for it to settle.
  */
 export type FurtherPatterns = () => Promise<readonly { name: string; text: string }[]>;
 
