@@ -373,12 +373,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Rename… under the current diagram's name (#1358): on the value's
-     line, at its own width, so a longer label (Japanese) is never cut at
-     the label column. */
+  /* Rename… under the current diagram's name (#1358): on a row of its own,
+     as the value's column is narrower than the longer labels (#2000). */
   .af-text-property > .af-package-rename {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     justify-self: start;
+    margin-block-start: var(--datum-space-4);
   }
 
   .af-support {
