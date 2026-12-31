@@ -83,7 +83,10 @@ WebAssembly programs and those packages, the others' of af-mcp alone; and for th
 The release fails when a system's build lacks one of its files
 (`release.mjs`'s `releaseFiles`), when a file is not in `SHA256SUMS` or
 `SHA256SUMS` names one not there, and when the draft release does not hold
-every file.
+every file. Just before the files are attested it also stops when the commit's
+CI or Security run on `main` is no longer passed, as after a re-run, and when
+the list of releases cannot be read, so that whether the tag has one already is
+not known (#1963).
 Three things differ from `pnpm --dir ui package` run by hand: the `.deb` is
 made again with apt's order of the version (`0.4.0-alpha.1` becomes
 `0.4.0~alpha.1`, which sorts before `0.4.0`; DI13), its files unchanged;
