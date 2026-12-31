@@ -183,7 +183,7 @@ import { proposalSummary } from './review/proposalWords';
 import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
-import { touching, type TermName } from './review/proposalWords';
+import { acceptedOn, touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
@@ -3749,6 +3749,7 @@ export function App({
                         onFile: startFiling,
                         onPropose: proposalOpen || !selectedElement ? null : () => startProposal(null, selectedElement.id),
                         proposals: selectedElement ? touching(review?.proposals ?? [], review?.findings ?? [], selectedElement.id) : [],
+                        accepted: selectedElement ? acceptedOn(review?.proposals ?? [], selectedElement.id) : [],
                         onShowProposal: openProposalDetail,
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],

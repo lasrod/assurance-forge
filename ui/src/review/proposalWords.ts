@@ -12,7 +12,7 @@ import type { ArtifactField, ProblemElement, ProposalChange, ReviewFinding, Revi
 import { heldLineName } from '../diagram/addMenu';
 import { languageName } from '../design';
 import { PATTERN_TOPICS } from '../patterns/patternEditor';
-import type { MessageKey } from '../i18n/messages';
+import type { Language, MessageKey } from '../i18n/messages';
 import type { ReactNode } from 'react';
 import { quoting, slot, type Quoted } from '../shared/caseText';
 import { kindName } from '../shared/nodeNames';
@@ -711,6 +711,25 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
       (proposal.changes.some((change) => change.elements.some((element) => element.id === node)) || (proposal.answers !== null && onNode.has(proposal.answers))),
   );
 }
+
+/** A proposal accepted, with who accepted it and when. */
+export type AcceptedProposal = ReviewProposal & { status: Extract<ReviewProposal['status'], { status: 'accepted' }> };
+
+/**
+ * The accepted proposals that changed the node `node` (#1947): a change
+ * names it, as {@link touching} says, or made it; the newest accept first.
+ * Not one whose accept was undone, which changed nothing that is there now.
+ */
+export function acceptedOn(proposals: readonly ReviewProposal[], node: string): AcceptedProposal[] {
+  return proposals
+    .filter((proposal): proposal is AcceptedProposal => proposal.status.status === 'accepted' && !proposal.reopens)
+    .filter((proposal) => proposal.changes.some((change) => change.created.includes(node) || change.elements.some((element) => element.id === node)))
+    .sort((a, b) => b.status.at - a.status.at);
+}
+
+/** Who accepted a proposal and when; when alone where no name was recorded. */
+export const acceptedWords = (status: AcceptedProposal['status'], t: T, language: Language): string =>
+  t(status.by ? 'proposalAcceptedBy' : 'proposalAcceptedAnonymous', { reviewer: status.by ?? '', time: new Date(status.at).toLocaleString(language) });
 
 /** Why a stale proposal is stale, in a tag: a linked file it was made with read otherwise (SF6), or the case edited since. */
 export const staleTag = (proposal: Pick<ReviewProposal, 'held'>): 'proposalLinkedTag' | 'proposalUnnamedTag' | 'proposalStaleTag' =>

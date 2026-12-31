@@ -24,7 +24,7 @@ import { alsoNames, findingSummary, problemParts } from '../shared/findingSummar
 import { codeList } from '../shared/codeList';
 import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';
-import { changeNumbers, newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
+import { acceptedWords, changeNumbers, newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
 import { acceptNeededWords } from './ProposalBanner';
 import { RecordedAs } from './ReviewerDialog';
 import { agentName } from '../agents/agentNames';
@@ -2389,7 +2389,7 @@ function ProposalDetail({
       )}
       {status === 'accepted' && proposal.status.status === 'accepted' && (
         <p data-testid="review-proposal-accepted">
-          {t(proposal.status.by ? 'proposalAcceptedBy' : 'proposalAcceptedAnonymous', { reviewer: proposal.status.by ?? '', time: when(proposal.status.at) })}
+          {acceptedWords(proposal.status, t, language)}
         </p>
       )}
       {proposal.status.status === 'rejected' && (
