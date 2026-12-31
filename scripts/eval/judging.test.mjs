@@ -205,6 +205,8 @@ test('the pack: a sample of the tie-broken rulings, the lost defects, the unsure
   const page = spotCheckHtml({ picks: [lost], cases: new Map([['c/x.sacm.xmi', { xmi: XMI }]]), keys: new Map([['c/x.sacm.xmi', { defects: [] }]]), title: 'T' });
   assert.doesNotMatch(page, /new version|old one|baseline|candidate/);
   assert.match(spotCheckIndex([lost])[0].reason, /new version stopped finding D3/);
+  // A lost defect's is always the old version's, so it reads as those drawn at random do.
+  assert.ok(picks.filter(({ reason }) => reason === 'Drawn at random.').every(({ shown }) => shown === lost.shown));
   // The order tells no side (#1902): those drawn at random do not alternate
   // from the baseline in every pack, nor do the kinds come in one order.
   const packs = Array.from({ length: 20 }, (_, seed) => spotCheckPicks(score, { seed }));

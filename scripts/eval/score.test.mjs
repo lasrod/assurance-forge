@@ -430,6 +430,13 @@ test('the score refuses a record of a unit the manifest does not plan (#1902)', 
   assert.throws(() => scoreEval(evaluation), /units\/not-planned is given, and the manifest plans no such unit/);
 });
 
+test('the score refuses a planned folder given as the unit of another side (#1902)', () => {
+  const evaluation = evalOf();
+  const [first] = evaluation.records;
+  first.unit = { ...first.unit, side: first.unit.side === 'baseline' ? 'candidate' : 'baseline' };
+  assert.throws(() => scoreEval(evaluation), /is given as another unit than the manifest plans there/);
+});
+
 test('the score refuses a pass that one finding closed with a guideline left open (#1872)', () => {
   const evaluation = evalOf();
   Object.assign(evaluation.records[0].record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });

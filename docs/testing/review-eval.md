@@ -602,7 +602,9 @@ each side in turn, with the manifest's seed. They are shown in a shuffled
 order, which tells no side. Each item shows the node's
 neighbourhood in the case as a tree, the finding, the defects the judges
 were asked about and each judge's answer and reason. The page names no
-side; `spot-check.json` does. If the maintainer overturns more than 2 of
+side, and gives a finding of a defect no longer found and one drawn at
+random the same reason, as the first is always the old version's;
+`spot-check.json` tells both. If the maintainer overturns more than 2 of
 them, the judged measures are marked unreliable.
 
 **The verdict section of `report.md`:**

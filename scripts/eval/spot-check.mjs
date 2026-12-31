@@ -20,6 +20,10 @@ import { caseOutline } from './judging.mjs';
 export const SPOT_CHECK_SIZE = 12;
 export const TIE_BROKEN_AT_MOST = 4;
 export const UNSURE_AT_MOST = 3;
+// The page's reason for a finding of a lost defect and for one drawn at
+// random, the same for both: a lost defect's is always the old version's, so
+// a reason of its own would tell the side to a reader who knows the pick.
+export const SHOWN_NEUTRAL = 'Chosen for a defect it states, or drawn at random.';
 
 const shuffled = (list, draw) => {
   const out = [...list];
@@ -51,9 +55,8 @@ export function spotCheckPicks(score, { seed, size = SPOT_CHECK_SIZE }) {
   const agreed = judged.filter((entry) => entry.state === 'agreed' || entry.state === 'settled');
   for (const flip of (score.flips ?? []).filter((one) => one.flip === 'lost')) {
     const found = shuffled(agreed.filter((entry) => entry.side === 'baseline' && entry.case === flip.case && entry.defect === flip.id), draw)[0];
-    // The page's reason names no side (`shown`); spot-check.json keeps the
-    // whole one.
-    if (found) take(found, `The new version stopped finding ${flip.id}; this is a finding of the old one that the judges say states it.`, `One of the two versions stopped finding ${flip.id}; the judges say this finding states it.`);
+    // spot-check.json keeps the whole reason; the page's tells no side.
+    if (found) take(found, `The new version stopped finding ${flip.id}; this is a finding of the old one that the judges say states it.`, SHOWN_NEUTRAL);
   }
   let unsure = 0;
   for (const entry of shuffled(agreed.filter((one) => one.lowConfidence), draw)) {
@@ -63,7 +66,7 @@ export function spotCheckPicks(score, { seed, size = SPOT_CHECK_SIZE }) {
   const pools = Object.fromEntries(['baseline', 'candidate'].map((side) => [side, shuffled(agreed.filter((entry) => entry.side === side), draw)]));
   for (let turn = 0; picks.length < size && (pools.baseline.length || pools.candidate.length); turn += 1) {
     const pool = pools[turn % 2 ? 'candidate' : 'baseline'];
-    if (pool.length) take(pool.shift(), 'Drawn at random.');
+    if (pool.length) take(pool.shift(), 'Drawn at random.', SHOWN_NEUTRAL);
   }
   return shuffled(picks, draw);
 }
