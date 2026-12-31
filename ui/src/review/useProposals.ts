@@ -150,6 +150,8 @@ export function useProposals({
     });
   };
   const closeProposal = (id: string) => void proposal(heldTo(sameFile(), (on) => on.closeProposal(Date.now())), { kind: 'proposalClosed', id }, followEdit);
+  /** Something was accepted since the page opened, which the review may not show yet. */
+  const acceptedHere = useRef(false);
   /**
    * Accepts the proposals `ids` with `accept`, saying with it what the
    * public marks they set changed in modules' sharing, as a mark made from
@@ -160,6 +162,7 @@ export function useProposals({
    * whether the accept was made, and its case is still the one open.
    */
   const acceptSaying = (ids: readonly string[], said: ProposalAccepted, accept: (on: Core) => Promise<EditResult>, here = sameFile()): Promise<boolean> => {
+    acceptedHere.current = true;
     return once(ids, false, () => accepting(ids, said, accept, here));
   };
   const accepting = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>, here: () => Promise<boolean>): Promise<boolean> => {
@@ -429,11 +432,14 @@ export function useProposals({
    * are undecided again with it, and the findings it resolved open (#1949);
    * not where an edit made after it could still be made again, which opening
    * them would lose: Reopen is then there (PP12). None is previewed, so that
-   * the next Undo is of the case too.
+   * the next Undo is of the case too. The core is asked whether it is only
+   * where something was accepted: the question waits behind what is being
+   * read, as a large case's problems, and Undo would with it.
    */
   const undoCase = async (): Promise<void> => {
     const here = sameFile();
-    const reopens = (await doc.settledHistory())?.undoesAccept ?? [];
+    const accepted = acceptedHere.current || review?.proposals.some((each) => each.status.status === 'accepted') === true;
+    const reopens = accepted ? ((await doc.settledHistory())?.undoesAccept ?? []) : [];
     const undone = doc.undo(followEdit);
     const [first] = reopens;
     if (first === undefined || (await undone) !== 'applied') return;

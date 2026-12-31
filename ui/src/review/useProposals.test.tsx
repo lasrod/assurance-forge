@@ -148,13 +148,14 @@ it('Undo of an accept opens again what it accepted, and of another change nothin
   const told: string[] = [];
   let undoes: string[] | undefined = ['P1', 'P2'];
   let refuses = false;
+  let asks = 0;
   const said: unknown[] = [];
   const accepts = {
     core,
-    review: { open: null, findings: [], proposals: [] } as unknown as Review,
+    review: { open: null, findings: [], proposals: [{ id: 'P1', status: { status: 'accepted' } }] } as unknown as Review,
     doc: {
       sameReview: () => async () => true,
-      settledHistory: async () => ({ revision: 2, undoesAccept: undoes }),
+      settledHistory: async () => ((asks += 1), { revision: 2, undoesAccept: undoes }),
       undo: async () => (told.push('undo'), 'applied'),
       changeReview: async (run: (on: Core) => Promise<unknown>) => run({ reopenProposal: async (id: string) => (told.push(`reopen ${id}`), { result: refuses ? 'refused' : 'done', code: 'AF-REVIEW-075', arguments: [] }) } as unknown as Core),
       say: (state: unknown) => said.push(state),
@@ -172,4 +173,9 @@ it('Undo of an accept opens again what it accepted, and of another change nothin
   await act(async () => hook.undoCase());
   expect(told).toEqual(['undo', 'reopen P1', 'undo', 'reopen P1', 'undo']);
   expect(said).toHaveLength(1);
+  // Nothing accepted: the core is not asked, as the question would wait behind what is being read, and Undo with it.
+  asks = 0;
+  await show({ drawn: 1, revision: 1, proposal: null, accepts: { ...accepts, review: { open: null, findings: [], proposals: [] } as unknown as Review } });
+  await act(async () => hook.undoCase());
+  expect([asks, told.length]).toEqual([0, 6]);
 });
