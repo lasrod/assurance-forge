@@ -1691,13 +1691,6 @@ fn a_problem_of_another_role_is_filed_again_and_the_earlier_finding_stays_open()
             report["findings"][0]["filedAgainst"]["role"] = "evidence".into();
             report["findings"][0]["pass"] = Value::Null;
         });
-        // The one that filed it is told by its element: it is not in the
-        // history of a review it is of.
-        let own = side.answered("s1", "review_packet", &json!({ "node": "G3" }));
-        assert_eq!(
-            own["packet"]["element"]["findings_of_another_role"],
-            json!([{ "finding_id": "F1", "element_role": "evidence" }])
-        );
         side.ask_at(&strings(&["G3"]), AT + 20.0);
         side.at = AT + 30.0;
         let answer = side.answered("s2", "review_packet", &json!({ "node": "G3" }));

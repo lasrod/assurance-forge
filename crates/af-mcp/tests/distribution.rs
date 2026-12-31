@@ -710,7 +710,7 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         "challenge",
         // In a packet's element, where the agent itself filed on a node that
         // has another role since: a person changes it, so not on a file
-        // (`af-api`'s tests of a problem of another role).
+        // (`af-review`'s `issue_2006_a_packet_says_which_findings_are_of_another_role`).
         "findings_of_another_role",
     ];
 
