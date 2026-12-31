@@ -133,16 +133,18 @@ pub enum OverviewIncomplete {
     NoLocation,
 }
 
-/// Whether an element has been reviewed against its SCCG profile, at any
-/// time: not since it was last asked for, as the Review tab's Checked is.
+/// Whether an element, as it is now, has been reviewed against its SCCG
+/// profile: whenever that was, not since it was last asked for, as the Review
+/// tab's Checked is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum OverviewReview {
     /// Nothing filed on it, a challenge aside.
     Never,
-    /// Some passes of its profile have filed.
+    /// Something is filed, and a guideline is not assessed or could not be
+    /// judged.
     Partly,
-    /// Every pass has: a finding, or the word that it found nothing.
+    /// Each pass is completed (PK10), and each guideline could be judged.
     Reviewed,
 }
