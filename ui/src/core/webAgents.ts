@@ -72,7 +72,7 @@ const STOPPED_REPLY = { reply: 'refused', code: 'AF-MCP-047', arguments: ['appli
  * A new pairing code: 26 symbols, each of 32, from the browser's generator. Each symbol is one random byte's low
  * five bits; 256 is 8 times 32, so every symbol is as likely as another, and the code holds 26 times 5, 130 bits.
  */
-export function newCode(random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {
+export function newCode(random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {
   const bytes = random(new Uint8Array(CODE_LENGTH));
   return Array.from(bytes, (byte) => ALPHABET[byte % 32]).join('');
 }

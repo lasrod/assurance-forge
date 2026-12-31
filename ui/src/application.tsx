@@ -67,7 +67,7 @@ function loadWasm(worker?: () => Port): Wasm {
  * The face `name`, its bytes told to `told` as they arrive. A start that
  * fails says why itself; a fetch after it fails its own progress.
  */
-async function bytes(name: FaceName, told: StartProgress = progress): Promise<Uint8Array> {
+async function bytes(name: FaceName, told: StartProgress = progress): Promise<Uint8Array<ArrayBuffer>> {
   const url = FACE_URLS[name];
   const missing = (cause: StartCause) => {
     if (told !== progress) told.fail(cause);
@@ -107,7 +107,7 @@ async function addFaces(faces: Array<[string, FontFace]>): Promise<void> {
 }
 
 /** The two Japanese faces as FontFaces. */
-function japaneseFaces(regular: Uint8Array, semiBold: Uint8Array): Array<[string, FontFace]> {
+function japaneseFaces(regular: Uint8Array<ArrayBuffer>, semiBold: Uint8Array<ArrayBuffer>): Array<[string, FontFace]> {
   return [
     ['JapaneseRegular', new FontFace('DATUM Measured Sans JP', regular, { weight: '400', display: 'block' })],
     ['JapaneseSemiBold', new FontFace('DATUM Measured Sans JP', semiBold, { weight: '600', display: 'block' })],

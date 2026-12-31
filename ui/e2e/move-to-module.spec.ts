@@ -206,7 +206,7 @@ test('the item is unavailable, checking, until the core answers, then offered in
           this,
           listener &&
             ((event: MessageEvent) => {
-              let text = '';
+              let text: string;
               try {
                 text = JSON.stringify(event.data);
               } catch {
