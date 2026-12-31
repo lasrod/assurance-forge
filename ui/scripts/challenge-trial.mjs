@@ -76,6 +76,7 @@ import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFil
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { agentsBox, openAgentsDialog } from './agents-dialog.mjs';
 import { brief, mergeJudges, outline, spotCheck } from './challenge-judging.mjs';
 import { mergeReport, sessions, stagesFromFiles } from './challenge-report.mjs';
 import { choosePlants, consecutive, fill, markdown, recordPlant, renumber, score, treeOf } from './challenge-score.mjs';
@@ -298,12 +299,10 @@ async function startApp(folder, file, log) {
 /** Agents (MCP) on. */
 async function agentsOn(app, log) {
   const { page } = app;
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  const on = dialog.getByRole('checkbox').first();
+  const dialog = await openAgentsDialog(page);
+  const on = agentsBox(dialog);
   if (!(await on.isChecked())) await on.click();
-  await dialog.getByRole('checkbox', { checked: true }).first().waitFor({ timeout: 10_000 });
+  await agentsBox(dialog).and(page.getByRole('checkbox', { checked: true })).waitFor({ timeout: 10_000 });
   for (let tries = 0; tries < 20 && !readdirSync(app.instances).some((name) => name.endsWith('.json')); tries += 1) await wait(250);
   if (!readdirSync(app.instances).some((name) => name.endsWith('.json'))) {
     throw new Error('no instance record: build af-desktop with --features custom-protocol,test-variables');

@@ -39,6 +39,7 @@ import { cpSync, createWriteStream, mkdirSync, readFileSync, readdirSync, rmSync
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { agentsBox, openAgentsDialog } from './agents-dialog.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const out = process.argv[2];
@@ -128,11 +129,9 @@ await page.waitForFunction(() => window.__assuranceForge?.diagram?.diagram.nodes
 event('new case');
 
 // Agents (MCP) on.
-await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
-const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-await dialog.getByRole('checkbox').click();
-await dialog.getByRole('checkbox', { checked: true }).waitFor({ timeout: 10_000 });
+const dialog = await openAgentsDialog(page);
+await agentsBox(dialog).click();
+await agentsBox(dialog).and(page.getByRole('checkbox', { checked: true })).waitFor({ timeout: 10_000 });
 for (let tries = 0; tries < 20 && !readdirSync(instances).some((name) => name.endsWith('.json')); tries += 1) await wait(250);
 if (!readdirSync(instances).some((name) => name.endsWith('.json'))) {
   throw new Error('no instance record in the run folder: build af-desktop with --features custom-protocol,test-variables');

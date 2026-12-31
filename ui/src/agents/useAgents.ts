@@ -57,6 +57,17 @@ export function useAgents(
   const [agents, setAgents] = useState<Agents | null>(null);
   // The shell's link could not be handed the setting at the start (#1464): the agents button says so.
   const [handOverFailed, setHandOverFailed] = useState(false);
+  // Kept off, though asked on: the link did not take the user's limit on findings (#1922). The agents button and the dialog say so.
+  const [capFailed, setCapFailed] = useState(false);
+  /** Whether the link has the number kept: handed over at the start, or again as agents are turned on. */
+  const capHeld = useRef(false);
+  const handCap = async (link: NonNullable<Core['agents']>) => {
+    capHeld.current = await link.setFindingsCap(loadFindingsCap()).then(
+      () => true,
+      () => false,
+    );
+    return capHeld.current;
+  };
   const [shown, setShown] = useState(false);
   const [server, setServer] = useState<AgentServer | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -160,21 +171,21 @@ export function useAgents(
     const kept = loadAgents();
     // Listening first: a question an agent asks as the link starts is heard.
     // The cap on an agent's findings goes first (#1151): no finding is
-    // counted against another before the link is on.
-    const handOver = () =>
-      link
-        .setFindingsCap(loadFindingsCap())
-        .catch(() => undefined)
-        .then(() => link.set(kept.on, kept.always))
-        .then(
-        (state) => {
-          if (live) setAgents(state);
-        },
+    // counted against another before the link is on. Not taken, the link
+    // stays off: on, it would count against the core's own number (#1922).
+    // What is kept stays on, so the next start tries again.
+    const handOver = async () => {
+      const capped = await handCap(link);
+      try {
+        const state = await link.set(kept.on && capped, kept.always);
+        if (!live) return;
+        setAgents(state);
+        setCapFailed(kept.on && !capped);
+      } catch {
         // The agents button says so, rather than starting for ever (#1464).
-        () => {
-          if (live) setHandOverFailed(true);
-        },
-      );
+        if (live) setHandOverFailed(true);
+      }
+    };
     handedOver.current = link
       .listen(
         () => {
@@ -232,12 +243,21 @@ export function useAgents(
   const setOn = (on: boolean, then?: (state: Agents | null) => void) => {
     const link = core?.agents;
     if (!link) return;
+    setCapFailed(false);
     // Kept only once the shell has it: the box and what is kept agree. With
     // the clients always allowed as the shell holds them now, not as they
-    // were shown: one withdrawn just before is not given back (#1280).
-    inTurn(() => link.state().then((now) => link.set(on, now.always)))
-      .then(
+    // were shown: one withdrawn just before is not given back (#1280). Never
+    // on without the user's limit on findings (#1922): null, that was not taken.
+    inTurn(async () => {
+      const capped = !on || capHeld.current || (await handCap(link));
+      return capped ? link.set(on, (await link.state()).always) : null;
+    }).then(
       (state) => {
+        if (state === null) {
+          setCapFailed(true);
+          then?.(null);
+          return;
+        }
         setAgents(state);
         saveAgents({ on: state.on, always: state.always });
         then?.(state);
@@ -253,18 +273,22 @@ export function useAgents(
   const setFindingsCap = (cap: number) => {
     const link = core?.agents;
     if (!link) return;
-    handedOver.current
-      .then(() => link.setFindingsCap(cap))
-      .then(
-        // A question it answered goes at once.
-        (state) => {
-          setAgents(state);
-          setFindingsCapShown(cap);
-          saveFindingsCap(cap);
-        },
-        // Not taken: the number stays as it was, and the status says so.
-        () => doc.say({ kind: 'agentFindingsCapNotSet' }),
-      );
+    // Kept within its turn: the link turned on just after takes this number, not the one before (#1922).
+    inTurn(async () => {
+      const state = await link.setFindingsCap(cap);
+      saveFindingsCap(cap);
+      capHeld.current = true;
+      return state;
+    }).then(
+      // A question it answered goes at once.
+      (state) => {
+        setAgents(state);
+        setCapFailed(false);
+        setFindingsCapShown(cap);
+      },
+      // Not taken: the number stays as it was, and the status says so.
+      () => doc.say({ kind: 'agentFindingsCapNotSet' }),
+    );
   };
   // The review request's Turn on agents (R10 of the UI text plan): as the
   // dialog's checkbox. In the browser an agent pairs with a code, which the
@@ -363,6 +387,7 @@ export function useAgents(
   return {
     agents,
     handOverFailed,
+    capFailed,
     /** The Agents dialog, and af-mcp as it was when the dialog opened. */
     shown,
     server,

@@ -33,6 +33,10 @@ describe('the agents button (#1464)', () => {
     expect(state({ ...base, listening: false })).toMatchObject({ key: 'agentsButtonStarting', starting: false });
   });
 
+  it('says agents kept off for want of the user’s limit as not started, not as off (#1922)', () => {
+    expect(agentsButtonState({ ...base, on: false }, NOW, false, true)).toMatchObject({ key: 'agentsButtonFailed', tone: 'error', starting: false });
+  });
+
   it('names the agent at work lately, and only lately', () => {
     expect(state({ ...base, clients: [called(NOW - 1000)] })).toMatchObject({ key: 'agentsStatus', values: { client: 'Claude Code' }, tone: 'success' });
     expect(state({ ...base, clients: [called(NOW - CONNECTED_FOR - 1)] })).toMatchObject({ key: 'agentsButtonOn', tone: 'success' });

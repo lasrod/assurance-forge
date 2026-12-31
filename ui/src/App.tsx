@@ -3303,7 +3303,7 @@ export function App({
           // the status bar's item, which showed only an agent at work.
           core === null || core.agents
             ? (() => {
-                const state = agentsButtonState(agents, now, agentLink.handOverFailed);
+                const state = agentsButtonState(agents, now, agentLink.handOverFailed, agentLink.capFailed);
                 const values = state.key === 'agentsStatus' && connected !== null ? { client: clientName(connected, t) } : state.values;
                 return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: agentLink.show };
               })()
@@ -4978,6 +4978,7 @@ export function App({
           time={(at) => new Date(at).toLocaleTimeString(language)}
           onSet={agentLink.setOn}
           findingsCap={agentLink.findingsCap}
+          capFailed={agentLink.capFailed}
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}

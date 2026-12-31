@@ -162,6 +162,7 @@ export function AgentsDialog({
   onWithdrawLibrary,
   onWithdrawAlways,
   findingsCap,
+  capFailed = false,
   onFindingsCap,
   saveOnAccept = false,
   onSaveOnAccept,
@@ -200,6 +201,8 @@ export function AgentsDialog({
   onWithdrawAlways: (client: string) => Promise<boolean>;
   /** How many findings an agent files before you are asked whether it may file more (#1151), as kept per user. */
   findingsCap?: number;
+  /** Agents were not turned on, as the link did not take that number (#1922). */
+  capFailed?: boolean;
   /** Sets it; none where it cannot be set. */
   onFindingsCap?: (cap: number) => void;
   /** Save when I accept a proposal (SG9 of the agent save plan), as kept per user. */
@@ -324,8 +327,9 @@ export function AgentsDialog({
   if (tipNow && tipNow !== lastTip) setLastTip(tipNow);
   const pairTip = tipNow ?? (tipFocused ? lastTip : null);
   // The checkbox says on or off; the line says only what it does not: a
-  // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
-  const state = !agents.on ? '' : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
+  // link that failed, or was not turned on for want of the user's limit
+  // (#1922), or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
+  const state = !agents.on ? (capFailed ? t('agentsOffWithoutCap') : '') : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
   // The settings: the cap on findings, and saving on accept.
   const settings = (
     <>

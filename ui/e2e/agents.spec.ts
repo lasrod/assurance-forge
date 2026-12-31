@@ -7,6 +7,7 @@
 // to a real af-mcp is web-agents.spec.ts's (step 3).
 
 import { expect, test, type Page } from '@playwright/test';
+import { agentsBox, openAgentsDialog } from '../scripts/agents-dialog.mjs';
 import { toggletipSaid } from './patterns';
 import { listenToStatus, statusHeard, statusSaid } from './status-said';
 import { reviewRow } from './reviewRow';
@@ -34,6 +35,14 @@ const answered = (page: Page, id: string) => page.evaluate((asked) => window.__a
 const setting = (page: Page) => page.evaluate(() => window.__assuranceForgeAgents!.setting());
 /** DATUM's notice (decision 0033): a region named for agents while it is open. */
 const agentNotice = (page: Page, name = 'Agent notice') => page.getByRole('region', { name });
+
+test('the scripts that drive the desktop open the Agents dialog and turn agents on (#1922)', async ({ page }) => {
+  await opened(page);
+  const dialog = await openAgentsDialog(page);
+  await agentsBox(dialog).click();
+  await expect(agentsBox(dialog)).toBeChecked();
+  expect(await setting(page)).toEqual({ on: true, always: [] });
+});
 
 test('Agents (MCP) is off until the user turns it on, and is kept per user', async ({ page }) => {
   await opened(page);

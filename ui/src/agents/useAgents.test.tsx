@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentFiled, Agents, Core, Review } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { loadAgents, saveAgents } from './agents';
+import { loadAgents, loadFindingsCap, saveAgents, saveFindingsCap } from './agents';
 import { useAgents } from './useAgents';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,6 +19,7 @@ let hook: ReturnType<typeof useAgents>;
 let calls: string[];
 let shell: { on: boolean; always: string[] };
 let refuses: string | null;
+let cap: number | null;
 let filed: (what: AgentFiled) => void;
 let core: Core;
 const doc = { say: vi.fn(), sayNews: vi.fn(), agentSaved: vi.fn(), reviewChanged: vi.fn() };
@@ -43,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   calls = [];
   refuses = null;
+  cap = null;
   shell = { on: false, always: [] };
   core = {
     agents: {
@@ -51,7 +53,7 @@ beforeEach(() => {
         filed = onFiled;
         return () => undefined;
       },
-      setFindingsCap: () => answers('setFindingsCap'),
+      setFindingsCap: (to: number) => answers('setFindingsCap', () => (cap = to)),
       set: (on: boolean, always: string[]) => answers('set', () => (shell = { on, always: [...always] })),
       state: () => answers('state'),
       withdrawAlways: (client: string) => answers('withdrawAlways', () => (shell.always = shell.always.filter((each) => each !== client))),
@@ -75,6 +77,46 @@ describe("the agents' link", () => {
     await show();
     expect(hook.agents).toBeNull();
     expect(hook.handOverFailed).toBe(true);
+  });
+
+  it('stays off when the limit on findings is not taken, says so, and tries again (#1922)', async () => {
+    saveAgents({ on: true, always: ['helper'] });
+    saveFindingsCap(5);
+    refuses = 'setFindingsCap';
+    await show();
+    expect(shell).toEqual({ on: false, always: ['helper'] });
+    expect(hook.agents?.on).toBe(false);
+    expect(hook.capFailed).toBe(true);
+    // Kept as the user set it: the next start tries again.
+    expect(loadAgents().on).toBe(true);
+    // Turned on by hand, it is not on without the limit either.
+    const then = vi.fn();
+    await act(async () => hook.setOn(true, then));
+    expect(shell.on).toBe(false);
+    expect(then).toHaveBeenCalledWith(null);
+    expect(hook.capFailed).toBe(true);
+    refuses = null;
+    await act(async () => hook.setOn(true));
+    expect(shell.on).toBe(true);
+    expect(cap).toBe(5);
+    expect(hook.capFailed).toBe(false);
+  });
+
+  it('says nothing of a limit not taken while agents are off (#1922)', async () => {
+    refuses = 'setFindingsCap';
+    await show();
+    expect(hook.agents?.on).toBe(false);
+    expect(hook.capFailed).toBe(false);
+  });
+
+  it('turns on with the number set just before (#1922)', async () => {
+    await show();
+    await act(async () => {
+      hook.setFindingsCap(7);
+      hook.setOn(true);
+    });
+    expect(cap).toBe(7);
+    expect(loadFindingsCap()).toBe(7);
   });
 
   it('keeps the setting only once the shell has it', async () => {
