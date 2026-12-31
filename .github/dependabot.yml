@@ -49,6 +49,63 @@ updates:
         patterns:
           - "*"
 
+  # The interface's npm packages (#1932), and beside them the website's own
+  # build of the viewer (ui/website), whose Vite is the interface's
+  # (website.test.mjs): one pull request moves both.
+  # Not proposed here, each with why:
+  #   DATUM's packages: a new DATUM is a pull request of its own, written by
+  #     hand, with the experts' plugin moved to it (CLAUDE.md).
+  #   Tauri's packages: they go with the Tauri crates, which Cargo's entry
+  #     above proposes; the two are moved together by hand.
+  #   TypeScript 6.1 and later: typescript-eslint reads TypeScript below 6.1.
+  #     Look again when it reads more.
+  #   A major version of Node.js's types: they follow .node-version, which
+  #     is moved by hand.
+  # What deploys the web application (deploy/web, Wrangler) is moved by hand
+  # with its workflow, and the kit's test sites are #865.
+  - package-ecosystem: npm
+    directories:
+      - "/ui"
+      - "/ui/website"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+    ignore:
+      - dependency-name: "@assurance-forge/datum-*"
+      - dependency-name: "@tauri-apps/*"
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # What builds the interface and the viewer, at any size of step, so
+      # the two folders never differ.
+      bundler:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+      # Vitest and its coverage name each other's exact version.
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+      # The rest, where the step is small. A major version comes alone, and
+      # so does Playwright at any step: its browsers draw the images the
+      # browser tests compare.
+      npm:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "@playwright/test"
+        update-types:
+          - "minor"
+          - "patch"
+
   # What builds the website: requirements-docs.in, and the versions and
   # hashes requirements-docs.txt makes of it (#897).
   - package-ecosystem: pip
