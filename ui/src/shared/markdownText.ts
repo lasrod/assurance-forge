@@ -31,8 +31,8 @@ const HOST = String.raw`(?:[!-"$-.0->@-{}~]|${OTHER}|${UNSPACED}+(?=\.[^\s.])|(?
 const PATH = String.raw`(?:[!-{}~]|${OTHER}|(?<![a-z\d])(?!(?<=[!-~])を)\p{Script=Hiragana}|(?!\p{Script=Hiragana})${UNSPACED}|[・\u2010-\u2015])*`;
 const MAIL_LETTER = String.raw`(?:[\w+-]|${OTHER})`;
 
-/** The number of an issue, or a commit's id: the start of one is none, but where a code span ends it. */
-const NUMBER = String.raw`(?:#\d+|(?=gh-)(?:\b|(?<=\/[\w.-]{1,99}))gh-\d+|(?<![\w-]|(?<!\.)\.)[\da-f]{7,40})`;
+/** The number of an issue, or a commit's id, and those joined to it: the start of one is none, but where a code span ends it. */
+const NUMBER = String.raw`(?:#\d+|(?=gh-)(?:\b|(?<=\/[\w.-]{1,99}))gh-\d+|(?<![\w-]|(?<!\.)\.)[\da-f]{7,40})(?:(?:gh-|#)\d+)*`;
 
 /**
  * What GitHub, or another renderer, looks for in the words themselves once the
@@ -50,23 +50,23 @@ const NUMBER = String.raw`(?:#\d+|(?=gh-)(?:\b|(?<=\/[\w.-]{1,99}))gh-\d+|(?<![\
  * a picture's name right after it. A commit's id may be digits alone, or letters
  * alone: a number as long (`20261231`) and a word such as `defaced` are in a code
  * span too, as nothing tells them apart. The decimals of a number (`0.0000001`)
- * are not. Not looked for: signs a repository has of its own (`JIRA-12`), and
+ * are not, but as many digits before its point are. Not looked for: signs a repository has of its own (`JIRA-12`), and
  * `GH-12` joined to an account's name (`ownerGH-12`), which is as `high-12`.
  *
  * A `$` before a digit is an amount, and one between spaces neither opens nor
- * closes a formula. A `:` after a letter or a digit starts no picture (`3:2:1`,
- * `std::vector::x`). None holds a `|`, which a table reads before its code.
+ * closes a formula. A `:` after a letter, a digit or another `:` starts no
+ * picture (`3:2:1`, `std::vector::x`, `::smile:`). None holds a `|`, which a table reads before its code.
  * The counts keep a long text from being read again from each of its characters.
  */
 const LOOKED_FOR = new RegExp(
-  `(?:(?:${NUMBER}(?!\\w)|(?:${NUMBER})?(?:${[
+  `(?:(?:(?:${NUMBER})?(?:${[
     String.raw`(?:[a-z][a-z\d+.-]{0,30}:\/\/|(?<![a-z\d])www\.(?=[^\s|])|(?<![\p{L}\p{N}:/])\/\/(?=[^\s|/]))${HOST}(?:[/?#]${PATH})?`,
     String.raw`(?:(?:mailto|xmpp):)?(?:(?:[\w.+-]|${OTHER}){1,64}|(?:${UNSPACED}|\.){1,64})?@(?=${MAIL_LETTER}|${LABEL}\.[^\s.])(?:${MAIL_LETTER}|\.|${UNSPACED}+(?=\.[^\s.])|(?<=[@.])${LABEL})*(?:\/${PATH})?`,
     String.raw`[$\x60]{0,99}\$(?!\d)(?<!\s\$(?=\s))[$\x60]{0,99}`,
     String.raw`^\[[\sx]\](?=\s|$)`,
     String.raw`(?<![\p{L}\p{N}:])(?::[\w+-]{1,60}:)+`,
     String.raw`ghsa(?:-[\da-z]{4}){3}\w*|cve-\d{4}-\d{4,}\w*|\/(?:issues|pull|discussions)\/\d+\w*`,
-  ].join('|')}))(?::[\\w+-]{1,60}:)*)+`,
+  ].join('|')})|${NUMBER}(?!\\w))(?::[\\w+-]{1,60}:)*)+`,
   'giu',
 );
 

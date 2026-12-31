@@ -254,7 +254,7 @@ function rendered(text: string): { kinds: string[]; words: string; loose: string
  * ends the words before it, so what follows it is read afresh.
  */
 const read = (loose: string) =>
-  /.{0,9}(?:[a-z][a-z\d+.-]*:\/\/|www\.|@[\w-]|(?<![\p{L}\p{N}:]):[\w+-]+:|\$(?!\d)|(?<=\n)\[[ x]\]\s|#\d+(?!\w)|\bgh-\d+(?!\w)|ghsa(?:-[\da-z]{4}){3}|cve-\d{4}-\d{4}|(?<![\w-]|(?<!\.)\.)[\da-f]{7,40}\b|\/(?:issues|pull|discussions)\/\d).{0,9}/iu.exec(loose)?.[0];
+  /.{0,9}(?:[a-z][a-z\d+.-]*:\/\/|www\.|@[\w-]|(?<![\p{L}\p{N}:]):[\w+-]+:|\$(?!\d)|(?<=\n)\[[ x]\]\s|#\d+(?!\w)|(?:\b|(?<=\/[\w.-]*))gh-\d+(?!\w)|ghsa(?:-[\da-z]{4}){3}|cve-\d{4}-\d{4}|(?<![\w-]|(?<!\.)\.)[\da-f]{7,40}\b|\/(?:issues|pull|discussions)\/\d).{0,9}/iu.exec(loose)?.[0];
 
 /** As a reader sees it: a run of spaces as one. */
 const seen = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -270,7 +270,7 @@ const HOSTILE = [
   ' #12 ', '(#12)', ' #12#13 ', '安全#12', ' GH-12 ', ' gh-12 ', ' owner#12 ', ' owner/name#12 ', ' 1204166 ', ' 12041669593dbfcbbaa5ede8cc4eb9672b1e4d44 ', ' owner/name@12041669 ', ' 1204166...ddfb0de ', ' GHSA-8pc4-5vmj-c8c6 ', ' CVE-2021-44228 ', ' cve-2021-44228 ',
   // Joined to letters, to one another and to a picture.
   '#1a22ef9bad', '#12GH-13', '#1GH-12', 'GH-12GH-13', '#1CVE-2021-44228', '#1https://x.example/', '1204166https://x.example/', 'GH-12me@x.example', 'xGHSA-8pc4-5vmj-c8c6x', '_CVE-2021-44228_', 'CVE-2021-44228a22ef9bad', '#12:smile:', '1204166:smile:', '@someone:smile:', 'me@x.example:smile:',
-  ' owner/name/issues/12 ', '(/pull/12)', ' x.example/owner/name/discussions/12 ', ' owner/name@12041669:smile: ', 'owner/nameGH-12', '/pull/12GH-13',
+  ' owner/name/issues/12 ', '(/pull/12)', ' x.example/owner/name/discussions/12 ', ' owner/name@12041669:smile: ', 'owner/nameGH-12', '/pull/12GH-13', 'owner/GH-12GH-13', 'owner/abcdef0GH-12', 'feedface://example.org/',
 ];
 
 describe('hostile text in the review exported as Markdown', () => {
@@ -324,7 +324,7 @@ describe('hostile text in the review exported as Markdown', () => {
 
   // Export Findings makes another file of the same review.
   it('is text in the findings exported as Markdown too', () => {
-    const file = (make: (word: string) => string) =>
+    const file = (language: 'en' | 'ja', make: (word: string) => string) =>
       findingsMarkdown({
         caseName: make('caseName'),
         findings: made(review.findings, make) as unknown as ReviewFinding[],
@@ -333,24 +333,27 @@ describe('hostile text in the review exported as Markdown', () => {
         guidelineTitle: () => make('guidelineTitle'),
         identifierOf: make,
         time: () => make('time'),
-        t: (key: MessageKey, values) => translate('en', key, values),
+        t: (key: MessageKey, values) => translate(language, key, values),
       });
     const table = (text: string) =>
-      marked.lexer(text).flatMap((token) => (token.type === 'table' ? [(token as Tokens.Table).header, ...(token as Tokens.Table).rows] : [])).map((cells) => cells.map((cell) => rendered(cell.text).kinds));
-    const plain = file((word) => word);
-    expect(table(plain)).toHaveLength(1 + review.findings.length);
-    for (const hostile of HOSTILE) {
-      for (const make of [(word: string) => `${hostile}${word}`, (word: string) => `${word}${hostile}`]) {
-        const made = file(make);
-        const { kinds, words, loose } = rendered(made);
-        expect(kinds, JSON.stringify(hostile)).toEqual(rendered(plain).kinds);
-        expect(table(made), JSON.stringify(hostile)).toEqual(table(plain));
-        expect(read(loose), JSON.stringify(hostile)).toBeUndefined();
-        for (const token of marked.lexer(made)) {
-          if (token.type !== 'table') continue;
-          for (const cell of (token as Tokens.Table).rows.flat()) expect(read(rendered(cell.text).loose), JSON.stringify(hostile)).toBeUndefined();
+      marked.lexer(text).flatMap((token) => (token.type === 'table' ? [(token as Tokens.Table).header, ...(token as Tokens.Table).rows] : [])).map((cells) => cells.map((cell) => rendered(cell.text)));
+    const kindsOf = (rows: ReturnType<typeof table>) => rows.map((cells) => cells.map((cell) => cell.kinds));
+    for (const language of ['en', 'ja'] as const) {
+      const plain = file(language, (word) => word);
+      expect(table(plain)).toHaveLength(1 + review.findings.length);
+      for (const hostile of HOSTILE) {
+        for (const make of [(word: string) => `${hostile}${word}`, (word: string) => `${word}${hostile}`, (word: string) => `${hostile}${word}${hostile}`]) {
+          const text = file(language, make);
+          const { kinds, words, loose } = rendered(text);
+          const rows = table(text);
+          expect(kinds, JSON.stringify(hostile)).toEqual(rendered(plain).kinds);
+          expect(kindsOf(rows), JSON.stringify(hostile)).toEqual(kindsOf(table(plain)));
+          for (const each of [loose, ...rows.flat().map((cell) => cell.loose)]) expect(read(each), JSON.stringify(hostile)).toBeUndefined();
+          for (const word of ['caseName', 'problem', 'nodeText', 'filedText']) expect(seen(words), `${word}: ${JSON.stringify(hostile)}`).toContain(seen(make(word)));
+          // A finding's id and its element's text, whole in its row; a long problem is cut there.
+          for (const word of ['findingId', 'nodeText']) expect(rows[1].map((cell) => seen(cell.words)).join('\n'), `${word}: ${JSON.stringify(hostile)}`).toContain(seen(make(word)));
+          expect(text).not.toMatch(/[\u200b-\u200d\u2060\ufeff]/);
         }
-        for (const word of ['caseName', 'problem', 'nodeText', 'filedText']) expect(seen(words), `${word}: ${JSON.stringify(hostile)}`).toContain(seen(make(word)));
       }
     }
   }, 120_000);
