@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewFinding } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
-import { csvCell, findingsCsv, findingsMarkdown, markdownText, type FindingsInput } from './findingsExport';
+import { csvCell, findingsCsv, findingsMarkdown, type FindingsInput } from './findingsExport';
 import { findingsName } from '../core/reviewFile';
+import { markdownText } from '../shared/markdownText';
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
   ({
@@ -95,9 +96,101 @@ describe('a CSV cell (OWASP, CSV injection)', () => {
 
 describe('Markdown text from a reviewer', () => {
   it('starts no Markdown of its own, and stays on its line and in its cell', () => {
-    expect(markdownText('**bold** | `code` <b>x</b> [link](http://x) # h')).toBe('\\*\\*bold\\*\\* \\| \\`code\\` \\<b\\>x\\</b\\> \\[link\\](http://x) \\# h');
+    expect(markdownText('**bold** | `code` <b>x</b> [link](http://x) # h')).toBe('\\*\\*bold\\*\\* \\| \\`code\\` \\<b\\>x\\</b\\> \\[link\\](`http://x`) \\# h');
     expect(markdownText('one\r\ntwo\nthree')).toBe('one two three');
     expect(markdownText('![image](x) & ~strike~')).toBe('\\!\\[image\\](x) \\& \\~strike\\~');
+  });
+
+  it('puts what a renderer looks for in the words in a code span, to be copied as it is', () => {
+    for (const [text, made] of [
+      ['See https://x.example/a_b?c=d&e. Then', 'See `https://x.example/a_b?c=d&e`. Then'],
+      ['(www.x.example/a_(b))', '(`www.x.example/a_(b))`'],
+      ['mail me@x.example, or @some-one.', 'mail `me@x.example`, or `@some-one`.'],
+      // The fence is longer than any run of backticks within, and a backtick at an end has a space beside it.
+      ['http://x/a``b`c', '```http://x/a``b`c```'],
+      ['http://x/a`', '`` http://x/a` ``'],
+      // A cell is read before the code in it, so the pipe is outside.
+      ['http://x/a|b@c', '`http://x/a`\\|`b@c`'],
+      ['$x$ and :smile:', '`$`x`$` and `:smile:`'],
+      ['//x.example/a and a//b', '`//x.example/a` and a//b'],
+      ['[ ] do [x] it', '`[ ]` do \\[x\\] it'],
+      ['$`x`$', '`` $` ``x`` `$ ``'],
+    ]) {
+      expect(markdownText(text)).toBe(made);
+    }
+  });
+
+  it('keeps an address in another script whole, and ends it where the sentence goes on', () => {
+    for (const [text, made] of [
+      ['https://example.org/安全性/試験', '`https://example.org/安全性/試験`'],
+      ['https://例え.jp/試験?対象=制動#結果', '`https://例え.jp/試験?対象=制動#結果`'],
+      ['https://www.例え.テスト/ひらがな', '`https://www.例え.テスト/ひらがな`'],
+      ['https://bücher.example/straße', '`https://bücher.example/straße`'],
+      ['https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/\u043f\u0443\u0442\u044c', '`https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/\u043f\u0443\u0442\u044c`'],
+      ['「https://example.org/を参照」', '「`https://example.org/`を参照」'],
+      ['詳細はhttps://example.orgを参照。', '詳細は`https://example.org`を参照。'],
+      ['https://example.org/index.htmlに記載', '`https://example.org/index.html`に記載'],
+      ['https://example.org/試験。次', '`https://example.org/試験`。次'],
+      ['（www.example.org/a）', '（`www.example.org/a`）'],
+      // Nothing says where this one ends: all of it, rather than too little.
+      ['https://example.org/試験を参照', '`https://example.org/試験を参照`'],
+      ['連絡先はme@example.orgまで', '連絡先は`me@example.org`まで'],
+      ['山田@例え.jp、担当', '`山田@例え.jp`、担当'],
+      ['jürgen@bücher.example', '`jürgen@bücher.example`'],
+      ['me@東京2.jp', '`me@東京2.jp`'],
+      ['me@例え-test.jpまで', '`me@例え-test.jp`まで'],
+      ['https://東京2駅3.jp/試験', '`https://東京2駅3.jp/試験`'],
+      ['https://www.a試験.jp/', '`https://www.a試験.jp/`'],
+      ['https://example.org/試験・その2—次。', '`https://example.org/試験・その2—次`。'],
+      ['https://[2001:db8::1]', '`https://[2001:db8::1]`'],
+      ['(see https://[2001:db8::1]).', '(see `https://[2001:db8::1]`).'],
+      ['[https://example.org]', '\\[`https://example.org`\\]'],
+    ]) {
+      expect(markdownText(text)).toBe(made);
+      expect(made.replace(/[`\\]/g, '')).toBe(text);
+    }
+  });
+
+  it('exports a very long text of a case or a review, and soon', () => {
+    const n = 200_000;
+    const [ticks, marks, digits, script] = ['a`'.repeat(n), '!'.repeat(n), '1'.repeat(n), '試'.repeat(n)];
+    const said = '\\!'.repeat(n);
+    // Each with the whole of what the file says of it.
+    const texts = [
+      [`https://example.org/${ticks}`, `\`\` https://example.org/${ticks} \`\``],
+      [`https://example.org/${marks}a`, `\`https://example.org/${marks}a\``],
+      [`https://example.org/${marks}`, `\`https://example.org/\`${said}`],
+      [`https://example.org/${script}a`, `\`https://example.org/${script}a\``],
+      [`https://example.org/${digits}`, `\`https://example.org/${digits}\``],
+      [`https://${ticks}`, `\`\` https://${ticks} \`\``],
+      [`https://${marks}`, `\`https://\`${said}`],
+      [`https://${script}2a`, `\`https://${script}2a\``],
+      [`https://${'試1'.repeat(n)}`, `\`https://${'試1'.repeat(n)}\``],
+      [`https://[${digits}]`, `\`https://[${digits}]\``],
+      [`me@${marks}`, `me@${said}`],
+      [`me@${script}2a`, `me@${script}2a`],
+      [`me@${script}.jp`, `\`me@${script}.jp\``],
+      [ticks, 'a\\`'.repeat(n)],
+      [`${marks}a`, `${said}a`],
+      [script, script],
+      [digits, digits],
+      [`${digits}x`, `${digits}x`],
+      [`${digits}.`, `${digits}\\.`],
+    ];
+    const from = performance.now();
+    for (const [problem, made] of texts) {
+      const md = findingsMarkdown(input([finding('F1', 'G1', { problem })]));
+      // Compared here, as a difference shown would be as long.
+      expect(md.split('\n').includes(`- **Problem**: ${made}`), problem.slice(0, 30)).toBe(true);
+    }
+    // Some milliseconds each; one read again from each of its characters takes many seconds.
+    expect(performance.now() - from).toBeLessThan(10_000);
+  }, 120_000);
+
+  it('puts nothing in a text that is no markup', () => {
+    for (const text of ['at 3:2:1', 'std::vector::x', 'urn:uuid:1', '12:30:45', 'US$5 and $6', 'a $ b', '5 @ 3', 'and/or', 'x.example']) {
+      expect(markdownText(text)).toBe(text.split('$').join('\\$'));
+    }
   });
 });
 
@@ -134,7 +227,7 @@ describe('Export Findings… (CR9)', () => {
     expect(lines[4]).toBe('| ID | Element | Statement | Kind of doubt | Guidelines | Summary | What would settle it | Outcome | Note | Filed by | Filed |');
     expect(lines[6]).toContain('| F1 | G1 | The brake is safe. | rebutting | SU.1 |');
     // A pipe in the problem stays in its cell.
-    expect(lines.find((line) => line.startsWith('| F5 '))).toContain('| =cmd\\|"/c calc"\\! |');
+    expect(lines.find((line) => line.startsWith('| F5 '))).toContain('| \\=cmd\\|"/c calc"\\! |');
     expect(md).toContain('## F2 · G2');
     expect(md).toContain('- **Note**: Covered by T7.');
     expect(md).toContain('  - SU.1 Identify and address plausible challenges');

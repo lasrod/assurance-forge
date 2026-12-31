@@ -88,7 +88,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      security-events: write
+      security-events: write # to upload the findings to GitHub's code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,7 +167,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      security-events: write
+      security-events: write # to upload the findings to GitHub's code scanning
     strategy:
       fail-fast: false
       matrix:
@@ -389,11 +389,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      security-events: write
-      # To publish the results to the OpenSSF API and its badge.
-      id-token: write
-      # To read the branch protection rules.
-      actions: read
+      security-events: write # to upload the findings to GitHub's code scanning
+      id-token: write # to publish the results to the OpenSSF API and its badge
+      actions: read # to read the branch protection rules
     # Only the actions Scorecard allows may run in this job.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

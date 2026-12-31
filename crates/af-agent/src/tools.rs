@@ -231,7 +231,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PatternRequest,
         PatternRead,
-        "One pattern, by copy, library or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file or a pattern of the library, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
+        "One pattern, by copy, library or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file or a pattern of the library, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead. A pattern of more than about 500 KB may be refused, as too large for one answer (AF-MCP-055)."
     ),
     tool!(
         "review",

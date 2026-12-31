@@ -49,7 +49,9 @@ mod tests;
 mod window;
 
 use commands::this_agent_server;
-pub use commands::{claims_evidence_name, findings_name, percent_decoded, review_name};
+pub use commands::{
+    claims_evidence_name, findings_name, percent_decoded, review_name, save_commands,
+};
 use saving::{FileOnDisk, digest};
 pub use saving::{ReviewTarget, SavedThenReview};
 use std::path::{Path, PathBuf};

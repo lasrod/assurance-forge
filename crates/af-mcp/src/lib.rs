@@ -25,12 +25,13 @@ use af_files::paths;
 use af_layout::Style;
 use rmcp::ServerHandler;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
-    GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult,
-    ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
-    Prompt, PromptArgument, PromptMessage, ReadResourceRequestParams, ReadResourceResponse,
-    ReadResourceResult, Resource, ResourceContents, ResourceTemplate, Role, ServerCapabilities,
-    ServerConfig, Tool, ToolAnnotations,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
+    CustomResult, ErrorCode, GetPromptRequestParams, GetPromptResponse, GetPromptResult,
+    Implementation, ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult,
+    ListToolsResult, PaginatedRequestParams, Prompt, PromptArgument, PromptMessage,
+    ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, RequestId, Resource,
+    ResourceContents, ResourceTemplate, Role, ServerCapabilities, ServerConfig, Tool,
+    ToolAnnotations,
 };
 use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
 use serde_json::Value;
@@ -1417,9 +1418,139 @@ fn replied(reply: af_link::Reply) -> Result<Value, Refusal> {
     }
 }
 
+/// How many bytes `value` is as JSON, counted without holding them.
+fn json_bytes(value: &impl serde::Serialize) -> usize {
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self.0.saturating_add(bytes.len());
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Count(0);
+    // What cannot be written as JSON is never sent: too large, to be safe.
+    serde_json::to_writer(&mut count, value).map_or(usize::MAX, |()| count.0)
+}
+
+/// The size and the limit of the message that answers the request `id` with
+/// `result`, when it is larger than [`af_agent::ANSWER_BYTES_MAX`] (MC7): the
+/// whole line, so what the text and the structured content repeat is counted
+/// twice, as it is sent.
+fn too_large(result: &impl serde::Serialize, id: &RequestId) -> Option<Vec<String>> {
+    const AROUND: usize = "{\"jsonrpc\":\"2.0\",\"id\":,\"result\":}\n".len();
+    let size = json_bytes(result)
+        .saturating_add(json_bytes(id))
+        .saturating_add(AROUND);
+    (size > af_agent::ANSWER_BYTES_MAX)
+        .then(|| vec![size.to_string(), af_agent::ANSWER_BYTES_MAX.to_string()])
+}
+
+/// `result`, the answer of a resource or a prompt, where it is no larger than
+/// what is sent (MC7).
+fn fits<T: serde::Serialize>(result: T, id: &RequestId) -> Result<T, Refusal> {
+    match too_large(&result, id) {
+        None => Ok(result),
+        Some(sizes) => Err(Refusal::new(codes::ANSWER_TOO_LARGE, sizes)),
+    }
+}
+
+/// Whether the call of `name` with `arguments` changes nothing: a tool that
+/// only reads, or a preview of `propose`, which files nothing.
+fn only_reads(name: &str, arguments: Option<&Value>) -> bool {
+    af_agent::tool(name).is_some_and(|tool| tool.read_only)
+        || matches!(
+            af_agent::call(name, arguments),
+            Ok(Call::Propose(asked)) if asked.preview == Some(true)
+        )
+}
+
+/// The result of a call that `answer` answers, and what is logged of it: of
+/// an answer too large to send (MC7), that alone. `reads` says that the call
+/// changed nothing: one that may have is said to be done (AF-MCP-056), never
+/// refused, as the agent would then make it again. `say` words a refusal.
+fn sent(
+    answer: Result<Value, Refusal>,
+    reads: bool,
+    id: &RequestId,
+    say: impl Fn(&Refusal) -> Value,
+) -> (CallToolResult, Result<Value, Refusal>) {
+    let refused = |refusal: &Refusal| refused_result(&held(say(refusal)));
+    let result = match &answer {
+        Ok(value) if value.is_object() => CallToolResult::structured(value.clone()),
+        // Structured content is an object: a build's tool may answer with
+        // anything.
+        Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+        // A refusal is not the tool's answer, so it is not structured
+        // content, which the tool's output schema describes: its code and
+        // arguments are the text.
+        Err(refusal) => refused(refusal),
+    };
+    let Some(sizes) = too_large(&result, id) else {
+        return (result, answer);
+    };
+    let instead = match &answer {
+        Ok(_) if reads => Refusal::new(codes::ANSWER_TOO_LARGE, sizes),
+        Ok(_) => Refusal::new(codes::DONE_NOT_SENT, sizes),
+        // Held to its size above: it is the request's own id that is long.
+        Err(_) => return (result, answer),
+    };
+    (refused(&instead), Err(instead))
+}
+
+/// What a refusal says, with what a build adds to it: a meaning that makes it
+/// very long is left out, and it says so; then its arguments, where they still
+/// make it so. Its code is kept. One as long, which no build has a use for, is
+/// cut and said to be.
+fn held(mut said: Value) -> Value {
+    const MOST: usize = af_agent::ANSWER_BYTES_MAX / 4;
+    if json_bytes(&said) > MOST
+        && let Some(object) = said.as_object_mut()
+        && object.remove("meaning").is_some()
+    {
+        said["meaning_left_out"] = Value::Bool(true);
+    }
+    if json_bytes(&said) > MOST
+        && let Some(arguments) = said["arguments"].as_array_mut()
+        && !arguments.is_empty()
+    {
+        arguments.clear();
+        said["arguments_left_out"] = Value::Bool(true);
+    }
+    // Long still, and nothing else is left that can be: its code is.
+    if json_bytes(&said) > MOST
+        && let Some(code) = said["code"].as_str()
+        && let short = log::cut(code, 64)
+        && short != code
+    {
+        said["code"] = Value::String(short);
+        said["code_cut"] = Value::Bool(true);
+    }
+    said
+}
+
+fn refused_result(said: &Value) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(said.to_string())])
+}
+
 /// A refusal as it is sent: its code and arguments, and what they mean
-/// (MF15).
+/// (MF15). Arguments that would make it very long, such as a name as the
+/// agent gave it, are left out whole and it says so (MC7); its code, which
+/// tells the agent what to do, is always sent. As text in a message it is at
+/// most twice as long, so it is held to a quarter of an answer's limit.
 fn refusal_value(refusal: &Refusal) -> Value {
+    let said = refusal_said(refusal);
+    if refusal.arguments.is_empty() || json_bytes(&said) <= af_agent::ANSWER_BYTES_MAX / 4 {
+        return said;
+    }
+    let mut said = refusal_said(&Refusal::new(&refusal.code, Vec::new()));
+    said["arguments_left_out"] = Value::Bool(true);
+    said
+}
+
+fn refusal_said(refusal: &Refusal) -> Value {
     let mut value = serde_json::json!({ "code": refusal.code, "arguments": refusal.arguments });
     if let Some(meaning) = af_agent::refusal_meaning(refusal) {
         value["meaning"] = Value::String(meaning);
@@ -1464,6 +1595,8 @@ pub fn outcome_line(
 ) -> log::Line {
     let code = match (answer, panicked) {
         (_, Some(_)) => log::codes::PANICKED,
+        // Done, and only its answer not sent (MC7): not a refusal.
+        (Err(refusal), None) if refusal.code == codes::DONE_NOT_SENT => log::codes::CALL_ANSWERED,
         (Ok(_), None) => log::codes::CALL_ANSWERED,
         (Err(_), None) => log::codes::CALL_REFUSED,
     };
@@ -1718,32 +1851,26 @@ impl ServerHandler for Mcp {
                 }
                 tokio::time::sleep(left.min(POLL)).await;
             };
+            // A build's tool is never taken to only read, whatever its hint
+            // says: only the application knows what it does (`Server::pass`).
+            let reads = of_build.is_none() && only_reads(&name, arguments.as_ref());
+            let (result, answer) = sent(answer, reads, &context.id, |refusal| {
+                let mut said = refusal_value(refusal);
+                let mut own = self.build.meanings.iter();
+                if of_build.is_some()
+                    && said.get("meaning").is_none()
+                    && let Some((_, meaning)) = own.find(|(code, _)| *code == refusal.code)
+                {
+                    said["meaning"] = Value::String(meaning.clone());
+                }
+                said
+            });
             let elapsed = started.elapsed().as_millis();
             log::Line {
                 client: client.as_ref().map(|client| client.name.clone()),
                 ..outcome_line(&name, &answer, panicked.as_ref(), elapsed).in_session(&self.session)
             }
             .write();
-            let result = match answer {
-                Ok(value) if value.is_object() => CallToolResult::structured(value),
-                // Structured content is an object: a build's tool may answer
-                // with anything.
-                Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
-                // A refusal is not the tool's answer, so it is not structured
-                // content, which the tool's output schema describes: its code
-                // and arguments are the text.
-                Err(refusal) => {
-                    let mut said = refusal_value(&refusal);
-                    let mut own = self.build.meanings.iter();
-                    if of_build.is_some()
-                        && said.get("meaning").is_none()
-                        && let Some((_, meaning)) = own.find(|(code, _)| *code == refusal.code)
-                    {
-                        said["meaning"] = Value::String(meaning.clone());
-                    }
-                    CallToolResult::error(vec![ContentBlock::text(said.to_string())])
-                }
-            };
             Ok(result.into())
         }
     }
@@ -1789,11 +1916,14 @@ impl ServerHandler for Mcp {
     ) -> impl Future<Output = Result<ReadResourceResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
     {
         let client = context.client_info().map(Client::from);
-        std::future::ready(match af_api::agent_resource(&request.uri) {
-            Ok(text) => Ok(ReadResourceResult::new(vec![
+        let read = af_api::agent_resource(&request.uri).and_then(|text| {
+            let read = ReadResourceResult::new(vec![
                 ResourceContents::text(text, request.uri).with_mime_type("application/json"),
-            ])
-            .into()),
+            ]);
+            fits(read, &context.id)
+        });
+        std::future::ready(match read {
+            Ok(read) => Ok(read.into()),
             Err(refusal) => {
                 log::Line {
                     client: client.map(|client| client.name),
@@ -1838,10 +1968,24 @@ impl ServerHandler for Mcp {
         std::future::ready(Ok(ListPromptsResult::with_all_items(prompts)))
     }
 
+    /// A method there is not: said in words of af-mcp's own, not with the
+    /// method's name, which may be of any length (MC7).
+    fn on_custom_request(
+        &self,
+        _request: CustomRequest,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<CustomResult, rmcp::ErrorData>> + MaybeSendFuture + '_ {
+        std::future::ready(Err(rmcp::ErrorData::new(
+            ErrorCode::METHOD_NOT_FOUND,
+            "af-mcp has no such method",
+            None,
+        )))
+    }
+
     fn get_prompt(
         &self,
         request: GetPromptRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<GetPromptResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
     {
         let mut arguments = BTreeMap::new();
@@ -1855,19 +1999,18 @@ impl ServerHandler for Mcp {
             };
             arguments.insert(name, value);
         }
-        std::future::ready(match af_agent::prompt(&request.name, &arguments) {
-            Ok(text) => {
-                let description = af_agent::PROMPTS
-                    .iter()
-                    .find(|prompt| prompt.name == request.name)
-                    .map(|prompt| prompt.description)
-                    .unwrap_or_default();
-                Ok(
-                    GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
-                        .with_description(description)
-                        .into(),
-                )
-            }
+        let prompt = af_agent::prompt(&request.name, &arguments).and_then(|text| {
+            let description = af_agent::PROMPTS
+                .iter()
+                .find(|prompt| prompt.name == request.name)
+                .map(|prompt| prompt.description)
+                .unwrap_or_default();
+            let prompt = GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
+                .with_description(description);
+            fits(prompt, &context.id)
+        });
+        std::future::ready(match prompt {
+            Ok(prompt) => Ok(prompt.into()),
             Err(refusal) => Err(rmcp::ErrorData::invalid_params(
                 refusal.code.clone(),
                 Some(refusal_value(&refusal)),
@@ -1921,7 +2064,10 @@ mod real_links;
 mod tried;
 #[cfg(test)]
 mod tests {
-    use super::{Read, Server, ask_once, log, outcome_line, read_report, read_resolved};
+    use super::{
+        Read, Refusal, RequestId, Server, ask_once, codes, json_bytes, log, outcome_line,
+        read_report, read_resolved, refusal_value, sent,
+    };
     use crate::tried::tried;
     use af_api::contract::LinkedState;
 
@@ -2034,6 +2180,111 @@ mod tests {
                 ..log::Line::new(log::codes::CALL_ANSWERED)
             }
         );
+    }
+
+    #[test]
+    fn a_tool_that_may_change_something_is_never_refused_for_its_answers_size() {
+        // MC7, of every tool: told that a change was refused, an agent makes
+        // it again.
+        let long = serde_json::json!({ "text": "a".repeat(af_agent::ANSWER_BYTES_MAX) });
+        let mut changing = 0;
+        for tool in af_agent::TOOLS {
+            let (result, logged) = sent(
+                Ok(long.clone()),
+                tool.read_only,
+                &RequestId::Number(1),
+                refusal_value,
+            );
+            let code = if tool.read_only {
+                codes::ANSWER_TOO_LARGE
+            } else {
+                changing += 1;
+                codes::DONE_NOT_SENT
+            };
+            assert_eq!(logged.err().map(|r| r.code), Some(code.to_owned()));
+            assert_eq!(result.is_error, Some(true), "{}", tool.name);
+            assert!(result.structured_content.is_none(), "{}", tool.name);
+            assert!(json_bytes(&result) < 4_096, "{}", tool.name);
+        }
+        assert!(changing > 5, "{changing}");
+    }
+
+    #[test]
+    fn a_refusal_keeps_its_code_whatever_the_length_of_the_requests_id_or_its_meaning() {
+        let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+        let id = RequestId::String(long.as_str().into());
+        let refused = || Err(Refusal::new(codes::NO_CASE, Vec::new()));
+        let told = |result: &rmcp::model::CallToolResult| {
+            let content = serde_json::to_value(result).unwrap_or_default();
+            let text = content["content"][0]["text"].as_str().unwrap_or_default();
+            serde_json::from_str::<serde_json::Value>(text).unwrap_or_default()
+        };
+        // What the client gave as the id is the client's, and beside this.
+        let (result, logged) = sent(refused(), true, &id, refusal_value);
+        assert_eq!(told(&result)["code"], codes::NO_CASE);
+        assert_eq!(
+            logged.err().map(|r| r.code),
+            Some(codes::NO_CASE.to_owned())
+        );
+        assert!(json_bytes(&result) < 4_096);
+        let (result, _) = sent(Ok(serde_json::json!({})), false, &id, refusal_value);
+        assert_eq!(told(&result)["code"], codes::DONE_NOT_SENT);
+        assert!(json_bytes(&result) < 4_096);
+        // A code no build has a use for is cut, and nothing else made of it.
+        let (result, _) = sent(
+            Err(Refusal::new(&long, Vec::new())),
+            true,
+            &RequestId::Number(1),
+            refusal_value,
+        );
+        assert_eq!(
+            told(&result),
+            serde_json::json!({
+                "code": format!("{}...", "a".repeat(64)), "arguments": [], "code_cut": true
+            })
+        );
+        assert_eq!(result.is_error, Some(true));
+        // The refusal made in place of an answer is held to its size as well.
+        let worded = |refusal: &Refusal| {
+            let mut said = refusal_value(refusal);
+            said["meaning"] = serde_json::Value::String(long.clone());
+            said
+        };
+        for (reads, code) in [
+            (true, codes::ANSWER_TOO_LARGE),
+            (false, codes::DONE_NOT_SENT),
+        ] {
+            let answer = Ok(serde_json::json!({ "text": long }));
+            let (result, _) = sent(answer, reads, &RequestId::Number(1), worded);
+            assert_eq!(told(&result)["code"], code);
+            assert_eq!(told(&result)["meaning_left_out"], true);
+            assert!(json_bytes(&result) < 4_096, "{code}");
+        }
+        // Just at its size without the meaning, so that the word of its being
+        // left out is too much: the arguments go, and a code of 80 stays whole.
+        let code = "b".repeat(80);
+        let most = af_agent::ANSWER_BYTES_MAX / 4;
+        let bare = json_bytes(&serde_json::json!({ "code": code, "arguments": [""] }));
+        let argument = "c".repeat(most - bare);
+        let refusal = Refusal::new(&code, vec![argument]);
+        assert_eq!(json_bytes(&refusal_value(&refusal)), most, "setup");
+        let (result, _) = sent(Err(refusal), true, &RequestId::Number(1), worded);
+        assert_eq!(
+            told(&result),
+            serde_json::json!({
+                "code": code, "arguments": [], "meaning_left_out": true, "arguments_left_out": true
+            })
+        );
+        // A short code is never said to be cut, whatever else is long.
+        let more = |refusal: &Refusal| {
+            let mut said = refusal_value(refusal);
+            said["more"] = serde_json::Value::String(long.clone());
+            said
+        };
+        let refusal = Refusal::new(codes::NO_CASE, Vec::new());
+        let (result, _) = sent(Err(refusal), true, &RequestId::Number(1), more);
+        assert_eq!(told(&result)["code"], codes::NO_CASE);
+        assert!(told(&result)["code_cut"].is_null());
     }
 
     #[test]

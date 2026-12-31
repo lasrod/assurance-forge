@@ -248,7 +248,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      issues: write
+      issues: write # to open or comment on the issue labelled nightly
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}

@@ -439,6 +439,95 @@ describe('the core in its worker', () => {
     expect(store.writes.slice(writes)).toEqual([]);
   });
 
+  it('once poisoned, writes neither the case nor its review for a Save, nor a file made from the case', async () => {
+    // A worker of its own, its core's every call by name.
+    const called: (string | symbol)[] = [];
+    class Counted extends StandIn {
+      constructor() {
+        super();
+        return new Proxy(this, {
+          get(target, key) {
+            const value: unknown = Reflect.get(target, key, target);
+            if (typeof value !== 'function') return value;
+            return (...args: unknown[]) => {
+              called.push(key);
+              return (value as (...args: unknown[]) => unknown).apply(target, args);
+            };
+          },
+        });
+      }
+      importGsnMetamodel(): string {
+        return JSON.stringify({ result: 'written', xmi: '<imported/>' });
+      }
+      exportSvg(): unknown {
+        return { unpacked: 'a picture', free: () => undefined };
+      }
+      exportPage(): unknown {
+        return { unpacked: 'a page', free: () => undefined };
+      }
+      hasFace(): boolean {
+        return true;
+      }
+      fontBytes(): Uint8Array {
+        return new Uint8Array();
+      }
+    }
+    // The export module: a file whose one byte is the length of what it is given.
+    const packer = {
+      default: async () => undefined,
+      Packer: class {
+        pack(unpacked: string) {
+          return { name: unpacked, bytes: new Uint8Array([unpacked.length]), free: () => undefined };
+        }
+      },
+    };
+    const shared = scope.self;
+    const own: Posted[] = [];
+    scope.self = { location: { origin: ORIGIN }, onmessage: null, onmessageerror: null, postMessage: (message) => void own.push(message) };
+    try {
+      serveCore({
+        url: new URL('http://localhost:4174/assets/stand_in_bg.wasm'),
+        init: async () => undefined,
+        Core: Counted as unknown as CompiledCore['Core'],
+        packer: packer as unknown as CompiledCore['packer'],
+      });
+      /** All the worker tells the page for one call. */
+      const told = async (id: number, method: string, args: unknown[] = []) => {
+        const from = own.length;
+        scope.self.onmessage?.({ origin: '', data: { id, method, args } } as MessageEvent<Call>);
+        await vi.waitFor(() => expect(own.slice(from).some((message) => 'id' in message && message.id === id)).toBe(true));
+        await settle();
+        return own.slice(from);
+      };
+      const fonts = { sansRegular: new Uint8Array(), sansSemiBold: new Uint8Array(), japaneseRegular: new Uint8Array(), japaneseSemiBold: new Uint8Array(), monoRegular: new Uint8Array() };
+      expect((await told(1, 'start', [fonts, 'en', 0])).at(-1)).toMatchObject({ ok: true });
+      // What the page asks for each file, the core's call that makes it, and the file.
+      const asked: [string, unknown[], string, object][] = [
+        ['write', ['case.sacm', 1], 'write', { value: { result: 'written', text: '<xmi/>' } }],
+        ['writeReview', ['case.sacm', 1, 1, 1], 'writeReview', { value: { result: 'written', text: JSON.stringify({ savedAt: 1, finding: review.finding }) } }],
+        ['importMade', [], 'importGsnMetamodel', { json: JSON.stringify({ result: 'written', xmi: '<imported/>' }) }],
+        ['exportSvgFile', [{}], 'exportSvg', { value: { result: 'exported', name: 'a picture', bytes: new Uint8Array([9]) } }],
+        ['exportPageFile', [{}], 'exportPage', { value: { result: 'exported', name: 'a page', bytes: new Uint8Array([6]) } }],
+      ];
+      let id = 1;
+      // Before the fault, each is written, from the core.
+      for (const [method, args, call, file] of asked) {
+        const from = called.length;
+        expect(await told(++id, method, args), method).toMatchObject([{ id, ok: true, ...file }]);
+        expect(called.slice(from), method).toContain(call);
+      }
+      expect(await told(++id, 'diagram')).toMatchObject([{ poisoned: true }, { ok: false, thrown: { message: 'unreachable' } }]);
+      const before = [...called];
+      for (const [method, args] of asked) {
+        // The refusal and nothing more, so the page has no text to download.
+        expect(await told(++id, method, args), method).toEqual([{ id, ok: false, thrown: { error: true, name: 'Error', message: 'core-poisoned' } }]);
+      }
+      expect(called).toEqual(before);
+    } finally {
+      scope.self = shared;
+    }
+  });
+
   it('says a call it could not read is lost, so the page fails the calls waiting', () => {
     scope.self.onmessageerror?.();
     expect(posted.at(-1)).toEqual({ lost: true });

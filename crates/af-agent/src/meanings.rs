@@ -224,6 +224,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-054",
         "You gave more findings for this node in one record_reviews than the user lets an agent file at a time; the arguments are how many you gave and how many they let. Nothing of the node was recorded. File them one by one with file_finding, which asks the user where it must, then record the rest of the node with record_reviews and no findings.",
     ),
+    (
+        "AF-MCP-055",
+        "The answer is larger than af-mcp sends in one, so nothing of it was sent; the arguments are its size and the limit, in bytes. Ask for less where the tool lets you: fewer rows with limit, less depth, one pass of a packet with pass, or one element by its id. For review_changes, take a new since from review with limit 1 and go on from it: it does not tell what was decided before, so read that with review, a few rows at a time. Where nothing makes it smaller, do not call again: tell the user what could not be read, as a very long text in the case is the usual cause.",
+    ),
+    (
+        "AF-MCP-056",
+        "The call was carried out, but its answer is larger than af-mcp sends in one, so it was not sent; the arguments are its size and the limit, in bytes. Do not make the call again: what it changed is changed. Read what is there now with status, review or case_overview, and tell the user that you did not see the whole answer.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
