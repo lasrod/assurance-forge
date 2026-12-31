@@ -346,6 +346,12 @@ function refusals({ manifest, records, keys, cases, failures }, cleanOnly) {
     }
   }
   if (records.length !== byDir.size) why.push('a unit is given twice');
+  const planned = new Map(manifest.units.map((unit) => [unit.dir, unit]));
+  for (const { unit } of records) {
+    const known = planned.get(unit.dir);
+    if (!known) why.push(`${unit.dir} is given, and the manifest plans no such unit`);
+    else if (['side', 'case', 'node', 'run'].some((field) => unit[field] !== known[field])) why.push(`${unit.dir} is given as another unit than the manifest plans there`);
+  }
   if (missing) why.push(`${missing} of ${manifest.units.length} planned unit(s) have no record`);
   if (notCompleted) why.push(`${notCompleted} planned pass(es) did not complete: a failed session is never scored as a miss; run the rest first`);
   const keyed = new Map(keys.map((entry) => [entry.path, entry]));
