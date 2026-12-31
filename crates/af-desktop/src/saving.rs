@@ -68,6 +68,10 @@ pub(crate) const SHELL_FAILED: &str = "AF-SAVE-007";
 /// case's relative references would name other files (#1795).
 pub(crate) const THROUGH_LINK: &str = "AF-SAVE-016";
 
+/// AF-SAVE-018: another program made a file at the free name chosen for an
+/// import or an export, which nobody was asked about (#1904).
+pub(crate) const MADE_MEANWHILE: &str = "AF-SAVE-018";
+
 /// AF-SAVE-014: saving on accept (SG9 of the agent save plan) found no file
 /// to save the case to, where File ▸ Save would ask (S6, R6).
 pub(crate) const NO_FILE_ON_ACCEPT: &str = "AF-SAVE-014";
@@ -219,7 +223,10 @@ impl Desktop {
     ///   another folder, from which they would name other files or none
     ///   (`AF-IMPORT-010`), or `path` is one of those files (`AF-SAVE-010`,
     ///   SF5);
-    /// - the system refuses to write it (`AF-SAVE-005`).
+    /// - nothing was at `path` and another program has made a file there since
+    ///   (`AF-SAVE-018`, #1904);
+    /// - the system refuses to write it, or to say whether anything is at
+    ///   `path` (`AF-SAVE-005`).
     ///
     /// # Errors
     ///
@@ -231,6 +238,7 @@ impl Desktop {
         watch: &mut dyn OpenWatch,
     ) -> Result<ImportOpened, String> {
         use af_api::gsn_metamodel::{IMPORT_LINKED_ELSEWHERE, IMPORT_OVER_SOURCE};
+        let free = is_free(path);
         let refused = |code: &str, detail: Option<String>| ImportOpened::Refused {
             refusals: vec![ImportRefusal {
                 code: code.to_owned(),
@@ -267,8 +275,8 @@ impl Desktop {
                 return Ok(refused(af_api::SAVE_OVER_LINKED, Some(part)));
             }
         }
-        if write_whole(path, made.as_bytes()).is_err() {
-            return Ok(refused(NOT_WRITABLE, None));
+        if let Err(code) = write_chosen(path, made.as_bytes(), &free) {
+            return Ok(refused(code, None));
         }
         let opened = self.open_path_watched(path, watch)?;
         Ok(ImportOpened::Imported { file: opened })
@@ -508,16 +516,18 @@ impl Desktop {
     /// open since, or this one changed, `path` could not be held against the
     /// files of the case exported, and nothing is written (AF-SAVE-006).
     /// Refused for the case, a file it links to or the review report
-    /// (AF-REPORT-018, #1823, #1843).
+    /// (AF-REPORT-018, #1823, #1843), and for a file another program has made
+    /// at `path` since, where nothing was (AF-SAVE-018, #1904).
     pub fn export_to(&self, path: &Path, revision: u32, bytes: &[u8]) -> SaveResult {
+        let free = is_free(path);
         if revision != self.core.revision() {
             return save_refused(CHANGED_MEANWHILE);
         }
         if self.is_review_report(path) || self.is_case_or_linked(path, false) {
             return save_refused(REPORT_OVER_CASE);
         }
-        if write_whole(path, bytes).is_err() {
-            return save_refused(NOT_WRITABLE);
+        if let Err(code) = write_chosen(path, bytes, &free) {
+            return save_refused(code);
         }
         SaveResult::Saved {
             revision: 0,
@@ -1507,7 +1517,7 @@ impl Chosen {
         if !chosen {
             return Self::Not;
         }
-        if std::fs::symlink_metadata(path).is_err_and(|error| gone(&error)) {
+        if is_free(path).unwrap_or(false) {
             return Self::Free;
         }
         Self::Taken(held_now(path, read))
@@ -1516,6 +1526,42 @@ impl Chosen {
     fn is_so(&self) -> bool {
         *self != Self::Not
     }
+}
+
+/// Whether nothing is at `path`, not a link either; an error where that cannot
+/// be told.
+fn is_free(path: &Path) -> std::io::Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(false),
+        Err(error) if gone(&error) => Ok(true),
+        Err(error) => Err(error),
+    }
+}
+
+/// Writes `bytes` to `path`, which the user chose for an import or an export:
+/// over the file there, which the save dialog asked about, or, where nothing
+/// was (`free`), as a new file, never over one made there since (#1904). Not
+/// at all where it was not known: it may have been free. Else the code of why
+/// not.
+pub(crate) fn write_chosen(
+    path: &Path,
+    bytes: &[u8],
+    free: &std::io::Result<bool>,
+) -> Result<(), &'static str> {
+    #[cfg(test)]
+    between::before_a_try(path);
+    match free {
+        Ok(true) => {}
+        Ok(false) => return write_whole(path, bytes).map_err(|_| NOT_WRITABLE),
+        Err(_) => return Err(NOT_WRITABLE),
+    }
+    create_whole(path, bytes).map_err(|error| {
+        if made_since(&error) {
+            MADE_MEANWHILE
+        } else {
+            NOT_WRITABLE
+        }
+    })
 }
 
 /// What the file at `path` holds now; `None` where it cannot be read.
@@ -1649,8 +1695,9 @@ pub(crate) mod between {
     }
 
     /// `does` is called before each further try of this thread's saves and
-    /// keeps, once a save to a chosen place has written the case out, and before
-    /// a save makes a new file, with the file to be written.
+    /// keeps, once a save to a chosen place has written the case out, before a
+    /// save makes a new file, and before an import or an export is written, with
+    /// the file to be written.
     pub(crate) fn between_tries(does: impl FnMut(&Path) + 'static) {
         BETWEEN.with(|between| *between.borrow_mut() = Some(Box::new(does)));
     }

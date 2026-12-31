@@ -153,6 +153,70 @@ fn an_import_writes_a_new_file_and_opens_it() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// #1904: a file another program makes at the free name chosen, before the
+/// import is written there, is kept, and the file imported stays open.
+#[test]
+fn an_import_never_replaces_a_file_made_since_the_name_was_chosen() {
+    let (directory, _) = scratch("import-made-since");
+    let file = directory.join("argument.xmi");
+    assert!(std::fs::copy(testdata("sacm/gsn-metamodel-import.xmi"), &file).is_ok());
+    let mut desktop = opened(&file);
+    let made = made(&desktop);
+    let path = directory.join("argument.sacm");
+    crate::saving::between::between_tries(|at| assert!(std::fs::write(at, b"theirs").is_ok()));
+    let refused = desktop.import_to(&path, &made, &mut Unwatched);
+    assert_eq!(import_refusal(&refused), Some("AF-SAVE-018"), "{refused:?}");
+    assert_eq!(std::fs::read(&path).ok(), Some(b"theirs".to_vec()));
+    assert!(desktop.core.history().read_only.is_some());
+    crate::saving::between::between_tries(|_| ());
+    // Chosen again, the file there is one the save dialog asks about.
+    let imported = desktop.import_to(&path, &made, &mut Unwatched);
+    assert!(
+        matches!(imported, Ok(ImportOpened::Imported { .. })),
+        "{imported:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&path).ok(), Some(made));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1904: the same of an export.
+#[test]
+fn an_export_never_replaces_a_file_made_since_the_name_was_chosen() {
+    let (directory, copy) = scratch("export-made-since");
+    let desktop = opened(&copy);
+    let revision = desktop.core.revision();
+    let path = directory.join("review.md");
+    crate::saving::between::between_tries(|at| assert!(std::fs::write(at, b"theirs").is_ok()));
+    let refused = desktop.export_to(&path, revision, b"ours");
+    assert!(
+        matches!(&refused, SaveResult::Refused { code, .. } if code == "AF-SAVE-018"),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read(&path).ok(), Some(b"theirs".to_vec()));
+    crate::saving::between::between_tries(|_| ());
+    // Chosen again, the file there is one the save dialog asks about.
+    let saved = desktop.export_to(&path, revision, b"ours");
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+    assert_eq!(std::fs::read(&path).ok(), Some(b"ours".to_vec()));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1904: where the system did not say whether the name chosen was free, the
+/// file found there when it is written is not replaced.
+#[test]
+fn a_place_that_could_not_be_looked_at_is_not_written() {
+    let (directory, _) = scratch("place-not-told");
+    let path = directory.join("review.md");
+    assert!(std::fs::write(&path, b"theirs").is_ok());
+    let not_told = Err(std::io::ErrorKind::TimedOut.into());
+    assert_eq!(
+        crate::saving::write_chosen(&path, b"ours", &not_told),
+        Err("AF-SAVE-005")
+    );
+    assert_eq!(std::fs::read(&path).ok(), Some(b"theirs".to_vec()));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// GF-2, GM5: the import never writes over the file it is read from,
 /// and writes nothing when the file open no longer makes what was
 /// asked to be written.

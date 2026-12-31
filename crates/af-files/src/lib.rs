@@ -181,7 +181,7 @@ fn replaceable(path: &Path) -> bool {
 /// nowhere else.
 ///
 /// The temporary file is always made new: a link waiting at its name is
-/// removed, not written through.
+/// not written through.
 ///
 /// # Errors
 ///
@@ -416,19 +416,17 @@ fn put_with(
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let temporary = folder.join(format!(".{name}.af-save-{}", std::process::id()));
-    // One left by an earlier save of this process id, or a link put there.
-    let _ = std::fs::remove_file(&temporary);
+    #[cfg_attr(not(unix), expect(unused_mut, reason = "its mode is Unix's"))]
+    let mut options = std::fs::OpenOptions::new();
+    // The user's alone until it has the old one's permissions, which
+    // may let nobody else read it.
+    #[cfg(unix)]
+    if existing.is_some() {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    let named = |number: u32| folder.join(format!(".{name}.af-save-{number:06x}"));
+    let (mut file, temporary) = made_new(options, named, numbers())?;
     let written = (|| {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        // The user's alone until it has the old one's permissions, which
-        // may let nobody else read it.
-        #[cfg(unix)]
-        if existing.is_some() {
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        }
-        let mut file = options.open(&temporary)?;
         write(&mut file)?;
         file.sync_all()?;
         drop(file);
@@ -441,6 +439,47 @@ fn put_with(
         let _ = std::fs::remove_file(&temporary);
     }
     written
+}
+
+/// The most names tried for a temporary file.
+const NAMES: usize = 16;
+
+/// Numbers for a temporary file's name, new for each save: a process id is the
+/// same on two computers that save to one folder (#1904). Six hexadecimal
+/// digits, so that a long file name does not fit by one number and not by
+/// another.
+fn numbers() -> impl Iterator<Item = u32> {
+    use std::hash::{BuildHasher as _, Hasher as _, RandomState};
+    #[expect(clippy::cast_possible_truncation, reason = "any 24 bits will do")]
+    std::iter::repeat_with(|| RandomState::new().build_hasher().finish() as u32 & 0xff_ffff)
+}
+
+/// A file made new by `options` under the first of `numbers` whose name is
+/// free. What has a name already is another save's, or a link put there: it is
+/// never opened or removed, as removing it could take away what another
+/// computer is writing just now.
+fn made_new(
+    mut options: std::fs::OpenOptions,
+    named: impl Fn(u32) -> PathBuf,
+    numbers: impl Iterator<Item = u32>,
+) -> std::io::Result<(std::fs::File, PathBuf)> {
+    options.write(true).create_new(true);
+    let mut taken = std::io::ErrorKind::AlreadyExists.into();
+    for number in numbers.take(NAMES) {
+        let temporary = named(number);
+        match options.open(&temporary) {
+            Ok(file) => return Ok((file, temporary)),
+            // Windows says that a folder there is denied.
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AlreadyExists
+                    || std::fs::symlink_metadata(&temporary).is_ok() =>
+            {
+                taken = error;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(taken)
 }
 
 /// What a file read whole up to a cap held (SD14).
@@ -1245,12 +1284,62 @@ mod tests {
         assert_eq!(std::fs::read(&file).ok(), Some(b"report".to_vec()));
         // A link waiting at the temporary file's name is not written
         // through either.
-        let temporary = folder.join(format!(".case.review.json.af-save-{}", std::process::id()));
-        assert!(link_file(&elsewhere, &temporary));
-        assert!(write_whole(&file, b"again").is_ok());
+        let waiting = folder.join("1");
+        assert!(link_file(&elsewhere, &waiting));
+        let named = |number: u32| folder.join(number.to_string());
+        let (_, made) = made_with(&named, &[1, 2]).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(made, folder.join("2"));
         assert_eq!(std::fs::read(&elsewhere).ok(), Some(b"kept".to_vec()));
-        assert_eq!(std::fs::read(&file).ok(), Some(b"again".to_vec()));
-        assert!(std::fs::symlink_metadata(&temporary).is_err());
+        assert!(std::fs::symlink_metadata(&waiting).is_ok());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    fn made_with(
+        named: &impl Fn(u32) -> std::path::PathBuf,
+        numbers: &[u32],
+    ) -> std::io::Result<(std::fs::File, std::path::PathBuf)> {
+        super::made_new(std::fs::OpenOptions::new(), named, numbers.iter().copied())
+    }
+
+    /// #1904: what another computer's save is writing under the name this one
+    /// comes to is left as it is, and so is a folder there.
+    #[test]
+    fn a_temporary_file_of_another_save_is_never_removed() {
+        let folder = scratch("another-save");
+        let named = |number: u32| folder.join(format!("t{number}"));
+        assert!(std::fs::write(named(1), b"theirs").is_ok());
+        assert!(std::fs::create_dir(named(2)).is_ok());
+        let (_, made) = made_with(&named, &[1, 2, 3]).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(made, named(3));
+        assert_eq!(std::fs::read(named(1)).ok(), Some(b"theirs".to_vec()));
+        assert!(named(2).is_dir());
+        // With no free name the save is refused, and still removes nothing.
+        assert!(made_with(&named, &[1, 1, 3]).is_err());
+        assert_eq!(std::fs::read(named(1)).ok(), Some(b"theirs".to_vec()));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// #1904: two saves to one file at once, as from two computers, each have a
+    /// temporary file of their own, and one of the two is there whole after.
+    #[test]
+    fn two_saves_at_once_do_not_share_a_temporary_file() {
+        let folder = scratch("at-once");
+        let file = folder.join("case.sacm");
+        let mut during = Vec::new();
+        assert!(
+            super::replace_with(&file, |outer| {
+                use std::io::Write as _;
+                outer.write_all(b"first, ")?;
+                // The whole of another save, while this one is half written.
+                write_whole(&file, b"second")?;
+                during = names(&folder);
+                outer.write_all(b"whole")
+            })
+            .is_ok()
+        );
+        assert_eq!(during.len(), 2, "{during:?}");
+        assert_eq!(std::fs::read(&file).ok(), Some(b"first, whole".to_vec()));
+        assert_eq!(names(&folder), ["case.sacm"]);
         let _ = std::fs::remove_dir_all(&folder);
     }
 

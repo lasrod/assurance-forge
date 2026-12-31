@@ -31,7 +31,8 @@ describe('a choice named by its Goal in Japanese (G5-Q1)', () => {
 describe('isExportRefusal, why an export was refused said in words', () => {
   it('words every export code, the interactive page’s too, and no other', () => {
     for (let n = 1; n <= 11; n++) expect(isExportRefusal(`AF-EXPORT-${String(n).padStart(3, '0')}`), String(n)).toBe(true);
-    expect(isExportRefusal('AF-SAVE-005')).toBe(true);
+    for (const code of ['AF-SAVE-005', 'AF-SAVE-006', 'AF-SAVE-018', 'AF-REPORT-018']) expect(isExportRefusal(code), code).toBe(true);
+    expect(isExportRefusal('AF-SAVE-016')).toBe(false);
     expect(isExportRefusal('AF-EXPORT-999')).toBe(false);
     expect(isExportRefusal('open')).toBe(false);
   });

@@ -3128,6 +3128,7 @@ const en = {
   'AF-SAVE-015': 'The file cannot be checked for changes, and was not overwritten. Another program may have it open. File ▸ Save As… may replace it.',
   'AF-SAVE-016': 'This file is a link into another folder, where references such as {document} would break. Nothing was written. Choose the file itself.',
   'AF-SAVE-017': '{document} is behind a link to another computer, which is not followed. Nothing was written. Replace the link with a copy of its target.',
+  'AF-SAVE-018': 'Another program made a file with this name meanwhile. It was not overwritten. Try again.',
   savedRelinked: 'Saved {name}, with its references to other files rewritten to name the same files from its new folder: {list}.',
   relinkedPair: '{from} → {to}',
   linkedSaveTitle: 'Files this file cites',
@@ -3277,7 +3278,7 @@ export function isMessageKey(key: string): key is MessageKey {
 
 /** Whether `code`, why an export was refused, is worded: every AF-EXPORT code that has words, and those of the file. */
 export function isExportRefusal(code: string): code is MessageKey {
-  return (/^AF-EXPORT-\d{3}$/.test(code) || ['AF-SAVE-005', 'AF-SAVE-006', 'AF-REPORT-018'].includes(code)) && isMessageKey(code);
+  return (/^AF-EXPORT-\d{3}$/.test(code) || ['AF-SAVE-005', 'AF-SAVE-006', 'AF-SAVE-018', 'AF-REPORT-018'].includes(code)) && isMessageKey(code);
 }
 
 const ja: Record<MessageKey | PatternKey, string> = {
@@ -6274,6 +6275,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-SAVE-015': 'ファイルを読めず、変更の有無を確かめられないため、上書きしていません。別のプログラムが開いている可能性があります。「ファイル ▸ 名前を付けて保存…」で置き換えられる場合があります。',
   'AF-SAVE-016': '選んだファイルは別のフォルダーにあるファイルへのリンクです。そのフォルダーでは、{document} などの他のファイルへの参照が別のファイルを指すことになるため、何も書き込んでいません。リンク先のファイルを選んでください。',
   'AF-SAVE-017': '{document} までの間に別のコンピューターへのリンクがあり、そのリンクはたどらないため、何も書き込んでいません。リンクをリンク先のコピーに置き換えてください。',
+  'AF-SAVE-018': 'その間に別のプログラムが同じ名前のファイルを作成したため、上書きしていません。もう一度やり直してください。',
   savedRelinked: '{name} を保存し、他のファイルへの参照を、新しいフォルダーから同じファイルを指すように書き換えました: {list}。',
   relinkedPair: '{from} → {to}',
   linkedSaveTitle: 'このファイルが引用するファイル',
