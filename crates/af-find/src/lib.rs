@@ -1,4 +1,4 @@
-//! Find in a case (#1918; decisions FN1 to FN16 of `docs/roadmap/find.md`):
+//! Find in a case (#1918; decisions FN1 to FN16 of `docs/architecture/find.md`):
 //! which elements match what was typed, in which order, and why.
 //!
 //! The texts are read at each search and there is no index (FN15): the largest

@@ -1,5 +1,5 @@
-//! What an element is connected to, one step away (step 9 of
-//! `docs/roadmap/find.md`): by a line, by what it cites, or by citing the
+//! What an element is connected to, one step away (FN12 of
+//! `docs/architecture/find.md`): by a line, by what it cites, or by citing the
 //! same document.
 
 use std::collections::{HashMap, HashSet};

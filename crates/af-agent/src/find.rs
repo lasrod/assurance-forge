@@ -1,5 +1,5 @@
 //! `find`: what a search of the case is asked and answers (FN16 of
-//! `docs/roadmap/find.md`).
+//! `docs/architecture/find.md`).
 
 use crate::answers::Of;
 use schemars::JsonSchema;

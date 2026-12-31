@@ -1,4 +1,4 @@
-// The Find panel (#1918, step 3 of docs/roadmap/find.md): a field, what the
+// The Find panel (#1918; docs/architecture/find.md): a field, what the
 // search came to, and the results in groups by why each is there, the most
 // certain first. The arrows only move along the results; Enter or a click
 // opens one on the diagram. An empty answer says what was looked through and

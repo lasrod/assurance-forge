@@ -1,4 +1,4 @@
-//! What a result is connected to (step 9 of `docs/roadmap/find.md`).
+//! What a result is connected to (FN12 of `docs/architecture/find.md`).
 
 use af_find::{Connection, Filters, Kind, Relation, Search, Texts, To, connections};
 use af_gsn::view::{NodeKind, view};

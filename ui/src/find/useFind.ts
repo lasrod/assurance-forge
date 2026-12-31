@@ -1,4 +1,4 @@
-// Find in the application (#1918, step 3 of docs/roadmap/find.md): the
+// Find in the application (#1918; docs/architecture/find.md): the
 // panel's state and focus, a result opened on the diagram, the keys, and the
 // way back to the place the user chose before.
 

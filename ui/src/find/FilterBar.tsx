@@ -1,4 +1,4 @@
-// The filters of Find (#1918, step 5 of docs/roadmap/find.md): one menu with a
+// The filters of Find (#1918; docs/architecture/find.md): one menu with a
 // list of values for each, and a button for each value chosen, which removes
 // it. A filter stays until it is removed, whatever is typed or selected, and
 // one whose module or element is gone stays too: dropped, it would silently

@@ -1,7 +1,7 @@
 # Searches with known answers
 
 `searches.toml` holds searches of the samples, each with what a search must
-find (#1918; [the plan](../../docs/roadmap/find.md), "How it is known to
+find (#1918; [its page](../../docs/architecture/find.md), "How it is known to
 work"). The answers were judged by reading the cases, not from what the search
 gave. `crates/af-find/tests/searches.rs` runs them.
 
