@@ -9489,7 +9489,7 @@
       </taggedValue>
       <description xmi:id="description_750">
         <content>
-          <value lang="en" content="Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts, and a refusal that has to carry back a request id of more than 500 KB." />
+          <value lang="en" content="Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts, and a refusal that has to carry back a request id of about half of 1 MiB or longer." />
         </content>
       </description>
     </argumentElement>

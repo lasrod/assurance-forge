@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:ede9915b85e68b02e5029aaf1f59bf6a8aee2ff32d1c4f15ee7f4f04ec0ce0ac"
+    "digest": "sha256:c14df6ad383ab36b52127ccf472253a5d670f87b03ee7fa4ff71ba28a3c91e4f"
   },
-  "savedAt": 1798688462290.0,
+  "savedAt": 1798695559152.0,
   "reviewers": [
     "Jesper"
   ],
@@ -11489,6 +11489,31 @@
       ],
       "client": "Claude Code",
       "why": "Decide this one last. Only the number changes, from 29 to 23. It is right if you accept the new evidence for G1.2.21, G1.2.31, G1.3.25, G1.6.26 and G1.4.3, which closes the gaps for EX4, EX1, MC7, RL1, MC8 and MC9. If you reject one of those, reject this too, and I will propose the right number."
+    },
+    {
+      "id": "P123",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798689001797.7322,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798695554513.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:ede9915b85e68b02e5029aaf1f59bf6a8aee2ff32d1c4f15ee7f4f04ec0ce0ac",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_411",
+          "field": "Statement",
+          "language": "en",
+          "text": "Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts, and a refusal that has to carry back a request id of about half of 1 MiB or longer."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Corrects my own wording in P118. It said \"500 KB\", and the glossary does not define KB, so the case showed a problem. The meaning is the same."
     }
   ],
   "requests": [],
@@ -223658,7 +223683,7 @@
   ],
   "next": {
     "finding": 75,
-    "proposal": 123,
+    "proposal": 124,
     "request": 1
   }
 }
