@@ -54,6 +54,7 @@ import {
   type PatternAnswers,
 } from './patternUse';
 import { InstanceTable } from './InstanceTable';
+import { complete, rowsOf, wrongCells } from './instanceRows';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -659,6 +660,9 @@ function Ball({
   const { picked, repick } = useContext(MasterDetailContext);
   // The deletion being made in the list, letter by letter.
   const deletion = useRef<ListDeletion<Picked> | null>(null);
+  // Before the last step in the table that no field can take back, and what it made.
+  const step = useRef<{ answers: PatternAnswers; selected: Record<string, Picked>; made: PatternAnswers } | null>(null);
+  const [held, setHeld] = useState<number | null>(null);
   const name = ballName(ball, t);
   const testId = ballTestId(ball);
   // A ball on the line into a choice is named by its Goal, in words. It has
@@ -703,17 +707,30 @@ function Ball({
   const columns = columnsOf(ball);
   const text = heldAt(answers.lists, key) ?? '';
   const read = readList(text, columns);
-  const count = read.kind === 'rows' ? read.rows.length : null;
+  const rows = columns.length > 1 ? rowsOf(text, columns.length) : null;
+  const count = read.kind === 'rows' ? read.rows.length : (rows?.filter(complete).length ?? 0);
+  // The first row to show as wrong: not one still being typed, though Apply waits for it.
+  const wrong = rows?.findIndex((row, at) => wrongCells(row, at === held).includes(true)) ?? -1;
   // Several are asked in a table, a field each (#1967); one is a list, a line each.
   const several = columns.length > 1;
   const only = ball.parameters[0];
   const describedBy = statement !== null ? `${statementId} ${countId}` : countId;
   // A line whose text alone changed keeps the answers inside it, and stays selected.
-  const edit = (value: string, caret: number) => {
+  const edit = (value: string, caret: number, whole = false) => {
     const edited = listEdited(form, { answers, selected: picked as Record<string, Picked> }, ball, scope, value, caret, deletion.current);
     deletion.current = edited.deletion;
+    step.current = whole ? { answers, selected: picked as Record<string, Picked>, made: edited.answers } : null;
     change(() => edited.answers);
     repick(() => edited.selected);
+  };
+  const undo = () => {
+    const last = step.current;
+    if (last?.made !== answers) return false;
+    step.current = null;
+    deletion.current = null;
+    change(() => last.answers);
+    repick(() => last.selected);
+    return true;
   };
   return (
     <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
@@ -738,18 +755,21 @@ function Ball({
         >
           {columns.length > 0 && !several
             ? t('usePatternInstances', { identifier: name, columns: columns.join(t('listSeparator')) })
-            : t('usePatternInstancesNoColumns', { identifier: name })}
+            : t(several ? 'usePatternInstancesRows' : 'usePatternInstancesNoColumns', { identifier: name })}
         </FieldLabel>
         {several ? (
           <InstanceTable
             columns={ball.parameters}
             text={text}
-            badLine={read.kind === 'bad' ? read.line : null}
+            identifier={name}
+            held={held}
             firstId={listId}
             labelledBy={labelId}
             describedBy={describedBy}
             t={t}
+            onHold={setHeld}
             onEdit={edit}
+            onUndo={undo}
             testId={`use-pattern-list-${testId}`}
           />
         ) : (
@@ -766,15 +786,10 @@ function Ball({
           />
         )}
         <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-count-${testId}`}>
-          {read.kind === 'bad' ? (
-            <span className="af-away-refusal">
-              {t('usePatternBadLine', {
-                identifier: name,
-                line: read.line,
-              })}
-            </span>
+          {wrong >= 0 ? (
+            <span className="af-away-refusal">{t('usePatternBadLine', { identifier: name, line: wrong + 1 })}</span>
           ) : (
-            t('usePatternInstanceCount', { count: count ?? 0 })
+            t('usePatternInstanceCount', { count })
           )}
           {ball.label && (
             <>

@@ -26,6 +26,17 @@ function cellsOf(line: string, width: number): Row {
   return [...kept, ...Array<string>(width - 1 - kept.length).fill(''), cells.slice(width - 1).join('\t')];
 }
 
+/** Whether each cell of `row` has its one value. */
+export const complete = (row: Row) => row.every((cell) => cell.trim() !== '' && !cell.includes('\t'));
+
+/**
+ * Which cells of `row` to show as wrong: one with more than its value, and an
+ * empty one beside one that is not, unless the row is `held`, being typed.
+ */
+export function wrongCells(row: Row, held: boolean): boolean[] {
+  return row.map((cell) => cell.includes('\t') || (!held && cell.trim() === '' && !blank(row)));
+}
+
 /** The text of `rows`: an empty row in the midst is an empty line, those at the end are none. */
 export function textOf(rows: readonly Row[]): string {
   let end = rows.length;

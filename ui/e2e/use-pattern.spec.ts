@@ -764,7 +764,7 @@ test('Of two identical lines, the second keeps its answers when the first is tak
 });
 
 test.describe('an instance with two values (#1967)', () => {
-  const field = (page: Page, column: string, line: number) => dialog(page).getByRole('textbox', { name: `{${column}}, line ${line}`, exact: true });
+  const field = (page: Page, column: string, line: number) => dialog(page).getByRole('textbox', { name: `{${column}}, row ${line}`, exact: true });
   const table = (page: Page) => dialog(page).getByTestId('use-pattern-list-G2');
   const paste = (page: Page, column: string, line: number, text: string) =>
     field(page, column, line).evaluate((at, given) => {
@@ -788,9 +788,10 @@ test.describe('an instance with two values (#1967)', () => {
     await page.keyboard.type('Brakes');
     await page.keyboard.press('Tab');
     await expect(field(page, 'owner', 1)).toBeFocused();
-    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('In G2, give line 1 one value per column');
-    await expect(field(page, 'owner', 1)).toHaveAttribute('aria-invalid', 'true');
-    await expect(field(page, 'item', 1)).not.toHaveAttribute('aria-invalid', 'true');
+    // What a row still lacks is not wrong while it is being typed; Apply waits for it and says so.
+    await expect(field(page, 'owner', 1)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('0 instances');
+    await expect(page.getByTestId('use-pattern-apply')).toHaveAccessibleDescription('In G2, give row 1 one value per column');
     await page.keyboard.type('Ann');
     await page.keyboard.press('Enter');
     await expect(field(page, 'item', 2)).toBeFocused();
@@ -801,7 +802,7 @@ test.describe('an instance with two values (#1967)', () => {
 
     // What a column means is behind its (?), and the focus stays by the lines when one is taken off.
     await expect(table(page).getByRole('button', { name: 'About {owner}' })).toBeVisible();
-    await table(page).getByRole('button', { name: 'Remove Line 1' }).click();
+    await table(page).getByRole('button', { name: 'Remove Row 1' }).click();
     await expect(field(page, 'item', 1)).toHaveValue('Steering');
     await expect(field(page, 'item', 1)).toBeFocused();
     await expect(page.getByTestId('use-pattern-count-G2')).toContainText('1 instance');
@@ -821,5 +822,62 @@ test.describe('an instance with two values (#1967)', () => {
     await paste(page, 'item', 1, 'Lights\tCid\nHorn\tDee');
     for (const [line, item] of ['Brakes', 'Lights', 'Horn', 'Steering'].entries()) await expect(field(page, 'item', line + 1)).toHaveValue(item);
     await expect(page.getByTestId('use-pattern-count-G2')).toContainText('4 instances');
+  });
+
+  test('says which field is wrong once its row is left, each of them', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await field(page, 'item', 1).fill('Brakes');
+    await field(page, 'item', 2).fill('Steering');
+    await expect(field(page, 'owner', 1)).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, 'owner', 1)).toHaveAccessibleDescription('In G2, give row 1 one value per column');
+    await expect(field(page, 'item', 1)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, 'owner', 2)).not.toHaveAttribute('aria-invalid', 'true');
+    await dialog(page).getByLabel('{property}', { exact: true }).focus();
+    await expect(field(page, 'owner', 2)).toHaveAccessibleDescription('In G2, give row 2 one value per column');
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('In G2, give row 1 one value per column');
+    await expect(table(page).getByRole('columnheader', { name: '{owner}', exact: true })).toBeVisible();
+  });
+
+  test('takes a removed row and pasted rows back with Ctrl+Z, and keeps the focus in the table', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await field(page, 'item', 1).focus();
+    await paste(page, 'item', 1, 'Brakes\tAnn\nSteering\tBo');
+    const said = page.getByTestId('use-pattern-list-G2-said');
+    await expect(said).toHaveText('2 rows pasted, from row 1');
+    await expect(field(page, 'owner', 2)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(table(page).getByRole('textbox')).toHaveCount(2);
+    await expect(field(page, 'item', 1)).toHaveValue('');
+    await expect(field(page, 'item', 1)).toBeFocused();
+    await expect(said).toHaveText('Undone.');
+
+    await paste(page, 'item', 1, 'Brakes\tAnn\nSteering\tBo');
+    await table(page).getByRole('button', { name: 'Remove Row 2' }).click();
+    await expect(field(page, 'item', 2)).toHaveValue('');
+    await expect(field(page, 'item', 2)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(field(page, 'item', 2)).toHaveValue('Steering');
+    await expect(field(page, 'owner', 2)).toHaveValue('Bo');
+    await expect(field(page, 'item', 2)).toBeFocused();
+
+    // Shift+Enter goes back, from the first field nowhere.
+    await page.keyboard.press('Shift+Enter');
+    await expect(field(page, 'owner', 1)).toBeFocused();
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Shift+Enter');
+    await expect(field(page, 'item', 1)).toBeFocused();
+  });
+
+  test('keeps the focus when the last row, after an empty one, is cleared', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await paste(page, 'item', 1, 'Brakes\tAnn\n\nSteering\t');
+    await field(page, 'item', 3).focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Delete');
+    await expect(table(page).getByRole('textbox')).toHaveCount(4);
+    await expect(field(page, 'item', 2)).toBeFocused();
   });
 });

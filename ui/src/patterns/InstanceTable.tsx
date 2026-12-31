@@ -3,39 +3,51 @@
 // row after the last is empty, and typing in it makes the next. Rows copied
 // from a spreadsheet are pasted into any field.
 
-import { useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
 import type { FormBall } from '../core/Core';
 import { Button, HelpTip, Trash2 } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { langOf } from '../shared/caseText';
 import { composing } from '../shared/composing';
-import { blockCells, caretIn, pasted, removed, rowsOf, textOf, typed, type Row } from './instanceRows';
+import { blockCells, caretIn, pasted, removed, rowsOf, textOf, typed, wrongCells, type Row } from './instanceRows';
 
 export function InstanceTable({
   columns,
   text,
-  badLine,
+  identifier,
+  held,
   firstId,
   labelledBy,
   describedBy,
   t,
+  onHold,
   onEdit,
+  onUndo,
   testId,
 }: {
   columns: FormBall['parameters'];
   text: string;
-  /** The first line that does not fit the columns, from 1; null where each does. */
-  badLine: number | null;
+  /** The ball's name, for what is said of a row. */
+  identifier: string;
+  /** The row the focus is in, from 0: what it still lacks is not wrong yet. */
+  held: number | null;
   /** The first field's id, which the table's label leads to. */
   firstId: string;
   labelledBy: string;
   describedBy: string;
   t: (key: MessageKey, values?: Record<string, string | number>) => string;
-  /** The list's text as it is now, and where in it the change ended. */
-  onEdit: (text: string, caret: number) => void;
+  onHold: (row: number | null) => void;
+  /** The list's text as it is now, and where in it the change ended. `step`: no field can take it back, so `onUndo` does. */
+  onEdit: (text: string, caret: number, step: boolean) => void;
+  /** Takes the last step back, where nothing has changed since; whether it did. */
+  onUndo: () => boolean;
   testId: string;
 }) {
   const table = useRef<HTMLTableElement>(null);
+  const ids = useId();
+  const [said, setSaid] = useState('');
+  // Where the last step was made, for the focus once it is taken back.
+  const stepAt = useRef({ row: 0, column: 0 });
   const rows = rowsOf(text, columns.length);
   const field = (row: number, column: number) => table.current?.querySelectorAll('tbody tr')[row]?.querySelectorAll('textarea')[column];
 
@@ -50,14 +62,32 @@ export function InstanceTable({
 
   const edited = (next: readonly Row[], row: number, column: number, caret: number, move = false) => {
     wanted.current = { row, column, move };
-    onEdit(textOf(next), caretIn(next, row, column, caret));
+    if (!move) setSaid('');
+    onEdit(textOf(next), caretIn(next, row, column, caret), move);
   };
 
-  /** Enter goes on to the next field, as a value has one line; Ctrl+Enter is the dialog's. */
+  /** Enter goes on to the next field, as a value has one line, and Shift+Enter back; Ctrl+Enter is the dialog's. */
   const onKeyDown = (event: KeyboardEvent, row: number, column: number) => {
-    if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || composing(event.nativeEvent)) return;
+    if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey || composing(event.nativeEvent)) return;
     event.preventDefault();
-    (column + 1 < columns.length ? field(row, column + 1) : field(row + 1, 0))?.focus();
+    // Held down, as from the button that removed a row, it goes nowhere.
+    if (event.repeat) return;
+    const at = row * columns.length + column + (event.shiftKey ? -1 : 1);
+    field(Math.floor(at / columns.length), (at + columns.length) % columns.length)?.focus();
+  };
+
+  /** Ctrl+Z brings back a removed row, and takes off pasted ones. */
+  const onUndoKey = (event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== 'z' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || composing(event.nativeEvent)) return;
+    if (!onUndo()) return;
+    event.preventDefault();
+    wanted.current = { ...stepAt.current, move: true };
+    setSaid(t('undone'));
+  };
+
+  const onFocus = (event: FocusEvent) => {
+    const row = event.target.closest('tbody tr');
+    onHold(row ? [...row.parentElement!.children].indexOf(row) : null);
   };
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>, row: number, column: number) => {
@@ -75,6 +105,8 @@ export function InstanceTable({
       return;
     }
     const { rows: next, last } = pasted(rows, row, column, cells);
+    stepAt.current = { row, column };
+    setSaid(t('usePatternRowsPasted', { count: cells.length, row: last - cells.length + 2 }));
     edited(next, last, columns.length - 1, next[last]!.at(-1)!.length, true);
   };
 
@@ -82,60 +114,96 @@ export function InstanceTable({
   const remove = (row: number) => {
     const { rows: next, caret } = removed(rows, row);
     wanted.current = { row, column: 0, move: true };
-    onEdit(textOf(next), caret);
+    stepAt.current = { row, column: 0 };
+    setSaid('');
+    onEdit(textOf(next), caret, true);
   };
 
   return (
-    <table ref={table} className="af-instance-table" aria-labelledby={labelledBy} aria-describedby={describedBy} data-testid={testId}>
-      <thead>
-        <tr>
-          {columns.map(({ token, definition, definitionLanguage }) => (
-            <th key={token} scope="col">
-              <span className="af-field-label-row">
-                <span className="datum-field-label">{token}</span>
-                {definition && (
-                  <HelpTip label={t('usePatternParameterAbout', { token })} text={definition} lang={langOf(definitionLanguage)} data-testid="use-pattern-column-tip" />
-                )}
-              </span>
-            </th>
-          ))}
-          <td />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((cells, row) => (
-          <tr key={row}>
-            {cells.map((cell, column) => (
-              <td key={columns[column]!.token}>
-                <textarea
-                  id={row === 0 && column === 0 ? firstId : undefined}
-                  className="datum-input af-text-input"
-                  rows={2}
-                  value={cell}
-                  spellCheck={false}
-                  aria-label={t('usePatternCell', { column: columns[column]!.token, line: row + 1 })}
-                  aria-invalid={(badLine === row + 1 && (cell.trim() === '' || cell.includes('\t'))) || undefined}
-                  onChange={(event) => edited(typed(rows, row, column, event.target.value), row, column, event.target.selectionStart)}
-                  onPaste={(event) => onPaste(event, row, column)}
-                  onKeyDown={(event) => onKeyDown(event, row, column)}
-                />
-              </td>
+    <>
+      <table
+        ref={table}
+        className="af-instance-table"
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
+        onKeyDown={onUndoKey}
+        onFocus={onFocus}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) onHold(null);
+        }}
+        data-testid={testId}
+      >
+        <thead>
+          <tr>
+            <td />
+            {columns.map(({ token, definition, definitionLanguage }, column) => (
+              // Named by the token alone, not by its (?) too.
+              <th key={token} scope="col" aria-labelledby={`${ids}-${column}`}>
+                <span className="af-field-label-row">
+                  <span id={`${ids}-${column}`} className="datum-field-label">
+                    {token}
+                  </span>
+                  {definition && (
+                    <HelpTip label={t('usePatternParameterAbout', { token })} text={definition} lang={langOf(definitionLanguage)} data-testid="use-pattern-column-tip" />
+                  )}
+                </span>
+              </th>
             ))}
-            <td>
-              {row < rows.length - 1 && (
-                <Button
-                  variant="ghost"
-                  iconOnly
-                  icon={<Trash2 />}
-                  aria-label={t('usePatternRemoveLine', { line: row + 1 })}
-                  title={t('usePatternRemoveLine', { line: row + 1 })}
-                  onClick={() => remove(row)}
-                />
-              )}
-            </td>
+            <td />
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((cells, row) => {
+            const wrong = wrongCells(cells, held === row);
+            const wrongId = `${ids}-wrong-${row}`;
+            return (
+              <tr key={row}>
+                <th scope="row" className="datum-meta">
+                  {row + 1}
+                </th>
+                {cells.map((cell, column) => (
+                  <td key={columns[column]!.token}>
+                    <textarea
+                      id={row === 0 && column === 0 ? firstId : undefined}
+                      className="datum-input af-text-input"
+                      rows={2}
+                      value={cell}
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      aria-label={t('usePatternCell', { column: columns[column]!.token, row: row + 1 })}
+                      aria-invalid={wrong[column] || undefined}
+                      aria-describedby={wrong[column] ? wrongId : undefined}
+                      onChange={(event) => edited(typed(rows, row, column, event.target.value), row, column, event.target.selectionStart)}
+                      onPaste={(event) => onPaste(event, row, column)}
+                      onKeyDown={(event) => onKeyDown(event, row, column)}
+                    />
+                  </td>
+                ))}
+                <td>
+                  {row < rows.length - 1 && (
+                    <Button
+                      variant="ghost"
+                      iconOnly
+                      icon={<Trash2 />}
+                      aria-label={t('usePatternRemoveRow', { row: row + 1 })}
+                      title={t('usePatternRemoveRow', { row: row + 1 })}
+                      onClick={() => remove(row)}
+                    />
+                  )}
+                  {wrong.includes(true) && (
+                    <span id={wrongId} hidden>
+                      {t('usePatternBadLine', { identifier, line: row + 1 })}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <span className="datum-visually-hidden" role="status" data-testid={`${testId}-said`}>
+        {said}
+      </span>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FormBall, PatternForm } from '../core/Core';
-import { blockCells, caretIn, pasted, removed, rowsOf, textOf, typed } from './instanceRows';
+import { blockCells, caretIn, complete, pasted, removed, rowsOf, textOf, typed, wrongCells } from './instanceRows';
 import { answerKey, emptyAnswers, listEdited, readList, type PatternAnswers } from './patternUse';
 
 describe('a list with several columns as rows', () => {
@@ -55,6 +55,20 @@ describe('a list with several columns as rows', () => {
   it('writes nothing over, and makes no pair of what is pasted and what is there', () => {
     expect(paste('a\tb\nc\td', 0, 0, 'x\ty\nz\tw')).toEqual({ text: 'a\tb\nx\ty\nz\tw\nc\td', last: 2 });
     expect(paste('\tAnn', 0, 0, 'Lights\t\nHorn\tDee').text).toBe('\tAnn\nLights\t\nHorn\tDee');
+  });
+});
+
+describe('what is wrong in a row', () => {
+  it('is an empty cell beside a filled one, not while the row is typed in', () => {
+    expect(wrongCells(['a', ' '], false)).toEqual([false, true]);
+    expect(wrongCells(['a', ' '], true)).toEqual([false, false]);
+    expect(wrongCells(['', ''], false)).toEqual([false, false]);
+  });
+
+  it('is a cell with more than its value at any time', () => {
+    expect(wrongCells(['a', 'b\tc'], true)).toEqual([false, true]);
+    expect(complete(['a', 'b\tc'])).toBe(false);
+    expect(complete(['a', 'b'])).toBe(true);
   });
 });
 
