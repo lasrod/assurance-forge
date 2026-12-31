@@ -9,6 +9,7 @@ import type { GuidelinePackage, ReviewAssessment, ReviewFinding, ReviewMark } fr
 import { Button, ReferenceLink } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
+import { NOT_NAMED } from './useReviewer';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -130,7 +131,8 @@ export function usePassCommands<Row extends HTMLElement>(shown: string, unavaila
     setRefusal(null);
     const why = await run();
     setBusy(false);
-    if (why !== null) setRefusal({ why, shown });
+    // With no name given nothing was recorded, and there is nothing to say (#1925).
+    if (why !== null && why !== NOT_NAMED) setRefusal({ why, shown });
   };
   return {
     act,

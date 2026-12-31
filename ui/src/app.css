@@ -1872,6 +1872,17 @@
     margin-block: var(--datum-space-12) 0;
   }
 
+  .af-reviewers-used {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  /* Who is reviewing (#1925), a line of its own above the tab's filters. */
+  .af-reviewing-as {
+    flex-basis: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
   /* Who what is filed or decided is recorded as (RT10), in a form or dialog. */
   .af-recorded-as {
     flex-basis: 100%;

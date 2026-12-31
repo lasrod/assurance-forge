@@ -10,6 +10,7 @@ import type { Agents, Core, Review, ReviewActivity } from '../core/Core';
 import { translate } from '../i18n/messages';
 import { requestProgress } from './reviewRequest';
 import { useReviewRequest } from './useReviewRequest';
+import type { Recording } from './useReviewer';
 
 vi.mock('./reviewRequest', async (original) => ({ ...(await original<typeof import('./reviewRequest')>()), requestProgress: vi.fn() }));
 
@@ -17,7 +18,8 @@ vi.mock('./reviewRequest', async (original) => ({ ...(await original<typeof impo
 
 const tell = vi.fn(async () => undefined);
 const core = { agents: { tell } } as unknown as Core;
-const doc = { say: vi.fn(), changeReview: vi.fn() };
+const doc = { say: vi.fn(), changeReview: vi.fn(), sameFile: () => async () => true };
+let recording: Recording = { now: () => 'Ana', ask: async () => 'Ana' };
 const asked = (id: string) => ({ requests: [{ id, scope: 'node', nodes: ['g1'], at: 1, kind: 'review', status: { status: 'active' } }], findings: [], marks: [], proposals: [] }) as unknown as Review;
 const progress = (done: boolean) =>
   vi.mocked(requestProgress).mockReturnValue({ nodes: ['g1'], checked: new Set(done ? ['g1'] : []), being: new Set(), done, findings: 0, filed: done, open: 0 } as unknown as ReturnType<typeof requestProgress>);
@@ -28,7 +30,7 @@ let hook: ReturnType<typeof useReviewRequest>;
 function Page({ review, caseOpen, on, selected, activity }: { review: Review | null; caseOpen: boolean; on: boolean; selected: string | null; activity: ReviewActivity | null }) {
   hook = useReviewRequest(core, {
     opened: 1, caseOpen, review, outline: [], diagram: null, selected, descriptions: [{ id: '_a', identifier: 'ACP1', from: ['g1'], name: null, nameLanguage: null, statement: null, statementLanguage: null }], fileName: 'case.sacm',
-    agents: { on, listening: true, activity } as Agents, now: 2, named: null, nodeName: (id) => id,
+    agents: { on, listening: true, activity } as Agents, now: 2, recording, nodeName: (id) => id,
     t: (key, values) => translate('en', key, values), doc, onAsked: () => undefined,
   });
   return null;
@@ -92,4 +94,20 @@ describe('the review asked for', () => {
     await show(asked('R1'), { activity: { ...at, reading: 'requested' } });
     expect(hook.announced).toBe(said);
   });
+});
+
+it('is asked for under a name: with none given, nothing is asked for and the dialog stays (#1925)', async () => {
+  let given: string | null = null;
+  recording = { now: () => null, ask: async () => given };
+  await show(asked('R1'));
+  await act(async () => hook.start('g1'));
+  doc.changeReview.mockResolvedValue({ result: 'refused', code: 'x', arguments: [] });
+  await act(async () => void (await hook.ask('element')));
+  expect(doc.changeReview).not.toHaveBeenCalled();
+  expect(hook.asking).not.toBeNull();
+  given = 'Bo';
+  await act(async () => void (await hook.ask('element')));
+  expect(doc.changeReview).toHaveBeenCalledOnce();
+  expect(hook.asking).toBeNull();
+  recording = { now: () => 'Ana', ask: async () => 'Ana' };
 });

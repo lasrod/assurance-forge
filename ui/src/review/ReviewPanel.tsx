@@ -26,7 +26,7 @@ import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';
 import { acceptedWords, answersTag, changeNumbers, newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
 import { acceptNeededWords } from './ProposalBanner';
-import { RecordedAs } from './ReviewerDialog';
+import { RecordedAs, ReviewingAs } from './ReviewerDialog';
 import { ResolveAnswered } from './ResolveAnswered';
 import { agentName } from '../agents/agentNames';
 import { actionable, type Freshness } from '../shell/checking';
@@ -64,6 +64,7 @@ import {
 } from './reviewQueue';
 import { notJudgedNow } from './reviewRequest';
 import { markReplaced, Stopped } from './assessments';
+import { NOT_NAMED, type Recording } from './useReviewer';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -509,6 +510,7 @@ export function ReviewPanel({
   selected,
   onShow,
   reviewer,
+  recording,
   onName,
   actions,
   words,
@@ -540,6 +542,8 @@ export function ReviewPanel({
   onShow: (node: string) => void;
   /** The user's name for reviews, recorded with what they resolve; null for none. */
   reviewer: string | null;
+  /** The same as it is when something is recorded, asked for while there is none (#1925). */
+  recording: Recording;
   /** Asks to change it (RT10). */
   onName: () => void;
   actions: ReviewActions;
@@ -640,6 +644,8 @@ export function ReviewPanel({
       const why = typeof refused === 'string' ? refused : (refused?.text ?? null);
       // Read again as it is: nobody said so with any other refusal.
       const changed = typeof refused === 'object' && refused?.code === FINDING_CHANGED;
+      // No name was given (#1925): nothing was done, and what is asked stays as it was.
+      if (why === NOT_NAMED) return;
       // Said of the item it was done to, if that is still the one chosen.
       if (chosenNow.current !== key) return;
       setAsked((before) => ({ key, asking: before.key === key && before.reviews === reviews && why !== null ? before.asking : null, refusal: why, of: changed ? findingNow.current : before.of, reviews }));
@@ -1422,6 +1428,11 @@ export function ReviewPanel({
   const barFor = finding ? findingBar(finding) : proposal ? proposalBar(proposal) : null;
   const barId = finding?.id ?? proposal?.id ?? null;
 
+  /** `then`, once there is a name to record it as (#1925): asked for first, so that what `then` does with the focus is after the dialog. */
+  const withName = (then: () => void) => {
+    if (recording.now() !== null) then();
+    else void recording.ask().then((by) => by !== null && then());
+  };
   /** What is asked of the item chosen, and a refusal, at the top of its detail, where the bar's actions put them. */
   const asks = (
     <ItemAsks
@@ -1441,8 +1452,10 @@ export function ReviewPanel({
       checking={checking}
       onResolve={() => {
         if (!finding) return;
-        focusAfter.done();
-        run(() => actions.resolve(asked.of ?? finding, note));
+        withName(() => {
+          focusAfter.done();
+          run(() => actions.resolve(asked.of ?? finding, note));
+        });
       }}
       ending={ending}
       onEnding={setEnding}
@@ -1451,15 +1464,17 @@ export function ReviewPanel({
       challengedNode={finding ? elementName(finding.node, language) : ''}
       onEnd={() => {
         if (!finding) return;
-        focusAfter.done();
         const of = asked.of ?? finding;
-        run(() =>
-          ending === 'recorded'
-            ? actions.recordChallenge(of, note)
-            : ending === 'refuted' && alsoRecord
-              ? actions.recordChallenge(of, note, true)
-              : actions.resolveChallenge(of, ending, note),
-        );
+        withName(() => {
+          focusAfter.done();
+          run(() =>
+            ending === 'recorded'
+              ? actions.recordChallenge(of, note)
+              : ending === 'refuted' && alsoRecord
+                ? actions.recordChallenge(of, note, true)
+                : actions.resolveChallenge(of, ending, note),
+          );
+        });
       }}
       onWhy={() => {
         if (!proposal) return;
@@ -1532,6 +1547,7 @@ export function ReviewPanel({
       }}
     >
       <div className="af-glossary-bar">
+        <ReviewingAs name={reviewer} t={t} onChange={onName} />
         <SegmentedControl
           legend={t('reviewWhat')}
           showLegend={false}

@@ -13,6 +13,7 @@ import { narrowedBy, sharingChanged } from '../modules/moduleSharing';
 import type { MessageKey } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
 import type { ReviewActions } from './ReviewPanel';
+import { namedFor, type Recording } from './useReviewer';
 import { acceptedWith } from './reviewQueue';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { afterGoneWords, proposalWords, type TermName } from './proposalWords';
@@ -31,7 +32,7 @@ export function useProposals({
   history,
   review,
   reviews,
-  named,
+  recording,
   termName,
   setSelected,
   showNode,
@@ -47,7 +48,8 @@ export function useProposals({
   review: Review | null;
   /** Which review `review` is, as `reviewsNow` of the document counts them. */
   reviews: number;
-  named: string | null;
+  /** Who it is recorded as, asked for while no name is set (#1925). */
+  recording: Recording;
   termName: TermName;
   setSelected: (id: string | null) => void;
   showNode: (id: string) => void;
@@ -136,6 +138,8 @@ export function useProposals({
   };
   /** The decisions on their way, all of them (#1803): another proposal is previewed only once they are answered, as one may close the one shown first. */
   const decideRun = useRef<Promise<unknown> | null>(null);
+  /** The name asked for while none is set; null records nothing. Asked only then: with one, what is recorded begins at once, in turn with an Undo pressed next. */
+  const named = () => namedFor(recording, sameFile());
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
   const starting = useRef<object | null>(null);
   const startProposal = (finding: string | null, node: string | null) => {
@@ -144,10 +148,17 @@ export function useProposals({
     const mine = {};
     starting.current = mine;
     const here = sameFile();
-    void proposal(heldTo(here, (on) => on.startProposal(finding, named, Date.now())), undefined, followEdit).then(async (outcome) => {
+    const over = () => {
       if (starting.current === mine) starting.current = null;
-      if (outcome === 'applied' && node && (await here())) setSelected(node);
-    });
+    };
+    const start = (by: string) =>
+      void proposal(heldTo(here, (on) => on.startProposal(finding, by, Date.now())), undefined, followEdit).then(async (outcome) => {
+        over();
+        if (outcome === 'applied' && node && (await here())) setSelected(node);
+      });
+    const by = recording.now();
+    if (by !== null) start(by);
+    else void recording.ask().then((given) => (given === null ? over() : start(given)));
   };
   const closeProposal = (id: string) => void proposal(heldTo(sameFile(), (on) => on.closeProposal(Date.now())), { kind: 'proposalClosed', id }, followEdit);
   /** Something was accepted since the page opened, which the review may not show yet. */
@@ -291,10 +302,10 @@ export function useProposals({
    * A new pattern is recorded accepted, the case unchanged, then opened:
    * the review's change is asked about with the case's.
    */
-  const acceptPattern = (id: string, note: string | null, leave: string[], here = sameFile()): Promise<void> =>
+  const acceptPattern = (id: string, note: string | null, leave: string[], by: string, here = sameFile()): Promise<void> =>
     once([id], undefined, async () => {
       if (!(await here())) return;
-      const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, leave, named, Date.now())));
+      const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, leave, by, Date.now())));
       if (!(await here())) return;
       if (result.result !== 'done') {
         doc.say({ kind: 'editRefused', code: result.code, about: null });
@@ -303,13 +314,13 @@ export function useProposals({
       openProposedPattern(id);
     });
   /** Accepts `id` with the note its findings are resolved with, or null, but those of `leave`; answers what was accepted, or null when it was not. */
-  const acceptOne = async (id: string, note: string | null, leave: string[], here = sameFile()): Promise<ProposalAccepted | null> => {
+  const acceptOne = async (id: string, note: string | null, leave: string[], by: string, here = sameFile()): Promise<ProposalAccepted | null> => {
     const said: ProposalAccepted = { kind: 'proposalAccepted', ids: [id] };
     const saving = saveOnAccept && savesOnAccept;
     const made = await acceptSaying([id], said, (on) =>
       saving && on.acceptProposalSaving
-        ? acceptedSaving(said, on.acceptProposalSaving(id, note, leave, named, Date.now()))
-        : on.acceptProposal(id, note, leave, named, Date.now()),
+        ? acceptedSaving(said, on.acceptProposalSaving(id, note, leave, by, Date.now()))
+        : on.acceptProposal(id, note, leave, by, Date.now()),
       here,
     );
     return made ? said : null;
@@ -321,20 +332,26 @@ export function useProposals({
    * must go on saying, or it is a pattern, which opens in place of the case.
    */
   const acceptNow = async (id: string): Promise<ProposalAccepted | null> => {
+    const here = sameFile();
+    const by = recording.now() ?? (await named());
+    if (by === null) return null;
     // The note is written into the finding as a reviewer's note is, in the
     // interface language of the moment: a text kept, not translated (FI13).
     const note = answeredOpen([id]).length > 0 ? t('proposalResolvedNote', { id }) : null;
     const leave = leftOpen([id]);
     if (review?.proposals.find((each) => each.id === id)?.pattern) {
-      await acceptPattern(id, note, leave);
+      await acceptPattern(id, note, leave, by, here);
       return null;
     }
-    const said = await acceptOne(id, note, leave);
+    const said = await acceptOne(id, note, leave, by, here);
     return said && !saveNeedsSaying(said) ? said : null;
   };
   /** Accepts `chain`, each built on the one before, as the dialog listed it (AU4, #1649), and leaves the findings `leave` open. */
-  const acceptChain = (chain: string[], leave: string[]) => {
+  const acceptChain = async (chain: string[], leave: string[]): Promise<void> => {
     const here = asking?.here ?? sameFile();
+    // Not given: nothing is accepted, and the dialog stays.
+    const by = recording.now() ?? (await named());
+    if (by === null) return;
     setAsking(null);
     if (chain.length === 0) return;
     const notes = chain.map((each) => (answeredOpen([each]).length > 0 ? t('proposalResolvedNote', { id: each }) : null));
@@ -342,18 +359,20 @@ export function useProposals({
     const saving = saveOnAccept && savesOnAccept;
     void acceptSaying(chain, said, (on) =>
       saving && on.acceptChainSaving
-        ? acceptedSaving(said, on.acceptChainSaving(chain, notes, leave, named, Date.now()))
-        : on.acceptChain(chain, notes, leave, named, Date.now()),
+        ? acceptedSaving(said, on.acceptChainSaving(chain, notes, leave, by, Date.now()))
+        : on.acceptChain(chain, notes, leave, by, Date.now()),
       here,
     );
   };
-  const rejectProposal = (id: string, note: string, those: readonly string[] = []): Promise<ProposalRejected | null> => {
+  const rejectProposal = async (id: string, note: string, those: readonly string[] = []): Promise<ProposalRejected | null> => {
     const here = asking?.here ?? sameFile();
+    const by = recording.now() ?? (await named());
+    if (by === null) return null;
     setAsking(null);
-    return once([id, ...those], null, () => rejecting(id, note, those, here));
+    return once([id, ...those], null, () => rejecting(id, note, those, by, here));
   };
   /** Rejects `id`, and `those` built on it; answers what was rejected, or null when it was not. */
-  const rejecting = async (id: string, note: string, those: readonly string[], here: () => Promise<boolean>): Promise<ProposalRejected | null> => {
+  const rejecting = async (id: string, note: string, those: readonly string[], by: string, here: () => Promise<boolean>): Promise<ProposalRejected | null> => {
     if (!(await here())) return null;
     if (proposalOpen === id) {
       // One that changes nothing is dropped as it closes: nothing to reject.
@@ -364,7 +383,7 @@ export function useProposals({
     }
     if (!(await here())) return null;
     const why = note.trim() === '' ? null : note;
-    const result = await doc.changeReview(reviewHeldTo(here, (on) => on.rejectProposal(id, named, why, Date.now())));
+    const result = await doc.changeReview(reviewHeldTo(here, (on) => on.rejectProposal(id, by, why, Date.now())));
     if (!(await here())) return null;
     if (result.result !== 'done') {
       doc.say({ kind: 'editRefused', code: result.code, about: null });
@@ -375,7 +394,7 @@ export function useProposals({
     const rejected = [id];
     const refused: { id: string; code: string }[] = [];
     for (const each of those) {
-      const also = await doc.changeReview(reviewHeldTo(here, (on) => on.rejectProposal(each, named, why, Date.now())));
+      const also = await doc.changeReview(reviewHeldTo(here, (on) => on.rejectProposal(each, by, why, Date.now())));
       if (!(await here())) return null;
       if (also.result === 'done') rejected.push(each);
       else refused.push({ id: each, code: also.code });

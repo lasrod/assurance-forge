@@ -100,7 +100,8 @@ function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownRevie
       passesOf={() => []}
       selected={null}
       onShow={(node) => shown.push(node)}
-      reviewer={null}
+      reviewer="Ana"
+      recording={{ now: () => 'Ana', ask: async () => 'Ana' }}
       onName={none}
       actions={actions}
       words={{

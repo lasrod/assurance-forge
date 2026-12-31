@@ -177,7 +177,8 @@ import { hrefOf } from './shared/addresses';
 import { drawnName, kindName, saidBeside } from './shared/nodeNames';
 import { FindingDialog } from './review/FindingDialog';
 import { PacketDialog } from './review/PacketDialog';
-import { loadReviewer, saveReviewer } from './review/reviewer';
+import { reviewersOf } from './review/reviewer';
+import { useReviewer } from './review/useReviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
 import { ConfirmAllDialog } from './review/ConfirmAllDialog';
@@ -420,18 +421,12 @@ export function App({
   const detailsBehind = details !== null && behindSelection(details, selected);
   const selectedFindings =
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && findingOpen(finding)) : [];
-  // The user's name for reviews (FI5, RT10): set in Edit ▸ Your name for
-  // reviews…, kept per user, and shown where it is recorded.
-  const [reviewer, setReviewerName] = useState(loadReviewer);
-  const [naming, setNaming] = useState(false);
+  // The user's name for reviews (FI5, RT10): shown and set at the top of the
+  // Review tab, and asked for before anything is recorded with none (#1925).
+  const reviewer = useReviewer();
   // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md).
   const linkedFiles = useLinkedFiles(core, { opened, diagram, fileName, doc });
-  const setReviewer = (name: string) => {
-    setReviewerName(name);
-    saveReviewer(name);
-  };
-  const named = reviewer.trim() === '' ? null : reviewer.trim();
-  const recordedAs = <RecordedAs name={named} t={t} onChange={() => setNaming(true)} />;
+  const recordedAs = <RecordedAs name={reviewer.name} t={t} onChange={reviewer.startNaming} />;
   // View ▸ Development mode (DL18): the review packet is shown only while it
   // is on, and turning it off closes the packet's dialog.
   const [development, setDevelopmentOn] = useState(loadDevelopment);
@@ -451,7 +446,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), selectedElement, detailsBehind, recording: reviewer.recording, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -467,7 +462,7 @@ export function App({
     fileName,
     agents,
     now,
-    named,
+    recording: reviewer.recording,
     nodeName,
     t,
     doc,
@@ -510,7 +505,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, recording: reviewer.recording, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -3289,7 +3284,7 @@ export function App({
         onUndo={undoAsAsked}
         onRedo={redo}
         find={hasFile ? { hasResults: find.hasResults, hasPlace: find.hasPlace, onCommand: (command) => find.command(command, null), onBack: find.back } : null}
-        onReviewerName={() => setNaming(true)}
+        onReviewerName={reviewer.startNaming}
         onExample={openExample}
         onShortcuts={() => setShortcutsShown(true)}
         onWhatsNew={() => setWhatsNewShown(true)}
@@ -4014,8 +4009,9 @@ export function App({
                       passesLoading={guidelines === null}
                       selected={selected}
                       onShow={showNode}
-                      reviewer={named}
-                      onName={() => setNaming(true)}
+                      reviewer={reviewer.name}
+                      recording={reviewer.recording}
+                      onName={reviewer.startNaming}
                       actions={reviewActions}
                       words={reviewWords}
                       unseen={agentLink.unseen}
@@ -4198,7 +4194,7 @@ export function App({
                     accept: findings.acceptOn,
                     dismiss: findings.dismissOn,
                     recordedAs,
-                    recordedName: named,
+                    recordedName: reviewer.name,
                     // Not while a proposal is shown, when the core refuses a request.
                     ask: core.agents && !proposalOpen ? (node) => (agentsReach ? startAskReview(node) : agentLink.show()) : null,
                     unopened: besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null,
@@ -4395,7 +4391,7 @@ export function App({
                 t={t}
                 recorded={recordedAs}
                 checking={reviewFreshness === 'checking'}
-                onAccept={(leave) => acceptChain(chain, leave)}
+                onAccept={(leave) => void acceptChain(chain, leave)}
                 onCancel={() => setDeciding(null)}
               />
             );
@@ -4765,18 +4761,6 @@ export function App({
             onClose={() => reviewRequest.stopAsking()}
           />
         )}
-        {naming && (
-          // Over the dialog its Change link was in, if one was: opened last.
-          <ReviewerNameDialog
-            name={reviewer}
-            t={t}
-            onSave={(name) => {
-              setReviewer(name);
-              setNaming(false);
-            }}
-            onCancel={() => setNaming(false)}
-          />
-        )}
         {hasFile && findings.confirmingAll && (
           <ConfirmAllDialog
             findings={findings.confirmingAll.findings}
@@ -4800,6 +4784,10 @@ export function App({
             onCancel={() => findings.endFiling(false)}
             onFile={findings.fileFinding}
           />
+        )}
+        {reviewer.naming && (
+          // Over the dialog that asks for the name, or its Change link was in, if one was: opened last.
+          <ReviewerNameDialog name={reviewer.name} used={review ? reviewersOf(review) : []} t={t} onSave={reviewer.save} onCancel={reviewer.cancel} />
         )}
       </main>
       <StatusBar>

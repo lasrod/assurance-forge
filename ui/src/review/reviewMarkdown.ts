@@ -13,6 +13,7 @@ import { confirmedNoLonger, confirmedTag, noLongerAppliesShown, noteOutOfDate, s
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
 import { notJudgedNow } from './reviewRequest';
+import { reviewersOf } from './reviewer';
 import { markReplaced, stoppedText } from './assessments';
 import { decidedWords, VERDICTS } from '../overview/ChangeView';
 
@@ -75,39 +76,22 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const kept = review.proposals.filter(
     (each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0),
   );
-  const reviewers = new Set<string>();
+  const reviewers = reviewersOf({ ...review, assessments, proposals: kept });
   // The agents that filed, marked or proposed (MF8), named apart from the
   // people: an agent's finding is said to be one (RA3).
   const agents = new Set<string>();
   for (const finding of review.findings) {
-    if (finding.reviewer) reviewers.add(finding.reviewer);
     if (finding.client) agents.add(finding.client);
-    if (finding.status.status === 'resolved' && finding.status.by) reviewers.add(finding.status.by);
-    // Who said it still applies (MF18) reviewed it, as the JSON report keeps.
-    if (finding.stillApplies?.by) reviewers.add(finding.stillApplies.by);
     if (finding.stillApplies?.client) agents.add(finding.stillApplies.client);
-    // And who said it no longer applies (#832).
-    if (finding.noLongerApplies?.by) reviewers.add(finding.noLongerApplies.by);
     if (finding.noLongerApplies?.client) agents.add(finding.noLongerApplies.client);
   }
-  for (const mark of [...review.marks, ...assessments]) {
-    if (mark.by) reviewers.add(mark.by);
-    if (mark.client) agents.add(mark.client);
-  }
-  for (const request of review.requests) if (request.by) reviewers.add(request.by);
-  for (const { decision } of review.decisions ?? []) {
-    if (decision.by) reviewers.add(decision.by);
-    if (decision.suggestedBy) agents.add(decision.suggestedBy);
-  }
+  for (const mark of [...review.marks, ...assessments]) if (mark.client) agents.add(mark.client);
+  for (const { decision } of review.decisions ?? []) if (decision.suggestedBy) agents.add(decision.suggestedBy);
   for (const { suggestion } of review.suggestions ?? []) agents.add(suggestion.client);
-  for (const proposal of kept) {
-    if (proposal.by) reviewers.add(proposal.by);
-    if (proposal.client) agents.add(proposal.client);
-    if (proposal.status.status !== 'open' && proposal.status.by) reviewers.add(proposal.status.by);
-  }
+  for (const proposal of kept) if (proposal.client) agents.add(proposal.client);
   lines.push(`# ${t('mdTitle', { name: plain(input.caseName) })}`, '');
   lines.push(`${t('mdSccg', { version: plain(review.sccgVersion) })}  `);
-  const people = reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(t('listSeparator')) }) : t('mdNoReviewers');
+  const people = reviewers.length > 0 ? t('mdReviewers', { names: reviewers.map(plain).join(t('listSeparator')) }) : t('mdNoReviewers');
   if (agents.size > 0) {
     lines.push(`${people}  `, t('mdAgents', { names: [...agents].map((name) => clientName(name, t)).sort().map(plain).join(t('listSeparator')) }), '');
   } else {

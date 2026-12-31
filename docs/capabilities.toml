@@ -1046,7 +1046,7 @@ docs = ["docs/roadmap/milestone-3-problems.md"]
 [[capability]]
 id = "AF-METH-104"
 title = "Review findings"
-description = "A reviewer files findings on an element citing the guidelines of its SCCG profile, and resolves, reopens and edits them in the Review tab."
+description = "A reviewer files findings on an element citing the guidelines of its SCCG profile, and resolves, reopens and edits them in the Review tab. What a person records is under their name, asked for while none is set."
 status = "available"
 milestone = 4
 tests = [
@@ -1055,6 +1055,7 @@ tests = [
   "ui/e2e/findings.spec.ts::a finding filed from Element Properties is listed on its node and in the Problems list",
   "ui/e2e/review.spec.ts::resolved with a note, hidden until asked for, and reopened; edited through the dialog",
   "ui/e2e/review-tab.spec.ts::one list: proposals to decide first, a proposal under the finding it answers, kind as a filter",
+  "ui/e2e/reviewer-name.spec.ts::the name is asked for before a finding is filed, and giving none files nothing",
 ]
 docs = ["docs/roadmap/review-and-agents.md"]
 

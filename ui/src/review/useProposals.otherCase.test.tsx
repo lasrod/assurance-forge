@@ -175,7 +175,7 @@ function Page() {
     diagram,
     history,
     review,
-    named: null,
+    recording: { now: () => 'Ana', ask: async () => 'Ana' },
     termName: (() => null) as never,
     setSelected,
     showNode,

@@ -9,6 +9,7 @@ import type { MessageKey } from '../i18n/messages';
 import { activityOf, checkingNode, pickedUp, requestNodes, requestProgress, requestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 import { reviewRefusal } from './FindingDialog';
+import { namedFor, type Recording } from './useReviewer';
 import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -26,7 +27,7 @@ export function useReviewRequest(
     fileName,
     agents,
     now,
-    named,
+    recording,
     nodeName,
     t,
     doc,
@@ -37,11 +38,11 @@ export function useReviewRequest(
     selected: string | null;
     agents: Agents | null;
     now: number;
-    /** The user's name for reviews; null for none. */
-    named: string | null;
+    /** Who it is recorded as, asked for while no name is set (#1925). */
+    recording: Recording;
     nodeName: (id: string) => string;
     t: T;
-    doc: Pick<CaseDocument, 'say' | 'changeReview'>;
+    doc: Pick<CaseDocument, 'say' | 'changeReview' | 'sameFile'>;
     onAsked: () => void;
   },
 ) {
@@ -90,10 +91,13 @@ export function useReviewRequest(
   const ask = async (scope: ReviewScope) => {
     if (!about) return;
     const asked = askingKind;
+    // Not given: nothing is asked for, and the dialog stays.
+    const by = recording.now() ?? (await namedFor(recording, doc.sameFile()));
+    if (by === null) return;
     setAsking(null);
     const nodes = requestNodes(outline, descriptions, about.node, scope);
     const at = Date.now();
-    const result = await doc.changeReview((on) => (asked === 'challenge' ? on.askChallenge(scope, nodes, named, at) : on.askReview(scope, nodes, named, at)));
+    const result = await doc.changeReview((on) => (asked === 'challenge' ? on.askChallenge(scope, nodes, by, at) : on.askReview(scope, nodes, by, at)));
     if (result.result === 'refused') {
       doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
       return;
