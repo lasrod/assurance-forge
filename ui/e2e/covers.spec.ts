@@ -72,6 +72,14 @@ test('what the case has already is chosen, its version filled in, what is covere
   await page.getByTestId('covered-filter').fill('zzz');
   await expect(page.getByTestId('covered-count')).toHaveText('0 of 6 items');
   await page.getByTestId('covered-filter').fill('');
+  // The names' heading starts where they do, after the radio mark (#1999).
+  const start = (selector: string) =>
+    page.getByTestId('covered-table').locator(selector).first().evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return text.getBoundingClientRect().left;
+    });
+  expect(Math.abs((await start('thead [role="columnheader"]')) - (await start('tbody .datum-table-cell-text')))).toBeLessThan(1);
   await expect(page.getByTestId('covered-table').locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
   await expect(confirm).toHaveAttribute('aria-disabled', 'true');
   await row('brake-control-unit').click();

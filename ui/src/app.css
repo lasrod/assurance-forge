@@ -2622,15 +2622,14 @@
     --datum-surface-panel: var(--datum-surface-raised);
   }
 
-  /* A row's radio mark, before its identifier: the rows are one choice.
-     The Identifier heading starts where the identifiers do, and Cite's name. */
-  .af-away-table .datum-table-heading[data-column='identifier'],
-  .af-cite-dialog .datum-table-heading[data-column='name'] {
+  /* A row's radio mark, first in its first column: the rows are one choice.
+     That column's heading starts where its text does. */
+  .af-away-table .datum-table-heading:first-child {
     padding-inline-start: calc(0.875rem + var(--datum-space-8));
   }
 
   /* Kept in place, the column's box takes in the row's space at its start. */
-  .af-away-table .datum-table[data-pinned] .datum-table-heading:is([data-column='identifier'], .af-cite-dialog [data-column='name']) {
+  .af-away-table .datum-table[data-pinned] .datum-table-heading:first-child {
     padding-inline-start: calc(0.875rem + var(--datum-space-8) + var(--datum-space-12));
   }
 
