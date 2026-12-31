@@ -460,6 +460,10 @@ pub(crate) fn finding(
                 by: said.by.clone(),
                 client: said.client.clone(),
                 reason: said.reason.clone(),
+                against: said
+                    .said_against
+                    .as_ref()
+                    .map(af_review::FiledAgainst::digest),
                 standing: match standing {
                     Some(af_review::Standing::Current) => crate::contract::WordStanding::Current,
                     Some(af_review::Standing::OutOfDate) => {

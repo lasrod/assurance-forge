@@ -374,10 +374,10 @@ export function createWasmCalls(
     startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),
     openProposal: async (id) => answered<EditResult>(core.openProposal(id)),
     closeProposal: async (at) => answered<EditResult>(core.closeProposal(at)),
-    acceptProposal: async (id, resolve, leave, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, leave, by ?? undefined, at)),
-    acceptChain: async (ids, resolve, leave, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), leave, by ?? undefined, at)),
-    acceptPatternProposal: async (id, resolve, leave, by, at) =>
-      answered<ReviewResult>(core.acceptPatternProposal(id, resolve ?? undefined, leave, by ?? undefined, at)),
+    acceptProposal: async (id, resolve, findings, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, JSON.stringify(findings), by ?? undefined, at)),
+    acceptChain: async (ids, resolve, findings, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), JSON.stringify(findings), by ?? undefined, at)),
+    acceptPatternProposal: async (id, resolve, findings, by, at) =>
+      answered<ReviewResult>(core.acceptPatternProposal(id, resolve ?? undefined, JSON.stringify(findings), by ?? undefined, at)),
     // A new pattern an agent proposed, opened as a new pattern is: no file,
     // and no recovery copy until it changes (NC3; TP18 b).
     openProposedPattern: (_name, id) => {
@@ -512,7 +512,7 @@ export function createWasmCalls(
     importMade: async () => answered<ImportResult>(core.importGsnMetamodel()),
     usePattern: async (text, ask, revision) => answered<EditResult>(core.usePattern(text, JSON.stringify(ask), revision)),
     patternPreview: async (text, ask) => answered<PatternPreview>(core.patternPreview(text, JSON.stringify(ask))),
-    undo: async () => answered<EditResult>(core.undo()),
+    undo: async (revision) => answered<EditResult>(core.undo(revision ?? undefined)),
     redo: async () => answered<EditResult>(core.redo()),
     history: async () => answered<History>(core.history()),
     // The browser downloads what the core wrote and checked (plan decision

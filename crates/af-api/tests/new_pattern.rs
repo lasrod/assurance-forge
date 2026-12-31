@@ -136,10 +136,39 @@ fn accepted_apart_it_opens_as_a_new_pattern_not_saved() {
         EditResult::Refused { code } if code == "AF-REVIEW-041"
     ));
     let revision = core.revision();
+    // What it is to resolve is asked as of any accept (#1929): not there as
+    // it was read, nothing is accepted.
+    let gone = af_api::contract::FindingRead {
+        id: "F9".to_owned(),
+        shown: af_api::contract::FindingShown {
+            node: "G1".to_owned(),
+            guidelines: Vec::new(),
+            problem: "Vague.".to_owned(),
+            repair: None,
+            doubt: None,
+            resolved: None,
+            no_longer_applies: None,
+        },
+    };
     assert!(matches!(
-        core.accept_pattern_proposal(&id, None, &[], Some("Ann"), 1_764_000_000_002.0),
-        ReviewResult::Done { .. }
+        core.accept_pattern_proposal(&id, None, &[gone], Some("Ann"), 1_764_000_000_002.0),
+        ReviewResult::Refused { code, arguments } if code == "AF-REVIEW-076" && arguments == ["F9"]
     ));
+    // Accepted, and not opened, it can be opened again (#1949).
+    for status in ["accepted", "open", "accepted"] {
+        let done = if status == "open" {
+            core.reopen_proposal(&id)
+        } else {
+            core.accept_pattern_proposal(&id, None, &[], Some("Ann"), 1_764_000_000_002.0)
+        };
+        assert!(matches!(done, ReviewResult::Done { .. }), "{done:?}");
+        let proposal = &core.review().expect("a review").proposals[0];
+        assert_eq!(proposal.reopens, status == "accepted");
+        assert_eq!(
+            serde_json::to_value(&proposal.status).expect("a status")["status"],
+            status
+        );
+    }
     // The case is as it was; the proposal is accepted, at no revision.
     assert_eq!(core.revision(), revision);
     let review = core.review().expect("a review");

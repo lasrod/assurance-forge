@@ -110,8 +110,9 @@ impl Core {
     }
 
     /// Accepts the new pattern proposal `id` (TP18 b; T8): it is recorded
-    /// accepted, the case unchanged, and with `resolve`, each finding it
-    /// answers resolved by `by` with that note, but those of `leave`. The interface then opens
+    /// accepted, the case unchanged, and with `resolve`, those of the
+    /// findings it answers that are in `findings` resolved by `by` with that
+    /// note, as [`Core::accept_chain_read`] resolves them. The interface then opens
     /// it with [`Core::open_proposed_pattern`], once the user has answered
     /// for the case open. `AF-REVIEW-041` for a proposal of commands, which
     /// [`Core::accept_proposal`] takes, and `AF-EDIT-094` for a text that is
@@ -121,7 +122,7 @@ impl Core {
         &mut self,
         id: &str,
         resolve: Option<&str>,
-        leave: &[String],
+        findings: &[contract::FindingRead],
         by: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
@@ -153,9 +154,12 @@ impl Core {
                 arguments: vec![id.to_owned()],
             };
         }
-        self.reviewed(|review, _| {
+        let language = self.fallback();
+        let leave = self.left_open(&[id.to_owned()], findings);
+        self.reviewed(|review, case| {
+            crate::reviewing::all_as_shown(review, findings)?;
             review
-                .accept_pattern(id, resolve, leave, by, at)
+                .accept_pattern(id, case.document, &language, resolve, &leave, by, at)
                 .map(|_| Some(id.to_owned()))
         })
     }
@@ -242,8 +246,9 @@ impl Core {
         self.accept_chain(&[id.to_owned()], &[resolve.map(str::to_owned)], by, at)
     }
 
-    /// Accepts the chain `ids` as [`Core::accept_chain_leaving`] does, none
-    /// of the findings they answer left open.
+    /// Accepts the chain `ids` as [`Core::accept_chain_read`] does, none
+    /// of the findings they answer left open and what was shown of them not
+    /// asked.
     pub fn accept_chain(
         &mut self,
         ids: &[String],
@@ -256,11 +261,47 @@ impl Core {
 
     /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
     /// each built on the one before, as the user confirmed them, as one
-    /// change Undo takes back; each recorded accepted, and the findings each
-    /// answers resolved by `by` with its note in `resolve`, in the same
-    /// order, but those of `leave`, which the user leaves open (#1929). The
-    /// proposal open is closed first.
-    pub fn accept_chain_leaving(
+    /// change Undo takes back; each recorded accepted, and those of the
+    /// findings each answers that are in `findings` resolved by `by` with
+    /// its note in `resolve`, in the same order; any other stays open, as
+    /// the user left it (#1929). Where one of `findings` is no longer as it
+    /// was shown, nothing is accepted (`AF-REVIEW-076`): the agent that
+    /// filed it may have changed it since it was read. The proposal open is
+    /// closed first.
+    pub fn accept_chain_read(
+        &mut self,
+        ids: &[String],
+        resolve: &[Option<String>],
+        findings: &[contract::FindingRead],
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        if let Some(open) = self.open.as_ref()
+            && let Err(refusal) = crate::reviewing::all_as_shown(&open.review, findings)
+        {
+            return refused(refusal.code);
+        }
+        let leave = self.left_open(ids, findings);
+        self.accept_chain_leaving(ids, resolve, &leave, by, at)
+    }
+
+    /// The findings the proposals `ids` answer that are not in `findings`,
+    /// those the user read and has resolved.
+    fn left_open(&self, ids: &[String], findings: &[contract::FindingRead]) -> Vec<String> {
+        let Some(open) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        ids.iter()
+            .filter_map(|id| open.review.proposal(id))
+            .flat_map(|proposal| &proposal.answers)
+            .filter(|answered| !findings.iter().any(|read| read.id == **answered))
+            .cloned()
+            .collect()
+    }
+
+    /// [`Core::accept_chain_read`], once what was read of the findings is
+    /// checked: those of `leave` stay open.
+    fn accept_chain_leaving(
         &mut self,
         ids: &[String],
         resolve: &[Option<String>],

@@ -8,8 +8,8 @@
 
 use crate::challenge::Outcome;
 use crate::{
-    Assessment, Case, FINDING_CHANGED, FiledAgainst, Finding, Mark, NoLongerApplies, PROPOSING,
-    Refusal, Review, Status, element_changes, text,
+    AcceptedWith, Assessment, Case, FINDING_CHANGED, FiledAgainst, Finding, Mark, NoLongerApplies,
+    PROPOSING, Refusal, Review, Status, element_changes, text,
 };
 
 /// Confirmed as no longer applying, a finding no agent's word says so of, or
@@ -47,16 +47,26 @@ pub struct Said<'a> {
     pub by: Option<&'a str>,
     pub client: Option<&'a str>,
     pub reason: &'a str,
+    /// The element the word was said of, as [`FiledAgainst::digest`] tells
+    /// it; `None` for a word that kept none.
+    pub against: Option<&'a str>,
 }
 
 impl Said<'_> {
-    /// Whether `word` is the one shown: by what it says and who said it as
-    /// well as when, as two may be given at one time.
+    /// Whether `word` is the one shown: by what it says, who said it and
+    /// the element it was said of as well as when, as two may be given at
+    /// one time.
     fn is(&self, word: &NoLongerApplies) -> bool {
         (self.at - word.at).abs() < SAME_TIME
             && self.by == word.by.as_deref()
             && self.client == word.client.as_deref()
             && self.reason == word.reason
+            && self.against
+                == word
+                    .said_against
+                    .as_ref()
+                    .map(FiledAgainst::digest)
+                    .as_deref()
     }
 }
 
@@ -72,8 +82,8 @@ pub(crate) struct Decided {
     step: u32,
     before: Finding,
     after: Finding,
-    /// The proposal whose accept had resolved it before.
-    accepted_with: Option<String>,
+    /// The accept that had resolved it before.
+    accepted_with: Option<AcceptedWith>,
     /// What it took away with it, an open finding's pass being one that
     /// found something (PK7).
     marks: Vec<Mark>,
@@ -84,7 +94,7 @@ pub(crate) struct Decided {
 /// The review as it is before a decision on a finding.
 pub(crate) struct Deciding {
     before: Finding,
-    accepted_with: Option<String>,
+    accepted_with: Option<AcceptedWith>,
     marks: Vec<Mark>,
     assessments: Vec<Assessment>,
     challenged: Vec<Mark>,
@@ -99,9 +109,10 @@ pub(crate) fn confirmation_holds(fixed: bool, challenge: bool, reason: Option<&s
 }
 
 /// Whether how many a file says were confirmed `together` is as this writes
-/// it: two or more, of a finding `confirmed` alone.
-pub(crate) fn together_holds(together: Option<u32>, confirmed: bool) -> bool {
-    together.is_none_or(|count| confirmed && count > 1)
+/// it: two or more, of a finding `confirmed` alone, and no more than `filed`,
+/// the last number a finding was given.
+pub(crate) fn together_holds(together: Option<u32>, confirmed: bool, filed: u32) -> bool {
+    together.is_none_or(|count| confirmed && count > 1 && count <= filed)
 }
 
 impl Review {
@@ -187,6 +198,15 @@ impl Review {
         Ok(())
     }
 
+    /// Whether [`Review::confirm_no_longer`] would confirm finding `id`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::confirm_no_longer`].
+    pub fn confirmable(&self, case: Case<'_>, id: &str, said: Said<'_>) -> Result<(), Refusal> {
+        self.to_confirm(case, id, said).map(|_| ())
+    }
+
     /// Where finding `id` is, and what it is resolved as, when a person may
     /// confirm that it no longer applies as `said` says; refused as
     /// [`Review::confirm_no_longer`] says.
@@ -262,6 +282,9 @@ impl Review {
     /// applying in a way no build of this wrote ([`confirmation_holds`],
     /// [`together_holds`]).
     pub fn confirmed_wrongly(&self) -> Option<&str> {
+        // How a recovery copy is numbered refuses none: by its ids too.
+        let ids = self.findings.iter().map(|finding| finding.id.as_str());
+        let filed = self.last.max(crate::highest('F', ids));
         self.findings
             .iter()
             .find(|finding| {
@@ -271,7 +294,7 @@ impl Review {
                 else {
                     return false;
                 };
-                if !together_holds(*together, finding.confirmed()) {
+                if !together_holds(*together, finding.confirmed(), filed) {
                     return true;
                 }
                 let Some(outcome) = outcome else {
@@ -308,6 +331,13 @@ impl Review {
         let decided = &self.decided[self.last_decided()?];
         step.is_none_or(|step| step <= decided.step)
             .then_some(decided.after.id.as_str())
+    }
+
+    /// How many findings [`Review::take_back`] takes back next: more than
+    /// one only for those confirmed together (#1929).
+    pub fn takes_back_count(&self) -> usize {
+        self.last_decided()
+            .map_or(0, |from| self.decided.len() - from)
     }
 
     /// Where the last step's decisions begin in the list: more than one only
@@ -362,8 +392,8 @@ impl Review {
     fn as_it_was(&mut self, case: Case<'_>, decided: Decided) -> Result<(), Refusal> {
         let id = decided.before.id.clone();
         let index = self.index(&id)?;
-        if let Some(proposal) = decided.accepted_with {
-            self.resolved_with.insert(id, proposal);
+        if let Some(accepted) = decided.accepted_with {
+            self.resolved_with.insert(id, accepted);
         }
         let node = decided.before.node.clone();
         self.findings[index] = decided.before;
@@ -466,5 +496,20 @@ impl FiledAgainst {
     /// The element `id` of `case` as it is, for a word given of it now.
     pub(crate) fn now(case: Case<'_>, id: &str) -> Option<Self> {
         case.node(id).and_then(|node| Self::read(case, node))
+    }
+
+    /// What tells this element as it was from another: SHA-256 of its role,
+    /// its identifier and its statement in each language.
+    pub fn digest(&self) -> String {
+        let mut parts = vec![self.role.as_str(), self.identifier.as_str()];
+        for text in &self.statement {
+            // A text with no language is another than one of an empty one.
+            parts.extend([
+                text.lang.as_ref().map_or("0", |_| "1"),
+                text.lang.as_deref().unwrap_or_default(),
+                text.text.as_str(),
+            ]);
+        }
+        crate::report::digest_of(&parts)
     }
 }

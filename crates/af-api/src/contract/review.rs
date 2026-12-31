@@ -225,12 +225,13 @@ pub struct FindingShown {
     pub no_longer_applies: Option<WordShown>,
 }
 
-/// A finding to confirm as no longer applying together with others (#1929),
-/// as it was shown.
+/// A finding a person decides on together with others, as it was shown to
+/// them (#1929): one to confirm as no longer applying, or one that accepting
+/// a proposal is to resolve.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FindingToConfirm {
+pub struct FindingRead {
     pub id: String,
     pub shown: FindingShown,
 }
@@ -244,6 +245,9 @@ pub struct WordShown {
     pub by: Option<String>,
     pub client: Option<String>,
     pub reason: String,
+    /// `against` of the word shown, what tells the element it was said of;
+    /// null for a word with none.
+    pub against: Option<String>,
 }
 
 /// How a finding was resolved, as it was shown.
@@ -670,6 +674,9 @@ pub struct NoLongerApplies {
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it.
     pub reason: String,
+    /// What tells the element it was said of from another, not to be shown:
+    /// given back in `WordShown`. Null for a word that kept none.
+    pub against: Option<String>,
     /// Whether it is of the element as it is now (#1929).
     pub standing: WordStanding,
 }
@@ -813,6 +820,11 @@ pub enum ReviewResult {
         /// (PK7): a finding filed, edited, reopened or confirmed in a marked
         /// pass, or a mark removed.
         unmarked: Vec<Unmarked>,
+        /// How many findings `take_back_finding` took back (#1929); absent
+        /// for any other change.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        taken_back: Option<u32>,
     },
     /// Refused, with an `AF-REVIEW-*` code and what it names (FI3):
     /// `AF-REVIEW-010` when nothing is open or the catalogue is not there.

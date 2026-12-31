@@ -781,37 +781,60 @@ fn issue_1655_the_finding_the_accept_resolved_is_open_again_with_it() {
     }
 }
 
-/// #1949: Undo of an accept names the proposals to be opened again with it,
-/// and the finding is open again then; not once Redo has an edit made after
-/// the accept, which opening them again would lose.
+/// #1949: Undo of an accept opens what it accepted again, in one call, and
+/// the finding with it; not once Redo has an edit made after the accept,
+/// which opening them again would lose.
 #[test]
-fn issue_1949_undo_of_an_accept_names_what_is_opened_again() {
+fn issue_1949_undo_of_an_accept_opens_it_again() {
+    let reopened = |result: &EditResult| match result {
+        EditResult::Applied { reopened, .. } => reopened.clone(),
+        other => panic!("{other:?}"),
+    };
+    let state = |core: &Core| {
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        (
+            matches!(review.proposals[0].status, ProposalStatus::Open),
+            matches!(review.findings[0].status, FindingStatus::Open),
+        )
+    };
     let mut core = proposing();
-    assert!(core.history().undoes_accept.is_empty());
     applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
-    assert_eq!(core.history().undoes_accept, ["P1"]);
+    assert_eq!(state(&core), (false, false));
     // An edit since is what Undo takes back next, and what Redo makes again.
     applied(&core.set_text("G1", TextField::Statement, "Edited since."));
-    assert!(core.history().undoes_accept.is_empty());
-    applied(&core.undo());
-    assert!(core.history().undoes_accept.is_empty());
-    applied(&core.redo());
-    applied(&core.undo());
-    applied(&core.undo());
+    assert_eq!(reopened(&core.undo_asked(None)), [""; 0]);
+    assert_eq!(reopened(&core.undo_asked(None)), [""; 0]);
+    assert_eq!(state(&core), (false, false));
     // Both can still be made again.
     applied(&core.redo());
     applied(&core.redo());
     // Straight after the accept.
     let mut core = proposing();
     applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
-    applied(&core.undo());
-    assert!(matches!(
-        core.reopen_proposal("P1"),
-        ReviewResult::Done { .. }
-    ));
-    let review = core.review().unwrap_or_else(|| panic!("a review"));
-    assert!(matches!(review.proposals[0].status, ProposalStatus::Open));
-    assert!(matches!(review.findings[0].status, FindingStatus::Open));
+    assert_eq!(reopened(&core.undo_asked(None)), ["P1"]);
+    assert_eq!(state(&core), (true, true));
+}
+
+/// #1949: Undo asked at a revision takes back what was last then, and
+/// nothing once the case has moved: not the change before it when it is
+/// asked twice, nor an edit made since.
+#[test]
+fn issue_1949_undo_takes_back_only_what_was_last_when_it_was_asked() {
+    let mut core = proposing();
+    core.close_proposal(AT);
+    applied(&core.set_text("G1", TextField::Statement, "Edited before."));
+    applied(&core.accept_proposal("P1", None, Some("Bo"), AT));
+    let asked = Some(core.revision());
+    applied(&core.undo_asked(asked));
+    let once = core.revision();
+    assert_eq!(core.undo_asked(asked), EditResult::Unchanged);
+    assert_eq!(core.revision(), once);
+    assert_eq!(statement(&core, "G1").as_deref(), Some("Edited before."));
+    // An edit just after Undo was asked is not what it takes back.
+    let asked = Some(core.revision());
+    applied(&core.set_text("G1", TextField::Statement, "Edited since."));
+    assert_eq!(core.undo_asked(asked), EditResult::Unchanged);
+    assert_eq!(statement(&core, "G1").as_deref(), Some("Edited since."));
 }
 
 /// #1800: a person's own resolution is theirs, also when it is given the

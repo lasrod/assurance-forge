@@ -10,7 +10,7 @@ use af_agent::{
     Answer, FileFinding, Filed, NoLongerAppliesRequest, PacketRequest, Request, ReviewRequest,
 };
 use af_api::contract::{
-    FindingShown, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewWrite,
+    FindingShown, FindingStatus, OpenResult, ReviewOpened, ReviewResult, ReviewWrite, TextField,
 };
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
@@ -158,6 +158,8 @@ fn a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open
     assert_eq!(said.finding.as_deref(), Some(id.as_str()));
     assert!(said.unmarked.is_empty());
     let now = finding(&core, &id);
+    let against = (now.no_longer_applies.as_ref()).and_then(|word| word.against.clone());
+    assert!(against.is_some());
     assert_eq!(
         now.no_longer_applies,
         Some(af_api::contract::NoLongerApplies {
@@ -165,6 +167,7 @@ fn a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open
             by: Some("Ada".to_owned()),
             client: Some("Claude Code".to_owned()),
             reason: "G3 now names the stopping distance.".to_owned(),
+            against,
             standing: af_api::contract::WordStanding::Current,
         })
     );
@@ -954,7 +957,17 @@ fn issue_1929_several_are_confirmed_in_one_step_and_undone_in_one() {
     let kept: Vec<_> = all.iter().map(|id| finding(&again, id)).collect();
     assert_eq!(kept, confirmed);
 
-    done(core.take_back_finding(&all[0]));
+    let taken = core.take_back_finding(&all[0]);
+    assert!(
+        matches!(
+            taken,
+            ReviewResult::Done {
+                taken_back: Some(2),
+                ..
+            }
+        ),
+        "{taken:?}"
+    );
     let after: Vec<_> = all.iter().map(|id| finding(&core, id)).collect();
     assert_eq!(after, before);
     assert_eq!(core.history().takes_back, None);
@@ -979,6 +992,44 @@ fn issue_1929_one_that_needs_work_is_not_closed_with_the_others() {
     );
     assert!(with.iter().all(|id| open(&core, id)));
     assert_eq!(core.history().takes_back, None);
+    // The first that would be refused alone is the one named, whatever is
+    // wrong with a later one: here the second needs work, and the third says
+    // another thing than was read.
+    let mut each = chosen(&core, &[all[0].clone(), work.clone(), all[1].clone()]);
+    each[2].shown.problem = "Something else.".to_owned();
+    let ReviewResult::Refused { code, arguments } = core.confirm_together(&each, None, AT + 1.0)
+    else {
+        panic!("confirmed");
+    };
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-REVIEW-079", vec![work.clone()])
+    );
+    // Nor is one confirmed whose element changed since the word was said,
+    // though the page showed the word as it is; and it is the one named,
+    // before a later one that says another thing than was read.
+    let mut read = chosen(&core, &all);
+    read[1].shown.problem = "Something else.".to_owned();
+    assert!(matches!(
+        core.set_text("G3", TextField::Statement, "The brake stops the car."),
+        af_api::contract::EditResult::Applied { .. }
+    ));
+    let before = core
+        .review()
+        .map(|review| (review.revision, review.findings));
+    let ReviewResult::Refused { code, arguments } = core.confirm_together(&read, None, AT + 1.0)
+    else {
+        panic!("confirmed");
+    };
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-REVIEW-079", vec![all[0].clone()])
+    );
+    let after = core
+        .review()
+        .map(|review| (review.revision, review.findings));
+    assert_eq!(after, before);
+    core.undo();
     // Without it, the others are, and it stays open.
     done(core.confirm_together(&chosen(&core, &all), Some("Bo"), AT + 1.0));
     assert!(open(&core, &work));
@@ -1010,9 +1061,9 @@ fn two_to_confirm() -> (Core, Vec<String>) {
 }
 
 /// Those `ids`, as the page shows them, to confirm together.
-fn chosen(core: &Core, ids: &[String]) -> Vec<af_api::contract::FindingToConfirm> {
+fn chosen(core: &Core, ids: &[String]) -> Vec<af_api::contract::FindingRead> {
     ids.iter()
-        .map(|id| af_api::contract::FindingToConfirm {
+        .map(|id| af_api::contract::FindingRead {
             id: id.clone(),
             shown: shown(core, id),
         })
@@ -1039,7 +1090,9 @@ fn propose_answering(
     }))
     .unwrap_or_else(|error| panic!("{error}"));
     match core.answer(Request::Propose(asked), context("s9")) {
-        Ok(Answer::Proposed(proposed)) => Ok(proposed.proposal.unwrap_or_default()),
+        Ok(Answer::Proposed(proposed)) => Ok(proposed
+            .proposal
+            .unwrap_or_else(|| panic!("filed as no proposal"))),
         Ok(other) => panic!("{other:?}"),
         Err(refusal) => Err((refusal.code, refusal.arguments)),
     }
@@ -1053,7 +1106,7 @@ fn told_answers(core: &mut Core, id: &str) -> Vec<String> {
             .into_iter()
             .find(|proposal| proposal.id == id)
             .map(|proposal| proposal.answers)
-            .unwrap_or_default(),
+            .unwrap_or_else(|| panic!("no {id}")),
         other => panic!("{other:?}"),
     }
 }
@@ -1070,17 +1123,77 @@ fn issue_1929_an_agents_proposal_answers_several_and_the_user_leaves_one_open() 
     let shown = core.review().unwrap_or_else(|| panic!("a review"));
     assert_eq!(shown.proposals[0].answers, all);
     assert!(matches!(
-        core.accept_chain_leaving(
+        core.accept_chain_read(
             std::slice::from_ref(&id),
             &[Some("Accepted.".to_owned())],
-            &all[1..2],
+            &chosen(&core, &[all[0].clone(), all[2].clone()]),
             Some("Ada"),
             AT,
         ),
         af_api::contract::EditResult::Applied { .. }
     ));
-    let waits = all.map(|id| matches!(finding(&core, &id).status, FindingStatus::Open));
+    let waits = all
+        .clone()
+        .map(|id| matches!(finding(&core, &id).status, FindingStatus::Open));
     assert_eq!(waits, [false, true, false]);
+    // The one left open is as any open finding: its agent may amend it.
+    amended(&mut core, &all[1], "Names no hazard of the brake.")
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(
+        amended(&mut core, &all[0], "x").err(),
+        Some(("AF-REVIEW-057".to_owned(), vec![all[0].clone(), id]))
+    );
+}
+
+/// The agent of session `s1` amends what `finding` says to `problem`.
+fn amended(core: &mut Core, finding: &str, problem: &str) -> Result<(), (String, Vec<String>)> {
+    let asked = af_agent::AmendFinding {
+        finding: finding.to_owned(),
+        problem: Some(problem.to_owned()),
+        repair: None,
+        guideline: None,
+    };
+    match core.answer(Request::AmendFinding(asked), context("s1")) {
+        Ok(_) => Ok(()),
+        Err(refusal) => Err((refusal.code, refusal.arguments)),
+    }
+}
+
+/// An agent may amend a finding between the user reading it and Accept: what
+/// was read is what is decided on, so nothing is accepted (#1929).
+#[test]
+fn issue_1929_a_finding_amended_since_it_was_read_refuses_the_accept() {
+    let mut core = opened();
+    let all = ["Vague.", "Names no hazard."].map(|problem| file(&mut core, "s1", problem));
+    let id = propose_answering(&mut core, serde_json::json!(all))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let ids = std::slice::from_ref(&id);
+    let note = [Some("Accepted.".to_owned())];
+    let read = chosen(&core, &all);
+    amended(&mut core, &all[1], "Another thing.").unwrap_or_else(|refused| panic!("{refused:?}"));
+    let state = |core: &Core| (core.revision(), core.review().map(|review| review.revision));
+    let before = state(&core);
+    let accept = |core: &mut Core, read: &[_]| core.accept_chain_read(ids, &note, read, None, AT);
+    let changed = af_api::contract::EditResult::Refused {
+        code: "AF-REVIEW-076".to_owned(),
+    };
+    assert_eq!(accept(&mut core, &read), changed);
+    assert_eq!(state(&core), before);
+    // Withdrawn by its agent, resolved or removed since, it is not as it was
+    // read either.
+    let read = chosen(&core, &all);
+    let mut gone = read.clone();
+    gone[1].id = "F9".to_owned();
+    assert_eq!(accept(&mut core, &gone), changed);
+    // One the user leaves open is not asked about.
+    let mut left = read.clone();
+    left.truncate(1);
+    amended(&mut core, &all[1], "A third.").unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(accept(&mut core, &read), changed);
+    assert!(matches!(
+        accept(&mut core, &left),
+        af_api::contract::EditResult::Applied { .. }
+    ));
 }
 
 #[test]

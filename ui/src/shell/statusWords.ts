@@ -603,6 +603,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: state.left === undefined ? t('findingResolvedStatus', { id: state.id }) : t('findingNoLongerStatus', { id: state.id, count: state.left }) };
     case 'notTakenBack':
       return { text: state.id === null ? t('notMadeStatus') : t('notTakenBackStatus', { id: state.id }), tone: 'error' };
+    case 'notAccepted':
+      return { text: t(state.changed.length > 1 ? 'notAcceptedSeveralStatus' : 'notAcceptedStatus', { id: state.ids.join(t('listSeparator')), changed: state.changed.join(t('listSeparator')) }), tone: 'error' };
     case 'findingTakenBack':
       return { text: state.together ? t('findingsTakenBackStatus', { count: state.together }) : t('findingTakenBackStatus', { id: state.id }) };
     case 'findingRemoved':

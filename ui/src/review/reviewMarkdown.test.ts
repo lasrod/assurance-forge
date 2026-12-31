@@ -344,9 +344,9 @@ describe('reviewMarkdown', () => {
         review: {
           ...review,
           findings: [
-            finding('F1', 'g1', { noLongerApplies: { at: 5, by: 'Dee', client: 'codex', reason: 'G1 names the *hazard* now.', standing: 'current' } }),
+            finding('F1', 'g1', { noLongerApplies: { at: 5, by: 'Dee', client: 'codex', reason: 'G1 names the *hazard* now.', against: null, standing: 'current' } }),
             // Not said once resolved: the person decided.
-            finding('F2', 'g1', { noLongerApplies: { at: 6, by: null, client: 'cursor', reason: 'Gone.', standing: 'current' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
+            finding('F2', 'g1', { noLongerApplies: { at: 6, by: null, client: 'cursor', reason: 'Gone.', against: null, standing: 'current' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
           ],
         },
         order: ['g1'],
@@ -370,7 +370,7 @@ describe('reviewMarkdown', () => {
   });
 
   it('says a confirmed finding no longer applies, with the agent’s reason, and an open one’s word out of date (#1929)', () => {
-    const word = (reason: string, standing: 'current' | 'outOfDate') => ({ at: 6, by: null, client: 'cursor', reason, standing });
+    const word = (reason: string, standing: 'current' | 'outOfDate') => ({ at: 6, by: null, client: 'cursor', reason, against: null, standing });
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',
       review: {

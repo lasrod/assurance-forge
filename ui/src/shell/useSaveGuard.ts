@@ -17,6 +17,14 @@ export interface Asked {
   viewsHeld: boolean;
 }
 
+/** What is recorded in the review only once the user has answered every question and the file is going to be replaced (#1949). */
+export interface Accepts {
+  /** Records it; false when it could not be, and the file stays. */
+  make: () => Promise<boolean>;
+  /** Takes it back, where the review was then not saved and the file stays. */
+  back: () => Promise<void>;
+}
+
 export function useSaveGuard({
   core,
   opened,
@@ -89,9 +97,10 @@ export function useSaveGuard({
   }, [reviewModified, history, core]);
   const findingsNow = useRef(reviewModified);
   findingsNow.current = reviewModified;
-  const [losing, setLosing] = useState<(() => void) | null>(null);
+  const [losing, setLosing] = useState<{ then: () => void; accepts?: Accepts } | null>(null);
   useEffect(() => {
-    if (!reviewModified) setLosing(null);
+    // What is to be recorded first makes the review one not saved.
+    if (!reviewModified) setLosing((asked) => (asked?.accepts ? asked : null));
   }, [reviewModified]);
   const worksNow = useRef(works);
   worksNow.current = works;
@@ -121,8 +130,11 @@ export function useSaveGuard({
   // where the file to open is read first, says whether there is one. `then`
   // is given whether nothing was asked for since, for what it reads itself.
   // `closes`: the file is closed, and no other opened in its place.
+  // `accepts`: recorded in the review before `then`. It is a change of it not
+  // saved, so the review is asked about, last: what is asked before may still
+  // be cancelled, and nothing is recorded then.
   const guardSettled = useCallback(
-    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>, closes = false) => {
+    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>, closes = false, accepts?: Accepts) => {
       guarded.current += 1;
       // What was asked about for an older request is not asked any more.
       setUnsavedView(null);
@@ -162,8 +174,15 @@ export function useSaveGuard({
             if (!wanted()) return;
             // What was typed since the question, while a save was made, is sent as the field is left.
             leaveField();
-            if (moment() === at && begun().length === 0) then({ ...asked }, wanted);
-            else look();
+            if (moment() !== at || begun().length > 0) look();
+            else if (accepts)
+              setLosing({
+                then: () => {
+                  if (wanted()) then({ ...asked, reviewModified: true }, wanted);
+                },
+                accepts,
+              });
+            else then({ ...asked }, wanted);
           };
           const unsavedThen = () => {
             if (!wanted()) return;
@@ -172,7 +191,7 @@ export function useSaveGuard({
             setUnsaved(count === 0 && modified ? () => on : null);
             if (count === 0 && !modified) on();
           };
-          if (reviewModified) setLosing(() => unsavedThen);
+          if (reviewModified && !accepts) setLosing({ then: unsavedThen });
           else unsavedThen();
         };
         void settledHistory().then(known, () => known(null));

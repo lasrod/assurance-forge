@@ -415,8 +415,20 @@ struct ProposalOut {
     unnamed: Vec<String>,
     /// The other findings it answers, in order (#1929); absent for one that
     /// answers none or one.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    also_answers: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
+    also_answers: Option<Vec<String>>,
+}
+
+/// A field that is there: one given as null is refused, as a value of
+/// another kind is.
+fn given<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    value: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(value).map(Some)
 }
 
 /// `document` as XMI: by the strict save, or, when that refuses content SACM
@@ -442,12 +454,26 @@ pub fn written(document: &Document) -> Result<String, WriteError> {
 /// documents are taken for one.
 pub fn digest(document: &Document) -> Option<String> {
     let written = written(document).ok()?;
-    let hash = Sha256::digest(written.as_bytes());
+    Some(hex(&Sha256::digest(written.as_bytes())))
+}
+
+/// The digest of `parts` in their order, each with its length: no two lists
+/// of other parts are taken for one.
+pub(crate) fn digest_of(parts: &[&str]) -> String {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update((part.len() as u64).to_le_bytes());
+        hash.update(part.as_bytes());
+    }
+    hex(&hash.finalize())
+}
+
+fn hex(hash: &[u8]) -> String {
     let mut out = String::from("sha256:");
     for byte in hash {
         out.push_str(&format!("{byte:02x}"));
     }
-    Some(out)
+    out
 }
 
 /// A JSON object whose keys are each given once: a key given twice is
@@ -747,7 +773,11 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
                             finding.doubt.is_some(),
                             (finding.no_longer_applies.as_ref()).map(|word| word.reason.as_str()),
                         )))
-                || !crate::confirm::together_holds(*together, *confirmed)
+                || !crate::confirm::together_holds(
+                    *together,
+                    *confirmed,
+                    file.next.finding.saturating_sub(1),
+                )
                 || blank(counter_goal)
                 || blank(countered_by)
             {
@@ -918,12 +948,13 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
         let answers: Vec<String> = proposal
             .answers
             .iter()
-            .chain(&proposal.also_answers)
+            .chain(proposal.also_answers.iter().flatten())
             .cloned()
             .collect();
         let once: std::collections::BTreeSet<&String> = answers.iter().collect();
         if once.len() != answers.len()
-            || (proposal.answers.is_none() && !proposal.also_answers.is_empty())
+            || (proposal.also_answers.as_ref())
+                .is_some_and(|also| also.is_empty() || proposal.answers.is_none())
         {
             return Err(Refusal::new(
                 MALFORMED,
@@ -1550,7 +1581,8 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
     ProposalOut {
         id: proposal.id.clone(),
         answers: proposal.answers.first().cloned(),
-        also_answers: proposal.answers.iter().skip(1).cloned().collect(),
+        also_answers: Some(proposal.answers.iter().skip(1).cloned().collect())
+            .filter(|also: &Vec<String>| !also.is_empty()),
         by: proposal.by.clone(),
         made_at: proposal.made_at,
         edited_at: proposal.edited_at,

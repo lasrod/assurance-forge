@@ -1217,7 +1217,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (details) say({ kind: 'challenged', added: details.kind, identifier: details.identifier });
       } else if (what === 'acp') {
         if (details) say({ kind: 'acpAdded', identifier: details.identifier });
-      } else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
+      } else if (what === 'undo' && result.result === 'applied' && result.reopened) say({ kind: 'proposalReopened', ids: result.reopened });
+      else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
       else if (what === 'glossary') say({ kind: 'glossaryChanged' });
       else if (what === 'location') say({ kind: 'locationChanged' });
       else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore' && what !== 'taken') say({ kind: 'textChanged', field: what });
@@ -1385,7 +1386,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     void running.finally(() => tracked.delete(running));
     return running;
   }, []);
-  const undo = useCallback((onShown: EditShown) => track(edit((on) => on.undo(), 'undo', null, null, onShown)), [edit, track]);
+  /**
+   * Takes back the last change of what is shown, with `asked` only while the
+   * case is at that revision still, asked of the core with the undo itself.
+   * `onReopened` is told the proposals an accept undone opened again (#1949).
+   */
+  const undo = useCallback(
+    (onShown: EditShown, asked: number | null = null, onReopened?: (ids: string[]) => void) => {
+      const run = async (on: Core): Promise<EditResult> => {
+        const result = await on.undo(asked);
+        if (result.result === 'applied' && result.reopened) onReopened?.(result.reopened);
+        return result;
+      };
+      return track(edit(run, 'undo', null, null, onShown));
+    },
+    [edit, track],
+  );
   const redo = useCallback((onShown: EditShown) => void track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
   /** Whether undos or redos are still on their way. */
   const editsPending = useCallback(() => undoing.current.size > 0, []);

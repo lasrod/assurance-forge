@@ -491,9 +491,10 @@ impl WasmCore {
         json(&self.core.repair_join(id, relationship, revision))
     }
 
-    /// Takes back the last command. `EditResult` as JSON.
-    pub fn undo(&mut self) -> Result<String, JsError> {
-        json(&self.core.undo())
+    /// Takes back the last command, where the case is at `revision`, if one
+    /// is given. `EditResult` as JSON.
+    pub fn undo(&mut self, revision: Option<u32>) -> Result<String, JsError> {
+        json(&self.core.undo_asked(revision))
     }
 
     /// Makes again the last command undo took back. `EditResult` as JSON.

@@ -72,12 +72,31 @@ describe('before changes are lost', () => {
     expect(then).toHaveBeenCalledOnce();
   });
 
+  it('what is to be accepted is recorded only once every question is answered (#1949)', async () => {
+    const accepts = { make: vi.fn(async () => true), back: vi.fn(async () => undefined) };
+    // The case first, as that question may still be cancelled; then the review, whether or not it held anything before.
+    await show({ modified: true });
+    await act(async () => hook.guardSettled(then, undefined, false, accepts));
+    expect(hook.losing).toBeNull();
+    expect(hook.unsaved).not.toBeNull();
+    await act(async () => hook.unsaved?.());
+    expect(hook.losing?.accepts).toBe(accepts);
+    expect([accepts.make.mock.calls.length, then.mock.calls.length]).toEqual([0, 0]);
+    // It is the dialog's answer that records it, and then goes on.
+    await act(async () => hook.losing?.then());
+    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: true, viewsHeld: false }, expect.any(Function));
+    // With nothing not saved, the review is asked about all the same, and once.
+    await show({});
+    await act(async () => hook.guardSettled(then, undefined, false, accepts));
+    expect([hook.unsaved, hook.losing?.accepts]).toEqual([null, accepts]);
+  });
+
   it('the review is asked about, then the case, then it goes on', async () => {
     await show({ modified: true, reviewModified: true });
     await act(async () => hook.guardSettled(then));
     expect(hook.losing).not.toBeNull();
     expect(hook.unsaved).toBeNull();
-    await act(async () => hook.losing?.());
+    await act(async () => hook.losing?.then());
     expect(hook.unsaved).not.toBeNull();
     expect(then).not.toHaveBeenCalled();
     await act(async () => hook.unsaved?.());
@@ -100,7 +119,7 @@ describe('before changes are lost', () => {
       });
     }
     expect(hook.unsavedView).toBeNull();
-    await act(async () => hook.losing?.());
+    await act(async () => hook.losing?.then());
     await act(async () => hook.unsaved?.());
     expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: true, viewsHeld: true }, expect.any(Function));
   });
@@ -209,7 +228,7 @@ describe('before changes are lost', () => {
     unappliedKept = 1;
     await act(async () => hook.guardSettled(then));
     expect(hook.unapplied).toBeNull();
-    await act(async () => hook.losing?.());
+    await act(async () => hook.losing?.then());
     expect(hook.unapplied).not.toBeNull();
   });
 
@@ -299,7 +318,7 @@ describe('before changes are lost', () => {
     it(`an answer about ${first} for what was asked before leaves the question asked since`, async () => {
       await ask();
       await act(async () => hook.guardSettled(then));
-      const older = hook.losing ?? hook.unsavedView?.then;
+      const older = hook.losing?.then ?? hook.unsavedView?.then;
       expect(older).toBeTruthy();
       const second = vi.fn();
       await show({ modified: true });

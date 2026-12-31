@@ -29,6 +29,13 @@ pub enum EditResult {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Unmarked>>"))]
         unmarked: Vec<Unmarked>,
+        /// The proposals whose accept Undo took back, open again, in the
+        /// order they were made (#1949). Absent for none, and where Redo had
+        /// edits to make again, which opening them would lose: they were
+        /// made after the accept, on what it left.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
+        reopened: Vec<String>,
     },
     /// Nothing changed. `code` is an `AF-EDIT-*` code: why the add cannot be
     /// made, nothing is open (`AF-EDIT-007`), there is nothing to undo or
@@ -76,14 +83,6 @@ pub struct History {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub takes_back: Option<String>,
-    /// The proposals whose accept Undo takes back next, in the order they
-    /// were made, to be opened again after it with `reopen_proposal`
-    /// (#1949); absent for none, while a proposal is open, and while Redo
-    /// has edits to make again, which opening them would lose: they were
-    /// made after the accept, on what it left.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
-    pub undoes_accept: Vec<String>,
     /// The case has changes that are not saved: it is not in the state it
     /// was opened or last saved in. Undo back to that state is saved again
     /// (plan decision S3). A proposal's changes are not the case's.

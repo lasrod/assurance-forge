@@ -703,7 +703,6 @@
     list-style: none;
   }
 
-  /* Those to confirm in one step (#1929): each its checkbox, its problem and the agent's reason under it. */
   /* The findings accepting a proposal resolves, one a line. */
   .af-resolve-answered {
     display: grid;
@@ -712,6 +711,7 @@
     margin-block: var(--datum-space-8);
   }
 
+  /* Those to confirm in one step (#1929): each its checkbox, its problem and the agent's reason under it. */
   .af-confirm-all-list {
     margin: 0;
     padding: 0;
@@ -730,6 +730,11 @@
   .af-confirm-all-list blockquote {
     margin: var(--datum-space-4) 0 0;
     margin-inline-start: var(--datum-space-24);
+  }
+
+  /* Japanese breaks between phrases, not inside a word. */
+  .af-confirm-all-list :is(p, blockquote):lang(ja) {
+    word-break: auto-phrase;
   }
 
   .af-confirm-all-list blockquote {

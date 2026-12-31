@@ -51,7 +51,7 @@ const findings = [
     problem: 'Cites the wrong plan.',
     repair: 'Cite the plan of G1.',
     state: { state: 'stale', changes: [{ change: 'statement' }] },
-    noLongerApplies: { at: 1, by: null, client: 'Claude Code', reason: 'Fixed.', standing: 'outOfDate' },
+    noLongerApplies: { at: 1, by: null, client: 'Claude Code', reason: 'Fixed.', against: null, standing: 'outOfDate' },
     amended: [{ at: 1, client: 'Claude Code', guidelines: ['CL.1'], problem: 'Cites a plan.', repair: null }],
   }),
 ];
@@ -807,7 +807,7 @@ describe('a checked element’s pass assessed one guideline at a time (#1840)', 
 });
 
 describe('findings an agent said no longer apply (#1929)', () => {
-  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 7, by: null, client: 'Claude Code', reason: 'G2 names the test.', standing } });
+  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 7, by: null, client: 'Claude Code', reason: 'G2 names the test.', against: null, standing } });
   const four = [finding('F1', 'G1', word('current')), finding('F2', 'G2'), finding('F3', 'G2', word('unknown')), finding('F4', 'G1', word('outOfDate'))];
   const holding = (list: ReviewFinding[]) => ({ ...review, findings: list, proposals: [] }) as unknown as Review;
   const done = (each: ReviewFinding) => ({ ...each, status: { status: 'resolved', at: 9, by: null, note: null, outcome: 'noLongerApplies' } }) as ReviewFinding;

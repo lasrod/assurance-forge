@@ -271,7 +271,7 @@ async function shownOf(core: Core, id: string): Promise<FindingShown> {
   if (!finding) throw new Error(`no ${id}`);
   const { node, guidelines, problem, repair, doubt, status, noLongerApplies } = finding;
   const resolved = status.status === 'resolved' ? { by: status.by, note: status.note, outcome: status.outcome ?? null } : null;
-  return { node: node.id, guidelines, problem, repair, doubt: doubt ?? null, resolved, noLongerApplies: noLongerApplies && { at: noLongerApplies.at, by: noLongerApplies.by, client: noLongerApplies.client, reason: noLongerApplies.reason } };
+  return { node: node.id, guidelines, problem, repair, doubt: doubt ?? null, resolved, noLongerApplies: noLongerApplies && { at: noLongerApplies.at, by: noLongerApplies.by, client: noLongerApplies.client, reason: noLongerApplies.reason, against: noLongerApplies.against } };
 }
 
 /** A review of a sample: findings, marks, requests, challenges and proposals, to an accept and its undo. */
@@ -331,14 +331,17 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.openProposal(proposal);
   await core.closeProposal(AT + 16);
   await core.acceptProposal(proposal, 'Done.', [], 'Ana', AT + 17);
-  // In the case, it is not opened again; undone, it is, below.
+  // In the case, it is not opened again.
   await core.reopenProposal(proposal);
-  await core.element('G3');
-  await core.undo();
-  await core.element('G3');
   // Decided once: neither accepted nor rejected again.
   await core.acceptProposal(proposal, null, [], null, AT + 18);
   await core.rejectProposal(proposal, null, null, AT + 19);
+  const past = await core.history();
+  await core.element('G3');
+  // Undone, it is open again with the undo; asked at that revision again, nothing is.
+  await core.undo(past.revision);
+  await core.undo(past.revision);
+  await core.element('G3');
   await core.settleProposal(proposal);
   await core.remakeProposal(proposal, AT + 20);
   await core.reopenProposal(proposal);

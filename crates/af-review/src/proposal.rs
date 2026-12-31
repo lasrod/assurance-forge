@@ -1271,17 +1271,21 @@ impl Review {
     /// Accepts the new pattern `id` (TP18 b; T8), by `by` at `at`: it is
     /// recorded accepted, the case unchanged, and its file text given, for
     /// the application to open as a new pattern. With `resolve`, each
-    /// finding it answers is resolved by `by` with that note, but those the
-    /// user leaves open, `leave` (#1929).
+    /// finding it answers that waits on `case` is resolved by `by` with that
+    /// note, as [`Review::accept_chain`] resolves them, but those the user
+    /// leaves open, `leave` (#1929).
     ///
     /// # Errors
     ///
     /// [`PROPOSAL_UNKNOWN`]; [`PROPOSAL_DECIDED`] for one accepted or
     /// rejected; [`PROPOSAL_PATTERN`] for a proposal of commands, which
     /// [`Review::accept`] takes; [`PROPOSAL_OPEN`] while one is open.
+    #[allow(clippy::too_many_arguments)]
     pub fn accept_pattern(
         &mut self,
         id: &str,
+        case: &Document,
+        language: &str,
         resolve: Option<&str>,
         leave: &[String],
         by: Option<&str>,
@@ -1303,11 +1307,7 @@ impl Review {
         self.revision += 1;
         if let Some(note) = resolve {
             for answered in answers {
-                if !leave.contains(&answered)
-                    && self
-                        .finding(&answered)
-                        .is_some_and(|finding| finding.status == crate::Status::Open)
-                {
+                if !leave.contains(&answered) && self.answered_waits(&answered, case, language) {
                     self.resolve_answered(&answered, id, by, Some(note), at)?;
                 }
             }
@@ -1542,6 +1542,24 @@ impl Review {
             self.resolve_answered(&answered, id, by, Some(note), at)?;
         }
         Ok(record)
+    }
+
+    /// Takes back what an accept made of the finding `id`: not a person's
+    /// own Reopen, so an agent's word on it stays.
+    fn taken_back(&mut self, case: Case<'_>, id: &str) {
+        let Some(accepted) = self.resolved_with.remove(id) else {
+            return;
+        };
+        let Some(index) = self.findings.iter().position(|finding| finding.id == id) else {
+            return;
+        };
+        let finding = &mut self.findings[index];
+        if *finding == accepted.after {
+            *finding = accepted.before;
+        } else if matches!(finding.status, crate::Status::Resolved { .. }) {
+            finding.status = accepted.before.status;
+        }
+        self.unmark(case, index);
     }
 
     /// Whether the finding `id` waits on the case `document`, so that
@@ -1786,21 +1804,26 @@ impl Review {
     }
 
     /// Whether a decided proposal can be opened again (#1655): one rejected,
-    /// or one accepted whose accept was undone, `undone` telling so of the
-    /// revision the accept made. One whose revision is not known, read from
-    /// a report or a copy, and a new pattern accepted are not.
+    /// one accepted whose accept was undone, `undone` telling so of the
+    /// revision the accept made, or a new pattern accepted, which changed
+    /// nothing in the case. One whose revision is not known, read from a
+    /// report or a copy, is not.
     pub fn reopens(proposal: &Proposal, undone: &dyn Fn(u32) -> bool) -> bool {
         match proposal.status {
             ProposalStatus::Open => false,
             ProposalStatus::Rejected { .. } => true,
-            ProposalStatus::Accepted { revision, .. } => revision.is_some_and(undone),
+            ProposalStatus::Accepted { revision, .. } => {
+                proposal.is_pattern() || revision.is_some_and(undone)
+            }
         }
     }
 
     /// Opens the decided proposal `id` again (#1655), with those accepted in
     /// the same step, and judges them against `at`, the case as it is, as a rebase
     /// judges every open proposal (AU2): current, or stale with why. A
-    /// finding resolved by the accept is open again. Answers those opened,
+    /// finding resolved by the accept is as it was before it, an agent's
+    /// word on it too; one changed since keeps the change, and is not
+    /// resolved. Answers those opened,
     /// and the revision of the accept they were in, whose redo is to be
     /// forgotten: made again, it would put in the case what is again only
     /// proposed. One open already is left as it is.
@@ -1863,12 +1886,12 @@ impl Review {
             // Only what this accept resolved: another resolution since, also
             // of the same time, is the person's own (#1800).
             for answered in proposal.answers.clone() {
-                if self.resolved_with.get(&answered) == Some(each)
-                    && self.finding(&answered).is_some_and(|finding| {
-                        matches!(finding.status, crate::Status::Resolved { .. })
-                    })
+                if self
+                    .resolved_with
+                    .get(&answered)
+                    .is_some_and(|accepted| accepted.proposal == *each)
                 {
-                    self.reopen(at, &answered)?;
+                    self.taken_back(at, &answered);
                 }
             }
         }

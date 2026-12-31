@@ -584,7 +584,7 @@ impl Core {
         let language = if checked {
             match self.written_in(language) {
                 Ok(language) => language,
-                Err(refusal) => return refusal,
+                Err(code) => return refused(code),
             }
         } else {
             language.to_owned()
@@ -648,7 +648,7 @@ impl Core {
                 });
                 match self.name_written_in(held, asked) {
                     Ok(language) => Some(language),
-                    Err(refusal) => return refusal,
+                    Err(code) => return refused(code),
                 }
             }
             _ => None,
@@ -770,7 +770,7 @@ impl Core {
         let language = match language.filter(|language| !language.is_empty()) {
             Some(asked) => match self.name_written_in(None, asked) {
                 Ok(language) => Some(language),
-                Err(refusal) => return refusal,
+                Err(code) => return refused(code),
             },
             None => None,
         };

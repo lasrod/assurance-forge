@@ -486,6 +486,7 @@ impl Core {
             changed: record.changed.clone(),
             deleted: record.deleted.clone(),
             unmarked,
+            reopened: Vec::new(),
         }
     }
 

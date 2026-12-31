@@ -432,7 +432,7 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
   // accepted it may be opened again; it is never stale.
   if (proposal.pattern) {
     const status = proposal.status.status;
-    if (status === 'accepted') return ['openPattern'];
+    if (status === 'accepted') return proposal.reopens ? ['openPattern', 'reopen'] : ['openPattern'];
     return status === 'open' ? ['accept', 'reject', 'remove'] : ['reopen', 'remove'];
   }
   const waiting = proposal.status.status === 'open';
@@ -1313,6 +1313,9 @@ export function ReviewPanel({
   };
   /** Whether the proposal chosen can be accepted alone, for Undo to take back: not a new pattern, which opens in place of the case. */
   const acceptsAlone = (each: ReviewProposal) => proposalOffers(each, open).includes('accept') && each.pattern === null && each.after === null && each.changes.length > 0;
+  /** Whether Accept has the keys: of what is accepted alone, and of a new pattern where it is the last (#1948). */
+  const acceptsByKey = (each: ReviewProposal) =>
+    acceptsAlone(each) || (each.pattern !== null && each.after === null && proposalOffers(each, open).includes('accept') && nextProposal(listedProposals(), each.id, proposals) === null);
   /** And another opened after it: not the last. */
   const acceptsToNext = (each: ReviewProposal) => acceptsAlone(each) && nextProposal(listedProposals(), each.id, proposals) !== null;
   /**
@@ -1331,7 +1334,7 @@ export function ReviewPanel({
     // Being made again on the case: what needs it made waits for it.
     const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || underway;
     const toNext = acceptsToNext(chosenProposal);
-    const alone = acceptsAlone(chosenProposal);
+    const byKey = acceptsByKey(chosenProposal);
     const rejectsNext = rejectsToNext(chosenProposal);
     const needed = offers.includes('accept') && after !== null ? acceptedWith(id, proposals, open) : null;
     // `detail`: the second press of a double click on an "open next" lands on
@@ -1358,7 +1361,7 @@ export function ReviewPanel({
           <Button
             variant={toNext ? undefined : 'primary'}
             data-testid="review-proposal-accept"
-            aria-keyshortcuts={alone && !toNext ? applyKeyShortcuts() : undefined}
+            aria-keyshortcuts={byKey && !toNext ? applyKeyShortcuts() : undefined}
             unavailable={waits || after !== null || nothing}
             reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
             onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && withName(() => decideAndOpenNext(id, actions.proposals.acceptNow, false))}
@@ -1512,10 +1515,15 @@ export function ReviewPanel({
       data-pane={pane}
       data-testid="review-panel"
       onKeyDownCapture={(event) => {
+        // Enter held presses nothing more: the focus may have gone on to another button since.
+        if (event.repeat && event.key === 'Enter' && event.target instanceof Element && event.currentTarget.contains(event.target) && event.target.closest('button')) {
+          event.preventDefault();
+          return;
+        }
         // ⌘Enter or Ctrl+Enter anywhere in the tab, but where it applies text, or in a menu or dialog of the tab's.
         if (!isApplyShortcut(event.nativeEvent) || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
         if (event.target.closest('textarea, select, [contenteditable], [role="menu"], [role="dialog"], input:not([type="radio"], [type="checkbox"])')) return;
-        const leads = proposal ? (acceptsToNext(proposal) ? 'review-proposal-accept-next' : acceptsAlone(proposal) ? 'review-proposal-accept' : null) : finding && toConfirm(finding) ? 'review-confirm' : null;
+        const leads = proposal ? (acceptsToNext(proposal) ? 'review-proposal-accept-next' : acceptsByKey(proposal) ? 'review-proposal-accept' : null) : finding && toConfirm(finding) ? 'review-confirm' : null;
         if (leads === null) return;
         // Not also a press of the button or row focused.
         event.preventDefault();
@@ -1623,9 +1631,9 @@ export function ReviewPanel({
             // Those the list shows (#1929): what a filter hides is not confirmed unseen.
             <Button
               data-testid="review-confirm-all"
-              unavailable={checking || paused || underway || confirmNext !== null}
-              reason={heldReason ?? t('checking')}
-              onClick={() => !checking && acting && !underway && confirmNext === null && actions.confirmAll(listedToConfirmNow)}
+              unavailable={checking || paused || asking !== null || underway || confirmNext !== null}
+              reason={heldReason ?? t(asking !== null ? 'reviewAskedFirst' : 'checking')}
+              onClick={() => !checking && acting && asking === null && !underway && confirmNext === null && actions.confirmAll(listedToConfirmNow)}
             >
               {t('confirmAll')}
             </Button>
