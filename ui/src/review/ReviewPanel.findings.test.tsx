@@ -71,7 +71,7 @@ const actions: ReviewActions = {
   remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, settle: async () => {}, accept: none, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, settle: async () => {}, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, reopen: answered, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -664,6 +664,40 @@ describe('Accept and open next (RT9)', () => {
     expect(rejected).toEqual(['P2']);
     expect(previewed).toEqual(['P1']);
     expect(document.activeElement).toBe(heading());
+  });
+
+  it('the last is accepted by the first button and its keys too, with no question, and stays chosen (#1948, #1949)', async () => {
+    asked = [];
+    previewed = [];
+    const using = accepting('made');
+    show({ actions: using }, holding(one('P1')));
+    act(() => row('P1').click());
+    await act(async () => {});
+    const first = () => host.querySelector<HTMLElement>('[data-testid="review-actions"] button')!;
+    expect(button()).toBeNull();
+    expect(first().dataset.testid).toBe('review-proposal-accept');
+    expect(first().textContent).toBe('Accept');
+    expect(first().getAttribute('aria-keyshortcuts')).toMatch(/Enter/);
+    previewed = [];
+    act(() => {
+      first().click();
+      first().click();
+    });
+    await act(async () => {});
+    expect(asked).toEqual(['P1']);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('[data-testid="review-proposal-all-decided"]')).toBeNull();
+    show({ actions: using }, holding(one('P1', { status: accepted })));
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    expect(heading()?.textContent).toContain('P1');
+    expect(document.activeElement).toBe(heading());
+    expect(host.querySelector('[data-testid="review-proposal-all-decided"]')).not.toBeNull();
+    show({ actions: using }, holding(one('P2')));
+    act(() => row('P2').click());
+    await act(async () => {});
+    await act(async () => void row('P2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })));
+    expect(asked).toEqual(['P1', 'P2']);
   });
 
   it('is offered only while another can be accepted after it', async () => {

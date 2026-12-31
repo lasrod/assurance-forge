@@ -20,7 +20,7 @@ import type { CaseDocument } from '../document/useDocument';
 import type { DocumentState, ProposalAccepted, ProposalDecided, ProposalRejected, ProposalReopened } from '../document/documentState';
 
 /** What a dialog asks of a proposal. */
-type How = 'accept' | 'reject' | 'acceptChain' | 'acceptNeeded';
+type How = 'reject' | 'acceptChain' | 'acceptNeeded';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -40,6 +40,7 @@ export function useProposals({
   t,
   proposing,
   sayAt,
+  onReopened,
   doc,
 }: Pick<CaseDocument, 'opened' | 'diagram' | 'history'> & {
   core: CaseDocument['core'];
@@ -56,6 +57,8 @@ export function useProposals({
   proposing: Proposing | null;
   /** Says what the edit `made` changed besides, in a popup at `node` (UT3). */
   sayAt: (made: number, node: string | null) => void;
+  /** The accept of the proposal `id` was undone, and it is undecided again: it is shown chosen. */
+  onReopened: (id: string) => void;
   doc: CaseDocument;
 }) {
   // The proposal open (milestone 4, step 2): every view is of the case as
@@ -84,7 +87,7 @@ export function useProposals({
   /** What is drawn now, for what was asked before it was. */
   const drawn = useRef({ diagram, history, proposalOpen });
   drawn.current = { diagram, history, proposalOpen };
-  // Accept… or Reject… asked of a proposal.
+  // Reject…, or accepting several, asked of a proposal.
   // Of the review shown as it was asked: with another shown it closes (#1783).
   const [asking, setAsking] = useState<{ id: string; how: How; here: () => Promise<boolean>; reviews: number } | null>(null);
   const deciding = asking?.reviews === reviews ? asking : null;
@@ -281,30 +284,21 @@ export function useProposals({
     if (save) said.saved = save;
     return edit;
   };
-  const acceptProposal = (id: string, resolve: boolean) => {
-    // Of the review its question was asked of.
-    const here = asking?.here ?? sameFile();
-    setAsking(null);
-    // The note is written into the finding as a reviewer's note is, in the
-    // interface language of the moment: a text kept, not translated (FI13).
-    const note = resolve ? t('proposalResolvedNote', { id }) : null;
-    // A new pattern is recorded accepted, the case unchanged, then opened:
-    // the review's change is asked about with the case's.
-    if (review?.proposals.find((each) => each.id === id)?.pattern) {
-      void once([id], undefined, async () => {
-        if (!(await here())) return;
-        const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, named, Date.now())));
-        if (!(await here())) return;
-        if (result.result !== 'done') {
-          doc.say({ kind: 'editRefused', code: result.code, about: null });
-          return;
-        }
-        openProposedPattern(id);
-      });
-      return;
-    }
-    void acceptOne(id, note, here);
-  };
+  /**
+   * A new pattern is recorded accepted, the case unchanged, then opened:
+   * the review's change is asked about with the case's.
+   */
+  const acceptPattern = (id: string, note: string | null, here = sameFile()): Promise<void> =>
+    once([id], undefined, async () => {
+      if (!(await here())) return;
+      const result = await doc.changeReview(reviewHeldTo(here, (on) => on.acceptPatternProposal(id, note, named, Date.now())));
+      if (!(await here())) return;
+      if (result.result !== 'done') {
+        doc.say({ kind: 'editRefused', code: result.code, about: null });
+        return;
+      }
+      openProposedPattern(id);
+    });
   /** Accepts `id` with the note its finding is resolved with, or null; answers what was accepted, or null when it was not. */
   const acceptOne = async (id: string, note: string | null, here = sameFile()): Promise<ProposalAccepted | null> => {
     const said: ProposalAccepted = { kind: 'proposalAccepted', ids: [id] };
@@ -318,12 +312,20 @@ export function useProposals({
     return made ? said : null;
   };
   /**
-   * Accepts `id` with no question (RT9), as the dialog does with its box
-   * left ticked. Null when the next is not to be opened: it was refused, or
-   * the save that followed was not whole, which the status must go on saying.
+   * Accepts `id` with no question (RT9, #1949), resolving the open finding
+   * it answers: Undo takes both back. Null when the next is not to be opened:
+   * it was refused, or the save that followed was not whole, which the status
+   * must go on saying, or it is a pattern, which opens in place of the case.
    */
   const acceptNow = async (id: string): Promise<ProposalAccepted | null> => {
-    const said = await acceptOne(id, answeredOpen(id) !== null ? t('proposalResolvedNote', { id }) : null);
+    // The note is written into the finding as a reviewer's note is, in the
+    // interface language of the moment: a text kept, not translated (FI13).
+    const note = answeredOpen(id) !== null ? t('proposalResolvedNote', { id }) : null;
+    if (review?.proposals.find((each) => each.id === id)?.pattern) {
+      await acceptPattern(id, note);
+      return null;
+    }
+    const said = await acceptOne(id, note);
     return said && !saveNeedsSaying(said) ? said : null;
   };
   /** Accepts `chain`, each built on the one before, as the dialog listed it (AU4, #1649). */
@@ -413,6 +415,25 @@ export function useProposals({
   const openedAfter = useRef<{ id: string; revision: number; decided: ProposalDecided; here: () => Promise<boolean> } | null>(null);
   const undoingDecision = useRef<object | null>(null);
   /**
+   * Undoes the case's last change. Where that is an accept, its proposals
+   * are undecided again with it, and the findings it resolved open (#1949);
+   * not where an edit made after it could still be made again, which opening
+   * them would lose: Reopen is then there (PP12). None is previewed, so that
+   * the next Undo is of the case too.
+   */
+  const undoCase = async (): Promise<void> => {
+    const here = sameFile();
+    const reopens = (await doc.settledHistory())?.undoesAccept ?? [];
+    const undone = doc.undo(followEdit);
+    const [first] = reopens;
+    if (first === undefined || (await undone) !== 'applied') return;
+    const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(first)), { forgetsRedo: true });
+    // Not opened, they are as Undo alone leaves them.
+    if (result.result !== 'done' || !(await here())) return;
+    doc.say({ kind: 'proposalReopened', ids: reopens });
+    onReopened(first);
+  };
+  /**
    * Undoes the accept the proposal shown was opened after, or opens again
    * the one rejected before it (#1655). Answers false when there is
    * neither, for Undo to do as it does; true once another file is open,
@@ -444,7 +465,7 @@ export function useProposals({
       const closed = await proposal(heldTo(after.here, (on) => on.closeProposal(Date.now())), { kind: 'proposalClosed', id: after.id }, followEdit);
       if (closed !== 'applied' || !(await after.here())) return true;
       const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
-      if (rejected === undefined) doc.undo(followEdit);
+      if (rejected === undefined) await undoCase();
       else {
         const refused = await reopen(rejected);
         if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
@@ -575,7 +596,6 @@ export function useProposals({
   const proposalActions: ReviewActions['proposals'] = {
     preview,
     settle: doc.settleProposal,
-    accept: (id) => setDeciding({ id, how: 'accept' }),
     acceptNow,
     rejectNow: (id) => rejectProposal(id, ''),
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
@@ -646,11 +666,11 @@ export function useProposals({
     saveOnAccept,
     setSaveOnAccept,
     savesOnAccept,
-    acceptProposal,
     acceptChain,
     rejectProposal,
     answeredOpen,
     undoDecision,
+    undoCase,
     proposalActions,
   };
 }

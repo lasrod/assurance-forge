@@ -1379,13 +1379,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
     };
   }, [sameFile]);
-  const track = useCallback((running: Promise<unknown>) => {
+  const track = useCallback((running: Promise<TextOutcome>): Promise<TextOutcome> => {
     const tracked = undoing.current;
     tracked.add(running);
     void running.finally(() => tracked.delete(running));
+    return running;
   }, []);
   const undo = useCallback((onShown: EditShown) => track(edit((on) => on.undo(), 'undo', null, null, onShown)), [edit, track]);
-  const redo = useCallback((onShown: EditShown) => track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
+  const redo = useCallback((onShown: EditShown) => void track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
   /** Whether undos or redos are still on their way. */
   const editsPending = useCallback(() => undoing.current.size > 0, []);
 

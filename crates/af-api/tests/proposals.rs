@@ -781,6 +781,39 @@ fn issue_1655_the_finding_the_accept_resolved_is_open_again_with_it() {
     }
 }
 
+/// #1949: Undo of an accept names the proposals to be opened again with it,
+/// and the finding is open again then; not once Redo has an edit made after
+/// the accept, which opening them again would lose.
+#[test]
+fn issue_1949_undo_of_an_accept_names_what_is_opened_again() {
+    let mut core = proposing();
+    assert!(core.history().undoes_accept.is_empty());
+    applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
+    assert_eq!(core.history().undoes_accept, ["P1"]);
+    // An edit since is what Undo takes back next, and what Redo makes again.
+    applied(&core.set_text("G1", TextField::Statement, "Edited since."));
+    assert!(core.history().undoes_accept.is_empty());
+    applied(&core.undo());
+    assert!(core.history().undoes_accept.is_empty());
+    applied(&core.redo());
+    applied(&core.undo());
+    applied(&core.undo());
+    // Both can still be made again.
+    applied(&core.redo());
+    applied(&core.redo());
+    // Straight after the accept.
+    let mut core = proposing();
+    applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
+    applied(&core.undo());
+    assert!(matches!(
+        core.reopen_proposal("P1"),
+        ReviewResult::Done { .. }
+    ));
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    assert!(matches!(review.proposals[0].status, ProposalStatus::Open));
+    assert!(matches!(review.findings[0].status, FindingStatus::Open));
+}
+
 /// #1800: a person's own resolution is theirs, also when it is given the
 /// time of the accept that was undone: which one resolved the finding is not
 /// told by the time.

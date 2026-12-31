@@ -3564,6 +3564,14 @@ canUndo: boolean, canRedo: boolean,
  */
 takesBack?: string, 
 /**
+ * The proposals whose accept Undo takes back next, in the order they
+ * were made, to be opened again after it with `reopen_proposal`
+ * (#1949); absent for none, while a proposal is open, and while Redo
+ * has edits to make again, which opening them would lose: they were
+ * made after the accept, on what it left.
+ */
+undoesAccept?: Array<string>, 
+/**
  * The case has changes that are not saved: it is not in the state it
  * was opened or last saved in. Undo back to that state is saved again
  * (plan decision S3). A proposal's changes are not the case's.

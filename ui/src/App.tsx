@@ -509,7 +509,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -774,7 +774,7 @@ export function App({
   const modified = diagram !== null && (history?.modified ?? false);
 
   // Edit ▸ Undo and Redo, with the view following each.
-  const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
+  const { redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
   const { moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
@@ -919,7 +919,10 @@ export function App({
     }),
     [furtherDescriptionWith, followEdit],
   );
-  const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
+  // The case's last change; an accept's proposals are undecided again with it (#1949).
+  const undoCaseLatest = useRef(undoCase);
+  undoCaseLatest.current = undoCase;
+  const undo = useCallback(() => undoCaseLatest.current(), []);
   // Edit ▸ Undo and Ctrl+Z: straight after Accept, or Reject, and open next,
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
@@ -934,7 +937,7 @@ export function App({
   const undoAsAsked = useCallback(
     () =>
       inTurn(async () => {
-        if (!(await takeBackLatest.current()) && !(await undoDecisionLatest.current())) undo();
+        if (!(await takeBackLatest.current()) && !(await undoDecisionLatest.current())) await undo();
       }),
     [inTurn, undo],
   );
@@ -2891,9 +2894,12 @@ export function App({
         return;
       }
       const busy = target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="alertdialog"]');
-      if (event.defaultPrevented || busy) return;
-      // Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z), as Edit ▸ Undo and Redo say.
+      // Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z), as Edit ▸ Undo and Redo say. A radio
+      // or a checkbox has no text of its own to undo: focus goes to one of the
+      // Review tab's when what had it is decided (#1949).
       const command = editShortcut(event);
+      const choice = busy?.matches('input[type="radio"], input[type="checkbox"]') && !busy.closest('[role="menu"], [role="dialog"], [role="alertdialog"]');
+      if (event.defaultPrevented || (busy && !(command && choice))) return;
       if (command) {
         event.preventDefault();
         if (event.repeat && (editsPending() || undoesInTurn())) return;
@@ -4362,20 +4368,6 @@ export function App({
               setUnapplied(null);
               then?.();
             }}
-          />
-        )}
-        {hasFile && deciding?.how === 'accept' && (
-          <AcceptProposalDialog
-            key={deciding.id}
-            id={deciding.id}
-            finding={answeredOpen(deciding.id)}
-            pattern={review?.proposals.find((each) => each.id === deciding.id)?.pattern != null}
-            open
-            t={t}
-            recorded={recordedAs}
-            checking={reviewFreshness === 'checking'}
-            onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
-            onCancel={() => setDeciding(null)}
           />
         )}
         {hasFile &&

@@ -82,13 +82,13 @@ export interface ReviewReveal {
   filter?: ReviewFilter;
   /** Chosen where the tab is, its filters and pane left alone: a decision on it was taken back (#1929). */
   inPlace?: boolean;
-  /** Only chosen: a proposal is not shown on the diagram, and the one that is stays. */
+  /** Only chosen: a proposal is not shown on the diagram, and the one that is stays. In place too, once an accept was undone (#1949). */
   only?: boolean;
 }
 
 /**
- * What the tab can do to a proposal (PP6, PP7). Accept… and Reject… ask in
- * a dialog; the others answer why not, in words, or null.
+ * What the tab can do to a proposal (PP6, PP7). Accepting several and
+ * Reject… ask in a dialog; the others answer why not, in words, or null.
  */
 export interface ProposalActions {
   /**
@@ -99,11 +99,11 @@ export interface ProposalActions {
   preview: (id: string | null, node: string | null, decided?: ProposalDecided) => Promise<void>;
   /** Makes the one `id` again on the case before the others that wait to be (RS6); the review is then read again. */
   settle: (id: string) => Promise<void>;
-  accept: (id: string) => void;
   /**
-   * Accepts with no question, resolving the finding it answers (RT9).
-   * Answers what was accepted, for the next to be opened; null when it was
-   * refused, or its save was, and nothing else is to be opened.
+   * Accepts with no question, as Undo takes it back, resolving the finding
+   * it answers (RT9, #1949). Answers what was accepted, for the next to be
+   * opened; null when it was refused, or its save was, or it was a pattern,
+   * which opens in place of the case: nothing else is then to be opened.
    */
   acceptNow: (id: string) => Promise<ProposalAccepted | null>;
   /** Rejects with no question and no reason, for the next to be opened (#1649); null when it was refused. */
@@ -410,7 +410,7 @@ export type ProposalOffer = 'reopen' | 'accept' | 'acceptChain' | 'remake' | 're
 
 /**
  * What the bar offers for the proposal chosen, the one previewed or, while
- * none is, any (PP8): Accept… (off for one built on another, or one that
+ * none is, any (PP8): Accept (off for one built on another, or one that
  * changes nothing) and, for the first of a chain, the chain; for a stale
  * one, Check against the case now; Reject… while it waits; Say why… for a
  * person's while it waits and changes something, an agent's why being the
@@ -857,13 +857,14 @@ export function ReviewPanel({
   const [underway, setUnderway] = useState(false);
   const listedProposals = () =>
     shownLists.current.flat(2).flatMap((key) => (key.startsWith('proposal:') ? [key.slice('proposal:'.length)] : []));
-  const decideAndOpenNext = (id: string, decide: (id: string) => Promise<ProposalDecided | null>) => {
+  const decideAndOpenNext = (id: string, decide: (id: string) => Promise<ProposalDecided | null>, onward = true) => {
     // A second click or press before the first is answered decides nothing more.
     if (deciding.current) return;
     deciding.current = true;
     setUnderway(true);
     const listed = listedProposals();
-    setOpenNext({ from: id, listed, said: null });
+    // Not onward, it is decided and stays chosen (#1949).
+    setOpenNext(onward ? { from: id, listed, said: null } : null);
     // The bar's button goes with what is decided: focus waits on its heading.
     heading()?.focus();
     void decide(id)
@@ -985,7 +986,13 @@ export function ReviewPanel({
     const proposal = reveal.kind === 'proposal' ? proposals.find((each) => each.id === reveal.id) : undefined;
     if ((finding || proposal) && reveal.inPlace) {
       const key = itemKey(reveal.kind, reveal.id);
-      void choose(key, !selectedOnly);
+      if (reveal.only) {
+        // Not previewed: the next Undo is still of the case (#1949).
+        setChooseNext(null);
+        setOpenNext(null);
+        setConfirmNext(null);
+        setChosen(key);
+      } else void choose(key, !selectedOnly);
       // Undo's own button is gone with what it took back: focus goes on to the item.
       const now = document.activeElement;
       if (now === null || now === document.body || panelRoot.current?.contains(now)) {
@@ -1288,9 +1295,10 @@ export function ReviewPanel({
       </>
     );
   };
-  /** Whether the proposal chosen can be accepted alone and another opened: not a new pattern, which opens in place of the case. */
-  const acceptsToNext = (each: ReviewProposal) =>
-    proposalOffers(each, open).includes('accept') && each.pattern === null && each.after === null && each.changes.length > 0 && nextProposal(listedProposals(), each.id, proposals) !== null;
+  /** Whether the proposal chosen can be accepted alone, for Undo to take back: not a new pattern, which opens in place of the case. */
+  const acceptsAlone = (each: ReviewProposal) => proposalOffers(each, open).includes('accept') && each.pattern === null && each.after === null && each.changes.length > 0;
+  /** And another opened after it: not the last. */
+  const acceptsToNext = (each: ReviewProposal) => acceptsAlone(each) && nextProposal(listedProposals(), each.id, proposals) !== null;
   /**
    * Whether the proposal chosen can be rejected with no question and another
    * opened (#1649): not one others are built on, as its rejection leaves
@@ -1307,6 +1315,7 @@ export function ReviewPanel({
     // Being made again on the case: what needs it made waits for it.
     const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || underway;
     const toNext = acceptsToNext(chosenProposal);
+    const alone = acceptsAlone(chosenProposal);
     const rejectsNext = rejectsToNext(chosenProposal);
     const needed = offers.includes('accept') && after !== null ? acceptedWith(id, proposals, open) : null;
     // `detail`: the second press of a double click on an "open next" lands on
@@ -1321,20 +1330,22 @@ export function ReviewPanel({
           </Button>
         )}
         {needed && (
-          // In Accept…'s place, which one built on another cannot have alone (#1649).
+          // In Accept's place, which one built on another cannot have alone (#1649).
           <Button variant="primary" data-testid="review-proposal-accept-needed" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && actions.proposals.acceptNeeded(id)}>
             {acceptNeededWords(needed, t)}
           </Button>
         )}
         {offers.includes('accept') && !needed && (
-          // Not alone after another, nor with nothing to accept: unavailable,
-          // saying why when tried (RV6).
+          // At once too, the one accepted staying chosen (#1949). For the last it is the first button, where Accept
+          // and open next was, with its keys (#1948). Not alone after another, nor with nothing to accept:
+          // unavailable, saying why when tried (RV6).
           <Button
             variant={toNext ? undefined : 'primary'}
             data-testid="review-proposal-accept"
+            aria-keyshortcuts={alone && !toNext ? applyKeyShortcuts() : undefined}
             unavailable={waits || after !== null || nothing}
             reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
-            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && actions.proposals.accept(id)}
+            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && decideAndOpenNext(id, actions.proposals.acceptNow, false)}
           >
             {t('proposalAccept')}
           </Button>
@@ -1479,7 +1490,7 @@ export function ReviewPanel({
         // ⌘Enter or Ctrl+Enter anywhere in the tab, but where it applies text, or in a menu or dialog of the tab's.
         if (!isApplyShortcut(event.nativeEvent) || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
         if (event.target.closest('textarea, select, [contenteditable], [role="menu"], [role="dialog"], input:not([type="radio"], [type="checkbox"])')) return;
-        const leads = proposal ? (acceptsToNext(proposal) ? 'review-proposal-accept-next' : null) : finding && toConfirm(finding) ? 'review-confirm' : null;
+        const leads = proposal ? (acceptsToNext(proposal) ? 'review-proposal-accept-next' : acceptsAlone(proposal) ? 'review-proposal-accept' : null) : finding && toConfirm(finding) ? 'review-confirm' : null;
         if (leads === null) return;
         // Not also a press of the button or row focused.
         event.preventDefault();
@@ -1582,25 +1593,27 @@ export function ReviewPanel({
           <Button data-testid="review-propose-new" unavailable={paused} reason={heldReason} onClick={() => actions.propose?.(null)}>
             {t('proposalNew')}
           </Button>
-          {barFor && barId && (
-            <div
-              ref={barFocus.bar}
-              className="af-review-item-actions"
-              role="group"
-              aria-label={t('reviewActionsFor', { id: barId })}
-              data-testid="review-actions"
-              // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && !composing(event.nativeEvent) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
-              }}
-            >
-              <span className="af-review-item-id datum-mono" aria-hidden="true">
-                {t('reviewActionsId', { id: barId })}
-              </span>
-              {barFor}
-            </div>
-          )}
         </div>
+        {barFor && barId && (
+          <div
+            ref={barFocus.bar}
+            className="af-review-item-actions"
+            role="group"
+            aria-label={t('reviewActionsFor', { id: barId })}
+            data-testid="review-actions"
+            // Decided one after another: its first button keeps its place (#1948).
+            data-leads={(proposal !== null && proposalWaits(proposal)) || (finding !== null && toConfirm(finding)) || undefined}
+            // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !composing(event.nativeEvent) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
+            }}
+          >
+            <span className="af-review-item-id datum-mono" aria-hidden="true">
+              {t('reviewActionsId', { id: barId })}
+            </span>
+            {barFor}
+          </div>
+        )}
         <CheckingSlot freshness={freshness} t={t} />
       </div>
       {request}
@@ -1716,6 +1729,7 @@ export function ReviewPanel({
                 findingKnown={(id) => findings.some((each) => each.id === id)}
                 onProposal={showProposal}
                 proposalKnown={(id) => proposals.some((each) => each.id === id)}
+                allDecided={!proposals.some(proposalWaits)}
                 checking={proposalsChecking}
                 described={proposalDescribed(proposal, described)}
               />
@@ -2298,6 +2312,7 @@ function ProposalDetail({
   findingKnown,
   onProposal,
   proposalKnown,
+  allDecided = false,
   checking = false,
   described = [],
 }: {
@@ -2315,6 +2330,8 @@ function ProposalDetail({
   findingKnown: (id: string) => boolean;
   onProposal: (id: string) => void;
   proposalKnown: (id: string) => boolean;
+  /** No proposal waits any more, which is why no other was opened (#1948). */
+  allDecided?: boolean;
   /** Previewed: the relationships it gives other premises that keep their description (#945). */
   described?: readonly string[];
 }) {
@@ -2386,6 +2403,7 @@ function ProposalDetail({
           )}
         </p>
       )}
+      {status !== 'open' && allDecided && <p data-testid="review-proposal-all-decided">{t('proposalAllDecided')}</p>}
       {remaking && (
         <p className="af-checking-note datum-meta" data-testid="review-proposal-checking">
           {t('proposalCheckingText')}

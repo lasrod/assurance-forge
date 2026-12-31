@@ -1,6 +1,6 @@
 // The proposal open (milestone 4, step 2, PP8): the banner beside the zoom
 // controls that says the case shown is the proposal's, and the dialogs that
-// accept or reject it. Accept… and Reject… are the Review tab's, beside the
+// accept several or reject one. What opens them is the Review tab's, beside the
 // proposal chosen there (RT9); the banner goes back to the case.
 
 import { useId, useState } from 'react';
@@ -115,17 +115,17 @@ export function ProposalBanner({
 }
 
 /**
- * Accepts a proposal as one change Undo takes back (PP5). When it answers a
- * finding still open, **Resolve** is ticked: the finding is resolved, noted
- * as resolved by this proposal.
+ * Accepts several proposals, listed, as one change Undo takes back (PP5,
+ * #1949: one alone is accepted with no dialog). When one answers a finding
+ * still open, **Resolve** is ticked: the finding is resolved, noted as
+ * resolved by that proposal.
  */
 export function AcceptProposalDialog({
   id,
   finding,
-  chain = [],
+  chain,
   title,
   summaryOf,
-  pattern = false,
   open,
   t,
   recorded = null,
@@ -134,15 +134,13 @@ export function AcceptProposalDialog({
   onCancel,
 }: {
   id: string;
-  /** A new pattern (TP18 b): accepted, it opens as a new pattern, and the case does not change. */
-  pattern?: boolean;
-  /** Accepted as a chain (AU4): it and those built on it, in order, each with its changes in a line. */
-  chain?: readonly string[];
+  /** What is accepted (AU4): it and those built on it, in order, each with its changes in a line. */
+  chain: readonly string[];
   /** What accepting `chain` is called, as the button that asked says it. */
   title?: string;
   /** What a proposal of `chain` changes, in a line. */
   summaryOf?: (id: string) => ReactNode;
-  /** The open finding it answers, if any. */
+  /** An open finding one of them answers, if any. */
   finding: string | null;
   open: boolean;
   t: T;
@@ -154,14 +152,12 @@ export function AcceptProposalDialog({
   onCancel: () => void;
 }) {
   const [resolve, setResolve] = useState(true);
-  const asked = title ?? (chain.length > 1 ? t('proposalAcceptChain', { id, count: chain.length - 1 }) : t('proposalAcceptTitle', { id }));
+  const asked = title ?? t('proposalAcceptChain', { id, count: chain.length - 1 });
   return (
     <Dialog
       // As the button that opened it, without its dots.
       title={asked.replace(/…$/, '')}
-      // The title asks it; Undo is said after (UT3). A new pattern says where it goes, which describes the
-      // dialog; otherwise nothing does, not the list or the checkbox (#1148).
-      description={pattern ? <span data-testid="proposal-accept-pattern">{t('proposalAcceptPattern')}</span> : undefined}
+      // The title asks it; Undo is said after (UT3). Nothing describes it, not the list or the checkbox (#1148).
       open={open}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -175,21 +171,19 @@ export function AcceptProposalDialog({
         </>
       )}
     >
-      {/* A chain lists what it accepts, in that order; the role is said as Safari drops a list with no marker. */}
-      {chain.length > 1 && (
-        <ol role="list" className="af-proposal-chain" data-testid="proposal-accept-chain">
-          {chain.map((each) => (
-            <li key={each}>
-              <span className="datum-mono">{each}</span>
-              {summaryOf && <> · {summaryOf(each)}</>}
-            </li>
-          ))}
-        </ol>
-      )}
+      {/* What it accepts, in that order; the role is said as Safari drops a list with no marker. */}
+      <ol role="list" className="af-proposal-chain" data-testid="proposal-accept-chain">
+        {chain.map((each) => (
+          <li key={each}>
+            <span className="datum-mono">{each}</span>
+            {summaryOf && <> · {summaryOf(each)}</>}
+          </li>
+        ))}
+      </ol>
       {finding && (
         <Checkbox
           data-testid="proposal-accept-resolve"
-          label={chain.length > 1 ? t('proposalAcceptChainResolve') : t('proposalAcceptResolve', { finding })}
+          label={t('proposalAcceptChainResolve')}
           checked={resolve}
           onChange={(event) => setResolve(event.target.checked)}
         />

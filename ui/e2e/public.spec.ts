@@ -390,7 +390,6 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
 
   async function accept(page: Page) {
     await page.getByTestId('review-proposal-accept').click();
-    await page.getByTestId('proposal-accept-confirm').click();
   }
 
   test('says what it narrowed, as the menu does: in the status line and at the node, and Undo takes it back', async ({ page }) => {

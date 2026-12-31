@@ -13,6 +13,7 @@ import { useProposals } from './useProposals';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const showNode = vi.fn();
+const onReopened = vi.fn();
 const nothing = () => undefined;
 let held: string | null = null;
 const core = { history: async () => ({ revision: 1, proposal: held }) } as unknown as CaseDocument['core'];
@@ -37,6 +38,7 @@ function Page({ drawn, revision, proposal, accepts }: { drawn: number; revision:
     t: (key) => key,
     proposing: null,
     sayAt: nothing,
+    onReopened,
     doc: accepts?.doc ?? doc,
   });
   return null;
@@ -102,9 +104,39 @@ it('names the module references whose goals the marks accepted together changed,
     doc: { proposal, sameReview: () => async () => true } as unknown as CaseDocument,
   };
   await show({ drawn: 1, revision: 1, proposal: null, accepts });
-  await act(async () => void hook.acceptProposal('P1', false));
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
   expect(said?.modules).toEqual([{ module: 'Braking', narrowed: true, cited: undefined, references: 'citedByAwayCiter' }]);
   made = [];
   await act(async () => void hook.acceptChain(['P1', 'P2'], false));
   expect(said?.modules).toEqual([{ module: 'Braking', narrowed: true, cited: undefined, references: undefined }]);
+});
+
+it('Undo of an accept opens again what it accepted, and of another change nothing (#1949)', async () => {
+  const told: string[] = [];
+  let undoes: string[] | undefined = ['P1', 'P2'];
+  let refuses = false;
+  const said: unknown[] = [];
+  const accepts = {
+    core,
+    review: { open: null, findings: [], proposals: [] } as unknown as Review,
+    doc: {
+      sameReview: () => async () => true,
+      settledHistory: async () => ({ revision: 2, undoesAccept: undoes }),
+      undo: async () => (told.push('undo'), 'applied'),
+      changeReview: async (run: (on: Core) => Promise<unknown>) => run({ reopenProposal: async (id: string) => (told.push(`reopen ${id}`), { result: refuses ? 'refused' : 'done', code: 'AF-REVIEW-075', arguments: [] }) } as unknown as Core),
+      say: (state: unknown) => said.push(state),
+    } as unknown as CaseDocument,
+  };
+  await show({ drawn: 1, revision: 1, proposal: null, accepts });
+  await act(async () => hook.undoCase());
+  expect(told).toEqual(['undo', 'reopen P1']);
+  expect(said).toEqual([{ kind: 'proposalReopened', ids: ['P1', 'P2'] }]);
+  expect(onReopened).toHaveBeenCalledExactlyOnceWith('P1');
+  // Refused, the change is undone all the same, and nothing is said to be open.
+  refuses = true;
+  await act(async () => hook.undoCase());
+  undoes = undefined;
+  await act(async () => hook.undoCase());
+  expect(told).toEqual(['undo', 'reopen P1', 'undo', 'reopen P1', 'undo']);
+  expect(said).toHaveLength(1);
 });
