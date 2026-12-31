@@ -9,7 +9,7 @@
 // time when the dock is narrow.
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, ChevronLeft, CircleX, FolderOpen, Plus, PropertyGrid, PropertyRow, Trash2, Tree, TriangleAlert, type TreeNode } from '../design';
+import { Button, ChevronLeft, CircleX, Folder, Plus, PropertyGrid, PropertyRow, Trash, Tree, TriangleExclamationPoint, type TreeNode } from '../design';
 import { caseText, langOf, quoting, slot, type Quoted } from '../shared/caseText';
 import type { Language, MessageKey } from '../i18n/messages';
 import { problemWords } from '../panels/problemWords';
@@ -134,7 +134,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
         .map((each) => ({
           value: `g:${each.key}` as Row,
           label: groupName(each, t, groups),
-          icon: each.kind === 'folder' ? <FolderOpen aria-hidden="true" /> : undefined,
+          icon: each.kind === 'folder' ? <Folder aria-hidden="true" /> : undefined,
           meta: each.found ? undefined : t('patternsFolderGone'),
           children: each.entries.map((one) => ({
             value: `p:${one.key}` as Row,
@@ -187,7 +187,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
             {t(adds === 'folders' ? 'patternsAddFolder' : 'patternsAddFiles')}
           </Button>
           <Button
-            icon={<Trash2 />}
+            icon={<Trash />}
             unavailable={removing === null}
             reason={removeReason && t(removeReason)}
             onClick={() => void remove()}
@@ -296,7 +296,7 @@ function Mark({ entry, t }: { entry: LibraryEntry; t: T }) {
   const label = markLabel(entry, t);
   return (
     <span className={error ? 'af-patterns-mark af-patterns-error' : 'af-patterns-mark'} role="img" aria-label={label} title={label}>
-      {error ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+      {error ? <CircleX aria-hidden="true" /> : <TriangleExclamationPoint aria-hidden="true" />}
     </span>
   );
 }
@@ -339,7 +339,7 @@ export function EntryDetail({
       </div>
       {/* Before the description, which may be long: what is wrong is in sight. */}
       {entry.clashes.length > 0 && (
-        <Said icon={<TriangleAlert aria-hidden="true" />} testid="patterns-clash">
+        <Said icon={<TriangleExclamationPoint aria-hidden="true" />} testid="patterns-clash">
           {clashesShown(entry.clashes, groups, t)}
         </Said>
       )}
@@ -347,7 +347,7 @@ export function EntryDetail({
         <ul className="af-patterns-problems" aria-label={t('problems')} data-testid="patterns-problems">
           {wrong.map((problem, at) => (
             <li key={at} className={problem.severity === 'error' ? 'af-patterns-error' : undefined}>
-              {problem.severity === 'error' ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+              {problem.severity === 'error' ? <CircleX aria-hidden="true" /> : <TriangleExclamationPoint aria-hidden="true" />}
               <span>{problemWords(problem, language)}</span>
             </li>
           ))}

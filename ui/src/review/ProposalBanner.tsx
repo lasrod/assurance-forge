@@ -6,7 +6,7 @@
 import { useId, useState } from 'react';
 import type { Proposing } from '../core/Core';
 import type { ReactNode } from 'react';
-import { Button, Checkbox, ChevronDown, ChevronUp, Dialog, Field } from '../design';
+import { ArrowDown, ArrowUp, Button, Checkbox, Dialog, Field } from '../design';
 import { elementName } from '../i18n/problems';
 import type { Language, MessageKey } from '../i18n/messages';
 
@@ -83,8 +83,8 @@ export function ProposalBanner({
       )}
       {marked.length > 0 && (
         <span className="af-proposal-step">
-          <Button variant="ghost" iconOnly icon={<ChevronUp />} aria-label={t('proposalStepBack')} title={t('proposalStepBack')} data-testid="proposal-step-back" onClick={() => step(-1)} />
-          <Button variant="ghost" iconOnly icon={<ChevronDown />} aria-label={t('proposalStepNext')} title={t('proposalStepNext')} data-testid="proposal-step-next" onClick={() => step(1)} />
+          <Button variant="ghost" iconOnly icon={<ArrowUp />} aria-label={t('proposalStepBack')} title={t('proposalStepBack')} data-testid="proposal-step-back" onClick={() => step(-1)} />
+          <Button variant="ghost" iconOnly icon={<ArrowDown />} aria-label={t('proposalStepNext')} title={t('proposalStepNext')} data-testid="proposal-step-next" onClick={() => step(1)} />
         </span>
       )}
       {removed.length > 0 && (

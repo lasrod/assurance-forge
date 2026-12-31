@@ -5,7 +5,7 @@
 
 import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
 import type { FormBall } from '../core/Core';
-import { Button, HelpTip, Trash2 } from '../design';
+import { Button, HelpTip, Trash } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { langOf } from '../shared/caseText';
 import { composing } from '../shared/composing';
@@ -186,7 +186,7 @@ export function InstanceTable({
                     <Button
                       variant="ghost"
                       iconOnly
-                      icon={<Trash2 />}
+                      icon={<Trash />}
                       aria-label={t('usePatternRemoveRow', { row: row + 1 })}
                       title={t('usePatternRemoveRow', { row: row + 1 })}
                       onClick={() => remove(row)}

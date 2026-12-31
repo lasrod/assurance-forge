@@ -16,7 +16,7 @@ import type {
   ContractTableParticipant,
   ContractTableReference,
 } from '../core/Core';
-import { Section, Table, TriangleAlert, type TableColumn } from '../design';
+import { Section, Table, TriangleExclamationPoint, type TableColumn } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { kindName } from '../shared/nodeNames';
@@ -38,7 +38,7 @@ export function ElementCell({ element }: { element: ContractTableElement }) {
 function Attention({ children }: { children: string }) {
   return (
     <span className="af-contract-attention">
-      <TriangleAlert aria-hidden size="1em" />
+      <TriangleExclamationPoint aria-hidden size="1em" />
       {children}
     </span>
   );

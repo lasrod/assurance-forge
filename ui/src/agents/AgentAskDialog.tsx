@@ -15,7 +15,7 @@
 // answers, Not now and Allow, never one that lasts.
 
 import { useState, type MouseEvent } from 'react';
-import { Button, Checkbox, Dialog, HelpTip, TriangleAlert } from '../design';
+import { Button, Checkbox, Dialog, HelpTip, TriangleExclamationPoint } from '../design';
 import { clientName } from './agentNames';
 import { loadFindingsCap } from './agents';
 import type { AgentAnswer, AgentAsk } from '../core/Core';
@@ -150,7 +150,7 @@ export function AgentAskDialog({
           hidden behind a click (UT10), and not by its sign's colour alone. */}
       {reading && (
         <p className="af-warning-line" data-testid="agent-ask-caution">
-          <TriangleAlert aria-hidden size="1em" className="af-warning-sign" />
+          <TriangleExclamationPoint aria-hidden size="1em" className="af-warning-sign" />
           <span>
             <span className="datum-visually-hidden">{t('warningLead')} </span>
             {t('agentsAskReadCaution')}
