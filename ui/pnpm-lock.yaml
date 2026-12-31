@@ -67,8 +67,8 @@ importers:
         specifier: 4.14.1
         version: 4.14.1
       binaryen:
-        specifier: 132.0.0
-        version: 132.0.0
+        specifier: 134.0.0
+        version: 134.0.0
       eslint:
         specifier: ^10.17.0
         version: 10.17.0
@@ -681,8 +681,8 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  binaryen@132.0.0:
-    resolution: {integrity: sha512-4Usg7yEvwO3FMso3Oov6qkOOHSod1IEv+boKkh77kTljM+eNBouqCTbqWswGzbG+vDNO/b/v2C4gfEh1WgB9Lg==}
+  binaryen@134.0.0:
+    resolution: {integrity: sha512-iKmXcktGAG8SaA5fO89u/d+c4CI5cFttwa1jy092kLMaRsleMssPWa5cTDlc39iNVd5gzA+nv+ssqzR1eVUeJQ==}
     hasBin: true
 
   brace-expansion@5.1.6:
@@ -1932,7 +1932,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.46: {}
 
-  binaryen@132.0.0: {}
+  binaryen@134.0.0: {}
 
   brace-expansion@5.1.6:
     dependencies:
