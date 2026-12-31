@@ -19,13 +19,13 @@ the threat's own row of the threat model.
 
 ## The result
 
-Of the 81 threats, 50 are argued by the case, 6 are accepted in writing and
-25 have a gap. *Argued* means that the case has goals with evidence for it, not
+Of the 81 threats, 52 are argued by the case, 6 are accepted in writing and
+23 have a gap. *Argued* means that the case has goals with evidence for it, not
 that a person has found them enough; the last column says what a goal leaves out.
 
 **Five threats had no goal in the case**: PG3, HO4, EX3, EX4 and RL2. Each has one
 since 30 December 2026. PG3, EX3 and EX4 have had evidence since 31 December: PG3 still leaves part of its
-threat out, and challenges say what EX3 and EX4 leave out. The other two are marked undeveloped, because no evidence is cited yet.
+threat out, and a challenge says what EX3 leaves out. The other two are marked undeveloped, because no evidence is cited yet.
 The threat model names controls for each, so this is a gap in the argument, not a
 fault known in the product.
 
@@ -64,7 +64,7 @@ By others, which Assurance Forge relies on and cannot enforce:
 | OE.ACCOUNT | The user | Their account and computer are not taken over (A1) |
 | OE.PLATFORM | The browser's or the system's maker | The webview keeps its own rules and is updated (A2) |
 | OE.AGENT | The user | They choose the agent, its model and its other tools (A3) |
-| OE.VERIFY | The user | They check a download against its checksum or attestation |
+| OE.VERIFY | The user | They check a download against its attestation. Its checksum shows a damaged download, not a replaced one |
 | OE.PROJECT | The maintainer | The settings in GitHub and Cloudflare, which no test reads, are as written down |
 
 ## Three examples
@@ -118,7 +118,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | MC4 | Case, consent | An AI agent the user connected | O.ACCEPT | G1.4.1, G1.4.2 | gap | What the evidence shows is narrower than the goals: [the review](evidence-review.md) |
 | MC5 | Case, files | The author of a file from someone else | O.TEXT, OE.AGENT | G1.3.4, Ch4 | accepted | Case text is kept to its fields. That it misleads the agent anyway was accepted on 14 December 2026, as the user's risk |
 | MC6 | Review | An AI agent the user connected | O.BOUND | G1.3.3 | argued |  |
-| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | gap | Requests have caps, and so have each file a request opens and the answers af-mcp makes itself, but for those the case names (C188). A refusal by the protocol library can repeat all that the agent sent (Ch40, #1978) |
+| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | argued | Requests have caps, and so have each file a request opens and each answer of a tool, a resource or a prompt. A refusal by the protocol library that repeats a malformed request of 2 MiB is held to 1 MiB too (#1978). The few answers not held to it are named in the case (C188): the answer to `initialize` and the lists are af-mcp's own text, of a size the build gives; the others carry back a very long id. The protocol library drops a request of more than 16 MiB, so an id has a bound: that is read in its code, and no result shows it |
 | MC8 | Review | An AI agent the user connected | O.RECORD | G1.4.3 | argued | Shown for findings, marks and proposals. An agent that corrects or withdraws a finding of its own is not refused |
 | MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | argued | The threat is that an agent's work is taken for a person's. The name is shown for findings, proposals and marks. It is the one the client gives itself (Ch5), so two agents that give the same name are not told apart: a name that is forged is LK3, accepted, and which agent connected is LK9, a gap |
 | MC10 | Case | A reader of the log | O.TEXT | G1.3.4 | argued |  |
@@ -159,7 +159,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | EX1 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8, G1.2.31 | argued | The interactive page and the website kit each have results. The website's own pages around the diagram are not covered |
 | EX2 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8 | argued |  |
 | EX3 | Case | A fault in the application | O.EXPORT | G1.2.20 | gap | Shown for the interactive page, not for the website kit (Ch34) |
-| EX4 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.21 | gap | Read by one Markdown program, not by GitHub itself, which may make a link of a short reference such as #12 (Ch41). G1.2.8 is about script |
+| EX4 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.21 | argued | The test reads it with one Markdown program. GitHub's own was tried by hand: it still makes a link of `GH-12` joined to an account's name. The case names all that is not covered (C170): that form and the signs a repository adds for itself, on GitHub, and in other programs the signs only they know and an address with neither `www.` nor `//`. The maintainer accepted these limits on 31 December 2026 (P130, P134 of the case's review). G1.2.8 is about script |
 | EX5 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8 | argued |  |
 | DE1 | What ships | The author of a library or tool | O.SUPPLY | G1.6.1, Ch14 | gap | GP21: harmful code nobody has found |
 | DE2 | What ships | The author of a library or tool | O.SUPPLY | G1.6.1, Ch14, Ch16 | gap | GP21 |
@@ -167,7 +167,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | DE4 | What ships | The author of a library or tool | O.SUPPLY | G1.6.10, Ch14 | gap | GP21 |
 | RL1 | What ships, secrets | The author of a change | O.RELEASE | G1.6.4, G1.6.26 | argued | That each write on the list is needed is a person's judgement, which no test shows |
 | RL2 | What ships | The author of a change | O.RELEASE, OE.PROJECT | G1.5.9 | gap | Its goal has no evidence yet. The rule is a GitHub setting |
-| RL3 | What ships | Someone who replaces a download | O.RELEASE, OE.VERIFY | G1.6.7, Ch18 | argued | Protects a user who checks the download |
+| RL3 | What ships | Someone who replaces a download | O.RELEASE, OE.VERIFY | G1.6.7, Ch18 | argued | Protects a user who checks the download (OE.VERIFY). The checksums lie beside the download, so whoever replaces one can replace both: the attestation, which GitHub signed for the build, is what shows it. That the programs are not signed (Ch18) is a challenge to G1.6, not to this goal |
 | RL4 | What ships | Someone who replaces an update | O.RELEASE | G1.6.5 | argued |  |
 | RL5 | The user's settings | A fault in an installer | O.RELEASE | G1.6.12, G1.6.13, G1.6.14 | gap | Open after a removal on macOS and Linux |
 | RL6 | Case, files | The author of a change | O.RELEASE | G1.6.6 | argued |  |
